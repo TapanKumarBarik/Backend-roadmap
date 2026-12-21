@@ -19,27 +19,21 @@ In track 11 module 05 you assigned *one* policy to *one* resource group. That do
 
 An initiative wires one shared parameter (like `allowedLocations`) across multiple member policy definitions, assigns the whole standard once at a management group, and allows scoped exemptions to carve out individual member rules only where explicitly justified:
 
+**Step 1: Custom Initiative & Shared Parameters**
+
 ```mermaid
-flowchart LR
-    subgraph Initiative["Custom Initiative: contoso-baseline (Created at mg-org)"]
-        Param["Shared Parameter: allowedLocations"]
-        M1["Member 1: Allowed Locations (RefId: allowedLoc)"]
-        M2["Member 2: Disallow Public Storage (RefId: noPublicBlob)"]
-        M3["Member 3: Require CostCenter Tag (RefId: reqCostCenter)"]
-        Param -->|Feeds parameter| M1
-    end
+flowchart TD
+    Param["Shared Param: allowedLocations"] -->|Feeds| M1["M1: Allowed Locations (allowedLoc)"]
+    Init["Initiative: contoso-baseline"] --> AllM["M1 + M2 (noPublicBlob) + M3 (reqCostCenter)"]
+```
 
-    Assign["Single Initiative Assignment at mg-org (Audit / Deny)"]
-    Sub["sub-payments-prod (Inherits all 3 rules)"]
-    RGApp["rg-checkout-api (Enforces all 3 rules)"]
-    RGLegacy["rg-legacy-crm (Needs tag exception only)"]
-    Exempt["Surgical Exemption on rg-legacy-crm (Category: Waiver, Expires: 2026-12-31, RefId: reqCostCenter)"]
+**Step 2: Assignment Inheritance & Surgical Exemption**
 
-    Initiative -->|1. Assigned once| Assign
-    Assign -->|2. Inherits downward| Sub
-    Sub --> RGApp
-    Sub --> RGLegacy
-    Exempt -.->|3. Carves out Member 3 only; Members 1 and 2 stay active| RGLegacy
+```mermaid
+flowchart TD
+    Assign["Assign at mg-org (Audit/Deny)"] --> Sub["sub-payments-prod"]
+    Sub --> RGs["rg-checkout-api / rg-legacy-crm"]
+    Exempt["Exemption (Waiver, Expires, RefId: M3)"] -.->|"Carves out M3 only"| RGs
 ```
 
 ### From policy definition to initiative (policy set)
@@ -142,20 +136,30 @@ Flag breakdown — `az policy exemption create --name legacy-region-waiver --pol
 
 During a late-night database migration nine months earlier, a legacy reporting resource in `rg-reporting-legacy` inside `sub-web-prod` failed deployment because it lacked a mandatory `CostCenter` tag enforced by the `contoso-baseline` initiative at `mg-org`. To unblock the release quickly, the on-call engineer ran `az policy exemption create` targeting `/subscriptions/<sub-web-prod>` while omitting both `--policy-definition-reference-ids` and `--expires-on`. Because the exemption covered the entire subscription and every member definition inside the initiative, every subsequent deployment in `sub-web-prod` evaluated as `Exempt` for all 18 security rules.
 
+**Phase 1: Unscoped Exemption Bypasses All 18 Rules**
+
 ```mermaid
 sequenceDiagram
-    participant Eng as On-Call Engineer (Night Migration)
-    participant Policy as Azure Policy Engine (mg-org Initiative: 18 Rules)
-    participant Sub as sub-web-prod (14 Resource Groups)
-    participant Auditor as SOC2 Readiness Auditor (9 Months Later)
+    participant Eng as On-Call Engineer
+    participant Policy as Azure Policy (18 Rules)
+    participant Sub as sub-web-prod (14 RGs)
 
-    Eng->>Policy: Create exemption at /subscriptions/sub-web-prod without RefIDs or expiresOn
-    Policy-->>Sub: Marks ALL 18 rules Exempt across ALL 14 resource groups indefinitely
-    Note over Sub: Later teams deploy public blob storage and non-HTTPS apps
-    Sub->>Policy: Evaluate new storage deployments against contoso-baseline
-    Policy-->>Sub: Return Exempt instead of Deny or NonCompliant
-    Auditor->>Policy: Query compliance state across mg-org
-    Policy-->>Auditor: Report 0 NonCompliant but 187 Exempt resources in sub-web-prod
+    Eng->>Policy: Create exemption at sub scope (no RefIDs/expiry)
+    Policy-->>Sub: Marks ALL 18 rules Exempt across 14 RGs
+    Sub->>Policy: Evaluate new public blob deployments
+    Policy-->>Sub: Return Exempt instead of Deny
+```
+
+**Phase 2: Audit Exposes 187 Exempt Resources**
+
+```mermaid
+sequenceDiagram
+    participant Auditor as SOC2 Auditor (9m Later)
+    participant Policy as Azure Policy Engine
+    participant Eng as On-Call Engineer
+
+    Auditor->>Policy: Query compliance across mg-org
+    Policy-->>Auditor: 0 NonCompliant, 187 Exempt in sub-web-prod
     Auditor-->>Eng: Escalate SEV-1 governance bypass finding
 ```
 

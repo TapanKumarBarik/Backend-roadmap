@@ -16,16 +16,24 @@ Every command in this track runs against your real subscription, so before you c
 ### The Azure Resource Manager Model
 Everything in Azure is a *resource* (a VNet, a public IP, an NSG), every resource lives in exactly one *resource group*, and every resource group lives in one *subscription*. A resource group is a management and lifecycle boundary: deleting the group deletes everything in it, which is exactly why `az group delete` is your cleanup button throughout this track. Resources also have a *location* (region, e.g. `eastus`); most networking resources are regional, meaning a VNet in `eastus` cannot directly contain a NIC in `westus`.
 
+**Part 1: ARM Control Plane & Scope Hierarchy**
+
 ```mermaid
 flowchart TD
-    CLI["az CLI Local Context\n(Active Subscription + Defaults)"] -->|Authenticates via az login| ARM["Azure Resource Manager\n(ARM Control Plane API)"]
-    ARM --> Sub["Subscription Boundary\n(Billing + Quota Scope)"]
-    Sub --> RG["Resource Group: net-lab-rg\n(Lifecycle + RBAC Boundary)"]
-    RG --> Region["Single Region: eastus\n(Co-located Networking Scope)"]
-    Region --> VNet["Virtual Network\n(Private Address Space)"]
-    Region --> NSG["Network Security Group\n(Stateful Firewall)"]
-    Region --> LB["Azure Load Balancer\n(L4 Traffic Distribution)"]
-    Region --> NAT["NAT Gateway\n(Deterministic Outbound SNAT)"]
+    CLI["az CLI Context (Subscription)"] -->|"az login"| ARM["ARM Control Plane API"]
+    ARM --> Sub["Subscription (Billing + Quota)"]
+    Sub --> RG["Resource Group: net-lab-rg"]
+    RG --> Region["Region: eastus"]
+```
+
+**Part 2: Regional Networking Resources**
+
+```mermaid
+flowchart LR
+    Region["Region: eastus<br/>(net-lab-rg)"] --> VNet["Virtual Network<br/>(Private Address Space)"]
+    Region --> NSG["Network Security Group<br/>(Stateful Firewall)"]
+    Region --> LB["Azure Load Balancer<br/>(L4 Distribution)"]
+    Region --> NAT["NAT Gateway<br/>(Outbound SNAT)"]
 ```
 
 ### The Azure CLI and the Network Command Group
@@ -104,21 +112,32 @@ Flag breakdown — `az configure --defaults group=net-lab-rg location=eastus`:
 
 ### What Happened
 
+**Step 1: Unpinned CLI Provisions Wrong Subscription**
+
 ```mermaid
 sequenceDiagram
-    participant Eng as Platform Engineer
-    participant CLI as Local az CLI Context
-    participant DevSub as Sandbox Subscription
-    participant StageSub as Staging Subscription
+    participant Eng as Engineer
+    participant CLI as az CLI Context
+    participant DevSub as Sandbox Sub
 
-    Eng->>CLI: Run deploy-net.sh without az account set
-    CLI->>DevSub: az group create net-stage-rg in westus
+    Eng->>CLI: Run deploy-net.sh (no az account set)
+    CLI->>DevSub: az group create net-stage-rg (westus)
     DevSub-->>CLI: 201 Created (wrong subscription)
-    CLI->>DevSub: Provision NAT Gateway and Standard Public IPs
-    Eng->>StageSub: Verify via Azure Portal in Staging Subscription
-    StageSub-->>Eng: ResourceGroupNotFound (group missing in Staging)
+    CLI->>DevSub: Provision NAT Gateway + Standard PIPs
+```
+
+**Step 2: Misdiagnosis & Orphaned Resources**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Engineer
+    participant StageSub as Staging Sub
+    participant DevSub as Sandbox Sub
+
+    Eng->>StageSub: Verify net-stage-rg in Portal
+    StageSub-->>Eng: ResourceGroupNotFound
     Eng->>StageSub: Manually recreate resources in eastus
-    Note over DevSub,StageSub: Orphaned NAT Gateway in Sandbox bills continuously for 14 days
+    Note over DevSub: Orphaned Sandbox NAT Gateway bills for 14 days
 ```
 
 ### Root Cause Analysis

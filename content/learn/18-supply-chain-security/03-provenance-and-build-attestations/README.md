@@ -19,29 +19,30 @@ Module 02 answered *is it authentic?* — a signature proves an image came from 
 
 An **in-toto attestation** wraps structured metadata (an SBOM or SLSA provenance) inside a signed envelope bound to an artifact's digest, storing it alongside the image in the OCI registry so admission control can inspect *how* the image was produced before letting it run:
 
+**Step 1: in-toto Attestation & Signing**
+
 ```mermaid
-flowchart LR
-    subgraph InToto["in-toto Attestation Statement"]
-        Subj["Subject (app@sha256:abc123...)"]
-        Type["PredicateType (SLSA Provenance / SPDX SBOM)"]
-        Pred["Predicate Body (builder.id + configSource.uri + commit SHA)"]
-    end
+flowchart TD
+    InToto["in-toto Statement\n(Subject Digest + PredicateType\n+ SLSA/SBOM Predicate Body)"]
+    Envelope["DSSE Signed Envelope\n(Fulcio Cert + Rekor SET)"]
+    OCI["OCI Registry\n(.att Manifest Linked by Digest)"]
 
-    subgraph Sign["Trust Attachment"]
-        Envelope["DSSE Signed Envelope (Fulcio Cert + Rekor SET)"]
-        OCI["OCI Registry (.att Manifest Linked by Digest)"]
-        InToto -->|Signed by CI OIDC or BuildKit| Envelope
-        Envelope -->|Stored next to image| OCI
-    end
+    InToto -->|Signed by CI OIDC / BuildKit| Envelope
+    Envelope -->|Stored next to image| OCI
+```
 
-    subgraph Gate["Two-Stage Verification Gate"]
-        Stage1["Stage 1: Verify Signature, Identity, Issuer, --type"]
-        Stage2["Stage 2: Policy Check Predicate (Source Repo + Branch + Builder)"]
-        Allow["Admit Workload (SLSA L2+ Verified)"]
-        OCI --> Stage1
-        Stage1 -->|Signature valid| Stage2
-        Stage2 -->|Matches org repo and main branch| Allow
-    end
+**Step 2: Two-Stage Policy Verification**
+
+```mermaid
+flowchart TD
+    OCI["OCI Registry\n(.att Manifest)"]
+    Stage1["Stage 1: Verify Signature,\nIdentity, Issuer, --type"]
+    Stage2["Stage 2: Policy Check Predicate\n(Source Repo + Branch + Builder)"]
+    Allow["Admit Workload\n(SLSA L2+ Verified)"]
+
+    OCI --> Stage1
+    Stage1 -->|Signature valid| Stage2
+    Stage2 -->|Matches org repo & main| Allow
 ```
 
 ### Attestations: signed statements *about* an artifact
@@ -155,19 +156,29 @@ Flag breakdown for `cosign verify-attestation --type slsaprovenance --certificat
 
 A platform team added `cosign verify-attestation --type slsaprovenance --certificate-identity-regexp 'https://github.com/myorg/.+' --certificate-oidc-issuer https://token.actions.githubusercontent.com` to their deployment pipeline. However, the CI repository still had a legacy workflow triggered on `pull_request_target` that checked out the PR author's fork code and built and attested the image using the base repo's OIDC identity. Because the deployment gate only verified *who signed the attestation* and *that its type was `slsaprovenance`*, it never inspected the JSON inside `predicate` to confirm the build's source URI belonged to `myorg/app`:
 
+**Phase 1: Fork PR Abuses Base OIDC**
+
 ```mermaid
 sequenceDiagram
     participant Fork as External Fork PR
-    participant CI as Misconfigured CI Workflow
+    participant CI as Misconfigured CI
     participant Reg as OCI Registry
-    participant Gate as Naive Attestation Gate
 
-    Fork->>CI: Trigger pull_request_target with malicious Dockerfile
-    CI->>Reg: Push image and signed SLSA provenance (source is evil-fork)
-    Gate->>Reg: Run cosign verify-attestation --type slsaprovenance
-    Reg-->>Gate: Valid org CI signature and valid predicate type
-    Gate-->>Gate: Predicate contents ignored (source repo not checked)
-    Note over Gate: Image admitted despite untrusted source repository
+    Fork->>CI: Trigger pull_request_target
+    CI->>Reg: Push image + SLSA (source: evil-fork)
+```
+
+**Phase 2: Stage-1-Only Gate Bypass**
+
+```mermaid
+sequenceDiagram
+    participant Reg as OCI Registry
+    participant Gate as Naive Gate
+
+    Gate->>Reg: cosign verify-attestation --type slsaprovenance
+    Reg-->>Gate: Valid org signature + predicate type
+    Gate->>Gate: Ignore predicate source repo
+    Note over Gate: Image admitted from untrusted fork
 ```
 
 ### Root Cause Analysis

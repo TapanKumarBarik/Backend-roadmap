@@ -22,22 +22,16 @@ Every 15 seconds (configured via `--horizontal-pod-autoscaler-sync-period`), the
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Kubelet as Kubelet (cAdvisor)
-    participant MS as Metrics Server
-    participant HPA as HPA Controller Loop
-    participant Deploy as Deployment Controller
-    participant RS as ReplicaSet
-    participant Pods as Workload Pods
+    participant MS as Kubelet / Metrics
+    participant HPA as HPA Ctrl Loop
+    participant Work as Deploy / RS / Pods
 
-    Kubelet->>MS: Scrapes raw CPU/Memory usage every 10s
-    HPA->>MS: GET /apis/metrics.k8s.io/v1beta1/pods
-    MS-->>HPA: Returns current CPU millicores per Pod
-    Note over HPA: Computes Desired Replicas:<br/>desired = ceil(current * (currentMetric / targetMetric))
-    Note over HPA: Applies Stabilization Windows<br/>(Dampens rapid flapping)
-    HPA->>Deploy: PATCH spec.replicas (e.g. 2 -> 6)
-    Deploy->>RS: Adjust target replicas
-    RS->>Pods: Launch 4 new Pod replicas
-    Pods-->>Kubelet: Boot and report Ready: True
+    MS->>MS: cAdvisor scrapes CPU every 10s
+    HPA->>MS: GET metrics.k8s.io/v1beta1/pods
+    MS-->>HPA: Current CPU millicores
+    Note over HPA: ceil(curr * (val/target)) + stabilize
+    HPA->>Work: PATCH replicas (2 -> 6)
+    Work-->>MS: 4 new Pods boot -> Ready
 ```
 
 ---
@@ -46,19 +40,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    subgraph WorkloadScaling ["Application Workload Layer (Pods)"]
-        HPA["Horizontal Pod Autoscaler (HPA)<br/>Adjusts replica count (2 -> 10 Pods)<br/>Triggered by CPU%, Memory%, Custom Metrics"]
-        VPA["Vertical Pod Autoscaler (VPA)<br/>Adjusts Pod sizing (500m -> 2000m CPU)<br/>Requires Pod recreation (In-place resize in K8s 1.27+)"]
-        KEDA["KEDA (Event-Driven Autoscaler)<br/>Scales HPA from 0 -> N<br/>Triggered by Kafka lag, SQS queues, Redis keys"]
-    end
-
-    subgraph NodeScaling ["Infrastructure Cloud Layer (Nodes)"]
-        CA["Cluster Autoscaler / Karpenter<br/>Provisions real cloud VMs/EC2 when<br/>Pods are Unschedulable (Pending)"]
-    end
-
-    HPA -->|Pod Replicas Max Out Node| CA
-    KEDA -->|Directly Controls| HPA
-    VPA -.->|Mutually Exclusive on CPU/RAM| HPA
+    KEDA["KEDA (0 -> N Events)"] -->|"Controls"| HPA["HPA (Replica Count)"]
+    VPA["VPA (CPU/RAM Sizing)"] -.->|"Mutually Exclusive"| HPA
+    HPA -->|"Pods Pending"| CA["Cluster Autoscaler / Karpenter (Nodes)"]
 ```
 
 ---
@@ -147,23 +131,16 @@ Instead of scaling up to handle the load, the existing 4 Pods began dropping con
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Market as Opening Bell Volume Spike
-    participant Pods as 4 Market Data Pods (req: 100m, limit: 200m)
-    participant Linux as Linux Kernel CFS Bandwidth Controller
-    participant MS as Metrics Server
-    participant HPA as HPA Controller
-    actor SRE as On-Call SRE
+    participant Pods as 4 Pods (lim 200m)
+    participant Linux as Linux CFS Kernel
+    participant HPA as Metrics / HPA
 
-    Market->>Pods: 10,000 req/sec incoming burst
-    Pods->>Linux: Container requests CPU time beyond 200m limit
-    Note over Linux: CFS Quota enforcement triggers!<br/>Process is hard-throttled for 80% of each 100ms CFS period!
-    Note over Pods: Application threads freeze!<br/>Incoming TCP sockets queue up and drop.
-    MS->>Pods: Scrape CPU usage across window...
-    Note over MS: Throttled process consumed only 140m CPU<br/>because the kernel blocked execution!
-    MS-->>HPA: Reports: 140m / 100m = 70% (Below scale-up panic threshold)
-    HPA-->>Pods: Replicas left at 4. No emergency scale triggered!
-    Pods-->>Market: 100% 504 Gateway Timeouts
-    SRE->>HPA: Manual emergency override: kubectl scale --replicas=40
+    Note over Pods: 10,000 req/s burst hits pods
+    Pods->>Linux: Requests CPU > 200m limit
+    Note over Linux: CFS hard-throttles 80% of 100ms period
+    HPA->>Pods: Scrape CPU usage
+    Note over HPA: Throttled pods only burn 140m (70%)
+    HPA-->>Pods: No scale-up! 100% 504 Timeouts
 ```
 
 ### Root Cause Analysis

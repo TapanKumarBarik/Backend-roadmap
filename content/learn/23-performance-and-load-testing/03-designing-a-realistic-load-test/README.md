@@ -19,21 +19,27 @@ You can now write a k6 script ([module 01](../01-k6-fundamentals/README.md)) and
 
 A realistic load test separates user populations into independent k6 `scenarios`, reads test keys once via `SharedArray`, preserves stateful session flow through response correlation, and enforces steady-state SLO thresholds:
 
+**Step 1: Shared Dataset & Multi-Population Scenarios**
+
 ```mermaid
 flowchart LR
-    Data["SharedArray (users.json / skus.csv loaded once)"] --> ScenA
+    Data["SharedArray\n(users.json / skus.csv)"]
+    ScenA["browsers\n(ramping-vus + sleep)"]
+    ScenB["checkers\n(constant-arrival-rate)"]
+
+    Data --> ScenA
     Data --> ScenB
+```
 
-    subgraph Scenarios["k6 Multi-Population Scenarios"]
-        ScenA["browsers (ramping-vus + randomized sleep)"]
-        ScenB["checkers (constant-arrival-rate open model)"]
-    end
+**Step 2: Cache-Busting, Correlation & Steady-State SLO**
 
-    ScenA -->|70% GET /products + 20% /search| CacheMiss["Varied Keys Defeat 100% Cache Hit"]
-    ScenB -->|10% POST /login -> extract JWT -> POST /checkout| Stateful["Correlated DB + Lock Path"]
-    CacheMiss --> Target["Target App + Cache + DB Pool"]
-    Stateful --> Target
-    Target --> Steady["Ramp Warm-Up Excluded -> Evaluate Steady-State SLO"]
+```mermaid
+flowchart TD
+    Mix["70% Browse / 20% Search / 10% Checkout\n(Varied Keys + JWT Correlation)"]
+    Target["Target App + Cache + DB Pool"]
+    Steady["Exclude Ramp Warm-Up ->\nEvaluate Steady-State SLO"]
+
+    Mix --> Target --> Steady
 ```
 
 ### Why a uniform flood is worse than no test
@@ -133,17 +139,15 @@ To certify a retail API for Black Friday, an engineering team ran a 500-VU scrip
 
 ```mermaid
 sequenceDiagram
-    participant Test as Uniform Flood Test (GET /products/42)
-    participant Real as Black Friday Shoppers (80k SKUs + Checkout)
+    participant Traffic as Test vs Black Friday
     participant Redis as Redis Cache
-    participant DB as PostgreSQL (200 Connections)
+    participant DB as Postgres (200 Conns)
 
-    Test->>Redis: 500 VUs all request SKU 42
-    Redis-->>Test: 99.9% Cache Hit (p95 = 18ms, DB idle)
-    Real->>Redis: Distinct SKUs + search + correlated checkout
-    Redis-->>Real: 62% Cache Misses
-    Redis->>DB: Heavy uncached reads + transactional writes
-    DB-->>Real: Connection pool saturates -> 504 Timeout
+    Traffic->>Redis: Test: 500 VUs all hit SKU 42
+    Redis-->>Traffic: 99.9% Hit (p95=18ms, DB idle)
+    Traffic->>Redis: Prod: 80k SKUs + search + checkout
+    Redis-->>Traffic: 62% Miss -> heavy DB reads/writes
+    DB-->>Traffic: Pool saturates -> 504 Timeout
 ```
 
 ### Root Cause Analysis

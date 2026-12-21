@@ -16,28 +16,31 @@
 
 Rebasing is not a merge; it is a **replay engine**. Git lifts your branch's unique commits, resets your branch pointer to the target base, and re-applies each commit diff sequentially as brand-new commits:
 
+**Step 1: Before Rebase (Diverged from Base Commit B)**
+
+```mermaid
+flowchart LR
+    B["Commit B<br/>(Base)"] --> M1["Commit M1"] --> M2["Commit M2<br/>(main)"]
+    B --> F1["Commit F1<br/>(a1b2)"] --> F2["Commit F2<br/>(c3d4, feature)"]
+```
+
+**Step 2: Replay Mechanism (`git rebase main`)**
+
 ```mermaid
 flowchart TD
-    subgraph Before["Before Rebase: Diverged from Base (Commit B)"]
-        direction LR
-        B["Commit B (Base)"] --> M1["Commit M1"] --> M2["Commit M2 (main)"]
-        B --> F1["Commit F1 (a1b2)"] --> F2["Commit F2 (c3d4, feature)"]
-    end
+    Step1["1. Store diffs of F1 and F2 in temporary patch state"]
+    Step2["2. Reset feature branch pointer to M2 (new base)"]
+    Step3["3. Apply F1 onto M2 -> New SHA-1: F1' (e5f6)"]
+    Step4["4. Apply F2 onto F1' -> New SHA-1: F2' (89ab)"]
 
-    subgraph ReplayAction["Replay Mechanism: git rebase main"]
-        direction TB
-        Step1["1. Store diffs of F1 and F2 in temporary patch state"]
-        Step2["2. Reset feature branch pointer to M2 (new base)"]
-        Step3["3. Apply F1 onto M2 -> New SHA-1: F1_prime (e5f6)"]
-        Step4["4. Apply F2 onto F1_prime -> New SHA-1: F2_prime (89ab)"]
-    end
+    Step1 --> Step2 --> Step3 --> Step4
+```
 
-    subgraph After["After Rebase: Strictly Linear History"]
-        direction LR
-        B2["Commit B"] --> M1_2["Commit M1"] --> M2_2["Commit M2 (main)"] --> F1_Prime["Commit F1_prime (e5f6)"] --> F2_Prime["Commit F2_prime (89ab, feature)"]
-    end
+**Step 3: After Rebase (Strictly Linear History)**
 
-    Before --> ReplayAction --> After
+```mermaid
+flowchart TD
+    B2["Commit B"] --> M1_2["M1"] --> M2_2["M2 (main)"] --> F1_Prime["F1' (e5f6)"] --> F2_Prime["F2' (89ab, feature)"]
 
     classDef newCommit fill:#fff3e0,stroke:#e65100,stroke-width:2px;
     class F1_Prime,F2_Prime newCommit;
@@ -131,22 +134,32 @@ git bisect reset                 # Always return HEAD to normal when done
 
 ## 5. Production War Story (`INC-2024-1108`): The Shared Branch Force-Push Havoc
 
+**Step 1: Alice Rewrites & Force-Pushes Shared History**
+
 ```mermaid
 sequenceDiagram
     actor Alice as Senior Developer
-    actor Bob as Teammate
-    participant Origin as Shared GitHub Remote (origin/staging)
+    participant Origin as GitHub Remote (origin/staging)
 
     Alice->>Origin: git push origin staging (Shared branch)
-    Note over Alice: Alice runs git rebase -i and squashes 6 commits
+    Note over Alice: Runs git rebase -i, squashes 6 commits
     Note over Alice: All 6 commit SHA-1 hashes change locally
     Alice->>Origin: git push --force origin staging
     Note over Origin: Remote history overwritten, old hashes deleted
+```
+
+**Step 2: Bob Pulls & Triggers Merge Conflict Storm**
+
+```mermaid
+sequenceDiagram
+    actor Bob as Teammate
+    participant Origin as GitHub Remote (origin/staging)
+
     Bob->>Origin: git pull origin staging
-    Note over Bob: Git sees local and remote commits with DIFFERENT hashes
+    Note over Bob: Local & remote commits have DIFFERENT hashes
     Note over Bob: Default git pull merges both divergent histories
     Note over Bob: 12 duplicate commits and 85 merge conflicts erupt
-    Note over Alice,Bob: Emergency SEV-1: Staging locked for 3 hours to untangle
+    Note over Bob,Origin: Emergency SEV-1: Staging locked 3 hours to untangle
 ```
 
 ### The Incident

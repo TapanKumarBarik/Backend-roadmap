@@ -19,20 +19,23 @@ Three earlier modules touched secrets and each stopped at "the basics": `02/09` 
 
 In production, a secret has a complete **lifecycle**: created, distributed to workloads, used, **rotated**, and **revoked**. Your consumption path (mounted CSI file vs. synced Kubernetes environment variable) determines whether a rotation propagates live or remains frozen until container restart, while OIDC federation removes standing secrets from CI altogether.
 
+**Step 1: CI-to-Azure OIDC Federation (No Stored Secrets)**
+
 ```mermaid
 flowchart TD
-    subgraph CI_Boundary["CI to Azure Trust Boundary (No Stored Secrets)"]
-        GHA["GitHub Actions Runner"] -->|"Per-Run Short-Lived OIDC JWT"| Ent["Microsoft Entra ID Federated Trust"]
-        Ent -->|"Scoped Ephemeral Access Token"| Deploy["Deploy to AKS / Push to ACR"]
-    end
+    GHA["GitHub Actions Runner"] -->|"Per-Run Short-Lived OIDC JWT"| Ent["Microsoft Entra ID Federated Trust"]
+    Ent -->|"Scoped Ephemeral Access Token"| Deploy["Deploy to AKS / Push to ACR"]
+```
 
-    subgraph Runtime_Secrets["Runtime Secret Delivery & Rotation Loop"]
-        AKV["Azure Key Vault (Versioned Source of Truth)"] -->|"CSI Poll Interval (e.g. 2m)"| CSI["Secrets Store CSI Driver"]
-        CSI -->|"Updates File In-Place"| FileMount["Pod Volume File (/mnt/secrets-store/db-pass)"]
-        CSI -->|"Optional Sync to K8s Secret"| K8sSec["Kubernetes Secret (Base64 Delivery Object)"]
-        FileMount -->|"App Re-Reads on Change"| HotApp["Live Rotation (Zero-Downtime)"]
-        K8sSec -->|"Injected at Container Start"| EnvApp["Frozen Env Var (Requires Rollout Restart)"]
-    end
+**Step 2: Runtime CSI Secret Delivery & Rotation Paths**
+
+```mermaid
+flowchart TD
+    AKV["Azure Key Vault (Versioned Source)"] -->|"CSI Poll (2m)"| CSI["Secrets Store CSI Driver"]
+    CSI -->|"Updates File In-Place"| FileMount["Volume File (/mnt/secrets-store/db-pass)"]
+    CSI -->|"Optional K8s Secret Sync"| K8sSec["Kubernetes Secret (Base64 Object)"]
+    FileMount -->|"App Re-Reads"| HotApp["Live Rotation (Zero-Downtime)"]
+    K8sSec -->|"Injected at Boot"| EnvApp["Frozen Env Var (Needs Restart)"]
 ```
 
 ### Core Concepts
@@ -107,22 +110,32 @@ Assume-breach (module 00): secrets *will* occasionally leak — into a log, a co
 
 A developer enabled verbose runner logging during a failed deployment, dumping `AZURE_CLIENT_SECRET` to build output. Noticing the mistake, they deleted the GitHub Actions run log and believed the leak was fixed. Automated scrapers had already harvested the token within 90 seconds. When the security team later rotated the database password in Azure Key Vault, Pods kept authenticating with the old password — and broke completely as soon as the old version was disabled.
 
+**Phase 1: Secret Leak in CI Logs & Automated Harvest**
+
 ```mermaid
 sequenceDiagram
-    participant CI as GitHub Actions Runner
+    participant CI as GitHub Actions
+    participant Attacker as Log Scraper
     participant Dev as On-Call Engineer
-    participant Attacker as Automated Log Scraper
+
+    CI->>CI: Verbose log prints AZURE_CLIENT_SECRET
+    Attacker->>CI: Scrape workflow output within 90s
+    Dev->>CI: Delete log without rotating secret
+    Note over Attacker: Holds valid long-lived SP secret
+```
+
+**Phase 2: Emergency Rotation & Frozen Env Var Outage**
+
+```mermaid
+sequenceDiagram
+    participant Dev as On-Call Engineer
     participant AKV as Azure Key Vault
     participant AKS as Production AKS Pods
 
-    CI->>CI: Verbose log prints AZURE_CLIENT_SECRET and DB_PASS
-    Attacker->>CI: Scrapes public/cached workflow output within 90s
-    Dev->>CI: Deletes workflow log without rotating credentials
-    Note over Attacker: Holds valid long-lived SP secret and leaked DB_PASS
-    Dev->>AKV: Emergency rotation sets db-pass v2 and disables v1
-    AKV-->>AKS: CSI driver updates synced K8s Secret in cluster
-    Note over AKS: Running Pods read DB_PASS from frozen env vars and fail auth
-    Dev->>AKS: Executes kubectl rollout restart to reload environment
+    Dev->>AKV: Rotate db-pass to v2 and disable v1
+    AKV-->>AKS: CSI driver updates synced K8s Secret
+    Note over AKS: Pods read frozen env vars and fail auth
+    Dev->>AKS: Run kubectl rollout restart
 ```
 
 ### Root Cause Analysis

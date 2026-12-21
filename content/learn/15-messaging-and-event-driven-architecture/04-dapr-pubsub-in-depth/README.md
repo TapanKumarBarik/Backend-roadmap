@@ -21,15 +21,22 @@ In track 6 module 05 you enabled Dapr, published to a topic, and it worked — b
 
 Dapr places a sidecar process next to your application so your code speaks stable HTTP/gRPC endpoints (`localhost:3500`) while Dapr handles broker SDKs, `secretRef` auth, topic access control, and Service Bus PeekLock settlement translation:
 
+**Step 1: Sidecar Publish & Broker Delivery**
+
 ```mermaid
-flowchart LR
-    PubApp["Publisher App (orders-api)"] -->|POST localhost:3500/v1.0/publish/orderpubsub/orders| PubSidecar["Dapr Sidecar (Enforces publishingScopes)"]
-    PubSidecar -->|AMQP via pubsub.azure.servicebus.topics + secretRef| SBTopic["Azure Service Bus Topic: orders"]
-    SBTopic -->|Sub per consumerID / app-id| SubSidecar["Worker Dapr Sidecar (PeekLock Receiver)"]
-    SubSidecar -->|"HTTP POST /orders (CloudEvent)"| WorkerApp["Worker App (orders-worker)"]
+flowchart TD
+    PubApp["orders-api"] -->|localhost:3500| PubSidecar["Dapr Sidecar (publishingScopes)"]
+    PubSidecar -->|AMQP + secretRef| SBTopic["Service Bus Topic: orders"]
+    SBTopic -->|Sub per consumerID| SubSidecar["Worker Dapr Sidecar (PeekLock)"]
+```
+
+**Step 2: HTTP Ack Contract & Settlement**
+
+```mermaid
+flowchart TD
+    SubSidecar["Worker Dapr Sidecar"] -->|POST /orders| WorkerApp["orders-worker"]
     WorkerApp -->|200 SUCCESS| CompleteMsg["Dapr Calls SB Complete"]
-    WorkerApp -->|5xx or RETRY| AbandonMsg["Dapr Calls SB Abandon"]
-    WorkerApp -->|200 DROP| DeadLetterMsg["Dapr Calls SB DeadLetter / deadLetterTopic"]
+    WorkerApp -->|5xx / DROP| Other["Abandon or DeadLetter"]
 ```
 
 ### Core Concepts
@@ -119,23 +126,30 @@ Field-by-field — a declarative subscription (tells Dapr to route a topic to a 
 
 ### What Happened
 
+**Phase 1: Shared `consumerID` Splits Traffic 50/50**
+
 ```mermaid
 sequenceDiagram
     participant API as orders-api
-    participant SB as ServiceBus_orders_Topic
     participant Sub as SharedSub_shared-orders
     participant Bill as billing-svc
-    participant Whse as warehouse-svc
 
-    Note over Bill,Whse: Both apps accidentally share consumerID shared-orders
-    API->>SB: Publish OrderPlaced Order-101 and Order-102
-    SB->>Sub: Single subscription created due to identical consumerID
-    Sub->>Bill: Deliver Order-101 (Whse never receives Order-101)
-    Sub->>Whse: Deliver Order-102 (Bill never receives Order-102)
-    Bill->>Bill: Spawn background Task and immediately return HTTP 200
-    Bill-->>Sub: Dapr sidecar calls Service Bus Complete on Order-101
-    Note over Bill: Postgres failover causes background Task to crash
-    Note over Sub: Order-101 already deleted from broker causing Permanent Loss
+    Note over Sub,Bill: billing & warehouse share consumerID shared-orders
+    API->>Sub: Publish Order-101 and Order-102
+    Sub->>Bill: Deliver Order-101 (warehouse misses 101)
+    Note over Sub: Sub delivers Order-102 only to warehouse
+```
+
+**Phase 2: Fire-and-Forget `200 OK` Drops Paid Order**
+
+```mermaid
+sequenceDiagram
+    participant Bill as billing-svc
+    participant Sub as SharedSub_shared-orders
+
+    Bill->>Bill: Spawn background Task & return HTTP 200
+    Bill-->>Sub: Dapr sidecar calls SB Complete on Order-101
+    Note over Bill,Sub: Postgres failover crashes Task; Order-101 lost!
 ```
 
 ### Root Cause Analysis

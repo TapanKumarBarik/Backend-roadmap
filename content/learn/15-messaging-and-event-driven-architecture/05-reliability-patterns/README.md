@@ -21,25 +21,31 @@ At-least-once delivery (modules 00, 02, 04) is a promise with sharp edges: messa
 
 Reliability spans both sides of the broker: the **Transactional Outbox** prevents lost or phantom events across DB + broker, while the **6-Step Reliable Consumer** handles duplicates, poison payloads, and transient faults without wedging queues:
 
+**Step 1: Producer Side (Transactional Outbox)**
+
 ```mermaid
 flowchart TD
-    subgraph Producer["Producer Side (Transactional Outbox)"]
-        API["Order Service"] --> LocalTx["1 ACID DB Transaction: Insert Order + Outbox Row"]
-        LocalTx --> Relay["Outbox Relay (Poll SKIP LOCKED / CDC)"]
-        Relay -->|At-Least-Once Publish| Broker["Service Bus / Dapr"]
-    end
+    API["Order Service"] --> LocalTx["1. ACID Tx: Order + Outbox Row"]
+    LocalTx --> Relay["Outbox Relay (SKIP LOCKED / CDC)"]
+    Relay -->|At-Least-Once Publish| Broker["Service Bus / Dapr"]
+```
 
-    subgraph Consumer["Consumer Side (6-Step Reliable Pipeline)"]
-        Broker --> S1["1. Receive PeekLock"]
-        S1 --> S2{"2. Dedup Key Already Seen?"}
-        S2 -->|Yes| S2NoOp["Complete & Return (No-Op)"]
-        S2 -->|No| S3{"3. Payload Schema Valid?"}
-        S3 -->|Invalid Poison| S3DLQ["Dead-Letter Immediately With Reason"]
-        S3 -->|Valid| S4["4. Side Effect + Dedup Key + Outbox in 1 ACID Tx"]
-        S4 -->|Commit OK| Complete["Complete Message"]
-        S4 -->|Transient Fault| S5["5. Bounded Exponential Backoff + Jitter"]
-        S5 -->|Retries Exhausted| S6["6. Auto-DLQ (Monitored + Redrive)"]
-    end
+**Step 2: Consumer Validation & Deduplication**
+
+```mermaid
+flowchart TD
+    Broker["Broker"] --> S1["1. Receive PeekLock"]
+    S1 --> S2{"2. Dedup Key Seen?"}
+    S2 -->|Yes| S2NoOp["Complete & Return (No-Op)"]
+    S2 -->|No| S3["3. Validate Schema (Invalid -> DLQ)"]
+```
+
+**Step 3: Consumer Transaction & Retry/DLQ**
+
+```mermaid
+flowchart TD
+    S4["4. Side Effect + Dedup + Outbox (1 Tx)"] -->|Commit OK| Complete["Complete Message"]
+    S4 -->|Transient Fault| S5["5. Exp Backoff + Jitter -> Auto-DLQ"]
 ```
 
 ### Core Concepts
@@ -146,22 +152,31 @@ Flag breakdown — `az servicebus queue create ... --default-message-time-to-liv
 
 ### What Happened
 
+**Phase 1: Dual-Write Publishes Phantom Order**
+
 ```mermaid
 sequenceDiagram
     participant Checkout as CheckoutAPI
-    participant DB as OrdersDB
     participant SB as ServiceBus_orders
     participant Ship as ShippingWorker
 
     Checkout->>SB: 1. Publish OrderPlaced (BEFORE DB commit)
-    Checkout->>DB: 2. INSERT order (Database Deadlock or Timeout causing Rollback)
+    Note over Checkout: 2. DB INSERT deadlocks and rolls back!
     SB->>Ship: 3. Deliver phantom OrderPlaced
-    Ship->>Ship: Dispatch shipping label for nonexistent order
-    Note over SB,Ship: Separately on Session tenant-vip
-    SB->>Ship: Deliver corrupt payload A1 (Session tenant-vip locked)
-    loop Tight Loop x50 (No Backoff, High MaxDeliveryCount)
-        Ship--xSB: JSON Parse Throws triggering Immediate Abandon
-        SB->>Ship: Immediately Redeliver A1 (A2..A14000 blocked behind A1)
+    Ship->>Ship: Dispatch label for nonexistent order
+```
+
+**Phase 2: Poison Pill Wedges Session `tenant-vip`**
+
+```mermaid
+sequenceDiagram
+    participant SB as ServiceBus_orders
+    participant Ship as ShippingWorker
+
+    SB->>Ship: Deliver corrupt A1 (Session tenant-vip locked)
+    loop Tight Loop x50 (No Backoff)
+        Ship--xSB: JSON Parse Throws -> Immediate Abandon
+        SB->>Ship: Redeliver A1 (A2..A14000 blocked behind A1)
     end
 ```
 

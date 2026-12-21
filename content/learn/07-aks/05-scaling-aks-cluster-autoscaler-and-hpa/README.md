@@ -19,37 +19,32 @@ You already know the Horizontal Pod Autoscaler (HPA) from the Kubernetes track �
 
 HPA and Cluster Autoscaler operate at distinct layers and communicate indirectly through **Pending Pods** in the Kubernetes API:
 
+**Part 1: Layer 1 — Metrics Pipeline & HPA Pod Scaling (15s–60s)**
+
 ```mermaid
 flowchart TD
-    subgraph Metrics["Metrics Pipeline"]
-        Kubelet["Node kubelet / cAdvisor"]
-        MetricsServer["metrics-server (Built-in on AKS)"]
-        Kubelet -->|Scrapes CPU and RAM| MetricsServer
-    end
+    MS["metrics-server<br/>(Scrapes kubelet & cAdvisor)"]
+    HPA["HPA Controller<br/>(Target: 50% requests.cpu)"]
+    Deploy["Deployment spec.replicas<br/>(min 1 to max 10)"]
+    Sched["kube-scheduler -> Pending Pods<br/>(Insufficient cpu if no headroom)"]
 
-    subgraph Layer1["Layer 1: Horizontal Pod Autoscaler (Fast: 15s-60s)"]
-        HPA["HPA Controller (Target: 50% of requests.cpu)"]
-        Deploy["Deployment spec.replicas (min 1 to max 10)"]
-        MetricsServer -->|Current Pod Utilization| HPA
-        HPA -->|Increases Replicas| Deploy
-    end
+    MS -->|Pod CPU & RAM| HPA
+    HPA -->|Increases replicas| Deploy
+    Deploy --> Sched
+```
 
-    subgraph SchedGate["Kubernetes Scheduler Gate"]
-        Sched["kube-scheduler"]
-        Pending["Excess Pods Sit Pending (Insufficient cpu)"]
-        Deploy --> Sched
-        Sched -->|No Node Has Free Allocatable Headroom| Pending
-    end
+**Part 2: Layer 2 — Cluster Autoscaler Node Provisioning (2–5 min)**
 
-    subgraph Layer2["Layer 2: AKS Cluster Autoscaler (VM Provisioning: 2-5 min)"]
-        CA["Cluster Autoscaler Controller"]
-        VMSS["Azure VM Scale Set (nodepool1: min 1 to max 3)"]
-        NewNode["New Standard_B2s Node Joins Ready"]
-        Pending -->|Triggers Scale-Up Scan| CA
-        CA -->|Checks maxCount Ceiling and Adds VM| VMSS
-        VMSS --> NewNode
-        NewNode -->|Pending Pods Transition to Running| Sched
-    end
+```mermaid
+flowchart TD
+    Pending["Unschedulable Pending Pods"]
+    CA["Cluster Autoscaler<br/>(Checks maxCount ceiling)"]
+    VMSS["Azure VM Scale Set<br/>(nodepool1: min 1 to max 3)"]
+    Running["New Standard_B2s Node Ready<br/>-> Pending Pods Running"]
+
+    Pending -->|Triggers scale-up scan| CA
+    CA -->|Adds VM| VMSS
+    VMSS --> Running
 ```
 
 ### Core Concepts
@@ -128,25 +123,33 @@ HPA reads live pod CPU/memory metrics from `metrics-server` just as on a local c
 
 In **Phase 1**, a backend team added `resources.limits.cpu: "1000m"` to their API Deployment but omitted `resources.requests.cpu`, assuming HPA would scale at 60% of the limit. During a promotional spike, CPU pegged near the 1-core limit while HPA reported `<unknown>/60%` and refused to scale past `minReplicas: 2`. In **Phase 2**, after fixing `requests.cpu: "250m"` in staging and raising Cluster Autoscaler `--max-count` to `15`, an engineer launched a `stress` load-generator Pod to test autoscaling, confirmed scale-out worked, closed their terminal for the weekend without deleting the load generator—leaving HPA at 50 replicas and Cluster Autoscaler holding 14 nodes running until Monday morning.
 
+**Step 1: Phase 1 — Missing `requests.cpu` Freezes HPA**
+
 ```mermaid
 sequenceDiagram
-    participant Traffic as Load Spike or Test Pod
     participant Metrics as metrics-server
     participant HPA as HPA Controller
     participant API as AKS API Server
+
+    Note over HPA: Deployment lacks resources.requests.cpu
+    Metrics-->>HPA: Report 950m actual CPU usage
+    HPA-->>API: Event FailedGetResourceMetric (missing request)
+    Note over HPA: TARGETS shows unknown, frozen at 2 replicas
+```
+
+**Step 2: Phase 2 — Orphaned Load Generator Exhausts Node Pool**
+
+```mermaid
+sequenceDiagram
+    participant Traffic as Stress Pod
+    participant API as AKS API & HPA
     participant CA as Cluster Autoscaler
 
-    Note over HPA: Phase 1 - Deployment lacks resources.requests.cpu
-    Traffic->>API: CPU climbs to 950m
-    Metrics-->>HPA: Report 950m actual CPU
-    HPA-->>API: Event FailedGetResourceMetric missing request for cpu
-    Note over HPA: TARGETS shows unknown and HPA stays frozen at 2 replicas
-
-    Note over CA: Phase 2 - Requests fixed but load generator left running
     Traffic->>API: Continuous synthetic CPU burn
-    HPA->>API: Scale Deployment up to 50 replicas
-    API->>CA: 38 Pods Pending due to Insufficient cpu
-    CA->>API: Provision nodes up to max-count 15 over the weekend
+    API->>API: HPA scales Deployment to 50 replicas
+    API->>CA: 38 Pods Pending (Insufficient cpu)
+    CA->>API: Provision 14 nodes up to max-count 15
+    Note over CA: Runs all weekend until Monday morning
 ```
 
 ### Root Cause Analysis

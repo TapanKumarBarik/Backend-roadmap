@@ -15,25 +15,36 @@
 
 In production CI architectures, code verification operates across distinct tiers ordered by execution speed and resource cost:
 
+**Part 1: Static Checks & Unit Tests on Runner**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer (Pull Request)
-    participant GH as GitHub Pull Request
-    participant Runner as GitHub Actions Runner VM
-    participant Services as Service Containers (Postgres & Redis)
-    participant Gate as Branch Protection Engine
+    actor Dev as Developer
+    participant GH as GitHub PR
+    participant Runner as Actions Runner VM
 
-    Dev->>GH: Open Pull Request (feature -> main)
+    Dev->>GH: Open PR (feature -> main)
     GH->>Runner: Trigger ci-verification.yml
-    Note over Runner: Phase 1: Fast Static Checks (30s)<br/>Linters, Formatters, Gitleaks Secret Scan
-    Note over Runner: Phase 2: Unit Test Suite (60s)<br/>Isolated in-memory business logic tests
-    Runner->>Services: Spin up ephemeral Postgres & Redis containers
-    Services-->>Runner: Healthchecks pass (Port 5432 & 6379 ready)
-    Note over Runner: Phase 3: Integration Test Suite (120s)<br/>Executes real SQL migrations & transactions
-    Runner->>Gate: POST /repos/.../statuses (Check: 'ci/test-suite' -> SUCCESS)
-    Gate-->>GH: Verify branch up-to-date with main: Validated!
-    GH-->>Dev: Merge Button Unlocked (Green Checkmark)
+    Note over Runner: Phase 1: Static Checks (30s)<br/>Linters, Formatters, Gitleaks
+    Note over Runner: Phase 2: Unit Tests (60s)<br/>In-memory business logic
+    Runner-->>GH: Static & Unit phases passed
+```
+
+**Part 2: Ephemeral Service Containers & Branch Gate**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Runner as Actions Runner VM
+    participant Services as Services (Postgres & Redis)
+    participant Gate as Branch Protection
+
+    Runner->>Services: Start ephemeral Postgres & Redis
+    Services-->>Runner: Healthchecks pass (5432 & 6379)
+    Note over Runner: Phase 3: Integration Tests (120s)<br/>Real SQL migrations & txns
+    Runner->>Gate: Post ci/test-suite: SUCCESS
+    Gate-->>Runner: Up-to-date with main - merge unlocked
 ```
 
 ---
@@ -42,21 +53,17 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    subgraph RunnerVM ["GitHub Actions Runner VM (ubuntu-latest)"]
-        subgraph HostContext ["Host Runner Environment"]
-            TestRunner["Language Test Runner<br/>(go test / npm test / pytest)"]
+    subgraph RunnerVM ["Actions Runner VM (ubuntu-latest)"]
+        TestRunner["Language Test Runner<br/>(go test / npm test / pytest)"]
+        subgraph DockerBridge ["Service Containers (tmpfs)"]
+            Postgres["PostgreSQL 16<br/>127.0.0.1:5432"]
+            Redis["Redis 7<br/>127.0.0.1:6379"]
         end
-
-        subgraph DockerBridge ["Docker Container Network (Service Containers)"]
-            Postgres["PostgreSQL 16<br/>(Image: postgres:16-alpine)<br/>Mapped: 127.0.0.1:5432"]
-            Redis["Redis 7<br/>(Image: redis:7-alpine)<br/>Mapped: 127.0.0.1:6379"]
-        end
+        TestRunner -->|"TCP :5432"| Postgres
+        TestRunner -->|"TCP :6379"| Redis
     end
-
-    TestRunner -->|TCP localhost:5432| Postgres
-    TestRunner -->|TCP localhost:6379| Redis
-    NoteHost["Test runner executes natively on host VM for max CPU performance.<br/>Database runs in container with tmpfs in-memory storage for 10x faster I/O."]
-    HostContext --- NoteHost
+    NoteHost["Host runner = max CPU<br/>tmpfs DB = 10x faster I/O"]
+    Postgres --- NoteHost
 ```
 
 ---
@@ -118,24 +125,36 @@ Engineers routinely hit "Re-run all jobs" until the run randomly turned green. D
 
 ### The Catastrophic Failure Sequence
 
+**Part 1: Flaky Test Retried Until False Green**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer (Under Pressure)
-    participant GH as GitHub PR Interface
-    participant CI as GitHub Actions Runner
+    actor Dev as Developer
+    participant GH as GitHub PR
+    participant CI as Actions Runner
+
+    Dev->>GH: Open PR with flawed migration
+    GH->>CI: Run integration tests
+    Note over CI: Test 84 fails on FK error (RED)
+    Dev->>GH: Re-run failed jobs (Attempts 2 & 3 fail)
+    Dev->>GH: Re-run (Attempt 4 PASSES via race timing)
+    CI-->>GH: Status check reports GREEN
+```
+
+**Part 2: Stale Merge & Schema Annihilation**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as Developer
+    participant GH as GitHub PR
     participant DB as Production Database
 
-    Dev->>GH: Open PR with flawed database migration
-    GH->>CI: Run integration tests
-    Note over CI: Test 84 fails: Assertion error on unhandled foreign key!<br/>Status: Check Failed (RED)
-    Dev->>GH: Clicks 'Re-run failed jobs' (Attempt 2: Fails)
-    Dev->>GH: Clicks 'Re-run failed jobs' (Attempt 3: Fails)
-    Dev->>GH: Clicks 'Re-run failed jobs' (Attempt 4: PASSES due to race timing!)
-    Note over GH: Status check reports GREEN!<br/>Branch protection satisfied.
-    Dev->>GH: Merges PR to main
-    GH->>DB: CD executes migration: Drops legacy foreign key!
-    Note over DB: Production crash: 2,400 legacy merchant POS terminals offline!
+    Note over GH: Branch protection satisfied
+    Dev->>GH: Merge PR to main
+    GH->>DB: CD executes migration
+    Note over DB: Drops legacy foreign key<br/>2,400 merchant POS offline
 ```
 
 ### Root Cause Analysis

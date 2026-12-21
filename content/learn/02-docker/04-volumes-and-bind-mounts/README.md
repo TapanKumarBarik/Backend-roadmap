@@ -20,45 +20,42 @@
 Container storage bridges the gap between isolated Linux mount namespaces and host hardware:
 
 ```mermaid
-flowchart TD
-    subgraph ContainerMountNS["Container Mount Namespace (Liveness View)"]
-        VolTarget["/var/lib/postgresql/data<br/>(Database Storage Engine)"]
-        BindTarget["/app/src<br/>(Live Code View)"]
-        TmpfsTarget["/dev/shm or /tmp<br/>(Sensitive Session Keys)"]
-    end
-
-    subgraph StorageBackends["Host Storage Backends"]
-        NamedVol["Docker Managed Named Volume<br/>(Native ext4: /var/lib/docker/volumes/pgdata/_data)<br/>✅ High performance, Docker managed, persists across docker rm"]
-        HostDir["Host Filesystem Bind Mount<br/>(/home/user/project/src)<br/>✅ Instant hot-reload, developer edited"]
-        HostRAM["Host Volatile Memory (tmpfs)<br/>(Kernel Page Cache RAM)<br/>✅ Ultra-fast, zero disk persistence, safe for tokens"]
-    end
-
-    NamedVol <-->|"Direct VFS Mount"| VolTarget
-    HostDir <-->|"mount --bind"| BindTarget
-    HostRAM <-->|"RAM allocation"| TmpfsTarget
+flowchart LR
+    NamedVol["Named Volume (ext4)<br/>/var/lib/docker/volumes/..."] <-->|"VFS"| VolTarget["/var/lib/postgresql/data<br/>(Database)"]
+    HostDir["Host Bind Mount<br/>/home/user/project/src"] <-->|"--bind"| BindTarget["/app/src<br/>(Hot-Reload)"]
+    HostRAM["tmpfs (Host RAM)<br/>Page Cache"] <-->|"RAM"| TmpfsTarget["/dev/shm or /tmp<br/>(Tokens)"]
 ```
 
 ### 1.2 Volume Permission & UID/GID Alignment
 
 Because containers share the host kernel, file access permissions depend strictly on integer UIDs, not usernames:
 
+**Step 1: Permission Denied (UID Mismatch)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant HostUser as Host Kernel (UID 1000)
-    participant Vol as Named Volume (/data) Owned by UID 0 (root)
-    participant ContApp as Container Process (USER 10001:appuser)
+    participant ContApp as Container (UID 10001)
+    participant Vol as Volume (/data, UID 0, 0755)
 
-    Note over Vol: Initial Volume Permissions:<br/>Owner: root (UID 0)<br/>Mode: 0755 (rwxr-xr-x)
+    ContApp->>Vol: open("/data/database.sqlite", O_CREAT)
+    Note over Vol: Process UID 10001 != Owner UID 0<br/>Write bit for 'others' is 0!
+    Vol-->>ContApp: EACCES: Permission denied (Crash)
+```
 
-    ContApp->>Vol: open("/data/database.sqlite", O_CREAT|O_WRONLY)
-    Note over Vol: Kernel checks process credentials:<br/>Process UID 10001 != File Owner UID 0<br/>Write bit for 'others' is 0!
-    Vol-->>ContApp: EACCES: Permission denied (Container crashes!)
+**Step 2: Production Fix (Pre-chown)**
 
-    Note over HostUser,Vol: Production Fix (Init Container or Pre-chown):
-    HostUser->>Vol: docker run --rm -v myvol:/data alpine chown -R 10001:10001 /data
-    Note over Vol: Volume Permissions Updated:<br/>Owner: UID 10001, Mode: 0755
-    ContApp->>Vol: open("/data/database.sqlite", O_CREAT|O_WRONLY) -> SUCCESS!
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Host as Host / Init Container
+    participant Vol as Volume (/data)
+    participant ContApp as Container (UID 10001)
+
+    Host->>Vol: chown -R 10001:10001 /data
+    Note over Vol: Owner updated to UID 10001 (0755)
+    ContApp->>Vol: open("/data/database.sqlite", O_CREAT)
+    Vol-->>ContApp: SUCCESS
 ```
 
 ---
@@ -108,22 +105,33 @@ Notice the subtle typographical error in the host path: `/var/lib/posgresql/data
 - During a scheduled server maintenance cycle, a disk cleanup cron job wiped directories outside the standard `/var/lib/postgresql` path.
 - When the container restarted, the host directory was empty. The database initialized a brand-new, blank database cluster. Production appeared completely wiped, causing a 6-hour disaster recovery emergency.
 
+**Step 1: Silent Typo Directory Creation**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Eng as DevOps Script
-    participant Docker as Docker Daemon Engine
-    participant HostFS as Host Filesystem (/var/lib/...)
-    participant DB as Postgres Container
+    participant Docker as Docker Daemon
+    participant HostFS as Host FS (/var/lib/...)
 
-    Eng->>Docker: docker run -v /var/lib/posgresql/data:... (Typo!)
+    Eng->>Docker: docker run -v /var/lib/posgresql/data:...
     Docker->>HostFS: Check if directory exists
-    HostFS-->>Docker: Directory does not exist!
-    Note over Docker,HostFS: Legacy -v behavior: Silently mkdir /var/lib/posgresql/data!
-    Docker->>DB: Mount newly created empty folder
-    DB->>HostFS: Write 6 months of customer orders to typo folder!
-    Note over HostFS: Disk Cleanup Cron wipes untracked folder!
-    Note over DB: Container restarts -> ALL CUSTOMER DATA GONE!
+    HostFS-->>Docker: Not found
+    Note over Docker,HostFS: Legacy -v silently runs mkdir /var/lib/posgresql/data
+```
+
+**Step 2: Cleanup Wipe & Data Loss**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant DB as Postgres Container
+    participant HostFS as Host FS (/var/lib/posgresql/data)
+
+    DB->>HostFS: Write 6 months of orders to typo folder
+    Note over HostFS: Disk cleanup cron wipes untracked folder!
+    HostFS-->>DB: Container restarts -> Empty directory
+    Note over DB: Initializes blank DB (ALL DATA GONE!)
 ```
 
 ### The Post-Mortem & Fix

@@ -19,28 +19,23 @@ Everything so far kept `terraform.tfstate` as a file on your laptop. That's fine
 
 A remote backend separates **execution** (your laptop or an ephemeral CI runner) from **state persistence and coordination** (an Azure Storage container). Each independent Terraform root configuration writes to its own isolated blob `key`, protected by an Azure Storage **blob lease** whenever a state-mutating operation runs:
 
+**Part 1: Exclusive Blob Lease Locking**
+
 ```mermaid
 flowchart TD
-    subgraph Clients["Execution Environments"]
-        DevA["Engineer A Laptop (terraform apply)"]
-        CI["CI Runner (terraform plan or apply)"]
-        AKSStack["AKS Root Config (terraform_remote_state)"]
-    end
+    DevA["Engineer A Laptop<br/>(terraform apply)"] -->|Acquires lease & writes| NetBlob["Blob Key:<br/>network/terraform.tfstate"]
+    NetBlob --- Lease["Exclusive Blob Lease Lock<br/>(HTTP 409 Conflict if Held)"]
+    CI["CI Runner<br/>(terraform plan / apply)"] -.->|Blocked while lease active| Lease
+```
 
-    subgraph AzureBackend["Azure Storage Backend (rg-tfstate / sttfstate12345)"]
-        Container["Blob Container: tfstate"]
-        NetBlob["Blob Key: network/terraform.tfstate"]
-        AKSBlob["Blob Key: aks/terraform.tfstate"]
-        Lease["Exclusive Blob Lease Lock (HTTP 409 Conflict if Held)"]
-        Container --> NetBlob
-        Container --> AKSBlob
-        NetBlob --- Lease
-    end
+**Part 2: Isolated Stack State & Cross-Stack Reads**
 
-    DevA -->|Acquires Lease and Writes State| NetBlob
-    CI -.->|Blocked by Active Lease Error| Lease
-    AKSStack -->|Read-Only Output Lookup| NetBlob
-    AKSStack -->|Acquires Separate Lease| AKSBlob
+```mermaid
+flowchart TD
+    Container["Blob Container: tfstate<br/>(sttfstate12345)"] --> NetBlob["network/terraform.tfstate"]
+    Container --> AKSBlob["aks/terraform.tfstate"]
+    AKSStack["AKS Root Config<br/>(terraform_remote_state)"] -->|Read-only lookup| NetBlob
+    AKSStack -->|Acquires lease| AKSBlob
 ```
 
 ### Core Concepts
@@ -121,25 +116,36 @@ Teams often split infrastructure across configs (a "network" config, an "AKS" co
 
 ### What Happened
 
+**Part 1: Active Lease Conflict & Premature `force-unlock`**
+
 ```mermaid
 sequenceDiagram
-    participant CI as GitHub Actions Runner
-    participant Blob as Azure Storage Blob (network/terraform.tfstate)
+    participant CI as GitHub Actions
+    participant Blob as State Blob
     participant Eng as On-Call Engineer
 
     CI->>Blob: Acquire blob lease (ID 8e4a...)
-    Blob-->>CI: Lease granted
-    Note over CI: Applying slow VNet peering and route table updates (4 min)
+    Blob-->>CI: Lease granted (4-min peering apply)
     Eng->>Blob: Run terraform apply from laptop
-    Blob-->>Eng: Error acquiring the state lock (Held by CI ID 8e4a...)
-    Note over Eng: Assumes stale lock without checking GitHub Actions
+    Blob-->>Eng: Error: state lock held by 8e4a...
+    Note over Eng: Assumes stale lock without checking CI
     Eng->>Blob: terraform force-unlock 8e4a...
     Blob-->>Eng: Lease broken
-    Eng->>Blob: Acquire new lease and upload older state plus firewall rule
-    CI->>Blob: Attempt final state write after peering completes
-    Note over CI,Blob: Split-brain state mismatch drops peering records from JSON
+```
+
+**Part 2: Split-Brain Overwrite & Queued Destruction**
+
+```mermaid
+sequenceDiagram
+    participant CI as GitHub Actions
+    participant Blob as State Blob
+    participant Eng as On-Call Engineer
+
+    Eng->>Blob: Acquire new lease & upload older state
+    CI->>Blob: Final state write after peering completes
+    Note over CI,Blob: Split-brain drops 4 subnet & peering records
     Eng->>Blob: Run terraform plan again
-    Blob-->>Eng: Plans destruction of unmanaged subnets and peering
+    Blob-->>Eng: Plans destruction of unmanaged subnets
 ```
 
 ### Root Cause Analysis

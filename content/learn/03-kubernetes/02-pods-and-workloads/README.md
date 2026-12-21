@@ -21,34 +21,11 @@ A Kubernetes Pod is not a single container. It is a shared execution context com
 
 ```mermaid
 flowchart TD
-    subgraph KubeletNode["Worker Node: Linux Kernel"]
-        subgraph PodSandbox["Pod Sandbox: payment-service-7f9a (IP: 10.244.1.25)"]
-            Pause["Infra / Pause Container (pause:3.9)<br/>Holds Network Namespace & IPC"]
-            
-            subgraph Container1["Primary Application Container: api"]
-                AppProcess["Go/Node/Python Process<br/>Listening on 0.0.0.0:8080"]
-                AppMount["Mount: /var/log/app"]
-            end
-
-            subgraph Container2["Sidecar Container: log-forwarder"]
-                SidecarProcess["Fluentbit / Vector Agent<br/>Reads from /var/log/app"]
-                SidecarMount["Mount: /var/log/app"]
-            end
-
-            SharedVolume[("Shared In-Memory Volume: emptyDir<br/>/var/log/app")]
-        end
-    end
-
-    Pause -.->|"Shares Net NS & Loopback"| AppProcess
-    Pause -.->|"Shares Net NS & Loopback"| SidecarProcess
-    AppProcess -->|"Writes Logs"| SharedVolume
-    SidecarProcess -->|"Streams Logs"| SharedVolume
-    AppProcess <-->|"localhost:9090 (Mutual IPC)"| SidecarProcess
-
-    style PodSandbox fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style Container1 fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
-    style Container2 fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style SharedVolume fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
+    Pause["Pause Container (Net NS & IPC)"]
+    Pause -.->|"Loopback"| App["App: api (:8080)"]
+    Pause -.->|"Loopback"| Sidecar["Sidecar: log-forwarder"]
+    App -->|"Writes"| Vol[("emptyDir: /var/log/app")]
+    Sidecar -->|"Reads"| Vol
 ```
 
 ---
@@ -57,37 +34,30 @@ flowchart TD
 
 Understanding the operational boundaries of Startup, Liveness, and Readiness probes prevents premature restarts and traffic leakage:
 
+**Step 1: Startup Probe Gate**
+
 ```mermaid
-stateDiagram-v2
-    [*] --> Starting: Pod Scheduled to Node
-    Starting --> StartupProbeEvaluation: Image Pulled, PID 1 Spawned
+flowchart TD
+    Start["Pod Scheduled & PID 1 Spawned"] --> Check["Startup Probe"]
+    Check -->|"Retries Exhausted"| Kill["Kubelet Kills & Restarts"]
+    Check -->|"HTTP 200 OK"| Steady["Activate Liveness & Readiness"]
+```
 
-    state StartupProbeEvaluation {
-        [*] --> CheckStartup
-        CheckStartup --> StartupFailed: Probes Fail (Retries Exhausted)
-        CheckStartup --> StartupPassed: HTTP 200 OK
-        StartupFailed --> KubeletRestart: Kills & Restarts Container
-    }
+**Step 2: Liveness Probe Loop**
 
-    StartupPassed --> SteadyState: Liveness & Readiness Probes Activate
+```mermaid
+flowchart TD
+    Poll["Poll /livez (Process Alive?)"] -->|"200 OK"| OK["Container Stays Running"]
+    Poll -->|"3x Failures"| Kill["SIGTERM -> SIGKILL -> Restart"]
+```
 
-    state SteadyState {
-        state LivenessCheck {
-            [*] --> ProbeLiveness: Polls /livez (Is process frozen?)
-            ProbeLiveness --> LiveOK: 200 OK
-            ProbeLiveness --> LiveDeadlock: 3x Failures
-            LiveDeadlock --> KubeletRestart: SIGTERM -> SIGKILL -> Restart!
-        }
-        
-        --
-        
-        state ReadinessCheck {
-            [*] --> ProbeReadiness: Polls /readyz (Can it take traffic?)
-            ProbeReadiness --> ReadyOK: 200 OK -> Included in Service Endpoints
-            ProbeReadiness --> ReadyDegraded: 503 / Timeout -> Ejected from Endpoints!
-            ReadyDegraded --> ProbeReadiness: Continues Polling (NO RESTARTS!)
-        }
-    }
+**Step 3: Readiness Probe Loop**
+
+```mermaid
+flowchart TD
+    Poll["Poll /readyz (Ready for Traffic?)"] -->|"200 OK"| Ready["Added to Service Endpoints"]
+    Poll -->|"503 / Timeout"| Eject["Ejected from Endpoints (No Restart)"]
+    Eject -->|"Keep Polling"| Poll
 ```
 
 ---
@@ -144,21 +114,17 @@ $$\text{Guaranteed QoS} \iff \text{requests.cpu} == \text{limits.cpu} \land \tex
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 40,000 Concurrent Shoppers
     participant Pods as 20 Checkout Pods
-    participant Kubelet as Worker Node Kubelet
-    participant DB as Production PostgreSQL DB
+    participant Kubelet as Node Kubelet
+    participant DB as Prod PostgreSQL
 
-    Users->>Pods: Traffic Spike (40k req/s)
-    Pods->>DB: SQL Queries saturate connection pool (98% CPU)
-    Note over DB: Query Latency surges: 5ms -> 2,800ms
-    Kubelet->>Pods: GET /health (Executes DB SELECT 1)
-    Pods--xKubelet: Probe Timeout (>2000ms)
-    Note over Kubelet: 3 Consecutive Timeouts -> LIVENESS FAILURE!
-    Kubelet->>Pods: SIGKILL (Force-kills all 20 healthy pods!)
-    Note over Pods: Cluster Capacity drops to 0%! Complete Outage!
-    Kubelet->>Pods: Reboots containers simultaneously
-    Pods->>DB: 20 pods reconnect at once -> Connection Storm -> DB Crash!
+    Pods->>DB: 40k req/s spike (98% CPU)
+    Note over DB: Query latency: 5ms -> 2,800ms
+    Kubelet->>Pods: GET /health (SELECT 1)
+    Pods--xKubelet: Timeout (>2000ms) x3
+    Kubelet->>Pods: SIGKILL all 20 pods!
+    Kubelet->>Pods: Simultaneous reboot
+    Pods->>DB: 20x reconnect storm -> DB crash!
 ```
 
 - **The Resolution:** 

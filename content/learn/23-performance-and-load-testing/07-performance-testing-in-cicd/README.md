@@ -19,21 +19,27 @@ Every load test so far, you ran by hand — which means performance is only chec
 
 A trustworthy pipeline separates fast per-commit regression detection against a disposable ephemeral deployment from heavy capacity and autoscaling validation on a controlled schedule:
 
-```mermaid
-flowchart LR
-    subgraph PR["Tier 1: Per-PR CI Gate (~90s)"]
-        Build["Build PR Image"] --> Ephemeral["Deploy Ephemeral NS (pr-SHA)"]
-        Ephemeral --> Gate["k6 Modest Load + Warmup (p95 + Error Threshold)"]
-        Gate --> Export["Upload summary.json (if always)"]
-        Export --> Tear["Teardown Ephemeral NS (if always)"]
-        Gate -->|Exit 0| Merge["Allow Merge"]
-        Gate -->|Exit Non-Zero| Block["Block Merge with Tagged Cause"]
-    end
+**Tier 1: Per-PR CI Gate (~90s)**
 
-    subgraph Nightly["Tier 2: Scheduled / Release Capacity Test"]
-        Cron["Nightly Schedule or Release Tag"] --> ALT["Azure Load Testing Full Ramp"]
-        ALT --> Prom["Compare Baseline & Verify HPA/KEDA Scaling"]
-    end
+```mermaid
+flowchart TD
+    Build["Build PR Image ->\nDeploy Ephemeral NS (pr-SHA)"]
+    Gate["k6 Modest Load + Warmup\n(p95 + Error Threshold)"]
+    Export["Always: Upload summary.json\n& Teardown Ephemeral NS"]
+    Outcome["Exit 0: Allow Merge |\nNon-Zero: Block Merge"]
+
+    Build --> Gate --> Export --> Outcome
+```
+
+**Tier 2: Scheduled / Release Capacity Test**
+
+```mermaid
+flowchart TD
+    Cron["Nightly Schedule or Release Tag"]
+    ALT["Azure Load Testing Full Ramp"]
+    Prom["Compare Baseline &\nVerify HPA/KEDA Scaling"]
+
+    Cron --> ALT --> Prom
 ```
 
 ### The CI perf gate is a *different* test from your big load test
@@ -142,21 +148,31 @@ A GitHub Actions step (building on track 10's workflows):
 
 A backend team added a 15-second k6 step to GitHub Actions with `http_req_duration: ['p(95)<200']` (matching their exact 200ms production SLO with zero headroom) and no `http_req_failed` threshold. Because shared CI runners experienced intermittent CPU throttling and cold container starts, ~35% of healthy PRs randomly failed with `exit 99` and zero diagnostic details. Frustrated developers disabled branch protection and merged anyway. Two weeks later, a real N+1 query regression doubled checkout latency and sailed straight into production on a bypassed check.
 
+**Phase 1: Noisy Gate Triggers Bypass**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Developer PR
-    participant CI as Shared GitHub Runner
-    participant Gate as k6 Gate (15s, p95 under 200ms)
+    participant CI as Shared Runner
+    participant Gate as k6 Gate (15s, <200ms)
+
+    Dev->>CI: Open healthy PR (no perf change)
+    CI->>Gate: Run 15s load (no warmup/headroom)
+    Note over CI: Noisy neighbor CPU throttle (+45ms)
+    Gate-->>Dev: Exit 99 -> Dev bypasses perf check
+```
+
+**Phase 2: Real N+1 Regression Ships**
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer PR
+    participant Gate as k6 Gate
     participant Prod as Production Cluster
 
-    Dev->>CI: Open healthy PR (zero perf change)
-    CI->>Gate: Run 15s load without warmup or headroom
-    Note over CI: Noisy neighbor CPU throttle adds 45ms
-    Gate-->>Dev: Exit 99 (unactionable failure)
-    Dev->>CI: Bypass perf check and force merge
-    Dev->>CI: Open later PR introducing N+1 query
-    Gate-->>Dev: Exit 99 (assumed to be runner flake)
-    Dev->>Prod: Force merge ships N+1 to production
+    Dev->>Gate: Open PR with N+1 query
+    Gate-->>Dev: Exit 99 (assumed runner flake)
+    Dev->>Prod: Force merge ships N+1 to prod
 ```
 
 ### Root Cause Analysis

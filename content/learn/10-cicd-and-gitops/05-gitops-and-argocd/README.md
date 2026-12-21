@@ -17,62 +17,70 @@ Traditional push-based CI/CD requires external runners to hold cluster-admin cre
 
 ### The ArgoCD Reconciliation & Self-Healing Pipeline
 
+**Part 1: Declarative Git-to-Cluster Reconciliation**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer / CI Pipeline
-    participant Git as GitOps Manifest Repo (GitHub)
-    participant Argo as ArgoCD Controller (In-Cluster)
-    participant K8s as Kubernetes API Server
-    actor Operator as Rogue SRE (Manual kubectl edit)
+    participant Git as GitOps Repo
+    participant Argo as ArgoCD Controller
+    participant K8s as K8s API Server
 
-    Dev->>Git: git push (image: api:sha-a1b2c3d)
-    Argo->>Git: Periodic poll / Webhook sync event
-    Argo->>K8s: Query live cluster state (Live: api:sha-old)
-    Note over Argo: Compares Desired State (Git) vs Live State (Cluster)<br/>Status: OutOfSync!
+    Note over Git: Dev/CI pushes api:sha-a1b2c3d
+    Argo->>Git: Poll / Webhook sync event
+    Argo->>K8s: Query live state (api:sha-old)
+    Note over Argo: Desired != Live -> OutOfSync
     Argo->>K8s: Apply 3-way strategic merge patch
-    K8s-->>Argo: Resources updated to api:sha-a1b2c3d
-    Argo-->>Git: Status: Synced & Healthy (Green)
+    K8s-->>Argo: Updated to sha-a1b2c3d (Synced)
+```
 
-    rect rgb(255, 235, 235)
-        Note over Operator,K8s: Out-of-Band Manual Tampering!
-        Operator->>K8s: kubectl scale deployment/api --replicas=99
-        K8s-->>Operator: Replicas set to 99
-        Argo->>K8s: Detects drift! Git says 3, Live says 99!
-        Note over Argo: selfHeal: true triggered!
-        Argo->>K8s: Overwrites live state back to 3 replicas!
-        Note over Operator: Manual edit eradicated within 10 seconds!
-    end
+**Part 2: Drift Detection & Automated Self-Healing**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Operator as Rogue SRE
+    participant K8s as K8s API Server
+    participant Argo as ArgoCD Controller
+
+    Operator->>K8s: kubectl scale api --replicas=99
+    K8s-->>Operator: Replicas set to 99
+    Argo->>K8s: Detects drift (Git: 3, Live: 99)
+    Note over Argo: selfHeal: true triggered
+    Argo->>K8s: Overwrites live state to 3 replicas
+    Note over Operator: Manual edit reverted in 10s
 ```
 
 ---
 
 ### The "App of Apps" Multi-Cluster Topology
 
+**Part 1: Hub Control Plane & GitOps Monorepo**
+
 ```mermaid
 flowchart TD
-    subgraph ControlCluster ["Hub Management Cluster (ArgoCD)"]
-        RootApp["Root Application: 'App of Apps'<br/>(root-applications.yaml)"]
-        ArgoEngine["ArgoCD Application Controller"]
-    end
-
-    subgraph GitOpsRepo ["GitOps Monorepo (GitHub / GitLab)"]
-        AppManifests["apps/<br/>├── dev-cluster.yaml<br/>├── staging-cluster.yaml<br/>└── prod-cluster.yaml"]
-        WorkloadYAML["manifests/<br/>├── base/<br/>└── overlays/ (dev, staging, prod)"]
-    end
-
-    subgraph TargetClusters ["Target Kubernetes Environments"]
-        DevCluster["Dev Cluster (Namespace: apps)"]
-        StagingCluster["Staging Cluster (Namespace: apps)"]
-        ProdCluster["Production Multi-AZ Cluster (Namespace: apps)"]
-    end
+    RootApp["Root App: 'App of Apps'<br/>(root-applications.yaml)"]
+    ArgoEngine["ArgoCD Application Controller<br/>(Hub Management Cluster)"]
+    AppManifests["GitOps Repo: apps/<br/>dev, staging, prod-cluster.yaml"]
+    WorkloadYAML["GitOps Repo: manifests/<br/>base/ & overlays/"]
 
     RootApp --> ArgoEngine
-    ArgoEngine -->|Reads Hierarchy| GitOpsRepo
-    ArgoEngine -->|Pulls Workloads| WorkloadYAML
-    ArgoEngine -->|Reconciles Overlay| DevCluster
-    ArgoEngine -->|Reconciles Overlay| StagingCluster
-    ArgoEngine -->|Reconciles Overlay| ProdCluster
+    ArgoEngine -->|"Reads Hierarchy"| AppManifests
+    ArgoEngine -->|"Pulls Workloads"| WorkloadYAML
+```
+
+**Part 2: Multi-Cluster Overlay Reconciliation**
+
+```mermaid
+flowchart TD
+    ArgoEngine["ArgoCD Application Controller"]
+    DevCluster["Dev Cluster<br/>(ns: apps)"]
+    StagingCluster["Staging Cluster<br/>(ns: apps)"]
+    ProdCluster["Prod Multi-AZ<br/>(ns: apps)"]
+
+    ArgoEngine -->|"Reconciles dev"| DevCluster
+    ArgoEngine -->|"Reconciles staging"| StagingCluster
+    ArgoEngine -->|"Reconciles prod"| ProdCluster
 ```
 
 ---
@@ -140,27 +148,36 @@ The application immediately stabilized. However, 15 seconds later, the portal cr
 
 ### The Catastrophic Failure Sequence
 
+**Part 1: Out-of-Band Imperative Hotfix Stabilizes Service**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor SRE as On-Call SRE (Terminal)
-    participant K8s as Kubernetes API Server
-    participant Argo as ArgoCD Reconciler (selfHeal: true)
-    participant Git as Git Repository (Declared: replicas=3)
-    actor Users as Active Banking Users
+    actor SRE as On-Call SRE
+    participant K8s as K8s API Server
+    actor Users as Banking Users
 
-    SRE->>K8s: kubectl scale deployment auth-gateway --replicas=30
-    K8s-->>SRE: Replicas scaled to 30!
-    Users->>K8s: Inbound auth requests succeed! Service healthy!
-    Note over Argo,K8s: 15 Seconds Later: Periodic reconciliation cycle runs...
-    Argo->>K8s: Get auth-gateway spec (Live replicas: 30)
-    Argo->>Git: Read production manifest (Git replicas: 3)
-    Note over Argo: ALERT: Drift Detected! Live cluster does not match Git!<br/>selfHeal policy is active!
-    Argo->>K8s: Overwrite live deployment with Git state: replicas=3!
-    Note over K8s: Terminates 27 healthy Pods immediately!
-    Users-->>SRE: 100% Authentication Failure: Outage resurrected!
-    SRE->>K8s: Panic: Re-executes kubectl scale command...
-    Note over Argo: ArgoCD undoes the fix again 10 seconds later!
+    SRE->>K8s: kubectl scale auth-gateway --replicas=30
+    K8s-->>SRE: Scaled to 30 Pods
+    Users->>K8s: Inbound auth requests
+    K8s-->>Users: Requests succeed - service healthy
+```
+
+**Part 2: ArgoCD Self-Heal Reverts Hotfix & Resurrects Outage**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Argo as ArgoCD Reconciler
+    participant Git as Git Repo (replicas=3)
+    participant K8s as K8s API Server
+
+    Note over Argo: 15s later: reconciliation cycle runs
+    Argo->>K8s: Read live spec (replicas: 30)
+    Argo->>Git: Read prod manifest (replicas: 3)
+    Note over Argo: Drift detected -> selfHeal: true active
+    Argo->>K8s: Overwrite live deployment to replicas=3
+    Note over K8s: Terminates 27 healthy Pods -> Outage returns
 ```
 
 ### Root Cause Analysis

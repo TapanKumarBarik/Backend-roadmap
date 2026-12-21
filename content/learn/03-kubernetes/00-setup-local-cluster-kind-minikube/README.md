@@ -19,55 +19,35 @@
 
 Unlike traditional virtual machine emulators, Kind leverages Docker's container runtime to simulate physical Kubernetes nodes as sibling Docker containers running on the host bridge network:
 
+**Part 1: Host CLI & Control Plane Node**
+
 ```mermaid
 flowchart TD
-    subgraph HostSystem["Host Operating System (Windows 11 WSL2 / Linux)"]
-        DockerDaemon["Docker Engine Daemon (dockerd)"]
-        Kubeconfig["Kubeconfig File (~/.kube/config)<br/>Context: kind-learning<br/>Target: 127.0.0.1:45389"]
-        KubectlCLI["kubectl CLI Client"]
-        
-        subgraph KindNetwork["Docker Bridge Network: kind (172.18.0.0/16)"]
-            subgraph ControlPlaneNode["Container: learning-control-plane (172.18.0.2)"]
-                APIServer["kube-apiserver (:6443)"]
-                ETCD[("etcd Storage (:2379)")]
-                Scheduler["kube-scheduler"]
-                CM["kube-controller-manager"]
-                ContainerdCP["containerd Runtime (Nested)"]
-                KubeletCP["kubelet"]
-            end
+    CLI["kubectl CLI (~/.kube/config)"] -->|"TCP :45389"| API["kube-apiserver (:6443)"]
 
-            subgraph WorkerNode1["Container: learning-worker (172.18.0.3)"]
-                KubeletW1["kubelet agent"]
-                ContainerdW1["containerd Runtime"]
-                KubeProxyW1["kube-proxy (iptables)"]
-                UserPod1["User Application Pod: checkout"]
-            end
-
-            subgraph WorkerNode2["Container: learning-worker2 (172.18.0.4)"]
-                KubeletW2["kubelet agent"]
-                ContainerdW2["containerd Runtime"]
-                KubeProxyW2["kube-proxy (iptables)"]
-                UserPod2["User Application Pod: inventory"]
-            end
-        end
+    subgraph CP["learning-control-plane (172.18.0.2)"]
+        API --> ETCD[("etcd (:2379)")]
+        API --> Ctrl["kube-scheduler & controller-manager<br/>+ kubelet & containerd"]
     end
 
-    KubectlCLI -->|"HTTPS Handshake (Client Certs)"| Kubeconfig
-    Kubeconfig -->|"Forwarded TCP :45389"| APIServer
-    APIServer --> ETCD
-    APIServer --> Scheduler
-    APIServer --> CM
-    APIServer -.->|"gRPC Sync"| KubeletCP
-    APIServer -.->|"gRPC Sync"| KubeletW1
-    APIServer -.->|"gRPC Sync"| KubeletW2
-    KubeletW1 --> UserPod1
-    KubeletW2 --> UserPod2
+    style CP fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
+```
 
-    style HostSystem fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style KindNetwork fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style ControlPlaneNode fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
-    style WorkerNode1 fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
-    style WorkerNode2 fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
+**Part 2: Kind Docker Bridge & Worker Nodes**
+
+```mermaid
+flowchart TD
+    API["kube-apiserver (172.18.0.2:6443)"]
+
+    subgraph Bridge["Docker Bridge: kind (172.18.0.0/16)"]
+        W1["learning-worker (172.18.0.3)<br/>kubelet, containerd, kube-proxy -> Pod: checkout"]
+        W2["learning-worker2 (172.18.0.4)<br/>kubelet, containerd, kube-proxy -> Pod: inventory"]
+    end
+
+    API -.->|"gRPC Sync"| W1
+    API -.->|"gRPC Sync"| W2
+
+    style Bridge fill:#0f172a,stroke:#38bdf8,stroke-width:1px,color:#f8fafc
 ```
 
 ---
@@ -79,19 +59,15 @@ When an engineer issues a `kubectl` command, the client resolves a three-tier co
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer / Operator
     participant CLI as kubectl CLI
     participant Config as ~/.kube/config
-    participant API as kube-apiserver (Kind Control Plane)
+    participant API as kube-apiserver
 
-    Dev->>CLI: kubectl get pods -n production
-    CLI->>Config: Parse active 'current-context'
-    Note over Config: current-context: "kind-learning"<br/>Cluster: "kind-learning" (https://127.0.0.1:45389)<br/>Auth User: "kind-learning" (Client X.509 Certs)
-    CLI->>API: TLS Handshake (mTLS using client-certificate-data)
-    API->>API: Decrypt mTLS cert -> Authenticate user "kubernetes-admin"
-    API->>API: RBAC Authorization -> Check "pods/list" in namespace "production"
-    API-->>CLI: Return JSON PodList payload (HTTP 200 OK)
-    CLI-->>Dev: Formatted terminal table output
+    CLI->>Config: Read current-context (kind-learning)
+    Note over Config: https://127.0.0.1:45389 + X.509 cert
+    CLI->>API: mTLS Handshake + GET pods
+    API->>API: AuthN (admin) & RBAC (pods/list)
+    API-->>CLI: 200 OK (JSON PodList)
 ```
 
 ---
@@ -145,19 +121,16 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Engineer (Intending Local Kind Deletion)
-    participant Shell as Host Terminal (~/.kube/config)
-    participant EKS as AWS EKS Production Cluster (AWS Cloud)
-    actor Users as Active Production Shoppers
+    participant Shell as Engineer / Shell
+    participant EKS as AWS EKS Prod
+    participant Users as Prod Shoppers
 
-    Dev->>Shell: kubectl delete namespace staging (Intended for Kind!)
-    Note over Shell: Global context is pointed to:<br/>arn:aws:eks:us-east-1:.../prod-core!
-    Shell->>EKS: DELETE /api/v1/namespaces/staging
-    EKS->>EKS: Cascading termination of all production pods, secrets & volumes!
+    Shell->>EKS: kubectl delete ns staging
+    Note over Shell: Context was EKS prod-core, not Kind!
+    EKS->>EKS: Terminates 45 prod pods & volumes
     Users->>EKS: POST /api/v1/checkout
-    EKS-->>Users: 502 Bad Gateway / Connection Refused
-    Note over EKS,Users: Critical Global Outage: \$420,000 revenue impact
-    Dev->>Shell: Alerts fire! Discovery: Context was never verified!
+    EKS-->>Users: 502 Bad Gateway
+    Note over EKS,Users: 38-min outage ($420k impact)
 ```
 
 - **The Resolution:** 

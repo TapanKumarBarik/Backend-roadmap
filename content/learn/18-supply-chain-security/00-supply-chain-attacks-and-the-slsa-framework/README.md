@@ -19,32 +19,30 @@ Track 11 module 01 taught you to *scan* an image and to hold a mental model: "sc
 
 Every container travels a linear build-and-delivery pipeline from developer commit to running Pod. Attackers deliberately strike *upstream* of production runtime — compromising dependencies, repointing mutable base-image tags, or subverting CI runners — so malicious payloads inherit your organization's own trust boundaries:
 
+**Step 1: Upstream Threats & Build Plane**
+
 ```mermaid
-flowchart LR
-    subgraph Upstream["Upstream Threat Surface (Pre-Runtime)"]
-        Dep["Dependencies (npm / pip / Go)"]
-        Base["Base Image (Mutable Tag vs Digest)"]
-        Src["Source Repo (Reviewed Commit SHA)"]
-    end
+flowchart TD
+    Upstream["Upstream Threat Surface\n1. Compromised Dependencies (npm/pip/Go)\n2. Poisoned Base Image (Mutable Tag)\n3. Tampered Source / CI Step (Commit SHA)"]
+    CI["CI Runner / Builder\n(BuildKit / GitHub Actions)"]
+    Reg["OCI Registry\n(Image + Attached Proofs)"]
 
-    subgraph Build["Build & Registry Plane"]
-        CI["CI Runner / Builder (BuildKit / GitHub Actions)"]
-        Reg["OCI Registry (Image + Attached Proofs)"]
-        CI -->|Produces artifact and proofs| Reg
-    end
+    Upstream -->|Pre-runtime attack vectors| CI
+    CI -->|Produces artifact + proofs| Reg
+```
 
-    subgraph Runtime["Cluster Admission & Runtime"]
-        Gate["Admission Gate (Module 05)"]
-        Pod["Running Pod"]
-        Gate -->|Allows verified digest only| Pod
-    end
+**Step 2: Registry Proofs to Admission Gate**
 
-    Dep -->|Attack 1: Compromised package| CI
-    Base -->|Attack 2: Poisoned base tag| CI
-    Src -->|Attack 3: Tampered CI step| CI
+```mermaid
+flowchart TD
+    Reg["OCI Registry\n(Image + Attached Proofs)"]
+    Gate["Admission Gate\n(Module 05)"]
+    Pod["Running Pod"]
+
     Reg -->|1. What is in it? SBOM| Gate
     Reg -->|2. Is it authentic? Signature| Gate
     Reg -->|3. How was it built? Provenance| Gate
+    Gate -->|Allows verified digest only| Pod
 ```
 
 ### What a supply-chain attack actually is
@@ -148,21 +146,32 @@ Flag/field breakdown for `docker buildx imagetools inspect myreg.azurecr.io/app:
 
 A backend platform team maintained a payment service built with `FROM partner-registry.io/runtime/py-base:3.12`. Their CI pipeline strictly enforced `trivy image --exit-code 1 --severity HIGH,CRITICAL` before pushing to Azure Container Registry. Overnight, an attacker compromised credentials for `partner-registry.io` and overwrote the mutable `:3.12` tag with an identical OS/Python stack plus a compiled ELF helper inside `/usr/local/bin/` that had zero known CVEs. On Monday morning's rebuild, CI pulled the altered `:3.12` tag, Trivy reported `0 CRITICAL, 0 HIGH` vulnerabilities, and the pipeline automatically promoted the image to production:
 
+**Phase 1: Upstream Tag Poisoning & Blind Build**
+
 ```mermaid
 sequenceDiagram
     participant Attacker
     participant BaseReg as Upstream Registry
-    participant CI as CI Build Pipeline
-    participant Trivy as CVE Scanner Gate
-    participant Prod as Prod Cluster
+    participant CI as CI + Trivy Gate
 
-    Attacker->>BaseReg: Overwrite mutable tag py-base:3.12 with backdoored layer
-    CI->>BaseReg: Pull FROM partner-registry.io/runtime/py-base:3.12
-    BaseReg-->>CI: Returns poisoned digest (no CVE published yet)
-    CI->>Trivy: Scan built image for HIGH/CRITICAL CVEs
-    Trivy-->>CI: Exit 0 (0 known CVEs found)
-    CI->>Prod: Deploy image to production checkout pods
-    Prod->>Attacker: Outbound egress anomaly alerts SOC 14h later
+    Attacker->>BaseReg: Overwrite mutable py-base:3.12
+    CI->>BaseReg: Pull FROM py-base:3.12
+    BaseReg-->>CI: Return poisoned digest (no CVE)
+    CI->>CI: Trivy scans HIGH/CRITICAL CVEs
+    CI-->>CI: Exit 0 (0 known CVEs found)
+```
+
+**Phase 2: Silent Production Compromise**
+
+```mermaid
+sequenceDiagram
+    participant CI as CI Build Pipeline
+    participant Prod as Prod Cluster
+    participant Attacker
+
+    CI->>Prod: Deploy image to checkout pods
+    Note over Prod: Backdoored ELF runs undetected
+    Prod->>Attacker: Egress anomaly alerts SOC 14h later
 ```
 
 ### Root Cause Analysis

@@ -20,18 +20,11 @@ A landing zone (module 02) is only useful if you can hand out *many* of them con
 Combining Template Specs and Deployment Stacks gives you both a versioned, RBAC-controlled template artifact on the shelf and a locked, lifecycle-managed resource set in production:
 
 ```mermaid
-flowchart LR
-    Platform["Platform Team (Author Bicep/ARM)"]
-    Spec["Template Spec Resource (rg-specs: env-baseline v1.0.0 + v1.1.0)"]
-    Stack["Deployment Stack Handle (lz-corp at Sub/MG/RG Scope)"]
-    Resources["Managed Environment Resources (VNet, Route Table, Storage)"]
-    PortalUser["Portal or CLI User (With Contributor RBAC)"]
-
-    Platform -->|1. Publishes immutable version| Spec
-    Spec -->|2. Deploys pinned version| Stack
-    Stack -->|3. Creates and tracks as one unit| Resources
-    Stack -->|4. Enforces denySettings lock| Resources
-    PortalUser -.->|5. Out-of-band delete BLOCKED by denyDelete| Resources
+flowchart TD
+    Platform["Platform Team (Bicep/ARM)"] -->|"1. Publish"| Spec["Template Spec (env-baseline v1.0.0)"]
+    Spec -->|"2. Deploy"| Stack["Deployment Stack (lz-corp)"]
+    Stack -->|"3. Track + denySettings"| Resources["Managed Resources (VNet, UDR)"]
+    PortalUser["Portal User (Contributor)"] -.->|"4. Delete Blocked"| Resources
 ```
 
 ### The problem: repeatable, governed, managed-as-a-unit provisioning
@@ -139,21 +132,30 @@ Flag breakdown — `az stack sub create --name lz-corp --location eastus --templ
 
 A platform team migrated their landing zone spoke provisioning to Azure Deployment Stacks (`az stack sub create`), assuming "Deployment Stack" automatically meant Blueprint-style lock protection. However, their pipeline omitted `--deny-settings-mode` (or left it at `none`), so the stack tracked resources without locking them. During an unrelated DNS latency investigation, an app engineer with `Contributor` rights inside `sub-payments-corp` opened the Azure Portal and deleted `udr-spoke-to-firewall` thinking it would reset a stale route—immediately severing hub firewall routing.
 
+**Phase 1: Stack Without `denySettings` Leaves UDR Unlocked**
+
 ```mermaid
 sequenceDiagram
     participant Pipeline as Platform CI/CD
     participant Stack as Deployment Stack (denySettings: none)
-    participant SpokeNet as Spoke Network Resources (udr-spoke-to-firewall)
-    participant AppEng as App Engineer (Contributor in Portal)
+    participant SpokeNet as Spoke Network (udr-spoke)
 
-    Pipeline->>Stack: Deploy landing-zone Template Spec v1.2.0 with deny-settings-mode none
-    Stack-->>SpokeNet: Creates VNet peering and udr-spoke-to-firewall (unprotected)
-    Note over Stack: Stack tracks resource IDs without control-plane deny lock
-    AppEng->>SpokeNet: Delete udr-spoke-to-firewall in Azure Portal during debugging
-    SpokeNet-->>AppEng: 200 OK Deleted (ARM allows delete because denySettings is none)
-    SpokeNet-->>Pipeline: Egress traffic blackholed and SEV-1 outage alert fires
-    Pipeline->>Stack: Re-deploy stack with deny-settings-mode denyWriteAndDelete
-    Stack-->>SpokeNet: Restores UDR and blocks future out-of-band modifications
+    Pipeline->>Stack: Deploy Template Spec v1.2.0 (denySettings: none)
+    Stack-->>SpokeNet: Create VNet peering & udr-spoke (unlocked)
+    Note over Stack: Tracks IDs without control-plane deny lock
+```
+
+**Phase 2: Out-of-Band Delete & `denyWriteAndDelete` Fix**
+
+```mermaid
+sequenceDiagram
+    participant AppEng as App Engineer (Contributor)
+    participant SpokeNet as Spoke Network (udr-spoke)
+    participant Pipeline as Platform CI/CD
+
+    AppEng->>SpokeNet: Delete udr-spoke in Azure Portal
+    SpokeNet-->>AppEng: 200 OK Deleted (traffic blackholed -> SEV-1)
+    Pipeline->>SpokeNet: Re-deploy stack with denyWriteAndDelete
 ```
 
 ### Root Cause Analysis

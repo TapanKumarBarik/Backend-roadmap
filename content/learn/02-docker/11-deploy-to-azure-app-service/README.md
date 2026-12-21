@@ -19,41 +19,22 @@
 
 An **App Service Plan** represents dedicated managed compute virtual machines. One or more **Web Apps** execute container instances on that compute, receiving traffic routed via Azure's front-end reverse proxy tier:
 
+**Step 1: Edge TLS Termination & Port Forwarding**
+
 ```mermaid
 flowchart TD
-    subgraph AzureFrontend["Azure Edge & Traffic Ingress Tier"]
-        PublicTraffic["Public HTTPS Traffic<br/>https://api-prod.azurewebsites.net"]
-        FrontDoor["Azure Front Door / Application Gateway<br/>(TLS Termination, Managed Let's Encrypt / DigiCert)"]
-    end
+    Traffic["Public HTTPS<br/>api-prod.azurewebsites.net"] --> FrontDoor["Azure Front Door<br/>(TLS Termination)"]
+    FrontDoor -->|"Encrypted Forward"| Proxy["Envoy / Kudu Proxy<br/>(:443 -> WEBSITES_PORT :8000)"]
+    Proxy -->|"HTTP :8000"| App["payment-api (:8000)"]
+```
 
-    subgraph AppServicePlan["App Service Plan: production-plan (Linux B1 / P1v3 Compute)"]
-        subgraph RoutingEngine["App Service Internal Reverse Proxy (Envoy / Kudu)"]
-            PortTranslator["Port Forwarder & Health Prober<br/>Translates :443 Inbound -> WEBSITES_PORT :8000"]
-        end
+**Step 2: Container Sandbox & ACR Image Pull**
 
-        subgraph ContainerSandbox["Container Runtime Sandbox"]
-            DockerDaemon["Managed Docker Engine"]
-            subgraph WebAppContainer["Web App Container: payment-api"]
-                AppProcess["Node / Python / Go HTTP Server<br/>Listening on 0.0.0.0:8000"]
-                StorageMount["Persistent /home mount (Optional CIFS)"]
-            end
-        end
-    end
-
-    subgraph PrivateACR["Azure Container Registry (myacr.azurecr.io)"]
-        ImageDigest["payment-api:v2.1.0<br/>sha256:4a8b..."]
-    end
-
-    PublicTraffic --> FrontDoor
-    FrontDoor -->|"Encrypted Internal Forwarding"| PortTranslator
-    PortTranslator -->|"HTTP TCP Handshake to :8000"| AppProcess
-    DockerDaemon -->|"AcrPull via Managed Identity"| PrivateACR
-    DockerDaemon --> WebAppContainer
-
-    style AzureFrontend fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style AppServicePlan fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style ContainerSandbox fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
-    style PrivateACR fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
+```mermaid
+flowchart TD
+    ACR["Private ACR<br/>payment-api:v2.1.0"] -->|"AcrPull (Identity)"| Docker["Managed Docker Engine"]
+    Docker --> App["Web App Container<br/>(payment-api)"]
+    App --> Storage["/home (Optional CIFS)"]
 ```
 
 ---
@@ -62,28 +43,34 @@ flowchart TD
 
 Deployment slots eliminate cold-start downtime. New container images are warmed up in an isolated staging environment before traffic is swapped instantaneously via Azure DNS/VIP pointer switching:
 
+**Step 1: Staging Warmup & Health Probe**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor DevOps as CI/CD Pipeline
-    participant FrontEnd as Azure Front End Load Balancer
-    participant ProdSlot as Production Slot (Active VIP)
-    participant StagingSlot as Staging Slot (Warmup VIP)
+    participant CI as CI/CD Pipeline
+    participant Staging as Staging Slot
     participant ACR as Container Registry
 
-    DevOps->>StagingSlot: Deploy new image tag: api:v2.0.0
-    StagingSlot->>ACR: Pull image layer blobs
-    StagingSlot->>StagingSlot: Spawn container & verify WEBSITES_PORT=8000
-    loop Healthcheck Warmup
-        StagingSlot->>StagingSlot: Probe http://localhost:8000/health (200 OK)
-    end
-    Note over StagingSlot: Container warmed up, caches primed, DB pool open!
-    
-    DevOps->>FrontEnd: Trigger Slot Swap (az webapp deployment slot swap)
-    Note over FrontEnd: Seamless Virtual IP (VIP) Pointer Switch!
-    FrontEnd->>ProdSlot: Shift traffic to new v2.0.0 container
-    FrontEnd->>StagingSlot: Demote old v1.0.0 container to Staging
-    Note over DevOps,FrontEnd: Zero Dropped Packets, Zero Cold-Start Latency!
+    CI->>Staging: Deploy api:v2.0.0
+    Staging->>ACR: Pull image layers
+    Staging->>Staging: Probe localhost:8000/health -> 200 OK
+    Note over Staging: Container warmed up, caches primed
+```
+
+**Step 2: Zero-Downtime VIP Slot Swap**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CI as CI/CD Pipeline
+    participant LB as Azure Front End LB
+    participant Slots as Prod & Staging Slots
+
+    CI->>LB: az webapp deployment slot swap
+    Note over LB: Instantaneous VIP pointer switch!
+    LB->>Slots: Route Prod VIP -> v2.0.0, demote v1.0.0
+    Note over CI,LB: Zero dropped packets, zero cold-start!
 ```
 
 ---
@@ -126,24 +113,34 @@ sequenceDiagram
   4. The frontend reverse proxy timed out after 230 seconds and returned standard Azure 503 "Application Error" pages to all inbound customers.
   5. The DevOps team spent 90 minutes debugging database connectivity and Dockerfile layers before discovering the missing routing key.
 
+**Step 1: The Port :80 Black Hole (503 Error)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Inbound User
-    participant Frontend as Azure Edge Proxy (:443)
-    participant Container as Web App Container
-    actor Eng as DevOps Engineer
+    participant User as Customer
+    participant Proxy as Azure Edge (:443)
+    participant App as Container (:8080)
 
-    Customer->>Frontend: GET https://checkout.company.com/pay
-    Frontend->>Container: TCP SYN -> Container Port :80 (Default fallback)
-    Container--xFrontend: TCP RST / ECONNREFUSED (Listening on :8080, NOT :80!)
-    Frontend-->>Customer: 503 Service Unavailable ("Application Error")
-    Eng->>Container: az webapp log tail
-    Note over Container,Eng: Logs show: "[SERVER] Ready on :8080" (App is completely healthy!)
-    Eng->>Frontend: az webapp config appsettings set --settings WEBSITES_PORT=8080
-    Frontend->>Container: TCP SYN -> Container Port :8080
-    Container-->>Frontend: TCP ACK -> 200 OK
-    Frontend-->>Customer: 200 OK (Payment Processed)
+    User->>Proxy: GET /pay
+    Proxy->>App: TCP SYN -> Port :80 (Default)
+    App--xProxy: TCP RST (Listening on :8080!)
+    Proxy-->>User: 503 Service Unavailable
+```
+
+**Step 2: Diagnosis & `WEBSITES_PORT=8080` Fix**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Eng as DevOps Engineer
+    participant Proxy as Azure Edge (:443)
+    participant App as Container (:8080)
+
+    Eng->>App: az webapp log tail ("Ready on :8080")
+    Eng->>Proxy: Set WEBSITES_PORT=8080
+    Proxy->>App: TCP SYN -> Port :8080
+    App-->>Proxy: 200 OK (Payment Processed)
 ```
 
 - **The Resolution:**

@@ -17,33 +17,25 @@ Autoscaling is the single biggest reason to choose Container Apps over ACI and o
 
 On a self-managed Kubernetes cluster, event-driven autoscaling means installing KEDA operators and writing `ScaledObject` YAML. In ACA, KEDA is already running and configured directly through your app's **scale rules**. Each rule defines a **type** (`http`, `tcp`, or a KEDA custom scaler like `azure-queue`, `azure-servicebus`, `cpu`, `memory`, `cron`) and **metadata** specific to that trigger.
 
+**Part 1: Scale Signals to KEDA Rule Evaluation**
+
+```mermaid
+flowchart LR
+    HTTP["HTTP/TCP<br/>(Envoy)"] -->|Wake| Eval["ceil(Metric /<br/>Threshold)"]
+    Queue["Queue /<br/>Service Bus"] -->|Auth| Eval
+    Res["CPU / Mem<br/>(>=1 Rep)"] -->|Poll| Eval
+    Eval --> Clamp["Clamp:<br/>min..max"]
+```
+
+**Part 2: Clamping, Fail-Closed Behavior & Replica States**
+
 ```mermaid
 flowchart TD
-    subgraph Signals["Scale Signals"]
-        HTTP["HTTP/TCP Traffic\n(Envoy Ingress Proxy)"]
-        Queue["Azure Storage Queue / Service Bus\n(External Event Depth)"]
-        Res["CPU / Memory Metrics\n(Requires >= 1 Running Replica)"]
-    end
-
-    subgraph KEDA["Built-in KEDA Engine"]
-        Eval["Evaluate Rule:\nDesired = ceil(Metric / Threshold)"]
-        Clamp["Clamp to Bounds:\nmin-replicas .. max-replicas"]
-        FailClosed["Auth Error or Bad Metadata?\nFail Closed -> Hold at min-replicas"]
-    end
-
-    subgraph Replicas["Container App Replicas"]
-        Zero["0 Replicas (Scale-to-Zero)\n$0 Compute Cost"]
-        Active["1..N Active Replicas\nProcess Requests or Jobs"]
-    end
-
-    HTTP -->|Activation Wake-up| Eval
-    Queue -->|Polls via --scale-rule-auth Secret| Eval
-    Res -->|Polls Active Pods Only| Eval
-    Eval --> Clamp
-    Eval -.->|Silent Error in System Logs| FailClosed
-    FailClosed --> Zero
+    Eval["KEDA Rule Evaluation"] -->|Auth or Metadata Error| FailClosed["Fail Closed -> Hold<br/>at min-replicas"]
+    Eval -->|Valid Metric| Clamp["Clamp to min..max"]
+    FailClosed --> Zero["0 Replicas (Scale-to-Zero)<br/>$0 Compute Cost"]
     Clamp -->|Metric == 0 and min == 0| Zero
-    Clamp -->|Metric > 0| Active
+    Clamp -->|Metric > 0| Active["1..N Active Replicas<br/>Process Requests or Jobs"]
 ```
 
 ### Core Scaling Mechanics
@@ -111,23 +103,33 @@ flowchart TD
 
 An order-fulfillment worker (`order-worker`) ran in ACA with `--ingress none`, `--min-replicas 0`, `--max-replicas 15`, and an `azure-queue` scale rule pointing at `orders-queue` with `--scale-rule-auth connection=storage-conn`. Two weeks prior, InfoSec rotated the Storage Account access key, invalidating the connection string stored inside the app secret `storage-conn`. Because traffic had been quiet overnight, `order-worker` stayed at `0` replicas—so **zero application logs** were emitted. When flash-sale traffic pushed 420,000 messages onto the queue, KEDA's polling loop received `HTTP 403 AuthenticationFailed` from Azure Storage, logged the error to `ContainerAppSystemLogs`, and failed closed at `0` replicas. During recovery, an overly conservative `--max-replicas 2` left from a hotfix test throttled backlog drain until lifted.
 
+**Step 1: Rotated Key Causes Silent Fail-Closed at 0 Replicas**
+
 ```mermaid
 sequenceDiagram
-    participant Shop as Checkout API
-    participant Queue as Azure Storage Queue (orders-queue)
+    participant Queue as Storage Queue
     participant KEDA as ACA KEDA Scaler
-    participant SysLog as ContainerAppSystemLogs
-    participant Worker as order-worker Replicas (0)
+    participant SysLog as SystemLogs
 
-    Shop->>Queue: Enqueue 420,000 order messages
-    KEDA->>Queue: Poll queue length using secret storage-conn
-    Queue-->>KEDA: HTTP 403 AuthenticationFailed (rotated key)
-    KEDA->>SysLog: Log KEDA scaler error (silent to app logs)
-    Note over Worker: Remains at 0 replicas - zero app error alerts fired
-    Note over KEDA: Incident responder updates secret storage-conn
+    Note over Queue: Checkout API enqueues 420,000 messages
+    KEDA->>Queue: Poll queue length (secret storage-conn)
+    Queue-->>KEDA: HTTP 403 AuthenticationFailed
+    KEDA->>SysLog: Log KEDA error (silent to app logs)
+    Note over KEDA: Worker stays at 0 replicas (no app alerts)
+```
+
+**Step 2: Secret Update & Scale-Out Recovery**
+
+```mermaid
+sequenceDiagram
+    participant KEDA as ACA KEDA Scaler
+    participant Queue as Storage Queue
+    participant Worker as order-worker (0)
+
+    Note over KEDA: Responder updates secret storage-conn
     KEDA->>Queue: Poll queue length with valid key
     Queue-->>KEDA: ApproximateMessagesCount = 420,000
-    KEDA->>Worker: Scale 0 -> 15 replicas (capped at max-replicas)
+    KEDA->>Worker: Scale 0 -> 15 replicas (max-replicas cap)
 ```
 
 ### Root Cause Analysis

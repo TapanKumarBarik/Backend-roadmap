@@ -19,56 +19,44 @@
 
 Virtual Machines emulate physical hardware to boot distinct guest operating systems, whereas containers virtualize the operating system kernel view:
 
+**Virtual Machine Architecture (Type-2 Hypervisor)**
+
 ```mermaid
 flowchart TD
-    subgraph VM_Arch["Virtual Machine Architecture (Type-2 Hypervisor)"]
-        AppA_VM["App A (Python)"] --> BinsA_VM["Bins / Libs"]
-        BinsA_VM --> GuestOS_A["Guest OS & Kernel A<br/>(Full 2GB+ Boot OS)"]
-        
-        AppB_VM["App B (Go)"] --> BinsB_VM["Bins / Libs"]
-        BinsB_VM --> GuestOS_B["Guest OS & Kernel B<br/>(Full 2GB+ Boot OS)"]
+    AppA["App A (Python)"] --> BinsA["Bins / Libs"] --> OS_A["Guest OS A (2GB+)"]
+    AppB["App B (Go)"] --> BinsB["Bins / Libs"] --> OS_B["Guest OS B (2GB+)"]
+    OS_A & OS_B --> Hyp["Hypervisor (KVM / Hyper-V)"]
+    Hyp --> HostOS["Host OS & Kernel"] --> HW["Physical Hardware"]
+```
 
-        GuestOS_A & GuestOS_B --> Hypervisor["Hypervisor (KVM / VMware / Hyper-V)"]
-        Hypervisor --> HostKernel_VM["Host OS & Kernel"]
-        HostKernel_VM --> HW_VM["Bare-Metal Physical Hardware"]
-    end
+**Container Architecture (Kernel Primitives)**
 
-    subgraph Container_Arch["Container Architecture (Kernel Primitives)"]
-        AppA_C["App A (Python)"] --> BinsA_C["App Dependencies"]
-        AppB_C["App B (Go)"] --> BinsB_C["App Dependencies"]
-
-        BinsA_C --> NS_A["Namespaces & cgroups A<br/>(PID 1, eth0, /app)"]
-        BinsB_C --> NS_B["Namespaces & cgroups B<br/>(PID 1, eth0, /app)"]
-
-        NS_A & NS_B --> SharedKernel["Single Shared Host Linux Kernel<br/>(System Calls: clone, unshare, pivot_root)"]
-        SharedKernel --> HW_C["Bare-Metal Physical Hardware"]
-    end
+```mermaid
+flowchart TD
+    AppA["App A (Python)"] --> DepsA["App Deps"] --> NSA["Namespaces & cgroups A"]
+    AppB["App B (Go)"] --> DepsB["App Deps"] --> NSB["Namespaces & cgroups B"]
+    NSA & NSB --> Kernel["Shared Host Linux Kernel<br/>(clone, unshare, pivot_root)"]
+    Kernel --> HW["Physical Hardware"]
 ```
 
 ### 1.2 Linux Kernel Namespace Mapping: Host Reality vs. Container Lens
 
 Namespaces remap system identifiers, creating the illusion of a dedicated operating system:
 
+**Process & Network Isolation (PID & NET)**
+
 ```mermaid
 flowchart LR
-    subgraph HostSystem["Host Kernel Space"]
-        HostPID["Real Host PID: 49,201<br/>(/usr/local/bin/node server.js)"]
-        HostVeth["Network: veth_7b9a1<br/>IP: 172.17.0.1 (Docker0 Bridge)"]
-        HostFS["Filesystem: /var/lib/docker/overlay2/.../merged"]
-        HostMemory["Host RAM: 32 GB Available"]
-    end
+    HostPID["Host PID: 49,201<br/>(node server.js)"] -->|"PID Namespace"| ContPID["Container PID: 1<br/>(Initiator Process)"]
+    HostVeth["Host veth_7b9a1<br/>(172.17.0.1)"] -->|"veth Pair"| ContNet["Container eth0<br/>(172.17.0.2)"]
+```
 
-    subgraph ContainerLens["Container Namespace & cgroup Lens"]
-        ContPID["PID Namespace<br/>PID: 1 (Initiator Process)"]
-        ContNet["Net Namespace<br/>eth0: 172.17.0.2<br/>localhost = isolated loopback"]
-        ContMnt["Mount Namespace<br/>Root Directory /<br/>Isolated from Host /etc, /var"]
-        ContCgroup["cgroups v2 Limit<br/>memory.max = 512MB<br/>OOM Killer engages at 512MB"]
-    end
+**Filesystem & Resource Isolation (MNT & cgroups)**
 
-    HostPID -->|"PID Namespace Translation"| ContPID
-    HostVeth -->|"Virtual Ethernet Pair"| ContNet
-    HostFS -->|"pivot_root / Mount Filter"| ContMnt
-    HostMemory -->|"cgroup Resource Constraint"| ContCgroup
+```mermaid
+flowchart LR
+    HostFS["Host overlay2<br/>(.../merged)"] -->|"pivot_root"| ContMnt["Container Root /<br/>(Isolated FS)"]
+    HostRAM["Host RAM<br/>(32 GB)"] -->|"cgroup v2"| ContCgroup["memory.max = 512MB<br/>(OOM at 512MB)"]
 ```
 
 ---
@@ -119,27 +107,35 @@ During an automated rolling deployment:
 3. After 30 seconds, Kubernetes issued a hard `SIGKILL` (`kill -9`), terminating the container mid-flight while 400 active customer uploads were being written to disk, corrupting customer avatar images.
 4. Concurrently, before the rollout, containers that ran for $>7$ days accumulated over 45,000 `<defunct>` zombie processes, exhausting the host's PID table and freezing other workloads on the node.
 
+**Step 1: Zombie Process Accumulation**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K8s as Kubernetes Kubelet
-    participant NodeApp as Container PID 1 (node server.js)
-    participant FFmpeg as Child Process (ffmpeg worker)
-    participant LinuxKernel as Shared Host Linux Kernel
+    participant Node as PID 1 (node server.js)
+    participant FFmpeg as Child (ffmpeg)
+    participant Kernel as Linux Kernel
 
-    Note over NodeApp,FFmpeg: App executes child_process.spawn("ffmpeg")
-    FFmpeg-->>LinuxKernel: exit(0) (ffmpeg process finishes)
-    LinuxKernel-->>NodeApp: SIGCHLD (Child terminated, waiting for waitpid)
-    Note over NodeApp: Node.js does not implement an init daemon!<br/>Never calls waitpid() -> Zombie process persists!
-    
-    Note over K8s,NodeApp: Rolling Deployment Initiated:
-    K8s->>NodeApp: SIGTERM (Graceful shutdown requested)
-    Note over NodeApp: Linux Kernel special rule:<br/>PID 1 processes ignore default signal handlers!
-    NodeApp-->>K8s: (Silence... Node does not terminate)
-    
-    Note over K8s: 30-second terminationGracePeriod expires!
-    K8s->>LinuxKernel: SIGKILL (Force terminate container)
-    LinuxKernel-->>NodeApp: Killed mid-write (400 Avatars Corrupted)
+    Node->>FFmpeg: child_process.spawn("ffmpeg")
+    FFmpeg-->>Kernel: exit(0)
+    Kernel-->>Node: SIGCHLD (awaiting waitpid)
+    Note over Node: No init daemon: never calls waitpid()<br/>45,000+ zombie processes accumulate!
+```
+
+**Step 2: Rolling Deployment & SIGKILL**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant K8s as Kubelet
+    participant Node as PID 1 (node server.js)
+    participant Kernel as Linux Kernel
+
+    K8s->>Node: SIGTERM (graceful shutdown)
+    Note over Node: PID 1 ignores default SIGTERM!
+    Node-->>K8s: Silence (keeps accepting traffic)
+    K8s->>Kernel: 30s expired -> SIGKILL
+    Kernel-->>Node: Killed mid-write (400 avatars corrupted)
 ```
 
 ### The Post-Mortem & Fix

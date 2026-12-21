@@ -19,48 +19,22 @@
 
 Docker Compose maps a declarative `compose.yaml` specification into an isolated application sandbox comprising dedicated bridge networks, named persistent storage volumes, and isolated service containers:
 
+**Step 1: Ingress & Service Discovery (`payment-gateway_default`)**
+
 ```mermaid
 flowchart TD
-    subgraph Host["Host Docker Engine Runtime"]
-        subgraph Project["Project Sandbox: payment-gateway (compose.yaml)"]
-            subgraph BridgeNetwork["Isolated User-Defined Bridge: payment-gateway_default"]
-                DNS["Embedded DNS Engine<br/>127.0.0.11:53"]
-                
-                subgraph AppService["API Service Container: web"]
-                    APIProcess["HTTP API Server<br/>Port :8000"]
-                    APILimits["Resource Limits:<br/>CPU: 1.0, RAM: 512MB"]
-                end
-                
-                subgraph CacheService["Cache Service Container: redis"]
-                    RedisProcess["Redis Server 7.2<br/>Port :6379"]
-                    RedisProbe["Healthcheck Probe:<br/>redis-cli ping"]
-                end
+    Client["Ingress / Reverse Proxy"] -->|"127.0.0.1:8000:8000"| API["web (HTTP API :8000)<br/>CPU: 1.0, RAM: 512MB"]
+    API -.->|"DNS 'redis' / 'postgres'"| DNS["Embedded DNS<br/>127.0.0.11:53"]
+    DNS -.->|"172.28.0.3"| Redis["redis (7.2 :6379)"]
+    DNS -.->|"172.28.0.4"| PG["postgres (16 :5432)"]
+```
 
-                subgraph DBService["Relational Database: postgres"]
-                    PGProcess["PostgreSQL 16 Engine<br/>Port :5432"]
-                    PGProbe["Healthcheck Probe:<br/>pg_isready -U postgres"]
-                end
-            end
-            
-            subgraph StorageLayer["Managed Persistent Volumes"]
-                PGData[("Volume: postgres_data<br/>/var/lib/postgresql/data")]
-                RedisData[("Volume: redis_data<br/>/data")]
-            end
-        end
-    end
+**Step 2: Healthchecks & Persistent Volumes**
 
-    Client["Ingress Client / Reverse Proxy"] -->|"Published: 127.0.0.1:8000:8000"| APIProcess
-    APIProcess -.->|"DNS Query 'redis'"| DNS
-    DNS -.->|"172.28.0.3"| RedisProcess
-    APIProcess -.->|"DNS Query 'postgres'"| DNS
-    DNS -.->|"172.28.0.4"| PGProcess
-    
-    PGProcess -->|"Block IO"| PGData
-    RedisProcess -->|"AOF Writes"| RedisData
-    
-    style Project fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style BridgeNetwork fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style StorageLayer fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
+```mermaid
+flowchart LR
+    Redis["redis (:6379)<br/>Probe: redis-cli ping"] -->|"AOF Writes"| RedisData[("Volume: redis_data<br/>/data")]
+    PG["postgres (:5432)<br/>Probe: pg_isready -U postgres"] -->|"Block IO"| PGData[("Volume: postgres_data<br/>/var/lib/postgresql/data")]
 ```
 
 ---
@@ -69,41 +43,40 @@ flowchart TD
 
 Relying on bare `depends_on` triggers immediate race conditions. Adding `condition: service_healthy` synchronizes application boot with genuine database protocol readiness:
 
+**Case A: Naive `depends_on` (Process Launch Only)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Orchestrator / Developer
-    participant Compose as Docker Compose Engine
-    participant DB as Postgres Container
-    participant App as Web API Container
+    participant Compose as Compose Engine
+    participant DB as Postgres
+    participant App as Web API
 
-    Dev->>Compose: docker compose up -d
-    Note over Compose: Evaluating dependency tree...
-    
-    rect rgb(30, 41, 59)
-        Note over Compose,DB: Case A: Naive depends_on (Process Launch Only)
-        Compose->>DB: docker run postgres (Process PID 1 created)
-        Compose->>App: docker run web (API starts immediately!)
-        App->>DB: TCP Connect :5432
-        DB--xApp: RST / Connection Refused (Postgres replay log in progress)
-        App->>App: Fatal Crash (Exit code 1 - CrashLoopBackOff)
-    end
+    Compose->>DB: docker run postgres (PID 1 created)
+    Compose->>App: docker run web (Starts immediately)
+    App->>DB: TCP Connect :5432
+    DB--xApp: Connection Refused (WAL replay active)
+    App->>App: Crash (Exit 1 - CrashLoopBackOff)
+```
 
-    rect rgb(15, 23, 42)
-        Note over Compose,App: Case B: Healthcheck Gated (condition: service_healthy)
-        Compose->>DB: docker run postgres
-        Compose->>Compose: Block Web API launch#59 · start healthcheck polling
-        loop Every 3s (Healthcheck Evaluation)
-            Compose->>DB: pg_isready -U postgres -d orders
-            DB-->>Compose: Status 1 (Accepting connections? No)
-        end
-        DB->>DB: Initialization Complete, Listening on socket
-        Compose->>DB: pg_isready -U postgres -d orders
-        DB-->>Compose: Status 0 (Healthy)
-        Compose->>App: docker run web
-        App->>DB: TCP Connect :5432
-        DB-->>App: Handshake Successful (200 OK)
+**Case B: Healthcheck Gated (`condition: service_healthy`)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Compose as Compose Engine
+    participant DB as Postgres
+    participant App as Web API
+
+    Compose->>DB: docker run postgres
+    loop Every 3s (Healthcheck)
+        Compose->>DB: pg_isready -U postgres
+        DB-->>Compose: Status 1 (Not ready)
     end
+    Compose->>DB: pg_isready -U postgres
+    DB-->>Compose: Status 0 (Healthy)
+    Compose->>App: docker run web
+    App->>DB: TCP Connect :5432 -> 200 OK
 ```
 
 ---
@@ -152,22 +125,15 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant Engine as Compose Engine
-    participant PG as PostgreSQL Container
-    participant App as Payment API Container
-    participant Net as Host Kernel Ephemeral Ports
+    participant PG as Postgres (:5432)
+    participant App as Payment API
 
-    Engine->>PG: Spawns container (Postgres initializes cluster)
-    Engine->>App: Spawns container (depends_on condition met)
-    App->>PG: Attempt TCP connect (Port 5432)
-    PG--xApp: Connection Refused (Postgres WAL replay in progress)
-    App->>App: Unhandled DB connection exception -> Exit Code 1
-    Engine->>App: Restart container (restart: always)
-    App->>Net: Rapid TCP socket creation
-    App->>PG: Attempt TCP connect (Port 5432)
-    PG--xApp: Connection Refused
-    Note over App,Net: Port exhaustion and high CPU load during 7-second startup window
-    PG->>PG: Postgres is ready
-    Note over App,PG: Payment API now stuck in backoff delay penalty (60s downtime!)
+    Engine->>PG: Spawn (6.8s WAL replay)
+    Engine->>App: Spawn (depends_on met)
+    App->>PG: TCP connect :5432
+    PG--xApp: Connection Refused -> Exit 1
+    Engine->>App: Restart loop (exhausts ephemeral ports)
+    PG->>PG: Ready after 6.8s (API stuck in 60s backoff!)
 ```
 
 - **The Resolution:** 

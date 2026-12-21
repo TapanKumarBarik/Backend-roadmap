@@ -19,16 +19,30 @@ You can't run an API product you can't see. APIM answers questions raw ingress n
 
 APIM emits telemetry across three complementary planes while propagating W3C correlation headers (`traceparent` / `Request-Id`) so gateway spans and backend spans stitch into a single distributed trace:
 
+**Step 1: W3C Trace Propagation**
+
+```mermaid
+flowchart TD
+    Client["Consumer"] -->|HTTPS| APIM["APIM Gateway"]
+    APIM -->|traceparent + Request-Id| Backend["Backend (OTel / App Insights)"]
+```
+
+**Step 2: Three Complementary Telemetry Planes**
+
 ```mermaid
 flowchart LR
-    Client["API Consumer"] -->|1. HTTPS Request| APIM["APIM Gateway"]
-    APIM -->|2. Propagates traceparent + Request-Id| Backend["Backend Service (OTel / App Insights)"]
+    APIM["APIM Gateway"]
+    Backend["Backend Service"]
+    Analytics["Plane 1: Portal Analytics\n(Usage / Top Products)"]
+    Metrics["Plane 2: Azure Monitor\n(5xx / Capacity / Alerts)"]
+    LAW["Plane 3: Log Analytics\n(TotalTime - BackendTime)"]
+    AI["Plane 3: App Insights\n(End-to-End Trace)"]
 
-    APIM -->|Plane 1 Zero Setup| Analytics["Built-in Portal Analytics (Usage / Top Products)"]
-    APIM -->|Plane 2 Numeric Series| Metrics["Azure Monitor Metrics (5xx / Capacity / Alerts)"]
-    APIM -->|Plane 3 GatewayLogs| LAW["Log Analytics Workspace (TotalTime - BackendTime)"]
-    APIM -->|Plane 3 Sampled Spans| AI["Application Insights (End-to-End Trace)"]
-    Backend -->|Correlated Child Spans| AI
+    APIM -->|Zero setup| Analytics
+    APIM -->|Numeric series| Metrics
+    APIM -->|GatewayLogs| LAW
+    APIM -->|Sampled spans| AI
+    Backend -->|Child spans| AI
 ```
 
 ### Three layers of APIM observability
@@ -117,21 +131,31 @@ APIM API diagnostic (sampling/verbosity) — set on the API's App Insights diagn
 
 During peak traffic, p95 latency on `POST /orders` surged past 1.4 seconds. Assuming the Orders database was locked, engineers enabled 100% sampling with 8,192-byte request/response body capture in App Insights and started scaling SQL. Only after running the KQL duration split did they see `BackendTime` holding steady at 65ms while `GatewayTime` consumed 1,350ms on every request.
 
+**Phase 1: Uncached JWKS Latency Spike**
+
 ```mermaid
 sequenceDiagram
     participant Client as API Consumer
     participant APIM as APIM Gateway
     participant IdP as External OIDC JWKS
-    participant Backend as Orders Backend
-    participant LAW as Log Analytics KQL
 
     Client->>APIM: POST /orders with Bearer JWT
     APIM->>IdP: Uncached validate-jwt metadata fetch
-    IdP-->>APIM: Returns JWKS after 1,350ms
-    APIM->>Backend: Forwards request with traceparent header
-    Backend-->>APIM: HTTP 200 OK in 65ms
-    APIM-->>Client: HTTP 200 OK total 1,415ms
-    APIM->>LAW: Logs TotalTime 1415ms and BackendTime 65ms
+    IdP-->>APIM: Return JWKS after 1,350ms
+```
+
+**Phase 2: Duration-Split Triage (`TotalTime - BackendTime`)**
+
+```mermaid
+sequenceDiagram
+    participant APIM as APIM Gateway
+    participant Backend as Orders Backend
+    participant LAW as Log Analytics KQL
+
+    APIM->>Backend: Forward with traceparent
+    Backend-->>APIM: 200 OK in 65ms
+    APIM->>LAW: Log TotalTime 1415ms, BackendTime 65ms
+    Note over LAW: GatewayTime = 1,350ms (not DB lock)
 ```
 
 ### Root Cause Analysis

@@ -36,19 +36,16 @@ In unstructured outages, 20 engineers enter a conference call, debate theories s
 
 ```mermaid
 flowchart TD
-    subgraph IncidentCommand["The Incident Command Hierarchy"]
-        IC["Incident Commander - Holds baton, delegates tasks, NEVER types"]
-        TL["Technical Lead - Directs diagnostics, verifies mitigation"]
-        CL["Communications Lead - Updates Status Page, shields IC"]
-        Scribe["Incident Scribe - Records timeline and CLI commands"]
-    end
+    IC["Incident Commander\n(Holds baton, NEVER types)"]
+    TL["Technical Lead\n(Diagnostics & mitigation)"]
+    Support["Comms Lead & Scribe\n(Status page + Timeline)"]
+    EngA["Engineer 1\n(Check DB locks)"]
+    EngB["Engineer 2\n(Prepare rollback PR)"]
 
     IC --> TL
-    IC --> CL
-    IC --> Scribe
-
-    TL --> EngA["Engineer 1 - Check Database Locks"]
-    TL --> EngB["Engineer 2 - Prepare Rollback PR"]
+    IC --> Support
+    TL --> EngA
+    TL --> EngB
 ```
 
 ### Severity Classification Matrix
@@ -145,11 +142,13 @@ When an incident lingers without mitigation, failure modes compound non-linearly
 ## 7. Protocol Deep Dive: The 4-Phase Incident Lifecycle
 
 ```mermaid
-flowchart LR
-    Phase1["1. Triage and Declare - Assess blast radius, assign IC/TL/CL, open channel"] -->
-    Phase2["2. Mitigate - Roll back deploy, divert traffic, verify SLO recovery"] -->
-    Phase3["3. Resolve and Demobilize - Verify health 15m, stand down, archive logs"] -->
-    Phase4["4. Blameless Post-Mortem - Timeline, 5 Whys, action item tickets"]
+flowchart TD
+    Phase1["1. Triage and Declare\n(Assess blast radius, assign IC/TL/CL)"]
+    Phase2["2. Mitigate\n(Roll back deploy, divert traffic, verify SLO)"]
+    Phase3["3. Resolve and Demobilize\n(Verify health 15m, stand down, archive)"]
+    Phase4["4. Blameless Post-Mortem\n(Timeline, 5 Whys, action items)"]
+
+    Phase1 --> Phase2 --> Phase3 --> Phase4
 ```
 
 ### Role & Action Matrix
@@ -196,22 +195,33 @@ ROOT CAUSE: Lack of an Incident Commander resulted in two engineers executing co
 
 ### Incident Timeline
 
+**Phase 1: Uncoordinated War-Room Chaos**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Core API
+    participant Exec as VP of Sales
+    participant Eng1 as Engineer Bob
+
+    App->>App: Latency spikes to 10s
+    Note over Exec,Eng1: 25 people in unmoderated Zoom (zero roles)
+    Exec->>Eng1: "Fixed in 5m? We are losing customers!"
+```
+
+**Phase 2: Conflicting Actions & Deadlock**
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant Eng1 as Engineer Bob
     participant Eng2 as Engineer Carol
-    participant Exec as VP of Sales
-    participant DB as Postgres Cluster
+    participant DB as Postgres & App
 
-    App->>App: Latency spikes to 10 seconds
-    Note over Eng1,Eng2: 25 people jump into an unmoderated Zoom call with zero assigned roles.
-    Exec->>Eng1: "Is this fixed in 5 minutes? We are losing customers!"
-    Eng1->>DB: Runs manual SQL command to drop index without telling anyone
-    Eng2->>App: Executes rolling pod restart simultaneously
-    Note over DB: Index drop deadlocks with rolling restart connections · 400 carts corrupted.
-    Note over Eng1,Eng2: Total chaos for 3.5 hours while engineers argue.
+    Eng1->>DB: Drop index manually (tells nobody)
+    Eng2->>DB: Trigger rolling pod restart simultaneously
+    Note over DB: Index drop deadlocks restarts -> 400 carts corrupted
+    Note over Eng1,Eng2: Total chaos for 3.5 hours
 ```
 
 ### The Post-Mortem & Fix

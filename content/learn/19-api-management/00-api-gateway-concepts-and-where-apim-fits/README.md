@@ -19,37 +19,36 @@ You already know how to give a backend a URL — external ingress on a Container
 
 APIM operates at the north-south boundary between external/partner consumers and your internal compute planes. Incoming consumer traffic terminates TLS at APIM, executes inbound policies (key validation, JWT verification, throttling), forwards to an underlying backend (Container App or AKS Ingress), runs outbound policies, and emits analytics out-of-band:
 
+**Step 1: Consumers & APIM Edge Pipeline**
+
 ```mermaid
-flowchart LR
-    subgraph Consumers["External & Internal Consumers"]
-        Mobile["Mobile App (Ocp-Apim-Subscription-Key)"]
-        Partner["Partner Integration (Key + OAuth2 JWT)"]
-    end
+flowchart TD
+    Consumers["Consumers\n(Mobile Sub Key / Partner JWT)"]
+    TLS["1. TLS Termination\n& Route Match"]
+    Inbound["2. Inbound Policies\n(Auth, Rate Limit, Rewrite)"]
+    Outbound["4. Outbound Policies\n(Header Strip, Cache)"]
+    Analytics["Analytics &\nApp Insights"]
 
-    subgraph APIM["Azure API Management (North-South Product Edge)"]
-        TLS["1. TLS Termination & Route Match"]
-        Inbound["2. Inbound Policies (Auth, Rate Limit, Rewrite)"]
-        Outbound["4. Outbound Policies (Header Strip, Cache)"]
-        Portal["Developer Portal & Product Packaging"]
-        Analytics["Analytics & App Insights Telemetry"]
-        TLS --> Inbound
-        Outbound --> Analytics
-    end
+    Consumers -->|HTTPS| TLS
+    TLS --> Inbound
+    Outbound --> Analytics
+```
 
-    subgraph Compute["Azure Compute Backends"]
-        ACA["Container App Ingress (Track 06)"]
-        AKSIngress["AKS Ingress Controller (Track 07)"]
-        Mesh["East-West Service Mesh (Track 13 mTLS)"]
-        AKSIngress --> Mesh
-    end
+**Step 2: Compute Backends & Service Mesh**
 
-    Mobile -->|HTTPS| TLS
-    Partner -->|HTTPS| TLS
-    Inbound -->|3. Forward to backend origin| ACA
-    Inbound -->|3. Forward to backend origin| AKSIngress
-    ACA -->|Backend response| Outbound
-    AKSIngress -->|Backend response| Outbound
-    Outbound -->|Governed HTTP response| Consumers
+```mermaid
+flowchart TD
+    Inbound["APIM Inbound\n(3. Forward Origin)"]
+    ACA["Container App Ingress\n(Track 06)"]
+    AKSIngress["AKS Ingress Controller\n(Track 07)"]
+    Mesh["East-West Service Mesh\n(Track 13 mTLS)"]
+    Outbound["APIM Outbound\n(Governed Response)"]
+
+    Inbound --> ACA
+    Inbound --> AKSIngress
+    AKSIngress --> Mesh
+    ACA --> Outbound
+    AKSIngress --> Outbound
 ```
 
 ### A raw endpoint is not a managed API
@@ -138,27 +137,33 @@ Flag-by-flag breakdowns:
 
 A platform team exposed their `orders` Container App directly via external ingress without an API gateway in front. When an external partner shipped a buggy batch-sync job, it flooded the endpoint with 4,500 requests/minute. Because the backend had no consumer credentials (`Ocp-Apim-Subscription-Key`), every request looked identical. An emergency IP block at the ingress layer cut off a shared corporate egress NAT, knocking out legitimate enterprise traffic alongside the rogue partner, and provisioning an emergency APIM instance initially failed because `Microsoft.ApiManagement` had never been registered on the subscription.
 
+**Phase 1: Unprotected Ingress Flood**
+
 ```mermaid
 sequenceDiagram
     participant Partner as Partner Batch Job
-    participant Mobile as Mobile App (Same Corporate NAT)
     participant Ingress as Raw External Ingress
-    participant Orders as Orders Container App
+    participant Orders as Orders App
 
-    Note over Partner,Orders: Before APIM - No consumer identity or per-key throttling
-    Partner->>Ingress: Flood 4,500 req/min (no subscription key)
-    Ingress->>Orders: Forwards entire burst unfiltered
-    Orders-->>Ingress: 503 Service Unavailable (CPU exhausted)
-    Mobile->>Ingress: Normal checkout request
-    Ingress->>Orders: Shares overloaded pool
-    Orders-->>Mobile: 503 Service Unavailable
+    Partner->>Ingress: Flood 4,500 req/min (no key)
+    Ingress->>Orders: Forward entire burst unfiltered
+    Orders-->>Ingress: 503 Service Unavailable (CPU full)
+    Note over Ingress,Orders: Mobile traffic on same NAT also gets 503
+```
 
-    Note over Partner,Orders: After APIM - Keyed gateway protection at product edge
-    Partner->>Ingress: Flood via APIM with Partner Key
-    Ingress-->>Partner: 429 Too Many Requests at gateway
-    Mobile->>Ingress: Checkout via APIM with Mobile Key
-    Ingress->>Orders: Healthy forwarded call
-    Orders-->>Mobile: 200 OK
+**Phase 2: Keyed APIM Edge Protection**
+
+```mermaid
+sequenceDiagram
+    participant Caller as Partner / Mobile
+    participant APIM as APIM Gateway
+    participant Orders as Orders App
+
+    Caller->>APIM: Partner flood (Partner Key)
+    APIM-->>Caller: 429 Too Many Requests at edge
+    Caller->>APIM: Mobile checkout (Mobile Key)
+    APIM->>Orders: Forward healthy request
+    Orders-->>Caller: 200 OK
 ```
 
 ### Root Cause Analysis

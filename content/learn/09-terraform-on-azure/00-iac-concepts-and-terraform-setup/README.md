@@ -19,25 +19,21 @@ Every Azure resource you've built in tracks 5–7 was created by typing an `az` 
 
 Terraform Core itself has zero built-in knowledge of Azure APIs. Instead, Terraform reads declarative `.tf` HCL files, downloads the `hashicorp/azurerm` provider plugin into `.terraform/`, and communicates with that plugin over local gRPC. The provider translates HCL resource blocks into Azure Resource Manager (ARM) REST calls using your active `az login` session or `ARM_*` environment variables:
 
+**Part 1: Local Workstation & Provider gRPC**
+
 ```mermaid
 flowchart TD
-    subgraph Workstation["Engineer Workstation (WSL2 / Terminal)"]
-        HCL["Declarative Config (main.tf)"]
-        CLI["Terraform Core Binary"]
-        Plugin["azurerm Provider Plugin (gRPC)"]
-        AzAuth["Azure CLI Session (az login) or ARM_SUBSCRIPTION_ID"]
-        HCL -->|Parses desired state| CLI
-        CLI -->|Spawns and invokes| Plugin
-        AzAuth -->|Supplies token and subscription| Plugin
-    end
+    HCL["Declarative Config (main.tf)"] -->|Parses desired state| CLI["Terraform Core Binary"]
+    CLI -->|Spawns via gRPC| Plugin["azurerm Provider Plugin"]
+    AzAuth["Azure CLI (az login / ARM_SUBSCRIPTION_ID)"] -->|Supplies token| Plugin
+```
 
-    subgraph Azure["Azure Control Plane"]
-        ARM["Azure Resource Manager REST API"]
-        Sub["Target Azure Subscription"]
-        ARM -->|Idempotently reconciles| Sub
-    end
+**Part 2: Azure Control Plane Reconciliation**
 
-    Plugin -->|HTTPS API calls| ARM
+```mermaid
+flowchart TD
+    Plugin["azurerm Provider Plugin"] -->|HTTPS REST calls| ARM["Azure Resource Manager (ARM)"]
+    ARM -->|Idempotently reconciles| Sub["Target Azure Subscription"]
 ```
 
 ### Core Concepts
@@ -163,22 +159,33 @@ The `features {}` block is **mandatory and must be present even when empty** —
 ### What Happened
 During a late-night incident, a platform engineer switched their local Azure CLI context with `az account set --subscription "prod-sub"` to inspect a production VNet. The next morning, while testing a new Terraform sandbox config locally without `ARM_SUBSCRIPTION_ID` set, the engineer ran `terraform init` and `terraform apply` expecting it to hit their dev subscription. Because `azurerm` fell back to the active CLI context, it targeted `prod-sub`. Simultaneously, a teammate debugging CI hard-coded a `client_secret` inside `provider "azurerm"` and pushed it to a feature branch, triggering an immediate secret-scanning alert.
 
+**Part 1: Implicit CLI Context Fallback**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Platform Engineer
-    participant AzCLI as Local Azure CLI Cache
-    participant TF as Terraform and azurerm
-    participant ARM as Azure Production Sub
-    participant Git as Git Repo Scanner
+    participant AzCLI as Local Azure CLI
+    participant TF as Terraform + azurerm
 
     Dev->>AzCLI: az account set --subscription prod-sub
-    Note over Dev,AzCLI: Next morning without ARM_SUBSCRIPTION_ID exported
-    Dev->>TF: terraform init and apply in sandbox folder
+    Note over Dev,AzCLI: Next morning without ARM_SUBSCRIPTION_ID
+    Dev->>TF: terraform init and apply in sandbox
     TF->>AzCLI: Read default CLI subscription context
     AzCLI-->>TF: Returns prod-sub token
-    TF->>ARM: Create sandbox RG and VNet in prod-sub
+```
+
+**Part 2: Unintended Prod Apply & Secret Leak**
+
+```mermaid
+sequenceDiagram
+    participant Dev as Platform Engineer
+    participant ARM as Azure Prod Sub
+    participant Git as Git Repo Scanner
+
+    Note over Dev,ARM: Terraform targets prod-sub via CLI token
+    Dev->>ARM: Create sandbox RG and VNet in prod-sub
     ARM-->>Dev: Apply succeeded in wrong subscription
-    Dev->>Git: Teammate pushes hardcoded client_secret in provider.tf
+    Dev->>Git: Teammate pushes hardcoded client_secret
     Git-->>Dev: SEV-2 Secret Exposure Alert triggered
 ```
 

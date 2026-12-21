@@ -17,29 +17,36 @@ Unlike stateless web tiers, stateful workloads (PostgreSQL, Kafka, Elasticsearch
 
 ### The Dynamic Provisioning & Volume Attachment Lifecycle
 
+**Step 1: Dynamic Provisioning (PVC to PV)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer / Manifest
-    participant API as K8s API Server
-    participant SC as StorageClass Controller
-    participant CSI as Cloud CSI Driver (EBS / AzureDisk / GPD)
-    participant Kubelet as Worker Node Kubelet
-    participant Pod as Application Pod
+    participant API as API / Scheduler
+    participant SC as StorageClass Ctrl
+    participant CSI as Cloud CSI Driver
 
-    Dev->>API: Apply PersistentVolumeClaim (10Gi, RWO)
-    API->>SC: PVC created with StorageClass 'fast-nvme'
-    Note over SC: Evaluates volumeBindingMode:<br/>WaitForFirstConsumer waits for Pod schedule
-    Dev->>API: Apply Pod referencing PVC
-    API->>SC: Pod scheduled onto Node 2 (Zone us-east-1a)
-    SC->>CSI: CreateVolume(Capacity: 10Gi, Zone: us-east-1a)
-    CSI-->>SC: Volume ID: vol-09f482a1 created
-    SC->>API: Create PersistentVolume (PV) bound to PVC
-    API->>CSI: AttachVolume(vol-09f482a1 -> Node 2)
-    CSI-->>Kubelet: Block device attached as /dev/xvdf
-    Kubelet->>Kubelet: Format ext4 & Mount to /var/lib/kubelet/pods/...
-    Kubelet->>Pod: Mount into container at /var/lib/data
-    Pod-->>Dev: Ready to write persistent database files!
+    API->>SC: PVC created (10Gi, RWO, fast-nvme)
+    Note over SC: WaitForFirstConsumer waits for Pod
+    API->>SC: Pod scheduled on Node 2 (us-east-1a)
+    SC->>CSI: CreateVolume(10Gi, us-east-1a)
+    CSI-->>SC: Volume vol-09f482a1 created
+    SC->>API: Create & bind PV to PVC
+```
+
+**Step 2: Node Attachment & Pod Mount**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CSI as Cloud CSI Driver
+    participant Kubelet as Node Kubelet
+    participant Pod as App Pod
+
+    CSI-->>Kubelet: Attach vol-09f482a1 as /dev/xvdf
+    Kubelet->>Kubelet: Format ext4 & mount to host path
+    Kubelet->>Pod: Bind mount into /var/lib/data
+    Note over Pod: Ready for persistent DB writes
 ```
 
 ---
@@ -50,12 +57,12 @@ A PersistentVolume transitions through four discrete phases managed by the volum
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Available: Admin pre-provisions or StorageClass dynamically provisions PV
-    Available --> Bound: PVC matches criteria & binds to PV
-    Bound --> Released: User deletes PVC; PV retains data
-    Released --> Retained: ReclaimPolicy = Retain (Manual recovery / inspection)
-    Released --> [*]: ReclaimPolicy = Delete (CSI deletes real cloud disk)
-    Bound --> Failed: Automated reclamation error or disk failure
+    [*] --> Available: Provisioned
+    Available --> Bound: PVC binds
+    Bound --> Released: PVC deleted
+    Released --> Retained: Policy = Retain
+    Released --> [*]: Policy = Delete
+    Bound --> Failed: Disk / reclaim error
     Failed --> [*]
 ```
 
@@ -63,32 +70,20 @@ stateDiagram-v2
 
 ### Storage Access Modes Architecture
 
+**Block Storage Modes (Single-Node / Single-Pod)**
+
 ```mermaid
 flowchart TD
-    subgraph StorageBackends ["Physical & Cloud Storage Backends"]
-        BlockStorage["Cloud Block Storage<br/>(AWS EBS / Azure Managed Disk / GCP PD)"]
-        FileStorage["Network File Storage<br/>(NFS / AWS EFS / Azure Files / CephFS)"]
-    end
+    Block["Cloud Block (EBS / Azure Disk / PD)"] --> RWO["RWO (1 Node) / RWOP (1 Pod)"]
+    RWO --> DB["RDBMS / Caches (PostgreSQL, Redis)"]
+```
 
-    subgraph AccessModes ["Kubernetes Access Modes"]
-        RWO["ReadWriteOnce (RWO)<br/>Mounted by 1 Node only"]
-        ROX["ReadOnlyMany (ROX)<br/>Read-only across multiple Nodes"]
-        RWX["ReadWriteMany (RWX)<br/>Read-write across multiple Nodes concurrently"]
-        RWOP["ReadWriteOncePod (RWOP)<br/>Strictly 1 single Pod on 1 Node"]
-    end
+**Network File Modes (Multi-Node Shared)**
 
-    subgraph Workloads ["Target Workloads"]
-        DB["RDBMS / Caches<br/>(PostgreSQL, Redis, MySQL)"]
-        SharedMedia["Content Management / Shared Assets<br/>(WordPress uploads, Machine Learning datasets)"]
-    end
-
-    BlockStorage --> RWO
-    BlockStorage --> RWOP
-    FileStorage --> RWX
-    FileStorage --> ROX
-    RWO --> DB
-    RWOP --> DB
-    RWX --> SharedMedia
+```mermaid
+flowchart TD
+    File["Network File (NFS / EFS / CephFS)"] --> RWX["RWX (Multi-Node RW) / ROX (Multi-Node RO)"]
+    RWX --> Media["Shared Assets / ML (CMS, Datasets)"]
 ```
 
 ---
@@ -142,21 +137,16 @@ An e-commerce order processing database running on PostgreSQL was scheduled for 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor CI as CI/CD Pipeline
-    participant API as K8s API Server
-    participant Scheduler as kube-scheduler
-    participant NodeA as Node 1 (AZ us-east-1a)
-    participant NodeB as Node 2 (AZ us-east-1b)
-    participant CSI as AWS EBS CSI Driver
+    participant Sched as API / Scheduler
+    participant CSI as AWS EBS CSI
+    participant Nodes as Node 1 (1a) / Node 2 (1b)
 
-    CI->>API: kubectl rollout restart deployment order-db
-    Scheduler->>NodeB: Schedules new Pod (order-db-v2) on Node 2 in Zone us-east-1b
-    Note over NodeB: order-db-v2 requests volume pvc-order-data
-    API->>CSI: AttachVolume(vol-0849204a to Node 2)
-    CSI-->>API: ERROR: Volume in us-east-1a cannot attach to Node in us-east-1b!
-    Note over NodeA: Old Pod (order-db-v1) is still terminating on Node 1 in us-east-1a
-    CSI-->>API: ERROR: Multi-Attach error: Volume already attached to Node 1
-    Note over API,NodeB: Pod hangs perpetually in ContainerCreating!<br/>Old Pod terminated -> Zero active databases running!
+    Sched->>Nodes: Schedule order-db-v2 on Node 2 (1b)
+    Sched->>CSI: AttachVolume(vol-0849 -> Node 2)
+    CSI-->>Sched: ERROR: Vol in 1a, Node in 1b!
+    Note over Nodes: Old v1 Pod still holds volume on Node 1
+    CSI-->>Sched: ERROR: Multi-Attach conflict
+    Note over Sched,Nodes: Pod stuck ContainerCreating -> 38m outage
 ```
 
 ### Root Cause Analysis

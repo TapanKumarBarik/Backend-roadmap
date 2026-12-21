@@ -19,42 +19,40 @@
 
 Docker evaluates layer caches sequentially from top to bottom. The instant a single layer's inputs change, all downstream layers are invalidated:
 
+**Step 1: Cached Prefix Layers (Cache Hits)**
+
 ```mermaid
 flowchart TD
-    subgraph BuildCache["Docker BuildKit Cache Evaluation"]
-        L1["FROM python:3.12-slim"] -->|"No change"| C1["CACHE HIT (Layer Reused)"]
-        C1 --> L2["WORKDIR /code"]
-        L2 -->|"No change"| C2["CACHE HIT (Layer Reused)"]
-        C2 --> L3["COPY requirements.txt ."]
-        L3 -->|"Checksum matches"| C3["CACHE HIT (Layer Reused)"]
-        C3 --> L4["RUN pip install --no-cache-dir -r requirements.txt"]
-        L4 -->|"Dependencies identical"| C4["CACHE HIT (Saves 45s download)"]
-        
-        C4 --> L5["COPY app.py ."]
-        L5 -->|"File hash changed (developer edit)"| M1["CACHE MISS (Layer Rebuilds)"]
-        
-        M1 --> L6["EXPOSE 8000"]
-        L6 -->|"Downstream invalidated"| M2["REBUILT"]
-        M2 --> L7["CMD ['python', 'app.py']"]
-        L7 -->|"Downstream invalidated"| M3["REBUILT (Metadata updated)"]
-    end
+    L1["FROM python:3.12-slim<br/>(CACHE HIT)"] --> L2["WORKDIR /code<br/>(CACHE HIT)"]
+    L2 --> L3["COPY requirements.txt .<br/>(CACHE HIT: Checksum match)"]
+    L3 --> L4["RUN pip install -r requirements.txt<br/>(CACHE HIT: Saves 45s)"]
+```
+
+**Step 2: Invalidated Suffix Layers (Cache Miss)**
+
+```mermaid
+flowchart TD
+    L5["COPY app.py .<br/>(Developer edited file)"] -->|"Hash changed"| M1["CACHE MISS (Rebuilds)"]
+    M1 --> L6["EXPOSE 8000<br/>(Downstream invalidated)"]
+    L6 --> L7["CMD ['python', 'app.py']<br/>(Metadata rebuilt)"]
 ```
 
 ### 1.2 `ENTRYPOINT` vs. `CMD` Interaction and Exec Form
 
 The syntax used to define container processes determines signal propagation and argument injection:
 
+**JSON Exec Form (Preferred)**
+
+```mermaid
+flowchart TD
+    EF["ENTRYPOINT ['python']<br/>CMD ['app.py']"] -->|"docker run myapp --port 8080"| EF_Res["execve: python app.py --port 8080<br/>(Runs as PID 1)"]
+```
+
+**Shell Form (Anti-Pattern)**
+
 ```mermaid
 flowchart LR
-    subgraph ExecForm["JSON Exec Form (Preferred)"]
-        EF["ENTRYPOINT ['python']<br/>CMD ['app.py']"]
-        EF -->|"docker run myapp --port 8080"| EF_Result["Kernel execve:<br/>python app.py --port 8080<br/>(Process runs as PID 1)"]
-    end
-
-    subgraph ShellForm["Shell Form (Anti-Pattern)"]
-        SF["CMD python app.py"]
-        SF -->|"docker run myapp"| SF_Result["Kernel execve:<br/>/bin/sh -c 'python app.py'<br/>(Shell is PID 1; python is PID 2!)<br/>⚠️ SIGTERM swallowed by /bin/sh!"]
-    end
+    SF["CMD python app.py"] -->|"docker run myapp"| SF_Res["execve: /bin/sh -c 'python app.py'<br/>(Shell=PID 1; SIGTERM swallowed)"]
 ```
 
 ---
@@ -112,17 +110,16 @@ During an emergency zero-day patch cycle for an OpenSSL remote code execution vu
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Git as Git Commit (Security Patch)
-    participant CI as CI/CD Runner (BuildKit)
-    participant Apt as Ubuntu Package Mirrors
-    participant Prod as Production Kubernetes Cluster
+    participant Git as Git Commit
+    participant CI as CI Runner (BuildKit)
+    participant Prod as Prod Cluster
 
-    Git->>CI: Push code (Expect fresh OpenSSL security patch)
-    CI->>CI: Check Layer: FROM ubuntu:latest -> CACHE HIT!
-    CI->>CI: Check Layer: RUN apt-get update && apt-get install openssl -> CACHE HIT!
-    Note over CI,Apt: NEVER QUERIES APT REPOSITORIES!<br/>Reuses 14-month-old cached layer!
+    Git->>CI: Push code (expect OpenSSL patch)
+    CI->>CI: FROM ubuntu:latest -> CACHE HIT
+    CI->>CI: RUN apt-get update ... -> CACHE HIT
+    Note over CI: Never queries Apt mirrors!<br/>Reuses 14-month-old cached layer
     CI->>Prod: Deploy image tagged 'v2.4.1'
-    Note over Prod: Vulnerable OpenSSL running in production!<br/>Failed SOC2 Security Audit!
+    Note over Prod: Vulnerable OpenSSL in production!<br/>Failed SOC2 audit
 ```
 
 ### The Post-Mortem & Fix

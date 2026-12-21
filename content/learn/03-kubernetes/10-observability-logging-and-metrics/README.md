@@ -17,63 +17,55 @@ Observability in distributed Kubernetes architectures encompasses three distinct
 
 ### The Production Logging Lifecycle: Container Stdout to Centralized Index
 
+**Step 1: Node Collection & Metadata Enrichment**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as App Process (Container)
-    participant CRI as containerd Runtime
-    participant NodeDisk as Node Disk (/var/log/pods)
-    participant FB as DaemonSet (Fluent Bit / Vector)
-    participant API as K8s API Server
-    participant Storage as Search Store (Loki / Elasticsearch / Azure Log Analytics)
+    participant App as App / containerd
+    participant Disk as Node /var/log/pods
+    participant FB as Fluent Bit + API
+
+    App->>Disk: Write JSON stdout/stderr to pod log
+    FB->>Disk: Inotify tails log files
+    FB->>FB: Query K8s API for Pod labels/NS
+    Note over FB: Enrich JSON with cluster metadata
+```
+
+**Step 2: Central Storage & Query**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant FB as Fluent Bit
+    participant Store as Loki / OpenSearch
     participant SRE as Engineer / Grafana
 
-    App->>CRI: Writes JSON to stdout / stderr
-    CRI->>NodeDisk: Flushes stream to /var/log/pods/<namespace>_<pod>_<uid>/...
-    FB->>NodeDisk: Inotify tails log files continuously
-    FB->>API: Queries Pod metadata (Labels, Namespace, Annotations)
-    API-->>FB: Returns metadata context
-    FB->>FB: Enriches JSON payload with cluster metadata
-    FB->>Storage: Batch HTTP POST over TLS
-    Note over App: Pod crashes or is deleted by HPA! Local logs purged.
-    SRE->>Storage: Search "trace_id=9841 AND level=error"
-    Storage-->>SRE: Returns complete historical stack trace!
+    FB->>Store: Batch HTTP POST over TLS
+    Note over FB: Pod deleted later (local logs purged)
+    SRE->>Store: Query trace_id=9841 AND level=error
+    Store-->>SRE: Return historical stack trace
 ```
 
 ---
 
 ### Prometheus Pull-Model Architecture
 
+**Part 1: Scrape Configuration & Targets**
+
 ```mermaid
 flowchart TD
-    subgraph K8sCluster ["Kubernetes Worker Nodes"]
-        subgraph Node1 ["Node 1"]
-            PodA["Pod A (:8080/metrics)"]
-            PodB["Pod B (:8080/metrics)"]
-            NodeExp1["node-exporter (:9100)"]
-            Kubelet1["kubelet / cAdvisor (:10250)"]
-        end
+    SM["ServiceMonitor CRD"] --> Op["Prometheus Operator"]
+    Op -->|"Config"| Prom["Prometheus (TSDB)"]
+    Prom -->|"Pull :8080, :9100, :10250"| Targets["Targets: App Pods, node-exporter,<br/>kubelet / cAdvisor"]
+```
 
-        subgraph MonitoringNS ["Namespace: monitoring"]
-            PromOperator["Prometheus Operator"]
-            ServiceMon["ServiceMonitor CRD<br/>(Selects app: payment-api)"]
-            Prom["Prometheus Server<br/>(Time-Series Database TSDB)"]
-            AlertMgr["Alertmanager<br/>(Slack / PagerDuty)"]
-        end
-    end
+**Part 2: Alerting & Visualization**
 
-    subgraph Visualization ["Observability UI"]
-        Grafana["Grafana Dashboards"]
-    end
-
-    PromOperator -->|Generates Scrape Config| Prom
-    ServiceMon --> PromOperator
-    Prom -->|HTTP Pull Scrape every 15s| PodA
-    Prom -->|HTTP Pull Scrape every 15s| PodB
-    Prom -->|HTTP Pull Scrape every 15s| NodeExp1
-    Prom -->|HTTP Pull Scrape every 15s| Kubelet1
-    Prom -->|Fires Alerts| AlertMgr
-    Grafana -->|PromQL Queries| Prom
+```mermaid
+flowchart TD
+    Grafana["Grafana Dashboards"] -->|"PromQL"| Prom["Prometheus TSDB"]
+    Prom -->|"Fires Alerts"| AM["Alertmanager (Slack / PagerDuty)"]
 ```
 
 ---
@@ -127,22 +119,16 @@ When on-call engineers ran `kubectl logs -p <pod-name>`, the logs were empty. Wo
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Cron as Batch Ingestion Worker
     participant Pod as Worker Pod
-    participant NodeDisk as Node Disk (/var/lib/docker/containers)
-    participant Kubelet as Node Kubelet Daemon
-    actor SRE as On-Call SRE
+    participant Node as Disk & Kubelet
+    participant SRE as On-Call SRE
 
-    Cron->>Pod: Sends massive malformed XML payload
-    Pod->>Pod: Runtimes buffers unhandled XML in memory
-    Note over Pod: Memory hits 2Gi cgroup limit!<br/>Linux OOMKiller fires: SIGKILL (Exit 137)
-    Pod->>Pod: Container terminated instantly with ZERO flush time!
-    Cron->>NodeDisk: Worker had spawned 20 retry pods logging 50MB/sec of raw tracebacks
-    NodeDisk->>NodeDisk: Disk fills to 95% capacity!
-    Kubelet->>Kubelet: Detects DiskPressure eviction threshold exceeded!
-    Kubelet-->>SRE: Node marks NotReady#59 · evicts all production pods!
+    Pod->>Pod: XML hits 2Gi -> OOMKill (Exit 137)
+    Pod->>Node: 20 retry pods write 50MB/s tracebacks
+    Node->>Node: Disk 95% -> DiskPressure!
+    Node-->>SRE: Node NotReady, prod pods evicted!
     SRE->>Pod: kubectl logs -p worker-pod
-    Pod-->>SRE: Output: <empty> (No logs buffered before SIGKILL)
+    Pod-->>SRE: empty (buffered stdout lost)
 ```
 
 ### Root Cause Analysis

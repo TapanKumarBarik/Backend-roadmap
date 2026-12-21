@@ -19,43 +19,36 @@ You already know Deployments, Services, and ConfigMaps/Secrets from local Kubern
 
 A Deployment manifest applied to AKS hits the exact same Kubernetes API server semantics you used locally, but the scheduler evaluates your pod requests against the **Allocatable** slice of each physical Azure VM after Azure system reservations and `kube-system` add-ons take their share:
 
+**Part 1: Manifest Submission & Scheduler Evaluation**
+
 ```mermaid
 flowchart TD
-    subgraph Dev["Developer Workstation"]
-        YAML["Deployment / Service / ConfigMap YAML"]
-        Kubectl["kubectl apply (Context: aks-learn)"]
-        YAML --> Kubectl
-    end
+    Dev["Developer Workstation<br/>(YAML + kubectl apply)"]
+    API["AKS API Server"]
+    Sched["kube-scheduler<br/>(Requests vs Node Allocatable)"]
+    Fit["Fits within Allocatable<br/>-> Scheduled to Node 1 & 2"]
+    Big["Oversized Pod (4000m CPU)<br/>-> Pending: Insufficient cpu"]
 
-    subgraph CP["AKS Managed Control Plane"]
-        API["Kubernetes API Server"]
-        Sched["kube-scheduler (Checks Pod requests vs Node Allocatable)"]
-        API --> Sched
-    end
+    Dev -->|HTTPS| API
+    API --> Sched
+    Sched -->|250m CPU, 256Mi RAM| Fit
+    Sched -->|0/2 nodes available| Big
+```
 
-    subgraph Node1["Node 1: Standard_B2s (2000m CPU, 4096Mi RAM Capacity)"]
-        Res1["System & Kubelet Reserve + kube-system Pods (CoreDNS, metrics-server, kube-proxy)"]
-        Alloc1["Remaining Allocatable Headroom"]
-        Pod1["demo-app Replica 1 (250m CPU, 256Mi RAM)"]
-        Alloc1 --> Pod1
-    end
+**Part 2: Node Allocatable Headroom & Default Storage**
 
-    subgraph Node2["Node 2: Standard_B2s (2000m CPU, 4096Mi RAM Capacity)"]
-        Res2["System & Kubelet Reserve + kube-system Pods"]
-        Alloc2["Remaining Allocatable Headroom"]
-        Pod2["demo-app Replica 2 (250m CPU, 256Mi RAM)"]
-        CSI["Azure Disk / Azure Files CSI Default StorageClass"]
-        Alloc2 --> Pod2
-    end
+```mermaid
+flowchart TD
+    N1["Node 1: Standard_B2s<br/>(2000m / 4096Mi)"]
+    Res1["System Reserve +<br/>CoreDNS, metrics-server"]
+    Pod1["demo-app Replica 1<br/>(250m CPU, 256Mi RAM)"]
 
-    subgraph Unsched["Oversized Workload"]
-        BigPod["Pod requesting 4000m CPU"]
-    end
+    N2["Node 2: Standard_B2s<br/>(2000m / 4096Mi)"]
+    Res2["System Reserve +<br/>kube-proxy"]
+    Pod2["demo-app Replica 2 (250m/256Mi)<br/>+ Azure Disk & Files CSI Default"]
 
-    Kubectl -->|HTTPS| API
-    Sched -->|Fits within Allocatable| Pod1
-    Sched -->|Fits within Allocatable| Pod2
-    Sched -->|0/2 nodes available: Insufficient cpu| BigPod
+    N1 --> Res1 --> Pod1
+    N2 --> Res2 --> Pod2
 ```
 
 ### Core Concepts
@@ -145,23 +138,33 @@ AKS ships a default `StorageClass` backed by **Azure Disks** (`managed-csi` / `d
 
 An engineering team ported a Go API and a background PDF-rendering worker from local `kind` testing onto a staging AKS cluster running two `Standard_B2s` nodes. Because their local manifests worked fine without `resources.requests` or `resources.limits`, the team deployed both workloads with empty `resources` blocks. The scheduler saw `0m` requested CPU/memory on every pod and packed 4 worker pods plus `CoreDNS` onto Node 1. When a batch spike hit, the worker containers consumed all available RAM on Node 1, triggering Linux cgroup OOM kills and CPU throttling that disrupted `CoreDNS`. Kubernetes attempted to reschedule evicted pods onto Node 2, but existing pods already claimed Node 2's memory—stalling replacements in `Pending`.
 
+**Step 1: Zero Resource Requests & Node 1 OOM**
+
 ```mermaid
 sequenceDiagram
     participant Dev as CI Pipeline
-    participant API as AKS API Server
-    participant Sched as kube-scheduler
-    participant N1 as Node 1 Standard_B2s
-    participant N2 as Node 2 Standard_B2s
+    participant API as AKS API & Sched
+    participant N1 as Node 1 (B2s)
 
-    Dev->>API: Apply worker Deployment without resource requests
-    API->>Sched: Schedule 4 worker pods
-    Sched->>N1: Place pods assuming zero CPU and zero memory request
-    Note over N1: Batch job spikes RAM beyond 3 GiB alongside CoreDNS
-    N1->>N1: Kernel OOM killer evicts CoreDNS and worker pods
-    N1-->>API: Report Evicted status and Node MemoryPressure
-    API->>Sched: Reschedule evicted API and DNS pods
-    Sched->>N2: Check Node 2 Allocatable headroom
-    Sched-->>API: Reject placement with Insufficient memory Pending
+    Dev->>API: Apply Deployment (no requests)
+    API->>N1: Bin-pack 4 workers (0m/0Mi assumed)
+    Note over N1: Batch job spikes RAM > 3 GiB
+    N1->>N1: OOM killer evicts CoreDNS & workers
+    N1-->>API: Report Evicted + MemoryPressure
+```
+
+**Step 2: Failed Rescheduling on Node 2**
+
+```mermaid
+sequenceDiagram
+    participant API as AKS API & Sched
+    participant N1 as Node 1 (B2s)
+    participant N2 as Node 2 (B2s)
+
+    N1-->>API: Evicted pods need rescheduling
+    API->>N2: Check Node 2 Allocatable headroom
+    Note over N2: Existing pods claim remaining RAM
+    N2-->>API: Reject: Insufficient memory (Pending)
 ```
 
 ### Root Cause Analysis

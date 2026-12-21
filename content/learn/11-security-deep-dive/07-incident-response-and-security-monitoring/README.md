@@ -19,28 +19,25 @@ Every module so far built a *defense*. This one assumes a defense failed — bec
 
 Effective incident response splits into two connected phases: **instrumentation before the breach** (so signals exist to page an operator) and **deterministic ordered execution during the breach** (preserving volatile forensics before isolation and credential rotation):
 
+**Step 1: Pre-Incident Detection Plane**
+
 ```mermaid
-flowchart LR
-    subgraph PreIncident["Pre-Incident Detection Plane"]
-        Audit["K8s API Audit Logs"] --> LAW["Log Analytics Workspace"]
-        Activity["Azure Activity Log"] --> LAW
-        Runtime["Runtime Signals (Unexpected Egress / Shell)"] --> Defender["Defender for Containers"]
-        LAW --> KQL["Azure Monitor KQL Alert + Action Group"]
-        Defender --> Pager["2am Incident Page"]
-        KQL --> Pager
-    end
+flowchart TD
+    Audit["K8s API Audit Logs"] --> LAW["Log Analytics Workspace"]
+    Activity["Azure Activity Log"] --> LAW
+    LAW --> KQL["Azure Monitor KQL Alert"]
+    Runtime["Runtime Signals (Egress/Shell)"] --> Defender["Defender for Containers"]
+    KQL --> Pager["2am Incident Page"]
+    Defender --> Pager
+```
 
-    subgraph OrderedIR["Ordered Incident Response Workflow"]
-        S1["1. Snapshot Evidence (Describe, Logs, YAML, Disk)"]
-        S2["2. Isolate In-Place (Deny NetPol, Relabel, Cordon)"]
-        S3["3. Rotate Reachable Secrets (SA Token, Key Vault)"]
-        S4["4. Root-Cause and Remediate (Image Scan, RBAC, Fix)"]
-        S1 --> S2
-        S2 --> S3
-        S3 --> S4
-    end
+**Step 2: Ordered Incident Response Workflow**
 
-    Pager -->|Trigger Runbook| S1
+```mermaid
+flowchart TD
+    S1["1. Snapshot Evidence (Logs, YAML)"] --> S2["2. Isolate In-Place (NetPol, Cordon)"]
+    S2 --> S3["3. Rotate Secrets (SA, Key Vault)"]
+    S3 --> S4["4. Root-Cause & Remediate"]
 ```
 
 ### Core Concepts
@@ -149,23 +146,33 @@ For `az monitor scheduled-query create --name unexpected-egress --scopes <worksp
 
 ### What Happened
 
+**Phase 1: Panic Pod Deletion Destroys Forensics**
+
 ```mermaid
 sequenceDiagram
-    participant Alert as Defender / Monitor Alert
     participant OnCall as First Responder
     participant K8s as K8s API Server
     participant RS as ReplicaSet Controller
-    participant Attacker as Remote C2 / Attacker
 
-    Alert->>OnCall: Suspicious Outbound IP from worker-7f9b
-    OnCall->>K8s: kubectl delete pod worker-7f9b (Panic Action)
-    K8s-->>OnCall: Pod Deleted (Logs and Runtime Forensics Destroyed)
-    K8s->>RS: Pod Count Dropped Below Desired
-    RS->>K8s: Spawn Replacement Pod worker-9c4d
-    Attacker->>K8s: Reuse Copied SA Token and Unrotated Key Vault Secret
-    Attacker-->>Alert: Re-establishes C2 on Fresh Pod
-    OnCall->>K8s: Snapshot Logs + Apply Quarantine NetworkPolicy + Drop Labels
-    OnCall->>K8s: Revoke SA Bindings + Rotate Key Vault Secret + Patch Vulnerable Image
+    Note over OnCall: Defender alerts on outbound IP from worker-7f9b
+    OnCall->>K8s: kubectl delete pod worker-7f9b (Panic)
+    K8s-->>OnCall: Pod Deleted (Logs & Forensics Lost)
+    K8s->>RS: Pod count below desired
+    RS->>K8s: Spawn replacement Pod worker-9c4d
+```
+
+**Phase 2: Token Reuse & Ordered Containment**
+
+```mermaid
+sequenceDiagram
+    participant Attacker as Remote C2
+    participant K8s as K8s API Server
+    participant OnCall as First Responder
+
+    Attacker->>K8s: Reuse stolen SA token & KV secret
+    Note over Attacker: Re-establishes C2 on worker-9c4d
+    OnCall->>K8s: Snapshot logs + Quarantine NetPol
+    OnCall->>K8s: Revoke SA + Rotate KV + Patch Image
 ```
 
 ### Root Cause Analysis

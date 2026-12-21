@@ -19,31 +19,21 @@ A **service principal** is how a non-human thing — a script, a Terraform run, 
 
 Running `az ad sp create-for-rbac` atomically provisions three objects across the identity and resource planes, while zero-downtime secret rotation relies on overlapping two credentials (`Secret v1` + `Secret v2`) before removing the old one:
 
+**Step 1: `az ad sp create-for-rbac` Objects**
+
 ```mermaid
-flowchart LR
-    subgraph Cmd["az ad sp create-for-rbac"]
-        Run["CLI Execution (Returns appId, password once, tenant)"]
-    end
+flowchart TD
+    Run["az ad sp create-for-rbac"] --> AppReg["1. App Registration (appId + Secret)"]
+    AppReg -->|Instantiated as| SP["2. Service Principal (spObjectId)"]
+    Run -->|"Assigns at --scopes"| Role["3. RBAC Role -> Target RG"]
+```
 
-    subgraph IdentityPlane["Entra ID Tenant"]
-        AppReg["1. App Registration (Class: appId + Secret/Cert Public Key)"]
-        SP["2. Service Principal (Instance: spObjectId)"]
-        AppReg -->|Instantiated as| SP
-    end
+**Step 2: Zero-Downtime Secret Rotation**
 
-    subgraph ResourcePlane["Azure Subscription"]
-        Role["3. RBAC Role Assignment (Principal = spObjectId at --scopes)"]
-        RG["Target Scope (e.g. rg-id-learn)"]
-        Role -->|Grants access on| RG
-    end
-
-    Run -->|Creates| AppReg
-    Run -->|Creates| SP
-    Run -->|Assigns| Role
-
-    subgraph Rotation["Zero-Downtime Secret Rotation"]
-        S1["Step 1: Append Secret v2"] --> S2["Step 2: Roll Clients to v2"] --> S3["Step 3: Delete Secret v1 KeyId"]
-    end
+```mermaid
+flowchart TD
+    S1["Step 1: Append Secret v2"] --> S2["Step 2: Roll Clients to v2"]
+    S2 --> S3["Step 3: Delete Secret v1 KeyId"]
 ```
 
 ### What `create-for-rbac` actually does

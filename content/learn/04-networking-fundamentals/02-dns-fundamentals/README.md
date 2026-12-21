@@ -25,16 +25,27 @@ Each tier delegates authority downward. Root servers point to `.com` TLD servers
 
 ### Recursive Queries vs. Iterative Resolution
 
+**Step 1: Local Host & Resolver Cache Check**
+
+**Step 1: Local Host & Resolver Cache Check**
+
 ```mermaid
-flowchart LR
-    App["Application / curl\n(Calls glibc getaddrinfo)"] --> NSS{"1. Check /etc/nsswitch.conf\nfiles (/etc/hosts) First"}
-    NSS -->|"Match Found"| ReturnLocal["Return Static Override IP\n(Bypasses DNS Completely!)"]
-    NSS -->|"Not in /etc/hosts"| Resolver["2. Recursive Resolver\n(/etc/resolv.conf or systemd-resolved)"]
-    Resolver -->|"Cache Hit (TTL > 0)"| ReturnCached["Return Cached IP\nwith Remaining TTL"]
-    Resolver -->|"Cache Miss: Iterative Walk"| Root["3a. Root Server (.)\nReferral to .com NS"]
-    Root --> TLD["3b. TLD Server (.com)\nReferral to example.com NS"]
-    TLD --> Auth["3c. Authoritative Server\nReturns A Record + TTL"]
-    Auth -->|"Cache and Reply"| App
+flowchart TD
+    App["App / curl (getaddrinfo)"] --> NSS{"1. /etc/hosts?"}
+    NSS -->|"Match"| ReturnLocal["Return Static IP"]
+    NSS -->|"Miss"| Resolver["2. Resolver (/etc/resolv.conf)"]
+    Resolver -->|"Hit (TTL > 0)"| ReturnCached["Return Cached IP"]
+    Resolver -->|"Miss"| Walk["3. Iterative Walk"]
+```
+
+**Step 2: Iterative Walk on Cache Miss**
+
+```mermaid
+flowchart TD
+    Resolver["Recursive Resolver"] --> Root["3a. Root (.) -> .com NS"]
+    Root --> TLD["3b. TLD (.com) -> example.com NS"]
+    TLD --> Auth["3c. Auth NS -> A Record + TTL"]
+    Auth -->|"Cache & Reply"| App["App Receives IP"]
 ```
 
 - **Recursive query:** Your application asks the resolver, *"Find me the final IP for `www.example.com`."*
@@ -97,21 +108,34 @@ Applications call the C library (`getaddrinfo`), which reads `/etc/nsswitch.conf
 
 ## 4. Production War Story: The `/etc/hosts` Ghost Pin & Stale 24-Hour TTL Migration
 
+**Phase 1: Stale `/etc/hosts` Override on Legacy Node**
+
 ```mermaid
 sequenceDiagram
-    actor App as Payment Service (App Host)
-    participant Hosts as /etc/hosts (nsswitch files)
-    participant Cache as Corporate Resolver Cache (TTL 86400s)
-    participant Auth as Authoritative DNS Server
+    actor App as App Host
+    participant Hosts as /etc/hosts
+    participant Auth as Auth DNS
 
-    Note over Auth: Blue-green DB cutover flips db.internal from 10.0.1.50 to 10.0.2.80
-    Note over Cache: Engineer lowered TTL to 60s AT cutover time (too late!)
+    Note over Auth: Cutover flips db.internal to 10.0.2.80
     App->>Hosts: getaddrinfo("db.internal")
-    Hosts-->>App: Returns pinned stale IP 10.0.1.50 (from manual migration 6 months ago)
-    Note over App: App connects to decommissioned DB and fails with Connection Refused!
-    App->>Auth: Engineer runs "dig db.internal" -> sees 10.0.2.80 (misses /etc/hosts!)
-    Note over Cache: Other workers without /etc/hosts still get 10.0.1.50 for 24 hours
-    App->>Hosts: Engineer runs "getent hosts db.internal" -> reveals 10.0.1.50 discrepancy!
+    Hosts-->>App: Returns pinned 10.0.1.50
+    Note over App: Fails with Connection Refused!
+    App->>Auth: dig db.internal -> 10.0.2.80 (ignores hosts)
+    App->>Hosts: getent hosts -> reveals 10.0.1.50 pin
+```
+
+**Phase 2: Stale 24-Hour Resolver Cache on Workers**
+
+```mermaid
+sequenceDiagram
+    actor Worker as Worker Node
+    participant Cache as Resolver Cache
+    participant Auth as Auth DNS
+
+    Note over Cache: Old 86400s TTL still cached!<br/>Lowering TTL to 60s at cutover is too late
+    Worker->>Cache: Query db.internal
+    Cache-->>Worker: Returns stale 10.0.1.50
+    Note over Worker: Fails until 24h cache expires
 ```
 
 ### The Incident

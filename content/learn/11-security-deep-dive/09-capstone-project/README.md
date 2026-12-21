@@ -19,35 +19,22 @@ Every module in this track added one layer of defense in isolation — a scanned
 
 Rather than trusting any single perimeter, this capstone binds five independent security boundaries from build time through live runtime incident response:
 
+**Step 1: Build, Supply Chain & Cloud Guardrails**
+
 ```mermaid
 flowchart TD
-    subgraph Pillar1["Pillar 1: Build and Supply Chain (Modules 01 and 02)"]
-        Build["Minimal Non-Root Container Image (No Baked Secrets)"]
-        Trivy["Trivy CI Gate (--exit-code 1)"]
-        Build --> Trivy
-    end
+    Build["Non-Root Image (No Baked Secrets)"] --> Trivy["Pillar 1: Trivy CI Gate (--exit-code 1)"]
+    Trivy -->|Verified Digest| Admission["In-Cluster Admission Gate"]
+    AzPol["Pillar 4: Azure Policy (Audit -> Deny)"] -->|Permits Infra| Admission
+```
 
-    subgraph CloudControl["Pillar 4: Cloud Control Plane (Module 05)"]
-        AzPol["Azure Policy Guardrail (Audit -> Deny)"]
-    end
+**Step 2: In-Cluster Admission & Runtime IR**
 
-    subgraph Admission["In-Cluster API Admission (Modules 03 and 04)"]
-        PSA["Pillar 3: Pod Security Admission (enforce=restricted)"]
-        GK["Pillar 2: OPA Gatekeeper (dryrun -> deny + Narrow Exemption)"]
-        PSA --> GK
-    end
-
-    subgraph RuntimeIR["Pillar 5: Runtime & Incident Response (Modules 06 and 07)"]
-        RunPod["Running Hardened App Pod (Runtime-Injected Secrets)"]
-        Signals["Audit Logs + Defender + Monitor KQL Alert"]
-        Runbook["Ordered Runbook: Snapshot -> Isolate -> Rotate -> Root-Cause"]
-        RunPod --> Signals
-        Signals --> Runbook
-    end
-
-    Trivy -->|Verified Digest Image| Admission
-    AzPol -->|Permits Compliant Azure Infra| Admission
-    GK -->|Admits Compliant Workload| RuntimeIR
+```mermaid
+flowchart TD
+    PSA["Pillar 3: PSA (restricted)"] --> GK["Pillar 2: OPA Gatekeeper (deny)"]
+    GK -->|Admits| RunPod["Hardened Pod (Runtime Secrets)"]
+    RunPod --> Signals["Pillar 5: Logs, Defender & Runbook"]
 ```
 
 ### The Project
@@ -95,23 +82,33 @@ Take a small containerized web application (reuse one from the Docker or Kuberne
 
 ### What Happened
 
+**Phase 1: Silent Gate Failures on Deploy**
+
 ```mermaid
 sequenceDiagram
     participant CI as CI Build Pipeline
     participant API as AKS API Server
     participant GK as OPA Gatekeeper
+
+    CI->>CI: Trivy runs without --exit-code 1
+    CI->>API: Deploy myapp:latest (UID 0)
+    Note over API: Namespace typo skips PSA restricted
+    API->>GK: AdmissionReview for myapp:latest
+    GK-->>API: Admitted (Constraint in dryrun mode)
+```
+
+**Phase 2: Exploit Detection & Hardening Fix**
+
+```mermaid
+sequenceDiagram
     participant Pod as Vulnerable Prod Pod
     participant IR as Incident Responder
+    participant API as AKS API Server
 
-    CI->>CI: Run Trivy Scan Without --exit-code 1 (CVEs Logged but Build Passes)
-    CI->>API: Deploy Pod Using myapp:latest as UID 0 into Mislabeled Namespace
-    API->>API: Namespace Typo skips PSA restricted Enforcement
-    API->>GK: AdmissionReview for myapp:latest
-    GK-->>API: Admitted (Constraint Still in dryrun Mode)
-    Pod->>Pod: Attacker Exploits CVE and Launches Outbound Miner
-    Pod-->>IR: High CPU + Anomalous Egress Alert Fires 6 Hours Later
-    IR->>Pod: Snapshot Logs and Manifest + Apply Quarantine NetPol
-    IR->>API: Fix PSA Label + Flip Gatekeeper to deny + Re-enable Trivy Gate
+    Pod->>Pod: Attacker exploits CVE (outbound miner)
+    Pod-->>IR: High CPU + Egress alert fires (6h)
+    IR->>Pod: Snapshot logs + Quarantine NetPol
+    IR->>API: Fix PSA label + Flip GK deny + Trivy gate
 ```
 
 ### Root Cause Analysis

@@ -19,37 +19,22 @@ You can now build a management-group hierarchy (module 01) — but *which* one? 
 
 CAF splits your tenant beneath an org-root management group by **function** (`Platform`, `Landing Zones`, `Sandbox`, `Decommissioned`) and further splits application workloads by **network exposure** (`Corp` internal vs. `Online` internet-facing). Application subscriptions consume shared services hosted inside the Platform subscriptions:
 
+**Step 1: CAF Top-Level Management Groups**
+
 ```mermaid
 flowchart TD
-    Root["Tenant Root Group (Default MG Policy Protection)"]
-    Org["Contoso Org Root MG (Broad Org-Wide Guardrails)"]
-    Plat["Platform MG (Shared Foundation Owned by Platform Team)"]
-    LZ["Landing Zones MG (Workload Subscriptions Owned by App Teams)"]
-    Sand["Sandbox MG (Loose Guardrails for Experiments)"]
-    Decomm["Decommissioned MG (Near-Total Deny for Retiring Subs)"]
+    Root["Tenant Root Group"] --> Org["Contoso Org Root MG"]
+    Org --> Core["Platform MG / Landing Zones MG"]
+    Org --> Edge["Sandbox MG / Decommissioned MG"]
+```
 
-    Conn["Connectivity MG (Hub VNet, Azure Firewall, DNS)"]
-    Ident["Identity MG (Domain Controllers, Entra Connect)"]
-    Mgmt["Management MG (Log Analytics, Backup, Monitoring)"]
+**Step 2: Platform & Landing Zone Sub-Groups**
 
-    Corp["Corp MG (Internal Apps, No Public Inbound)"]
-    Online["Online MG (Internet-Facing Apps, Strict Public Storage Deny)"]
-
-    Root --> Org
-    Org --> Plat
-    Org --> LZ
-    Org --> Sand
-    Org --> Decomm
-
-    Plat --> Conn
-    Plat --> Ident
-    Plat --> Mgmt
-
-    LZ --> Corp
-    LZ --> Online
-
-    Corp -.->|Spoke peers to hub and ships logs| Conn
-    Online -.->|Ships diagnostics and firewall logs| Mgmt
+```mermaid
+flowchart LR
+    Plat["Platform MG"] --> SubP["Connectivity, Identity & Mgmt"]
+    LZ["Landing Zones MG"] --> Corp["Corp MG (Internal -> Hub)"]
+    LZ --> Online["Online MG (Public -> Mgmt)"]
 ```
 
 ### The Cloud Adoption Framework in one paragraph
@@ -148,22 +133,31 @@ Flag breakdown — `az account management-group hierarchy-settings create --name
 
 A product engineering manager provisioned a new Azure subscription (`sub-checkout-online`) through the Enterprise Agreement portal on Friday afternoon so the team could start Monday morning. Because the organization had never configured `hierarchy-settings` on the Tenant Root Management Group, Azure placed the new subscription directly beneath the Tenant Root instead of `mg-sandbox` or `mg-online`. Over the next week, engineers deployed resources assuming the org's "no public storage" and "mandatory spoke-to-hub routing" baselines were active—while the subscription sat outside `mg-org` completely ungoverned.
 
+**Phase 1: New Subscription Spawns Outside `mg-org`**
+
 ```mermaid
 sequenceDiagram
     participant Mgr as Engineering Manager
     participant Portal as Azure Billing Portal
-    participant RootMG as Tenant Root MG (No Default MG Configured)
-    participant OrgMG as mg-org -> mg-online (Governed Branch)
-    participant CSPM as Cloud Security Scanner
+    participant RootMG as Tenant Root (No Default MG)
 
-    Mgr->>Portal: Create new subscription sub-checkout-online
-    Portal->>RootMG: Place subscription under Tenant Root by default
-    Note over RootMG: Baseline policies live on mg-org and never reach Tenant Root children
-    Mgr->>RootMG: Deploy public Storage Account with anonymous blob read
-    RootMG-->>Mgr: 201 Created (No Deny policy inherited)
-    CSPM->>RootMG: Scan detects public blob exposure outside hub firewall
-    CSPM-->>OrgMG: Alert Platform Team to ungoverned subscription
-    OrgMG->>RootMG: Configure defaultManagementGroup and move subscription to mg-online
+    Mgr->>Portal: Create sub-checkout-online
+    Portal->>RootMG: Place under Tenant Root by default
+    Note over RootMG: mg-org policies never reach Tenant Root children
+    Mgr->>RootMG: Deploy public Storage Account (201 Created)
+```
+
+**Phase 2: CSPM Detects Ungoverned Public Blob**
+
+```mermaid
+sequenceDiagram
+    participant CSPM as Cloud Security Scanner
+    participant RootMG as Tenant Root MG
+    participant OrgMG as mg-org -> mg-online
+
+    CSPM->>RootMG: Detect public blob outside hub firewall
+    CSPM-->>OrgMG: Alert Platform Team to ungoverned sub
+    OrgMG->>RootMG: Set defaultManagementGroup & move sub
 ```
 
 ### Root Cause Analysis

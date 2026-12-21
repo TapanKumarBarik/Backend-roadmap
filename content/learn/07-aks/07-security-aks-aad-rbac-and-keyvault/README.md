@@ -19,35 +19,32 @@ You already know Kubernetes-native RBAC (`Role`/`RoleBinding`) from the local Ku
 
 AKS security separates **human/CI control-plane authorization** (who can call `kubectl`) from **workload data-plane secret retrieval** (which Pod can read database passwords at runtime):
 
+**Part 1: Plane A — Control-Plane AuthN & AuthZ (Entra ID & RBAC)**
+
 ```mermaid
 flowchart TD
-    subgraph UserPlane["Plane A: Control-Plane AuthN and AuthZ"]
-        Dev["Developer / Operator"]
-        Kubelogin["kubelogin (Interactive OIDC Login)"]
-        AAD["Azure AD / Microsoft Entra ID"]
-        APIServer["AKS API Server"]
-        Mode1["K8s RoleBinding (Entra Group OID)"]
-        Mode2["Azure RBAC for K8s (--enable-azure-rbac)"]
-        Dev -->|kubectl get pods| Kubelogin
-        Kubelogin -->|Auth code / Device flow| AAD
-        AAD -->|Signed JWT Token| APIServer
-        APIServer -->|Checks AAD RBAC| Mode1
-        APIServer -->|Checks Azure Role Assignment| Mode2
-    end
+    Dev["Developer + kubelogin<br/>(OIDC Auth Code / Device Flow)"]
+    AAD["Microsoft Entra ID"]
+    API["AKS API Server"]
+    Mode1["K8s RoleBinding<br/>(Entra Group OID)"]
+    Mode2["Azure RBAC for K8s<br/>(--enable-azure-rbac)"]
 
-    subgraph WorkloadPlane["Plane B: Pod Secret Mount via Key Vault CSI"]
-        Pod["Application Pod (/mnt/secrets-store/db-password)"]
-        Kubelet["Node kubelet"]
-        CSIDriver["Secrets Store CSI Driver DaemonSet"]
-        KVProvider["Azure Key Vault Provider"]
-        Identity["Add-on Managed Identity or Workload Identity"]
-        KeyVault["Azure Key Vault (Source of Truth and Audit Log)"]
-        Pod -->|Requests CSI volume| Kubelet
-        Kubelet -->|Invokes NodePublishVolume| CSIDriver
-        CSIDriver -->|Reads SecretProviderClass| KVProvider
-        KVProvider -->|Authenticates as| Identity
-        Identity -->|Fetches secret if Policy or RBAC allows| KeyVault
-    end
+    Dev -->|kubectl get pods| AAD
+    AAD -->|Signed JWT| API
+    API -->|Checks AAD RBAC| Mode1
+    API -->|Checks Azure Role| Mode2
+```
+
+**Part 2: Plane B — Pod Secret Mount via Key Vault CSI**
+
+```mermaid
+flowchart TD
+    Pod["App Pod<br/>(/mnt/secrets-store/db-password)"]
+    CSI["Node kubelet + Secrets Store CSI<br/>+ Key Vault Provider (Managed/Workload ID)"]
+    KV["Azure Key Vault<br/>(Source of Truth & Audit Log)"]
+
+    Pod -->|Requests CSI volume| CSI
+    CSI -->|Fetches secret if allowed| KV
 ```
 
 ### Core Concepts
@@ -90,25 +87,34 @@ flowchart TD
 - **Resolution Time:** 38 minutes
 - **Impact:** Enabling `--enable-azure-rbac` during a compliance sprint without pre-assigning an Azure RBAC Cluster Admin role locked out all SRE `kubectl` access (`Error from server (Forbidden)`). Simultaneously, a vault policy tightening removed the CSI add-on identity's `get` permission, causing rolling checkout Pods to hang in `ContainerCreating` with `MountVolume.SetUp failed` (`403 Forbidden`).
 
+**Step 1: Key Vault CSI Mount Fails (`403 Forbidden`)**
+
 ```mermaid
 sequenceDiagram
-    participant Engineer as Platform Engineer
-    participant API as AKS API Server (Azure RBAC)
-    participant Kubelet as Worker Node kubelet
+    participant Kubelet as Node kubelet
     participant CSI as Key Vault CSI Provider
     participant KV as Azure Key Vault
 
-    Engineer->>API: Run az aks update --enable-aad --enable-azure-rbac
-    Note over API: Switches authorization engine to Azure Role Assignments
-    Engineer->>KV: Tighten vault access policy removing old principal
-    Engineer->>API: Trigger checkout Deployment rollout
-    Kubelet->>CSI: Mount SecretProviderClass kv-checkout secrets
-    CSI->>KV: Request secret db-password using add-on Managed Identity
-    KV-->>CSI: 403 Forbidden (Caller lacks Secret Get permission)
-    CSI-->>Kubelet: MountVolume.SetUp failed for volume secrets-store
-    Note over Kubelet: New checkout pods stuck in ContainerCreating
-    Engineer->>API: Run kubectl get pods to triage failure
-    API-->>Engineer: Error from server (Forbidden) - no Azure RBAC role assigned
+    Kubelet->>CSI: Mount SecretProviderClass kv-checkout
+    CSI->>KV: Request db-password via add-on Identity
+    KV-->>CSI: 403 Forbidden (lacks Secret Get)
+    CSI-->>Kubelet: MountVolume.SetUp failed (secrets-store)
+    Note over Kubelet: Checkout pods stuck in ContainerCreating
+```
+
+**Step 2: Azure RBAC Cutover Locks Out SREs**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Platform Engineer
+    participant API as AKS API (Azure RBAC)
+    participant KV as Azure Key Vault
+
+    Eng->>API: az aks update --enable-aad --enable-azure-rbac
+    Note over API: Switches authz engine to Azure Roles
+    Eng->>KV: Tighten policy (removes CSI add-on principal)
+    Eng->>API: kubectl get pods (triage rollout)
+    API-->>Eng: Forbidden - no Azure RBAC role assigned
 ```
 
 ### Root Cause Analysis

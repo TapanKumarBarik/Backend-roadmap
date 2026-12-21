@@ -15,17 +15,23 @@ You have written Python before, or you have written code in another language, an
 
 ## The path
 
+**Part 1: Foundations (00–03)**
+
 ```mermaid
-flowchart LR
-  A["00 Values and types"] --> B["01 Strings"]
-  B --> C["02 Lists, tuples, sets"]
-  C --> D["03 Dictionaries"]
-  D --> E["04 Decisions and loops"]
-  E --> F["05 Functions"]
-  F --> G["06 Names, references, mutability"]
-  G --> H["07 Errors, files, modules"]
-  H --> I["08 Capstone"]
-  I --> J["Classes and OOP"]
+flowchart TD
+    A["00 Values & types"] --> B["01 Strings"]
+    B --> C["02 Lists, tuples, sets"]
+    C --> D["03 Dictionaries"]
+```
+
+**Part 2: Flow, Reuse & Capstone (04–08)**
+
+```mermaid
+flowchart TD
+    E["04 Decisions & loops"] --> F["05 Functions"]
+    F --> G["06 Names & mutability"]
+    G --> H["07 Errors, files, modules"]
+    H --> I["08 Capstone -> Classes & OOP"]
 ```
 
 ## How this track works

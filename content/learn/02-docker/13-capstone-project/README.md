@@ -19,87 +19,56 @@
 
 The capstone project combines every architectural discipline mastered in this track into an enterprise-grade multi-tier topology:
 
+**Step 1: Edge Ingress, Supply Chain & Application Compute**
+
 ```mermaid
 flowchart TD
-    subgraph ClientLayer["Edge & Ingress Clients"]
-        WebUser["Public Client Browser / Mobile API"]
-    end
+    User["Public Client"] -->|"HTTPS :443"| Nginx["NGINX 1.27 Edge (:443 -> :8080)<br/>Static Cache + 10 req/s Limit"]
+    Nginx -->|"HTTP :8080"| API["Multi-Stage API (UID 10001)<br/>Distroless / Slim, WEBSITES_PORT=8080"]
+    ACR["Private ACR (sha256:4a8b...)"] -->|"AcrPull (UAMI)"| API
+```
 
-    subgraph AzurePaaS["Azure Cloud Runtime / Local Compose Mesh"]
-        subgraph IngressTier["Layer 7 Reverse Proxy & Ingress"]
-            NginxProxy["NGINX 1.27 Edge Gateway<br/>TLS 1.3 Termination (:443 -> :8080)<br/>Static File Caching (/static/)<br/>Rate Limiting: 10 req/s"]
-        end
+**Step 2: Data Persistence & Healthchecks (`backend-net`)**
 
-        subgraph ServiceMesh["Isolated Internal Network Bridge (backend-net)"]
-            subgraph AppTier["Application Compute Tier"]
-                MicroserviceAPI["Multi-Stage Polyglot API<br/>User: appuser (UID 10001)<br/>Base: Distroless / Slim<br/>Port: 8080 (WEBSITES_PORT)"]
-            end
-
-            subgraph DataTier["Stateful Persistence Tier"]
-                RedisCache["Redis 7.2 In-Memory Cache<br/>LRU Eviction (256MB Limit)<br/>Healthcheck: redis-cli ping"]
-                PostgresDB["PostgreSQL 16 Relational Engine<br/>WAL Archiving & ACID Storage<br/>Healthcheck: pg_isready"]
-            end
-        end
-
-        subgraph PersistentStorage["Durable Named Storage Volumes"]
-            PGData[("Named Volume: postgres_data<br/>Mount: /var/lib/postgresql/data")]
-            RedisData[("Named Volume: redis_data<br/>Mount: /data")]
-        end
-    end
-
-    subgraph RegistryCI["Supply Chain Pipeline"]
-        ACR["Private Azure Container Registry<br/>(Digest Pinned: sha256:4a8b...)"]
-    end
-
-    WebUser -->|"HTTPS :443"| NginxProxy
-    NginxProxy -->|"HTTP Handshake"| MicroserviceAPI
-    MicroserviceAPI -.->|"Session & Rate Check"| RedisCache
-    MicroserviceAPI -.->|"Transactional SQL"| PostgresDB
-    
-    PostgresDB --> PGData
-    RedisCache --> RedisData
-    ACR -->|"AcrPull (UAMI / Admin)"| MicroserviceAPI
-
-    style IngressTier fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style AppTier fill:#1e293b,stroke:#10b981,stroke-width:2px,color:#f8fafc
-    style DataTier fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style PersistentStorage fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
-    style RegistryCI fill:#1e293b,stroke:#a855f7,stroke-width:1px,color:#f8fafc
+```mermaid
+flowchart TD
+    API["Multi-Stage API"] -.->|"Session / Rate"| Redis["Redis 7.2 (256MB LRU)<br/>Probe: redis-cli ping"] --> RData[("redis_data<br/>/data")]
+    API -.->|"ACID SQL"| PG["PostgreSQL 16<br/>Probe: pg_isready"] --> PData[("postgres_data<br/>/var/lib/postgresql/data")]
 ```
 
 ---
 
 ### 1.2 Complete Deployment & Verification Lifecycle
 
+**Phases 1-2: Local Hardening & Immutable Registry Push**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Platform Engineer
-    participant Local as Local Docker / BuildKit
-    participant Reg as Azure Container Registry
-    participant Cloud as Azure App Service / ACI
-    actor Test as Smoke Test Validator
+    participant Dev as Engineer
+    participant Local as Local Docker
+    participant Reg as Private ACR
 
-    Note over Local: Phase 1: Local Multi-Stage Build & Security Hardening
-    Dev->>Local: docker build --target runner -t api:v1 . (Verify non-root UID 10001)
-    Dev->>Local: docker compose up -d (Validate healthcheck sync & volume survival)
-    
-    Note over Local,Reg: Phase 2: Supply Chain Security & Remote Packaging
-    Dev->>Reg: az acr login --name myenterpriseacr
-    Dev->>Local: docker tag api:v1 myenterpriseacr.azurecr.io/core/api:v1.0.0
-    Dev->>Reg: docker push myenterpriseacr.azurecr.io/core/api:v1.0.0
-    Dev->>Reg: Enforce Tag Immutability (Lock v1.0.0)
+    Dev->>Local: docker build --target runner -t api:v1 .
+    Dev->>Local: docker compose up -d (Verify UID 10001 & health)
+    Dev->>Reg: az acr login & docker push api:v1.0.0
+    Dev->>Reg: Lock tag immutability on v1.0.0
+```
 
-    Note over Reg,Cloud: Phase 3: Cloud Provisioning & Dynamic Port Ingress
-    Dev->>Cloud: az webapp create & set WEBSITES_PORT=8080
-    Cloud->>Reg: Pull image layers via secure registry handshake
-    Cloud->>Cloud: Warmup container probe (http://localhost:8080/health)
-    
-    Note over Cloud,Test: Phase 4: Production Public Verification
-    Test->>Cloud: curl -i https://<app-name>.azurewebsites.net/health
-    Cloud-->>Test: 200 OK {"status":"ok","db":"healthy","cache":"ready"}
-    
-    Note over Dev,Cloud: Phase 5: Complete Teardown (Zero Lingering Cost)
+**Phases 3-5: Cloud Deploy, Verification & Teardown**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Dev as Engineer / Smoke Test
+    participant Cloud as Azure App Service
+    participant Reg as Private ACR
+
+    Dev->>Cloud: az webapp create & WEBSITES_PORT=8080
+    Cloud->>Reg: Pull image via AcrPull identity
+    Cloud->>Cloud: Probe localhost:8080/health -> 200 OK
+    Dev->>Cloud: curl https://<app>.azurewebsites.net/health
+    Cloud-->>Dev: 200 OK (db healthy, cache ready)
     Dev->>Cloud: az group delete --name learn-docker-rg --yes
 ```
 

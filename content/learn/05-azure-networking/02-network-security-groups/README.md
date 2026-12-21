@@ -30,11 +30,11 @@ An **ASG** lets you group NICs by role (e.g. `web-servers`, `db-servers`) and th
 
 ```mermaid
 flowchart TD
-    Pkt["Inbound Packet\n(5-Tuple: SrcIP, SrcPort, DstIP, DstPort, Proto)"] --> SubNSG["Gate 1: Subnet NSG\n(Evaluates Priority 100 to 4096, then 65000+)"]
-    SubNSG -->|First Match = Deny| Drop1["Dropped at Subnet Gate"]
-    SubNSG -->|First Match = Allow| NicNSG["Gate 2: NIC NSG if attached\n(Evaluates Priority 100 to 4096, then 65000+)"]
-    NicNSG -->|First Match = Deny| Drop2["Dropped at NIC Gate"]
-    NicNSG -->|First Match = Allow| ConnTrack["VM NIC + Stateful Flow Table\n(Return traffic automatically permitted)"]
+    Pkt["Inbound Packet (5-Tuple)"] --> SubNSG["Gate 1: Subnet NSG<br/>(Pri 100-4096, then 65000+)"]
+    SubNSG -->|Deny| Drop1["Dropped at Subnet"]
+    SubNSG -->|Allow| NicNSG["Gate 2: NIC NSG (if attached)<br/>(Pri 100-4096, then 65000+)"]
+    NicNSG -->|Deny| Drop2["Dropped at NIC"]
+    NicNSG -->|Allow| ConnTrack["VM NIC + Stateful Flow<br/>(Return traffic auto-allowed)"]
 ```
 
 ---
@@ -102,21 +102,31 @@ Flag breakdown — `az network watcher test-ip-flow -g ... --vm myvm --direction
 
 ### What Happened
 
+**Step 1: Priority 200 Rule Shadows Priority 300 Allow**
+
 ```mermaid
 sequenceDiagram
     participant Client as External Client
     participant SubNSG as Subnet NSG (web-nsg)
-    participant NicNSG as NIC NSG
     participant Watcher as Network Watcher
 
-    Note over SubNSG: Existing rule allow-https at Priority 300 (Tcp 443 Allow)
-    Note over SubNSG: Emergency rule deny-all-web added at Priority 200 (Tcp 80 443 Deny)
-    Client->>SubNSG: SYN to 10.0.1.4 port 443
-    SubNSG->>SubNSG: Evaluate Priority 200 deny-all-web
-    SubNSG-->>Client: Silently Dropped (Priority 200 matches before 300)
-    Note over Client,NicNSG: Priority 300 allow-https is never consulted
-    Watcher->>SubNSG: test-ip-flow port 443 from 8.8.8.8
-    SubNSG-->>Watcher: Verdict Deny, RuleName deny-all-web
+    Note over SubNSG: allow-https at Pri 300 (Tcp 443 Allow)
+    Note over SubNSG: deny-all-web added at Pri 200 (80, 443 Deny)
+    Client->>SubNSG: SYN to 10.0.1.4:443
+    SubNSG-->>Client: Dropped (Pri 200 matches before 300)
+```
+
+**Step 2: Diagnosing with Network Watcher**
+
+```mermaid
+sequenceDiagram
+    participant Client as External Client
+    participant SubNSG as Subnet NSG (web-nsg)
+    participant Watcher as Network Watcher
+
+    Note over SubNSG: Pri 300 allow-https is never consulted
+    Watcher->>SubNSG: test-ip-flow 443 from 8.8.8.8
+    SubNSG-->>Watcher: Verdict Deny (Rule: deny-all-web)
 ```
 
 ### Root Cause Analysis

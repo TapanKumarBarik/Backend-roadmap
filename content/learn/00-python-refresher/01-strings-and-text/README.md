@@ -94,7 +94,7 @@ True
 Each character has a position called an **index**, counted from 0 on the left, and also from -1 on the right:
 
 ```mermaid
-flowchart LR
+flowchart TD
     P0["'P' (0 / -6)"] --- P1["'y' (1 / -5)"]
     P1 --- P2["'t' (2 / -4)"]
     P2 --- P3["'h' (3 / -3)"]

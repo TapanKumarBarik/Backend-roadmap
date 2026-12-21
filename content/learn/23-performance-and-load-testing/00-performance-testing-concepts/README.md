@@ -19,18 +19,21 @@ You have configured autoscaling twice in this curriculum — HPA in [track 03 mo
 
 The most consequential distinction in load-testing architecture is how offered traffic behaves when the target service slows down. A **closed model** allows the server's latency to throttle the client (coordinated omission), whereas an **open model** decouples incoming request arrivals from response times just like real internet traffic:
 
-```mermaid
-flowchart LR
-    subgraph Closed["Closed Model (Fixed VUs Wait for Response)"]
-        VU["N Virtual Users"] -->|1. Send request| ServerA["Target Server (Slowing Down)"]
-        ServerA -->|2. Slow 800ms reply| VU
-        VU -.->|3. Offered RPS collapses automatically| ClosedNote["Hides Capacity Breaking Point"]
-    end
+**Closed Model (Fixed VUs Wait for Response)**
 
-    subgraph Open["Open Model (Fixed Arrival Rate)"]
-        Sched["Arrival Scheduler (Fixed 500 RPS)"] -->|Inject regardless of latency| ServerB["Target Server (Slowing Down)"]
-        ServerB -->|Queue grows + Errors surface| OpenNote["Exposes True Breaking Point & Autoscaling"]
-    end
+```mermaid
+flowchart TD
+    VU["N Virtual Users"] -->|1. Send request| ServerA["Target Server\n(Slowing Down)"]
+    ServerA -->|2. Slow 800ms reply| VU
+    VU -.->|3. Offered RPS collapses| ClosedNote["Hides Capacity Breaking Point"]
+```
+
+**Open Model (Fixed Arrival Rate)**
+
+```mermaid
+flowchart TD
+    Sched["Arrival Scheduler\n(Fixed 500 RPS)"] -->|Inject regardless of latency| ServerB["Target Server\n(Slowing Down)"]
+    ServerB -->|Queue grows + Errors| OpenNote["Exposes True Breaking Point\n& Autoscaling"]
 ```
 
 ### "It feels fast to me" is not a performance strategy

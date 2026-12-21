@@ -19,30 +19,22 @@ Running `terraform apply` from your laptop is fine for learning, but it's exactl
 
 A production Terraform delivery pipeline cleanly separates **untrusted PR validation** (read-only plan artifact generation + automated quality gates) from **trusted merge deployment** (exchanging a short-lived GitHub OIDC JWT for an Azure Entra ID token and applying the exact reviewed `tfplan`):
 
+**Part 1: Pull Request Gate (Validation & Saved Plan)**
+
 ```mermaid
-flowchart LR
-    subgraph PRFlow["Pull Request Gate (Plan Only)"]
-        Fmt["1. terraform fmt -check -recursive"]
-        InitPR["2. terraform init (Remote State)"]
-        Val["3. terraform validate"]
-        Lint["4. tflint and checkov"]
-        Test["5. terraform test (command = plan)"]
-        Plan["6. terraform plan -out=tfplan"]
-        Review["Human PR Approval on Plan Diff"]
-        Fmt --> InitPR --> Val --> Lint --> Test --> Plan --> Review
-    end
+flowchart TD
+    Fmt["1. terraform fmt -check & init (Remote State)"] --> Val["2. terraform validate, tflint & checkov"]
+    Val --> Test["3. terraform test & plan -out=tfplan"]
+    Test --> Review["4. Human PR Approval on Plan Diff"]
+```
 
-    subgraph MergeFlow["Merge to Main (OIDC Apply)"]
-        OIDC["GitHub Actions JWT (id-token: write)"]
-        Entra["Microsoft Entra ID Federated Exchange"]
-        Apply["terraform apply tfplan (ARM_USE_OIDC=true)"]
-        Azure["Azure Resource Manager + tfstate Blob"]
-        OIDC -->|Exchanges Short-Lived Token| Entra
-        Entra -->|Issues Scoped Access Token| Apply
-        Apply -->|Applies Exact Plan| Azure
-    end
+**Part 2: Merge to Main (Secretless OIDC Apply)**
 
-    Review -->|Merge Approved PR| OIDC
+```mermaid
+flowchart TD
+    Review["Approved PR Merged to main"] --> OIDC["GitHub OIDC JWT (id-token: write)"]
+    OIDC -->|Exchanges token| Entra["Microsoft Entra ID Federation"]
+    Entra -->|Scoped access token| Apply["terraform apply tfplan -> ARM & tfstate"]
 ```
 
 ### Core Concepts
@@ -156,20 +148,31 @@ run "vnet_has_expected_cidr" {
 
 ### What Happened
 
+**Part 1: Unsaved PR Plan vs. Out-of-Band Hotfix**
+
 ```mermaid
 sequenceDiagram
-    participant PR as Pull Request Workflow
-    participant Merge as Main Branch Apply Job
+    participant PR as Pull Request Job
     participant State as Azure Remote State
-    participant ARM as Azure Resource Manager
+    participant Merge as Main Apply Job
 
     PR->>State: Run terraform plan (no -out=tfplan saved)
     State-->>PR: Reviewer approves Plan A (0 deletions)
     Note over PR,Merge: Out-of-band hotfix changes NSG priority before merge
     Merge->>State: Run fresh terraform apply -auto-approve
     State-->>Merge: Recomputes Plan B deleting hotfix NSG rule
+```
+
+**Part 2: Re-Planned Apply Drops Rule & Leaks Secret**
+
+```mermaid
+sequenceDiagram
+    participant Merge as Main Apply Job
+    participant ARM as Azure Resource Manager
+
     Merge->>ARM: Applies Plan B silently breaking staging ingress
-    Note over Merge,ARM: Debug step dumps env vars exposing ARM_CLIENT_SECRET
+    ARM-->>Merge: Hotfix NSG rule removed
+    Note over Merge: Debug step dumps env vars exposing ARM_CLIENT_SECRET
 ```
 
 ### Root Cause Analysis

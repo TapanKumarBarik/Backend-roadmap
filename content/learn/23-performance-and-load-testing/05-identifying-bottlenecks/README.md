@@ -19,29 +19,27 @@
 
 Every request traverses a chain of bounded resources—starting with your own load generator. As offered load sweeps upward, the first resource to hit 100% saturation creates a **knee** in the latency curve; everything behind it queues, while everything downstream of it stays curiously idle:
 
+**Step 1: Generator & Pod Ceiling**
+
+```mermaid
+flowchart TD
+    K6["0. k6 / ALT Engines\n(Verify CPU & Network Headroom)"]
+    Pod["1. App Pod Ceiling\n(CFS CPU Throttling / OOMKill)"]
+    AppPool["2. App Connection Pool\n(Requests Queueing)"]
+
+    K6 -->|Sweeps RPS| Pod -->|Borrows conn| AppPool
+```
+
+**Step 2: Database & Downstream Ceilings**
+
 ```mermaid
 flowchart LR
-    subgraph Client["0. Generator Check"]
-        K6["k6 / ALT Engines (Verify CPU & Network Headroom)"]
-    end
+    App["Pod / Connection Pool"]
+    DB["3a. Postgres\n(max_connections / Query CPU)"]
+    APIM["3b. Downstream / APIM\n(429 Rate Limit Quota)"]
 
-    subgraph Compute["1. Pod Ceiling"]
-        Pod["App Pod (CFS CPU Throttling or OOMKill)"]
-    end
-
-    subgraph Pool["2. Pool Boundary"]
-        AppPool["App Connection Pool (Requests Queueing)"]
-    end
-
-    subgraph Data["3. Database & Downstream"]
-        DB["Postgres (max_connections / Query CPU)"]
-        APIM["Downstream / APIM (429 Rate Limit Quota)"]
-    end
-
-    K6 -->|Sweeps RPS| Pod
-    Pod -->|Borrows conn| AppPool
-    AppPool -->|Queries| DB
-    Pod -->|Calls dependency| APIM
+    App -->|Queries| DB
+    App -->|Calls dependency| APIM
 ```
 
 ### A bottleneck is the *first* resource to saturate, and it moves
@@ -132,17 +130,14 @@ Under peak load, checkout API p95 climbed past 3.5 seconds while Postgres CPU sa
 ```mermaid
 sequenceDiagram
     participant Users as Checkout Traffic
-    participant HPA as App Tier (6 to 24 Pods)
-    participant Pool as Per-Pod Pools (25 Conns Each)
-    participant PG as Postgres (max_connections 200)
+    participant App as App Tier (6 -> 24 Pods)
+    participant PG as Postgres (max_conn 200)
 
-    Users->>HPA: Offered load rises past pool capacity
-    Note over Pool,PG: 6 pods x 25 = 150 conns, requests wait in app pool
-    HPA->>HPA: Engineer scales app to 24 pods
-    HPA->>PG: 24 pods attempt 600 connections
-    PG-->>HPA: FATAL sorry too many clients already
-    Users->>HPA: Retries multiply failed connection storms
-    Note over Users,PG: Retrograde collapse throughput drops near zero
+    Users->>App: Load rises past pool (6x25 = 150 conns)
+    App->>App: Engineer scales app to 24 pods
+    App->>PG: 24 pods x 25 attempt 600 connections
+    PG-->>App: FATAL sorry too many clients already
+    Users->>App: Retries multiply storm -> retrograde collapse
 ```
 
 ### Root Cause Analysis

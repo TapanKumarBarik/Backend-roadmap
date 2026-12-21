@@ -19,19 +19,20 @@ You've now built both paths first-hand: a database you run yourself on Kubernete
 
 Instead of averaging four unweighted scores on a spreadsheet, evaluate database placement as an ordered decision gate. Compliance and residency constraints execute first (because a hard veto ends the debate immediately), followed by concrete present-day engine control requirements, and finally fully-loaded economic scale:
 
+**Step 1: Hard Vetoes (Compliance & Engine Control)**
+
 ```mermaid
 flowchart TD
-    Start["Workload Database Decision Gate"] --> Compliance{"Axis 4: Air-Gapped, On-Prem, or Multi-Cloud Mandatory?"}
-    Compliance -->|Yes| SelfHosted["Choose Self-Hosted CNPG Operator on Kubernetes"]
-    Compliance -->|No: Azure Region-Pinning Allowed| Control{"Axis 3: Concrete Missing PG Extension or Custom Conf Required Today?"}
-    Control -->|Yes| SelfHosted
-    Control -->|No: Standard Postgres 13-16 Sufficient| Scale{"Axes 1 & 2: Fleet >= 50 DBs with Dedicated DBA/Platform Team?"}
-    Scale -->|Yes| TCO["Compare Fully-Loaded Platform TCO vs Managed Discounts"]
-    Scale -->|No: Small/Mid Team <= 20 DBs| Managed["Default: Azure Managed Flexible Server + Workload Identity"]
-    TCO -->|Platform Team Amortized Lower| SelfHosted
-    TCO -->|Engineer Opportunity Cost Higher| Managed
-    SelfHosted --> TriggerA["Document Revisit Trigger: Platform Staffing / Managed Feature Parity"]
-    Managed --> TriggerB["Document Revisit Trigger: DB Count Threshold / Unsupported Extension"]
+    Compliance{"Axis 4: Air-Gapped / Multi-Cloud?"} -->|Yes| SelfHosted["Self-Hosted CNPG on K8s"]
+    Compliance -->|No| Control["Axis 3: Custom PG Ext? -> Yes: CNPG / No: Scale"]
+```
+
+**Step 2: Scale, TCO & Revisit Triggers**
+
+```mermaid
+flowchart TD
+    Scale{"Axes 1 & 2: >=50 DBs + DBA?"} -->|No| Managed["Azure Flexible Server + Trigger"]
+    Scale -->|Yes| TCO["Compare TCO: CNPG vs Managed"]
 ```
 
 ### Core Concepts
@@ -123,20 +124,30 @@ A defensible default, not a law:
 
 An 8-engineer fintech team rejected a `GP_Standard_D2s_v3` `ZoneRedundant` Flexible Server (~\$240/mo) in favor of self-hosting a 3-node Postgres operator on their existing AKS worker pool because "the AKS nodes are already paid for, so Pods are basically free." To hit a product launch deadline, the team postponed writing automated restore drills and forgot to configure `VolumeBindingMode: WaitForFirstConsumer` on their custom `StorageClass`. Four months later, an availability zone interruption struck AZ1 alongside an operator upgrade deadlock:
 
+**Phase 1: Sticker-Price Decision & Ops Toil**
+
 ```mermaid
 sequenceDiagram
     participant Lead as Design Review
-    participant AKS as Self-Hosted CNPG on AKS
+    participant AKS as Self-Hosted CNPG
     participant OnCall as 8-Engineer Team
 
-    Note over Lead,AKS: Month 0 Team picks self-hosted CNPG to save 140 dollars per month
-    Lead->>AKS: Deploy 3-node cluster without automated restore test
-    Note over AKS,OnCall: Months 1-3 Engineers spend 25 hrs per month tuning WAL and disks
-    AKS-->>OnCall: Month 4 AZ1 outage hits + operator fails promotion due to stale fence
-    OnCall->>AKS: Attempt PITR restore from Blob archive
-    AKS-->>OnCall: Restore fails because WAL credentials rotated 45 days earlier
-    OnCall->>AKS: Spend 18 hours reconstructing 4 hours of missing transactions
-    Note over Lead,OnCall: Post-mortem computes true TCO at 4,200 dollars per month in labor vs 240 dollar tier
+    Note over Lead,AKS: Month 0 picks CNPG to save $140/mo
+    Lead->>AKS: Deploy 3-node cluster without restore test
+    Note over AKS,OnCall: Months 1-3 spend 25 hrs/mo tuning WAL & disks
+```
+
+**Phase 2: AZ1 Outage & Failed PITR Restore**
+
+```mermaid
+sequenceDiagram
+    participant AKS as Self-Hosted CNPG
+    participant OnCall as 8-Engineer Team
+
+    AKS-->>OnCall: Month 4 AZ1 outage + stale fence deadlock
+    OnCall->>AKS: Attempt PITR restore from Blob
+    AKS-->>OnCall: Fails (WAL creds rotated 45d earlier)
+    Note over OnCall: 18h recovery; true TCO $4,200/mo vs $240
 ```
 
 ### Root Cause Analysis

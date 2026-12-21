@@ -19,16 +19,24 @@
 
 Terraform operates by reconciling three distinct sources of truth during every run: your **desired config** (`.tf` files), **recorded state** (`terraform.tfstate`), and **live reality** (Azure Resource Manager APIs):
 
+**Part 1: Initialization & Plan (Refresh and Diff)**
+
 ```mermaid
-flowchart LR
-    HCL["Desired Config (.tf files)"] --> Plan["terraform plan (Refresh and Diff)"]
-    State["terraform.tfstate (Recorded Mapping)"] --> Plan
-    Azure["Live Azure Resources (ARM API)"] -->|Refresh current attributes| Plan
-    Plan -->|Outputs create, update, replace, destroy, read actions| Review{"Human or CI Gate"}
+flowchart TD
+    Init["terraform init<br/>(providers + .terraform.lock.hcl)"] --> HCL["Config (.tf)"]
+    HCL --> Plan["terraform plan (Refresh & Diff)"]
+    State["tfstate"] --> Plan
+    Azure["Live Azure (ARM)"] -->|Refresh| Plan
+```
+
+**Part 2: Review Gate & Apply Reconciliation**
+
+```mermaid
+flowchart TD
+    Plan["terraform plan (+, ~, -/+, -)"] --> Review{"Human or CI Gate"}
     Review -->|Approved: terraform apply| Apply["Execute ARM Mutations"]
-    Apply -->|Updates resource mapping| State
-    Apply -->|Modifies live cloud| Azure
-    Init["terraform init"] -->|Downloads providers and writes lock| Lock[".terraform.lock.hcl"]
+    Apply -->|Updates mapping| State["terraform.tfstate"]
+    Apply -->|Modifies cloud| Azure["Live Azure Resources"]
 ```
 
 ### Core Concepts
@@ -135,22 +143,34 @@ State is what lets `plan` be fast and precise: instead of querying all of Azure,
 ### What Happened
 An engineer intended to standardize tags and adjust a region label on an active resource group configuration. After editing `location`, they skipped reading the plan diff and ran `terraform apply -auto-approve`. Because `location` is immutable in Azure Resource Manager, Terraform emitted `-/+ destroy and recreate` (`# forces replacement`), deleting the resource group and everything inside it before recreating an empty replacement. Panicking when a subsequent apply failed partway, a second responder deleted `terraform.tfstate` thinking "clearing cache" would reset Terraform—causing Terraform to lose its entire mapping to surviving Azure resources.
 
+**Part 1: Unreviewed Apply Forces Replacement**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Engineer
     participant TF as Terraform CLI
-    participant State as Local terraform.tfstate
     participant ARM as Azure Resource Manager
 
-    Eng->>TF: Edits immutable location and runs apply -auto-approve
-    TF->>State: Reads existing resource mapping
-    TF->>ARM: Sends DELETE for old resource group
+    Eng->>TF: Edit location and run apply -auto-approve
+    TF->>ARM: DELETE old resource group
     ARM-->>TF: Deletes live resource and workloads
-    TF->>ARM: Sends PUT for new empty resource group
-    Note over Eng,State: Responder panics and deletes terraform.tfstate locally
-    Eng->>TF: Re-runs terraform plan to recover
-    TF->>State: File missing so assumes zero resources exist
-    TF-->>Eng: Plans duplicate creation while outages continue
+    TF->>ARM: PUT new empty resource group
+    ARM-->>Eng: Recreated empty RG (outage)
+```
+
+**Part 2: Panic State Deletion Causes Drift Blindness**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Responder
+    participant TF as Terraform CLI
+    participant State as Local terraform.tfstate
+
+    Note over Eng,State: Responder panics and deletes terraform.tfstate
+    Eng->>TF: Re-run terraform plan to recover
+    TF->>State: Read local state file
+    State-->>TF: File missing (assumes 0 resources)
+    TF-->>Eng: Plans duplicate creation
 ```
 
 ### Root Cause Analysis

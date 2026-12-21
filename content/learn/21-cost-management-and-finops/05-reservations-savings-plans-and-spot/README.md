@@ -19,35 +19,24 @@ Rightsizing (module 03) and cleanup (module 04) reduce the compute you *provisio
 
 Rather than treating an entire subscription as one monolithic billing problem, mature FinOps architectures slice compute demand into horizontal layers — placing **Spot** on interruptible tasks, **Reserved Instances** on the immovable core, **Savings Plans** on the evolving steady baseline, and **PAYG** only on genuine bursts. Once any commitment is active, Cost Analysis must switch from *Actual* (which spikes on purchase day and hides daily utilization) to *Amortized* (which distributes the commitment cost smoothly across hourly usage):
 
+**Step 1: Workload Demand to Rate Instrument**
+
 ```mermaid
 flowchart LR
-    subgraph Demand["Workload Demand Layers"]
-        DB["Fixed 24/7 Core (Production Database SKU)"]
-        Base["Evolving Baseline (API Fleet Subject to Rightsizing)"]
-        Burst["Elastic Peak Above Baseline (Traffic Spikes)"]
-        Batch["Interruptible Work (Batch, CI Runners, Dev)"]
-    end
+    DB["Fixed 24/7 Core\n(Prod DB SKU)"] -->|Lock SKU + region| RI["Reserved Instance\n(1-3 yr: 40-60% Off)"]
+    Base["Evolving Baseline\n(API Fleet)"] -->|Keep flexibility| SP["Savings Plan\n(1-3 yr Hourly Spend)"]
+    Burst["Elastic Peak\n(Traffic Spikes)"] -->|Overflow| PAYG["Pay-As-You-Go\n(0% Commitment)"]
+    Batch["Interruptible Work\n(Batch / CI / Dev)"] -->|30s preempt OK| Spot["Spot Capacity\n(60-90% Off)"]
+```
 
-    subgraph Instruments["Rate Reduction Instruments"]
-        RI["Reserved Instance (1-3 yr Shape Lock: 40-60% Off)"]
-        SP["Azure Savings Plan (1-3 yr Hourly Spend Lock)"]
-        PAYG["Pay-As-You-Go (Zero Commitment, 0% Discount)"]
-        Spot["Spot Capacity (Spare Capacity: 60-90% Off, 30s Eviction)"]
-    end
+**Step 2: Amortized Billing Lens**
 
-    subgraph Billing["Cost Analysis Lens (Module 01)"]
-        Amortized["Amortized Cost View (Daily Rate + Unused Commitment)"]
-    end
+```mermaid
+flowchart TD
+    Inst["Active Rate Instruments\n(RI + Savings Plan + PAYG + Spot)"]
+    Amortized["Amortized Cost View (Module 01)\nDaily Rate + Unused Commitment"]
 
-    DB -->|Lock fixed SKU and region| RI
-    Base -->|Keep SKU and region flexibility| SP
-    Burst -->|Absorb unpredictable overflow| PAYG
-    Batch -->|Tolerates 30s preemption notice| Spot
-
-    RI --> Amortized
-    SP --> Amortized
-    PAYG --> Amortized
-    Spot --> Amortized
+    Inst --> Amortized
 ```
 
 ### The commitment-for-discount bargain (and amortized cost, module 01)
@@ -149,17 +138,14 @@ To offset high on-demand costs after an earlier team bought oversized 3-year `E1
 
 ```mermaid
 sequenceDiagram
-    participant Azure as Azure Capacity Plane
-    participant SpotPool as AKS Spot Node Pool (No Taint)
-    participant K8s as AKS Scheduler
-    participant API as Checkout API Pods
+    participant Azure as Azure Capacity
+    participant SpotPool as Spot Pool (No Taint)
+    participant API as Checkout API & K8s
 
-    Note over SpotPool,API: Untainted Spot pool hosts critical API pods without safe floor
-    Azure->>SpotPool: Issue 30s Preempt signal for regional capacity reclaim
-    SpotPool->>API: Send SIGTERM and evict pods during peak traffic
-    API->>K8s: Pods transition to Pending state
-    Note over K8s: On-demand floor exhausted and Spot capacity unavailable
-    K8s-->>API: Scheduling fails causing 503 checkout errors for 27 minutes
+    Note over SpotPool,API: Untainted Spot pool hosts API pods (on-demand floor = 0)
+    Azure->>SpotPool: 30s Preempt signal for capacity reclaim
+    SpotPool->>API: Send SIGTERM & evict pods at peak
+    Note over API: Pods stuck Pending -> 503 errors for 27m
 ```
 
 ### Root Cause Analysis

@@ -19,26 +19,31 @@ Every earlier track handed you a cost warning and moved on — but nobody ever t
 
 Cloud computing decoupled spending authority from financial accountability: engineers trigger real-time operational spend with every SKU choice, query, or disk provision, while finance reconciles the invoice weeks later. FinOps closes that feedback loop by continuously cycling through **Inform**, **Optimize**, and **Operate** across Engineering, Finance, and Product teams:
 
+**Step 1: Cross-Functional Ownership**
+
 ```mermaid
 flowchart LR
-    subgraph Stakeholders["Cross-Functional Ownership"]
-        Eng["Engineering (Usage Decisions and Architecture)"]
-        Fin["Finance (Rates, Commitments, Accounting)"]
-        Prod["Product (Business Value and Denominators)"]
-    end
+    Eng["Engineering\n(Usage & Architecture)"]
+    Fin["Finance\n(Rates & Commitments)"]
+    Prod["Product\n(Business Denominators)"]
+    Loop["Continuous\nFinOps Loop"]
 
-    subgraph Loop["Continuous FinOps Loop (Crawl to Walk to Run)"]
-        Inform["1. Inform (Tag Allocation, Views, Budgets)"]
-        Optimize["2. Optimize (Rightsizing, Cleanup, Commitments)"]
-        Operate["3. Operate (Showback, CI/CD Gates, Accountability)"]
-        Inform -->|Allocated cost + unit metrics| Optimize
-        Optimize -->|Target efficiency changes| Operate
-        Operate -->|Continuous feedback + policies| Inform
-    end
+    Eng -->|SKUs & retention| Loop
+    Fin -->|Rates & RIs| Loop
+    Prod -->|Unit metrics| Loop
+```
 
-    Eng -->|"PR SKU choices, retention, replicas"| Inform
-    Fin -->|"Amortized rates, RI/SP coverage"| Optimize
-    Prod -->|"Transactions, requests, active users"| Operate
+**Step 2: Continuous FinOps Loop**
+
+```mermaid
+flowchart TD
+    Inform["1. Inform\n(Tag Allocation, Views, Budgets)"]
+    Optimize["2. Optimize\n(Rightsizing, Cleanup, Commitments)"]
+    Operate["3. Operate\n(Showback, CI/CD Gates, Accountability)"]
+
+    Inform -->|Allocated cost + unit metrics| Optimize
+    Optimize -->|Efficiency changes| Operate
+    Operate -->|Feedback + policies| Inform
 ```
 
 ### FinOps is a practice, not a tool
@@ -120,21 +125,32 @@ Flag breakdown — `az consumption usage list --start-date 2026-07-01 --end-date
 
 Following a top-down directive from finance to cut total cloud spend by 15% without unit-economics context, an engineering team downsized its checkout worker nodes ahead of a promotional campaign to shave \$180/month off the raw invoice. Because cost was treated purely as "reduce the total bill" rather than as a non-functional requirement paired with p99 latency and transactions-per-dollar, no load-shape or unit-cost check happened in the PR. When promotional traffic hit at 14:00 UTC, CPU saturation throttled checkout calls and breached the p99 SLO.
 
+**Phase 1: Blind Cost Cut**
+
 ```mermaid
 sequenceDiagram
     participant Fin as Finance Directive
-    participant Eng as Checkout Engineering
+    participant Eng as Checkout Eng
     participant Prod as Checkout Cluster
-    participant Obs as Observability and SLOs
 
-    Fin->>Eng: Mandate 15 percent total bill reduction
-    Eng->>Prod: Downsize worker nodes saving USD 180 per month
-    Note over Eng,Prod: No PR cost-vs-SLO check or unit cost denominator
-    Prod->>Prod: Promotional traffic surge hits 14:00 UTC
-    Prod-->>Obs: CPU saturation causes p99 latency spike above 3500ms
-    Obs-->>Eng: Page SEV-1 Checkout Error Budget Burn
-    Eng->>Prod: Emergency scale-out restores baseline in 22 minutes
-    Note over Fin,Prod: Lost USD 48,000 in revenue to save USD 180
+    Fin->>Eng: Mandate 15% total bill reduction
+    Eng->>Prod: Downsize worker nodes (saves $180/mo)
+    Note over Eng,Prod: No PR cost-vs-SLO check or unit denominator
+```
+
+**Phase 2: Surge Saturation & Revenue Loss**
+
+```mermaid
+sequenceDiagram
+    participant Prod as Checkout Cluster
+    participant Obs as Observability / SLO
+    participant Eng as Checkout Eng
+
+    Prod->>Prod: Promo surge hits 14:00 UTC
+    Prod-->>Obs: CPU saturation spikes p99 > 3500ms
+    Obs-->>Eng: Page SEV-1 Error Budget Burn
+    Eng->>Prod: Emergency scale-out (22m)
+    Note over Prod,Eng: Lost $48,000 revenue to save $180
 ```
 
 ### Root Cause Analysis

@@ -28,15 +28,23 @@ A Load Balancer frontend can be a public IP (internet-facing) or a private IP in
 ### NAT Gateway for Outbound
 By default VMs get outbound internet via implicit SNAT, but that default is unpredictable and being retired for new deployments. A **NAT Gateway** is the recommended, explicit way to give a subnet outbound internet: you attach it to the subnet, give it a Standard public IP, and all outbound flows from that subnet source-NAT through it with a large, stable pool of SNAT ports. It's outbound-only (it never allows unsolicited inbound) and bills hourly plus per GB processed. This is the "controlled source NAT for egress" idea from track 1.
 
+**Part 1: Inbound Traffic & Health Probe Path**
+
 ```mermaid
 flowchart TD
-    Client["Internet Client"] -->|Inbound TCP 80| PIP["Standard Static Public IP\n(lb-pip)"]
-    PIP --> LB["Standard Load Balancer\n(L4 5-Tuple Hash + LB Rule)"]
-    Probe["Azure Probe Engine\n(168.63.129.16)"] -->|Checks Health Port / Path| NSG["Subnet NSG Gate\n(Requires AzureLoadBalancer Tag)"]
-    LB -->|Probe Healthy Only| NSG
-    NSG --> Pool["Backend Pool NICs\n(app-subnet 10.0.1.0/24)"]
-    Pool -->|Outbound Flow| NAT["Subnet NAT Gateway\n(egress-nat + 64,512 SNAT Ports/IP)"]
-    NAT -->|Static Source IP| NatPIP["Standard Static Public IP\n(nat-pip)"]
+    Client["Internet Client"] -->|"TCP 80"| PIP["Standard PIP (lb-pip)"]
+    PIP --> LB["Standard Load Balancer"]
+    Probe["Probe (168.63.129.16)"] -->|Health| NSG["Subnet NSG"]
+    LB -->|Healthy| NSG
+    NSG --> Pool["Backend Pool (app-subnet)"]
+```
+
+**Part 2: Deterministic Outbound SNAT Path**
+
+```mermaid
+flowchart TD
+    Pool["Backend Pool NICs (app-subnet)"] -->|"Outbound Flow"| NAT["NAT Gateway (64,512 SNAT Ports/IP)"]
+    NAT -->|"Static Source IP"| NatPIP["Standard Static PIP (nat-pip)"]
     NatPIP --> ExtAPI["External Internet API"]
 ```
 
@@ -109,21 +117,31 @@ Flag breakdown — `az network nat gateway create ... -n egress-nat --public-ip-
 
 ### What Happened
 
+**Step 1: Health Probe Mismatch Marks Pool Unhealthy**
+
 ```mermaid
 sequenceDiagram
     participant Wire as Azure Probe 168.63.129.16
-    participant NSG as Subnet NSG
-    participant VM as Backend VM Port 8080
+    participant VM as Backend VM (Port 8080)
     participant LB as Standard LB Frontend
+
+    Wire->>VM: HTTP GET /health port 80 (via NSG)
+    VM-->>LB: 404 Not Found (app listens on 8080)
+    LB-->>LB: Mark 100% of backend pool unhealthy
+    Note over LB: Frontend drops all inbound client flows
+```
+
+**Step 2: Standard LB Zero-Egress Hang**
+
+```mermaid
+sequenceDiagram
+    participant VM as Backend VM (app-subnet)
+    participant LB as Standard LB
     participant Ext as Payment API
 
-    Wire->>NSG: HTTP GET /health port 80
-    NSG->>VM: Forwarded (AzureLoadBalancer allowed)
-    VM-->>LB: 404 Not Found (app listens on 8080, no /health route)
-    LB-->>LB: Mark 100 percent of backend pool unhealthy
-    Note over LB: Frontend drops all inbound client flows
+    Note over LB: Standard LB provides zero implicit SNAT
     VM->>Ext: Outbound HTTPS webhook call
-    Note over VM,Ext: Standard LB grants zero default outbound SNAT, flow hangs
+    Note over VM,Ext: No NAT Gateway or Outbound Rule -> flow hangs
 ```
 
 ### Root Cause Analysis

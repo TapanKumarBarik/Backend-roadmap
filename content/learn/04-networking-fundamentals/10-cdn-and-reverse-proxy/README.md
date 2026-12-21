@@ -18,20 +18,23 @@ This module is about the two kinds of proxy at the network level: who configures
 
 ### One Question Tells Them Apart: Who Is It Working For?
 
-```mermaid
-flowchart LR
-    subgraph Forward["Forward Proxy (Works for Clients)"]
-        C1["Client A"] --> FP["Corporate Forward Proxy\nConfigured via HTTPS_PROXY / PAC"]
-        C2["Client B"] --> FP
-        FP -->|"Hides which client asked"| Dest["Any Public Site on Internet"]
-    end
+**Forward Proxy (Works for Clients)**
 
-    subgraph Reverse["Reverse Proxy (Works for Servers)"]
-        AnyC["Any Public Client\nResolves site DNS directly"] --> RP["Site Reverse Proxy / CDN\nTerminates TLS and routes"]
-        RP -->|"Hides which backend answered"| B1["Backend 1"]
-        RP --> B2["Backend 2"]
-        RP --> B3["Backend 3"]
-    end
+```mermaid
+flowchart TD
+    C1["Client A"] --> FP["Corporate Forward Proxy<br/>(HTTPS_PROXY / PAC)"]
+    C2["Client B"] --> FP
+    FP -->|"Hides which client asked"| Dest["Any Public Site on Internet"]
+```
+
+**Reverse Proxy (Works for Servers)**
+
+```mermaid
+flowchart TD
+    AnyC["Public Client (Resolves Site DNS)"] --> RP["Reverse Proxy / CDN<br/>(Terminates TLS & Routes)"]
+    RP -->|"Hides backends"| B1["Backend 1"]
+    RP --> B2["Backend 2"]
+    RP --> B3["Backend 3"]
 ```
 
 * **Forward proxy:** The *client* is configured to use it (browser setting, `HTTPS_PROXY` variable, a PAC file), and it can reach *any* destination the policy allows. The destination sees the proxy's IP, not the client's.
@@ -43,16 +46,16 @@ A quick test when you meet an unfamiliar proxy: if the client had to be told abo
 
 ```mermaid
 sequenceDiagram
-    participant Client as App Container (HTTPS_PROXY set)
-    participant Squid as Corporate Forward Proxy
+    participant Client as App (HTTPS_PROXY)
+    participant Squid as Forward Proxy
     participant Origin as api.partner.com:443
 
     Client->>Squid: CONNECT api.partner.com:443 HTTP/1.1
-    Note over Squid: Checks domain allow-list and logs egress audit record
-    Squid->>Origin: TCP 3-Way Handshake (SYN / SYN-ACK / ACK)
+    Note over Squid: Checks allow-list & logs audit record
+    Squid->>Origin: TCP 3-Way Handshake
     Squid-->>Client: HTTP/1.1 200 Connection established
-    Client->>Origin: End-to-End TLS Handshake and Encrypted HTTP through Tunnel
-    Note over Squid: Relays opaque encrypted bytes without reading payload
+    Client->>Origin: End-to-End TLS + HTTP through Tunnel
+    Note over Squid: Relays opaque encrypted bytes
 ```
 
 Companies put forward proxies on the path out of their network for reasons that are all about the *client* side:
@@ -154,22 +157,31 @@ The error page's `Server:` header and styling usually name the proxy (an `nginx`
 
 ## 3. Production War Story Post-Mortem: The Rate-Limiter Self-DDoS & Internal Proxy Loop
 
+**Bug 1: Unvalidated `X-Forwarded-For` & Rate-Limit Self-DDoS**
+
 ```mermaid
 sequenceDiagram
-    actor Attacker as Spoofing Client (203.0.113.99)
-    actor NormalUser as Legitimate User (198.51.100.42)
-    participant NGINX as Ingress NGINX (10.244.0.8)
-    participant App as Checkout Service (Rate Limiter)
-    participant Squid as Corporate Egress Proxy
+    actor User as Client / Bot
+    participant NGINX as NGINX (10.244.0.8)
+    participant App as Checkout Limiter
 
-    Attacker->>NGINX: GET /api/login with forged X-Forwarded-For 9.9.9.9
-    NGINX->>App: Appends peer IP: X-Forwarded-For 9.9.9.9, 203.0.113.99
-    Note over App: Buggy middleware reads leftmost entry 9.9.9.9 - attacker evades IP ban
-    NormalUser->>NGINX: GET /api/login (no X-Forwarded-For header)
-    NGINX->>App: TCP socket comes from 10.244.0.8
-    Note over App: Fallback reads socket peer IP 10.244.0.8 - ALL legitimate users throttled together!
-    App->>Squid: Calls orders.svc.cluster.local via HTTPS_PROXY (missing NO_PROXY)
-    Squid-->>App: HTTP 403 Forbidden (internal cluster DNS not on egress allow-list)
+    User->>NGINX: Bot sends forged XFF: 9.9.9.9
+    NGINX->>App: XFF: 9.9.9.9, 203.0.113.99
+    Note over App: Reads leftmost 9.9.9.9 -> bot evades ban
+    User->>NGINX: Normal user (no XFF header)
+    NGINX->>App: Socket peer IP is 10.244.0.8
+    Note over App: Throttles 10.244.0.8 -> locks out ALL users!
+```
+
+**Bug 2: Global `HTTPS_PROXY` Without `NO_PROXY`**
+
+```mermaid
+sequenceDiagram
+    participant App as Checkout Pod
+    participant Squid as Egress Proxy
+
+    App->>Squid: orders.svc.cluster.local via HTTPS_PROXY
+    Squid-->>App: HTTP 403 Forbidden (internal DNS blocked)
 ```
 
 ### The Incident

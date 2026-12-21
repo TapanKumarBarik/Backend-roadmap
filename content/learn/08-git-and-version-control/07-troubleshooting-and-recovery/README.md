@@ -36,27 +36,25 @@ It is **not** a magic undo button for uncommitted files on disk. If you edit a f
 
 ## 2. Anatomy: The Reflog Safety Net & Reset Modes
 
+**Part 1: Visible Git DAG vs. Orphaned Commit**
+
+```mermaid
+flowchart LR
+    CommitC["Commit C<br/>(Current HEAD)"] --> CommitB["Commit B"] --> CommitA["Commit A"]
+    OrphanCommit["Orphan Commit X<br/>(9e4f2a1 - 4h hotfix)"]
+```
+
+**Part 2: Reflog Safety Net & Recovery**
+
 ```mermaid
 flowchart TD
-    subgraph VisibleDAG["Visible Git DAG via git log"]
-        CommitC["Commit C (Current HEAD)"]
-        CommitB["Commit B"]
-        CommitA["Commit A"]
-        CommitC --> CommitB --> CommitA
-    end
-
-    subgraph DiscardedObjects["Orphan Objects in .git/objects"]
-        OrphanCommit["Orphan Commit X (9e4f2a1 - 4h hotfix)"]
-    end
-
-    subgraph ReflogDB["Git Reflog in .git/logs/HEAD"]
-        R0["HEAD@{0}: reset: moving to HEAD~1"]
-        R1["HEAD@{1}: commit: feat: complete hotfix (9e4f2a1)"]
-        R2["HEAD@{2}: checkout: moving from main to hotfix"]
-    end
+    R0["HEAD@{0}: reset: moving to HEAD~1"] --> R1["HEAD@{1}: commit: feat: hotfix (9e4f2a1)"]
+    R1 --> R2["HEAD@{2}: checkout: main to hotfix"]
+    OrphanCommit["Orphan Commit 9e4f2a1<br/>in .git/objects"]
+    Rescue["git reset --hard HEAD@{1}"]
 
     R1 -.->|Preserved 90 days| OrphanCommit
-    Rescue["Recovery: git reset --hard HEAD@{1}"] -.-> OrphanCommit
+    Rescue -->|Restores| OrphanCommit
 ```
 
 ### Reset Modes Compared
@@ -208,20 +206,23 @@ git switch -c rescue/analytics 7c4d91a0e2b3
 
 ## 7. Protocol / Mechanism Deep Dive: How `git bisect` & `git fsck` Traverse the DAG
 
+**Part 1: Bisect Initialization & Test Execution**
+
 ```mermaid
-stateDiagram-v2
-    [*] --> BisectStart: git bisect start BAD GOOD
-    BisectStart --> CheckoutMid: Pick midpoint commit in DAG
-    CheckoutMid --> RunTest: Execute test script
-    RunTest --> MarkGood: Exit 0 (Narrow upper half)
-    RunTest --> MarkBad: Exit 1 (Narrow lower half)
-    RunTest --> SkipCommit: Exit 125 (Pick adjacent commit)
-    MarkGood --> CheckConverged
-    MarkBad --> CheckConverged
-    SkipCommit --> CheckConverged
-    CheckConverged --> CheckoutMid: Range > 1 commit
-    CheckConverged --> FoundCulprit: Range == 1 commit
-    FoundCulprit --> [*]: git bisect reset
+flowchart TD
+    Start["git bisect start BAD GOOD"] --> Mid["Checkout midpoint commit in DAG"]
+    Mid --> Run["Execute test script"]
+    Run -->|Exit 0| Good["GOOD<br/>(Upper half)"]
+    Run -->|Exit 1| Bad["BAD<br/>(Lower half)"]
+    Run -->|Exit 125| Skip["Skip<br/>(Adjacent)"]
+```
+
+**Part 2: Convergence & Reset**
+
+```mermaid
+flowchart TD
+    Check{"Remaining range<br/>== 1 commit?"} -->|No, > 1| Loop["Loop: Pick next midpoint"]
+    Check -->|Yes, == 1| Found["First Bad Commit Found"] --> Reset["git bisect reset"]
 ```
 
 ### Deep-Dive Q&A Table
@@ -260,23 +261,33 @@ stateDiagram-v2
 
 ## 10. Production War Story: `INC-2025-089` — The `git reset --hard` Panic Recovery
 
+**Step 1: Accidental `git reset --hard` Under Pressure**
+
 ```mermaid
 sequenceDiagram
     actor SRE as On-Call SRE
     participant Repo as Local Git Repo
-    participant Reflog as .git/logs/HEAD
-    participant Prod as Production Cluster
 
-    Note over SRE,Prod: SEV-1 database connection pool deadlock in prod
+    Note over SRE: SEV-1 DB connection pool deadlock in prod
     SRE->>Repo: Commit 350-line hotfix locally (4f1a9e2)
     SRE->>Repo: Run git pull (hits merge conflict)
-    SRE->>Repo: Panics and runs git reset --hard origin/main
-    Note over Repo: Working tree wiped · 4f1a9e2 gone from git log
-    SRE->>Reflog: git reflog
-    Reflog-->>SRE: HEAD@{1}: commit: fix(db): resolve pool deadlock (4f1a9e2)
+    SRE->>Repo: Panics & runs git reset --hard origin/main
+    Note over Repo: Working tree wiped; 4f1a9e2 gone from git log
+```
+
+**Step 2: Reflog Recovery & Production Deploy**
+
+```mermaid
+sequenceDiagram
+    actor SRE as On-Call SRE
+    participant Repo as Local Repo & Reflog
+    participant Prod as Production Cluster
+
+    SRE->>Repo: git reflog (.git/logs/HEAD)
+    Repo-->>SRE: HEAD@{1}: commit: fix(db) (4f1a9e2)
     SRE->>Repo: git reset --hard HEAD@{1}
     Note over Repo: All 350 lines restored in 1 second
-    SRE->>Prod: Push and deploy hotfix -> SEV-1 resolved
+    SRE->>Prod: Push & deploy hotfix -> SEV-1 resolved
 ```
 
 ### The Incident

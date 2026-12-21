@@ -19,30 +19,31 @@ Until now your backend has been a *public* Container App FQDN — convenient, bu
 
 APIM terminates incoming client TLS at the edge, evaluates auth and throttling policies, resolves the target via a **named backend** or **backend pool**, looks up the private IP through a **VNet-linked Private DNS Zone**, and opens a fresh authenticated connection across the VNet to your internal backend:
 
+**Step 1: Edge Gateway & Private DNS Lookup**
+
 ```mermaid
-flowchart LR
-    Client["API Consumer"] -->|1. HTTPS + Subscription Key| APIM
+flowchart TD
+    Client["API Consumer"]
+    APIM["APIM Gateway\n(apim-subnet 10.0.4.0/24)"]
+    Pool["Named Backend Pool\n(orders-pool)"]
+    DNS["Private DNS Zone\n(Linked to VNet)"]
 
-    subgraph VNet["Virtual Network (vnet-apim)"]
-        subgraph APIMSubnet["APIM Subnet (10.0.4.0/24)"]
-            APIM["APIM Gateway (Developer / Premium)"]
-            Pool["Named Backend Pool (orders-pool)"]
-            APIM -->|2. set-backend-service| Pool
-        end
+    Client -->|1. HTTPS + Sub Key| APIM
+    APIM -->|2. set-backend-service| Pool
+    Pool -->|3. Resolve internal FQDN| DNS
+```
 
-        DNS["Private DNS Zone (Linked to VNet)"]
-        Pool -->|3. Resolves internal FQDN| DNS
+**Step 2: VNet Backend Pool & Circuit Failover**
 
-        subgraph ACASubnet["Internal ACA Subnet (10.0.0.0/23)"]
-            BE1["orders-be v1 (Weight 80 / Priority 1)"]
-            BE2["orders-be v2 (Weight 20 / Failover)"]
-        end
+```mermaid
+flowchart TD
+    Pool["Named Backend Pool\n(orders-pool)"]
+    BE1["orders-be v1\n(Weight 80 / Priority 1)"]
+    BE2["orders-be v2\n(Weight 20 / Failover)"]
 
-        Pool -->|4a. Bearer MI Token + Correlation ID| BE1
-        Pool -->|4b. Canary or Circuit-Open Failover| BE2
-    end
-
-    BE1 -.->|5. Exceeds failure threshold -> Trips Circuit Open| Pool
+    Pool -->|4a. MI Token + Corr ID| BE1
+    Pool -->|4b. Canary / Failover| BE2
+    BE1 -.->|5. Failure threshold trips circuit| Pool
 ```
 
 ### Named backends: backends as first-class, reusable objects
@@ -145,14 +146,13 @@ A platform team migrated the Orders microservice from a public Container Apps En
 ```mermaid
 sequenceDiagram
     participant Client as API Consumer
-    participant APIM as APIM Gateway (apim-subnet)
+    participant APIM as APIM (apim-subnet)
     participant DNS as VNet DNS Resolver
-    participant ACA as Internal Container App
 
-    Client->>APIM: GET /orders with valid Ocp-Apim-Subscription-Key
-    APIM->>APIM: Key check passes and set-backend-service picks orders-be
-    APIM->>DNS: Resolve orders.internal-env.eastus.azurecontainerapps.io
-    DNS-->>APIM: NXDOMAIN Private DNS zone not linked to APIM VNet
+    Client->>APIM: GET /orders (valid Subscription Key)
+    APIM->>APIM: Key passes; pick orders-be
+    APIM->>DNS: Resolve internal ACA FQDN
+    DNS-->>APIM: NXDOMAIN (DNS zone not linked to vnet-apim)
     APIM-->>Client: HTTP 503 Service Unavailable
     Note over Client,APIM: Auth passed (no 401) and route matched (no 404)
 ```

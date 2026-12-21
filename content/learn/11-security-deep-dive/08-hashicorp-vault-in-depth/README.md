@@ -19,21 +19,21 @@ Module 02 named HashiCorp Vault as the cloud-agnostic alternative to Key Vault, 
 
 Vault isolates credential workflows behind **mounted secrets engines**. Whereas the KV v2 engine behaves like a versioned safe returning stored static bytes, the Database secrets engine uses a single standing admin connection to provision ephemeral, uniquely named Postgres roles on every read and enforces their destruction when a lease expires or is revoked:
 
+**Step 1: Static KV v2 Secrets Engine (`secret/`)**
+
 ```mermaid
 flowchart TD
-    subgraph StaticKV["KV v2 Engine (Mounted at secret/)"]
-        KVP["vault kv put secret/x value=s3cr3t"] --> KVS["Versioned Storage (v1, v2...)"]
-        KVS --> KVG["vault kv get secret/x -> Returns Same Stored Value"]
-    end
+    KVP["vault kv put secret/x value=s3cr3t"] --> KVS["Versioned Storage (v1, v2...)"]
+    KVS --> KVG["vault kv get secret/x -> Same Stored Value"]
+```
 
-    subgraph DynamicDB["Database Secrets Engine (Mounted at database/)"]
-        Conn["Connection Config (Single Standing Admin Credential)"] --> RoleTmpl["Role Template (SQL Grants + default_ttl / max_ttl)"]
-        Read["vault read database/creds/readonly"] --> RoleTmpl
-        RoleTmpl -->|Executes CREATE ROLE| PG["Target PostgreSQL Server"]
-        PG -->|Returns Unique Role + lease_id| Lease["Active Lease Timer (e.g. 1m)"]
-        Lease -->|Natural TTL Expiry| Revoke["Vault Executes DROP ROLE"]
-        Lease -->|Explicit vault lease revoke| Revoke
-    end
+**Step 2: Dynamic Database Secrets Engine (`database/`)**
+
+```mermaid
+flowchart TD
+    Read["vault read database/creds/readonly"] --> PG["PostgreSQL (CREATE ROLE + TTL)"]
+    PG -->|Unique Role + lease_id| Lease["Active Lease Timer"]
+    Lease -->|TTL Expiry / Revoke| Revoke["Vault Executes DROP ROLE"]
 ```
 
 ### Core Concepts
@@ -123,21 +123,33 @@ Module 02 flagged this and it's worth restating concretely, now that you stand V
 
 ### What Happened
 
+**Phase 1: Startup Dynamic Role Creation**
+
 ```mermaid
 sequenceDiagram
     participant Pod as orders-api Pod
     participant Vault as HashiCorp Vault
     participant PG as Production PostgreSQL
 
-    Pod->>Vault: Read database/creds/orders-rw at Startup (00:00)
+    Pod->>Vault: Read database/creds/orders-rw (00:00)
     Vault->>PG: CREATE ROLE v-k8s-orders-a1b2 VALID UNTIL 01:00
-    Vault-->>Pod: Return username, password, lease_id (1h TTL)
-    Pod->>PG: Open Static Connection Pool Using v-k8s-orders-a1b2
-    Note over Pod,PG: Traffic succeeds for 59 minutes (No Lease Renewal Configured)
-    Vault->>PG: Lease Expired at 01:00 -> DROP ROLE v-k8s-orders-a1b2
-    Pod->>PG: New Pool Connection Request with v-k8s-orders-a1b2
-    PG-->>Pod: FATAL password authentication failed for user v-k8s-orders-a1b2
-    Pod-->>Pod: CrashLoopBackOff on DB Pool Exhaustion
+    Vault-->>Pod: Return user, pass, lease_id (1h TTL)
+    Pod->>PG: Open Static Pool (No Lease Renewal)
+```
+
+**Phase 2: Lease Expiry & Connection Pool Failure**
+
+```mermaid
+sequenceDiagram
+    participant Pod as orders-api Pod
+    participant Vault as HashiCorp Vault
+    participant PG as Production PostgreSQL
+
+    Note over Pod,PG: Traffic succeeds for 59m
+    Vault->>PG: Lease Expired (01:00) -> DROP ROLE
+    Pod->>PG: New Pool Request with revoked user
+    PG-->>Pod: FATAL password authentication failed
+    Pod-->>Pod: CrashLoopBackOff on Pool Exhaustion
 ```
 
 ### Root Cause Analysis

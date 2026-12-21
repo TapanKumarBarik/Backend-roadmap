@@ -18,22 +18,14 @@ The Git local workflow is a deliberate, two-phase transaction process between th
 
 ```mermaid
 flowchart TD
-    subgraph WorkTree["1. Working Directory (Disk Files)"]
-        RawFiles["Source Code and Assets (Modified by IDE)"]
-    end
+    WorkTree["1. Working Directory<br/>Source Code & Assets (Disk)"]
+    IndexTree["2. Staging Area (.git/index)<br/>Proposed Tree for Next Commit"]
+    ObjectDB["3. Object Database (.git/objects)<br/>HEAD Snapshot (Committed State)"]
 
-    subgraph IndexTree["2. Staging Area (.git/index)"]
-        StagedMap["Index Binary Map (Proposed Tree for Next Commit)"]
-    end
-
-    subgraph ObjectDB["3. Object Database (.git/objects)"]
-        HEADCommit["HEAD Snapshot (Current Committed State)"]
-    end
-
-    WorkTree -->|"git add file (Creates Blob in DB)"| IndexTree
-    IndexTree -->|"git commit (Creates Tree and Commit Object)"| ObjectDB
-    IndexTree -->|"git restore --staged file (Unstage)"| WorkTree
-    ObjectDB -->|"git restore --source=HEAD file (Discard edits)"| WorkTree
+    WorkTree -->|"git add (Creates Blob)"| IndexTree
+    IndexTree -->|"git commit (Creates Tree + Commit)"| ObjectDB
+    IndexTree -->|"git restore --staged (Unstage)"| WorkTree
+    ObjectDB -->|"git restore --source=HEAD (Discard)"| WorkTree
 
     classDef stage fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
     class IndexTree stage;
@@ -130,24 +122,33 @@ git check-ignore -v build/output.log
 
 ## 5. Production War Story (`INC-2024-0903`): The Mega-Commit Rollback Catastrophe
 
+**Step 1: Bundling & Deploying the Mega-Commit**
+
 ```mermaid
 sequenceDiagram
     actor Dev as Feature Developer
-    participant Git as Git Version History
-    participant CI as Production CD Pipeline
-    participant Prod as Production Kubernetes Cluster
+    participant Git as Git History
+    participant CI as Production CD
 
-    Note over Dev: Works 3 weeks locally without committing
-    Note over Dev: Bundles 4 features + 1 zero-day auth fix + 1 DB migration
-    Dev->>Git: git commit -am "WIP: sprint updates" (4,800 lines in 1 commit)
+    Note over Dev: 3 weeks local work (4 features + auth fix + DB migration)
+    Dev->>Git: git commit -am "WIP" (4,800 lines in 1 commit)
     Dev->>Git: git push origin main
     Git->>CI: Trigger production deployment
-    CI->>Prod: Deploy new microservice release
-    Note over Prod: DB migration locks transactions table (SEV-1 outage)
+```
+
+**Step 2: Outage & Blind Revert Security Regression**
+
+```mermaid
+sequenceDiagram
+    actor Dev as Feature Developer
+    participant Git as Git History
+    participant Prod as Production K8s Cluster
+
+    Note over Prod: DB migration locks transactions table (SEV-1)
     Dev->>Git: git revert HEAD
     Note over Git: Entire 4,800-line mega-commit is reverted
-    Note over Prod: DB recovers, BUT zero-day auth fix is ALSO reverted
-    Note over Prod: Automated bot exploits unpatched auth endpoint 2 hours later
+    Git->>Prod: Deploy reverted release
+    Note over Prod: DB recovers, BUT zero-day auth fix is erased<br/>Bot exploits unpatched auth endpoint 2h later
 ```
 
 ### The Incident

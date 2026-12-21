@@ -19,19 +19,22 @@ A Kubernetes `Service` can only do one thing with traffic: spread it evenly acro
 
 Istio layers L7 routing *over* standard Kubernetes `Service` discovery. Both external requests (entering through an Istio `Gateway`) and internal Pod-to-Pod requests (intercepted by the caller's Envoy sidecar) pass through the same `VirtualService` -> `DestinationRule` evaluation pipeline:
 
+**Step 1: Ingress & In-Mesh Entry to `VirtualService`**
+
 ```mermaid
-flowchart LR
-    ExtClient["External Client"] -->|Port 80 or 443| IG["Istio Ingress Gateway (Gateway CRD)"]
-    InMesh["Caller App (frontend)"] -->|Calls backend Service| CallerProxy["Caller Envoy Sidecar"]
+flowchart TD
+    ExtClient["External Client"] -->|Port 80/443| IG["Istio Ingress Gateway"]
+    IG -->|Bound VS| VS["VirtualService: backend"]
+    InMesh["Caller App (frontend)"] --> CallerProxy["Caller Envoy Sidecar"]
+    CallerProxy -->|In-Mesh Match| VS
+```
 
-    IG -->|Bound VirtualService| VS["VirtualService: backend (First-Match-Wins)"]
-    CallerProxy -->|In-Mesh Hosts Match| VS
+**Step 2: First-Match-Wins & `DestinationRule` Subsets**
 
-    VS -->|Rule 1 header x-user is beta| SubV2["DestinationRule Subset: v2"]
-    VS -->|Rule 2 Catch-All Default| SubV1["DestinationRule Subset: v1"]
-
-    SubV1 -->|Selects version v1 on K8s Service| PodsV1["backend-v1 Pods"]
-    SubV2 -->|Selects version v2 on K8s Service| PodsV2["backend-v2 Pods"]
+```mermaid
+flowchart TD
+    VS["VirtualService: backend"] -->|Rule 1: x-user=beta| SubV2["Subset v2 -> backend-v2 Pods"]
+    VS -->|Rule 2: Default| SubV1["Subset v1 -> backend-v1 Pods"]
 ```
 
 ### Core Concepts
@@ -109,24 +112,33 @@ Because routes are first-match-wins, a broad rule placed above a specific one sh
 
 An engineer appended a new `x-user: beta` match block to the *bottom* of an existing `VirtualService` that already began with an unconditional default route to `subset: v1`. Because the manifest was valid YAML and applied cleanly, beta testers kept receiving `v1` responses. Trying to force traffic onto `v2-hotfix`, the engineer patched `VirtualService` to point to `subset: v2-hotfix` before applying the matching `DestinationRule` update—causing Envoy to reject matching requests with `503 Service Unavailable`.
 
+**Phase 1: Catch-All Rule Shadows Beta Route**
+
 ```mermaid
 sequenceDiagram
     participant BetaUser as Beta Client (x-user beta)
     participant Envoy as Caller Envoy Sidecar
     participant V1 as backend-v1 Pods
+
+    Note over Envoy: Bug 1 - Catch-all route at rule 0
+    BetaUser->>Envoy: GET /api/cart (x-user: beta)
+    Envoy->>V1: Rule 0 matches unconditionally (v1)
+    V1-->>BetaUser: 200 OK (wrongly serves v1)
+```
+
+**Phase 2: Undefined `DestinationRule` Subset Causes 503**
+
+```mermaid
+sequenceDiagram
+    participant BetaUser as Beta Client
+    participant Envoy as Caller Envoy Sidecar
     participant Hotfix as DestinationRule Lookup
 
-    Note over Envoy: Bug 1 - Catch-all route placed at rule 0
-    BetaUser->>Envoy: GET /api/cart with header x-user beta
-    Envoy->>Envoy: Evaluate rule 0 (no match block - unconditional)
-    Envoy->>V1: Routes to subset v1 (beta rule at rule 1 is dead code)
-    V1-->>BetaUser: 200 OK (wrongly serves v1)
-
-    Note over Envoy: Bug 2 - Hotfix routes to undefined subset v2-hotfix
+    Note over Envoy: Bug 2 - Hotfix points to v2-hotfix
     BetaUser->>Envoy: GET /api/cart after hotfix patch
-    Envoy->>Hotfix: Lookup Envoy cluster for subset v2-hotfix
-    Hotfix-->>Envoy: Subset not found in DestinationRule
-    Envoy-->>BetaUser: 503 Service Unavailable (no healthy upstream)
+    Envoy->>Hotfix: Lookup subset v2-hotfix
+    Hotfix-->>Envoy: Subset not found
+    Envoy-->>BetaUser: 503 Service Unavailable
 ```
 
 ### Root Cause Analysis

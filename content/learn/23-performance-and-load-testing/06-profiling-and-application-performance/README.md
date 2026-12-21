@@ -19,17 +19,27 @@
 
 A load test establishes *where* pressure breaks the system from the outside; pod resource metrics then branch your investigation into the right white-box tool so you never waste time CPU-profiling an endpoint that is actually asleep waiting on I/O:
 
-```mermaid
-flowchart TD
-    Load["k6 Load Test (Black-Box: Endpoint p95 & RPS Knee)"] --> Branch{"What Saturates Under Load?"}
-    Branch -->|Pod CPU near limit| CPU["Sampling CPU Profiler (pprof / py-spy / async-profiler)"]
-    Branch -->|Pod CPU calm, p95 high| IO["Distributed Tracing (OpenTelemetry Spans)"]
-    Branch -->|RSS climbs over hours| Mem["Soak Test + Heap Profile Diff"]
+**Step 1: Black-Box Load Test to Triage Branch**
 
-    CPU --> Flame["Flame Graph: Scan Wide Boxes Near Top"]
-    IO --> Span["Inspect Waiting Spans (DB / Downstream HTTP)"]
-    Span --> N1["Check pg_stat_statements for N+1 Repeated Queries"]
-    Mem --> Leak["Identify Retained Reference vs GC Churn"]
+```mermaid
+flowchart LR
+    Load["k6 Load Test\n(p95 & RPS Knee)"]
+    CPU["Pod CPU near limit ->\nSampling CPU Profiler"]
+    IO["CPU calm, p95 high ->\nDistributed Tracing (OTel)"]
+    Mem["RSS climbs over hours ->\nSoak Test + Heap Diff"]
+
+    Load --> CPU
+    Load --> IO
+    Load --> Mem
+```
+
+**Step 2: White-Box Root-Cause Isolation**
+
+```mermaid
+flowchart LR
+    CPU["CPU Profiler\n(pprof / py-spy)"] --> Flame["Flame Graph:\nScan Wide Top Boxes"]
+    IO["OTel Spans\n(DB / HTTP Wait)"] --> N1["pg_stat_statements:\nN+1 Queries"]
+    Mem["Heap Profile\nDiff"] --> Leak["Retained Reference\nvs GC Churn"]
 ```
 
 ### Load testing finds *that* it's slow; profiling finds *why*

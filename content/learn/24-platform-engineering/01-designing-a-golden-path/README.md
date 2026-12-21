@@ -19,25 +19,26 @@ In module 00 you learned *why* a paved road matters; this module is where you de
 
 A golden path is not a brand-new tool—it is the deterministic **composition** of infrastructure, delivery, security, identity, observability, and FinOps primitives into a single versioned template contract:
 
+**Step 1: Developer Contract & Template Scaffolder**
+
+```mermaid
+flowchart TD
+    Params["Minimal Developer Contract\n(serviceName, team, costCenter, port)"]
+    Renderer["Versioned Golden Path Scaffolder (v1/v2)\n+ Fixed Defaults & Scope Guard"]
+    Bundle["Emitted Production Bundle"]
+
+    Params --> Renderer --> Bundle
+```
+
+**Step 2: Emitted Production Bundle**
+
 ```mermaid
 flowchart LR
-    subgraph Inputs["Minimal Developer Contract"]
-        Params["Inputs: serviceName, team, costCenter, port"]
-    end
-
-    subgraph Template["Versioned Golden Path Template (v1 / v2)"]
-        Renderer["Executable Scaffolder Engine"]
-        Defaults["Fixed Defaults & Scope Guard"]
-        Params --> Renderer
-        Defaults --> Renderer
-    end
-
-    subgraph Outputs["Emitted Production Bundle"]
-        Docker["Multi-stage Non-Root Dockerfile (Track 02)"]
-        CICD["CI + Trivy Gate + SBOM + ArgoCD App (Tracks 10, 11, 18)"]
-        Infra["Terraform Namespace + Managed Identity + Tags (Tracks 09, 16, 21)"]
-        Obs["OTel + ServiceMonitor + Starter SLO (Tracks 12, 20)"]
-    end
+    Renderer["Golden Path\nScaffolder"]
+    Docker["Non-Root Dockerfile\n(Track 02)"]
+    CICD["CI + Trivy + SBOM + ArgoCD\n(Tracks 10, 11, 18)"]
+    Infra["TF Namespace + MI + Tags\n(Tracks 09, 16, 21)"]
+    Obs["OTel + ServiceMonitor + SLO\n(Tracks 12, 20)"]
 
     Renderer --> Docker
     Renderer --> CICD
@@ -156,16 +157,14 @@ A product team selected the platform's `"new-http-service"` golden path to launc
 ```mermaid
 sequenceDiagram
     participant Dev as Checkout Engineer
-    participant Path as HTTP Golden Path (v1.4)
-    participant CI as GitHub Actions + Trivy
-    participant AKS as Production AKS Cluster
+    participant Path as HTTP Path (v1.4)
+    participant Cluster as CI + Prod AKS
 
-    Dev->>Path: Scaffolds checkout-ledger (needs PostgreSQL)
-    Path-->>Dev: Emits stateless Deployment without DB or Managed Identity
-    Dev->>CI: Pushes application code expecting DATABASE_URL
-    CI-->>AKS: Build, unit test, and Trivy scan pass (Green Pipeline)
-    AKS->>AKS: ArgoCD syncs Pod startup fails with CrashLoopBackOff
-    Note over Dev,AKS: Green CI masked a runtime-incompatible template scope
+    Dev->>Path: Scaffold checkout-ledger (needs Postgres)
+    Path-->>Dev: Emits stateless Deployment (no DB / MI)
+    Dev->>Cluster: Push code expecting DATABASE_URL
+    Cluster-->>Dev: CI + Trivy pass green -> AKS CrashLoopBackOff
+    Note over Dev,Cluster: Green CI masked runtime-incompatible template scope
 ```
 
 ### Root Cause Analysis

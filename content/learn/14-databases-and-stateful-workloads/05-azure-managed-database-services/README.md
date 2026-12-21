@@ -19,42 +19,23 @@ Modules 00–04 taught you to run a database on Kubernetes *properly*—Stateful
 
 With a managed database, the stateful Pod, PVC, operator, and cron-backup architecture from Modules 00–04 disappear from your AKS cluster. Your application runs statelessly in AKS, federates its Kubernetes `ServiceAccount` to an Azure User-Assigned Managed Identity via OIDC, exchanges that assertion for a short-lived Entra ID token scoped to `oss-rdbms`, and connects over Private Link (or VNet delegation) to Azure Database for PostgreSQL Flexible Server:
 
+**Step 1: AKS Workload Identity & Entra Token Exchange**
+
 ```mermaid
 flowchart TD
-    subgraph AKS["AKS Cluster (Stateless Application Plane)"]
-        Pod["App Pod (Workload Identity Label)"]
-        SA["ServiceAccount (Client ID Annotation)"]
-        SDK["Azure Identity SDK (Token Refresh < 45m)"]
-        Pod --> SA
-        Pod --> SDK
-    end
+    Pod["App Pod + ServiceAccount"] -->|Projected JWT| OIDC["AKS OIDC Issuer"]
+    OIDC -->|Mints Bearer Token| TokenSvc["Entra Token (oss-rdbms, 60m)"]
+    SDK["Azure Identity SDK (<45m Refresh)"] -->|Requests Token| TokenSvc
+```
 
-    subgraph Entra["Microsoft Entra ID Control Plane"]
-        OIDC["AKS OIDC Issuer & Federated Credential"]
-        TokenSvc["Token Endpoint (oss-rdbms JWT, ~60m TTL)"]
-        SA -->|Presents Projected JWT| OIDC
-        OIDC -->|Mints Short-Lived Bearer Token| TokenSvc
-    end
+**Step 2: Private Network & Managed Flexible Server**
 
-    subgraph Net["Private Network Boundary"]
-        PE["Private Endpoint / Delegated Subnet"]
-        DNS["Private DNS Zone (privatelink.postgres.database.azure.com)"]
-        PE -.->|Resolves Private 10.x IP| DNS
-    end
-
-    subgraph ManagedDB["Azure Database for PostgreSQL Flexible Server"]
-        PgBouncer["Built-In PgBouncer (Port 6432)"]
-        Primary["Primary Instance (AZ 1, Entra Auth Only)"]
-        Standby["Zone-Redundant Standby (AZ 2, Sync Replication)"]
-        PITR["Azure Managed Backup Storage (Automated PITR)"]
-        PgBouncer --> Primary
-        Primary -->|Synchronous WAL Stream| Standby
-        Primary -->|Continuous Snapshots & WAL| PITR
-    end
-
-    SDK -->|Requests Token| TokenSvc
-    Pod -->|TLS + Entra Bearer Token| PE
-    PE --> PgBouncer
+```mermaid
+flowchart TD
+    Pod["App Pod (TLS + Bearer)"] --> PE["Private Endpoint (10.x)"]
+    PE --> PgBouncer["Built-In PgBouncer (:6432)"]
+    PgBouncer --> Primary["Primary (AZ 1) -> Standby (AZ 2)"]
+    Primary -->|Auto Backups| PITR["Azure Managed PITR"]
 ```
 
 ### Core Concepts
@@ -154,21 +135,30 @@ This is the same "grant an identity a role, skip the shared secret" philosophy a
 
 A platform team migrated their checkout API to Azure Database for PostgreSQL Flexible Server with passwordless Entra ID auth. During startup, `main()` called `DefaultAzureCredential.GetToken()` once, embedded the resulting JWT inside the `DATABASE_URL` string, and initialized a long-lived connection pool. During quiet traffic, existing pooled TCP sockets stayed open and queries succeeded past the 60-minute token TTL. At T+62m, Horizontal Pod Autoscaler scaled the deployment from 4 to 18 Pods and idle connections recycled—every newly opened TLS session presented the 62-minute-old cached token and immediately failed authentication:
 
+**Phase 1: Startup Caches Single Token (`T=0m`)**
+
 ```mermaid
 sequenceDiagram
     participant Pod as Checkout API Pod
     participant Entra as Microsoft Entra ID
+    participant Flex as Flexible Server
+
+    Pod->>Entra: Request oss-rdbms token at T=0m
+    Entra-->>Pod: JWT Token (expires at T+60m)
+    Pod->>Flex: Open initial pool with static DSN (OK)
+```
+
+**Phase 2: Token Expiry Fails Scale-Out (`T=62m`)**
+
+```mermaid
+sequenceDiagram
+    participant Pod as Checkout API Pod
     participant Flex as Flexible Server (Entra Only)
 
-    Note over Pod,Entra: T=0m Startup caches single oss-rdbms token in static DSN
-    Pod->>Entra: Request oss-rdbms token
-    Entra-->>Pod: JWT Token (expires at T+60m)
-    Pod->>Flex: Open initial pool connections (OK)
-    Note over Pod,Flex: T=62m HPA scales out and existing pool max-lifetime recycles sockets
-    Pod->>Flex: Dial new Postgres connection using T=0m cached token
-    Flex-->>Pod: FATAL password authentication failed for user checkout-api
-    Pod->>Flex: Retry loop hammers Flex with same expired static DSN
-    Flex-->>Pod: Rejects all new connections until emergency patch deployed
+    Note over Pod,Flex: T=62m HPA scales out & sockets recycle
+    Pod->>Flex: Dial new connection with T=0m cached token
+    Flex-->>Pod: FATAL password authentication failed
+    Pod->>Flex: Retry loop hammers Flex with expired DSN
 ```
 
 ### Root Cause Analysis

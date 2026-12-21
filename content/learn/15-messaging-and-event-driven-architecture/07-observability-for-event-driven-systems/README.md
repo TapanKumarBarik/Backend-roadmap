@@ -21,35 +21,21 @@ Every diagnose-and-fix in this track — the stuck message, the silently filling
 
 Asynchronous messaging splits observability into two planes: **per-message distributed tracing** (propagated inside message headers/properties) and **broker-level telemetry** (depth, throughput rates, dead-letter counts, and stream offset lag):
 
+**Step 1: Cross-Hop Distributed Trace Propagation**
+
 ```mermaid
-flowchart LR
-    subgraph Producer["Publisher Service"]
-        PSpan["Producer Span (Creates traceparent + correlationId)"]
-    end
+flowchart TD
+    PSpan["Producer Span (traceparent)"] -->|Injects Header| Msg["Broker Envelope"]
+    Msg -->|Delivered| CSpan["Consumer Span (Child / Link)"]
+    CSpan -->|Exports| OTel["App Insights / OTel Collector"]
+```
 
-    subgraph Broker["Message Broker (Service Bus / Event Hubs)"]
-        Msg["Envelope (ApplicationProperties: traceparent, orderId)"]
-        Metrics["Platform Metrics (ActiveMessages, DeadletteredMessages, Incoming/Outgoing)"]
-        DLQ["Dead-Letter Queue"]
-        Msg -->|MaxDeliveryCount exceeded| DLQ
-    end
+**Step 2: Broker Platform Metrics & Alerting**
 
-    subgraph Consumer["Consumer Service"]
-        Extract["Extract traceparent"]
-        CSpan["Consumer Span (Child or Link to Producer Span)"]
-        Extract --> CSpan
-    end
-
-    subgraph Monitor["Azure Monitor & Telemetry"]
-        OTel["App Insights / OTel Collector (End-to-End Transaction)"]
-        Alert["Metric Alerts (DLQ > 0, Sustained Depth Growth)"]
-    end
-
-    PSpan -->|Injects header| Msg
-    Msg -->|Delivered to| Extract
-    PSpan -->|Exports span| OTel
-    CSpan -->|Exports span| OTel
-    Metrics -->|Evaluated every 1m| Alert
+```mermaid
+flowchart TD
+    Msg["Broker Envelope"] -->|MaxDeliveryCount| DLQ["Dead-Letter Queue"]
+    Metrics["Platform Metrics (Active, DLQ, Rates)"] -->|Evaluated 1m| Alert["Azure Monitor Alerts (DLQ > 0)"]
 ```
 
 ### Why async observability is different: no single request to follow
@@ -130,20 +116,30 @@ Flag-by-flag — `az monitor metrics alert create -g rg-obs -n dlq-not-empty --s
 
 The Fulfillment service used a Service Bus queue (`fulfillment-work`) without per-entity metric splitting (`--dimension EntityName`) and without any `DeadletteredMessages > 0` alert. A downstream inventory microservice began throwing timeouts on a specific SKU, causing `fulfillment-work` consumers to repeatedly lock, fail, and abandon messages while a separate `notifications` queue drained smoothly—keeping namespace-level `OutgoingMessages` healthy on the team's dashboard.
 
+**Phase 1: Inventory Timeout Loops Queue to DLQ**
+
 ```mermaid
 sequenceDiagram
     participant Producer as Order API
     participant Queue as Queue fulfillment-work
     participant Consumer as Fulfillment Worker
-    participant Mon as Azure Monitor Alerting
 
-    Producer->>Queue: Enqueue 300 msgs per min traceparent 00-4bf9-0011-01
-    Queue->>Consumer: Deliver batch fails on Inventory DB timeout
-    Consumer-->>Queue: Abandon lock expires repeatedly
-    Note over Queue: ActiveMessages climbs to 18400 while OutgoingMessages is 0
-    Queue->>Queue: Move exhausted messages to DLQ count 620
-    Note over Mon: No EntityName alert and no DLQ alert configured
-    Mon-->>Consumer: Silence for 110 minutes until manual triage
+    Producer->>Queue: Enqueue 300 msgs/min (traceparent)
+    Queue->>Consumer: Deliver batch -> Inventory DB timeout
+    Consumer-->>Queue: Abandon / lock expires repeatedly
+    Note over Queue: ActiveMessages hits 18,400; 620 moved to DLQ
+```
+
+**Phase 2: Missing `EntityName` Alert Masks Outage**
+
+```mermaid
+sequenceDiagram
+    participant Queue as Queue fulfillment-work
+    participant Mon as Azure Monitor Alerting
+    participant Consumer as Fulfillment Worker
+
+    Note over Mon: No EntityName split & no DLQ > 0 alert
+    Mon-->>Consumer: Silence for 110m until manual triage
 ```
 
 ### Root Cause Analysis

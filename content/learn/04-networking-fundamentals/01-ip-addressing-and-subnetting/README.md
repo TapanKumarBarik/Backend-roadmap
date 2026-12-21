@@ -37,10 +37,10 @@ Instead of writing `255.255.255.0`, **CIDR (Classless Inter-Domain Routing)** ap
 
 ```mermaid
 flowchart TD
-    Start["Outbound Packet to DstIP\n(Host has SrcIP / PrefixMask)"] --> Mask["Bitwise AND:\nSrcNet = SrcIP & Mask\nDstNet = DstIP & Mask"]
-    Mask --> Check{"Does SrcNet == DstNet?"}
-    Check -->|"Yes: Same Local Subnet"| Local["Local Delivery (Link Layer)\n1. Lookup DstIP MAC via ARP\n2. Send Frame Directly to Neighbor"]
-    Check -->|"No: Remote Network"| Remote["Remote Delivery (Router Hop)\n1. Consult Routing Table\n2. Lookup Gateway MAC via ARP\n3. Send Frame to Default Gateway"]
+    Start["Outbound Packet to DstIP"] --> Mask["Bitwise AND: SrcNet & DstNet"]
+    Mask --> Check{"SrcNet == DstNet?"}
+    Check -->|"Yes"| Local["Local (ARP DstIP -> Frame)"]
+    Check -->|"No"| Remote["Remote (Route -> ARP GW)"]
 ```
 
 If you configure the wrong subnet mask (for example `/28` instead of `/24`), the host misclassifies an on-LAN neighbor as remote and ships traffic to the gateway—breaking local reachability immediately.
@@ -111,16 +111,15 @@ IPv4's 32 bits (~4.3 billion addresses) ran out, so IPv6 uses **128 bits** in ei
 
 ```mermaid
 sequenceDiagram
-    actor API as App Node (10.50.0.10/28)
-    participant GW as VPC Gateway (10.50.0.1)
-    participant DB as Database Primary (10.50.0.200/24)
+    actor API as App (10.50.0.10/28)
+    participant GW as Gateway (.1)
+    participant DB as DB (.200/24)
 
-    Note over API,DB: Terraform netplan template applied /28 instead of /24 on API node
-    API->>API: Bitwise Check: 10.50.0.200 inside 10.50.0.0/28 (.0-.15)? FALSE!
-    API->>GW: Sends TCP SYN via Gateway MAC (treats DB as remote!)
-    GW--xDB: Drops or routes asymmetrically (intra-subnet hairpin blocked)
-    Note over API: Application hangs in SYN-SENT and reports DB Connection Timeout!
-    Note over API: Run "ip route get 10.50.0.200" -> shows unexpected "via 10.50.0.1"!
+    Note over API,DB: Netplan applied /28 instead of /24 on App
+    API->>API: .200 in 10.50.0.0/28 (.0-.15)? FALSE!
+    API->>GW: TCP SYN via Gateway MAC (remote)
+    GW--xDB: Dropped (hairpin blocked)
+    Note over API: Hangs in SYN-SENT; ip route get shows via .1
 ```
 
 ### The Incident

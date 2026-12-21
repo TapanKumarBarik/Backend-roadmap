@@ -19,12 +19,20 @@ You've run the workflow; now you need to actually *write* configurations that bu
 
 Terraform converts attribute references (`<type>.<local_name>.<attribute>`) into a **Directed Acyclic Graph (DAG)**. Creation walks forward from root dependencies to leaf resources; `terraform destroy` automatically walks the exact reverse path:
 
+**Part 1: Implicit Dependencies via Attribute References**
+
 ```mermaid
 flowchart TD
-    RG["azurerm_resource_group.main (name: rg-tf-resources)"] -->|Implicit ref: .name and .location| VNet["azurerm_virtual_network.hub (name: hub-vnet)"]
-    RG -->|Implicit ref: .name| Subnet["azurerm_subnet.web (name: web-subnet)"]
-    VNet -->|Implicit ref: .name| Subnet
-    Role["azurerm_role_assignment.example"] -.->|Explicit depends_on when no attribute link exists| App["App or Data-Plane Resource"]
+    RG["azurerm_resource_group.main<br/>(name: rg-tf-resources)"] -->|".name and .location"| VNet["azurerm_virtual_network.hub<br/>(name: hub-vnet)"]
+    RG -->|".name"| Subnet["azurerm_subnet.web<br/>(name: web-subnet)"]
+    VNet -->|".name"| Subnet
+```
+
+**Part 2: Explicit Ordering with `depends_on`**
+
+```mermaid
+flowchart TD
+    Role["azurerm_role_assignment.example"] -.->|"Explicit depends_on (no attribute link)"| App["App or Data-Plane Resource"]
 ```
 
 ### Core Concepts
@@ -149,23 +157,33 @@ A resource then opts into the aliased provider with `provider = azurerm.dr`. You
 ### What Happened
 During a quarterly disaster-recovery failover drill into a clean subscription, `azurerm_virtual_network.hub` failed immediately with `ResourceGroupNotFound` even though `azurerm_resource_group.main` was in the exact same `main.tf`. An engineer had hard-coded `resource_group_name = "rg-dr-network"` instead of referencing `azurerm_resource_group.main.name`, so Terraform attempted to create both in parallel. Meanwhile, a separate service repo used `version = ">= 3.0.0"` without an upper bound and ran `terraform init -upgrade`, pulling `4.0` and failing `validate` due to breaking schema changes.
 
+**Part 1: Hard-Coded String Breaks DAG Edge**
+
 ```mermaid
 sequenceDiagram
     participant TF as Terraform Engine
     participant ARM as Azure Resource Manager
-    participant Reg as Terraform Registry
 
-    Note over TF: Hard-coded string dropped DAG dependency edge
+    Note over TF: Hard-coded string dropped DAG edge
     par Parallel Create without DAG edge
         TF->>ARM: PUT Resource Group rg-dr-network
     and
-        TF->>ARM: PUT VNet hub-vnet inside rg-dr-network
+        TF->>ARM: PUT VNet hub-vnet in rg-dr-network
     end
     ARM-->>TF: HTTP 404 ResourceGroupNotFound on VNet
-    Note over TF,Reg: Separate repo runs init -upgrade with unpinned >= constraint
+```
+
+**Part 2: Unbounded `>=` Pin Pulls Breaking v4.0.0**
+
+```mermaid
+sequenceDiagram
+    participant TF as Terraform Engine
+    participant Reg as Terraform Registry
+
+    Note over TF,Reg: Repo runs init -upgrade with >= 3.0.0
     TF->>Reg: Query latest version matching >= 3.0.0
     Reg-->>TF: Installs breaking v4.0.0
-    TF-->>TF: terraform validate fails on deprecated arguments
+    TF-->>TF: terraform validate fails on deprecated args
 ```
 
 ### Root Cause Analysis

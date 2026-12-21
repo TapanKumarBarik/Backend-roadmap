@@ -19,41 +19,29 @@ A DR strategy on paper (module 00) needs a substrate: somewhere to fail over *to
 
 Because Kubernetes clusters cannot span Azure regions, multi-region AKS runs **two independent clusters** parameterized by the same Terraform modules, kept in config parity via GitOps, pulling from one geo-replicated ACR, and fronted by either **Traffic Manager (DNS + TTL)** or **Azure Front Door (L7 Edge Reverse Proxy)**:
 
+**Step 1: Global Routing Options & Parity**
+
 ```mermaid
-flowchart TB
-    Clients["Global Clients and Browsers"]
-
-    subgraph Routers["Global Entry Point Options"]
-        TM["Azure Traffic Manager (DNS Priority Routing, Client TTL Cached)"]
-        AFD["Azure Front Door (Anycast L7 Edge, Instant Origin Reroute)"]
-    end
-
-    GitOps["Git Repo + ArgoCD (Config and Secret Parity)"]
-    ACR["Geo-Replicated ACR (Replicas in eastus and westus)"]
-
-    subgraph Primary["Primary Region: eastus (10.10.0.0/16)"]
-        AKS1["AKS Primary Cluster + Public Ingress IP"]
-        DB1["Primary Writable DB + Standard_RA-GRS Primary"]
-        AKS1 --> DB1
-    end
-
-    subgraph Secondary["Paired DR Region: westus (10.20.0.0/16)"]
-        AKS2["AKS Standby Cluster + Public Ingress IP"]
-        DB2["Promotable Read Replica + RA-GRS Secondary"]
-        AKS2 --> DB2
-    end
+flowchart TD
+    Clients["Global Clients & Browsers"]
+    TM["Azure Traffic Manager\n(DNS Priority + TTL Cached)"]
+    AFD["Azure Front Door\n(Anycast L7 Edge, Instant Reroute)"]
+    Parity["GitOps (ArgoCD) + Geo-ACR\n(Reconciles & Serves Both Regions)"]
 
     Clients -->|DNS Query| TM
     Clients -->|HTTPS Anycast| AFD
-    TM -->|Priority 1 IP| AKS1
-    TM -.->|Priority 2 Failover IP| AKS2
-    AFD -->|Origin 1 Backbone| AKS1
-    AFD -.->|Origin 2 Failover| AKS2
-    DB1 -->|Async Cross-Region Replication| DB2
-    GitOps -->|Reconciles Both| AKS1
-    GitOps -->|Reconciles Both| AKS2
-    ACR -->|Local Pull| AKS1
-    ACR -->|Local Pull| AKS2
+    TM --> Parity
+    AFD --> Parity
+```
+
+**Step 2: Dual-Region Compute & Data Substrate**
+
+```mermaid
+flowchart TD
+    Primary["Primary Region: eastus (10.10.0.0/16)\nAKS Primary + Writable DB + RA-GRS"]
+    Secondary["Standby Region: westus (10.20.0.0/16)\nAKS Standby + Read Replica + RA-GRS"]
+
+    Primary -->|Async Cross-Region Replication| Secondary
 ```
 
 ### Two regions, and what "paired" buys you
@@ -224,23 +212,33 @@ az afd origin-group create \
 
 A platform engineer configured an Azure Traffic Manager profile with `--path "/healthz"` after deploying a new microservice whose router only exposed `/`. Both `primary` (`eastus`) and `secondary` (`westus`) immediately transitioned to `Degraded` monitor status because `/healthz` returned `404 Not Found`. Traffic Manager's built-in failsafe for "zero healthy endpoints" fell back to returning **all enabled endpoints**—so normal traffic seemed fine until `eastus` suffered a real database outage and half of all users still received the broken `eastus` IP.
 
+**Phase 1: Misconfigured Probe & Failsafe**
+
 ```mermaid
 sequenceDiagram
-    participant Client as API Client
-    participant TM as Azure Traffic Manager
-    participant EUS as Primary AKS (eastus)
-    participant WUS as Secondary AKS (westus)
+    participant TM as Traffic Manager
+    participant EUS as Primary (eastus)
+    participant WUS as Secondary (westus)
 
     TM->>EUS: Probe GET /healthz
     EUS-->>TM: 404 Not Found
     TM->>WUS: Probe GET /healthz
     WUS-->>TM: 404 Not Found
-    Note over TM: Both endpoints Degraded -> Fallback returns ALL IPs
+    Note over TM: Both Degraded -> Failsafe returns ALL IPs
+```
+
+**Phase 2: Real Outage Routes to Dead Region**
+
+```mermaid
+sequenceDiagram
+    participant Client as API Client
+    participant TM as Traffic Manager
+    participant EUS as Primary (eastus)
+
     Note over EUS: Real DB outage hits eastus
     Client->>TM: DNS lookup api.example.com
     TM-->>Client: Returns eastus IP despite Priority 1 outage
-    Client->>EUS: POST /orders
-    EUS-->>Client: 503 Service Unavailable
+    Client->>EUS: POST /orders -> 503 Service Unavailable
 ```
 
 ### Root Cause Analysis

@@ -19,29 +19,22 @@ The previous nine modules each drilled one mesh capability in isolation. Real me
 
 When all six layers are active simultaneously in your `shop` namespace, every call is governed by sidecar identity, L7 routing rules, authorization checks, bounded resilience, and automatic telemetry emission:
 
+**Step 1: `shop` Namespace Traffic & AuthZ**
+
 ```mermaid
-flowchart LR
-    subgraph ShopNS["Namespace: shop (istio-injection=enabled, PeerAuthentication: STRICT)"]
-        Storefront["storefront (SA: storefront, 2/2)"]
-        Orders["orders (SA: orders, 2/2)"]
-        CatalogV1["catalog-v1 (SA: catalog, 2/2)"]
-        CatalogV2["catalog-v2 (SA: catalog, 2/2)"]
+flowchart TD
+    Storefront["storefront (2/2)"] -->|"STRICT mTLS + ALLOW"| Orders["orders (2/2)"]
+    Orders -->|"Canary + Retries"| Catalog["catalog-v1 / v2 (2/2)"]
+    Storefront -.->|"Blocked (403 RBAC)"| Catalog
+```
 
-        Storefront -->|"STRICT mTLS + ALLOW (200 OK)"| Orders
-        Orders -->|"Weighted Canary + Timeout/Retries"| CatalogV1
-        Orders -->|"Weighted Canary + Timeout/Retries"| CatalogV2
-        Storefront -.->|"Blocked by AuthorizationPolicy (403 RBAC)"| CatalogV1
-    end
+**Step 2: Plaintext Rejection & Observability**
 
-    Unmeshed["Unmeshed Debug Pod (1/1, No Sidecar)"] -.->|"Rejected by STRICT mTLS (Reset)"| Orders
-
-    subgraph Obs["Observability (istio-system)"]
-        Prom["Prometheus"]
-        Kiali["Kiali Graph (Padlocks + Weights + Red Edges)"]
-        Prom --> Kiali
-    end
-
-    ShopNS -->|"Scrapes :15020/stats/prometheus"| Prom
+```mermaid
+flowchart TD
+    Unmeshed["Unmeshed Pod (1/1)"] -.->|"STRICT Reset"| Orders["orders (2/2)"]
+    Orders -->|"Scrape :15020"| Prom["Prometheus"]
+    Prom --> Kiali["Kiali Graph (Padlocks + Weights)"]
 ```
 
 ### The Project
@@ -86,20 +79,30 @@ Build a meshed multi-service application on your local `kind` cluster and prove 
 
 An engineering team migrated a three-service `shop` namespace onto Istio in a single pull request. They labeled the namespace for injection without restarting an existing CronJob Pod, applied `STRICT` `PeerAuthentication`, enabled `AuthorizationPolicy` rules keyed on `sa/orders`, added a canary `VirtualService` on `catalog`, and left a `5s` test `fault.delay` block in `catalog`'s manifest while `timeout: 2s` was set. Because multiple layers broke simultaneously, responders initially blamed mTLS for `403` errors and didn't notice the leftover `fault` block until AuthZ was fixed.
 
+**Phase 1: Plaintext CronJob & `ServiceAccount` Mismatch**
+
 ```mermaid
 sequenceDiagram
     participant Cron as Unmeshed CronJob (1/1)
-    participant SF as Storefront (2/2)
     participant Ord as Orders (2/2, SA: default)
-    participant Cat as Catalog Envoy (STRICT + AuthZ + 5s Fault)
-    participant Prom as Prometheus
+    participant Cat as Catalog Envoy (STRICT + AuthZ)
 
-    Cron--xOrd: Plaintext HTTP (Rejected by STRICT mTLS handshake)
-    Ord->>Cat: mTLS call (presents SA: default instead of SA: orders)
-    Cat-->>Ord: HTTP 403 RBAC: access denied (AuthZ fails)
+    Cron--xOrd: Plaintext HTTP (Rejected by STRICT mTLS)
+    Ord->>Cat: mTLS call (presents SA: default, not orders)
+    Cat-->>Ord: HTTP 403 RBAC: access denied
+```
+
+**Phase 2: Blocked Prometheus & Leftover Fault Delay**
+
+```mermaid
+sequenceDiagram
+    participant Prom as Prometheus
+    participant Cat as Catalog Envoy (5s Fault)
+    participant Ord as Orders (2/2)
+
     Prom->>Cat: Scrape :15020/stats/prometheus
     Cat-->>Prom: HTTP 403 (Kiali graph stays empty)
-    Note over Cat: Even after fixing SA, leftover 5s fault.delay triggers 504 UT against 2s timeout
+    Note over Cat: After SA fix, 5s fault.delay hits 2s timeout -> 504 UT
 ```
 
 ### Root Cause Analysis

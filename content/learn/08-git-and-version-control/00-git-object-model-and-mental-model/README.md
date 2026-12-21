@@ -16,38 +16,32 @@
 
 Underneath the high-level porcelain interface (`git add`, `git commit`), Git is a low-level key-value database keyed by SHA-1 (40 hex chars) or SHA-256 (64 hex chars) hashes:
 
+**Part 1: Refs and Commit History (DAG)**
+
 ```mermaid
 flowchart TD
-    HEAD["HEAD (Pointer to Active Branch): ref: refs/heads/main"] --> MainRef["Branch Pointer: refs/heads/main (7a9f2...)"]
-
-    subgraph Commits["Commit Graph (DAG)"]
-        Commit2["Commit 7a9f2 (HEAD) | Parent: 3c8b1 | Tree: e4d1a | feat: add auth"]
-        Commit1["Commit 3c8b1 (Initial) | Parent: None | Tree: f2a8c | init: scaffold"]
-    end
-
-    subgraph Trees["Tree Objects (Directories)"]
-        RootTree["Tree e4d1a | 100644 blob b8c2f README.md | 040000 tree c1a9e src/"]
-        SubTree["Tree c1a9e (src/) | 100644 blob d3e5a auth.go | 100644 blob a9f12 server.go"]
-    end
-
-    subgraph Blobs["Blob Objects (File Contents)"]
-        Blob1["Blob b8c2f: '# Production Backend'"]
-        Blob2["Blob d3e5a: 'package auth...'"]
-        Blob3["Blob a9f12: 'package main...'"]
-    end
-
-    MainRef --> Commit2
-    Commit2 -->|parent pointer| Commit1
-    Commit2 -->|root tree| RootTree
-    RootTree --> Blob1
-    RootTree --> SubTree
-    SubTree --> Blob2
-    SubTree --> Blob3
+    HEAD["HEAD<br/>ref: refs/heads/main"] --> MainRef["refs/heads/main<br/>(7a9f2)"]
+    MainRef --> Commit2["Commit 7a9f2 (HEAD)<br/>Parent: 3c8b1<br/>Tree: e4d1a | feat: add auth"]
+    Commit2 -->|parent| Commit1["Commit 3c8b1 (Initial)<br/>Parent: None<br/>Tree: f2a8c | init: scaffold"]
 
     classDef ref fill:#ffecb3,stroke:#ff8f00,stroke-width:2px;
     class HEAD,MainRef ref;
     classDef commit fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
     class Commit1,Commit2 commit;
+```
+
+**Part 2: Trees and Blobs (Snapshot Contents)**
+
+```mermaid
+flowchart TD
+    Commit2["Commit 7a9f2<br/>root tree: e4d1a"] -->|root tree| RootTree["Tree e4d1a<br/>100644 blob b8c2f README.md<br/>040000 tree c1a9e src/"]
+    RootTree --> Blob1["Blob b8c2f<br/>'# Production Backend'"]
+    RootTree --> SubTree["Tree c1a9e (src/)<br/>100644 blob d3e5a auth.go<br/>100644 blob a9f12 server.go"]
+    SubTree --> Blob2["Blob d3e5a<br/>'package auth...'"]
+    SubTree --> Blob3["Blob a9f12<br/>'package main...'"]
+
+    classDef commit fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
+    class Commit2 commit;
 ```
 
 ### The Key Properties of the Object Model
@@ -152,25 +146,33 @@ git rev-list --objects --all \
 
 ## 5. Production War Story (`INC-2024-0814`): The Public `.git` Directory Security Disaster
 
+**Step 1: Exfiltrating the `.git` Object Graph**
+
 ```mermaid
 sequenceDiagram
-    actor Attacker as Remote Malicious Actor
-    participant Nginx as Misconfigured Web Server
-    participant FS as Web Root (/var/www/html/.git)
-    participant Cloud as Corporate AWS Account
+    actor Attacker as Malicious Actor
+    participant Nginx as Web Server (/var/www/html/.git)
 
-    Note over Nginx,FS: Deploy script copied repo directly: cp -r . /var/www/html/
+    Note over Nginx: Deploy script copied repo: cp -r . /var/www/html/
     Attacker->>Nginx: GET /.git/HEAD
     Nginx-->>Attacker: 200 OK: "ref: refs/heads/main"
     Attacker->>Nginx: GET /.git/refs/heads/main
     Nginx-->>Attacker: 200 OK: "4f8a19bc01..."
-    Attacker->>Nginx: GET /.git/objects/4f/8a19bc01...
-    Note over Attacker: Unpacks commit object and reads root tree hash
-    Attacker->>Nginx: Recursively downloads /.git/objects/* and /.git/logs/HEAD
+    Attacker->>Nginx: GET /.git/objects/* and /.git/logs/HEAD
+```
+
+**Step 2: Reconstructing Secrets & Cloud Breach**
+
+```mermaid
+sequenceDiagram
+    actor Attacker as Malicious Actor
+    participant Cloud as Corporate AWS Account
+
+    Note over Attacker: Unpacks commit & root tree objects
     Note over Attacker: Reconstructs deleted commit from 4 months ago
-    Note over Attacker: Finds configs/aws_root_keys.json with AWS_SECRET_ACCESS_KEY
+    Note over Attacker: Finds AWS_SECRET_ACCESS_KEY in configs/aws_root_keys.json
     Attacker->>Cloud: Authenticate as AWS root administrator
-    Note over Cloud: Spins up 500 GPU mining instances ($80k bill in 6 hours)
+    Note over Cloud: Spins up 500 GPU miners ($80k bill in 6 hours)
 ```
 
 ### The Incident

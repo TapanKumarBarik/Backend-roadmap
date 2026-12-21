@@ -34,47 +34,38 @@ In traditional IT operations, growing from 10 microservices to 1,000 microservic
 
 ## 2. Anatomy: The 50% Toil Cap & Capacity Headroom Stack
 
+**Step 1: The 50% SRE Time Allocation Split**
+
 ```mermaid
 flowchart TD
-    subgraph SRETimeAllocation["The 50% SRE Operational Ceiling"]
-        TotalTime["Total Engineering Hours - 100%"]
-        ToilBudget["Operational Tasks and Toil - Capped under 50%"]
-        EngBudget["Software and Systems Engineering - Guaranteed 50%+"]
+    TotalTime["Total Engineering Hours (100%)"]
+    ToilBudget["Operational Tasks & Toil\n(Capped < 50%)"]
+    EngBudget["Software & Systems Eng\n(Guaranteed 50%+)"]
 
-        TotalTime --> ToilBudget
-        TotalTime --> EngBudget
-    end
+    TotalTime --> ToilBudget
+    TotalTime --> EngBudget
+```
 
-    subgraph ToilWork["Toil Activities - Manual and Repetitive"]
-        T1["Manually restarting stalled pods"]
-        T2["Manually renewing SSL certificates"]
-        T3["Filing manual tickets to resize PVC disks"]
-    end
+**Step 2: Toil vs. Enduring Engineering**
 
-    subgraph EngWork["Engineering Activities - Enduring Value"]
-        E1["Building Kubernetes Operator for self-healing"]
-        E2["Deploying cert-manager ACME automation"]
-        E3["Implementing dynamic StorageClass auto-expansion"]
-    end
+```mermaid
+flowchart TD
+    Toil["Toil (Manual & Repetitive):\n- Restarting stalled pods\n- Renewing SSL certs\n- Manual PVC resize tickets"]
+    Eng["Engineering (Enduring Value):\n- Self-healing K8s Operator\n- cert-manager ACME\n- Dynamic StorageClass"]
 
-    ToilBudget -.-> ToilWork
-    EngBudget -.-> EngWork
+    Toil -->|Eliminate via automation| Eng
 ```
 
 ### Capacity Headroom Sizing & $N+1$ / $N+2$ Redundancy
 
 ```mermaid
-flowchart LR
-    subgraph TrafficComposition["Capacity Headroom Sizing"]
-        Base["Baseline Traffic - Average Daily Load"]
-        Peak["Peak Diurnal Surge - Mid-day Traffic"]
-        Headroom["SRE Headroom - Buffer for Unplanned Spikes"]
-        Failover["N+1 Redundancy - Buffer for Zone or Node Failure"]
+flowchart TD
+    Base["Baseline Traffic\n(Average Daily Load)"]
+    Peak["Peak Diurnal Surge\n(Mid-day Traffic)"]
+    Headroom["SRE Headroom\n(Unplanned Spikes)"]
+    Failover["N+1 Redundancy\n(Zone/Node Failure)"]
 
-        Base --- Peak
-        Peak --- Headroom
-        Headroom --- Failover
-    end
+    Base --- Peak --- Headroom --- Failover
 ```
 
 - **$N$:** Minimum compute instances required to serve peak load under normal conditions.
@@ -255,20 +246,31 @@ ROOT CAUSE: A team spent 30 hours per month manually expanding disk partitions; 
 
 ### Incident Timeline
 
+**Phase 1: Unbounded Manual Toil**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Kafka and Elasticsearch Nodes
-    participant Eng as SRE on Weekend Duty Dave
-    participant Disk as Production Storage Array
+    participant App as Kafka & ES Nodes
+    participant Eng as Weekend SRE Dave
+    participant Disk as Prod Storage
 
-    Note over App: Data volume grows 50GB every weekend · disks hit 88% every Friday night.
-    Note over Eng: Dave follows manual runbook across 32 nodes to unmount and resize.
-    Eng->>Disk: Executes manual resize on nodes 1 through 28
-    Note over Eng: At 03:45 AM Saturday after 5 hours of typing, severe fatigue sets in.
-    Eng->>Disk: Runs mkfs.ext4 /dev/nvme0n1 instead of /dev/nvme1n1
-    Note over Disk: Filesystem metadata wiped · primary transaction log destroyed.
-    Eng->>Eng: Declares SEV-1. Cold backup restore takes 18 hours.
+    Note over App: +50GB/wk -> disks hit 88% every Friday
+    Note over Eng: Manual resize across 32 nodes
+    Eng->>Disk: Unmount & resize nodes 1 through 28
+```
+
+**Phase 2: Fatigue-Induced Data Loss**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Eng as Weekend SRE Dave
+    participant Disk as Prod Storage
+
+    Note over Eng: 03:45 AM Sat (5h in) -> severe fatigue
+    Eng->>Disk: Run mkfs.ext4 /dev/nvme0n1 (wrong disk!)
+    Note over Disk: Primary tx log wiped -> SEV-1 (18h cold restore)
 ```
 
 ### The Post-Mortem & Fix

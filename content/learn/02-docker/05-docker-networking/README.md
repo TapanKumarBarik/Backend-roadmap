@@ -19,40 +19,23 @@
 
 Containers communicate across private Linux network namespaces via virtual ethernet (`veth`) pairs attached to an internal bridge switch:
 
+**Step 1: Ingress NAT & Port Forwarding (`PREROUTING`)**
+
 ```mermaid
 flowchart TD
-    subgraph HostSystem["Host Network Environment"]
-        HostNIC["Physical Interface (eth0)<br/>Host IP: 192.168.1.50"]
-        IPTables["Linux Netfilter / iptables NAT Engine<br/>(PREROUTING -> DOCKER Chain)"]
-        
-        subgraph CustomBridge["User-Defined Bridge: app-network (br-92a10)"]
-            BridgeIP["Gateway IP: 172.20.0.1/16"]
-            EmbeddedDNS["Embedded DNS Server: 127.0.0.11:53<br/>(Resolves container names -> IP)"]
-        end
-    end
+    Client["Public Client"] -->|"TCP :8000"| HostNIC["Host eth0 (192.168.1.50)"]
+    HostNIC --> IPT["iptables NAT (PREROUTING -> DOCKER)"]
+    IPT -->|"DNAT -> 172.20.0.2:80"| Bridge["Bridge app-network (172.20.0.1) <-> Web API (:80)"]
+```
 
-    ExternalTraffic["Public Web Client"] -->|"TCP :8000"| HostNIC
-    HostNIC --> IPTables
-    IPTables -->|"DNAT 192.168.1.50:8000 -> 172.20.0.2:80"| BridgeIP
+**Step 2: Embedded DNS & Private Container Traffic**
 
-    subgraph ContainerA["Web API Container (Net NS A)"]
-        VethA["veth_peer_A <--> eth0: 172.20.0.2"]
-        App["Web Service (Listening on :80)"]
-    end
-
-    subgraph ContainerB["PostgreSQL Container (Net NS B)"]
-        VethB["veth_peer_B <--> eth0: 172.20.0.3"]
-        DB["Postgres Engine (Listening on :5432)"]
-    end
-
-    BridgeIP <--> VethA
-    BridgeIP <--> VethB
-    VethA --> App
-    VethB --> DB
-
-    App -.->|"1. DNS Query 'postgres' -> 127.0.0.11"| EmbeddedDNS
-    EmbeddedDNS -.->|"2. Returns 172.20.0.3"| App
-    App -->|"3. Direct Private TCP to 172.20.0.3:5432"| DB
+```mermaid
+flowchart TD
+    App["Web API<br/>(172.20.0.2)"] -.->|"1. DNS 'postgres' -> 127.0.0.11:53"| DNS["Embedded DNS<br/>(127.0.0.11:53)"]
+    DNS -.->|"2. Returns 172.20.0.3"| App
+    App -->|"3. Private TCP :5432"| Bridge["Bridge br-92a10<br/>(172.20.0.1)"]
+    Bridge <--> DB["Postgres<br/>(172.20.0.3:5432)"]
 ```
 
 ### 1.2 The Firewall Bypass Trap: Docker `iptables` Routing
@@ -60,13 +43,11 @@ flowchart TD
 Docker manipulates raw netfilter routing tables, circumventing higher-level Linux firewalls:
 
 ```mermaid
-flowchart LR
-    Packet["Incoming Inbound Packet<br/>(Target: Port 5432 Database)"] --> Raw["PREROUTING Chain (Kernel)"]
-    
-    Raw --> DockerChain["DOCKER iptables Chain<br/>(Forward directly to container!)"]
-    Raw -.->|"Bypassed entirely!"| UFW["UFW / Firewalld Filter Chain<br/>(Rules ignored by default!)"]
-
-    DockerChain --> Container["Database Container Exposed to Internet! ⚠️"]
+flowchart TD
+    Packet["Inbound Packet<br/>(Target: Port 5432)"] --> Raw["PREROUTING Chain (Kernel)"]
+    Raw --> DockerChain["DOCKER iptables Chain<br/>(Forwards directly to container)"]
+    Raw -.->|"Bypassed!"| UFW["UFW / Firewalld (INPUT)<br/>(Rules ignored)"]
+    DockerChain --> Container["DB Container Exposed!"]
     UFW -.-> Block["Blocked (Never reached)"]
 ```
 
@@ -122,19 +103,15 @@ Four days later, customer health records were leaked online, and a ransom note a
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Attacker as Automated Botnet Scanner
-    participant Kernel as Linux Kernel Netfilter (PREROUTING)
-    participant DockerIPT as DOCKER iptables Chain
-    participant UFW as UFW Filter (INPUT Chain)
+    participant Attacker as Botnet Scanner
+    participant Kernel as Netfilter (PREROUTING / DOCKER)
     participant DB as Postgres Container
 
-    Attacker->>Kernel: SYN Packet -> Target IP: 198.51.100.1:5432
-    Kernel->>DockerIPT: Evaluate NAT PREROUTING rules
-    Note over DockerIPT: Docker rule matches!<br/>DNAT 198.51.100.1:5432 -> 172.18.0.2:5432
-    DockerIPT->>DB: Forward packet into container network namespace!
-    Note over UFW: UFW INPUT rules bypassed entirely!
-    DB-->>Attacker: SYN-ACK (Port 5432 Open to the World!)
-    Attacker->>DB: Exfiltrate records & Drop Ransomware!
+    Attacker->>Kernel: SYN -> 198.51.100.1:5432
+    Note over Kernel: DOCKER chain DNAT:<br/>198.51.100.1:5432 -> 172.18.0.2:5432<br/>(UFW INPUT chain bypassed!)
+    Kernel->>DB: Forward packet to container
+    DB-->>Attacker: SYN-ACK (Port 5432 Open!)
+    Attacker->>DB: Exfiltrate 80k records & drop ransom
 ```
 
 ### The Post-Mortem & Fix

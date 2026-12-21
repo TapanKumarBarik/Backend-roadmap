@@ -19,22 +19,22 @@ Everything you've built in this track — the hierarchy, the initiatives, the ta
 
 Compliance as code separates **org-wide security hygiene** (assigned broadly at `mg-org`), **framework-specific regulatory overlays** (assigned narrowly at the regulated boundary like `mg-online` / Payments), and **external certification reality** (automated control-plane evidence combined with human procedural attestations):
 
+**Step 1: Layered Initiatives (Org Baseline vs. Regulated Overlay)**
+
 ```mermaid
 flowchart TD
-    RootMG["Org-Root MG (mg-org)"] --> MCSB["Universal Baseline: MCSB Initiative (Audit)"]
-    RootMG --> NonProd["Dev / Sandbox MG (No Regulatory Overlay)"]
-    RootMG --> RegMG["Regulated Boundary MG (mg-online / Payments)"]
+    RootMG["Org-Root MG (mg-org)"] --> MCSB["Universal Baseline: MCSB (Audit)"]
+    RootMG --> RegMG["Regulated MG (mg-online / Payments)"]
+    RegMG --> RegInit["PCI-DSS / ISO 27001 (No Dev Scope)"]
+```
 
-    RegMG --> RegInit["Regulatory Overlay: PCI-DSS / ISO 27001 Initiative"]
-    RegInit -->|Continuous ~30m+ evaluation| PolicyEval["Policy Compliance State Engine"]
+**Step 2: Evidence Loop & Attestation Boundary**
 
-    PolicyEval -->|Technically-assessable controls| Dashboard["Regulatory Compliance Dashboard Export"]
-    PolicyEval -->|Fixable drift via DINE / Modify + MI| Remediation["Remediation Tasks"]
-    PolicyEval -->|Documented compensating control| Exemption["Expiring Mitigated / Waiver Exemption"]
-
-    Procedural["Procedural Controls (Training, Change Sign-Off, Physical Security)"] -->|Manual attestation| Auditor["External Auditor Certification Judgment"]
-    Dashboard -->|Automated evidence| Auditor
-    Exemption -->|Governed risk record| Auditor
+```mermaid
+flowchart TD
+    PolicyEval["Policy Engine (~30m)"] -->|Assessable Controls| Out["Dashboard / Remediation / Exemption"]
+    Out -->|Automated Evidence| Auditor["External Auditor"]
+    Procedural["Procedural Controls (Training, Physical)"] -->|Manual Attestation| Auditor
 ```
 
 ### What "compliance as code" actually means
@@ -127,18 +127,29 @@ The practical assembly most orgs use, combining this module with Modules 01–03
 
 To prepare for an upcoming PCI-DSS v4 assessment, a security engineer assigned the built-in PCI-DSS v4 initiative at `mg-org` instead of the dedicated `mg-payments` management group. Because management-group policy inheritance flows down to every child branch, sandbox and internal dev workloads instantly became evaluated under cardholder requirements:
 
+**Phase 1: PCI-DSS Assigned at `mg-org` Pollutes Dev Subs**
+
 ```mermaid
 sequenceDiagram
     participant SecOps as Security Engineer
     participant Policy as Azure Policy Engine
     participant DevSub as Dev Subscription (Under mg-org)
-    participant QSA as External Auditor
 
-    SecOps->>Policy: Assigns PCI-DSS v4 initiative at mg-org
-    Policy->>DevSub: Propagates PCI controls to all 42 non-PCI subscriptions
-    DevSub-->>Policy: Reports 3,800 NonCompliant dev resources
-    Policy-->>QSA: Exports inflated compliance dashboard including dev sandboxes
-    QSA->>SecOps: Challenges why dev sandboxes sit inside cardholder audit scope
+    SecOps->>Policy: Assign PCI-DSS v4 initiative at mg-org
+    Policy->>DevSub: Propagate PCI controls to 42 non-PCI subs
+    DevSub-->>Policy: Report 3,800 NonCompliant dev resources
+```
+
+**Phase 2: Inflated Dashboard Challenges Audit Scope**
+
+```mermaid
+sequenceDiagram
+    participant Policy as Azure Policy Engine
+    participant QSA as External Auditor
+    participant SecOps as Security Engineer
+
+    Policy-->>QSA: Export compliance dashboard with dev noise
+    QSA->>SecOps: Challenge why dev sandboxes sit in PCI scope
 ```
 
 Not only did the compliance dashboard drown in irrelevant non-compliance noise, the auditor questioned whether the organization actually had network and administrative isolation around cardholder environments.

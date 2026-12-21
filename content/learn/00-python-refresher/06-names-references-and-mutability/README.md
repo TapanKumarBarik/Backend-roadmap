@@ -91,10 +91,18 @@ True False
 
 `c` is a **separate** list that happens to hold the same items, so it is equal to `a` but is not `a`. Use `==` to compare values. Use `is` almost only for `None`, as in `if x is None:`.
 
+**Object references in memory:**
+
 ```mermaid
-flowchart TD
+flowchart LR
     A["a, b"] --> Obj1["Object 1: [1, 2, 3]"]
     C["c"] --> Obj2["Object 2: [1, 2, 3]"]
+```
+
+**Equality (`==`) vs Identity (`is`):**
+
+```mermaid
+flowchart LR
     Eq["a == c (same value?)"] --> True1["True"]
     Id1["a is b (same object?)"] --> True2["True"]
     Id2["a is c (same object?)"] --> False1["False"]

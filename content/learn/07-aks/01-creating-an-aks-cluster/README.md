@@ -19,31 +19,34 @@ Everything else in this track happens on top of a real cluster. This module is w
 
 Running `az aks create` provisions two linked planes across two distinct resource groups, then `az aks get-credentials` merges cluster auth data into your local `~/.kube/config` alongside any local `kind`/`minikube` contexts:
 
+**Part 1: Workstation Context & User Resource Group**
+
 ```mermaid
 flowchart TD
-    subgraph Local["Developer Workstation"]
-        Kubeconfig["~/.kube/config (Contexts: kind-local, aks-learn*)"]
-        Kubectl["kubectl CLI"]
-        Kubectl -->|Reads current-context| Kubeconfig
-    end
+    Kubeconfig["~/.kube/config<br/>(kind-local, aks-learn*)"]
+    Kubectl["kubectl CLI"]
+    ClusterRes["User RG: rg-aks-learn<br/>aks-learn (Free Tier)"]
+    CP["Managed Control Plane<br/>(API Server, etcd, Scheduler, CCM)"]
 
-    subgraph UserRG["User Resource Group: rg-aks-learn"]
-        ClusterRes["AKS Cluster Resource (aks-learn, Tier: Free)"]
-        ControlPlane["Managed Control Plane (API Server, etcd, Scheduler, CCM)"]
-        ClusterRes --> ControlPlane
-    end
+    Kubectl -->|Reads current-context| Kubeconfig
+    Kubectl -->|HTTPS API calls| CP
+    ClusterRes --> CP
+```
 
-    subgraph ManagedRG["AKS-Managed RG: MC_rg-aks-learn_aks-learn_eastus"]
-        VMSS["System Node Pool (nodepool1: 2x Standard_B2s)"]
-        Node1["Node 1 (kubelet, CoreDNS, metrics-server, OS Disk)"]
-        Node2["Node 2 (kubelet, kube-proxy, OS Disk)"]
-        Net["Managed VNet / NICs / Standard Load Balancer"]
-        VMSS --> Node1
-        VMSS --> Node2
-    end
+**Part 2: AKS-Managed Resource Group (`MC_*`)**
 
-    ControlPlane -->|Reconciles Infrastructure| ManagedRG
-    Kubectl -->|HTTPS API Server Calls| ControlPlane
+```mermaid
+flowchart TD
+    CP["Managed Control Plane (CCM)"]
+    VMSS["System Node Pool<br/>(nodepool1: 2x Standard_B2s)"]
+    Node1["Node 1<br/>(kubelet, CoreDNS, metrics-server)"]
+    Node2["Node 2<br/>(kubelet, kube-proxy, OS Disk)"]
+    Net["Managed VNet / NICs /<br/>Standard Load Balancer"]
+
+    CP -->|Reconciles MC_* RG| VMSS
+    VMSS --> Node1
+    VMSS --> Node2
+    Node1 ~~~ Net
 ```
 
 ### Core Concepts
@@ -111,22 +114,33 @@ Downloads a kubeconfig context for the cluster and merges it into your local `~/
 
 ## 4. Production War Story: Stale `kubeconfig` Context & `MC_*` Drift Chaos
 
+**Step 1: Stale `kubeconfig` Context Causes Accidental Deletion**
+
 ```mermaid
 sequenceDiagram
     actor Ops as Platform Operator
     participant Kube as ~/.kube/config
-    participant ProdAKS as Production AKS (aks-prod)
-    participant MC as Managed RG (MC_rg_aks-prod)
-    participant CCM as Azure Cloud Controller Manager
+    participant ProdAKS as Production AKS
 
-    Ops->>Kube: Run az aks get-credentials --name aks-prod
-    Note over Kube: Silently overwrites current-context from minikube to aks-prod
-    Ops->>ProdAKS: Assume local dev context and run kubectl delete deploy payments
-    Note over ProdAKS: SEV-1 Outage: production payments deployment deleted!
-    Note over Ops: Unrelated alert: one VM in nodepool1 reports NotReady
-    Ops->>MC: Manually delete faulty VM directly in Azure Portal
-    CCM->>MC: Reconciles VMSS back to desired node count (drift battle)
-    Ops->>ProdAKS: Re-deploy payments and cordon/drain properly via kubectl + az aks
+    Ops->>Kube: az aks get-credentials -n aks-prod
+    Note over Kube: Silently switches context to aks-prod
+    Ops->>ProdAKS: kubectl delete deploy payments
+    Note over ProdAKS: SEV-1: prod payments deleted!
+```
+
+**Step 2: Manual `MC_*` VM Deletion vs. CCM Reconciliation**
+
+```mermaid
+sequenceDiagram
+    actor Ops as Platform Operator
+    participant MC as Managed RG (MC_*)
+    participant CCM as Cloud Controller Mgr
+
+    Note over MC: Alert: one node reports NotReady
+    Ops->>MC: Manually delete VM in Azure Portal
+    CCM->>MC: Reconciles VMSS back to desired count
+    Note over MC: Drift battle & provisioning lock
+    Ops->>CCM: Cordon, drain & re-deploy via kubectl
 ```
 
 ### The Incident

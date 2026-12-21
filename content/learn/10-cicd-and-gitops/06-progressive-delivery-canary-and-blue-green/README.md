@@ -17,39 +17,53 @@ Progressive delivery takes the deployment strategies from module 04 and replaces
 
 ### The Automated Canary Promotion & Self-Abort Pipeline
 
+**Part 1: Initial 5% Canary Shift & Background Analysis**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Git as GitOps Commit (v2.0.0)
-    participant Argo as Argo Rollouts Controller
-    participant Router as Ingress NGINX / Istio Mesh
-    participant Analysis as AnalysisRun (Prometheus Engine)
-    participant Prom as Prometheus TSDB
-    actor Users as Live Internet Users
+    participant Argo as Argo Rollouts
+    participant Router as Ingress / Mesh
+    participant Analysis as AnalysisRun
 
-    Git->>Argo: Sync new container image: v2.0.0
-    Argo->>Router: Configure canary traffic weight: 5%
-    Router->>Users: 95% to v1 (Stable), 5% to v2 (Canary)
+    Note over Argo: GitOps syncs image v2.0.0
+    Argo->>Router: Set canary weight 5% (95% v1 / 5% v2)
     Argo->>Analysis: Spawn background AnalysisRun
-    loop Every 10 Seconds
-        Analysis->>Prom: Query HTTP 5xx error rate on Canary Pods
-        Prom-->>Analysis: 5xx Rate = 0.02% (Target < 0.5% : PASSED)
+    loop Every 10s
+        Analysis->>Analysis: Query Prometheus 5xx (< 0.5%)
     end
-    Analysis-->>Argo: Phase 1 Validated! Success count = 3
-    Argo->>Router: Advance step: Shift weight to 20%
-    Note over Argo,Users: Step 2: Weight increased to 20%
+    Analysis-->>Argo: Phase 1 validated (3 checks passed)
+```
 
-    alt Scenario A: Healthy Rollout
-        Analysis->>Prom: Query p99 latency & error budget
-        Prom-->>Analysis: Metrics Healthy!
-        Argo->>Router: Promote to 100%! Retire v1 ReplicaSet.
-    else Scenario B: Degraded Release (Defect Injected)
-        Analysis->>Prom: 5xx Rate = 4.8% (Target < 0.5% : FAILED!)
-        Analysis-->>Argo: ALERT: Failure Limit Exceeded!
-        Note over Argo: Automatic Abort Triggered!
-        Argo->>Router: Shift 100% traffic immediately back to Stable v1!
-        Argo->>Argo: Scale Canary Pods to 0. Rollout marked 'Degraded'.
-    end
+**Part 2: Scenario A — Healthy Rollout Promotion**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Argo as Argo Rollouts
+    participant Router as Ingress / Mesh
+    participant Analysis as AnalysisRun
+
+    Argo->>Router: Advance weight to 20%
+    Analysis->>Analysis: Query p99 latency & error budget
+    Analysis-->>Argo: Metrics healthy
+    Argo->>Router: Promote to 100% & retire v1
+```
+
+**Part 3: Scenario B — Degraded Release Auto-Abort**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Argo as Argo Rollouts
+    participant Router as Ingress / Mesh
+    participant Analysis as AnalysisRun
+
+    Analysis->>Analysis: 5xx rate = 4.8% (Target < 0.5% FAILED)
+    Analysis-->>Argo: ALERT: Failure limit exceeded
+    Note over Argo: Automatic abort triggered
+    Argo->>Router: Shift 100% traffic back to Stable v1
+    Note over Argo: Scale Canary Pods to 0 (Degraded)
 ```
 
 ---
@@ -58,22 +72,18 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    subgraph K8sCluster ["Kubernetes Cluster (Argo Rollouts Engine)"]
-        RolloutCRD["Rollout (Drop-in Deployment Replacement)<br/>Defines steps, weights, pauses, and canary service"]
-        StableRS["Stable ReplicaSet (v1.0)<br/>90% Traffic"]
-        CanaryRS["Canary ReplicaSet (v2.0)<br/>10% Traffic"]
-        AT["AnalysisTemplate<br/>Defines Prometheus query & pass/fail thresholds"]
-        AR["AnalysisRun (Instantiated per rollout)<br/>Runs continuous telemetry checks"]
-        Router["Traffic Router Integration<br/>(ingress-nginx / Istio / AWS ALB)"]
-    end
+    RolloutCRD["Rollout CRD<br/>Steps, weights, pauses"]
+    AT["AnalysisTemplate<br/>PromQL & thresholds"]
+    AR["AnalysisRun<br/>Telemetry checks"]
+    Router["Traffic Router<br/>(NGINX / Istio / ALB)"]
+    StableRS["Stable RS (v1.0)<br/>90% Traffic"]
+    CanaryRS["Canary RS (v2.0)<br/>10% Traffic"]
 
-    RolloutCRD --> StableRS
-    RolloutCRD --> CanaryRS
-    RolloutCRD --> Router
+    AT -->|Instantiates| AR
     RolloutCRD --> AR
-    AR -->|Instantiated From| AT
-    Router -->|Splits Traffic| StableRS
-    Router -->|Splits Traffic| CanaryRS
+    RolloutCRD --> Router
+    Router -->|90%| StableRS
+    Router -->|10%| CanaryRS
 ```
 
 ---
@@ -127,23 +137,34 @@ However, each time the pipeline pushed the hotfix, the rollout reached 5% traffi
 
 ### The Failure Sequence
 
+**Part 1: Vulnerability Scanner Triggers False 5xx Spike**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor CI as CI Pipeline (Hotfix Release)
-    participant Argo as Argo Rollouts Controller
+    actor Scanner as Vulnerability Scanner
+    participant Argo as Argo Rollouts
+    participant Prom as Prometheus
+
+    Note over Argo: CI deploys hotfix at 5% canary weight
+    Scanner->>Argo: Probes /admin/.env at 10 req/s (404/500s)
+    Argo->>Prom: Records canary HTTP 500 metrics
+    Note over Prom: Canary emits 6 errors/s<br/>Exceeds raw threshold of 5
+```
+
+**Part 2: Un-Normalized Query Aborts Healthy Hotfix**
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant Analysis as AnalysisRun
     participant Prom as Prometheus
-    actor Scanner as Malicious External Vulnerability Scanner
+    participant Argo as Argo Rollouts
 
-    CI->>Argo: Deploy Hotfix (Weight: 5%)
-    Scanner->>Argo: Probes /admin/.env at 10 requests/sec (Generates 404/500 errors)
-    Analysis->>Prom: Query: sum(rate(http_requests_total{status=~"5.*"}[1m])) > 5
-    Note over Prom: Scanner hits Canary Pod and generates 6 errors/sec!<br/>Raw error count exceeds threshold of 5!
-    Prom-->>Analysis: Result: 6.2 (Failure condition met!)
-    Analysis-->>Argo: Status: FAILED!
-    Argo->>CI: Abort rollout! Roll back to v1 immediately!
-    Note over CI: Team wastes 4 hours debugging working code!
+    Analysis->>Prom: sum(rate(http_requests_total{status=~"5.*"}[1m])) > 5
+    Prom-->>Analysis: Result: 6.2 (Failure condition met)
+    Analysis-->>Argo: Status: FAILED
+    Note over Argo: Aborts rollout & rolls back to v1<br/>Team wastes 4h debugging valid code
 ```
 
 ### Root Cause Analysis

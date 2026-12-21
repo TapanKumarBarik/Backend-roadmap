@@ -19,35 +19,34 @@ So far you've debugged everything with `kubectl describe`, `kubectl logs`, and `
 
 When you enable the monitoring add-on, AKS deploys a privileged DaemonSet across every node in every pool (`omsagent` on legacy clusters / `ama-logs` Azure Monitor Agent on newer AKS versions). Rather than streaming only live stdout to your laptop like `kubectl logs`, the DaemonSet continuously tails container stdout/stderr, scrapes kubelet/cAdvisor node and pod metrics, and ships batches over HTTPS to a persistent **Log Analytics workspace**:
 
+**Part 1: Node Collection & Live `kubectl` Triage**
+
 ```mermaid
 flowchart TD
-    subgraph Node["AKS Worker Node VM"]
-        Pods["Application Pods (stdout and stderr)"]
-        Kubelet["kubelet and cAdvisor Metrics"]
-        Agent["Container Insights DaemonSet (oms-agent or ama-logs)"]
-        Pods -->|Container log files| Agent
-        Kubelet -->|Node and Pod CPU/Memory| Agent
-    end
+    Pods["Application Pods<br/>(stdout & stderr)"]
+    Kubelet["kubelet & cAdvisor Metrics"]
+    Agent["Container Insights DaemonSet<br/>(oms-agent / ama-logs)"]
+    API["AKS API Server<br/>(Operator kubectl logs / top)"]
 
-    subgraph ControlPlane["Live Ad-Hoc Triage"]
-        Engineer["Operator kubectl CLI"]
-        APIServer["AKS API Server"]
-        Engineer -->|kubectl logs and top| APIServer
-        APIServer -->|Direct live proxy| Kubelet
-    end
+    Pods -->|Log files| Agent
+    Kubelet -->|CPU & RAM| Agent
+    API -->|Direct live proxy| Kubelet
+```
 
-    subgraph AzureMonitor["Azure Monitor Persistent Plane"]
-        Pipeline["Ingestion Pipeline (2-5 min lag)"]
-        LAW["Log Analytics Workspace"]
-        Tables["ContainerLogV2, KubePodInventory, KubeEvents, InsightsMetrics"]
-        Alerts["Alert Rules (Metric and KQL Scheduled Queries)"]
-        Dashboards["Container Insights Portal Blade and KQL Logs"]
-        Agent -->|HTTPS 443 batched telemetry| Pipeline
-        Pipeline --> LAW
-        LAW --> Tables
-        Tables --> Dashboards
-        Tables --> Alerts
-    end
+**Part 2: Azure Monitor Persistent Plane**
+
+```mermaid
+flowchart TD
+    Agent["Container Insights DaemonSet<br/>(oms-agent / ama-logs)"]
+    LAW["Log Analytics Workspace<br/>(2-5 min ingestion lag)"]
+    Tables["ContainerLogV2, KubePodInventory,<br/>KubeEvents, InsightsMetrics"]
+    Alerts["Alert Rules (Metric & KQL)"]
+    Dash["Container Insights Blade & KQL"]
+
+    Agent -->|HTTPS 443 batches| LAW
+    LAW --> Tables
+    Tables --> Dash
+    Tables --> Alerts
 ```
 
 ### Core Concepts
@@ -93,24 +92,34 @@ flowchart TD
 - **Resolution Time:** 45 minutes
 - **Impact:** A `DEBUG` log flag deployed to a high-throughput API spiked Log Analytics ingestion from 8 GB/day to 190 GB/day, hitting a pre-configured 50 GB workspace daily cap at 01:30 UTC. When an unrelated memory leak OOM-killed payment pods at 02:15 UTC, ReplicaSet replacements erased the dead pods before morning triage.
 
+**Step 1: `DEBUG` Log Spike Exhausts Daily Workspace Cap**
+
 ```mermaid
 sequenceDiagram
-    participant AppPod as API Pod (DEBUG enabled)
+    participant AppPod as API Pod (DEBUG)
     participant Agent as ama-logs DaemonSet
-    participant LAW as Log Analytics Workspace
-    participant Cap as Daily Ingestion Cap (50 GB)
-    participant OnCall as On-Call Engineer
+    participant LAW as Log Analytics (50GB Cap)
 
-    AppPod->>Agent: Emit 190 GB/day verbose debug JSON payloads
-    Agent->>LAW: Ship compressed log batches continuously
-    LAW->>Cap: Ingestion reaches 50 GB daily limit at 01:30 UTC
-    Cap-->>LAW: Drop remaining log ingestion until next reset
-    Note over AppPod: Memory leak triggers OOMKill (Exit 137) at 02:15 UTC
-    Note over AppPod: ReplicaSet replaces pod and deletes dead container
-    OnCall->>AppPod: Run kubectl logs --previous on deleted pod
-    AppPod-->>OnCall: Error pod not found (ephemeral evidence gone)
-    OnCall->>LAW: Query ContainerLogV2 and KubePodInventory
-    LAW-->>OnCall: Missing logs after 01:30 UTC due to daily cap truncation
+    AppPod->>Agent: Emit 190 GB/day verbose debug JSON
+    Agent->>LAW: Ship compressed log batches
+    Note over LAW: Ingestion hits 50 GB daily cap at 01:30 UTC
+    LAW-->>Agent: Drop remaining log ingestion until reset
+```
+
+**Step 2: OOMKill Evidence Lost in Both Planes**
+
+```mermaid
+sequenceDiagram
+    participant OnCall as On-Call Engineer
+    participant AppPod as API Pod / ReplicaSet
+    participant LAW as Log Analytics
+
+    Note over AppPod: Memory leak triggers OOMKill (137) at 02:15
+    Note over AppPod: ReplicaSet replaces & deletes dead pod
+    OnCall->>AppPod: kubectl logs --previous on deleted pod
+    AppPod-->>OnCall: Error: pod not found
+    OnCall->>LAW: Query ContainerLogV2 & KubePodInventory
+    LAW-->>OnCall: Missing logs after 01:30 UTC (cap truncated)
 ```
 
 ### Root Cause Analysis

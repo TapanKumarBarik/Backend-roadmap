@@ -19,36 +19,29 @@ The Inform phase from module 00 says "you can't manage what you can't see" — t
 
 Azure Cost Management works like a pivot engine layered over usage records emitted by resource providers. Two immutable properties govern every query: resource tags are snapshotted onto each usage line **at the time of consumption**, and prepaid commitments are reshaped dynamically depending on whether you select `ActualCost` or `AmortizedCost`:
 
+**Step 1: Resource Usage Stream & Query Split**
+
+```mermaid
+flowchart TD
+    Sources["1. Usage Stream (8-24h Lag)\nUsage Records + Usage-Time Tags + RIs"]
+    Scope["2. Scope Tree Filter\n(MG -> Subscription -> RG)"]
+    Actual["ActualCost\n(Billed on Purchase Date)"]
+    Amort["AmortizedCost\n(Daily Spread to Resources)"]
+
+    Sources --> Scope
+    Scope -->|Invoice match| Actual
+    Scope -->|Unit cost| Amort
+```
+
+**Step 2: Pivot Grouping & Consumers**
+
 ```mermaid
 flowchart LR
-    subgraph Sources["1. Resource Usage Stream (8-24h Lag)"]
-        Raw["Usage Records (Meter, Quantity, PreTaxCost)"]
-        Snap["Usage-Time Tags (CostCenter, Environment, Owner)"]
-        RI["Commitments (Reservations / Savings Plans)"]
-    end
+    Pivot["Group / Filter\n(Tag or Dimension)"]
+    Portal["Portal Cost Analysis"]
+    CLI["az costmanagement query"]
+    Export["Scheduled CSV Export\n(Showback)"]
 
-    subgraph Engine["2. Cost Management Query Engine (Free)"]
-        Scope["Scope Tree Filter (MG to Subscription to RG)"]
-        ViewSplit{"Cost Type Toggle"}
-        Actual["ActualCost (Billed on Purchase Date)"]
-        Amort["AmortizedCost (Daily Spread to Consuming Resources)"]
-        Pivot["Group / Filter (Tag or Dimension)"]
-        Scope --> ViewSplit
-        ViewSplit -->|Invoice match| Actual
-        ViewSplit -->|Engineering / Unit Cost| Amort
-        Actual --> Pivot
-        Amort --> Pivot
-    end
-
-    subgraph Consumers["3. Front-Ends & RBAC (Cost Management Reader)"]
-        Portal["Portal Cost Analysis"]
-        CLI["az costmanagement query"]
-        Export["Scheduled CSV Export (Showback)"]
-    end
-
-    Raw --> Scope
-    Snap --> Scope
-    RI --> Scope
     Pivot --> Portal
     Pivot --> CLI
     Pivot --> Export
@@ -165,21 +158,32 @@ az costmanagement query \
 
 In July, the platform team purchased a 1-year Azure Reserved Instance (RI) for \$18,000 upfront to discount production AKS nodes. At month-end, Finance checked `ActualCost` and escalated an \$18,000 July cost spike, while Engineering looked at `AmortizedCost` showing ~\$3,400 for July's prorated daily usage — concluding Cost Management was broken. Meanwhile, an engineer backfilled `CostCenter=CC-2001` onto running AKS nodes via `az tag create` and couldn't understand why last month's showback report still showed 38% `(untagged)`.
 
+**Phase 1: `ActualCost` vs. `AmortizedCost`**
+
 ```mermaid
 sequenceDiagram
-    participant Fin as Finance (ActualCost View)
-    participant Eng as Platform Eng (AmortizedCost View)
-    participant CM as Cost Management API
-    participant ARM as Azure Resource Manager
+    participant Fin as Finance (Actual)
+    participant CM as Cost Mgmt API
+    participant Eng as Platform (Amortized)
 
-    Fin->>CM: Query TheLastMonth with ActualCost
-    CM-->>Fin: Returns USD 18,000 spike on purchase date
-    Eng->>CM: Query TheLastMonth with AmortizedCost
-    CM-->>Eng: Returns USD 3,400 prorated daily consumption
-    Note over Fin,Eng: Teams argue over USD 14,600 discrepancy
-    Eng->>ARM: Run backfill script adding CostCenter tag to VMs
-    Eng->>CM: Re-query TheLastMonth grouped by Tag CostCenter
-    CM-->>Eng: Past usage still under (untagged) because tags froze at usage time
+    Fin->>CM: Query TheLastMonth (ActualCost)
+    CM-->>Fin: $18,000 spike on purchase date
+    Eng->>CM: Query TheLastMonth (AmortizedCost)
+    CM-->>Eng: $3,400 prorated daily usage
+    Note over Fin,Eng: Teams argue over $14,600 gap
+```
+
+**Phase 2: Usage-Time Tag Freeze**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Platform Eng
+    participant ARM as Azure Resource Mgr
+    participant CM as Cost Mgmt API
+
+    Eng->>ARM: Backfill CostCenter tag onto VMs
+    Eng->>CM: Re-query TheLastMonth by CostCenter
+    CM-->>Eng: Still (untagged) - tags froze at usage time
 ```
 
 ### Root Cause Analysis

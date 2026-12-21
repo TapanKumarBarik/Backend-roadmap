@@ -35,14 +35,21 @@ A **firewall** permits or blocks packets by source/destination IP, port, protoco
 
 ### End-to-End Packet Journey Combining All Three
 
+**Part 1: Outbound Path (Host -> Firewall -> SNAT)**
+
 ```mermaid
-flowchart LR
-    AppHost["Private Host (172.17.0.2)"] --> Route{"1. Routing Table\nip route get 93.184.216.34\nLongest-Prefix Match"}
-    Route -->|"Takes 0.0.0.0/0"| OutFW["2. Outbound Firewall\n(OUTPUT / FORWARD Chain)"]
-    OutFW -->|"Policy ACCEPT"| SNAT["3. Source NAT / PAT\nRewrites SrcIP 172.17.0.2 -> PublicIP:41022\nRecords Conntrack Mapping"]
-    SNAT --> Routers["4. Internet Routers\nHop-by-Hop LPM + TTL Decrement"]
-    Routers --> InFW["5. Server Inbound Firewall\nChecks Port 443 Policy + DNAT"]
-    InFW -->|"Matches Rule"| Server["6. Server Socket (0.0.0.0:443)\nReply Retraces via Conntrack Table!"]
+flowchart TD
+    AppHost["Host (172.17.0.2)"] --> Route{"1. Route (0.0.0.0/0 LPM)"}
+    Route --> OutFW["2. Outbound Firewall"]
+    OutFW --> SNAT["3. SNAT -> PublicIP:41022"]
+```
+
+**Part 2: Internet Transit & Server Inbound**
+
+```mermaid
+flowchart TD
+    Routers["4. Internet Routers<br/>Hop-by-Hop LPM + TTL Decrement"] --> InFW["5. Server Inbound Firewall<br/>Port 443 Policy + DNAT"]
+    InFW -->|"Matches Rule"| Server["6. Server Socket (0.0.0.0:443)<br/>Reply Retraces via Conntrack"]
 ```
 
 ---
@@ -92,17 +99,15 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    actor Report as Report Worker (172.18.0.5 on br-analytics)
-    participant Kernel as Host Kernel FORWARD Chain (DOCKER-ISOLATION)
-    participant DB as Postgres Container (172.19.0.3 on br-core)
+    actor Report as Worker (172.18.0.5)
+    participant Kernel as Host FORWARD Chain
+    participant DB as Postgres (172.19.0.3)
 
-    Note over Report,DB: Engineers assume DB crashed because cross-service calls time out
+    Note over Report,DB: Cross-bridge calls time out (DB is UP on 0.0.0.0:5432)
     Report->>Kernel: TCP SYN to 172.19.0.3:5432
-    Kernel->>Kernel: Routing finds br-core interface, enters FORWARD chain
-    Kernel--xReport: DOCKER-ISOLATION rule executes silent DROP (packet counter increments!)
-    Note over Report: SYN-SENT times out after 127s! No RST returned!
-    Note over DB: "ss -tlnp" on DB proves 0.0.0.0:5432 IS listening
-    Note over Kernel: "sudo iptables -L -n -v" reveals rising pkts counter on DROP rule!
+    Kernel->>Kernel: Route -> br-core, enters FORWARD
+    Kernel--xReport: DOCKER-ISOLATION silent DROP!
+    Note over Report: SYN-SENT times out (127s), no RST<br/>iptables -L -n -v shows rising DROP pkts
 ```
 
 ### The Incident

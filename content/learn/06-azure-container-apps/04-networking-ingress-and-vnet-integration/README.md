@@ -21,37 +21,24 @@ Confusing these two layers is the #1 source of "why can't I reach my container a
 
 ### Hub-Spoke Custom VNet, Private DNS & Egress Control Topology
 
+**Part 1: Hub-Spoke Private DNS & Inbound Path**
+
 ```mermaid
 flowchart TD
-    subgraph Hub["Hub VNet (10.10.0.0/16)"]
-        Caller["Internal Client VM or APIM\n(Queries Private DNS)"]
-        FW["Azure Firewall / NAT Gateway\n(Centralized Egress Inspection)"]
-    end
+    Caller["Hub VM or APIM (10.10.0.0/16)"] -.->|1. DNS Lookup| DNS["Private DNS Zone (Hub & Spoke)"]
+    Caller -->|2. HTTPS via Peering| ILB["Internal LB (10.0.2.x) -> Envoy"]
+    ILB -->|L7 Rules| Web["internalweb (--ingress external :80)"]
+    Web -->|Env-Local Call| Backend["ledger-svc (--ingress internal :8080)"]
+```
 
-    subgraph DNS["Azure Private DNS Zone\n(env-domain.eastus.azurecontainerapps.io)"]
-        ARec["A Record: *.env-domain -> 10.0.2.x"]
-    end
+**Part 2: Dedicated Subnet, NSG & Firewall Egress**
 
-    subgraph Spoke["Spoke VNet (10.0.0.0/16) - VNet Peered"]
-        subgraph Subnet["Dedicated ACA Subnet\n(/23 Consumption or /27 Workload Profiles)"]
-            ILB["Internal Environment Load Balancer\n(Private Static IP: 10.0.2.x)"]
-            Envoy["Envoy L7 Ingress\n(TLS Termination + IP Allow/Deny Rules)"]
-            Web["App: internalweb\n(--ingress external --target-port 80)"]
-            Backend["App: ledger-svc\n(--ingress internal --target-port 8080)"]
-        end
-        NSG["Subnet NSG\n(Allows VNet + Required ACA Control Plane)"]
-        UDR["Subnet UDR\n(0.0.0.0/0 -> Hub Firewall)"]
-    end
-
-    Caller -.->|1. DNS Lookup| DNS
-    Caller -->|2. HTTPS via VNet Peering| ILB
-    ILB --> Envoy
-    Envoy -->|L7 IP Rules Pass| Web
-    Web -->|Environment-Local Call| Backend
-    Subnet -->|Outbound Traffic| UDR
-    UDR --> FW
-    DNS ---|VNet Links| Hub
-    DNS ---|VNet Links| Spoke
+```mermaid
+flowchart TD
+    Subnet["Dedicated ACA Subnet<br/>(/23 Consumption or /27 Workload Profiles)"]
+    Subnet --> NSG["Subnet NSG<br/>(Allow VNet + ACA Control Plane)"]
+    Subnet --> UDR["Subnet UDR<br/>(0.0.0.0/0 -> Hub Firewall)"]
+    UDR --> FW["Hub Azure Firewall / NAT GW<br/>(Centralized Egress Inspection)"]
 ```
 
 ### Core Networking Pillars
@@ -144,22 +131,31 @@ A fintech platform team deployed a private ACA Environment (`--internal-only tru
 1. APIM in the hub VNet threw `HostNotFound` resolving `ledger.internal.<suffix>.eastus.azurecontainerapps.io`.
 2. Container App revision updates hung indefinitely pulling images and reporting health because the blanket outbound NSG blocked ACA control-plane and ACR endpoints.
 
+**Step 1: Unlinked Private DNS & Blanket NSG Failure**
+
 ```mermaid
 sequenceDiagram
-    participant HubAPIM as Hub VNet (APIM 10.10.1.5)
-    participant HubDNS as Azure DNS (168.63.129.16)
-    participant PDNS as Private DNS Zone (Linked to Spoke Only)
-    participant ACA as Spoke ACA Subnet (10.20.0.0/23)
-    participant ACR as Container Registry / ACA Control Plane
+    participant HubAPIM as Hub APIM (10.10.1.5)
+    participant HubDNS as Azure DNS
+    participant ACA as Spoke ACA Subnet
 
-    HubAPIM->>HubDNS: Resolve ledger.{suffix}.eastus.azurecontainerapps.io
-    HubDNS-->>HubAPIM: NXDOMAIN (Private DNS Zone not linked to Hub VNet)
-    Note over ACA,ACR: Concurrently, revision rollout attempts image pull
-    ACA-xACR: Outbound HTTPS 443 blocked by blanket NSG DenyAllOutbound
+    HubAPIM->>HubDNS: Resolve ledger.{suffix}.azurecontainerapps.io
+    HubDNS-->>HubAPIM: NXDOMAIN (Private DNS not linked to Hub)
+    Note over ACA: Rollout attempts image pull from ACR
+    ACA--xACA: Outbound :443 blocked by NSG DenyAllOutbound
     ACA-->>HubAPIM: Revision stuck in Activating state
-    Note over HubDNS,PDNS: Network team links Private DNS Zone to Hub VNet and adds required outbound NSG allow rules
-    HubAPIM->>HubDNS: Retry DNS lookup
-    HubDNS->>PDNS: Query linked Private DNS Zone
+```
+
+**Step 2: DNS VNet Link & NSG Allow Fix**
+
+```mermaid
+sequenceDiagram
+    participant HubAPIM as Hub APIM
+    participant PDNS as Private DNS Zone
+    participant ACA as Spoke ACA Subnet
+
+    Note over PDNS,ACA: Link Private DNS to Hub + allow ACA NSG tags
+    HubAPIM->>PDNS: Query via Azure DNS (linked Hub VNet)
     PDNS-->>HubAPIM: Returns private IP 10.20.0.15
     HubAPIM->>ACA: HTTPS request succeeds over VNet peering
 ```

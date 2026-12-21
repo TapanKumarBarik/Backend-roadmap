@@ -36,41 +36,22 @@ Consider a backend payments team deploying 25 times per day. Without PR gates, a
 
 ## 2. Anatomy: The Pull Request Quality Gateway & Merge Strategies
 
+**Part 1: PR Creation & Quality Gates**
+
 ```mermaid
 flowchart TD
-    subgraph Developer["Local Feature Branch"]
-        DevCommit["Atomic Commits on feat/payments"]
-    end
+    DevCommit["Atomic Commits<br/>(feat/payments)"] --> OpenPR["Open PR against main"]
+    OpenPR --> Lint["Linter & Format"] --> Tests["Unit & Integration Tests"] --> Security["Secret & Dep Scan"]
+    OpenPR --> PeerReview["Peer Reviewer Approval"] --> CodeOwners["CODEOWNERS Sign-off"]
+```
 
-    subgraph GitHubPR["GitHub / GitLab Pull Request Workflow"]
-        OpenPR["Open PR against main"]
+**Part 2: Merge Gate & Production Deployment**
 
-        subgraph AutomationGates["Automated Status Checks"]
-            Lint["Linter and Format Check"]
-            Tests["Unit and Integration Tests"]
-            Security["Secret and Dependency Scan"]
-        end
-
-        subgraph HumanReview["Human Code Review Gates"]
-            PeerReview["Peer Reviewer Approval"]
-            CodeOwners["CODEOWNERS Domain Sign-off"]
-        end
-
-        MergeGate{"All Checks Green and Approvals Met?"}
-    end
-
-    subgraph Production["Production Trunk"]
-        SquashMerge["Squash and Merge to main"]
-        DeployWebhook["Deploy Webhook to Kubernetes CD"]
-    end
-
-    DevCommit --> OpenPR
-    OpenPR --> AutomationGates
-    OpenPR --> HumanReview
-    AutomationGates --> MergeGate
-    HumanReview --> MergeGate
-    MergeGate -->|Approved| SquashMerge --> DeployWebhook
-    MergeGate -->|Changes Requested| OpenPR
+```mermaid
+flowchart TD
+    MergeGate{"All Checks Green &<br/>Approvals Met?"} -->|Changes Requested| Rework["Return to PR Author"]
+    MergeGate -->|Approved| SquashMerge["Squash & Merge to main"]
+    SquashMerge --> DeployWebhook["Deploy Webhook to K8s CD"]
 ```
 
 ### PR Merge Methods Compared
@@ -240,22 +221,33 @@ jobs:
 
 When you open a PR from `feature` into `main`, GitHub does **not** compute `git diff main feature` (two-dot diff). If `main` has moved forward since you branched, a two-dot diff would falsely show other people's commits as deletions in your PR! Instead, GitHub computes a **three-dot diff**:
 
+**Step 1: Three-Dot Diff Computation**
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer (feature)
+    participant GH as GitHub PR Engine
+    participant Main as Protected main
+
+    Dev->>GH: Push feature (tip F2, branched from M1)
+    Note over Main: main has advanced to M2
+    GH->>GH: Compute merge-base(M2, F2) = M1
+    GH->>GH: Render 3-dot diff: git diff M1...F2
+```
+
+**Step 2: Merge Queue Verification & Fast-Forward**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Developer (feature)
     participant GH as GitHub PR Engine
     participant MQ as Merge Queue
-    participant Main as Protected main
 
-    Dev->>GH: Push feature branch (tip: F2, branched from M1)
-    Note over Main: main has advanced to M2
-    GH->>GH: Compute merge-base(M2, F2) = M1
-    GH->>GH: Render three-dot diff: git diff M1...F2
     Dev->>GH: Click "Merge when ready"
     GH->>MQ: Enqueue PR behind PR-A
-    MQ->>MQ: Create ephemeral merge commit (M2 + PR-A + F2)
+    MQ->>MQ: Create ephemeral merge (M2 + PR-A + F2)
     MQ->>MQ: Run full CI suite on combined tree
-    MQ-->>Main: Fast-forward main to verified combined state
+    MQ-->>GH: Fast-forward main to verified state
 ```
 
 ### Deep-Dive Q&A Table
@@ -295,26 +287,33 @@ sequenceDiagram
 
 ## 10. Production War Story: `INC-2025-041` — The Admin Override Schema Disaster
 
+**Step 1: Admin Override Bypasses Queued CI**
+
 ```mermaid
 sequenceDiagram
     actor Admin as Engineering Lead
-    participant PR as GitHub PR #142 (Rename user_id)
+    participant PR as PR #142 (Rename user_id)
     participant CI as GitHub Actions CI
-    participant Main as Production Branch main
-    participant DB as Production PostgreSQL
-    participant API as Production API Fleet
 
-    Note over Admin,PR: Launch scheduled in 10 minutes
-    Note over CI: Integration suite queued (12 min runtime)
-    Admin->>PR: Enable Admin Override and merge without waiting for CI
-    PR->>Main: Squash and Merge to main
-    Main->>DB: ALTER TABLE users RENAME COLUMN user_id TO account_id
+    Note over Admin,PR: Launch in 10 min; CI queued (12 min)
+    Admin->>PR: Enable Admin Override & merge
+    PR->>CI: Merge proceeds without waiting for CI
+    CI-->>PR: 8 min later: TEST FAILED (too late)
+```
+
+**Step 2: Incompatible Schema Migration Crashes API Fleet**
+
+```mermaid
+sequenceDiagram
+    participant Main as Branch main
+    participant DB as Prod PostgreSQL
+    participant API as Prod API Fleet
+
+    Main->>DB: ALTER TABLE users RENAME user_id TO account_id
     Note over DB: Column renamed immediately
-    API->>DB: SELECT user_id FROM users WHERE email = ...
+    API->>DB: SELECT user_id FROM users ...
     DB-->>API: ERROR: column user_id does not exist
-    Note over API: 30 API pods enter CrashLoopBackOff
-    CI-->>PR: 8 minutes later CI reports TEST FAILED
-    Note over Admin: SEV-1 user authentication blackout
+    Note over API: 30 API pods enter CrashLoopBackOff (SEV-1)
 ```
 
 ### The Incident

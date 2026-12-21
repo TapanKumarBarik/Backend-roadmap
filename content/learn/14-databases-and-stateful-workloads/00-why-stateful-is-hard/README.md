@@ -19,30 +19,22 @@ Everything you've deployed to Kubernetes so far worked *because* it was stateles
 
 Kubernetes' scheduler is optimized for **cattle** (disposable, interchangeable web Pods), whereas databases behave like **pets** (named instances tied to private disks). The diagram below contrasts what happens when you put a database in a `Deployment` versus a `StatefulSet`:
 
+**Step 1: Deployment Pattern (Unsafe for Databases)**
+
 ```mermaid
 flowchart TD
-    subgraph DeployModel["Deployment Pattern (Unsafe for Databases)"]
-        DController["Deployment Controller (RollingUpdate)"]
-        DPod1["Pod web-7d9f8-xk2p9 (Old Writer)"]
-        DPod2["Pod web-9c4b1-m8q7z (New Writer Overlap)"]
-        SharedPVC["Single Shared RWO PVC (pg-bad-data)"]
-        DController -->|Random Names + Concurrent Start| DPod1
-        DController -->|Starts New Before Killing Old| DPod2
-        DPod1 -->|Contends for Lock| SharedPVC
-        DPod2 -->|Multi-Attach Error or Lock Race| SharedPVC
-    end
+    DController["Deployment (RollingUpdate)"] -->|Random Names| DPod1["Old Writer Pod"]
+    DController -->|Starts Before Kill| DPod2["New Writer Pod"]
+    DPod1 -->|Contends| SharedPVC["Shared RWO PVC (Race)"]
+    DPod2 -->|Multi-Attach / Lock Race| SharedPVC
+```
 
-    subgraph StsModel["StatefulSet Pattern (Built for State)"]
-        SController["StatefulSet Controller (OrderedReady)"]
-        SPod0["Pod db-0 (Stable Primary Identity)"]
-        SPod1["Pod db-1 (Stable Replica Identity)"]
-        PVC0["Private PVC data-db-0"]
-        PVC1["Private PVC data-db-1"]
-        SController -->|Ordered 0 then 1| SPod0
-        SController -->|Waits for db-0 Ready| SPod1
-        SPod0 -->|Exclusive Mount| PVC0
-        SPod1 -->|Exclusive Mount| PVC1
-    end
+**Step 2: StatefulSet Pattern (Built for State)**
+
+```mermaid
+flowchart TD
+    SController["StatefulSet (OrderedReady)"] -->|0 then 1| SPod0["db-0 -> Private PVC data-db-0"]
+    SController -->|Waits for db-0| SPod1["db-1 -> Private PVC data-db-1"]
 ```
 
 ### Core Concepts
@@ -136,24 +128,32 @@ Flag breakdown — `kubectl scale deploy/pg-bad --replicas=3`:
 
 A backend team deployed PostgreSQL inside a standard Kubernetes `Deployment` (`replicas: 1`, default `RollingUpdate`) backed by an NFS/Azure Files share so the Pod could reschedule onto any node without waiting for block volume detachment. When an engineer rotated an environment variable (`MAX_CONNECTIONS=200`), Kubernetes triggered a rolling update: it launched the new Pod (`pg-84f9c-k2m1p`) **before** terminating the old Pod (`pg-69d1b-z9x4w`). Because the underlying volume was shared `ReadWriteMany`, both Pods mounted `/var/lib/postgresql/data` on different nodes simultaneously.
 
+**Phase 1: RollingUpdate Launches Concurrent Writer**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Engineer
     participant K8s as Deployment Controller
-    participant OldPod as Old Pod pg-69d1b (Node A)
     participant NewPod as New Pod pg-84f9c (Node B)
-    participant Vol as Shared RWX Data Volume
 
     Eng->>K8s: kubectl apply (updated env var)
-    K8s->>NewPod: Schedule new Pod before killing OldPod (RollingUpdate)
-    NewPod->>Vol: Mount /var/lib/postgresql/data
-    Note over OldPod,Vol: OldPod is still flushing dirty buffers and WAL
-    NewPod->>Vol: Check postmaster.pid (NFS stale cache or crash-recovery race)
-    NewPod->>Vol: Acquire write handle and replay WAL concurrently
-    OldPod->>Vol: Write page 44812 to shared heap file
-    NewPod->>Vol: Overwrite page 44812 with divergent transaction state
-    Note over Vol: Silent B-tree index & heap checksum corruption
-    K8s->>OldPod: Send SIGTERM after NewPod passes naive TCP port check
+    K8s->>NewPod: Schedule NewPod before killing OldPod
+    NewPod->>NewPod: Mount shared RWX /var/lib/postgresql/data
+    Note over NewPod: OldPod on Node A still flushing WAL
+```
+
+**Phase 2: Concurrent Page Overwrite & Corruption**
+
+```mermaid
+sequenceDiagram
+    participant OldPod as Old Pod pg-69d1b (Node A)
+    participant NewPod as New Pod pg-84f9c (Node B)
+    participant Vol as Shared RWX Volume
+
+    NewPod->>Vol: Replay WAL concurrently (stale NFS cache)
+    OldPod->>Vol: Write page 44812 to shared heap
+    NewPod->>Vol: Overwrite page 44812 (divergent state)
+    Note over Vol: Silent B-tree & heap checksum corruption
 ```
 
 #### Root Cause Analysis (RCA)

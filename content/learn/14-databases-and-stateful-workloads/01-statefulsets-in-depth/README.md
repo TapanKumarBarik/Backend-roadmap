@@ -19,19 +19,21 @@ Module 00 showed you *why* a Deployment can't safely run a database and previewe
 
 A `StatefulSet` binds three primitives together for each index `0..N-1`: a deterministic Pod name (`db-0`), a dedicated DNS A record served via a headless Service (`db-0.db.stateful.svc.cluster.local`), and an exclusive, persistent PVC (`data-db-0`) that follows that ordinal across restarts and reschedules.
 
+**Step 1: Primary VIP & Headless DNS Routing**
+
+```mermaid
+flowchart TD
+    Client["Client App (Writes)"] -->|ClusterIP VIP| PrimarySvc["Service: db-primary -> db-0"]
+    Peer["Peer / Replica Lookup"] -->|Headless DNS| HeadlessSvc["Headless Svc: db -> db-0, db-1, db-2"]
+```
+
+**Step 2: Exclusive Per-Ordinal PVCs**
+
 ```mermaid
 flowchart LR
-    Client["Client App (Writes)"] -->|ClusterIP VIP| PrimarySvc["Service: db-primary (Selector pod-name=db-0)"]
-    PrimarySvc -->|Routes Only to Ordinal 0| Pod0
-
-    Peer["Peer / Replica Lookup"] -->|Headless DNS Query| HeadlessSvc["Headless Service: db (clusterIP: None)"]
-    HeadlessSvc -->|db-0.db.stateful.svc.cluster.local| Pod0["Pod db-0 (Ordinal 0)"]
-    HeadlessSvc -->|db-1.db.stateful.svc.cluster.local| Pod1["Pod db-1 (Ordinal 1)"]
-    HeadlessSvc -->|db-2.db.stateful.svc.cluster.local| Pod2["Pod db-2 (Ordinal 2)"]
-
-    Pod0 -->|Exclusive RWO Mount| PVC0["PVC data-db-0"]
-    Pod1 -->|Exclusive RWO Mount| PVC1["PVC data-db-1"]
-    Pod2 -->|Exclusive RWO Mount| PVC2["PVC data-db-2"]
+    Pod0["Pod db-0"] -->|RWO| PVC0["PVC data-db-0"]
+    Pod1["Pod db-1"] -->|RWO| PVC1["PVC data-db-1"]
+    Pod2["Pod db-2"] -->|RWO| PVC2["PVC data-db-2"]
 ```
 
 Ordered lifecycle guarantees ensure safe bootstrap and teardown:
@@ -160,20 +162,31 @@ Field breakdown — a minimal StatefulSet + headless Service:
 
 An engineering team rolled out a base image upgrade with an updated TLS configuration across a 4-replica `StatefulSet` (`cache-0` through `cache-3`) running `OrderedReady` + `RollingUpdate`. The Pod's `readinessProbe` ran an HTTP check (`/cluster/quorum-ready`) that verified the restarted Pod could complete a TLS handshake with `cache-0`. Because `RollingUpdate` updated `cache-3` **first** (highest ordinal down) while `cache-0` still ran the old TLS certificate chain, `cache-3`'s readiness probe failed indefinitely.
 
+**Phase 1: `cache-3` Updates First & Fails Peer TLS Check**
+
+```mermaid
+sequenceDiagram
+    participant StsCtrl as StatefulSet Controller
+    participant Pod3 as cache-3 (New TLS v2)
+    participant Pod0 as cache-0 (Old TLS v1)
+
+    StsCtrl->>Pod3: Recreate cache-3 first (highest ordinal)
+    Pod3->>Pod0: Readiness check /cluster/quorum-ready (TLS v2)
+    Pod0-->>Pod3: Reject handshake (still on TLS v1)
+    Pod3-->>StsCtrl: ReadinessProbe failed (0/1 Ready)
+```
+
+**Phase 2: `OrderedReady` Stalls Rollout**
+
 ```mermaid
 sequenceDiagram
     participant CD as CI/CD Pipeline
     participant StsCtrl as StatefulSet Controller
-    participant Pod3 as Pod cache-3 (New Image + TLS v2)
-    participant Pod0 as Pod cache-0 (Old Image + TLS v1)
+    participant Pod3 as cache-3 (0/1 Ready)
 
-    CD->>StsCtrl: kubectl apply (new container image)
-    StsCtrl->>Pod3: Terminate old cache-3 and recreate with new image
-    Pod3->>Pod0: Readiness check queries /cluster/quorum-ready via TLS v2
-    Pod0-->>Pod3: Rejects handshake (still on TLS v1)
-    Pod3-->>StsCtrl: ReadinessProbe failed (0/1 Ready)
-    Note over StsCtrl: OrderedReady blocks cache-2, cache-1, cache-0 until cache-3 is Ready
-    CD-->>CD: Pipeline times out after 18m with 25 percent shard outage
+    CD->>StsCtrl: Wait for StatefulSet rollout
+    Note over StsCtrl: OrderedReady blocks cache-2, 1, 0 until cache-3 Ready
+    StsCtrl-->>CD: Pipeline times out after 18m (25% shard outage)
 ```
 
 #### Root Cause Analysis (RCA)

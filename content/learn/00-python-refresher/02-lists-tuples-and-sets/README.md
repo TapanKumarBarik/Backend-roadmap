@@ -24,11 +24,11 @@
 
 ```mermaid
 flowchart TD
-    Start["Need a collection?"] --> Dup{"Allow duplicates?"}
-    Dup -- "No" --> Set["Use set (unordered, O(1) lookup)"]
-    Dup -- "Yes" --> Mut{"Will items change?"}
-    Mut -- "Yes" --> List["Use list (ordered, mutable)"]
-    Mut -- "No" --> Tuple["Use tuple (ordered, immutable)"]
+    Start["Need a collection?"] --> Dup{"Duplicates?"}
+    Dup -- "No" --> Set["set (unordered, O(1) lookup)"]
+    Dup -- "Yes" --> Mut{"Mutable?"}
+    Mut -- "Yes" --> List["list (ordered, mutable)"]
+    Mut -- "No" --> Tuple["tuple (ordered, immutable)"]
 ```
 
 ## 1. Lists
@@ -89,7 +89,7 @@ print(scores)
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     Var["scores"] --> Obj["List Object in Memory"]
     Obj --> Before["Before: [72, 85, 90, 66]"]
     Before -- "scores[0] = 75 (in-place)" --> After["After: [75, 85, 90, 66]"]

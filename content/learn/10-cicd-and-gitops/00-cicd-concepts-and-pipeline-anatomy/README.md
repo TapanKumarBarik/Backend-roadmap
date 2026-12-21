@@ -17,43 +17,55 @@ The acronym "CI/CD" combines three distinct evolutionary stages in modern softwa
 
 ### Continuous Integration vs Continuous Delivery vs Continuous Deployment
 
+**Part 1: Continuous Integration (CI) — Verify & Package Immutable Artifact**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Developer
     participant Git as Git Version Control
     participant CI as CI Build & Test Runner
-    participant Registry as OCI Artifact Registry
-    participant Staging as Staging Cluster
-    actor Gate as Release Approver / Gate
-    participant Prod as Production Cluster
 
     Dev->>Git: git push feature-branch
     Git->>CI: Trigger Pull Request Pipeline
-    Note over CI: Linting, SAST Security Scan, Unit Tests<br/>Compiles Binary & Generates Digest
-    CI-->>Git: Status: All Checks Passed (Green Checkmark)
+    Note over CI: Lint, SAST, Unit Tests<br/>Compile Binary & Digest
+    CI-->>Git: All Checks Passed
     Dev->>Git: Merge to main branch
+    Git->>CI: Trigger Build & Package
+    Note over CI: Push Immutable Image<br/>sha256:7f9b84a to Registry
+```
 
-    rect rgb(230, 245, 255)
-        Note over Git,Registry: Continuous Integration (CI) Complete
-        Git->>CI: Trigger Build & Package Pipeline
-        CI->>Registry: Push Immutable Image (sha256:7f9b84a...)
-    end
+**Part 2: Continuous Delivery (CDel) — Staging Validation & Manual Gate**
 
-    rect rgb(255, 245, 230)
-        Note over CI,Staging: Continuous Delivery (CDel) Phase
-        CI->>Staging: Deploy sha256:7f9b84a...
-        Staging->>Staging: Automated Smoke & Integration Tests
-        Note over Staging: Image validated in realistic environment
-    end
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CI as CI / CD Pipeline
+    participant Staging as Staging Cluster
+    actor Gate as Release Approver
 
-    alt Path A: Continuous Delivery (Manual Production Gate)
-        CI->>Gate: Slack / PagerDuty: Ready for Production Promotion
-        Gate->>Prod: Approved! Deploy sha256:7f9b84a... to Production
-    else Path B: Continuous Deployment (Zero-Human Automated Gate)
-        Note over Staging,Prod: Automated Canary Analysis / SLO Error Budget Checks Pass
-        CI->>Prod: Automatically rolls out sha256:7f9b84a... to Production!
-    end
+    CI->>Staging: Deploy sha256:7f9b84a
+    Staging->>Staging: Automated Smoke & Integration Tests
+    Note over Staging: Image validated in staging
+    CI->>Gate: Slack / PagerDuty: Ready for Prod
+    Gate->>CI: Approved for Production
+    Note over CI: Promote sha256:7f9b84a to Prod
+```
+
+**Part 3: Continuous Deployment (CDep) — Zero-Touch Automated Rollout**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CI as CI / CD Pipeline
+    participant Staging as Staging Cluster
+    participant Prod as Production Cluster
+
+    CI->>Staging: Deploy sha256:7f9b84a
+    Staging->>Staging: Smoke & Integration Tests
+    Note over Staging,Prod: Canary & SLO error budgets pass
+    CI->>Prod: Auto-rollout sha256:7f9b84a
+    Prod-->>CI: Healthy rollout confirmed
 ```
 
 ---
@@ -62,29 +74,32 @@ sequenceDiagram
 
 One of the most consequential architectural decisions in modern cloud-native systems is choosing between **Push-Based Pipelines** and **Pull-Based GitOps**:
 
+**Part 1: Push-Based CI/CD (Jenkins / GitLab / GitHub Actions)**
+
 ```mermaid
 flowchart TD
-    subgraph PushModel ["Push-Based CI/CD (Traditional: Jenkins / GitLab / GitHub Actions)"]
-        GHA["CI Runner (GitHub Actions)"]
-        KubeCreds["Long-Lived Cluster Admin Credentials<br/>(Stored in CI Runner Secrets)"]
-        Firewall1["Cluster API Firewall / Ingress"]
-        ProdCluster1["Production K8s Cluster"]
+    GHA["CI Runner<br/>(GitHub Actions)"]
+    KubeCreds["Long-Lived Admin Secrets<br/>(Stored in CI Runner)"]
+    Firewall1["Cluster API Firewall<br/>(Inbound Port Open)"]
+    ProdCluster1["Production K8s Cluster"]
 
-        GHA -->|Reads| KubeCreds
-        GHA -->|Reaches through firewall & runs 'kubectl apply'| Firewall1
-        Firewall1 --> ProdCluster1
-    end
+    GHA -->|Reads| KubeCreds
+    GHA -->|"Runs 'kubectl apply'<br/>through firewall"| Firewall1
+    Firewall1 --> ProdCluster1
+```
 
-    subgraph PullModel ["Pull-Based GitOps (Cloud Native: ArgoCD / Flux)"]
-        GitRepo["Git Repository (Declared Desired State)"]
-        Operator["In-Cluster GitOps Operator (ArgoCD Agent)"]
-        ProdCluster2["Production K8s Cluster"]
+**Part 2: Pull-Based GitOps (ArgoCD / Flux)**
 
-        Operator -->|Continuous HTTPS Poll / Webhook| GitRepo
-        Operator -->|Reconciles Drift Internally| ProdCluster2
-        OperatorNote["Zero external inbound firewall holes!<br/>No cluster credentials stored outside the cluster."]
-        Operator --- OperatorNote
-    end
+```mermaid
+flowchart TD
+    GitRepo["Git Repository<br/>(Declared Desired State)"]
+    Operator["In-Cluster GitOps Operator<br/>(ArgoCD Agent)"]
+    ProdCluster2["Production K8s Cluster"]
+    OperatorNote["Zero inbound firewall holes<br/>No external cluster secrets"]
+
+    GitRepo -->|"HTTPS Poll / Webhook"| Operator
+    Operator -->|Reconciles Drift| ProdCluster2
+    ProdCluster2 --- OperatorNote
 ```
 
 ---
@@ -143,25 +158,35 @@ However, during the production deployment step, the pipeline re-executed `docker
 
 ### The Catastrophic Failure Sequence
 
+**Part 1: Unpinned Rebuild Overwrites Production Tag**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Release Engineer
     participant CI as CI Pipeline Runner
-    participant NPM as Public NPM Registry
     participant Registry as Docker Registry
+
+    Dev->>CI: Trigger Prod Release (v2.4.1)
+    Note over CI: Re-runs docker build -t app:v2.4.1<br/>(Violates Build Once, Deploy Many)
+    Note over CI: npm install resolves logger@1.3.0<br/>(Contains fatal memory leak)
+    CI->>Registry: Overwrites app:v2.4.1 with broken code
+```
+
+**Part 2: Broken Rollback Overwrites Previous Tag**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as Release Engineer
+    participant CI as CI Pipeline Runner
     participant Prod as Production Cluster
 
-    Dev->>CI: Trigger Production Release (Tag: v2.4.1)
-    Note over CI: Pipeline re-executes: docker build -t app:v2.4.1 .<br/>(Violates Build Once, Deploy Many!)
-    CI->>NPM: npm install (package.json has: "logger": "^1.2.0")
-    NPM-->>CI: Resolves newly published logger@1.3.0 (contains fatal memory leak!)
-    CI->>Registry: Overwrites app:v2.4.1 with broken code
-    CI->>Prod: Deploy app:v2.4.1
-    Note over Prod: Pods enter CrashLoopBackOff!<br/>100% shipping dispatch APIs fail.
-    Dev->>CI: PANIC: Roll back to previous version v2.4.0!
-    Note over CI: Pipeline re-builds v2.4.0 from source...<br/>Pulls logger@1.3.0 again!<br/>Overwrites v2.4.0 in registry with broken code!
-    Prod-->>Dev: Rollback failed! Zero working versions available!
+    CI->>Prod: Deploy broken app:v2.4.1
+    Note over Prod: CrashLoopBackOff<br/>100% dispatch APIs fail
+    Dev->>CI: PANIC: Roll back to v2.4.0
+    Note over CI: Re-builds v2.4.0 from source<br/>Pulls logger@1.3.0 again & overwrites tag
+    Prod-->>Dev: Rollback failed - zero working versions
 ```
 
 ### Root Cause Analysis

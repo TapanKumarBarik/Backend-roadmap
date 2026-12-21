@@ -19,29 +19,21 @@ Every module ended with a diagnose-and-fix, because identity failures are where 
 
 Every failure along an Azure identity path terminates in one of three branches: pre-token rejection (Entra STS), post-token authorization rejection (ARM / Data Plane), or eventual-consistency replication lag between the two planes:
 
+**Step 1: Pre-Token Authentication Triage**
+
 ```mermaid
-flowchart TB
-    Start["Identity Failure Observed (Login Error or HTTP 403)"]
-    Q1{"Did the caller obtain an Entra token?"}
-    Authn["Authentication Failure (Check Entra Sign-in Logs)"]
-    WIF["AADSTS70021: Fix WIF iss, sub, or aud"]
-    CA["AADSTS53003 or 50076: CA Policy or MFA Block"]
+flowchart TD
+    Q1{"Obtained Entra Token?"} -->|No| Authn["Check Entra Sign-in Logs"]
+    Authn -->|WIF Mismatch| WIF["AADSTS70021: Fix iss/sub/aud"]
+    Authn -->|Policy / Risk| CA["AADSTS53003/50076: CA or MFA"]
+```
 
-    Q2{"az role assignment list --assignee pid --scope target"}
-    Missing["Missing, Wrong Scope, or Wrong Principal (clientId vs pid)"]
-    Q3{"Was the grant created under 5 min ago?"}
-    Prop["RBAC Propagation Lag (Wait 60-120s and Retry)"]
-    Plane["Check Data-Plane Firewall, KV Policy, or K8s/DB RBAC"]
+**Step 2: Post-Token Authorization & Propagation Triage**
 
-    Start --> Q1
-    Q1 -->|No token issued| Authn
-    Authn -->|Federation mismatch| WIF
-    Authn -->|Policy or risk block| CA
-    Q1 -->|Token issued, call got 403| Q2
-    Q2 -->|Empty or wrong scope| Missing
-    Q2 -->|Exact grant present| Q3
-    Q3 -->|Yes| Prop
-    Q3 -->|No| Plane
+```mermaid
+flowchart TD
+    Q2{"az role assignment list (pid)"} -->|Empty / Wrong| Missing["Missing / Wrong Scope / clientId"]
+    Q2 -->|Present| Q3["< 5m old? Yes: Lag / No: Check Plane"]
 ```
 
 ### Where identity events are recorded
@@ -179,21 +171,31 @@ AuditLogs
 
 A release pipeline deployed a new Key Vault and granted a workload UAMI `Key Vault Secrets User` at vault scope. Thirty seconds later, the newly rolled AKS pods executed their startup secret fetch and logged `403 Forbidden (AccessDenied)`. Without checking `az role assignment list` or timestamps, the on-call engineer panicked under deployment pressure and ran `az role assignment create --assignee $pid --role Owner --scope /subscriptions/$subId` to "eliminate RBAC as a variable." Two minutes later, the original `Key Vault Secrets User` grant finished propagating and the pods went healthy — convincing the engineer that `Owner` had fixed the outage, so they moved on without deleting it. Security CSPM paged 40 minutes later for a runtime workload holding subscription `Owner`.
 
+**Phase 1: Stale Cache 403 Triggers Panic `Owner` Grant**
+
 ```mermaid
 sequenceDiagram
     participant TF as Release Pipeline
-    participant ARM as Azure RBAC Control Plane
-    participant KV as Key Vault Edge Cache
+    participant ARM as Azure RBAC
+    participant KV as Key Vault Cache
+
+    TF->>ARM: Grant Key Vault Secrets User at vault (t=0s)
+    Note over KV: At t=25s Pod fetch gets 403 (stale cache)
+    Note over ARM: At t=45s On-call panic-grants Sub Owner!
+    ARM-->>KV: Original Secrets User propagates (t=95s)
+```
+
+**Phase 2: Original Grant Propagates (False Credit)**
+
+```mermaid
+sequenceDiagram
     participant Pod as Payment AKS Pod
+    participant KV as Key Vault Cache
     participant Eng as On-Call Engineer
 
-    TF->>ARM: Grant Key Vault Secrets User at vault scope (t=0s)
-    Pod->>KV: Fetch secret (t=25s)
-    KV-->>Pod: 403 Forbidden (cache still stale during propagation)
-    Eng->>ARM: Panic grant Owner at subscription scope (t=45s)
-    ARM-->>KV: Original Secrets User grant propagates (t=95s)
     Pod->>KV: Retry secret fetch (t=100s)
-    KV-->>Pod: 200 OK (Engineer falsely credits Owner grant)
+    KV-->>Pod: 200 OK
+    Note over Eng: Falsely credits Owner; CSPM pages 40m later
 ```
 
 ### Root Cause Analysis

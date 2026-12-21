@@ -22,33 +22,28 @@ Apps inside the **same** Environment share three foundational pieces of infrastr
 
 Because they share that network and Envoy plane, apps in the same Environment can call one another by internal app name (`http://orders-api`) or through **Dapr** sidecar invocation. Conversely, apps in **different Environments** sit behind completely separate cluster boundaries—internal service discovery and Dapr invocation never cross Environments.
 
+**Part 1: Shared Infrastructure Inside a Single Environment**
+
 ```mermaid
 flowchart TD
-    subgraph EnvA["Environment A: env-orders-prod (Shared Boundary)"]
-        VNetA["Shared VNet Subnet"]
-        EnvoyA["Shared Envoy Ingress Layer"]
-        LAWA["Shared Log Analytics Workspace\n(law-central-prod)"]
+    EnvoyA["Shared Envoy (env-orders-prod)"] --> App1["checkout-api (1..12)"]
+    EnvoyA --> App2["payment-worker (0..8)"]
+    App1 -->|Internal DNS / Dapr| App2
+    App1 -->|Logs| LAWA["Log Analytics (law-central-prod)"]
+    App2 -->|Logs| LAWA
+```
 
-        subgraph App1["Container App: checkout-api\n(Per-App KEDA Rule: 1..12 Replicas)"]
-            R1["Replicas"]
-        end
-        subgraph App2["Container App: payment-worker\n(Per-App KEDA Rule: 0..8 Replicas)"]
-            R2["Replicas"]
-        end
+**Part 2: Cross-Environment Isolation Boundary**
 
-        EnvoyA --> App1
-        App1 -->|Internal DNS or Dapr| App2
-        App1 -->|Stdout and System Logs| LAWA
-        App2 -->|Stdout and System Logs| LAWA
+```mermaid
+flowchart LR
+    subgraph EnvA["env-orders-prod"]
+        App1["checkout-api"]
     end
-
-    subgraph EnvB["Environment B: env-analytics-prod (Isolated Boundary)"]
-        EnvoyB["Separate Envoy Layer"]
-        App3["Container App: etl-runner"]
-        EnvoyB --> App3
+    subgraph EnvB["env-analytics-prod"]
+        EnvoyB["Separate Envoy"] --> App3["etl-runner"]
     end
-
-    App1 -.->|Blocked: No Internal Discovery Across Environments| App3
+    App1 -.->|Blocked: No Cross-Env Discovery| App3
 ```
 
 ### Decomposing Where Scaling and Billing Attach
@@ -56,11 +51,11 @@ flowchart TD
 A frequent misconception is saying "our Environment scaled up during Black Friday." **Environments do not scale**—individual Container Apps scale independently using their own KEDA rules and min/max replica limits. Billing splits cleanly across three orthogonal surfaces:
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph Cost["ACA Cost Decomposition"]
-        Comp["1. Consumption Compute\nPer-App-Replica Usage\n(vCPU-sec + GiB-sec + Requests)"]
-        Prof["2. Dedicated Workload Profiles\nEnvironment/Profile Level\n(24/7 Reserved Compute Even at 0 Replicas)"]
-        Logs["3. Log Analytics Workspace\nShared Environment Sink\n(Per-GiB Ingested + Per-GiB Retained)"]
+        Comp["1. Consumption Compute<br/>Per-App-Replica Usage<br/>(vCPU-sec + GiB-sec + Requests)"]
+        Prof["2. Dedicated Workload Profiles<br/>Environment/Profile Level<br/>(24/7 Reserved Even at 0 Replicas)"]
+        Logs["3. Log Analytics Workspace<br/>Shared Environment Sink<br/>(Per-GiB Ingested + Retained)"]
     end
 ```
 
@@ -146,19 +141,30 @@ flowchart LR
 
 Two microservice squads deployed independently into the same Azure resource group: Squad A ran `az containerapp env create --name env-checkout --enable-workload-profiles` (adding a `D8` Dedicated profile "to avoid cold starts" even though their staging workload had zero traffic) and let the CLI auto-create a workspace. Squad B created `env-inventory` in the same resource group, also auto-creating a second workspace, and set `LOG_LEVEL=DEBUG` on a noisy JSON parser printing full payloads to `stdout`. When `checkout-api` tried calling `http://inventory-svc` internally, every request failed DNS resolution.
 
+**Step 1: Idle Dedicated Profile & Cross-Env DNS Failure**
+
 ```mermaid
 sequenceDiagram
     participant DevA as Squad A Pipeline
-    participant EnvA as env-checkout (D8 Profile)
+    participant EnvA as env-checkout (D8)
     participant EnvB as env-inventory
-    participant LAW as Two Auto Workspaces
 
-    DevA->>EnvA: Deploy checkout-api with D8 Dedicated Profile
-    Note over EnvA: Bills 24/7 for D8 capacity even at 0 requests
+    DevA->>EnvA: Deploy checkout-api on D8 profile
+    Note over EnvA: Bills 24/7 for D8 even at 0 requests
     DevA->>EnvA: checkout-api calls http://inventory-svc
-    EnvA-->>DevA: DNS NXDOMAIN (inventory-svc is in EnvB)
-    EnvB->>LAW: inventory-svc emits 1.9 TB/month DEBUG stdout
-    LAW-->>DevA: FinOps Alert - Log Ingestion + Dedicated Idle Cost Spike
+    EnvA-->>DevA: DNS NXDOMAIN (service is in EnvB)
+```
+
+**Step 2: Uncapped Auto-Created Log Analytics Spike**
+
+```mermaid
+sequenceDiagram
+    participant EnvB as env-inventory
+    participant LAW as Auto Workspaces
+    participant DevA as Squad A / FinOps
+
+    EnvB->>LAW: inventory-svc emits 1.9 TB/mo DEBUG stdout
+    LAW-->>DevA: FinOps Alert: Log + Idle D8 Cost Spike
 ```
 
 ### Root Cause Analysis

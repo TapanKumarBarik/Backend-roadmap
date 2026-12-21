@@ -19,57 +19,29 @@
 
 Every Kubernetes cluster strictly partitions authority between the **Control Plane** (the centralized decision engine) and **Worker Nodes** (the distributed compute executors):
 
+**Part 1: Control Plane Tier**
+
 ```mermaid
 flowchart TD
-    subgraph ControlPlane["Kubernetes Control Plane (Master Tier)"]
-        APIServer["<b>kube-apiserver</b><br/>Port :6443<br/>REST API, AuthN, AuthZ, Admission Controls"]
-        ETCD[("<b>etcd v3.5</b><br/>Port :2379<br/>Consistent, HA Key-Value Store (Raft Consensus)")]
-        Scheduler["<b>kube-scheduler</b><br/>Evaluates Resource Filtering & Scoring Algorithms"]
-        KCM["<b>kube-controller-manager</b><br/>Deployment, ReplicaSet, Node, EndpointSlice Controllers"]
-        
-        APIServer <-->|"Raft Transactions"| ETCD
-        Scheduler <-->|"Watches Unbound Pods"| APIServer
-        KCM <-->|"Watches & Reconciles State"| APIServer
+    Client["kubectl / CI"] -->|"mTLS"| API["kube-apiserver (:6443)<br/>AuthN, AuthZ, Admission"]
+    subgraph CP["Control Plane"]
+        API <-->|"Raft"| ETCD[("etcd v3.5 (:2379)")]
+        API <-->|"Watch / Reconcile"| Ctrl["kube-scheduler &<br/>controller-manager"]
     end
 
-    subgraph WorkerNode1["Worker Node: node-01"]
-        Kubelet1["<b>kubelet</b><br/>Node Agent (CRI / CNI / CSI Orchestrator)"]
-        KubeProxy1["<b>kube-proxy</b><br/>L4 Packet Routing (iptables / IPVS rules)"]
-        Runtime1["<b>containerd runtime</b><br/>Spawns OCI Linux Namespaces & cgroups"]
-        
-        subgraph PodsNode1["Active Workloads"]
-            PodA["Pod: payment-api-7c4b (10.244.1.15)"]
-            PodB["Pod: redis-cart-9f2e (10.244.1.16)"]
-        end
-    end
-
-    subgraph WorkerNode2["Worker Node: node-02"]
-        Kubelet2["<b>kubelet</b><br/>Node Agent"]
-        KubeProxy2["<b>kube-proxy</b><br/>L4 Packet Routing"]
-        Runtime2["<b>containerd runtime</b>"]
-        
-        subgraph PodsNode2["Active Workloads"]
-            PodC["Pod: payment-api-88a1 (10.244.2.40)"]
-        end
-    end
-
-    Client["kubectl / CI/CD"] -->|"HTTPS / mTLS"| APIServer
-    APIServer -.->|"gRPC Sync (CRI Handshakes)"| Kubelet1
-    APIServer -.->|"gRPC Sync (CRI Handshakes)"| Kubelet2
-    
-    Kubelet1 --> Runtime1
-    Runtime1 --> PodA
-    Runtime1 --> PodB
-    KubeProxy1 -.->|"Updates Netfilter Chains"| PodA
-    
-    Kubelet2 --> Runtime2
-    Runtime2 --> PodC
-    KubeProxy2 -.->|"Updates Netfilter Chains"| PodC
-
-    style ControlPlane fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style WorkerNode1 fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
-    style WorkerNode2 fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
+    style CP fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
     style ETCD fill:#1e293b,stroke:#f59e0b,stroke-width:2px,color:#f8fafc
+```
+
+**Part 2: Worker Data Plane**
+
+```mermaid
+flowchart TD
+    API["kube-apiserver (:6443)"] -.->|"gRPC Sync"| N1
+    API -.->|"gRPC Sync"| N2
+
+    N1["Worker node-01: kubelet + containerd + kube-proxy<br/>Pods: payment-api-7c4b (10.244.1.15), redis-cart-9f2e (10.244.1.16)"]
+    N2["Worker node-02: kubelet + containerd + kube-proxy<br/>Pod: payment-api-88a1 (10.244.2.40)"]
 ```
 
 ---
@@ -78,36 +50,38 @@ flowchart TD
 
 The life of a Kubernetes resource transitions across five decoupled, asynchronous phases:
 
+**Step 1: API Admission & Controller Reconciliation**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer
     participant API as kube-apiserver
     participant ETCD as etcd Store
-    participant KCM as Deployment Controller
-    participant Sched as kube-scheduler
-    participant Kubelet as Worker Kubelet
-    participant CRI as containerd Runtime
+    participant KCM as Controller Mgr
 
-    Dev->>API: kubectl apply -f deployment.yaml (replicas: 1)
-    Note over API: AuthN -> AuthZ -> Mutating Webhook -> Validating Webhook
-    API->>ETCD: Commit Deployment specification
+    Note over API: kubectl apply -> AuthN, AuthZ, Webhooks
+    API->>ETCD: Commit Deployment spec
     ETCD-->>API: ACK (Raft Quorum)
-    
-    KCM->>API: Watch: Discovers new Deployment
-    KCM->>API: Creates matching ReplicaSet & Pod (nodeName = "")
-    API->>ETCD: Store unassigned Pod object
-    
-    Sched->>API: Watch: Discovers Pod with nodeName == ""
-    Note over Sched: Filtering (Predicates) -> Scoring (Priorities)
-    Sched->>API: Binding: Sets pod.spec.nodeName = "node-01"
-    API->>ETCD: Commit node assignment
-    
-    Kubelet->>API: Watch: Discovers Pod assigned to "node-01"
-    Kubelet->>CRI: RunPodSandbox -> PullImage -> CreateContainer -> StartContainer
-    CRI-->>Kubelet: Container Started (PID 4820 in isolated namespaces)
-    Kubelet->>API: Update Status: PodPhase = "Running"
-    API->>ETCD: Commit Observed State
+    KCM->>API: Watch discovers Deployment
+    KCM->>API: Create ReplicaSet & Pod (nodeName="")
+    API->>ETCD: Store unassigned Pod
+```
+
+**Step 2: Scheduling & Kubelet Execution**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sched as kube-scheduler
+    participant API as kube-apiserver
+    participant Kubelet as Kubelet / CRI
+
+    Sched->>API: Watch unbound Pod
+    Note over Sched: Filter (Predicates) -> Score
+    Sched->>API: Bind nodeName = "node-01"
+    Kubelet->>API: Watch Pod on node-01
+    Kubelet->>Kubelet: containerd starts Pod
+    Kubelet->>API: Update Status = Running
 ```
 
 ---
@@ -156,20 +130,16 @@ $$\text{Healthy Node} \iff \text{Kubelet Status: Ready} \land \text{API Probe } 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant NodeA as etcd Member A (AZ 1a)
-    participant NodeB as etcd Member B (AZ 1b - High IO)
-    participant NodeC as etcd Member C (AZ 1c)
-    actor DevOps as Platform SRE
+    participant NodeA as etcd A (1a)
+    participant NodeB as etcd B (1b IO)
+    participant NodeC as etcd C (1c)
 
-    Note over NodeA: Network Partition breaks connection to 1b & 1c
-    Note over NodeB: Local EBS IOPS Saturated (fsync > 900ms)
-    NodeB->>NodeC: Missed Raft Heartbeat! (Threshold 100ms)
-    NodeC->>NodeC: Initiates Leader Election
-    NodeC--xNodeB: Heartbeat Timeout
-    Note over NodeB,NodeC: Majority consensus lost! Only 1 healthy voter (Needed: 2)
-    DevOps->>NodeC: kubectl apply -f hotfix.yaml
-    NodeC-->>DevOps: Error: "etcdserver: leader lost" / HTTP 500
-    Note over DevOps: Control plane frozen until IOPS throttled & node restored
+    Note over NodeA: Partitioned from 1b & 1c
+    Note over NodeB: Disk IOPS saturated (fsync > 900ms)
+    NodeB--xNodeC: Missed Raft heartbeat (100ms)
+    NodeC->>NodeC: Starts leader election
+    Note over NodeB,NodeC: Only 1 healthy voter (Need 2)
+    NodeC-->>NodeC: API writes fail (leader lost / 500)
 ```
 
 - **The Resolution:** 

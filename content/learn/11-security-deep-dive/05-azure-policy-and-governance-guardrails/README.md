@@ -19,41 +19,25 @@ Gatekeeper (module 04) enforced rules *inside one cluster*. But your risks don't
 
 When any user, CI pipeline, or Kubernetes controller creates or updates an Azure resource, Azure Resource Manager (ARM) intercepts the request and evaluates all policy assignments scoped to that resource's hierarchy (Management Group, Subscription, Resource Group) before persisting state. For AKS clusters with the `azure-policy` add-on enabled, Azure Policy also syncs Kubernetes-scoped definitions down to an in-cluster Gatekeeper engine:
 
+**Step 1: ARM Policy Admission & Evaluation**
+
 ```mermaid
 flowchart TD
-    subgraph ClientPlane["Caller Plane"]
-        Caller["Engineer / CI Pipeline / AKS Autoscaler"]
-    end
+    Caller["Engineer / CI / Autoscaler"] -->|"ARM PUT/PATCH"| ARM["ARM Write API"]
+    Scope["MG -> Sub -> RG"] --> Eval["Policy Engine"]
+    ARM --> Eval
+    Eval -->|Audit / DINE| Allow["Persist + Flag / Remediate"]
+    Eval -->|Deny| DenyOut["403 RequestDisallowedByPolicy"]
+```
 
-    subgraph ControlPlane["Azure Resource Manager Admission Plane"]
-        ARM["ARM Write API (PUT / PATCH)"]
-        Eval["Policy Evaluation Engine"]
-        Scope["Inherited Scopes (Management Group -> Subscription -> RG)"]
-        ARM --> Eval
-        Scope --> Eval
-    end
+**Step 2: AKS Managed Gatekeeper Sync**
 
-    subgraph EffectsPlane["Evaluation Outcomes"]
-        AuditOut["Audit: Persist Resource + Flag Non-Compliant"]
-        DenyOut["Deny: Reject Request (RequestDisallowedByPolicy)"]
-        DINEOut["DeployIfNotExists / Modify: Remediate via Managed Identity"]
-        Eval -->|Effect is Audit| AuditOut
-        Eval -->|Effect is Deny| DenyOut
-        Eval -->|Effect is DINE or Modify| DINEOut
-    end
-
-    subgraph AKSPlane["AKS Cluster (azure-policy Add-on)"]
-        Sync["Azure Policy Agent for AKS"]
-        GK["Managed OPA Gatekeeper Webhook"]
-        PodAPI["Kubernetes API Server"]
-        Eval -->|Syncs K8s Definitions| Sync
-        Sync -->|Generates ConstraintTemplates| GK
-        PodAPI -->|AdmissionReview| GK
-    end
-
-    Caller -->|ARM Request| ARM
-    AuditOut -->|Compliance Loop| Dashboard["Azure Policy Compliance Dashboard"]
-    GK -->|Reports Pod Violations| Sync
+```mermaid
+flowchart TD
+    Eval["Azure Policy Engine"] -->|"Syncs K8s Definitions"| Sync["Azure Policy Agent for AKS"]
+    Sync -->|"Generates ConstraintTemplates"| GK["Managed OPA Gatekeeper"]
+    PodAPI["Kubernetes API Server"] -->|AdmissionReview| GK
+    GK -->|"Reports Pod Violations"| Sync
 ```
 
 ### Core Concepts
@@ -150,24 +134,32 @@ For `az aks enable-addons -g rg-aks-learn -n aks-learn -a azure-policy`:
 
 ### What Happened
 
+**Phase 1: Deny Policy Blocks DR Failover & Autoscaler**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Security Engineer
     participant ARM as Azure Resource Manager
-    participant Autoscaler as AKS Cluster Autoscaler
+    participant Pipeline as DR Failover / Autoscaler
+
+    Eng->>ARM: Assign Allowed Locations Deny at Sub Scope
+    ARM-->>Eng: Assignment Accepted (201 Created)
+    Pipeline->>ARM: Provision DR Storage / Disks in westus2
+    ARM-->>Pipeline: 403 RequestDisallowedByPolicy
+    Pipeline-->>Eng: PagerDuty SEV-1 Failover Blocked
+```
+
+**Phase 2: Revert to Audit & Unblock Failover**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Security Engineer
+    participant ARM as Azure Resource Manager
     participant Pipeline as DR Failover Pipeline
 
-    Eng->>ARM: Assign Allowed Locations and Public Storage policies with Effect Deny at Subscription Scope
-    ARM-->>Eng: Assignment Accepted (201 Created)
-    Pipeline->>ARM: Provision DR Storage Account in westus2 (unlisted failover region)
-    ARM->>ARM: Evaluate Subscription Policy Assignment
-    ARM-->>Pipeline: 403 RequestDisallowedByPolicy (Allowed Locations violated)
-    Autoscaler->>ARM: Provision Emergency Storage Disks in westus2
-    ARM-->>Autoscaler: 403 RequestDisallowedByPolicy
-    Pipeline-->>Eng: PagerDuty SEV-1 Failover Blocked
-    Eng->>ARM: Update Policy Assignment Effect from Deny to Audit
-    ARM-->>Eng: Policy Updated (Allow with NonCompliant Flag)
-    Pipeline->>ARM: Retry DR Provisioning
+    Eng->>ARM: Update Policy Effect from Deny to Audit
+    ARM-->>Eng: Policy Updated (Allow + NonCompliant)
+    Pipeline->>ARM: Retry DR Provisioning in westus2
     ARM-->>Pipeline: 200 OK (DR Failover Unblocked)
 ```
 

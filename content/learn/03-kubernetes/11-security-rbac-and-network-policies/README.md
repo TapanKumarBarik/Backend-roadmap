@@ -22,24 +22,17 @@ Kubernetes security enforces protection at two completely independent architectu
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Pod / CI/CD (Bearer Token)
-    participant API as K8s API Server
-    participant AuthN as Authentication (TokenReview / Webhook)
-    participant AuthZ as RBAC Authorization Engine
-    participant Admission as Admission Controllers (OPA / Kyverno)
-    participant Etcd as etcd Store
+    participant Client as Pod / CI (JWT)
+    participant API as API (AuthN + RBAC)
+    participant Etcd as Admission / etcd
 
-    Client->>API: HTTP GET /api/v1/namespaces/prod/secrets
-    API->>AuthN: Validate JWT / X.509 cert
-    AuthN-->>API: Identity: system:serviceaccount:prod:order-sa
-    API->>AuthZ: Can "order-sa" verb="get" on resource="secrets" in ns="prod"?
-    Note over AuthZ: Scans RoleBindings & ClusterRoleBindings.<br/>RBAC is ADDITIVE: No explicit allow = DENIED!
-    alt No Matching RoleBinding Found
-        AuthZ-->>Client: HTTP 403 Forbidden (User cannot get resource secrets)
-    else Explicit Allow Matches
-        AuthZ-->>Admission: Authorized
-        Admission-->>Etcd: Retrieve secret payload
-        Etcd-->>Client: HTTP 200 OK + JSON
+    Client->>API: GET /api/v1/namespaces/prod/secrets
+    Note over API: AuthN: order-sa -> RBAC: additive check
+    alt No RoleBinding
+        API-->>Client: 403 Forbidden
+    else Explicit Allow
+        API->>Etcd: Admission (OPA/Kyverno) -> etcd
+        Etcd-->>Client: 200 OK + JSON
     end
 ```
 
@@ -49,29 +42,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    subgraph ClusterMesh ["Kubernetes SDN Overlay (Calico / Cilium eBPF)"]
-        subgraph PublicZone ["Frontend Namespace"]
-            WebPod["Web Frontend Pod<br/>(app=store-web)"]
-        end
-
-        subgraph RestrictedZone ["Backend Namespace"]
-            APIPod["API Microservice<br/>(app=store-api)"]
-            DBPod["Database Pod<br/>(app=store-db)"]
-            RoguePod["Compromised Pod<br/>(app=attacker)"]
-        end
-
-        subgraph CoreInfra ["kube-system"]
-            DNS["CoreDNS (UDP :53)"]
-        end
-    end
-
-    WebPod -->|Allowed: Port 8080| APIPod
-    APIPod -->|Allowed: Port 5432| DBPod
-    WebPod -.->|BLOCKED by NetworkPolicy| DBPod
-    RoguePod -.->|BLOCKED by NetworkPolicy| DBPod
-    RoguePod -.->|BLOCKED: Egress Deny| WebPod
-    APIPod -->|Allowed: DNS Lookup| DNS
-    WebPod -->|Allowed: DNS Lookup| DNS
+    Web["Web Pod (frontend)"] -->|"Allow :8080"| API["API Pod (backend)"]
+    API -->|"Allow :5432"| DB["DB Pod (backend)"]
+    Web -.->|"BLOCKED"| DB
+    Rogue["Rogue Pod"] -.->|"BLOCKED"| DB
+    Web -->|"DNS :53"| DNS["CoreDNS (kube-system)"]
+    API -->|"DNS :53"| DNS
 ```
 
 ---
@@ -160,25 +136,34 @@ An attacker exploited the SSRF to query the internal link-local address and read
 
 ### The Catastrophic Failure Sequence
 
+**Step 1: SSRF Token Exfiltration**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Hacker as Malicious External Actor
-    participant Web as Vulnerable Web Pod (default SA)
-    participant FS as Local Pod Filesystem
-    participant API as K8s API Server (6443)
-    participant Secrets as etcd Cluster Secrets
-    actor SRE as On-Call Security Lead
+    participant Hacker as External Attacker
+    participant Web as Web Pod (default SA)
+    participant FS as Pod Token File
 
-    Hacker->>Web: Send crafted SSRF: file:///var/run/secrets/kubernetes.io/serviceaccount/token
-    Web->>FS: Reads projected ServiceAccount JWT token
-    FS-->>Web: Returns raw JWT string
-    Web-->>Hacker: Returns JWT payload in SSRF reflection
-    Hacker->>API: curl -H "Authorization: Bearer <JWT>" https://api.k8s/api/v1/secrets
-    Note over API: Verifies identity: system:serviceaccount:default:default<br/>Evaluates RBAC: Binding found -> roleRef: cluster-admin!
-    API-->>Hacker: Dumps all cluster secrets across all namespaces!
-    Hacker->>Secrets: Clones customer financial database credentials
-    SRE-->>Hacker: Total Breach: Incident response activated
+    Hacker->>Web: SSRF file:///var/run/secrets/.../token
+    Web->>FS: Read ServiceAccount JWT
+    FS-->>Web: Return raw JWT
+    Web-->>Hacker: Reflect JWT in SSRF response
+```
+
+**Step 2: Cluster-Admin API Takeover**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Hacker as External Attacker
+    participant API as API Server (:6443)
+    participant Etcd as etcd Secrets
+
+    Hacker->>API: GET /api/v1/secrets (Bearer JWT)
+    Note over API: default SA bound to cluster-admin!
+    API->>Etcd: Fetch all namespace secrets
+    Etcd-->>Hacker: Dump all DB credentials (Breach!)
 ```
 
 ### Root Cause Analysis

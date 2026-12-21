@@ -19,36 +19,26 @@ Disaster recovery is the one area where teams routinely spend either far too lit
 
 Every DR architecture occupies a point on an independent two-dimensional plane: **RPO** (governed by data replication frequency) and **RTO** (governed by standby compute posture and automation). Moving right along the strategy spectrum buys lower RTO and lower RPO at sharply higher infrastructure cost and operational complexity. At the same time, you must design against distinct **failure domains**—because regional failover and point-in-time backups solve fundamentally different outages:
 
-```mermaid
-flowchart LR
-    subgraph Spectrum["DR Strategy Spectrum: Cost and Complexity Increase Left to Right"]
-        BR["Backup and Restore (Cost: 1x Baseline, RTO: Hours to Day, RPO: Backup Interval)"]
-        PL["Pilot Light (Cost: ~1.2x, RTO: ~1 Hour, RPO: Seconds)"]
-        WS["Warm Standby (Cost: ~1.5x, RTO: Minutes, RPO: Seconds)"]
-        AA["Active-Active (Cost: 2x Plus, RTO: ~Seconds, RPO: ~Zero)"]
-        BR -->|Add Continuous Data Replication| PL
-        PL -->|Keep App Tier Scaled Small and Running| WS
-        WS -->|Full Capacity Both Regions + Global Router| AA
-    end
-```
+**DR Strategy Spectrum (Cost & Complexity Increase Top to Bottom)**
 
 ```mermaid
 flowchart TD
-    Incident["Production Failure Event"]
-    FD1["Single Resource Failure (Pod OOM, VM Crash, Disk Fault)"]
-    FD2["Availability Zone Failure (Single Datacenter Power or Network Loss)"]
-    FD3["Regional Failure (Entire Azure Region Unreachable)"]
-    FD4["Logical Corruption (Bad Migration, DELETE, Ransomware)"]
+    BR["1. Backup & Restore (1x | RTO hrs | RPO int)"]
+    PL["2. Pilot Light + Repl (~1.2x | RTO ~1h | RPO sec)"]
+    WS["3. Warm Standby + App (~1.5x | RTO mins | RPO sec)"]
+    AA["4. Active-Active (2x+ | RTO ~sec | RPO ~0)"]
 
-    M1["In-Region Redundancy (Replicas, Pod Disruption Budgets, LRS)"]
-    M2["Zone-Redundant Deployment (AZ Spread, Standard_ZRS)"]
-    M3["Multi-Region DR (Traffic Manager or Front Door + Standby Region)"]
-    M4["Point-in-Time Backups (WAL PITR, Immutable Snapshots, Vault Soft Delete)"]
+    BR --> PL --> WS --> AA
+```
 
-    Incident --> FD1 --> M1
-    Incident --> FD2 --> M2
-    Incident --> FD3 --> M3
-    Incident --> FD4 --> M4
+**Failure Domains & Mitigations**
+
+```mermaid
+flowchart LR
+    FD1["Single Resource\n(Pod OOM / VM Crash)"] -->|In-Region| M1["Replicas, PDB, LRS"]
+    FD2["Availability Zone\n(DC Power/Net Loss)"] -->|Zone-Redundant| M2["AZ Spread, ZRS"]
+    FD3["Regional Failure\n(Region Unreachable)"] -->|Multi-Region DR| M3["TM / AFD + Standby"]
+    FD4["Logical Corruption\n(Bad SQL / Ransomware)"] -->|Point-in-Time| M4["WAL PITR + Vault"]
 ```
 
 ### RTO and RPO, defined precisely
@@ -173,16 +163,15 @@ The payments team signed off on a `99.9%` availability SLO and declared during a
 
 ```mermaid
 sequenceDiagram
-    participant Alerts as SLO Burn Alert
     participant OnCall as On-Call Engineer
     participant Storage as Azure Standard_GRS
-    participant Infra as Secondary Region Compute
+    participant Infra as Secondary Region
 
-    Alerts->>OnCall: SEV-1 Primary region unreachable
+    Note over OnCall: SEV-1 SLO burn alert: Primary region unreachable
     OnCall->>Storage: Attempt emergency read from westus pair
-    Storage-->>OnCall: Rejected Standard_GRS blocks secondary reads pre-failover
-    OnCall->>Infra: Manually build AKS + VNet + Secrets from wiki docs
-    Infra-->>OnCall: Quota exceeded and stale Helm chart errors
+    Storage-->>OnCall: Rejected (Standard_GRS blocks pre-failover reads)
+    OnCall->>Infra: Manually build AKS + VNet + Secrets from wiki
+    Infra-->>OnCall: Quota exceeded & stale Helm chart errors
     Note over OnCall,Infra: 11h 15m elapsed before checkout serves live traffic
 ```
 

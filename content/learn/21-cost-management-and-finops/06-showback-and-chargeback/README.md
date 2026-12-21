@@ -19,31 +19,27 @@ Everything so far — allocation (module 01), budgets (module 02), optimization 
 
 A trustworthy showback practice behaves like a deterministic data pipeline rather than an ad-hoc month-end spreadsheet. Every month after billing closes, a scheduled export extracts **AmortizedCost** usage tagged with `CostCenter`, `Environment`, and `Owner`; separates direct team spend from `(untagged)` and genuinely shared infrastructure; applies a documented allocation rule; divides by business denominators from observability (Track 12); and delivers an identical, reproducible statement directly to the team alongside scoped self-serve access:
 
+**Step 1: Extract & Allocate Costs**
+
 ```mermaid
-flowchart LR
-    subgraph Extract["1. Extract (Amortized Lens)"]
-        Export["Scheduled Cost Export (AmortizedCost CSV)"]
-        Tel["Track 12 Telemetry (Requests or Customers)"]
-    end
-
-    subgraph Allocate["2. Allocate & Expose Gaps"]
-        Direct["Direct Team Spend (Grouped by CostCenter + Environment)"]
-        Pool["Shared Infra + Explicit (untagged) Bucket"]
-        Rule["Agreed Split Rule (Proportional / Usage / Even)"]
-        Pool --> Rule
-    end
-
-    subgraph Distribute["3. Shape & Empower"]
-        Stmt["Per-Team Statement (Direct + Shared + Unit Cost)"]
-        Hook["Webhook / Email to Owner Tag"]
-        RBAC["Cost Management Reader (Team Scope)"]
-    end
+flowchart TD
+    Export["1. Scheduled Export\n(AmortizedCost CSV + Telemetry)"]
+    Direct["2a. Direct Team Spend\n(CostCenter + Environment)"]
+    Pool["2b. Shared Infra +\nExplicit (untagged) Bucket"]
+    Rule["Agreed Split Rule\n(Proportional / Usage / Even)"]
 
     Export --> Direct
-    Export --> Pool
-    Direct --> Stmt
-    Rule --> Stmt
-    Tel --> Stmt
+    Export --> Pool --> Rule
+```
+
+**Step 2: Shape & Empower Teams**
+
+```mermaid
+flowchart LR
+    Stmt["3. Per-Team Statement\n(Direct + Shared + Unit Cost)"]
+    Hook["Webhook / Email\nto Owner Tag"]
+    RBAC["Cost Management Reader\n(Team Scope)"]
+
     Stmt --> Hook
     Stmt --> RBAC
 ```
@@ -154,16 +150,14 @@ Platform leadership skipped showback and jumped directly to monthly GL chargebac
 
 ```mermaid
 sequenceDiagram
-    participant Fin as Finance Chargeback Script
-    participant CostAPI as Cost Management API
+    participant Fin as Finance Script
+    participant CostAPI as Cost Mgmt API
     participant DataTeam as Data Platform Lead
-    participant Infra as Platform Governance
 
-    Fin->>CostAPI: Query ActualCost (ignores AmortizedCost and hides untagged pct)
-    CostAPI-->>Fin: Returns 3yr RI upfront spike plus 26pct untagged spend
-    Fin->>DataTeam: Debits P&L budget USD 44,000 without self-serve visibility
-    DataTeam->>Infra: Escalates dispute proving other teams untagged dev VMs inflated bill
-    Infra->>Fin: Freezes chargeback and switches to Amortized Showback plus Track 17 Deny policy
+    Fin->>CostAPI: Query ActualCost (hides untagged %)
+    CostAPI-->>Fin: 3yr RI upfront spike + 26% untagged
+    Fin->>DataTeam: Debit P&L $44,000 (no self-serve RBAC)
+    DataTeam->>Fin: Dispute inflated bill -> switch to Amortized Showback
 ```
 
 ### Root Cause Analysis

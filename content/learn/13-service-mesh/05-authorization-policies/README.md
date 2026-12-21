@@ -19,38 +19,30 @@ mTLS (module 04) proves *who* every caller is, but by itself it lets any meshed 
 
 Every meshed request first completes an mTLS handshake at the destination Envoy sidecar, which extracts the caller's SPIFFE URI (`spiffe://cluster.local/ns/<ns>/sa/<sa>`) from its X.509 SAN extension and feeds it into Envoy's HTTP/TCP RBAC filter (`DENY` evaluated first, then `ALLOW`):
 
+**Step 1: Control Plane Policy Push**
+
 ```mermaid
 flowchart TD
-    subgraph ControlPlane["Control Plane (Kubernetes RBAC)"]
-        User["Engineer or CI Runner"]
-        APIServer["kube-apiserver"]
-        User -->|"RBAC Check: Can edit Policy or Deployment"| APIServer
-    end
+    User["Engineer or CI Runner"] -->|RBAC Check| APIServer["kube-apiserver"]
+    APIServer -->|istiod pushes xDS RBAC| DestProxy["Backend Envoy Sidecar"]
+```
 
-    subgraph DataPlane["Data Plane (Envoy L7 AuthorizationPolicy)"]
-        Caller["Caller Pod (checkout, SA: checkout)"]
-        CallerProxy["Caller Envoy Sidecar"]
-        DestProxy["Backend Envoy Sidecar"]
-        MTLS["1. Verify Peer mTLS Cert SAN"]
-        DenyEval["2. Evaluate Matching DENY Rules"]
-        AllowCheck{"3. Any ALLOW Policy Selects Backend?"}
-        AllowEval["4. Require at Least One ALLOW Match"]
-        App["Backend Container (:8080)"]
-        Reject["HTTP 403 RBAC: access denied"]
+**Step 2: Data Plane mTLS & `DENY` Evaluation**
 
-        Caller --> CallerProxy
-        CallerProxy -->|"mTLS + HTTP Request"| DestProxy
-        DestProxy --> MTLS
-        MTLS --> DenyEval
-        DenyEval -->|"Matched DENY"| Reject
-        DenyEval -->|"No DENY Match"| AllowCheck
-        AllowCheck -->|"No (Open Default)"| App
-        AllowCheck -->|"Yes (Deny-by-Default)"| AllowEval
-        AllowEval -->|"Matched ALLOW"| App
-        AllowEval -->|"No ALLOW Match"| Reject
-    end
+```mermaid
+flowchart TD
+    Caller["Caller Pod (checkout)"] --> CallerProxy["Caller Envoy"]
+    CallerProxy -->|mTLS + HTTP| MTLS["1. Verify Peer SAN"]
+    MTLS --> DenyEval["2. Evaluate DENY Rules"]
+    DenyEval -->|Matched DENY| Reject["HTTP 403 RBAC Denied"]
+```
 
-    APIServer -->|"istiod pushes xDS RBAC filter config"| DestProxy
+**Step 3: `ALLOW` Evaluation & Default Posture**
+
+```mermaid
+flowchart TD
+    AllowCheck{"3. Any ALLOW Policy?"} -->|"No (Open Default)"| App["Backend App (:8080)"]
+    AllowCheck -->|"Yes (Deny-by-Default)"| Eval["4. Match ALLOW: App / 403"]
 ```
 
 ### Core Concepts
@@ -143,21 +135,30 @@ The most robust rules key on **principal** (the mTLS ServiceAccount identity), n
 
 To satisfy a PCI audit, an engineer authored the first `AuthorizationPolicy` (`payments-allow-checkout`) targeting `app: payments` with `action: ALLOW`. Two subtle bugs slipped into the manifest: the ServiceAccount name had a one-character transposition (`sa/chekout-svc` instead of `sa/checkout-svc`), and the rule omitted the `prometheus` scraper's identity and port `:15020`. Because the YAML was schema-valid, `kubectl apply` succeeded cleanly and traffic instantly collapsed.
 
+**Phase 1: Principal Typo Blocks Checkout Traffic**
+
 ```mermaid
 sequenceDiagram
     participant C as Checkout Pod (sa/checkout-svc)
-    participant P as Prometheus Pod (sa/prometheus)
     participant E as Payments Envoy Sidecar
-    participant A as Payments App (:8080)
 
-    C->>E: mTLS Handshake (SAN: .../sa/checkout-svc)
-    E->>E: Policy payments-allow-checkout flips workload to deny-by-default
-    E->>E: Check ALLOW principals (.../sa/chekout-svc != .../sa/checkout-svc)
+    C->>E: mTLS Handshake (SAN: sa/checkout-svc)
+    Note over E: Policy flips payments to deny-by-default
+    E->>E: Check ALLOW (sa/chekout-svc != sa/checkout-svc)
     E-->>C: HTTP 403 RBAC: access denied
+```
 
-    P->>E: GET :15020/stats/prometheus (SAN: .../sa/prometheus)
-    E->>E: No ALLOW rule matches sa/prometheus on port 15020
-    E-->>P: HTTP 403 RBAC: access denied (Grafana graph drops to zero)
+**Phase 2: Missing `:15020` Rule Blocks Prometheus**
+
+```mermaid
+sequenceDiagram
+    participant P as Prometheus (sa/prometheus)
+    participant E as Payments Envoy Sidecar
+
+    P->>E: GET :15020/stats/prometheus
+    E->>E: No ALLOW rule for sa/prometheus on :15020
+    E-->>P: HTTP 403 RBAC: access denied
+    Note over P: Grafana metrics drop to zero
 ```
 
 ### Root Cause Analysis

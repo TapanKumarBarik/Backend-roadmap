@@ -19,27 +19,31 @@
 
 Queues, topics, and streams differ fundamentally in **who gets a copy** and **what happens to the message after it is read**:
 
+**Step 1: Queue (Point-to-Point Competing Consumers)**
+
 ```mermaid
 flowchart TD
-    subgraph Q["1. Queue (Point-to-Point Competing Consumers)"]
-        PQ["Producer"] --> SBQ["Service Bus Queue (Delete on Ack)"]
-        SBQ -->|Msg 1| QW1["Worker 1"]
-        SBQ -->|Msg 2| QW2["Worker 2"]
-    end
+    PQ["Producer"] --> SBQ["Service Bus Queue (Delete on Ack)"]
+    SBQ -->|Msg 1| QW1["Worker 1"]
+    SBQ -->|Msg 2| QW2["Worker 2"]
+```
 
-    subgraph T["2. Topic (Pub/Sub Fan-Out + Compete Within Sub)"]
-        PT["Producer"] --> SBT["Service Bus Topic"]
-        SBT -->|Copy A| Sub1["Sub: billing (Delete on Ack)"]
-        SBT -->|Copy B| Sub2["Sub: shipping (Delete on Ack)"]
-        Sub1 --> BW["Billing Workers"]
-        Sub2 --> SW["Shipping Workers"]
-    end
+**Step 2: Topic (Pub/Sub Fan-Out)**
 
-    subgraph S["3. Stream (Append-Only Retained Log)"]
-        PS["Producer"] --> EH["Event Hub Partitions 0..N (Retained Window)"]
-        EH -->|Offset 42| CG1["Consumer Group: Realtime"]
-        EH -->|Offset 10 Rewind| CG2["Consumer Group: Analytics Replay"]
-    end
+```mermaid
+flowchart TD
+    PT["Producer"] --> SBT["Service Bus Topic"]
+    SBT -->|Copy A| Sub1["Sub: billing -> Billing Workers"]
+    SBT -->|Copy B| Sub2["Sub: shipping -> Shipping Workers"]
+```
+
+**Step 3: Stream (Append-Only Retained Log)**
+
+```mermaid
+flowchart TD
+    PS["Producer"] --> EH["Event Hub Partitions (Retained)"]
+    EH -->|Offset 42| CG1["Consumer Group: Realtime"]
+    EH -->|Offset 10 Rewind| CG2["Consumer Group: Analytics Replay"]
 ```
 
 ### Core Concepts
@@ -115,24 +119,31 @@ Flag breakdown — `az eventhubs eventhub create -g rg-msg-01 --namespace-name e
 
 ### What Happened
 
+**Phase 1: Parser Bug Drops `utm_campaign` & Acks**
+
 ```mermaid
 sequenceDiagram
     participant Web as WebTelemetryAPI
-    participant SBT as ServiceBusTopic_clickstream
     participant Sub as Subscription_analytics
     participant BugW as AnalyticsIngestor_v2_4
-    participant BI as DataWarehouse
 
-    Web->>SBT: Publish ClickEvent (40k msgs/sec)
-    SBT->>Sub: Copy to analytics subscription
+    Web->>Sub: Publish ClickEvent via Topic (40k/sec)
     Sub->>BugW: Deliver batch of ClickEvents
-    Note over BugW: Parser bug drops utm_campaign silently
-    BugW->>BI: Write rows with utm_campaign = NULL
+    Note over BugW: Bug drops utm_campaign; writes NULL to BI
     BugW->>Sub: Call Complete (Ack)
     Sub->>Sub: Permanently delete messages
-    Note over BI: 3 days later BI team fixes bug and requests 72h replay
+```
+
+**Phase 2: Destructive Ack Blocks 72h Replay**
+
+```mermaid
+sequenceDiagram
+    participant BI as DataWarehouse
+    participant Sub as Subscription_analytics
+
+    Note over BI: 3 days later bug fixed; 72h replay needed
     BI->>Sub: Rewind offset to 72h ago
-    Sub-->>BI: Error - no offsets and deleted messages are gone
+    Sub-->>BI: Error - no offsets, deleted messages gone
 ```
 
 ### Root Cause Analysis

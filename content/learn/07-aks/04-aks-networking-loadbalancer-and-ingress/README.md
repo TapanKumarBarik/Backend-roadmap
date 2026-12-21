@@ -19,40 +19,34 @@ Locally, `kind` and `minikube` simulated `LoadBalancer` Services (or forced you 
 
 The diagram below contrasts exposing apps one-by-one through Layer-4 `LoadBalancer` Services against consolidating `N` backend Services behind one Layer-7 Ingress controller:
 
+**Part 1: Pattern A — One Public IP per `LoadBalancer` Service**
+
 ```mermaid
 flowchart TD
     Client["External Internet Client"]
+    PIP1["Azure Public IP 1 +<br/>Standard Load Balancer (MC_* RG)"]
+    SvcLB["Service: type LoadBalancer"]
+    AppLegacy["legacy-app Pods"]
 
-    subgraph DedicatedLB["Pattern A: One Public IP per LoadBalancer Service"]
-        PIP1["Azure Public IP 1 (Billable in MC_* RG)"]
-        LB1["Azure Standard Load Balancer Frontend 1"]
-        SvcLB["Service: type LoadBalancer"]
-        AppLegacy["legacy-app Pods"]
-        Client -->|TCP Port 80| PIP1
-        PIP1 --> LB1
-        LB1 -->|L4 Packet Forward| SvcLB
-        SvcLB --> AppLegacy
-    end
+    Client -->|TCP Port 80| PIP1
+    PIP1 -->|L4 Packet Forward| SvcLB
+    SvcLB --> AppLegacy
+```
 
-    subgraph SharedIngress["Pattern B: One Public IP for Many Services via Ingress"]
-        PIP2["Single Azure Public IP 2 (Shared in MC_* RG)"]
-        LB2["Azure Standard Load Balancer Frontend 2"]
-        IngCtrl["Ingress Controller Pods (app-routing-system / ingress-nginx)"]
-        IngObj["Ingress Rules (Host and Path L7 Routing)"]
-        SvcA["Service A: type ClusterIP"]
-        SvcB["Service B: type ClusterIP"]
-        PodsA["app-one Pods"]
-        PodsB["app-two Pods"]
+**Part 2: Pattern B — Shared Public IP via Ingress Controller**
 
-        Client -->|HTTP/HTTPS Host Header| PIP2
-        PIP2 --> LB2
-        LB2 -->|One LoadBalancer Service| IngCtrl
-        IngObj -->|Configures Routes| IngCtrl
-        IngCtrl -->|Route /app1 or app1.example.com| SvcA
-        IngCtrl -->|Route /app2 or app2.example.com| SvcB
-        SvcA --> PodsA
-        SvcB --> PodsB
-    end
+```mermaid
+flowchart TD
+    Client["External Internet Client"]
+    PIP2["Single Public IP 2 +<br/>Standard LB Frontend (MC_* RG)"]
+    IngCtrl["Ingress Controller Pods<br/>(Host & Path L7 Rules)"]
+    SvcA["Service A (ClusterIP)<br/>-> app-one Pods"]
+    SvcB["Service B (ClusterIP)<br/>-> app-two Pods"]
+
+    Client -->|HTTP/HTTPS Host| PIP2
+    PIP2 -->|1 LoadBalancer Svc| IngCtrl
+    IngCtrl -->|/app1| SvcA
+    IngCtrl -->|/app2| SvcB
 ```
 
 ### Core Concepts
@@ -130,23 +124,33 @@ A public IP alone is not a friendly hostname. In production you connect an Azure
 
 A backend team ran 28 microservices during rapid feature development, exposing every single Service with `type: LoadBalancer` because "that's how we made URLs reachable quickly." When finance flagged the Public IP and Load Balancer line items, the team enabled the AKS App Routing add-on (`az aks approuting enable`) to consolidate behind a single Ingress IP. However, an engineer copied an Ingress manifest from local `kind` documentation containing `ingressClassName: nginx` instead of checking `kubectl get ingressclass` (`webapprouting.kubernetes.azure.com`). Because `kubectl apply` succeeded cleanly, nobody noticed `ADDRESS` stayed blank before flipping DNS—causing incoming requests to fail until diagnosed.
 
+**Step 1: App Routing Ignores Mismatched `IngressClass`**
+
 ```mermaid
 sequenceDiagram
     participant Ops as Platform Engineer
     participant AKS as AKS Cluster API
-    participant AppRoute as App Routing Controller
+    participant AppRoute as App Routing Ctrl
+
+    Ops->>AKS: Enable az aks approuting enable
+    AppRoute-->>AKS: Register webapprouting.kubernetes.azure.com
+    Ops->>AKS: Apply Ingress (ingressClassName: nginx)
+    Note over AppRoute: Watches webapprouting only & ignores nginx
+    AKS-->>Ops: Ingress created with blank ADDRESS
+```
+
+**Step 2: Premature DNS Cutover Causes Outage**
+
+```mermaid
+sequenceDiagram
+    participant Ops as Platform Engineer
     participant DNS as External DNS
     participant Client as External User
 
-    Ops->>AKS: Enable az aks approuting enable
-    AppRoute-->>AKS: Register IngressClass webapprouting.kubernetes.azure.com
-    Ops->>AKS: Apply Ingress with ingressClassName nginx
-    Note over AppRoute: Controller watches only webapprouting class and ignores nginx
-    AKS-->>Ops: Ingress created with empty ADDRESS column
-    Ops->>DNS: Switch DNS record before checking ADDRESS
+    Ops->>DNS: Switch DNS before checking ADDRESS
     Client->>DNS: Request api.company.com
-    DNS-->>Client: NXDOMAIN or old deleted LB IP timeout
-    Note over Ops: Checks kubectl get ingressclass and fixes ingressClassName
+    DNS-->>Client: NXDOMAIN or old LB timeout
+    Note over Ops: Checks kubectl get ingressclass & fixes manifest
 ```
 
 ### Root Cause Analysis

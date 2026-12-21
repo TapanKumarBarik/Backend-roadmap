@@ -19,36 +19,21 @@
 
 A single-stage build permanently captures all intermediate dependencies into immutable filesystem layers. Multi-stage builds act as a filter, discarding the compilation toolchain and carrying only the statically linked binary forward:
 
+**Stage 1: Build Stage (`golang:1.23-alpine AS builder`)**
+
 ```mermaid
 flowchart TD
-    subgraph Stage1["Build Stage (The Workshop): golang:1.23-alpine AS builder"]
-        Toolchain["Go Compiler, Git, GCC, Make<br/>Size: ~850MB"]
-        SourceCode["Application Source Code & Vendor Deps"]
-        BuildCmd["CGO_ENABLED=0 go build -ldflags='-s -w' -o /bin/api"]
-        Artifact["Compiled Static Binary: /bin/api<br/>Size: 18MB"]
-        
-        Toolchain --> SourceCode
-        SourceCode --> BuildCmd
-        BuildCmd --> Artifact
-    end
+    Toolchain["Go, Git, GCC, Make (~850 MB)"] --> Source["Source & Vendor Deps"]
+    Source --> BuildCmd["CGO_ENABLED=0 go build -o /bin/api"]
+    BuildCmd --> Artifact["Static Binary /bin/api (18 MB)"]
+    Toolchain -.->|"Discarded"| Discarded["Go Cache, apk, .o files"]
+```
 
-    subgraph Discarded["Discarded at Image Finalization"]
-        ToolchainCaches["Go Module Cache (~/go/pkg)<br/>Alpine Package Manager (apk)<br/>Intermediate Object Files (.o)"]
-    end
+**Stage 2: Production Stage (`distroless/static-debian12`)**
 
-    subgraph Stage2["Production Stage (The Showroom): gcr.io/distroless/static-debian12"]
-        StaticBase["Scratch / Distroless Base<br/>No Shell, No Package Manager, No Root User<br/>Size: ~2MB"]
-        FinalBinary["Production Executable: /bin/api<br/>Size: 18MB"]
-        
-        StaticBase --> FinalBinary
-    end
-
-    Artifact -->|"COPY --from=builder /bin/api /bin/api"| FinalBinary
-    Stage1 -.-> Discarded
-
-    style Stage1 fill:#1e293b,stroke:#f59e0b,stroke-width:2px,color:#f8fafc
-    style Stage2 fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc
-    style Discarded fill:#450a0a,stroke:#ef4444,stroke-width:1px,color:#f8fafc
+```mermaid
+flowchart LR
+    Artifact["Builder: /bin/api (18 MB)"] -->|"COPY --from=builder"| Final["Distroless Base (~2 MB)<br/>+ /bin/api (18 MB)"]
 ```
 
 ---
@@ -57,25 +42,21 @@ flowchart TD
 
 Docker layers are strictly additive. Deleting temporary files in subsequent instructions does not decrease previous layer sizes on the disk or wire:
 
+**Anti-Pattern: Split-Layer Execution (365 MB)**
+
 ```mermaid
-flowchart LR
-    subgraph Wasteful["Anti-Pattern: Split-Layer Execution"]
-        W1["RUN apt-get update && apt-get install -y gcc<br/><b>Layer 1 Size: +320 MB</b>"]
-        W2["RUN ./compile.sh<br/><b>Layer 2 Size: +45 MB</b>"]
-        W3["RUN apt-get purge -y gcc && rm -rf /var/lib/apt/lists/*<br/><b>Layer 3 Size: +0 MB (File unlinked, data retained in L1)</b>"]
-        W1 --> W2 --> W3
-        WTotal["Total Shipped Footprint:<br/><b>365 MB</b>"]
-        W3 --> WTotal
-    end
+flowchart TD
+    W1["RUN apt-get install -y gcc (+320 MB)"] --> W2["RUN ./compile.sh (+45 MB)"]
+    W2 --> W3["RUN apt-get purge gcc (+0 MB, data stays in L1)"]
+    W3 --> WTotal["Total Image Footprint: 365 MB"]
+```
 
-    subgraph Optimized["Production Standard: Chained Same-Layer Execution"]
-        O1["RUN apt-get update && apt-get install -y --no-install-recommends gcc \<br/>    && ./compile.sh \<br/>    && apt-get purge -y --auto-remove gcc \<br/>    && rm -rf /var/lib/apt/lists/*<br/><b>Layer 1 Size: +45 MB (Net Binary Only)</b>"]
-        OTotal["Total Shipped Footprint:<br/><b>45 MB</b>"]
-        O1 --> OTotal
-    end
+**Production Standard: Chained Same-Layer Execution (45 MB)**
 
-    style Wasteful fill:#450a0a,stroke:#ef4444,stroke-width:1px,color:#f8fafc
-    style Optimized fill:#0f172a,stroke:#10b981,stroke-width:1px,color:#f8fafc
+```mermaid
+flowchart TD
+    O1["RUN apt-get install gcc && ./compile.sh<br/>&& apt-get purge gcc && rm -rf /var/lib/apt/lists/*"]
+    O1 --> OTotal["Total Image Footprint: 45 MB (Net Binary Only)"]
 ```
 
 ---
@@ -113,23 +94,33 @@ flowchart LR
 - **Incident Date:** October 2025
 - **Root Cause:** A high-traffic authentication microservice was built using a single-stage `FROM node:20` image containing full TypeScript compilation dependencies (`tsc`), Python build tools for native `node-gyp` crypto bindings, local git histories, and developer `devDependencies`. The resulting image was **1.42 GB**. During a flash marketing promotion, Kubernetes Horizontal Pod Autoscaler (HPA) triggered an immediate scale-out from 5 to 50 pods. Node provisioners exhausted local node disk caches, triggering parallel container image pulls across the cluster. Network interfaces saturated, pod startup latencies surged from 3.2 seconds to 8 minutes 45 seconds, and inbound HTTP requests queued up until ingress gateway buffers exhausted, triggering global 504 Gateway Timeouts.
 
+**Step 1: Traffic Spike & HPA Scale-Out**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 100k Concurrent Users
-    participant Ingress as Cloud Load Balancer
-    participant HPA as Kubernetes HPA
-    participant Registry as Private Container Registry
-    participant Node as Kubelet Worker Node
+    participant Users as 100k Users
+    participant Ingress as Cloud LB
+    participant HPA as K8s HPA
 
     Users->>Ingress: Spike: 100k req/sec
-    Ingress->>HPA: CPU / Request Queue Alert (>85%)
-    HPA->>Node: Scale Pods: 5 -> 50
-    Node->>Registry: docker pull auth-service:latest (1.42 GB x 45 Pods)
-    Note over Node,Registry: Registry network throttling + Disk IO saturation (45-min bottleneck)
-    Users->>Ingress: Login requests timeout
-    Ingress-->>Users: 504 Gateway Timeout (Service Outage)
-    Note over Node: Pods stuck in ContainerCreating state for 9 minutes
+    Ingress->>HPA: CPU / Queue Alert (>85%)
+    HPA->>HPA: Scale Pods: 5 -> 50
+```
+
+**Step 2: 1.42 GB Image Pull Saturation & Outage**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Node as Kubelet Node
+    participant Reg as Container Registry
+    participant Ingress as Cloud LB
+
+    Node->>Reg: docker pull auth:latest (1.42 GB x 45)
+    Note over Node,Reg: Network throttling & disk I/O saturation
+    Node-->>Ingress: Pods stuck in ContainerCreating (9 min)
+    Ingress-->>Ingress: Buffers exhausted -> 504 Gateway Timeout
 ```
 
 - **The Resolution:** 

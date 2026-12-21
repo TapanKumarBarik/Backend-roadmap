@@ -15,22 +15,36 @@ Everything in this track converges here. Real network problems do not announce w
 
 ### The Layered Diagnostic Ladder
 
+**Rungs 1–3: Link, IP Routing & Name Resolution**
+
 ```mermaid
 flowchart TD
-    Start["Symptom: Cannot reach service"] --> L1["Rung 1: Link and Local IP\nip addr"]
-    L1 -->|Interface DOWN or wrong mask| F1["Fix: Interface state or CIDR mask"]
-    L1 -->|Local IP and mask valid| L2["Rung 2: IP Routing and Path\nip route get / ping / traceroute"]
-    L2 -->|No route or hard stall| F2["Fix: Missing route, gateway, or firewall drop"]
-    L2 -->|Packets reach destination| L3["Rung 3: Name Resolution\ngetent hosts / dig"]
-    L3 -->|Could not resolve or mismatch| F3["Fix: DNS record or /etc/hosts override"]
-    L3 -->|IP matches expected target| L4["Rung 4: Transport Port\nnc -zv / ss -tlnp"]
-    L4 -->|Connection refused RST| F4A["Fix: Service down or bound to 127.0.0.1"]
-    L4 -->|Connection timed out silence| F4B["Fix: Stateful firewall or security group DROP"]
-    L4 -->|TCP handshake succeeds| L5["Rung 5: TLS Validation\nopenssl s_client"]
-    L5 -->|Cert expired or SAN mismatch| F5["Fix: Renew cert or fix SNI / trust store"]
-    L5 -->|TLS verified code 0 ok| L6["Rung 6: Application HTTP\ncurl -v / curl --resolve"]
-    L6 -->|502 or 504 gateway error| F6["Fix: Unhealthy backend or LB timeout"]
-    L6 -->|2xx expected response| Pass["Full stack verified healthy"]
+    Start["Cannot reach service"] --> L1["Rung 1: ip addr"]
+    L1 -->|Bad| F1["Fix NIC / mask"]
+    L1 -->|OK| L2["Rung 2: ip route get / ping"]
+    L2 -->|Stall| F2["Fix route / FW"]
+    L2 -->|OK| L3["Rung 3: getent / dig"]
+    L3 -->|Mismatch| F3["Fix DNS / hosts"]
+    L3 -->|OK| Next["Go to Rungs 4–6"]
+```
+
+**Rung 4: Transport Port (`nc -zv / ss -tlnp`)**
+
+```mermaid
+flowchart TD
+    L4["Rung 4: nc -zv / ss -tlnp"] -->|RST| F4A["Down / 127.0.0.1"]
+    L4 -->|Timeout| F4B["Firewall DROP"]
+    L4 -->|OK| Next["Rungs 5–6"]
+```
+
+**Rungs 5–6: TLS & Application HTTP**
+
+```mermaid
+flowchart TD
+    L5["Rung 5: openssl s_client"] -->|Cert Err| F5["Fix: Cert or SNI"]
+    L5 -->|TLS OK| L6["Rung 6: curl -v / --resolve"]
+    L6 -->|502/504| F6["Fix: Backend or LB"]
+    L6 -->|2xx| Pass["Stack healthy"]
 ```
 
 ### The Six Rungs in Strict Order
@@ -50,17 +64,25 @@ The power of ordering is that a pass at a lower layer **rules out** everything b
 
 You don't always have to start at the bottom. When layers are many, **bisect**: test the middle first and halve the search space.
 
+**Bisect Stage A: DNS & TCP (`curl -v https://api.example/health`)**
+
 ```mermaid
-flowchart LR
-    Probe["Run: curl -v https://api.example/health"] --> DNS{"1. DNS Resolved?"}
-    DNS -->|No| OutDNS["Halt at Layer 7/DNS: fix name resolution"]
-    DNS -->|Yes| TCP{"2. TCP Connected?"}
-    TCP -->|Refused or Timeout| OutTCP["Halt at Layer 3/4: inspect ss, routes, firewall"]
-    TCP -->|Yes| TLS{"3. TLS Verified?"}
-    TLS -->|Cert Error| OutTLS["Halt at Layer 6: run openssl s_client"]
+flowchart TD
+    Probe["curl -v https://api.example/health"] --> DNS{"1. DNS?"}
+    DNS -->|No| OutDNS["Fix DNS"]
+    DNS -->|Yes| TCP{"2. TCP?"}
+    TCP -->|Fail| OutTCP["Check ss/FW"]
+    TCP -->|Yes| Next["Stage B"]
+```
+
+**Bisect Stage B: TLS & HTTP**
+
+```mermaid
+flowchart TD
+    TLS{"3. TLS Verified?"} -->|Cert Error| OutTLS["Halt at L6: openssl s_client"]
     TLS -->|Yes| HTTP{"4. HTTP 2xx?"}
-    HTTP -->|502 / 504| OutLB["Halt at Layer 7 Proxy: curl --resolve direct to backend"]
-    HTTP -->|200 OK| Healthy["All 4 phases proven healthy in one shot"]
+    HTTP -->|502 / 504| OutLB["Halt at L7 Proxy: curl --resolve"]
+    HTTP -->|200 OK| Healthy["All 4 phases healthy"]
 ```
 
 Can you resolve the name? Yes → DNS and below are probably fine, focus above. Does TCP connect but TLS fail? Then everything through transport works; it's a cert problem. Each test should eliminate roughly half the remaining possibilities. Pair this with **change the one thing that varies**: if it works from host A but not host B, or works to an IP but not by name, the difference *is* the clue — resolve name vs address, one subnet vs another, one backend vs the VIP (module 06).
@@ -116,27 +138,35 @@ Before running a second command, read the exact failure text—the manner of fai
 
 ## 3. Production War Story Post-Mortem: The Two-Hour `tcpdump` Rabbit Hole
 
+**Phase 1: Stale `/etc/hosts` Routes Traffic to Decommissioned VIP**
+
+```mermaid
+sequenceDiagram
+    participant AppHost as Checkout Pod
+    participant NSS as /etc/hosts
+    participant OldVIP as Old LB (10.20.4.12)
+
+    AppHost->>NSS: getaddrinfo("payments.internal")
+    NSS-->>AppHost: Returns stale 10.20.4.12
+    AppHost->>OldVIP: TCP SYN to 10.20.4.12:443
+    Note over OldVIP: Decommissioned ENI drops silently
+    Note over AppHost: Connection timed out (10s)
+```
+
+**Phase 2: `dig` vs. `getent hosts` Exposes the Override**
+
 ```mermaid
 sequenceDiagram
     actor OnCall as SRE On-Call
-    participant AppHost as Checkout Pod (Failing Host)
-    participant NSS as Linux NSS /etc/hosts
-    participant DNS as CoreDNS Authoritative
-    participant OldVIP as Decommissioned LB (10.20.4.12)
-    participant NewVIP as Active LB (10.20.8.40)
+    participant DNS as CoreDNS
+    participant NSS as /etc/hosts
 
-    AppHost->>NSS: getaddrinfo("payments.internal")
-    NSS-->>AppHost: Returns stale /etc/hosts IP 10.20.4.12
-    AppHost->>OldVIP: TCP SYN to 10.20.4.12:443
-    Note over OldVIP: Decommissioned ENI drops packets silently
-    AppHost-->>OnCall: Error: Connection timed out after 10s
-    Note over OnCall: Jumps straight to tcpdump and security-group audits (95 min wasted)
-    OnCall->>AppHost: Runs dig +short payments.internal
+    Note over OnCall: Wastes 95m in tcpdump & SG audits
+    OnCall->>DNS: dig +short payments.internal
     DNS-->>OnCall: Returns active VIP 10.20.8.40
-    OnCall->>AppHost: Runs getent hosts payments.internal
-    NSS-->>OnCall: Reveals mismatch 10.20.4.12 from /etc/hosts
-    Note over OnCall: Removes stale bake-time /etc/hosts entry - traffic routes to NewVIP
-    AppHost->>NewVIP: TCP SYN -> SYN-ACK -> TLS -> HTTP 200 OK
+    OnCall->>NSS: getent hosts payments.internal
+    NSS-->>OnCall: Reveals stale 10.20.4.12 in /etc/hosts
+    Note over OnCall: Deletes entry -> traffic hits NewVIP (200 OK)
 ```
 
 ### The Incident

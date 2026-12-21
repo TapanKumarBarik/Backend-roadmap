@@ -16,23 +16,21 @@
 
 In Git's DAG, a branch is merely a movable pointer to a commit. How Git integrates two branches depends entirely on whether their history has diverged:
 
+**Part 1: Fast-Forward Merge (No Divergence)**
+
+```mermaid
+flowchart LR
+    FF_C1["Commit A"] --> FF_C2["Commit B<br/>(main)"] --> FF_C3["Commit C<br/>(feature)"]
+```
+
+**Part 2: Three-Way Merge (Diverged History)**
+
 ```mermaid
 flowchart TD
-    subgraph FastForward["1. Fast-Forward Merge (No Divergence)"]
-        direction LR
-        FF_C1["Commit A"] --> FF_C2["Commit B (main)"] --> FF_C3["Commit C (feature)"]
-    end
-
-    subgraph ThreeWayMerge["2. Three-Way Merge (Diverged History)"]
-        direction LR
-        Base["Merge Base (Commit B)"]
-        MainHead["Commit M (main): touched file1"]
-        FeatHead["Commit F (feature): touched file2"]
-        MergeCommit["Merge Commit (2 Parents: M + F)"]
-
-        Base --> MainHead --> MergeCommit
-        Base --> FeatHead --> MergeCommit
-    end
+    Base["Merge Base<br/>(Commit B)"] --> MainHead["Commit M (main)<br/>touched file1"]
+    Base --> FeatHead["Commit F (feature)<br/>touched file2"]
+    MainHead --> MergeCommit["Merge Commit<br/>(2 Parents: M + F)"]
+    FeatHead --> MergeCommit
 
     classDef merge fill:#e3f2fd,stroke:#1565c0,stroke-width:2px;
     class MergeCommit merge;
@@ -141,23 +139,34 @@ git push origin main
 
 ## 5. Production War Story (`INC-2024-1012`): The Blind Conflict Resolution Auth Bypass
 
+**Step 1: Concurrent Edits & Blind Conflict Resolution**
+
 ```mermaid
 sequenceDiagram
     actor Dev as Feature Developer
-    participant Main as Branch: main (Auth Hardening)
-    participant Feat as Branch: feature (Token Cache)
-    participant Prod as Production API Gateway
+    participant Main as Branch: main
+    participant Feat as Branch: feature
 
-    Note over Main: Security team adds: if (!verifySignature(jwt)) return 401
+    Note over Main: Security adds: if (!verifySignature(jwt)) return 401
     Note over Feat: Dev adds: cacheTokenInMemory(jwt)
     Dev->>Main: git merge feature
-    Note over Dev: Merge Conflict in auth_middleware.go
-    Note over Dev: In IDE, Dev clicks "Accept Incoming (Theirs)" to rush deploy
-    Note over Dev: Incoming change completely erases verifySignature()
+    Note over Dev: Conflict in auth_middleware.go
+    Dev->>Feat: Clicks "Accept Incoming (Theirs)" to rush deploy
+    Note over Dev: Incoming change erases verifySignature()
+```
+
+**Step 2: Commit & Production Auth Bypass**
+
+```mermaid
+sequenceDiagram
+    actor Dev as Feature Developer
+    participant Main as Branch: main
+    participant Prod as Production API Gateway
+
     Dev->>Main: git commit -m "Merge branch feature"
     Dev->>Prod: Deploy to Production
-    Note over Prod: All endpoints become unauthenticated (any string returns 200)
-    Note over Dev: Emergency SEV-1: Complete user session breach
+    Note over Prod: All endpoints unauthenticated (any string -> 200)
+    Note over Dev: Emergency SEV-1: Complete session breach
 ```
 
 ### The Incident

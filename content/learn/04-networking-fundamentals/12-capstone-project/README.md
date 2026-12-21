@@ -16,36 +16,30 @@ Reading about troubleshooting and doing it are different skills. This capstone f
 ### Reference Multi-Subnet Lab Topology & Fault Injection Map
 
 ```mermaid
-flowchart LR
-    subgraph SubnetA["Subnet A: 10.10.1.0/24 (Frontend / Client Tier)"]
-        Client["client / web host\n10.10.1.10/24\nFault 1: /28 mask\nFault 3: stale /etc/hosts"]
-    end
-
-    subgraph GW["Routing and Firewall Tier"]
-        Router["router-gw (ip_forward=1)\nveth-a: 10.10.1.1/24\nveth-b: 10.10.2.1/24\nFault 2: missing Subnet B route"]
-    end
-
-    subgraph SubnetB["Subnet B: 10.10.2.0/24 (API & Data Tier)"]
-        API["api / lb host\n10.10.2.20/24\nFault 4: iptables DROP 443\nFault 5: bound to 127.0.0.1\nFault 6: wrong SAN TLS cert"]
-        DNS["dns host\n10.10.2.53/24"]
-        DB["db host\n10.10.2.30/24"]
-    end
-
-    Client <-->|"veth / bridge-a"| Router
-    Router <-->|"veth / bridge-b"| API
-    Router <--> DNS
-    API <--> DB
+flowchart TD
+    Client["client (10.10.1.10/24)<br/>F1: /28 mask | F3: /etc/hosts"] <-->|"bridge-a"| Router["router-gw (ip_forward=1)<br/>10.10.1.1 & 10.10.2.1<br/>F2: missing Subnet B route"]
+    Router <-->|"bridge-b"| API["api (10.10.2.20/24)<br/>F4: DROP 443 | F5: 127.0.0.1 | F6: SAN"]
+    Router <--> DNS["dns (10.10.2.53/24)"]
+    API <--> DB["db (10.10.2.30/24)"]
 ```
 
 ### Strict Bottom-Up Triage Sequence
 
+**Steps 1–3: Layer 1–3 & DNS Triage**
+
 ```mermaid
 flowchart TD
-    F1["Step 1: Verify IP and Mask\nip addr / ip route get"] -->|Fixes Fault 1: /28 mask| F2["Step 2: Verify Cross-Subnet Routing\nping / traceroute -n"]
-    F2 -->|Fixes Fault 2: missing route| F3["Step 3: Verify Name Resolution\ngetent hosts vs dig"]
-    F3 -->|Fixes Fault 3: stale DNS or hosts| F4["Step 4: Probe Transport Port\nnc -zv -w 3 and ss -tlnp"]
-    F4 -->|Timeout -> iptables DROP\nRefused -> 127.0.0.1 bind| F5["Step 5: Validate TLS Cert and SAN\nopenssl s_client -servername"]
-    F5 -->|Fixes Fault 6: cert mismatch| F6["Step 6: Verify End-to-End HTTP 2xx\ncurl -v https://api.lab.internal/health"]
+    F1["Step 1: IP & Mask<br/>ip addr / ip route get"] -->|"Fixes Fault 1: /28"| F2["Step 2: Cross-Subnet Route<br/>ping / traceroute -n"]
+    F2 -->|"Fixes Fault 2: route"| F3["Step 3: Name Resolution<br/>getent hosts vs dig"]
+    F3 -->|"Fixes Fault 3: DNS/hosts"| Next["Proceed to Steps 4–6"]
+```
+
+**Steps 4–6: Transport, TLS & HTTP Triage**
+
+```mermaid
+flowchart TD
+    F4["Step 4: Transport Port<br/>nc -zv -w 3 & ss -tlnp"] -->|"Timeout: DROP | RST: 127.0.0.1"| F5["Step 5: TLS Cert & SAN<br/>openssl s_client -servername"]
+    F5 -->|"Fixes Fault 6: cert SAN"| F6["Step 6: HTTP 2xx<br/>curl -v https://api.lab.internal/health"]
 ```
 
 ---
@@ -80,23 +74,34 @@ flowchart TD
 
 ## 3. Production War Story Post-Mortem: The Triple-Fault Region Cutover
 
+**Phase 1: Premature TLS Focus & Fault A (`/28` Mask)**
+
 ```mermaid
 sequenceDiagram
     actor OnCall as SRE Lead
-    participant Web as Web Node (Subnet A)
-    participant Router as Transit Gateway
-    participant API as API Backend (Subnet B)
+    participant Web as Web (Subnet A)
+    participant API as API (Subnet B)
 
-    Note over Web,API: Cutover introduces 3 simultaneous faults: /28 mask, iptables DROP, wrong cert SAN
-    OnCall->>Web: Runs curl -v https://api.prod.internal/health
-    Web-->>OnCall: Error: Connection timed out (masked by mask + firewall)
-    Note over OnCall: Junior engineer inspects TLS certificates on API for 35 min (premature L6 focus)
-    OnCall->>Web: Enforces Layer 1-to-7 discipline starting with ip route get
-    Web-->>OnCall: Reveals 10.10.1.25 wrongly routed via GW due to /28 mask (Fault A fixed)
-    OnCall->>Web: Runs nc -zv 10.10.2.20 443 -w 3
-    Web-->>OnCall: Still times out -> inspects Router/API iptables -> removes DROP rule (Fault B fixed)
+    Note over Web,API: 3 faults: /28 mask, iptables DROP, wrong SAN
+    OnCall->>Web: curl -v https://api.prod.internal/health
+    Web-->>OnCall: Connection timed out
+    Note over OnCall: Wastes 35m checking API TLS certs!
+    OnCall->>Web: Runs ip route get (L1-L3 first)
+    Web-->>OnCall: Reveals /28 mask routing via GW (Fault A fixed)
+```
+
+**Phase 2: Unmasking Fault B (`DROP`) & Fault C (TLS SAN)**
+
+```mermaid
+sequenceDiagram
+    actor OnCall as SRE Lead
+    participant Web as Web (Subnet A)
+    participant API as API (Subnet B)
+
+    OnCall->>Web: nc -zv 10.10.2.20 443 -w 3
+    Web-->>OnCall: Still times out -> removes iptables DROP (Fault B fixed)
     OnCall->>Web: Re-runs curl -v https://api.prod.internal/health
-    API-->>Web: TCP connects! Fails at TLS SAN mismatch -> swaps cert (Fault C fixed -> 200 OK)
+    API-->>Web: TCP OK! TLS SAN fails -> swaps cert (Fault C fixed -> 200 OK)
 ```
 
 ### The Incident

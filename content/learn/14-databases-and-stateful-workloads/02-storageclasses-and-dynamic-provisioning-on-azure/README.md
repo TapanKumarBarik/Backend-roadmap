@@ -19,18 +19,22 @@ Your StatefulSets in module 01 got their per-Pod volumes from kind's local-path 
 
 On AKS, a `StorageClass` translates a Kubernetes `PersistentVolumeClaim` into a live Azure API call via the CSI driver. Crucially, `WaitForFirstConsumer` prevents zonal deadlocks by deferring disk creation until the Kubernetes Scheduler picks the target Node and Availability Zone:
 
+**Step 1: `WaitForFirstConsumer` Zonal Binding**
+
 ```mermaid
 flowchart TD
-    STS["StatefulSet Pod db-0 + PVC data-db-0"] -->|1. Pending: WaitForFirstConsumer| Sched["Kubernetes Scheduler"]
-    Sched -->|2. Selects Node in Zone 1| NodeZ1["AKS Node in eastus-1"]
-    Sched -->|3. Triggers Provisioning with Zone 1 Hint| CSI["Azure Disk CSI Driver (disk.csi.azure.com)"]
-    CSI -->|4. Creates Premium_LRS Disk in Zone 1| AzDisk["Azure Managed Disk in MC_* Resource Group"]
-    AzDisk -->|5. Binds PV and Attaches Block Device| NodeZ1
-    NodeZ1 -->|6. Mounts ReadWriteOnce at PGDATA| STS
+    STS["Pod db-0 + PVC"] -->|1. Pending| Sched["K8s Scheduler (Picks Zone 1)"]
+    Sched -->|2. Zone Hint| CSI["Azure Disk CSI Driver"]
+    CSI -->|3. Create Disk| AzDisk["Managed Disk (Zone 1) -> Mount PGDATA"]
+```
 
+**Step 2: `reclaimPolicy` on PVC Deletion**
+
+```mermaid
+flowchart TD
     PVCDel["kubectl delete pvc data-db-0"] --> PolicyCheck{"reclaimPolicy?"}
-    PolicyCheck -->|Delete| AutoDel["Azure Disk Deleted and Billing Stops"]
-    PolicyCheck -->|Retain| Orphaned["PV Released and Azure Disk Keeps Billing"]
+    PolicyCheck -->|Delete| AutoDel["Azure Disk Deleted (Billing Stops)"]
+    PolicyCheck -->|Retain| Orphaned["PV Released (Disk Keeps Billing)"]
 ```
 
 ### Core Concepts
@@ -158,22 +162,31 @@ Flag breakdown — StorageClass `parameters` for a DB disk:
 
 A platform engineer created a custom `StorageClass` (`analytics-premium`) with `reclaimPolicy: Retain` and `skuName: Premium_LRS`—forgetting `volumeBindingMode: WaitForFirstConsumer`, which caused Kubernetes to default to `Immediate`. When a deployment pipeline created a 3-replica `StatefulSet` in a multi-zone AKS cluster (`eastus-1`, `eastus-2`, `eastus-3`), the CSI driver immediately created `data-analytics-0` in `eastus-1`, while the scheduler placed `analytics-0` onto a memory-optimized node pool located solely in `eastus-2`.
 
+**Phase 1: `Immediate` Binding Picks Wrong Zone**
+
 ```mermaid
 sequenceDiagram
     participant Dev as CI/CD Pipeline
     participant PVC as PVC Controller
-    participant CSI as Azure Disk CSI (Immediate Mode)
-    participant Sched as K8s Scheduler
-    participant Azure as MC_* Resource Group
+    participant CSI as Azure Disk CSI (Immediate)
 
     Dev->>PVC: Apply StatefulSet analytics (3 replicas)
-    PVC->>CSI: Provision disk immediately (no Pod placement hint)
-    CSI->>Azure: Create 512 GiB Premium_LRS disk in eastus-1
-    PVC-->>Dev: PVC status Bound (in eastus-1)
-    Sched->>Sched: Match Pod memory affinity to node in eastus-2
-    Sched-->>Dev: FailedScheduling (volume node affinity conflict)
-    Dev->>PVC: Delete StatefulSet and PVCs, retry 6 times across builds
-    Note over Azure: Retain policy preserves all 18 unattached disks in MC_*
+    PVC->>CSI: Provision disk immediately (no Pod hint)
+    CSI-->>PVC: Create 512 GiB disk in eastus-1 (Bound)
+```
+
+**Phase 2: Scheduling Conflict & `Retain` Disk Leak**
+
+```mermaid
+sequenceDiagram
+    participant Sched as K8s Scheduler
+    participant Dev as CI/CD Pipeline
+    participant Azure as MC_* Resource Group
+
+    Sched->>Sched: Match Pod memory affinity to eastus-2
+    Sched-->>Dev: FailedScheduling (zone conflict)
+    Dev->>Azure: Delete & retry 6 times across builds
+    Note over Azure: Retain policy leaves 18 unattached disks billing
 ```
 
 #### Root Cause Analysis (RCA)

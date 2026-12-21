@@ -19,32 +19,29 @@ Every module so far has quietly been doing one thing: *hiding complexity*. The s
 
 A well-designed platform abstraction separates a small, stable developer intent contract (`WebService`) from the deep, fast-changing Kubernetes and Azure implementation objects underneath—while translating failures back across that boundary cleanly:
 
+**Step 1: Intent Compilation to Hidden Mechanism**
+
 ```mermaid
 flowchart LR
-    subgraph Intent["Developer Intent Layer (~15 lines)"]
-        Spec["WebService v1/v2 (name, team, image, route, database, slo)"]
-        Escape["Bounded overrides (e.g. cpu)"]
-        Spec --> Compiler
-        Escape --> Compiler
-    end
+    Intent["Developer Intent (~15 lines)\n-> Intent Compiler / Operator"]
+    K8s["Deployment + Service +\nIngress + HPA + NetPol"]
+    Obs["ServiceMonitor + SLO\n(Tracks 12, 20)"]
+    Azure["TF Postgres + MI + Backups\n(Tracks 09, 16, 22)"]
 
-    subgraph Engine["Platform Abstraction Engine"]
-        Compiler["Intent Compiler / Operator"]
-        Translator["Leak Error Translator (Ref ID + Developer Vocabulary)"]
-    end
+    Intent --> K8s
+    Intent --> Obs
+    Intent --> Azure
+```
 
-    subgraph Mechanism["Hidden Mechanism Layer (~150+ lines)"]
-        K8s["Deployment + Service + Ingress + HPA + NetworkPolicy"]
-        Obs["ServiceMonitor + PrometheusRule SLO (Tracks 12, 20)"]
-        Azure["TF Private Postgres + Managed Identity + Backups (Tracks 09, 16, 22)"]
-    end
+**Step 2: Leak Error Translation**
 
-    Compiler --> K8s
-    Compiler --> Obs
-    Compiler --> Azure
-    K8s -.->|Infra Error| Translator
-    Azure -.->|Provision Leak| Translator
-    Translator -->|Actionable error + ref ID| Spec
+```mermaid
+flowchart TD
+    Mechanism["Hidden Mechanism Error\n(K8s / Azure Provision Leak)"]
+    Translator["Leak Error Translator\n(Ref ID + Developer Vocabulary)"]
+    Spec["Actionable Error + Ref ID\nReturned to Developer"]
+
+    Mechanism --> Translator --> Spec
 ```
 
 ### The abstraction is the platform's actual product
@@ -151,18 +148,14 @@ A team ran `platform deploy --env prod` with `database: postgres` in their `serv
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Checkout Engineer
-    participant CLI as Platform CLI / Operator
-    participant TF as Hidden Terraform Provisioner
-    participant Azure as Azure Private DNS Zone
+    participant Dev as Checkout Eng
+    participant CLI as Platform CLI + TF
+    participant Azure as Private DNS Zone
 
-    Dev->>CLI: Runs platform deploy with database postgres
-    CLI->>TF: Expands intent into private DB module
-    TF->>Azure: Attempts VNet link for private endpoint
-    Azure-->>TF: Fails with VirtualNetworkLinksLimitExceeded
-    TF-->>CLI: Returns raw ARM JSON error
-    CLI-->>Dev: Prints generic InternalPlatformError 500
-    Note over Dev,CLI: Developer cannot diagnose or act for 4 hours
+    Dev->>CLI: Run platform deploy (database: postgres)
+    CLI->>Azure: Attempt VNet link for private endpoint
+    Azure-->>CLI: Fail VirtualNetworkLinksLimitExceeded
+    CLI-->>Dev: Print generic InternalPlatformError 500 (4h lost)
 ```
 
 ### Root Cause Analysis

@@ -21,36 +21,26 @@ This is the payoff module. Everything before it was mechanics; here you rebuild 
 
 Instead of manually sequencing imperative `az` commands, Terraform derives an exact Directed Acyclic Graph (DAG) from resource attribute references (`azurerm_subnet.web.id`, `kubelet_identity[0].object_id`), provisioning upstream parents before wiring downstream associations and RBAC bindings:
 
+**Part 1: Network Stack (VNet, Subnet & NSG Association)**
+
 ```mermaid
 flowchart TD
-    RG["azurerm_resource_group.main (rg-tf-infra)"]
+    RG["azurerm_resource_group.main<br/>(rg-tf-infra)"] --> VNet["azurerm_virtual_network.main<br/>(10.0.0.0/16)"]
+    RG --> NSG["azurerm_network_security_group.web<br/>(Inbound 443)"]
+    VNet --> Subnet["azurerm_subnet.web<br/>(10.0.1.0/24)"]
+    Subnet --> Assoc["azurerm_subnet_network_security_<br/>group_association.web"]
+    NSG --> Assoc
+```
 
-    subgraph NetworkLayer["Network Stack (Track 5 as Code)"]
-        VNet["azurerm_virtual_network.main (10.0.0.0/16)"]
-        Subnet["azurerm_subnet.web (10.0.1.0/24)"]
-        NSG["azurerm_network_security_group.web (Inbound 443)"]
-        Assoc["azurerm_subnet_network_security_group_association.web"]
-        VNet --> Subnet
-        Subnet --> Assoc
-        NSG --> Assoc
-    end
+**Part 2: AKS & ACR Stack (Identity & `AcrPull` RBAC)**
 
-    subgraph PlatformLayer["AKS and ACR Stack (Track 7 as Code)"]
-        ACR["azurerm_container_registry.acr (Basic SKU)"]
-        AKS["azurerm_kubernetes_cluster.aks (2x Standard_B2s)"]
-        Kubelet["Exported kubelet_identity Object ID"]
-        Role["azurerm_role_assignment.aks_acr_pull (AcrPull)"]
-        ManagedNodes["Azure Managed Node Group MC_rg-tf-infra_aks-tf-learn_eastus"]
-        AKS --> Kubelet
-        AKS -.->|Azure Provisions Nodes| ManagedNodes
-        Kubelet --> Role
-        ACR --> Role
-    end
-
-    RG --> VNet
-    RG --> NSG
-    RG --> ACR
-    RG --> AKS
+```mermaid
+flowchart TD
+    RG["azurerm_resource_group.main"] --> ACR["azurerm_container_registry.acr<br/>(Basic SKU)"]
+    RG --> AKS["azurerm_kubernetes_cluster.aks<br/>(2x Standard_B2s + MC_* Nodes)"]
+    AKS --> Kubelet["kubelet_identity<br/>Object ID"]
+    Kubelet --> Role["azurerm_role_assignment<br/>(AcrPull)"]
+    ACR --> Role
 ```
 
 ### Core Concepts
@@ -193,21 +183,33 @@ The last two rows are the interesting ones — the AKS↔ACR attach that was a s
 
 ### What Happened
 
+**Part 1: Unchecked `dns_prefix` Change Replaces AKS**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Platform Engineer
-    participant TF as Terraform CLI (Auto-Approve)
+    participant TF as Terraform (Auto-Approve)
+    participant ARM as Azure Resource Manager
+
+    Dev->>TF: Edit aks.dns_prefix to standardize name
+    TF->>ARM: Delete azurerm_kubernetes_cluster (+ MC_ nodes)
+    ARM-->>TF: Cluster deleted and kubelet_identity purged
+    TF->>ARM: Create new AKS cluster (new kubelet_identity)
+    ARM-->>TF: New empty cluster ready
+```
+
+**Part 2: Rotated `kubelet_identity` Causes `401 ImagePullBackOff`**
+
+```mermaid
+sequenceDiagram
+    participant TF as Terraform CLI
     participant ARM as Azure Resource Manager
     participant ACR as Azure Container Registry
 
-    Dev->>TF: Standardize naming by editing aks.dns_prefix
-    TF->>ARM: Delete azurerm_kubernetes_cluster (old cluster plus MC_ nodes)
-    ARM-->>TF: Cluster deleted and old kubelet_identity purged
-    TF->>ARM: Create new azurerm_kubernetes_cluster (new kubelet_identity)
-    ARM-->>TF: New cluster ready with empty node workloads
-    Note over TF,ACR: Old role assignment ID mismatched until Terraform recreated AcrPull
-    Dev->>ARM: Kubelet attempts image pull before GitOps and RBAC converge
-    ACR-->>ARM: 401 Unauthorized ImagePullBackOff across initial pods
+    Note over TF,ACR: Old role assignment ID mismatched until AcrPull recreates
+    ARM->>ACR: Kubelet pulls image before RBAC converges
+    ACR-->>ARM: 401 Unauthorized ImagePullBackOff on pods
+    TF->>ARM: Recreates AcrPull for new kubelet_identity
 ```
 
 ### Root Cause Analysis

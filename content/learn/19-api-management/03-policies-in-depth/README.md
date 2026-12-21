@@ -19,20 +19,26 @@ Policies are what make APIM more than a reverse proxy. Everything you'd otherwis
 
 APIM composes policies outside-in across four scopes (**All APIs -> Product -> API -> Operation**), using the `<base />` element inside each section to dictate whether parent policies run before or after local rules across the four execution stages:
 
+**Step 1: Four-Stage Policy Execution**
+
+```mermaid
+flowchart TD
+    Inbound["1. Request -> Inbound\n(ip-filter, rate-limit, validate-jwt)"]
+    Backend["2. Backend Stage\n(forward-request, retry, timeout)"]
+    Outbound["3. Outbound -> Response\n(set-header, cache-store)"]
+    OnError["On-Error Stage\n(Safe error JSON -> Resp)"]
+
+    Inbound -->|Success| Backend
+    Backend -->|Response| Outbound
+    Inbound -->|403 / 429| OnError
+    Backend -->|5xx / Timeout| OnError
+```
+
+**Step 2: Scope Composition Order (`<base />`)**
+
 ```mermaid
 flowchart LR
-    Req["Incoming Request"] --> Inbound["Inbound Stage (ip-filter, rate-limit-by-key, validate-jwt, base parent policy)"]
-    Inbound -->|Success| Backend["Backend Stage (forward-request, timeout, retry, set-backend-service)"]
-    Backend -->|Backend Response| Outbound["Outbound Stage (set-header delete/override, cache-store, base parent policy)"]
-    Outbound --> Resp["Response to Consumer"]
-
-    Inbound -->|Policy Exception or 403/429| OnError["On-Error Stage (format safe error JSON)"]
-    Backend -->|Origin 5xx or Timeout| OnError
-    OnError --> Resp
-
-    subgraph Scopes["Scope Composition Order via base Marker"]
-        S1["Global (All APIs)"] --> S2["Product"] --> S3["API"] --> S4["Operation"]
-    end
+    S1["Global (All APIs)"] --> S2["Product"] --> S3["API"] --> S4["Operation"]
 ```
 
 ### The four-section policy pipeline
@@ -171,25 +177,33 @@ Outbound header hygiene + a deprecation signal:
 
 An engineer configured `<rate-limit calls="50" renewal-period="60" />` at the `orders` API scope, expecting each consumer to receive 50 requests/minute. Because plain `rate-limit` uses a single counter for the entire attached API scope, one partner's retry loop consumed all 50 slots in 3 seconds, starving every other tenant for the next 57 seconds. Meanwhile, a separate operation policy on `POST /orders/export` omitted `<base />` in `<inbound>`, silently bypassing the Product-level IP allow-list.
 
+**Phase 1: Shared `rate-limit` Starvation**
+
 ```mermaid
 sequenceDiagram
     participant PartnerA as Partner A (Key A)
+    participant APIM as APIM Engine
     participant PartnerB as Partner B (Key B)
-    participant APIM as APIM Policy Engine
-    participant Backend as Orders Backend
 
-    Note over PartnerA,APIM: Bug - Plain rate-limit shares 1 counter across all callers
-    PartnerA->>APIM: 50 rapid calls with Key A
-    APIM->>Backend: Forwards 50 calls (shared API counter = 0)
-    PartnerB->>APIM: 1 legitimate call with Key B
-    APIM-->>PartnerB: 429 Too Many Requests (budget exhausted by Partner A)
+    PartnerA->>APIM: 50 rapid calls (Key A)
+    Note over APIM: Shared API counter hits 0
+    PartnerB->>APIM: 1 legitimate call (Key B)
+    APIM-->>PartnerB: 429 Too Many Requests (starved)
+```
 
-    Note over PartnerA,APIM: Fix - rate-limit-by-key keyed by Subscription Id + base restored
-    PartnerA->>APIM: 51st call with Key A
-    APIM-->>PartnerA: 429 Too Many Requests (Key A bucket empty)
-    PartnerB->>APIM: Call with Key B
-    APIM->>Backend: Forwards call (Key B bucket independent)
-    Backend-->>PartnerB: 200 OK
+**Phase 2: `rate-limit-by-key` Isolation**
+
+```mermaid
+sequenceDiagram
+    participant PartnerA as Partner A (Key A)
+    participant APIM as APIM + Backend
+    participant PartnerB as Partner B (Key B)
+
+    Note over APIM: rate-limit-by-key + <base /> restored
+    PartnerA->>APIM: 51st call (Key A)
+    APIM-->>PartnerA: 429 Too Many Requests
+    PartnerB->>APIM: Call (Key B)
+    APIM-->>PartnerB: 200 OK (independent bucket)
 ```
 
 ### Root Cause Analysis

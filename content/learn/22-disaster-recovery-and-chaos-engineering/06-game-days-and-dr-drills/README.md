@@ -19,34 +19,26 @@ Modules 02 and 05 gave you the pieces — an executed failover drill and scored 
 
 In a real outage, **Actual RTO = Detection Lag + Declaration Lag + Technical Recovery Time**. Solo DR drills only measure the third term while ignoring the human coordination that dominates real incidents. A game day wires Module 05 fault injection, Track 20 alerting and incident roles, Module 02 DR runbooks, and Track 12 verification into one closed organizational loop:
 
+**Step 1: Contract, Roles & Fault Execution**
+
 ```mermaid
-flowchart LR
-    subgraph Prep["1. Contract and Roles"]
-        Doc["Scenario Doc (Scope + Abort + Hypotheses)"]
-        Roles["Assigned Roles (IC / Ops / Comms / Scribe / Facilitator)"]
-        Doc --> Roles
-    end
+flowchart TD
+    Prep["1. Scenario Doc + Assigned Roles\n(IC / Ops / Comms / Scribe / Facilitator)"]
+    Fault["2a. Inject Fault -> Burn-Rate Alert\n(Detection Lag)"]
+    Declare["2b. IC Declares -> DR Runbook\n(Declaration Lag + Recovery Time)"]
 
-    subgraph Exec["2. Fault to Recovery (Real RTO Phases)"]
-        Fault["Facilitator Injects Fault (Chaos Studio / Mesh)"]
-        Detect["Burn-Rate Alert Fires (Detection Lag)"]
-        Declare["IC Declares Incident (Declaration Lag)"]
-        Runbook["Ops Execute DR Runbook + Comms Updates (Recovery Time)"]
-        Fault --> Detect
-        Detect --> Declare
-        Declare --> Runbook
-    end
+    Prep --> Fault --> Declare
+```
 
-    subgraph Close["3. Verify, Teardown and Learn"]
-        Verify["Verify Real User Journeys (Track 12)"]
-        Teardown["Failback + Delete Chaos and Drill Infra"]
-        PM["Blameless Postmortem -> Module 07 Gap Closure"]
-        Verify --> Teardown
-        Teardown --> PM
-    end
+**Step 2: Verify, Teardown & Postmortem**
 
-    Roles --> Fault
-    Runbook --> Verify
+```mermaid
+flowchart TD
+    Verify["3a. Verify Real User Journeys\n(Track 12)"]
+    Teardown["3b. Failback + Delete Chaos\n& Drill Infra"]
+    PM["3c. Blameless Postmortem\n-> Module 07 Gap Closure"]
+
+    Verify --> Teardown --> PM
 ```
 
 ### What a game day is (and isn't)
@@ -168,20 +160,30 @@ Findings (after):    <technical + process gaps, prioritized>
 
 During a quarterly game day simulating total loss of `eastus`, the Facilitator applied `primary-region-partition.yaml` at `14:00 UTC`. The Track-20 2x burn-rate alert fired at `14:03 UTC`, but routed into an unmonitored `#alerts-staging-noise` channel instead of paging the on-call Incident Commander. Only after a manual Grafana check at `14:18 UTC` did the IC declare the incident. During execution, both the IC and an Ops responder attempted database failover simultaneously because `dr-runbook.md` lacked step ownership, while the Comms lead lost 10 minutes drafting stakeholder copy from scratch.
 
+**Phase 1: Muted Alert Causes 18m Declaration Lag**
+
 ```mermaid
 sequenceDiagram
     participant Fac as Facilitator
     participant Alert as Track-20 Alerting
-    participant IC as Incident Commander
+    participant IC as Incident Cmdr
+
+    Fac->>Alert: 14:00 UTC Apply primary-region-partition
+    Note over Alert: 14:03 UTC Burn alert routes to muted channel
+    IC->>IC: 14:18 UTC Manual Grafana check -> declare (18m lag)
+```
+
+**Phase 2: Unowned Runbook Causes Promotion Conflict**
+
+```mermaid
+sequenceDiagram
+    participant IC as Incident Cmdr
     participant Ops as Ops Responder
     participant DB as Secondary DB
 
-    Fac->>Alert: 14:00 UTC Apply primary-region-partition.yaml
-    Note over Alert: 14:03 UTC Burn alert routes to muted channel
-    IC->>IC: 14:18 UTC Manual check triggers declaration (18m lag)
-    IC->>DB: 14:24 UTC Attempts DB promotion (unclear step owner)
-    Ops->>DB: 14:25 UTC Also executes promotion command (conflict)
-    Ops->>DB: 14:34 UTC Traffic cutover + user journeys verified (34m total)
+    IC->>DB: 14:24 UTC Attempt DB promotion (no owner)
+    Ops->>DB: 14:25 UTC Also runs promotion (conflict)
+    Ops->>DB: 14:34 UTC Cutover + journeys verified (34m)
 ```
 
 ### Root Cause Analysis

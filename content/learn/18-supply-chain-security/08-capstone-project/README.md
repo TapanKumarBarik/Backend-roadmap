@@ -19,29 +19,30 @@ Every module in this track produced one artifact or one control in isolation —
 
 Your capstone links **CI artifact attestation** (GitHub Actions OIDC + BuildKit/Syft + Cosign + SLSA provenance) across an **immutable OCI registry** boundary (`@sha256:`) into a **cluster admission gate** (`Policy Controller` or `Kyverno`) that enforces identity, provenance, and digest binding before any Pod starts:
 
+**Step 1: Build, Attest & Registry Boundary**
+
 ```mermaid
-flowchart LR
-    subgraph CI["1. Build & Attest Plane (GitHub Actions + OIDC)"]
-        Build["Build & Push Image (Outputs immutable sha256 digest)"]
-        SBOM["Generate SPDX/CycloneDX SBOM (Bound to digest)"]
-        Sign["Keyless OIDC Sign (Fulcio Cert + Rekor Log)"]
-        SLSA["Attach SLSA Level 2 Provenance (Hosted builder signed)"]
-        Build --> SBOM --> Sign --> SLSA
-    end
+flowchart TD
+    Build["Build & Push Image\n(Immutable sha256 digest)"]
+    SBOM["Generate SPDX / CDX SBOM\n(Bound to digest)"]
+    Sign["Keyless OIDC Sign + SLSA L2\n(Fulcio + Rekor + Provenance)"]
+    Image["OCI Artifact Store\n(Digest + .sig + .att + SBOM)"]
 
-    subgraph Registry["2. OCI Artifact Store (GHCR / ACR)"]
-        Image["Image Digest + .sig + .att + SBOM Referrers"]
-        SLSA --> Image
-    end
+    Build --> SBOM --> Sign --> Image
+```
 
-    subgraph Cluster["3. Cluster Admission Gate (kind / AKS)"]
-        Policy["ClusterImagePolicy / Kyverno verifyImages (Audit -> Enforce)"]
-        Happy["Happy Path (Signed + Attested -> Admitted & Running)"]
-        Reject["Rejection Path (Unsigned / Wrong Identity / No SLSA -> 403 Blocked)"]
-        Image --> Policy
-        Policy -->|Verified digest| Happy
-        Policy -->|Missing or mismatched proof| Reject
-    end
+**Step 2: Cluster Admission Enforcement**
+
+```mermaid
+flowchart TD
+    Image["OCI Image + Referrers"]
+    Policy["ClusterImagePolicy / Kyverno\n(Audit -> Enforce)"]
+    Happy["Happy Path\n(Signed + Attested -> Running)"]
+    Reject["Rejection Path\n(Unsigned / Wrong ID -> 403)"]
+
+    Image --> Policy
+    Policy -->|Verified digest| Happy
+    Policy -->|Missing or bad proof| Reject
 ```
 
 ### The project
@@ -122,20 +123,30 @@ Work isn't done until you can demonstrate every one of these:
 
 A platform squad completed their supply-chain rollout: GitHub Actions built containers, generated Syft SBOMs, signed images keyless with OIDC, attached SLSA Level 2 provenance, and deployed via Argo CD. Because every deployment reached `Running`, the team marked the project complete. Six weeks later, an internal purple-team engineer tested a known-bad unsigned `nginx:latest` Pod in `staging-apps` — and it started immediately. Policy Controller had been installed, and the `ClusterImagePolicy` existed, yet `staging-apps` lacked the `policy.sigstore.dev/include=true` opt-in label (and a parallel Kyverno policy had remained in `Audit` mode).
 
+**Phase 1: Signed Happy Path Masks Fail-Open Gate**
+
 ```mermaid
 sequenceDiagram
-    participant Dev as CI Pipeline (OIDC Keyless)
-    participant Reg as Container Registry
-    participant Cluster as Staging Kubernetes API
-    participant Purple as Purple-Team Validation
+    participant Dev as CI Pipeline
+    participant Reg as OCI Registry
+    participant Cluster as Staging K8s API
 
-    Dev->>Reg: Pushes app image plus SBOM plus Cosign sig plus SLSA att
-    Dev->>Cluster: Deploys signed app Pod into staging-apps
-    Cluster-->>Dev: Pod reaches Running creating false confidence
-    Purple->>Cluster: Runs kubectl run rogue using unsigned nginx:latest
-    Cluster-->>Purple: Admits unsigned Pod because namespace opt-in label was missing
-    Purple->>Cluster: Flags fail-open gate and applies include=true plus Enforce
-    Purple->>Cluster: Re-tests unsigned nginx:latest receiving 403 Forbidden
+    Dev->>Reg: Push app + SBOM + Cosign sig + SLSA
+    Dev->>Cluster: Deploy signed Pod into staging-apps
+    Cluster-->>Dev: Pod Running (creates false confidence)
+```
+
+**Phase 2: Purple-Team Negative Test & Fix**
+
+```mermaid
+sequenceDiagram
+    participant Purple as Purple-Team Test
+    participant Cluster as Staging K8s API
+
+    Purple->>Cluster: Run unsigned nginx:latest
+    Cluster-->>Purple: Admitted (opt-in label missing)
+    Purple->>Cluster: Apply include=true + Enforce
+    Purple->>Cluster: Re-test unsigned nginx:latest -> 403
 ```
 
 ### Root Cause Analysis

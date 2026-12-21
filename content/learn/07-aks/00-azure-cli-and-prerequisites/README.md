@@ -19,28 +19,33 @@ Every module after this one assumes `az` is installed, authenticated, and pointe
 
 Before provisioning a cluster, understand how Azure organizes billing, permissions, and the hidden infrastructure resource group AKS creates on your behalf:
 
+**Part 1: Authentication & Control Plane Provisioning**
+
 ```mermaid
 flowchart TD
-    Workstation["Local Workstation (az CLI + kubectl + kubelogin)"] -->|az login & az account set| Entra["Microsoft Entra ID (Tenant Authentication)"]
-    Workstation -->|az aks create / az group| ARM["Azure Resource Manager (ARM API)"]
+    WS["Local Workstation<br/>(az CLI, kubectl, kubelogin)"]
+    Entra["Microsoft Entra ID<br/>(Tenant Auth)"]
+    ARM["Azure Resource Manager<br/>(ARM API)"]
+    CP["Managed Control Plane<br/>(API Server, etcd, Scheduler)"]
 
-    subgraph Sub["Active Azure Subscription (Billing & Permission Boundary)"]
-        subgraph UserRG["User Resource Group (rg-aks-learn)"]
-            AKS["AKS Cluster Resource (aks-learn)"]
-            ControlPlane["Managed Control Plane (API Server, etcd, Scheduler - Free Tier)"]
-        end
+    WS -->|az login / account set| Entra
+    WS -->|az aks create| ARM
+    ARM -->|Provisions| CP
+    WS -->|kubectl API calls| CP
+```
 
-        subgraph ManagedRG["AKS-Managed RG (MC_rg-aks-learn_aks-learn_eastus)"]
-            VMs["Worker Node VMs (Billed Hourly)"]
-            Disks["Managed OS & PV Disks (Billed)"]
-            LB["Load Balancer & Public IPs (Billed)"]
-        end
+**Part 2: Subscription Billing & AKS-Managed Resource Group**
 
-        AKS -->|Owns Lifecycle of| ManagedRG
-    end
+```mermaid
+flowchart LR
+    UserRG["User RG: rg-aks-learn<br/>(aks-learn + Free Control Plane)"]
+    VMs["MC_* RG: Worker Node VMs<br/>(Billed Hourly)"]
+    Disks["MC_* RG: Managed OS & PV Disks<br/>(Billed)"]
+    LB["MC_* RG: Load Balancer & Public IPs<br/>(Billed)"]
 
-    ARM --> UserRG
-    Workstation -->|kubectl API Calls| ControlPlane
+    UserRG -->|Owns| VMs
+    UserRG -->|Owns| Disks
+    UserRG -->|Owns| LB
 ```
 
 ### Core Concepts
@@ -111,23 +116,34 @@ Compared to local kind/minikube: locally, kind/minikube gave you a disposable, s
 
 ## 4. Production War Story: The Wrong-Subscription Orphaned Cluster Leak
 
+**Step 1: Provisioning in the Wrong Active Subscription**
+
 ```mermaid
 sequenceDiagram
     actor Dev as Platform Engineer
-    participant CLI as Azure CLI Context (~/.azure)
-    participant CorpSub as Corporate Prod Subscription
-    participant SandSub as Sandbox Subscription
-    participant Finance as Cloud FinOps Alert
+    participant CLI as Azure CLI (~/.azure)
+    participant CorpSub as Corp Prod Sub
 
-    Dev->>CLI: az login (authenticates across 2 subscriptions)
-    Note over CLI: Default active subscription silently points to CorpSub
-    Dev->>CorpSub: Provision test AKS cluster (6x Standard_D4s_v5)
-    Dev->>SandSub: az account set --subscription Sandbox (30 min later)
-    Dev->>SandSub: az group list (does not see test cluster!)
-    Note over Dev: Assumes cluster failed to create or was auto-deleted
-    Note over CorpSub: 6 worker VMs + disks + LB run idle for 24 days
-    Finance->>Dev: SEV-2 Billing Alert (USD 3,800 unexpected idle compute)
-    Dev->>CorpSub: az account set --subscription CorpSub and az group delete
+    Dev->>CLI: az login (2 subscriptions)
+    Note over CLI: Default silently points to CorpSub
+    Dev->>CorpSub: Provision test AKS (6x D4s_v5)
+    Note over CorpSub: 6 VMs + disks + LB now billing
+```
+
+**Step 2: Context Switch & Delayed FinOps Discovery**
+
+```mermaid
+sequenceDiagram
+    actor Dev as Platform Engineer
+    participant SandSub as Sandbox Sub
+    participant CorpSub as Corp Prod Sub
+
+    Dev->>SandSub: az account set --subscription Sandbox
+    Dev->>SandSub: az group list (empty!)
+    Note over Dev: Assumes test cluster is gone
+    Note over CorpSub: Idle VMs run 24 days (USD 3,800)
+    CorpSub-->>Dev: SEV-2 FinOps Billing Alert
+    Dev->>CorpSub: az account set & az group delete
 ```
 
 ### The Incident

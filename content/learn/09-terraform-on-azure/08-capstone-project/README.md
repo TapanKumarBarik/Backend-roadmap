@@ -21,43 +21,35 @@ Treat this as a project, not a checklist of isolated exercises — the pieces de
 
 Your capstone separates **environment configuration & provider ownership** (root module), **state persistence** (out-of-band `rg-tfstate`), and **reusable infrastructure domains** (`modules/network` and `modules/platform`), linked strictly through input variables and module outputs:
 
+**Part 1: Out-of-Band State Backend & Root Module**
+
 ```mermaid
 flowchart TD
-    subgraph Bootstrap["Out-of-Band State Backend (Bootstrap with az First)"]
-        TFStateRG["Resource Group: rg-tfstate"]
-        TFStateSA["Storage Account: sttfstate... / Container: tfstate"]
-        TFStateBlob["Blob Key: capstone/terraform.tfstate"]
-        TFStateRG --> TFStateSA --> TFStateBlob
-    end
+    TFStateRG["Resource Group: rg-tfstate<br/>(Bootstrap with az first)"] --> TFStateSA["Storage Account: sttfstate...<br/>Container: tfstate"]
+    TFStateSA --> TFStateBlob["Blob Key:<br/>capstone/terraform.tfstate"]
+    Provider["Root: provider azurerm<br/>(+ features block)"] --> RootRG["Root: azurerm_resource_group.main"]
+    RootRG -.->|Persists remote state| TFStateBlob
+```
 
-    subgraph Root["Root Module (main.tf, variables.tf, outputs.tf, terraform.tfvars)"]
-        Provider["provider azurerm + features block"]
-        RootRG["azurerm_resource_group.main"]
-        RootOut["Sensitive Output: kube_config + acr_login_server"]
-    end
+**Part 2: Network Child Module (`module.network`)**
 
-    subgraph NetMod["Child Module: module.network"]
-        VNet["azurerm_virtual_network"]
-        Subnets["azurerm_subnet (at least 2 subnets)"]
-        NSG["azurerm_network_security_group + Association"]
-        NetOut["Output: subnet_ids"]
-        VNet --> Subnets --> NSG
-        Subnets --> NetOut
-    end
+```mermaid
+flowchart TD
+    RootRG["azurerm_resource_group.main"] --> VNet["azurerm_virtual_network"]
+    VNet --> Subnets["azurerm_subnet<br/>(at least 2 subnets)"]
+    Subnets --> NSG["azurerm_network_security_group<br/>+ Subnet Association"]
+    Subnets --> NetOut["Output: subnet_ids"]
+```
 
-    subgraph PlatMod["Child Module: module.platform"]
-        ACR["azurerm_container_registry"]
-        AKS["azurerm_kubernetes_cluster (vnet_subnet_id = var.subnet_id)"]
-        Role["azurerm_role_assignment (kubelet_identity -> AcrPull)"]
-        AKS --> Role
-        ACR --> Role
-    end
+**Part 3: Platform Child Module (`module.platform`) & Outputs**
 
-    Root -.->|Persists Remote State| TFStateBlob
-    Provider --> RootRG
-    RootRG --> NetMod
-    NetOut -->|Passes module.network.subnet_ids into var.subnet_id| PlatMod
-    PlatMod --> RootOut
+```mermaid
+flowchart TD
+    NetOut["module.network.subnet_ids<br/>(via var.subnet_id)"] --> AKS["azurerm_kubernetes_cluster<br/>(vnet_subnet_id)"]
+    ACR["azurerm_container_registry"] --> Role["azurerm_role_assignment<br/>(kubelet_identity -> AcrPull)"]
+    AKS --> Role
+    AKS --> RootOut["Root Sensitive Outputs:<br/>kube_config + acr_login_server"]
+    ACR --> RootOut
 ```
 
 ---
@@ -88,21 +80,31 @@ flowchart TD
 
 ### What Happened
 
+**Part 1: Inline Child Provider Blocks Module Refactor**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Engineer
     participant TF as Terraform CLI
-    participant Backend as Remote Backend (rg-tfstate)
-    participant ARM as Azure Resource Manager
 
-    Dev->>TF: Refactor platform child module with inline provider block
-    TF-->>Dev: Error removing module instance when provider block exists inside module
-    Note over Dev,Backend: Frustrated engineer deletes rg-tfstate first thinking it cleans everything
+    Dev->>TF: Refactor platform child module with inline provider
+    TF-->>Dev: Error removing module (provider block inside child)
+```
+
+**Part 2: Deleting `rg-tfstate` First Leaves Orphaned AKS**
+
+```mermaid
+sequenceDiagram
+    participant Dev as Engineer
+    participant ARM as Azure Resource Manager
+    participant TF as Terraform CLI
+
+    Note over Dev,ARM: Engineer deletes rg-tfstate thinking it cleans all resources
     Dev->>ARM: az group delete -n rg-tfstate --yes
-    ARM-->>Dev: State blob erased while AKS and VNet remain alive
+    ARM-->>Dev: State blob erased while AKS & VNet stay alive
     Dev->>TF: Run terraform destroy
-    TF-->>Dev: Error loading state because storage account no longer exists
-    Note over ARM: AKS MC_ node VMs bill continuously for 11 days until cost alert triggers
+    TF-->>Dev: Error loading state (storage account missing)
+    Note over ARM: AKS MC_ node VMs bill for 11 days until cost alert
 ```
 
 ### Root Cause Analysis

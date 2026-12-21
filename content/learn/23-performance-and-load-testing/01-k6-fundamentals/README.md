@@ -19,17 +19,32 @@
 
 k6 executes your JavaScript test inside an embedded Go runtime: it parses `options` once during initialization, spawns concurrent VU goroutines executing `default function()` in loops across `stages`, streams HTTP timings into metric aggregators, and evaluates `thresholds` at test end to emit either exit code `0` (pass) or non-zero (`99`, threshold failure):
 
+**Step 1: VU Execution & Think-Time Loop**
+
 ```mermaid
-flowchart LR
-    Init["Init Context (Imports, __ENV, options.stages, options.thresholds)"] --> Loop["VU Goroutine Loop (default function)"]
-    Loop -->|1. http.get / post| Target["Target API"]
-    Target -->|2. Response| Check["check() Assertion (Metrics Only, Never Fails Exit Code)"]
-    Check -->|3. Think time| Sleep["sleep(rand)"]
-    Sleep --> Loop
-    Target -->|Streams samples| Agg["Metric Aggregator (http_req_duration, http_req_failed)"]
-    Agg --> Gate["Threshold Evaluator (p95 & rate Gate)"]
-    Gate -->|All Pass| Pass["Exit 0 (Green Build)"]
-    Gate -->|Any Breach| Fail["Exit Non-Zero (CI Build Failed)"]
+flowchart TD
+    Init["Init Context\n(imports, __ENV, stages, thresholds)"]
+    Loop["VU Goroutine Loop\n(http.get/post -> check() -> sleep)"]
+    Target["Target API"]
+
+    Init --> Loop
+    Loop -->|1. Request| Target
+    Target -->|2. Response| Loop
+```
+
+**Step 2: Metric Aggregation & CI Exit Gate**
+
+```mermaid
+flowchart TD
+    Target["Target API Samples"]
+    Agg["Metric Aggregator\n(http_req_duration, http_req_failed)"]
+    Gate["Threshold Evaluator\n(p95 & error rate Gate)"]
+    Pass["Exit 0\n(Green Build)"]
+    Fail["Exit Non-Zero\n(CI Failed)"]
+
+    Target --> Agg --> Gate
+    Gate -->|All Pass| Pass
+    Gate -->|Any Breach| Fail
 ```
 
 ### k6 is a scriptable load generator, not a browser
@@ -184,16 +199,15 @@ A release candidate misconfigured a Redis connection string, causing the service
 ```mermaid
 sequenceDiagram
     participant CI as CI Runner
-    participant k6 as k6 Test (Latency Gate Only)
+    participant k6 as k6 (Latency Gate Only)
     participant Canary as Broken Staging Pod
 
     CI->>k6: k6 run load.js
-    k6->>Canary: Sends 50 VUs traffic
-    Canary-->>k6: Fast 503 Service Unavailable (1.8ms)
-    Note over k6: check() drops to 0.00%
-    Note over k6: http_req_duration p95=2.4ms PASSES (<250ms)
-    k6-->>CI: Exits 0 (No error threshold configured)
-    CI->>CI: Promotes broken container to production
+    k6->>Canary: Send 50 VUs traffic
+    Canary-->>k6: Fast 503 Unavailable (1.8ms)
+    Note over k6: check() 0% BUT p95=2.4ms PASSES (<250ms)
+    k6-->>CI: Exit 0 (no error threshold configured)
+    CI->>CI: Promote broken container to prod
 ```
 
 ### Root Cause Analysis

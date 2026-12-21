@@ -15,79 +15,89 @@
 
 The Capstone integrates every discipline mastered across the CI/CD and GitOps curriculum into a unified, autonomous delivery engine:
 
+**Part 1: Application Repository & CI/CD Artifact Build (`app-service`)**
+
 ```mermaid
 flowchart TD
-    subgraph AppRepo ["Application Repository (app-service)"]
-        PR["Developer Pull Request"]
-        CITest["CI Job: Linters & Unit Tests<br/>(PostgreSQL Service Container)"]
-        Merge["Merge to main Branch"]
-        CDBuild["CD Job: Docker Buildx<br/>(type=gha Cache + Trivy Scan)"]
-        ACR["Azure Container Registry (ACR)<br/>(Pushed via OIDC Federation)"]
-    end
+    PR["Developer Pull Request"] -->|"Lint & Unit Tests (Postgres)"| CITest["CI Verification"]
+    CITest -->|"Merge to main"| CDBuild["CD: Docker Buildx<br/>(type=gha + Trivy)"]
+    CDBuild -->|"Push via OIDC"| ACR["Azure Container Registry<br/>(sha256:7f9b...)"]
+```
 
-    subgraph Bridge ["The GitOps Automated Bridge"]
-        DeployKey["GitHub Deploy Key / Scoped Bot Token"]
-        CommitTag["git commit -m 'chore: update digest to sha256:7f9b...'"]
-    end
+**Part 2: The Automated GitOps Bridge (`app-service` -> `gitops-config`)**
 
-    subgraph ConfigRepo ["GitOps Manifests Repository (gitops-config)"]
-        Manifests["manifests/<br/>├── rollout.yaml<br/>├── analysis-template.yaml<br/>└── kustomization.yaml"]
-    end
+```mermaid
+flowchart TD
+    CDBuild["CD Job Output<br/>(Digest sha256:7f9b...)"]
+    DeployKey["GitHub Deploy Key /<br/>Scoped Bot Token"]
+    CommitTag["git commit: update digest<br/>to sha256:7f9b... [skip ci]"]
+    Manifests["gitops-config/manifests/<br/>rollout, analysis, kustomization"]
 
-    subgraph Cluster ["Target Kubernetes Cluster (AKS / Local)"]
-        ArgoCD["ArgoCD Controller<br/>(Continuous Pull Reconciliation)"]
-        Rollout["Argo Rollouts Operator"]
-        StablePods["Stable Pool (v1.0)<br/>95% Traffic"]
-        CanaryPods["Canary Pool (v2.0)<br/>5% Traffic"]
-        Prom["Prometheus Telemetry"]
-    end
+    CDBuild -->|"Trigger Bridge"| DeployKey --> CommitTag --> Manifests
+```
 
-    PR --> CITest
-    CITest -->|Required Status Check Pass| Merge
-    Merge --> CDBuild
-    CDBuild -->|Push Immutable Digest| ACR
-    CDBuild -->|Trigger Bridge| DeployKey
-    DeployKey --> CommitTag
-    CommitTag --> Manifests
-    Manifests -->|Poll / Webhook| ArgoCD
-    ArgoCD -->|Syncs Desired State| Rollout
-    Rollout -->|5% Canary Shift| CanaryPods
-    Rollout --> StablePods
-    Rollout -.->|AnalysisRun Query| Prom
-    Prom -.->|Error Budget Verified: Promote to 100%| Rollout
+**Part 3: In-Cluster GitOps Reconciliation & Progressive Delivery**
+
+```mermaid
+flowchart TD
+    Manifests["gitops-config/manifests/"] -->|"Poll / Webhook"| ArgoCD["ArgoCD Controller"]
+    ArgoCD -->|"Syncs Desired State"| Rollout["Argo Rollouts Operator"]
+    Rollout -->|"95% Traffic"| StablePods["Stable Pool (v1.0)"]
+    Rollout -->|"5% Canary"| CanaryPods["Canary Pool (v2.0)"]
+    CanaryPods -.->|"AnalysisRun"| Prom["Prometheus Telemetry"]
+    Prom -.->|"Error Budget OK -> 100%"| Rollout
 ```
 
 ---
 
 ### The End-to-End Delivery Sequence
 
+**Part 1: CI Verification & OIDC Image Publish**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Developer
     participant AppRepo as GitHub: App Repo
-    participant CI as GitHub Actions Runner
-    participant ACR as Container Registry (ACR)
-    participant ConfigRepo as GitHub: Config Repo
-    participant Argo as In-Cluster ArgoCD
-    participant Rollout as Argo Rollouts Controller
-    participant Prom as Prometheus Monitoring
+    participant CI as Actions Runner
 
     Dev->>AppRepo: Open PR (feature -> main)
-    AppRepo->>CI: Trigger test suite with Postgres container
-    CI-->>AppRepo: Tests Pass (Required Status Check: GREEN)
+    AppRepo->>CI: Run tests with Postgres container
+    CI-->>AppRepo: Required check GREEN
     Dev->>AppRepo: Merge PR to main
-    AppRepo->>CI: Trigger Build & Publish Pipeline
-    CI->>ACR: Authenticate via OIDC & Push Image (sha256:7f9b84a...)
-    CI->>ConfigRepo: Commit updated digest into kustomization.yaml
-    Note over CI: Pipeline ends! Zero cluster commands executed.
-    ConfigRepo->>Argo: Webhook / Poll: Manifest changed!
-    Argo->>Rollout: Sync Rollout spec (Target: sha256:7f9b84a...)
-    Rollout->>Rollout: Shift 5% traffic to Canary Pods
-    Rollout->>Prom: Launch AnalysisRun: Verify 5xx rate < 0.5%
-    Prom-->>Rollout: Analysis Passed!
-    Rollout->>Rollout: Increment weight: 20% -> 50% -> 100% (Promoted!)
-    Rollout-->>Dev: Deployment completed without human intervention.
+    AppRepo->>CI: Trigger Build & Publish
+    Note over CI: OIDC auth & push sha256:7f9b84a to ACR
+```
+
+**Part 2: GitOps Bridge Commit & ArgoCD Sync**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CI as Actions Runner
+    participant ConfigRepo as GitHub: Config Repo
+    participant Argo as In-Cluster ArgoCD
+
+    CI->>ConfigRepo: Commit digest to kustomization.yaml
+    Note over CI: Pipeline ends - zero cluster commands
+    ConfigRepo->>Argo: Webhook / Poll: Manifest changed
+    Note over Argo: Syncs Rollout spec (sha256:7f9b84a)
+```
+
+**Part 3: Progressive Canary & Telemetry Promotion**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Argo as In-Cluster ArgoCD
+    participant Rollout as Argo Rollouts
+    participant Prom as Prometheus
+
+    Argo->>Rollout: Apply Rollout (sha256:7f9b84a)
+    Note over Rollout: Shift 5% traffic to Canary Pods
+    Rollout->>Prom: Launch AnalysisRun (5xx < 0.5%)
+    Prom-->>Rollout: Analysis Passed
+    Note over Rollout: Promote 20% -> 50% -> 100% (Automated)
 ```
 
 ---
@@ -118,25 +128,37 @@ Within 3 minutes of the first merge, the repository triggered an infinite recurs
 
 ### The Catastrophic Failure Sequence
 
+**Part 1: Monorepo Commit Triggers Recursive Loop**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Developer
-    participant Git as GitHub Repo (Monorepo: Code + Manifests)
-    participant CI as GitHub Actions Runner
-    participant Registry as Container Registry
+    participant Git as Monorepo (Code + K8s)
+    participant CI as Actions Runner
 
     Dev->>Git: git push (Feature code update)
-    Git->>CI: Trigger Build Job (Run #1)
-    CI->>Registry: Build & Push Image: sha-101
-    CI->>Git: git commit -m "chore: update image to sha-101" && git push
-    Note over Git: NEW PUSH DETECTED ON MAIN!
-    Git->>CI: Trigger Build Job (Run #2)!
-    CI->>Registry: Build & Push Image: sha-102
-    CI->>Git: git commit -m "chore: update image to sha-102" && git push
-    Note over Git,CI: Infinite Recursive Loop Active!<br/>480 builds spawned in 25 minutes!
-    Note over Registry: Registry exhausts egress quotas -> 429 Too Many Requests!
-    Git-->>Dev: GitHub suspends repository workflow execution!
+    Git->>CI: Trigger Build Job (Run 1)
+    Note over CI: Builds & pushes sha-101 to Registry
+    CI->>Git: git commit "update image to sha-101"
+    Note over Git: NEW PUSH DETECTED ON MAIN
+    Git->>CI: Trigger Build Job (Run 2)
+```
+
+**Part 2: Runner Saturation & Registry Rate-Limit**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Git as Monorepo (Code + K8s)
+    participant CI as Actions Runner
+    participant Registry as Container Registry
+
+    CI->>Registry: Build & push sha-102
+    CI->>Git: git commit "update image to sha-102"
+    Note over Git,CI: Infinite recursive loop active<br/>480 builds spawned in 25 minutes
+    Note over Registry: Egress exhausted -> 429 Too Many Requests
+    Git-->>Git: GitHub suspends repo workflows
 ```
 
 ### Root Cause Analysis

@@ -43,13 +43,22 @@ Warm
 
 Python checks the conditions from the top and runs the **first** branch whose condition is true, then skips the rest. `else` is the "nothing above matched" branch. Notice the colons at the end of each condition and the four spaces of indentation under each one: both are required.
 
+**Step 1: Top-down branch matching (`temperature = 31`)**
+
 ```mermaid
 flowchart TD
-    Start["temperature = 31"] --> C1{"temperature > 35?"}
+    Start["temperature = 31"] --> C1{"temp > 35?"}
     C1 -- "True" --> B1["print('Too hot')"]
-    C1 -- "False" --> C2{"temperature > 25?"}
-    C2 -- "True" --> B2["print('Warm') and skip rest"]
-    C2 -- "False" --> C3{"temperature > 15?"}
+    C1 -- "False" --> C2{"temp > 25?"}
+    C2 -- "True" --> B2["print('Warm') & skip rest"]
+    C2 -- "False" --> Next["Check remaining branches"]
+```
+
+**Step 2: Fallback branches if earlier conditions are False**
+
+```mermaid
+flowchart TD
+    Next["From earlier False"] --> C3{"temp > 15?"}
     C3 -- "True" --> B3["print('Pleasant')"]
     C3 -- "False" --> B4["else: print('Cold')"]
 ```

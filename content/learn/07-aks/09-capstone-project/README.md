@@ -21,43 +21,56 @@ Treat this as a project, not a checklist of isolated exercises — pieces depend
 
 Every component you practiced independently in Modules 01–08 interlocks in this production architecture:
 
+**Part 1: CI/CD Plane (Module 08)**
+
+```mermaid
+flowchart LR
+    Repo["GitHub Repo (main)<br/>-> GHA Runner"]
+    OIDC["Entra ID OIDC<br/>Federated Credential"]
+    ACR["ACR (SHA-tagged images)"]
+    API["AKS Control Plane"]
+
+    Repo -->|JWT exchange| OIDC
+    Repo -->|AcrPush| ACR
+    Repo -->|kubectl set image| API
+```
+
+**Part 2: Edge Traffic Plane (Module 04)**
+
 ```mermaid
 flowchart TD
-    subgraph CICD["CI/CD Plane (Module 08)"]
-        Repo["GitHub Repo (push to main)"]
-        GHA["GitHub Actions Runner"]
-        EntraOIDC["Microsoft Entra ID (OIDC Federated Credential)"]
-        Repo -->|Triggers workflow| GHA
-        GHA -->|Exchanges JWT id-token| EntraOIDC
-    end
+    Client["External User / Load Generator"]
+    PubIP["Azure Public IP (Standard LB)<br/>-> Ingress Controller"]
+    Pods["ClusterIP Services -> App Pods"]
 
-    subgraph Edge["External Traffic Plane (Module 04)"]
-        Client["External User / Load Generator"]
-        PubIP["Azure Public IP (Standard Load Balancer)"]
-        Ingress["Ingress Controller Pod"]
-        Client -->|HTTPS / HTTP| PubIP --> Ingress
-    end
+    Client -->|HTTPS / HTTP| PubIP
+    PubIP -->|Host & Path routing| Pods
+```
 
-    subgraph Cluster["AKS Cluster (Modules 01, 02, 03, 05, 07)"]
-        APIServer["AKS Managed Control Plane"]
-        ACR["Azure Container Registry (SHA-tagged images)"]
-        Svc["Backend ClusterIP Services"]
-        Pods["Helm-Deployed App Pods (CPU requests + Probes)"]
-        HPA["HorizontalPodAutoscaler and Cluster Autoscaler"]
-        KeyVault["Azure Key Vault (Optional CSI Secret Mount)"]
-        GHA -->|AcrPush SHA image| ACR
-        GHA -->|kubectl set image + rollout status| APIServer
-        Ingress -->|Routes Host and Path| Svc --> Pods
-        Pods -->|Kubelet AcrPull Identity| ACR
-        Pods -.->|CSI Secrets Store Provider| KeyVault
-        HPA -->|Scales replicas and node VMs| Pods
-    end
+**Part 3: Runtime Pulls, Secrets & Autoscaling (Modules 03, 05, 07)**
 
-    subgraph Observability["Telemetry Plane (Module 06)"]
-        DaemonSet["Container Insights DaemonSet (oms-agent or ama-logs)"]
-        LAW["Log Analytics Workspace (ContainerLogV2 and Metrics)"]
-        Pods -->|stdout JSON and metrics| DaemonSet -->|HTTPS batched ingestion| LAW
-    end
+```mermaid
+flowchart TD
+    HPA["HPA & Cluster Autoscaler"]
+    Pods["Helm-Deployed App Pods<br/>(CPU requests + Probes)"]
+    ACR["ACR (Kubelet AcrPull)"]
+    KV["Azure Key Vault<br/>(CSI Secrets Store)"]
+
+    HPA -->|Scales replicas & VMs| Pods
+    Pods -->|Pulls image| ACR
+    Pods -.->|Optional secret mount| KV
+```
+
+**Part 4: Telemetry & Observability Plane (Module 06)**
+
+```mermaid
+flowchart TD
+    Pods["App Pods (stdout JSON & metrics)"]
+    Agent["Container Insights DaemonSet<br/>(oms-agent / ama-logs)"]
+    LAW["Log Analytics Workspace<br/>(ContainerLogV2 & Metrics)"]
+
+    Pods --> Agent
+    Agent -->|HTTPS batched| LAW
 ```
 
 ### Shared Responsibility Summary (Managed by AKS vs. Operated by You)
@@ -90,23 +103,34 @@ flowchart TD
 - **Resolution Time:** 55 minutes
 - **Impact:** An engineer deployed the entire multi-service stack in one shot without layer-by-layer checks: external requests timed out because `Ingress` had no `ADDRESS`; after fixing `ingressClassName`, a 5x synthetic load test caused OOM kills because HPA stayed stuck at `<unknown>` (`values.yaml` dropped CPU `requests`); and after deleting the capstone resource group, an auto-created Log Analytics workspace in `DefaultResourceGroup-*` continued billing silently for weeks.
 
+**Step 1: Ingress Mismatch & HPA `<unknown>` Under Load**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Platform Engineer
     participant Ingress as AKS Ingress
-    participant HPA as HorizontalPodAutoscaler
-    participant Pods as App Pods
-    participant RG as Azure Resource Groups
+    participant HPA as HPA & App Pods
 
-    Eng->>Ingress: Deploy Helm chart and Ingress all at once
-    Ingress-->>Eng: ADDRESS column stays empty (ingressClassName mismatch)
-    Eng->>Ingress: Patch ingressClassName matching controller
-    Eng->>Pods: Drive 5x load test with k6
-    HPA->>Pods: Poll CPU utilization percentage
-    HPA-->>Eng: TARGETS shows unknown/80 percent (missing CPU requests)
-    Pods-->>Eng: Pods OOMKill instead of scaling replicas
-    Eng->>RG: Run az group delete on rg-capstone after sprint
-    Note over RG: Auto-created Log Analytics workspace in DefaultResourceGroup survives
+    Eng->>Ingress: Deploy Helm chart & Ingress together
+    Ingress-->>Eng: ADDRESS blank (ingressClassName mismatch)
+    Eng->>Ingress: Patch ingressClassName
+    Eng->>HPA: Drive 5x k6 load test
+    HPA-->>Eng: TARGETS unknown/80% (missing CPU requests)
+    Note over HPA: Pods OOMKill instead of scaling replicas
+```
+
+**Step 2: Incomplete Teardown Leaves Orphaned Workspace**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Platform Engineer
+    participant RG as rg-capstone
+    participant LAW as DefaultResourceGroup
+
+    Eng->>RG: az group delete -n rg-capstone
+    RG-->>Eng: Cluster & nodes deleted
+    Note over LAW: Auto-created Log Analytics workspace survives
+    Note over LAW: Continues billing silently for weeks
 ```
 
 ### Root Cause Analysis

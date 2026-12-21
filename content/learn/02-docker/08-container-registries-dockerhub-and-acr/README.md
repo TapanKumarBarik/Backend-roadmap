@@ -19,38 +19,22 @@
 
 An OCI container registry does not store monolithic virtual machine disks. It acts as a content-addressable storage engine storing a JSON **Image Manifest**, an **Image Configuration Blob**, and deduplicated **Content Layer Blobs**:
 
+**Step 1: Tag Resolution to OCI Manifest**
+
 ```mermaid
 flowchart TD
-    subgraph Registry["OCI Container Registry (ACR / Docker Hub)"]
-        subgraph ManifestIndex["Manifest Pointer / Tag Reference"]
-            Tag["Tag: webapp:v1.2.0"]
-            Digest["Immutable Digest: sha256:4a8b1..."]
-            Tag --> Digest
-        end
-        
-        subgraph Manifest["OCI Manifest JSON (application/vnd.oci.image.manifest.v1+json)"]
-            SchemaVersion["schemaVersion: 2"]
-            ConfigDescriptor["Config: sha256:c0ffee... (Env, Entrypoint, Labels)"]
-            LayerDescriptors["Layers Descriptors:<br/>- Layer 1: sha256:92a1... (Base OS)<br/>- Layer 2: sha256:bb40... (Runtime Deps)<br/>- Layer 3: sha256:7c9e... (Application Binary)"]
-        end
-        
-        subgraph BlobStorage["Content-Addressable Blob Storage (CAS)"]
-            BlobConfig[("Config Blob: c0ffee...<br/>JSON Metadata")]
-            Blob1[("Layer Blob: 92a1...<br/>Base OS (Shared / Cached)")]
-            Blob2[("Layer Blob: bb40...<br/>Runtime Deps")]
-            Blob3[("Layer Blob: 7c9e...<br/>Compiled Binary")]
-        end
-    end
+    Tag["Tag: webapp:v1.2.0"] --> Digest["Digest: sha256:4a8b1..."]
+    Digest --> Manifest["OCI Manifest JSON (v2)<br/>Config: sha256:c0ffee...<br/>Layers: 92a1..., bb40..., 7c9e..."]
+```
 
-    Digest --> Manifest
-    ConfigDescriptor --> BlobConfig
-    LayerDescriptors --> Blob1
-    LayerDescriptors --> Blob2
-    LayerDescriptors --> Blob3
+**Step 2: Content-Addressable Blob Storage (CAS)**
 
-    style Registry fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style Manifest fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style BlobStorage fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
+```mermaid
+flowchart LR
+    Config["Config Descriptor<br/>(sha256:c0ffee...)"] --> BlobCfg[("Config Blob<br/>JSON Metadata")]
+    Layers["Layer Descriptors"] --> Blob1[("Blob 92a1...: Base OS")]
+    Layers --> Blob2[("Blob bb40...: Runtime")]
+    Layers --> Blob3[("Blob 7c9e...: Binary")]
 ```
 
 ---
@@ -61,28 +45,11 @@ Modern production deployments target both ARM64 (AWS Graviton, Apple Silicon) an
 
 ```mermaid
 flowchart TD
-    Client["OCI Engine Pull: docker pull myacr.azurecr.io/api:v1"]
-    
-    subgraph FatManifest["OCI Index / Multi-Arch Manifest List"]
-        Index["Index Descriptor: myacr.azurecr.io/api:v1"]
-        ArchAMD["Platform: linux/amd64<br/>Manifest: sha256:1111..."]
-        ArchARM["Platform: linux/arm64<br/>Manifest: sha256:2222..."]
-        
-        Index --> ArchAMD
-        Index --> ArchARM
-    end
-
-    subgraph Runtimes["Architecture-Specific Artifacts"]
-        AMDImage["AMD64 Image Manifest + x86_64 Binary Layers"]
-        ARMImage["ARM64 Image Manifest + aarch64 Binary Layers"]
-    end
-
-    Client --> Index
-    ArchAMD -->|"Evaluated on Intel/AMD Host"| AMDImage
-    ArchARM -->|"Evaluated on Graviton/Apple Host"| ARMImage
-
-    style FatManifest fill:#1e293b,stroke:#f59e0b,stroke-width:2px,color:#f8fafc
-    style Runtimes fill:#0f172a,stroke:#64748b,stroke-width:1px,color:#f8fafc
+    Client["docker pull myacr.azurecr.io/api:v1"] --> Index["OCI Multi-Arch Index"]
+    Index --> ArchAMD["linux/amd64<br/>(sha256:1111...)"]
+    Index --> ArchARM["linux/arm64<br/>(sha256:2222...)"]
+    ArchAMD -->|"Intel/AMD Host"| AMDImg["AMD64 Manifest + x86_64 Layers"]
+    ArchARM -->|"Graviton/Apple Host"| ARMImg["ARM64 Manifest + aarch64 Layers"]
 ```
 
 ---
@@ -124,23 +91,33 @@ myregistry.azurecr.io / payment-team / order-api : v1.4.0 @ sha256:8f2a...
   2. An autoscaling event spun up node pool B, which pulled `release-v2` fresh from the registry, fetching the buggy `bbb` image.
   3. Half the cluster was running the stable build; the other half was throwing null-pointer exceptions, leading to intermittent 500 errors that evaded canary detection.
 
+**Step 1: Silent Tag Overwrite**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor HotfixDev as Rogue / Hotfix Push
-    participant Registry as Private ACR Registry
-    participant NodeA as Kubelet Node A (Cached)
-    participant NodeB as Kubelet Node B (Fresh Pull)
-    actor Traffic as Customer Ingress
+    participant Dev as Hotfix Push
+    participant Reg as Private ACR
+    participant NodeA as Node A (Cached)
 
-    HotfixDev->>Registry: docker push checkout:release-v2 (Overwrites Tag!)
-    Note over Registry: Tag 'release-v2' now points to buggy commit bbb...
-    Traffic->>NodeA: Request 1 -> Route to Pod A
-    NodeA-->>Traffic: 200 OK (Running cached stable image aaa...)
-    Traffic->>NodeB: Request 2 -> Route to Pod B
-    Note over NodeB: Node B pulls 'release-v2' -> gets buggy image bbb!
-    NodeB-->>Traffic: 500 Internal Error (Bypass validation crash)
-    Note over Traffic: Intermittent 50% failure rate across microservice fleet!
+    Dev->>Reg: docker push checkout:release-v2
+    Note over Reg: Tag 'release-v2' overwritten: aaa -> bbb
+    Note over NodeA: Still runs cached stable digest aaa
+```
+
+**Step 2: Split-Brain Autoscaling Outage**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Traffic as Ingress Traffic
+    participant NodeA as Node A (Cached aaa)
+    participant NodeB as Node B (Fresh Pull)
+
+    Traffic->>NodeA: Request 1
+    NodeA-->>Traffic: 200 OK (Stable build aaa)
+    Traffic->>NodeB: Request 2 (Pulls release-v2 -> bbb)
+    NodeB-->>Traffic: 500 Internal Error (50% fleet failure)
 ```
 
 - **The Resolution:** 

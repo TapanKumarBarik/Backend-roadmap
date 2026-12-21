@@ -19,18 +19,24 @@ You've now met the *same problem* — ship a new version safely by shifting a co
 
 In Istio, both `v1` and `v2` remain running concurrently behind the same `Service`. Progressive delivery becomes a **pure data-plane routing schedule** controlled via `VirtualService` weights (with optional header-pinned dogfooding at the top):
 
+**Step 1: Header Override & Weighted Schedule**
+
 ```mermaid
-flowchart LR
-    Requests["Incoming Mesh Traffic"] --> HeaderGate{"Header x-canary is true?"}
-    HeaderGate -->|Yes Zero Public Exposure| V2["backend-v2 Pods"]
-    HeaderGate -->|No Apply Weighted Schedule| Schedule["VirtualService Weight Gate"]
+flowchart TD
+    Requests["Incoming Mesh Traffic"] --> HeaderGate{"x-canary: true?"}
+    HeaderGate -->|Yes| V2["backend-v2 Pods (Dogfood)"]
+    HeaderGate -->|No| Schedule["VirtualService Weight Split"]
+    Schedule -->|100 -> 0| V1["backend-v1 (Stable)"]
+    Schedule -->|0 -> 100| V2
+```
 
-    Schedule -->|Canary Weights 100 to 95 to 80 to 50 to 0| V1["backend-v1 Pods (Stable)"]
-    Schedule -->|Canary Weights 0 to 5 to 20 to 50 to 100| V2
+**Step 2: SLO Gate & Instant Rollback**
 
-    V2 -->|Sidecar L7 Error Rate and p99 Telemetry| Gate{"SLO Gate Healthy?"}
+```mermaid
+flowchart TD
+    V2["backend-v2 L7 Telemetry"] --> Gate{"SLO Gate Healthy?"}
     Gate -->|Pass| Advance["Advance Weight Schedule"]
-    Gate -->|Fail Instant Abort| Rollback["Patch VirtualService Back to 100/0 (Seconds, Zero Redeploy)"]
+    Gate -->|Fail| Rollback["Patch VS to 100/0 (Zero Redeploy)"]
 ```
 
 ### Core Concepts
@@ -99,23 +105,31 @@ A canary is only useful if you *watch* the canary's health at each step. Track 1
 
 To start a 5% canary of `payments-v2`, an operator ran a manual `kubectl patch virtualservice payments` command—accidentally assigning `weight: 5` to `subset: v1` and `weight: 95` to `subset: v2`. Within 90 seconds, `v2`'s database connection pool spiked and requests timed out. Seeing the alert, a responder ran `kubectl rollout undo deployment/payments-v2`, which didn't shift traffic off `v2` at all—the `VirtualService` kept pouring 95% of requests onto `v2` until someone inspected the `VirtualService` YAML and patched weights back to `100/0`.
 
+**Phase 1: Inverted 5/95 Weight Split Overloads `v2`**
+
 ```mermaid
 sequenceDiagram
     participant Operator
-    participant K8s as Kubernetes API + istiod
-    participant Envoy as Caller Envoy Sidecars
-    participant V1 as payments-v1 (Stable)
+    participant K8s as K8s API + istiod
     participant V2 as payments-v2 (Canary)
 
-    Operator->>K8s: Patch VirtualService with v1=5 and v2=95 (inverted)
-    K8s->>Envoy: xDS pushes inverted 5/95 split within 2 seconds
-    Envoy->>V2: Routes 95% of production traffic to single v2 Pod
-    V2-->>Operator: Alerts fire - DB pool saturated and 5xx spikes
-    Operator->>K8s: Runs kubectl rollout undo deployment/payments-v2 (WRONG TOOL)
-    Note over Envoy: VirtualService still sends 95% to subset v2
-    Operator->>K8s: Inspects VirtualService and patches v1=100 and v2=0
-    K8s->>Envoy: xDS restores 100/0 split in 1 second
-    Envoy->>V1: 100% traffic returns to warm v1 Pods immediately
+    Operator->>K8s: Patch VS with v1=5, v2=95 (inverted)
+    K8s->>V2: xDS routes 95% traffic to single v2 Pod
+    V2-->>Operator: Alerts fire (DB pool & 5xx spike)
+```
+
+**Phase 2: Wrong Rollback Tool & `VirtualService` Fix**
+
+```mermaid
+sequenceDiagram
+    participant Operator
+    participant K8s as K8s API + istiod
+    participant V1 as payments-v1 (Stable)
+
+    Operator->>K8s: kubectl rollout undo deployment/payments-v2
+    Note over K8s: VS still sends 95% to v2!
+    Operator->>K8s: Patch VirtualService v1=100, v2=0
+    K8s->>V1: 100% traffic returns to v1 in 1s
 ```
 
 ### Root Cause Analysis

@@ -19,25 +19,33 @@ Real dependencies fail intermittently — a Pod restarts, a network blip drops a
 
 Unlike application-embedded libraries that duplicate logic across Go, Node, Python, and C#, Envoy runs an identical state machine on every outbound call—evaluating fault injection before starting the overall route deadline, bounding individual retry attempts inside that clock, shedding excess concurrency at the connection pool, and ejecting poisoned endpoints via outlier detection:
 
+**Step 1: Fault Injection & Route Timeout Clock**
+
 ```mermaid
 flowchart TD
-    App["Caller App (frontend)"] -->|"Outbound HTTP Request"| Sidecar["Caller Envoy Sidecar"]
-    Sidecar --> Fault{"Fault Injection Enabled?"}
-    Fault -->|"delay (fixedDelay)"| DelaySleep["Inject Artificial Sleep"]
-    Fault -->|"abort (httpStatus)"| AbortResp["Return Synthetic 503"]
-    Fault -->|"None"| RouteClock["Start Overall Route Timeout Clock"]
-    DelaySleep --> RouteClock
+    App["Caller App (frontend)"] --> Sidecar["Caller Envoy Sidecar"]
+    Sidecar --> Fault{"Fault Injection?"}
+    Fault -->|"delay / abort"| FaultOut["Inject Sleep / Synthetic 503"]
+    Fault -->|"None"| RouteClock["Start Overall Route Clock"]
+```
 
-    RouteClock --> RetryLoop["Retry Attempt Loop (attempts, perTryTimeout, retryOn)"]
-    RetryLoop --> PoolCheck{"Connection Pool Capacity Available?"}
-    PoolCheck -->|"Exceeded (maxConnections / Pending)"| FastFail["Fast Fail 503 UO (Overflow)"]
-    PoolCheck -->|"Within Limits"| OutlierPool["Select Non-Ejected Endpoint (outlierDetection)"]
-    OutlierPool -->|"Healthy Pod"| Upstream["Backend Pod"]
-    Upstream -->|"200 OK"| App
-    Upstream -->|"5xx / Timeout"| RetryGate{"Within Route Timeout & Attempts?"}
-    RetryGate -->|"Yes + Retryable"| RetryLoop
-    RetryGate -->|"Route Timeout Elapsed"| GatewayTimeout["Return 504 UT"]
-    RetryGate -->|"Retries Exhausted / Consecutive 5xx"| Eject["Eject Endpoint for baseEjectionTime"]
+**Step 2: Connection Pool & Outlier Selection**
+
+```mermaid
+flowchart TD
+    RouteClock["Overall Route Clock"] --> PoolCheck{"Pool Capacity?"}
+    PoolCheck -->|"Exceeded"| FastFail["Fast Fail 503 UO"]
+    PoolCheck -->|"Within Limits"| Outlier["Select Non-Ejected Pod"]
+    Outlier --> Upstream["Backend Pod"]
+```
+
+**Step 3: Retry Gate & Outlier Ejection**
+
+```mermaid
+flowchart TD
+    Upstream["Backend 5xx / Timeout"] --> RetryGate{"Within Clock & Attempts?"}
+    RetryGate -->|"Yes + Retryable"| Retry["Retry Attempt"]
+    RetryGate -->|"Exhausted / Timeout"| FailOut["504 UT or Eject Endpoint"]
 ```
 
 ### Core Concepts
@@ -103,22 +111,32 @@ The mesh gives you the knobs; fault injection is how you verify the *combined* b
 
 To improve reliability ahead of a flash sale, an engineer added a single catch-all route to `inventory`'s `VirtualService` with `attempts: 4`, `perTryTimeout: 1s`, and `timeout: 2s`, without splitting read (`GET`) and write (`POST`) routes and without `outlierDetection`. When one `inventory` Pod hit a GC pause lasting 1.4s per call, `orders` retried `POST /reservations` repeatedly. Worse, because `timeout: 2s` capped the overall wait at 2 seconds while 4 attempts at 1s needed 4 seconds, requests aborted mid-flight after the backend had already begun processing the first reservation—causing duplicate holds and exhausting the connection pool.
 
+**Phase 1: Non-Idempotent `POST` Times Out at 1.0s**
+
 ```mermaid
 sequenceDiagram
     participant O as Orders Pod
-    participant OE as Orders Envoy Sidecar
-    participant I1 as Inventory Pod 1 (Slow 1.4s GC)
-    participant I2 as Inventory Pod 2 (Healthy)
+    participant OE as Orders Envoy
+    participant I1 as Inventory Pod 1 (1.4s GC)
 
     O->>OE: POST /reservations (Non-idempotent)
     OE->>OE: Start Overall Timeout = 2s
     OE->>I1: Attempt 1 (perTryTimeout = 1s)
-    Note over I1: Executes reservation slowly (1.4s)
-    OE-->>I1: Per-try timeout at 1.0s (I1 keeps writing)
+    OE-->>I1: Timeout at 1.0s (I1 keeps writing)
+```
+
+**Phase 2: Retry Creates Duplicate & Pool Saturates**
+
+```mermaid
+sequenceDiagram
+    participant OE as Orders Envoy
+    participant I2 as Inventory Pod 2 (Healthy)
+    participant O as Orders Pod
+
     OE->>I2: Retry Attempt 2 (perTryTimeout = 1s)
     I2-->>OE: 201 Created (Duplicate reservation!)
-    Note over OE: If I2 took 1.1s, Overall 2s clock fires 504 UT mid-retry
-    OE-->>O: Returns 201 or 504 while connection pool queues saturate
+    Note over OE: If I2 > 1.0s, overall 2s clock fires 504 UT
+    OE-->>O: Returns 201 or 504 (pool saturates)
 ```
 
 ### Root Cause Analysis

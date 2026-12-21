@@ -19,34 +19,23 @@ In track 12 you instrumented applications to emit metrics and traces — real wo
 
 Every meshed hop passes through both a client-side and server-side Envoy proxy. Each sidecar independently increments Prometheus golden-signal counters/histograms and emits a trace span to the OpenTelemetry/Jaeger collector—while the application process itself must bridge the inbound and outbound trace headers so those independent spans stitch into one trace:
 
+**Step 1: Request & Trace Header Propagation**
+
 ```mermaid
-flowchart LR
-    subgraph PodA["Caller Pod (checkout)"]
-        AppA["App Code"]
-        EnvoyA["Caller Envoy Sidecar"]
-        AppA -->|"Outbound HTTP + Forwarded Headers"| EnvoyA
-    end
+flowchart TD
+    AppA["Caller App (checkout)"] -->|"Forward traceparent"| EnvoyA["Caller Envoy Sidecar"]
+    EnvoyA -->|"mTLS + traceparent"| EnvoyB["Server Envoy Sidecar"]
+    EnvoyB -->|"Inbound + traceparent"| AppB["Dest App (backend)"]
+```
 
-    subgraph PodB["Destination Pod (backend)"]
-        EnvoyB["Server Envoy Sidecar"]
-        AppB["App Code"]
-        EnvoyB -->|"Inbound HTTP + traceparent"| AppB
-    end
+**Step 2: Metrics & Span Collection (`istio-system`)**
 
-    subgraph TelemetryStack["Observability Stack (istio-system)"]
-        Prom["Prometheus"]
-        Kiali["Kiali Service Graph"]
-        Grafana["Grafana Dashboards"]
-        Jaeger["Jaeger / OTel Collector"]
-        Prom --> Kiali
-        Prom --> Grafana
-    end
-
-    EnvoyA -->|"mTLS Request + x-b3 / traceparent"| EnvoyB
-    Prom -->|"Scrapes :15020/stats/prometheus"| EnvoyA
-    Prom -->|"Scrapes :15020/stats/prometheus"| EnvoyB
-    EnvoyA -->|"Emits Client Span"| Jaeger
-    EnvoyB -->|"Emits Server Span"| Jaeger
+```mermaid
+flowchart TD
+    Envoy["Envoy Sidecars"] -->|":15020/stats/prometheus"| Prom["Prometheus"]
+    Prom --> Kiali["Kiali Service Graph"]
+    Prom --> Grafana["Grafana Dashboards"]
+    Envoy -->|"Client & Server Spans"| Jaeger["Jaeger / OTel Collector"]
 ```
 
 ### Core Concepts
@@ -116,21 +105,31 @@ The proxies generating all this cost CPU and produce a lot of data. Two knobs wo
 
 Two changes landed in the same release window: (1) a team refactored `orders` to use a fresh HTTP client wrapper that created clean request headers without copying inbound `traceparent` / `x-b3-traceid` headers, and (2) another engineer tightened `AuthorizationPolicy` in `orders`' namespace without exempting Prometheus scraping on `:15020`. When `payments` slowed down, engineers looked at Kiali and saw zero recent edges for `orders` ("looks idle!"), while Jaeger failed to connect `checkout -> orders -> payments` into a single waterfall.
 
+**Phase 1: Dropped `traceparent` Mints New Trace ID**
+
 ```mermaid
 sequenceDiagram
     participant C as Checkout Envoy
     participant OA as Orders App
     participant OE as Orders Envoy
-    participant P as Prometheus
-    participant J as Jaeger Collector
 
-    C->>OA: HTTP GET + traceparent: 00-abc123-111-01
-    C->>J: Report Span (trace_id=abc123, span=111)
+    C->>OA: HTTP GET (traceparent: 00-abc123-111-01)
+    Note over C: Reports span trace_id=abc123 to Jaeger
     OA->>OE: Outbound HTTP GET (traceparent DROPPED)
-    OE->>OE: Generates brand-new trace_id=xyz999
-    OE->>J: Report Span (trace_id=xyz999, unlinked orphan)
+    OE->>OE: Mints brand-new trace_id=xyz999
+```
+
+**Phase 2: Orphan Span & Blocked Prometheus Scrape**
+
+```mermaid
+sequenceDiagram
+    participant OE as Orders Envoy
+    participant J as Jaeger Collector
+    participant P as Prometheus
+
+    OE->>J: Report Span (trace_id=xyz999, orphan)
     P->>OE: Scrape GET :15020/stats/prometheus
-    OE-->>P: HTTP 403 RBAC denied (Kiali graph stays blank)
+    OE-->>P: HTTP 403 RBAC denied (Kiali stays blank)
 ```
 
 ### Root Cause Analysis

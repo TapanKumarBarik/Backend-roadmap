@@ -46,12 +46,12 @@ Hello, world
 > Every example in this track is a complete program. Press Run, then change a number or a word and press Run again. Changing things and watching what happens teaches faster than reading.
 
 ```mermaid
-flowchart LR
-    Code["Python Source Code"] --> Interactive["Interactive Prompt (python)"]
-    Code --> File["Script File (python hello.py)"]
-    Code --> Runner["In-Page Runner (Press Run)"]
-    Interactive --> Eval["Evaluate & Print Immediately"]
-    File --> Exec["Run Top to Bottom"]
+flowchart TD
+    Code["Python Code"] --> Interactive["REPL (python)"]
+    Code --> File["Script (hello.py)"]
+    Code --> Runner["In-Page Runner"]
+    Interactive --> Eval["Eval & Print"]
+    File --> Exec["Run Top-Down"]
     Runner --> Exec
 ```
 
@@ -86,7 +86,7 @@ print(score)
 The right side is worked out first (10 + 5 = 15), and then the name `score` is pointed at the result.
 
 ```mermaid
-flowchart LR
+flowchart TD
     Step1["1. score points to 10"] --> Step2["2. Evaluate RHS: 10 + 5 = 15"]
     Step2 --> Step3["3. Rebind score to new value 15"]
 ```

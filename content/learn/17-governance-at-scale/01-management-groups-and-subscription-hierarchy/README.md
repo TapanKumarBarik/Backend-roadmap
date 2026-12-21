@@ -19,24 +19,22 @@ Module 00 argued that a real org needs *many subscriptions* and *a structure abo
 
 Azure organizes every governable entity into a strict five-level scope tree (with up to six custom management group levels nested beneath the automatic Tenant Root Group). Assignments always inherit downward and never sideways between siblings:
 
+**Step 1: Management Group Hierarchy**
+
 ```mermaid
 flowchart TD
-    Root["Tenant Root Management Group (Automatic, equals Tenant ID)"]
-    Org["mg-org (Org Root MG: Allowed Locations Audit + Platform Reader RBAC)"]
-    Prod["mg-prod (Production MG: Strict SKU and Egress Deny)"]
-    NonProd["mg-nonprod (Non-Production MG: Permissive Dev Guardrails)"]
-    SubDev["Subscription: sub-dev (Billing + Quota Boundary)"]
-    SubProd["Subscription: sub-prod (Billing + Quota Boundary)"]
-    RG["Resource Group: rg-app (Lifecycle Container)"]
-    Res["Resource: Storage Account or AKS Cluster"]
+    Root["Tenant Root MG (Equals Tenant ID)"] -->|Level 1| Org["mg-org (Org Baseline)"]
+    Org -->|Inherits| Prod["mg-prod (Strict SKU & Egress Deny)"]
+    Org -->|Inherits| NonProd["mg-nonprod (Permissive Dev)"]
+```
 
-    Root -->|Level 1 MG| Org
-    Org -->|Inherits org baseline down| Prod
-    Org -->|Inherits org baseline down| NonProd
-    Prod -->|Enforces Prod Deny down| SubProd
-    NonProd -->|Inherits org baseline only| SubDev
-    SubDev -->|Contains| RG
-    RG -->|Contains| Res
+**Step 2: Subscription, Resource Group & Resource**
+
+```mermaid
+flowchart TD
+    Prod["mg-prod / mg-nonprod"] --> Sub["Subscription (Billing + Quota)"]
+    Sub --> RG["Resource Group (rg-app)"]
+    RG --> Res["Resource (Storage / AKS)"]
 ```
 
 ### The tree: tenant root -> management groups -> subscriptions -> RGs -> resources
@@ -171,21 +169,31 @@ resource "azurerm_role_assignment" "platform_readers" {
 
 A platform engineer discovered that a newly provisioned `sub-payments-prod` subscription was missing the company's "Deny Public IP Addresses" guardrail. Checking the older `sub-web-prod` subscription, the engineer saw the policy had originally been assigned directly at `/subscriptions/<sub-web-prod>` rather than on their shared `mg-prod` parent—leaving sibling `sub-payments-prod` completely uncovered. Attempting an urgent fix during an incident bridge, the engineer ran `az policy assignment create` with `Deny` mode, omitting the `mg-prod` segment and targeting the Tenant Root Management Group instead.
 
+**Phase 1: Subscription Policy Fails to Flow Sideways**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Platform Engineer
-    participant SubWeb as sub-web-prod (Sibling Subscription)
-    participant RootMG as Tenant Root MG (All Orgs Descendants)
-    participant Sandbox as 14 Sandbox and Hub Subscriptions
+    participant RootMG as Tenant Root MG (All Orgs)
+    participant Sandbox as 14 Sandbox & Hub Subs
 
-    Note over SubWeb: Earlier policy assigned at subscription scope never flowed sideways to sub-payments-prod
-    Eng->>RootMG: Assign Deny Public IP Policy at Tenant Root MG scope
-    RootMG-->>Sandbox: Policy inherits downward to every MG and subscription immediately
-    Sandbox->>RootMG: CI/CD deploys test Load Balancer and Hub VPN Gateway
-    RootMG-->>Sandbox: 403 RequestDisallowedByPolicy blocks all deployments org-wide
-    Eng->>RootMG: Attempt child Allow override on mg-sandbox
-    RootMG-->>Eng: Override ignored because inherited Deny cannot be loosened
-    Eng->>RootMG: Delete Root MG assignment and move policy to mg-prod
+    Note over Eng: Policy on sub-web-prod never flowed to sub-payments-prod
+    Eng->>RootMG: Assign Deny Public IP at Tenant Root MG
+    RootMG-->>Sandbox: Policy inherits downward org-wide
+    Sandbox->>RootMG: CI/CD deploys Load Balancer & VPN GW
+    RootMG-->>Sandbox: 403 RequestDisallowedByPolicy org-wide
+```
+
+**Phase 2: Child Override Ignored & Root Fix**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Platform Engineer
+    participant RootMG as Tenant Root MG
+
+    Eng->>RootMG: Attempt Allow override on mg-sandbox
+    RootMG-->>Eng: Ignored (inherited Deny cannot be loosened)
+    Eng->>RootMG: Delete Root assignment & move to mg-prod
 ```
 
 ### Root Cause Analysis

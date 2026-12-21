@@ -17,36 +17,41 @@ When shipping an updated container image to production, how that image replaces 
 
 ### Strategy Comparison: Rolling vs Blue/Green vs Canary
 
+**Part 1: Rolling Update (Default Kubernetes)**
+
 ```mermaid
 flowchart TD
-    subgraph S1 ["1. Rolling Update (Default K8s)"]
-        direction LR
-        R1["Pod v1 (Active)"] --- R2["Pod v1 (Terminating)"] --- R3["Pod v2 (Surging)"] --- R4["Pod v2 (Active)"]
-        RNote["Gradual replacement within same cluster budget.<br/>Zero extra infra cost, but mixed versions run simultaneously."]
-        R1 --- RNote
-    end
+    R1["Pod v1 (Active)"] --> R2["Pod v1 (Terminating)"]
+    R3["Pod v2 (Surging)"] --> R4["Pod v2 (Active)"]
+    RNote["Gradual replacement within cluster budget<br/>Zero extra cost, mixed versions run together"]
+    R2 --- RNote
+    R4 --- RNote
+```
 
-    subgraph S2 ["2. Blue/Green Deployment (Atomic Flip)"]
-        direction TB
-        Svc["Service: api-service"]
-        Blue["Blue Deployment (v1.0)<br/>100% Traffic (Active)"]
-        Green["Green Deployment (v2.0)<br/>0% Traffic (Smoke Tested)"]
-        Svc -->|spec.selector: version=blue| Blue
-        Svc -.->|Atomic Selector Flip!| Green
-        BNote["Instant 100% cutover; instant 0-second rollback.<br/>Requires 200% capacity during cutover."]
-        Green --- BNote
-    end
+**Part 2: Blue/Green Deployment (Atomic Flip)**
 
-    subgraph S3 ["3. Canary Deployment (Traffic Slice)"]
-        direction TB
-        Ing["L7 Ingress / Service Mesh"]
-        Stable["Stable Pool (v1.0)<br/>90% Traffic"]
-        Canary["Canary Pool (v2.0)<br/>10% Traffic"]
-        Ing -->|90% Weight| Stable
-        Ing -->|10% Weight| Canary
-        CNote["Granular blast radius; verified by live Prometheus metrics.<br/>Requires L7 traffic router or weighted Ingress."]
-        Canary --- CNote
-    end
+```mermaid
+flowchart TD
+    Svc["Service: api-service"]
+    Blue["Blue (v1.0)<br/>100% Traffic (Active)"]
+    Green["Green (v2.0)<br/>0% Traffic (Smoke Tested)"]
+    BNote["Instant 0s cutover & rollback<br/>Requires 200% capacity during cutover"]
+    Svc -->|"selector: version=blue"| Blue
+    Svc -.->|"Atomic Selector Flip"| Green
+    Green --- BNote
+```
+
+**Part 3: Canary Deployment (Traffic Slice)**
+
+```mermaid
+flowchart TD
+    Ing["L7 Ingress / Service Mesh"]
+    Stable["Stable Pool (v1.0)<br/>90% Traffic"]
+    Canary["Canary Pool (v2.0)<br/>10% Traffic"]
+    CNote["Small blast radius, Prometheus-verified<br/>Requires L7 router or weighted Ingress"]
+    Ing -->|"90% Weight"| Stable
+    Ing -->|"10% Weight"| Canary
+    Canary --- CNote
 ```
 
 ---
@@ -55,21 +60,35 @@ flowchart TD
 
 In modern CI/CD, the database must remain compatible across both old and new application versions:
 
+**Part 1: Expand & Parallel Run (Zero-Downtime Dual Write)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant AppOld as Application v1 (Active)
-    participant DB as Production Database
-    participant AppNew as Application v2 (Deploying)
+    participant AppOld as App v1 (Active)
+    participant DB as Production DB
+    participant AppNew as App v2 (Deploying)
 
-    Note over DB: Phase 1: EXPAND (Additive Migration)<br/>Add new column 'phone_number' (NULLABLE). Do NOT drop old columns!
-    AppOld->>DB: Reads and writes old 'contact_num' column
-    Note over AppNew: Phase 2: PARALLEL RUN (Deploy v2)<br/>v2 writes to BOTH old and new columns, reads from new
-    AppNew->>DB: Writes 'contact_num' AND 'phone_number'
-    Note over DB: Both v1 and v2 operate simultaneously with ZERO crashes!
-    Note over DB: Phase 3: BACKFILL<br/>Asynchronous worker backfills legacy records
-    Note over AppOld: Phase 4: DECOMMISSION v1<br/>100% of traffic now on v2
-    Note over DB: Phase 5: CONTRACT (Cleanup Migration)<br/>Drop obsolete column 'contact_num' weeks later
+    Note over DB: 1. EXPAND: Add nullable phone_number<br/>Keep old contact_num column
+    AppOld->>DB: Read & write contact_num
+    Note over AppNew: 2. PARALLEL RUN: Deploy v2
+    AppNew->>DB: Write contact_num & phone_number
+    Note over DB: v1 & v2 run concurrently with 0 crashes
+```
+
+**Part 2: Backfill, Decommission & Contract**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant AppOld as App v1 (Draining)
+    participant DB as Production DB
+    participant AppNew as App v2 (Active)
+
+    Note over DB: 3. BACKFILL: Async worker migrates rows
+    Note over AppOld: 4. DECOMMISSION v1 (100% on v2)
+    AppNew->>DB: Read & write phone_number only
+    Note over DB: 5. CONTRACT: Drop contact_num later
 ```
 
 ---
@@ -117,28 +136,35 @@ The deployment pipeline executed a standard Kubernetes rolling update. Within 45
 
 ### The Catastrophic Failure Sequence
 
+**Part 1: Destructive DDL Breaks Running v1 Pods**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor CI as CI/CD Pipeline
-    participant DB as Production Database
-    participant K8s as Deployment Controller
-    participant OldPods as Old Pods v1 (20 Replicas)
-    participant NewPods as New Pods v2 (Surging 5 Replicas)
-    actor Users as Active Subscribers
+    participant DB as Production DB
+    participant OldPods as Old Pods v1 (20x)
 
-    CI->>DB: Apply DDL migration: ALTER TABLE users RENAME account_status TO membership_tier
-    DB-->>CI: Column renamed instantly!
-    CI->>K8s: Trigger rolling update: kubectl set image deployment/profile ...
-    K8s->>NewPods: Provision 5 surging v2 Pods
-    Users->>OldPods: GET /profile/status (15,000 req/sec)
-    Note over OldPods: Old Pod queries: SELECT account_status FROM users...<br/>DB Error: Column 'account_status' does NOT exist!
-    OldPods-->>Users: HTTP 500 Internal Server Error (Outage begins!)
-    Users->>NewPods: GET /profile/status
-    Note over NewPods: New Pod queries: SELECT membership_tier FROM users...<br/>Succeeds, BUT NewPods take 100% of remaining traffic!
-    Note over NewPods: Surging pods hit CPU exhaustion -> OOMKilled!
-    CI->>K8s: SRE executes PANIC rollback: kubectl rollout undo!
-    Note over K8s: Rolling back deploys v1 Pods that ALL fail because column is gone!<br/>Total platform blackout!
+    CI->>DB: ALTER TABLE users RENAME account_status TO membership_tier
+    DB-->>CI: Column renamed instantly
+    Note over CI: Triggers rolling update (surging v2)
+    Note over OldPods: Queries SELECT account_status<br/>Error: Column does NOT exist
+    OldPods-->>CI: HTTP 500 Internal Server Error
+```
+
+**Part 2: Surge Exhaustion & Failed Rollback Blackout**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Users as Active Users
+    participant NewPods as New Pods v2 (5x)
+    participant K8s as K8s Controller
+
+    Users->>NewPods: GET /profile/status (15k req/s)
+    Note over NewPods: Queries membership_tier (succeeds)<br/>CPU exhaustion -> OOMKilled
+    K8s->>K8s: SRE runs kubectl rollout undo
+    Note over K8s: Rolls back to v1 Pods<br/>All v1 crash - total blackout
 ```
 
 ### Root Cause Analysis

@@ -19,18 +19,34 @@ A subscription key answers "which consumer is this?" but not "is this a real, au
 
 APIM evaluates consumer metering and cryptographic identity in sequence inside the inbound pipeline, fetching live Entra signing keys (JWKS) from the tenant's OpenID Connect metadata endpoint so bad tokens short-circuit with `401` or `403` before reaching your backend:
 
+**Step 1: Subscription Key & JWT Validation**
+
 ```mermaid
-flowchart LR
-    Caller["API Consumer (Subscription Key + Bearer JWT)"] --> KeyCheck{"1. Subscription Key Valid?"}
-    KeyCheck -->|Missing or Invalid| Fail401A["401 Access Denied (Missing subscription key)"]
-    KeyCheck -->|Valid Plan| JWTCheck{"2. validate-jwt: Signature, exp, iss, aud"}
+flowchart TD
+    Caller["API Consumer\n(Sub Key + Bearer JWT)"]
+    KeyCheck["1. Subscription Key Check"]
+    Fail401A["401 Access Denied\n(Missing key)"]
+    JWTCheck["2. validate-jwt\n(Entra JWKS: sig, exp, iss, aud)"]
+    Fail401B["401 Invalid Token"]
 
-    EntraJWKS["Entra ID openid-configuration & JWKS Keys"] -.->|Dynamic key fetch| JWTCheck
+    Caller --> KeyCheck
+    KeyCheck -->|Invalid| Fail401A
+    KeyCheck -->|Valid| JWTCheck
+    JWTCheck -->|Fail| Fail401B
+```
 
-    JWTCheck -->|Bad sig, expired, or aud/iss mismatch| Fail401B["401 Invalid or missing token"]
-    JWTCheck -->|Valid Token| ClaimCheck{"3. required-claims: scp or roles present?"}
-    ClaimCheck -->|Missing Scope or Role| Fail403["403 Forbidden (Authenticated but unauthorized)"]
-    ClaimCheck -->|Authorized| Backend["4. Forward to Orders Container App -> 200 OK"]
+**Step 2: Claims Authorization & Backend**
+
+```mermaid
+flowchart TD
+    ValidJWT["Valid JWT Token"]
+    ClaimCheck{"3. required-claims\n(scp / roles present?)"}
+    Fail403["403 Forbidden\n(Unauthorized)"]
+    Backend["4. Forward to Orders\nContainer App -> 200 OK"]
+
+    ValidJWT --> ClaimCheck
+    ClaimCheck -->|Missing claim| Fail403
+    ClaimCheck -->|Authorized| Backend
 ```
 
 ### Two different questions: identification vs. authentication
@@ -139,23 +155,31 @@ Auth is mostly policy XML plus an Entra ID app registration. The registration us
 
 Months before the incident, a developer pasted a static Entra ID certificate into `<issuer-signing-keys>` inside `validate-jwt` instead of referencing `<openid-config>`. When Entra rotated its signing keys, every newly issued token carried a new `kid` header and failed signature validation with `401`. During the rushed hotfix, the team switched to the `v2.0` `<openid-config>` URL and set `<issuer>` to `login.microsoftonline.com/<tenant>/v2.0`, while the Entra app registration was still configured to issue `v1` tokens (`sts.windows.net` issuer and bare `<app-id>` audience instead of `api://<app-id>`). Calls continued failing `401` until an engineer decoded a live token and aligned `<audience>` and `<issuer>`.
 
+**Phase 1: Key Rotation & v1/v2 Mismatch**
+
 ```mermaid
 sequenceDiagram
     participant App as Mobile App
     participant Entra as Entra ID
     participant APIM as APIM validate-jwt
 
-    Note over Entra,APIM: Phase 1 - Entra rotates signing key while APIM holds static certificate
     App->>Entra: Request access token
     Entra-->>App: Signed JWT (new kid)
-    App->>APIM: GET /orders/ with new Bearer JWT
-    APIM-->>App: 401 Invalid token (static cert does not match kid)
+    App->>APIM: GET /orders/ (static cert in APIM)
+    APIM-->>App: 401 Invalid token (kid mismatch)
+    Note over APIM: Hotfix adds v2.0 openid-config, still v1 token
+    App->>APIM: Retry GET /orders/
+    APIM-->>App: 401 Invalid token (aud/iss mismatch)
+```
 
-    Note over Entra,APIM: Phase 2 - Hotfix adds v2.0 openid-config but policy aud/iss mismatch v1 token
-    App->>APIM: Retry GET /orders/ with valid JWT
-    APIM-->>App: 401 Invalid token (v2 issuer/audience mismatch)
+**Phase 2: Aligned `openid-config`, `aud`, `iss`**
 
-    Note over Entra,APIM: Fix - Decode live token, match openid-config + aud + iss
+```mermaid
+sequenceDiagram
+    participant App as Mobile App
+    participant APIM as APIM validate-jwt
+
+    Note over APIM: Decode live token; align openid-config + aud + iss
     App->>APIM: GET /orders/ with aligned policy
     APIM-->>App: 200 OK
 ```

@@ -19,46 +19,41 @@ Every module so far taught one piece in isolation. Real Azure networks are the *
 ### Target Topology
 Put **everything in a single resource group** (e.g. `capstone-rg`) so one `az group delete` removes it all:
 
+**Part 1: Public Ingress via Application Gateway (Spoke A)**
+
 ```mermaid
-flowchart TB
-    Internet["Public Internet"] -->|"HTTPS / HTTP Ingress"| AGW["Application Gateway (Spoke A appgw-subnet)"]
+flowchart TD
+    Internet["Public Internet"] -->|"HTTP/HTTPS"| AGW["App Gateway (appgw-subnet)"]
+    AGW -->|"Backend Pool"| AppA["Backend Container A (workload-subnet:80)"]
+```
 
-    subgraph SpokeA["Spoke A VNet (10.1.0.0/16)"]
-        AGWSub["appgw-subnet (Dedicated - No UDR blocking control plane)"]
-        SubA["workload-subnet + NSG + UDR to 10.0.1.4"]
-        AppA["Backend Container A (Port 80)"]
-        AGW --> AGWSub
-        SubA --- AppA
-    end
+**Part 2: Hub-and-Spoke Firewall, Peering & Private DNS**
 
-    subgraph Hub["Hub VNet (10.0.0.0/16)"]
-        FW["Azure Firewall (AzureFirewallSubnet 10.0.1.4)"]
-        DNS["Private DNS Zone (corp.internal - Linked to Hub + Spokes)"]
-    end
-
-    subgraph SpokeB["Spoke B VNet (10.2.0.0/16)"]
-        SubB["workload-subnet + NSG + UDR to 10.0.1.4"]
-        AppB["Backend Web App (Port 80)"]
-        SubB --- AppB
-    end
-
-    AGW -->|"Routes HTTP to Backend Pool"| AppA
-    SubA ---|"Peering (AllowForwardedTraffic)"| FW
-    FW ---|"Peering (AllowForwardedTraffic)"| SubB
-    FW -->|"Application Rule (1 Allowed FQDN Only)"| Internet
+```mermaid
+flowchart TD
+    SubA["Spoke A (10.1.0.0/16)<br/>workload-subnet + UDR"] ---|"Peering (Forwarded)"| FW["Hub VNet (10.0.0.0/16)<br/>Firewall (10.0.1.4)<br/>Private DNS (corp.internal)"]
+    FW ---|"Peering (Forwarded)"| SubB["Spoke B (10.2.0.0/16)<br/>workload-subnet + UDR"]
+    FW -->|"App Rule (1 FQDN)"| Internet["Allowed Internet Egress"]
 ```
 
 ### Build Dependency Order
 Provisioning in the wrong order causes circular errors (creating UDRs before knowing the Firewall's private IP) or slow troubleshooting loops:
 
+**Build Order: Foundation (Steps 1-4)**
+
+```mermaid
+flowchart TD
+    S1["1. VNets and Subnets"] --> S2["2. Hub Firewall + Private IP"]
+    S2 --> S3["3. Workload UDRs (to FW IP)"]
+    S3 --> S4["4. Peerings (Forwarded Traffic)"]
+```
+
+**Build Order: Policy & Workloads (Steps 5-7)**
+
 ```mermaid
 flowchart LR
-    S1["1. VNets and Subnets"] --> S2["2. Hub Firewall + Record Private IP"]
-    S2 --> S3["3. Workload UDRs (to Firewall IP)"]
-    S3 --> S4["4. Bidirectional Peerings (Forwarded Traffic)"]
-    S4 --> S5["5. NSGs + Private DNS (corp.internal)"]
-    S5 --> S6["6. Container Backend (Port 80)"]
-    S6 --> S7["7. App Gateway + Matching Probe"]
+    S5["5. NSGs +<br/>Private DNS"] --> S6["6. Container<br/>Backend (:80)"]
+    S6 --> S7["7. App Gateway<br/>+ Probe"]
 ```
 
 *(Keep `appgw-subnet` separate from workload UDRs so a `0.0.0.0/0 -> VirtualAppliance` default route does not break Application Gateway v2's management plane!)*
@@ -104,23 +99,31 @@ Finally, **tear everything down** and confirm nothing is left.
 
 ## 3. Production War Story Post-Mortem: "Provisioning Succeeded" vs. Broken End-to-End Wiring
 
+**Step 1: Broad UDR Breaks App Gateway Control Plane**
+
 ```mermaid
 sequenceDiagram
     participant CI as Deployment Pipeline
     participant AGW as App Gateway (Spoke A)
-    participant SubA as Spoke A App Subnet
-    participant FW as Hub Firewall (10.0.1.4)
+
+    Note over CI,AGW: ARM reports ProvisioningState Succeeded
+    CI->>AGW: Request http://agw-pip/
+    AGW-->>CI: HTTP 502 Bad Gateway
+    Note over AGW: appgw-subnet UDR broke GatewayManager plane
+```
+
+**Step 2: Missing Spoke B Private DNS Link**
+
+```mermaid
+sequenceDiagram
+    participant SubA as Spoke A Subnet
+    participant SubB as Spoke B Subnet
     participant DNS as Private DNS corp.internal
 
-    Note over CI,DNS: ARM Template reports 100 percent ProvisioningState Succeeded
-    CI->>AGW: Request http://agw-pip/
-    AGW-->>CI: HTTP 502 Bad Gateway (appgw-subnet UDR broke GatewayManager control plane)
-
-    Note over SubA,DNS: Meanwhile in Spoke B - internal lookup fails
     SubA->>DNS: Resolve backend.corp.internal
     DNS-->>SubA: 10.1.1.10 (Spoke A linked)
-    Note over FW: Spoke B not linked to corp.internal -> NXDOMAIN!
-    Note over CI: SEV-1 Go-Live Blocked - Infrastructure green, topology broken at 3 boundaries
+    SubB->>DNS: Resolve backend.corp.internal
+    DNS-->>SubB: NXDOMAIN (Spoke B not linked)
 ```
 
 ### The Incident

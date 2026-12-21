@@ -19,20 +19,30 @@ You've met the network-security pieces separately and never as a *stack*: NSGs a
 
 A single user request traversing an external edge into a Pod's downstream database call crosses four distinct network control planes, while any unauthorized outbound C2 or exfiltration attempt hits both in-cluster Pod egress policy and node-level Azure Firewall inspection:
 
+**Step 1: Perimeter & Ingress Layers**
+
 ```mermaid
-flowchart LR
-    User["External Client"] -->|HTTPS 443| Edge["Layer 1: Subnet NSG / Azure Firewall (IP, Port, CIDR)"]
-    Edge -->|Allowed Edge Traffic| WAF["Layer 2: Ingress Controller + WAF (L7 HTTP Inspection)"]
+flowchart TD
+    User["External Client"] -->|HTTPS 443| Edge["Layer 1: Subnet NSG / Azure Firewall"]
+    Edge -->|Allowed Edge Traffic| WAF["Layer 2: Ingress Controller + WAF (L7)"]
+    WAF -->|mTLS + NetPol Ingress| AppPod["Frontend Pod"]
+```
 
-    subgraph Cluster["Kubernetes Cluster (Zero-Trust Interior)"]
-        AppPod["Frontend Pod"] -->|Egress Rule + Callee Ingress Rule| APIPod["Backend API Pod"]
-        APIPod -->|UDP and TCP Port 53| DNS["CoreDNS (kube-system)"]
-        APIPod -->|mTLS Sidecar + NetworkPolicy| DBPod["Database Pod"]
-        APIPod -.->|Blocked Unknown Egress| DropPod["Dropped by Default-Deny Egress"]
-    end
+**Step 2: Zero-Trust Cluster Interior**
 
-    WAF -->|mTLS + NetworkPolicy Ingress| AppPod
-    Cluster -->|Approved Image Pulls Only| FWOut["Azure Firewall FQDN Rule (*.azurecr.io)"]
+```mermaid
+flowchart TD
+    AppPod["Frontend Pod"] -->|Egress + Ingress| APIPod["Backend API Pod"]
+    APIPod -->|UDP/TCP 53| DNS["CoreDNS (kube-system)"]
+    APIPod -->|mTLS + NetPol| DBPod["Database Pod"]
+```
+
+**Step 3: Egress Control & Azure Firewall**
+
+```mermaid
+flowchart TD
+    APIPod["Backend API Pod"] -.->|Unknown Egress| DropPod["Dropped by Default-Deny"]
+    APIPod -->|Approved Pulls| FWOut["Azure Firewall (*.azurecr.io)"]
 ```
 
 ### Core Concepts
@@ -133,25 +143,32 @@ For `az network firewall application-rule create ... --target-fqdns "*.azurecr.i
 
 ### What Happened
 
+**Phase 1: Default-Deny Egress Silently Breaks DNS**
+
 ```mermaid
 sequenceDiagram
     participant Sec as Platform Security
     participant K8s as Calico CNI / K8s API
     participant Pod as checkout-api Pod
+
+    Sec->>K8s: Apply default-deny-egress (policyTypes Egress)
+    Pod->>K8s: UDP 53 DNS Query for payments-db
+    K8s--xPod: Packet Dropped by Default-Deny Egress
+    Pod-->>Sec: 503 Alert (Temporary failure in name resolution)
+```
+
+**Phase 2: Allow-DNS Carve-Out Restores Traffic**
+
+```mermaid
+sequenceDiagram
+    participant Pod as checkout-api Pod
     participant DNS as CoreDNS (kube-system)
     participant DB as payments-db Service
 
-    Sec->>K8s: Apply default-deny-egress (podSelector empty, policyTypes Egress)
-    K8s-->>Sec: NetworkPolicy Created
+    Note over Pod,DNS: After allow-dns NetPol (kube-system UDP/TCP 53)
     Pod->>DNS: UDP 53 Query for payments-db
-    K8s--xPod: Packet Dropped by Default-Deny Egress
-    Pod->>Pod: Log error Temporary failure in name resolution
-    Pod-->>Sec: 503 Service Unavailable Alert (Misdiagnosed as DB Outage)
-    Sec->>K8s: Inspect Pod Egress Rules and Notice Missing kube-system DNS Allow
-    Sec->>K8s: Apply allow-dns NetworkPolicy (kube-system UDP and TCP 53)
-    Pod->>DNS: UDP 53 Query for payments-db
-    DNS-->>Pod: Returns ClusterIP 10.96.42.18
-    Pod->>DB: TCP 5432 Connection (Permitted by DB Egress Rule)
+    DNS-->>Pod: Return ClusterIP 10.96.42.18
+    Pod->>DB: TCP 5432 Connection (Permitted)
     DB-->>Pod: 200 Query Success (Service Restored)
 ```
 

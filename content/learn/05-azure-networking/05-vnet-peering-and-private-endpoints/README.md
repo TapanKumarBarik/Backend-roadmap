@@ -15,28 +15,25 @@ Real Azure networks are never a single VNet. **VNet peering** connects Virtual N
 
 **Private Endpoints** complement peering by pulling Azure PaaS services (Storage, Azure SQL, Key Vault) off the public internet onto a dedicated network interface (NIC) with a private IP inside your subnet—and they depend directly on the Private DNS mechanics from Module 03.
 
+**Part 1: Hub-and-Spoke Peering & Non-Transitivity**
+
 ```mermaid
-flowchart LR
-    subgraph SpokeA["Spoke A VNet (10.1.0.0/16)"]
-        VM_A["App VM (10.1.1.4)"]
-        PE["Private Endpoint NIC (10.1.1.10)"]
-    end
+flowchart TD
+    Hub["Hub VNet (10.0.0.0/16)<br/>Firewall / NVA (10.0.1.4)"]
+    SpokeA["Spoke A VNet (10.1.0.0/16)<br/>App VM (10.1.1.4)"]
+    SpokeB["Spoke B VNet (10.2.0.0/16)<br/>Worker VM (10.2.1.4)"]
 
-    subgraph Hub["Hub VNet (10.0.0.0/16)"]
-        FW["Hub Firewall or NVA (10.0.1.4)"]
-    end
+    SpokeA ---|"1. Peering Pair (Connected)"| Hub
+    Hub ---|"2. Peering Pair (Connected)"| SpokeB
+    SpokeA -.->|"3. No Direct Transitivity (Blocked)"| SpokeB
+```
 
-    subgraph SpokeB["Spoke B VNet (10.2.0.0/16)"]
-        VM_B["Worker VM (10.2.1.4)"]
-    end
+**Part 2: Private Endpoint Backbone Path**
 
-    PaaS["Azure Storage Account (Public Access Disabled)"]
-
-    VM_A ---|"1. Peering Link Pair (Connected)"| Hub
-    Hub ---|"2. Peering Link Pair (Connected)"| SpokeB
-    VM_A -.->|"3. No Direct Transitivity (Blocked by Default)"| VM_B
-    VM_A -->|"4. Private Backbone via NIC"| PE
-    PE -->|"Private Link"| PaaS
+```mermaid
+flowchart TD
+    VM_A["App VM (10.1.1.4)"] -->|"Private Backbone"| PE["Private Endpoint NIC (10.1.1.10)"]
+    PE -->|"Private Link"| PaaS["Azure Storage (Public Access Off)"]
 ```
 
 ### Core Mechanics That Catch Engineers Off Guard
@@ -45,16 +42,24 @@ flowchart LR
 3. **Peering Is NOT Transitive:** If `spokeA-vnet` peers with `hub-vnet` and `spokeB-vnet` peers with `hub-vnet`, **Spoke A cannot reach Spoke B through the hub by default.** To allow spoke-to-spoke connectivity you must either peer them directly or route traffic through a hub appliance (Azure Firewall or NVA) using User-Defined Routes (UDRs) and `--allow-forwarded-traffic`.
 4. **Private Endpoints Depend on `privatelink.*` Private DNS:** Your application continues connecting to the service's standard hostname (e.g., `myacct.blob.core.windows.net`). Azure's public DNS returns a CNAME chain pointing to `myacct.privatelink.blob.core.windows.net`. Only when a Private DNS Zone named exactly `privatelink.blob.core.windows.net` is **linked to the querying VNet** and holds the endpoint's A record does DNS resolve to the `10.1.1.x` private IP instead of the public IP.
 
+**Part 1: Private DNS Resolution Check**
+
 ```mermaid
 flowchart TD
-    App["App in VNet queries myacct.blob.core.windows.net"] --> DNS["Azure DNS Resolver (168.63.129.16)"]
-    DNS --> Check{"Is privatelink.blob.core.windows.net linked to this VNet?"}
-    Check -->|Yes| PrivIP["Resolves to Private Endpoint IP (10.1.1.10)"]
-    Check -->|No| PubIP["Resolves to Public Service IP (52.239.x.x)"]
-    PrivIP --> Backbone["Traffic flows privately over VNet + Peering Backbone"]
-    PubIP --> FirewallCheck{"Is Public Network Access Disabled?"}
-    FirewallCheck -->|Yes| Fail["403 AuthorizationFailure / Connection Refused"]
-    FirewallCheck -->|No| Internet["Traffic exits to Public Endpoint"]
+    App["App queries myacct.blob.core.windows.net"] --> DNS["Azure DNS (168.63.129.16)"]
+    DNS --> Check{"privatelink linked?"}
+    Check -->|Yes| PrivIP["Private IP (10.1.1.10)"]
+    Check -->|No| PubIP["Public IP (52.239.x.x)"]
+```
+
+**Part 2: Data Plane Outcome**
+
+```mermaid
+flowchart TD
+    PrivIP["Private IP (10.1.1.10)"] --> Backbone["Flows via VNet + Peering"]
+    PubIP["Public IP (52.239.x.x)"] --> FW{"Public Access<br/>Disabled?"}
+    FW -->|Yes| Fail["403 AuthorizationFailure"]
+    FW -->|No| Internet["Exits to Public Endpoint"]
 ```
 
 ---
@@ -109,25 +114,34 @@ flowchart TD
 
 ## 3. Production War Story Post-Mortem: The Unlinked DNS Zone Outage
 
+**Step 1: Spoke A Succeeds via Linked Private DNS**
+
 ```mermaid
 sequenceDiagram
-    participant SpokeA as App Service in Spoke A
-    participant SpokeB as Payment Worker in Spoke B
+    participant SpokeA as App in Spoke A
     participant DNS as Azure DNS 168.63.129.16
-    participant Storage as Azure Blob Storage
+    participant Storage as Blob Storage
 
-    Note over SpokeA,Storage: Change Window - Public Network Access disabled on Storage Account
+    Note over SpokeA,Storage: Public Network Access disabled on Storage
     SpokeA->>DNS: Resolve prodreceipts.blob.core.windows.net
-    DNS-->>SpokeA: 10.1.1.10 (privatelink zone linked to Spoke A)
+    DNS-->>SpokeA: 10.1.1.10 (privatelink zone linked)
     SpokeA->>Storage: PutBlob over Private Endpoint 10.1.1.10
     Storage-->>SpokeA: 201 Created
+```
+
+**Step 2: Spoke B Falls Back to Public VIP and Gets 403**
+
+```mermaid
+sequenceDiagram
+    participant SpokeB as Worker in Spoke B
+    participant DNS as Azure DNS 168.63.129.16
+    participant Storage as Blob Storage
 
     SpokeB->>DNS: Resolve prodreceipts.blob.core.windows.net
-    Note over DNS: privatelink.blob.core.windows.net is NOT linked to Spoke B
+    Note over DNS: privatelink zone NOT linked to Spoke B
     DNS-->>SpokeB: 52.239.148.4 (Public VIP fallback)
     SpokeB->>Storage: PutBlob to Public VIP 52.239.148.4
-    Storage-->>SpokeB: 403 AuthorizationFailure (Public access disabled)
-    Note over SpokeB: SEV-1 Alert - 100 percent of Spoke B receipt uploads failing
+    Storage-->>SpokeB: 403 AuthorizationFailure
 ```
 
 ### The Incident

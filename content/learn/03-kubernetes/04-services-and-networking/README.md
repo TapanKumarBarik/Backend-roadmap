@@ -17,72 +17,59 @@ In Kubernetes, Pods are allocated non-routable private overlay IPs that change u
 
 ### The Packet Lifecycle: From Client Pod to Target Backend
 
+**Step 1: DNS Resolution to Service VIP**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Client App (Pod A)
-    participant DNS as CoreDNS (kube-system)
-    participant Kernel as Node Kernel (kube-proxy / iptables)
-    participant EP as EndpointSlice (API Server)
-    participant Target as Backend App (Pod B)
+    participant Client as Client Pod A
+    participant DNS as CoreDNS
+    participant EP as EndpointSlice
 
-    Client->>DNS: Resolve "order-svc.prod.svc.cluster.local"
-    DNS-->>Client: Returns Virtual IP (e.g. 10.96.14.88)
-    Client->>Kernel: TCP SYN to 10.96.14.88:80
-    Note over Kernel: iptables / IPVS matches VIP<br/>Random DNAT to healthy endpoint IP
-    EP-->>Kernel: Continuous sync of Ready Pod IPs (172.17.0.4)
-    Kernel->>Target: Rewritten Packet delivered to 172.17.0.4:8080
-    Target-->>Kernel: TCP SYN-ACK from 172.17.0.4:8080
-    Kernel-->>Client: Conntrack reverses DNAT -> 10.96.14.88:80
-    Client->>Target: TCP Established & HTTP Payload Transferred
+    Client->>DNS: Query order-svc.prod.svc.cluster.local
+    DNS-->>Client: Return ClusterIP VIP (10.96.14.88)
+    EP-->>Client: Sync Ready Pod IPs (172.17.0.4)
+```
+
+**Step 2: kube-proxy DNAT & Return Path**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Client Pod A
+    participant Kernel as kube-proxy (iptables)
+    participant Target as Backend Pod B
+
+    Client->>Kernel: TCP SYN 10.96.14.88:80
+    Note over Kernel: DNAT VIP -> 172.17.0.4:8080
+    Kernel->>Target: Forward to 172.17.0.4:8080
+    Target-->>Kernel: TCP SYN-ACK
+    Kernel-->>Client: Conntrack reverses DNAT
 ```
 
 ---
 
 ### Service Types Taxonomy & Boundary Scope
 
+**Part 1: External Entry (LoadBalancer & NodePort)**
+
 ```mermaid
 flowchart TD
-    subgraph Internet ["Public Internet / Outside Cluster"]
-        ExtClient["External Client / Browser"]
-    end
-
-    subgraph CloudInfra ["Cloud Provider Infrastructure"]
-        CloudLB["Cloud Load Balancer (AWS NLB / GCP LB / Azure ALB)"]
-    end
-
-    subgraph ClusterNodes ["Kubernetes Cluster Boundary"]
-        subgraph Node1 ["Node 1 (e.g. 192.168.1.10)"]
-            NP1["NodePort :31080"]
-            KP1["kube-proxy (iptables/IPVS)"]
-        end
-        subgraph Node2 ["Node 2 (e.g. 192.168.1.11)"]
-            NP2["NodePort :31080"]
-            KP2["kube-proxy (iptables/IPVS)"]
-        end
-
-        subgraph VirtualNetwork ["Cluster SDN Overlay (10.96.0.0/12)"]
-            VIP["ClusterIP Virtual IP (10.96.45.10:80)"]
-            CoreDNS["CoreDNS Resolver"]
-        end
-
-        subgraph PodLayer ["Target Pods (172.17.0.0/16)"]
-            PodA["Pod A (172.17.0.4:8080)<br/>Ready: True"]
-            PodB["Pod B (172.17.0.5:8080)<br/>Ready: True"]
-            PodC["Pod C (172.17.0.6:8080)<br/>Ready: False (Excluded)"]
-        end
-    end
-
-    ExtClient -->|Direct Traffic| CloudLB
-    CloudLB -->|Forward to NodePort| NP1
-    CloudLB -->|Forward to NodePort| NP2
-    NP1 --> VIP
+    Ext["External Client"] --> CloudLB["Cloud Load Balancer (NLB / ALB)"]
+    CloudLB --> NP1["Node 1 NodePort :31080"]
+    CloudLB --> NP2["Node 2 NodePort :31080"]
+    NP1 --> VIP["ClusterIP VIP (10.96.45.10:80)"]
     NP2 --> VIP
-    VIP --> KP1
-    VIP --> KP2
-    KP1 -->|Load Balance| PodA
-    KP1 -->|Load Balance| PodB
-    CoreDNS -.->|Resolves FQDN to VIP| VIP
+```
+
+**Part 2: Internal Routing (ClusterIP, CoreDNS & Pods)**
+
+```mermaid
+flowchart TD
+    CoreDNS["CoreDNS Resolver"] -.->|"Resolves FQDN"| VIP["ClusterIP VIP (10.96.45.10:80)"]
+    VIP --> KP["kube-proxy (iptables / IPVS)"]
+    KP -->|"Load Balance"| ReadyPods["Ready Pods: A (.4:8080), B (.5:8080)"]
+    KP -.->|"Excluded"| NotReady["NotReady Pod: C (.6:8080)"]
 ```
 
 ---
@@ -158,21 +145,16 @@ A fintech payment gateway platform deployed a critical hotfix to their `payment-
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Admin as CI/CD Pipeline
-    participant APIServer as K8s API Server
-    participant Endpoints as Endpoint Controller
-    participant Service as Service (VIP: 10.96.20.15)
-    participant Upstream as Checkout Orchestrator
+    participant API as API & Endpoints
+    participant Svc as Service (10.96.20.15)
+    participant Client as Checkout Client
 
-    Admin->>APIServer: Apply updated Deployment (spec.template.labels.app = payment-api-v2)
-    APIServer->>Endpoints: Pods created with labels [app: payment-api-v2]
-    Note over Service,Endpoints: Service selector is configured with [app: payment-processor]
-    Endpoints->>Service: Re-evaluating selectors... 0 pods matched!
-    Endpoints->>Service: Active Endpoints updated to: <none>
-    Upstream->>Service: POST http://payment-processor/charge
-    Note over Service: kube-proxy has 0 iptables rules for VIP!<br/>Kernel rejects packet immediately.
-    Service-->>Upstream: TCP RST / Connection Refused (Port 80)
-    Upstream-->>Admin: Alert: 100% checkout failure rate!
+    API->>API: Deploy pods with app=payment-api-v2
+    Note over Svc: Selector expects app=payment-processor
+    API->>Svc: 0 pods match -> Endpoints = none
+    Client->>Svc: POST http://payment-processor/charge
+    Svc-->>Client: TCP RST / Connection Refused
+    Note over Client,Svc: 100% checkout failure ($420k impact)
 ```
 
 ### Root Cause Analysis

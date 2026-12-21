@@ -19,30 +19,32 @@ This track built prevention (signing, provenance, hygiene) and enforcement (admi
 
 When an upstream dependency is disclosed as backdoored, your pre-computed supply-chain telemetry replaces guesswork with deterministic queries and immutable containment:
 
+**Step 1: Detect, Preserve & Scope Blast Radius**
+
 ```mermaid
-flowchart LR
-    subgraph Trigger["1. Detect & Preserve"]
-        Adv["Upstream Advisory / KEV / Grype Rescan"]
-        Preserve["Preserve Evidence (Pod spec + SBOM + Attestations + Rekor UUID)"]
-        Adv --> Preserve
-    end
+flowchart TD
+    Adv["Upstream Advisory /\nKEV / Grype Rescan"]
+    Preserve["Preserve Evidence\n(Pod spec + SBOM + Attest + Rekor)"]
+    SBOMStore["Central SBOM Store\n(Search PURL + semver range)"]
+    Runtime["Cluster Inventory\n(Cross-ref running digests)"]
 
-    subgraph Scope["2. Query Blast Radius"]
-        SBOMStore["Central SBOM Store (Search PURL + affected semver range)"]
-        Runtime["Cluster Inventory (Cross-reference running image digests)"]
-        SBOMStore --> Runtime
-    end
+    Adv --> Preserve
+    Preserve --> SBOMStore
+    SBOMStore --> Runtime
+```
 
-    subgraph Contain["3. Contain & Eradicate"]
-        Deny["Admission Digest Denylist (Enforce immediate block on sha256)"]
-        Isolate["Workload Quarantine (NetworkPolicy egress-deny + scale to 0)"]
-        Fix["Bump & Pin Clean Version (Module 06 PR + rebuild + re-sign)"]
-        Runtime --> Deny
-        Deny --> Isolate
-        Isolate --> Fix
-    end
+**Step 2: Contain, Quarantine & Remediate**
 
-    Preserve --> Scope
+```mermaid
+flowchart TD
+    Runtime["Impacted Running Digests"]
+    Deny["Admission Digest Denylist\n(Enforce block on sha256)"]
+    Isolate["Workload Quarantine\n(Egress-deny NetworkPolicy + scale 0)"]
+    Fix["Bump & Pin Clean Version\n(PR + rebuild + re-sign)"]
+
+    Runtime --> Deny
+    Deny --> Isolate
+    Isolate --> Fix
 ```
 
 ### Why prevention passing doesn't mean you're safe
@@ -155,23 +157,32 @@ Flag/field breakdown for a containment `ClusterImagePolicy` denylist (from exerc
 
 Four days after a routine release, an upstream maintainer's registry token was abused to publish `telemetry-codec@2.4.1`. Because a service used a permissive lockfile update earlier that week, CI legitimately pulled `2.4.1`, built the image, generated an SPDX SBOM, signed it keyless via Fulcio/Rekor, attached SLSA Level 2 provenance, and passed Kyverno admission. When the advisory dropped, a responder initially suggested ignoring the alert because "the Pod passed Kyverno verification," then nearly wiped the Deployment before archiving attestations. Using the IR runbook, the team preserved Rekor entries and attestations first, queried the central SBOM store to isolate the exact 4 impacted `@sha256:` digests, enforced an immediate Kyverno digest denylist, and rolled out patched replacements.
 
+**Phase 1: Evidence Preservation & Blast-Radius Query**
+
 ```mermaid
 sequenceDiagram
-    participant Adv as Upstream Advisory Feed
-    participant IR as Security Incident Lead
-    participant Forensics as Evidence Vault and Rekor
-    participant SBOM as Central SBOM Store
-    participant Cluster as Production K8s Admission
-    participant CI as Build and Signing Pipeline
+    participant Adv as Advisory Feed
+    participant IR as Incident Lead
+    participant SBOM as SBOM Store & Rekor
 
-    Adv->>IR: Alerts on backdoored telemetry-codec versions 2.4.0 to 2.4.1
-    IR->>Forensics: Captures pod logs plus cosign attestations plus Rekor timestamps
-    IR->>SBOM: Queries pkg:npm/telemetry-codec matching 2.4.0 or 2.4.1
-    SBOM-->>IR: Returns exact 4 compromised sha256 digests out of 22 services
-    IR->>Cluster: Applies Enforce digest denylist plus NetworkPolicy egress-deny
-    Cluster-->>Cluster: Blocks re-scheduling of 4 compromised digests immediately
-    IR->>CI: Pins telemetry-codec 2.4.2 and triggers rebuild plus re-sign
-    CI->>Cluster: Deploys clean signed replacement while keeping bad digest blocked
+    Adv->>IR: Alert on telemetry-codec 2.4.0-2.4.1
+    IR->>SBOM: Archive pod logs, attestations & Rekor
+    IR->>SBOM: Query pkg:npm/telemetry-codec
+    SBOM-->>IR: Return 4 compromised sha256 digests
+```
+
+**Phase 2: Admission Containment & Clean Rollout**
+
+```mermaid
+sequenceDiagram
+    participant IR as Incident Lead
+    participant Cluster as Prod K8s Admission
+    participant CI as Build Pipeline
+
+    IR->>Cluster: Apply Enforce denylist + egress-deny
+    Cluster-->>Cluster: Block re-scheduling of 4 bad digests
+    IR->>CI: Pin 2.4.2, rebuild & re-sign
+    CI->>Cluster: Deploy clean signed replacement
 ```
 
 ### Root Cause Analysis

@@ -19,30 +19,20 @@ A **managed identity** is a service principal whose credential Azure creates, st
 
 Under the hood, every Managed Identity maps to an Entra ID Service Principal whose certificate-backed credential Azure rotates automatically (~45 days). At runtime, compute workloads call the local host metadata endpoint (IMDS `169.254.169.254` on VMs/AKS or `IDENTITY_ENDPOINT` on Container Apps/Functions), disambiguating with `clientId` when needed, while Azure RBAC evaluates access against `principalId`:
 
+**Step 1: Local Token Acquisition (IMDS / `IDENTITY_ENDPOINT`)**
+
 ```mermaid
-flowchart LR
-    subgraph Compute["Compute Plane (ACA / AKS / VM)"]
-        Code["Workload SDK (DefaultAzureCredential + AZURE_CLIENT_ID)"]
-        IMDS["Local Identity Endpoint (IMDS 169.254.169.254 or IDENTITY_ENDPOINT)"]
-        Code -->|1. Requests token with clientId| IMDS
-    end
+flowchart TD
+    Code["Workload SDK (+ AZURE_CLIENT_ID)"] -->|"1. Request Token"| IMDS["Local IMDS / IDENTITY_ENDPOINT"]
+    IMDS -->|"2. Azure-Managed Cert"| Entra["Entra ID (UAMI / SAMI, ~45d rot)"]
+```
 
-    subgraph Identity["Entra ID Control Plane"]
-        UAMI["User-Assigned Identity (Standalone Resource: principalId, clientId, id)"]
-        SAMI["System-Assigned Identity (Tied to 1 Compute Resource)"]
-        Token["Signed Access Token (JWT oid = principalId)"]
-        UAMI -->|Azure auto-rotates cert every ~45d| Token
-    end
+**Step 2: Bearer Token & Azure RBAC Data-Plane Call**
 
-    subgraph Target["Target Resource Plane"]
-        KV["Key Vault / ACR / Service Bus"]
-        RBAC["Azure RBAC (Role assigned to principalId)"]
-        RBAC -->|Allows data-plane call| KV
-    end
-
-    IMDS -->|2. Exchanges Azure-managed cert| Identity
-    Token -->|3. Bearer token returned to SDK| Code
-    Code -->|4. Calls Key Vault / ACR with JWT| RBAC
+```mermaid
+flowchart TD
+    Entra["Entra ID"] -->|"3. JWT (oid = principalId)"| Code["Workload SDK"]
+    Code -->|"4. Call with Bearer JWT"| RBAC["Azure RBAC -> Key Vault / ACR"]
 ```
 
 ### It is a service principal you do not manage the credential for

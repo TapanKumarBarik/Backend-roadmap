@@ -19,26 +19,26 @@ Track 14 / module 04 taught you to back up and restore a *database*. But a disas
 
 You do not back up an AKS platform like a single monolithic VM. Complete platform resilience decomposes into four recovery layers executed in dependency order—where **Infrastructure-as-Code** sets infra RPO to zero (provided your remote state storage is protected), **GitOps or Velero** restores Kubernetes manifests, and **database WAL/PITR plus GRS snapshots** recover stateful bytes:
 
+**Step 1: Protect the Recovery Roots**
+
 ```mermaid
-flowchart TB
-    subgraph Protect["Prerequisite: Protect the Recovery Roots"]
-        TFState["Terraform State Account (GRS + Versioning + 30d Soft Delete)"]
-        Vault["GRS Recovery Services / Backup Vault (Immutable + Cross-Region Restore)"]
-        Git["Git Repository (Versioned IaC + ArgoCD Manifests)"]
-    end
+flowchart TD
+    Roots["Prerequisite Recovery Roots:\n1. TF State Account (GRS + Versioning + 30d Soft Delete)\n2. GRS Backup Vault (Immutable + Cross-Region Restore)\n3. Git Repo (Versioned IaC + ArgoCD Manifests)"]
+    Ready["Enables Dependency-Ordered Platform Rebuild"]
 
-    subgraph Compose["Dependency-Ordered Composed Recovery"]
-        L1["1. Infrastructure Layer: terraform apply (RTO: Minutes, RPO: 0)"]
-        L2["2. K8s Object Layer: ArgoCD Sync or Velero Restore (RTO: Minutes)"]
-        L3["3. Stateful PV Layer: VolumeSnapshot / Azure Backup for AKS (RPO: Last Backup)"]
-        L4["4. Database Layer: Managed or WAL PITR Restore (RPO: Seconds)"]
-        L1 --> L2 --> L3 --> L4
-    end
+    Roots --> Ready
+```
 
-    TFState -->|Enables Rebuild| L1
-    Git -->|Source of Truth| L1
-    Git -->|Desired State| L2
-    Vault -->|Cross-Region Recovery Points| L3
+**Step 2: Dependency-Ordered Composed Recovery**
+
+```mermaid
+flowchart TD
+    L1["1. Infrastructure: terraform apply\n(RTO: Minutes | RPO: 0)"]
+    L2["2. K8s Objects: ArgoCD / Velero\n(RTO: Minutes)"]
+    L3["3. Stateful PVs: VolumeSnapshot / AKS Backup\n(RPO: Last Backup)"]
+    L4["4. Database: Managed / WAL PITR\n(RPO: Seconds)"]
+
+    L1 --> L2 --> L3 --> L4
 ```
 
 ### Why failover and backup are different tools (again, at platform scale)
@@ -169,20 +169,30 @@ az storage account blob-service-properties update \
 
 An engineer ran a cleanup script against the wrong Kubernetes context and deleted the production `orders` namespace. Because both the primary and warm-standby AKS clusters reconciled from the same ArgoCD/GitOps configuration, **failover was useless—the deletion hit both regions**. The team pulled up the nightly Velero backup dashboard (`Phase: Completed`, green across 30 days) and restored `orders` into a fresh cluster. The pods came up, **but the PostgreSQL StatefulSet inside the namespace was rolled back 19 hours to the midnight snapshot and refused to start cleanly without missing WAL segments**—and simultaneously, a panic-driven `terraform state rm` corrupted the unprotected remote state blob.
 
+**Phase 1: GitOps Propagates Accidental Delete**
+
 ```mermaid
 sequenceDiagram
     participant Op as Operator Script
-    participant GitOps as ArgoCD Primary and Standby
-    participant Velero as Nightly Velero Backup
-    participant DB as Postgres StatefulSet PV
-    participant TF as Terraform State Blob
+    participant GitOps as ArgoCD (Both Regions)
+    participant Velero as Nightly Velero
 
-    Op->>GitOps: Accidental delete propagates to both regions
-    Op->>Velero: Restore last nightly snapshot (T minus 19h)
-    Velero-->>DB: Status Completed -> crash-consistent disk restored
-    DB-->>Op: Postgres corrupted mid-write and missing 19h of orders
-    Op->>TF: Mistaken state command corrupts tfstate (no versioning)
-    Note over Op,TF: Recovered only by manual DB WAL PITR + state import
+    Op->>GitOps: Accidental delete hits both regions
+    Op->>Velero: Restore nightly snapshot (T-19h)
+    Velero-->>Op: Status Completed (crash-consistent disk)
+```
+
+**Phase 2: Crash-Consistent DB & Corrupted State**
+
+```mermaid
+sequenceDiagram
+    participant Op as Operator
+    participant DB as Postgres PV
+    participant TF as Terraform State
+
+    DB-->>Op: Corrupted mid-write & missing 19h orders
+    Op->>TF: Mistaken state rm corrupts tfstate (no versioning)
+    Note over Op,TF: Recovered only via manual WAL PITR + state import
 ```
 
 ### Root Cause Analysis

@@ -35,22 +35,30 @@ An Error Budget is **not** a "target to minimize to zero," nor is it an advisory
 
 ## 2. Anatomy: Error Budget Dynamics & The Rolling Window
 
+**Step 1: Error Budget Calculation**
+
 ```mermaid
 flowchart TD
-    subgraph BudgetDynamics["Error Budget as Operational Fuel"]
-        TotalRequests["Total Valid Requests: 10,000,000"]
-        SLO["99.90% SLO Target: 9,990,000 Must Succeed"]
-        Budget["Error Budget 0.10%: 10,000 Allowed Failures"]
+    TotalRequests["Total Valid Requests:\n10,000,000"]
+    SLO["99.90% SLO Target:\n9,990,000 Must Succeed"]
+    Budget["Error Budget 0.10%:\n10,000 Allowed Failures"]
 
-        TotalRequests --> SLO
-        TotalRequests --> Budget
-    end
+    TotalRequests --> SLO
+    TotalRequests --> Budget
+```
 
-    subgraph Actions["Spending the Innovation Currency"]
-        Budget --> SpendA["Deploy Risky Feature Refactor"]
-        Budget --> SpendB["Execute Chaos Engineering in Prod"]
-        Budget --> SpendC["Migrate Database Schemas Live"]
-    end
+**Step 2: Spending Innovation Currency**
+
+```mermaid
+flowchart LR
+    Budget["Error Budget\n(10,000 Failures)"]
+    SpendA["Deploy Risky\nFeature Refactor"]
+    SpendB["Execute Chaos\nEngineering in Prod"]
+    SpendC["Migrate Database\nSchemas Live"]
+
+    Budget --> SpendA
+    Budget --> SpendB
+    Budget --> SpendC
 ```
 
 ### The Rolling 30-Day Window vs. Calendar Month Cliff
@@ -142,17 +150,17 @@ When an organization ignores budget depletion or uses calendar resets, failure m
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Green: Budget Remaining > 50%
-    Green --> Yellow: Budget Drops to 20% - 50%
-    Yellow --> Orange: Budget Drops to 1% - 20%
-    Orange --> Red: Budget Exhausted <= 0%
-    Red --> Orange: Rolling Window Clears Past Outages
-    Orange --> Green: Reliability Hardened and Budget > 50%
+    [*] --> Green: Budget > 50%
+    Green --> Yellow: 20% - 50%
+    Yellow --> Orange: 1% - 20%
+    Orange --> Red: <= 0% (FREEZE)
+    Red --> Orange: Window Clears
+    Orange --> Green: Hardened (> 50%)
 
-    Green : Full Velocity - Ship features and run chaos drills
-    Yellow : Caution - Extend canary soak to 60m
-    Orange : Strict Gating - Tech Lead sign-off required
-    Red : FEATURE FREEZE - CI/CD blocks non-CVE deploys
+    Green : Full Velocity + Chaos
+    Yellow : Caution (60m Canary)
+    Orange : Tech Lead Sign-off
+    Red : FEATURE FREEZE
 ```
 
 | Question | SRE Design Answer |
@@ -198,24 +206,35 @@ ROOT CAUSE: Product management overrode an exhausted error budget policy to push
 
 ### Incident Timeline
 
+**Phase 1: Budget Exhausted & Executive Override**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant PM as Product Management
+    participant PM as Product Mgmt
     participant SRE as SRE Lead
-    participant CI as Deployment Pipeline
-    participant App as Checkout Service
-    participant User as 250k Black Friday Shoppers
+    participant CI as Deploy Pipeline
 
-    Note over SRE: 30-Day Error Budget is at -12% (EXHAUSTED). Feature freeze active.
-    PM->>SRE: Must deploy AI Upsell Widget for Black Friday
-    SRE-->>PM: Denied by policy because error budget is depleted
-    PM->>CI: Uses executive override token to force deployment
-    CI->>App: Deploys AI Upsell v2.1 to production pods
-    User->>App: Surge traffic begins (15,000 checkouts/min)
-    Note over App: Unindexed SQL query saturates Postgres pool in 90s · pods crash-loop
+    Note over SRE: 30d Error Budget at -12% (Freeze active)
+    PM->>SRE: Must deploy AI Upsell for Black Friday
+    SRE-->>PM: Denied (error budget depleted)
+    PM->>CI: Force deploy with exec override token
+```
+
+**Phase 2: Surge & Schema-Locked Outage**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as 250k Shoppers
+    participant App as Checkout Service
+    participant PM as Product Mgmt
+
+    Note over App: AI Upsell v2.1 deployed
+    User->>App: 15,000 checkouts/min surge
+    Note over App: Unindexed SQL saturates Postgres -> crash-loop
     App-->>User: HTTP 504 Gateway Timeout
-    Note over PM: Manual rollback fails due to non-backward-compatible schema migration
+    Note over PM: Rollback fails (non-backward-compatible schema)
 ```
 
 ### Root Cause & Fix

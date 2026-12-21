@@ -19,15 +19,20 @@ Everything else in this track â€” mTLS, routing, authorization, observability â€
 
 Your Deployment YAML still declares one container, yet a meshed Pod runs two (`app` + `istio-proxy`) plus an init container (`istio-init`). That injection happens synchronously at Pod admission inside the Kubernetes API server:
 
+**Step 1: Mutating Admission Webhook Invocation**
+
 ```mermaid
 flowchart TD
-    Apply["kubectl apply or Deployment ReplicaSet"] -->|Creates Pod Object| APIServer["Kubernetes API Server"]
-    APIServer -->|Invokes MutatingWebhookConfiguration| Webhook["istiod Sidecar Injector"]
-    Webhook -->|Checks Namespace Label and Pod Annotation| Decision{"Injection Enabled?"}
-    Decision -->|Namespace enabled and no opt-out| Mutate["Rewrites Pod Spec: Adds istio-init + istio-proxy"]
-    Decision -->|Missing label or opt-out annotation| Bypass["Leaves Pod Spec Untouched"]
-    Mutate -->|Scheduled to Node| MeshedPod["Pod Running: READY 2/2 and SYNCED in istioctl proxy-status"]
-    Bypass -->|Scheduled to Node| PlainPod["Pod Running: READY 1/1 and Invisible to Mesh"]
+    Apply["kubectl apply / ReplicaSet"] -->|Creates Pod| APIServer["Kubernetes API Server"]
+    APIServer -->|MutatingWebhook| Webhook["istiod Sidecar Injector"]
+```
+
+**Step 2: Injection Decision & Pod Outcome**
+
+```mermaid
+flowchart TD
+    Decision{"Injection Enabled?"} -->|Namespace enabled| Mutate["Inject istio-init + istio-proxy (2/2)"]
+    Decision -->|Missing label / opt-out| Bypass["Untouched Pod Spec (1/1)"]
 ```
 
 ### Core Concepts
@@ -111,21 +116,30 @@ Sidecars handle traffic *between* meshed Pods, but external traffic has to enter
 
 A platform team labeled an existing `production` namespace with `istio-injection=enabled`. Existing Deployments remained unmeshed at `READY 1/1` because nobody triggered a rollout. Worse, when `orders-worker` did deploy a new ReplicaSet at `READY 2/2`, Kubernetes started the `app` container and `istio-proxy` in parallel: `orders-worker` ran a fast Go startup check against an external API within 80 ms, *before* `istio-proxy` had finished booting and binding port `15001`. `iptables` intercepted the outbound packet and dropped it into an unready Envoy socket (`Connection refused`), crashing the container into `CrashLoopBackOff`.
 
+**Phase 1: `istio-init` Programs `iptables` Before Boot**
+
 ```mermaid
 sequenceDiagram
     participant Kubelet
     participant Init as istio-init Container
+    participant Envoy as istio-proxy Sidecar
+
+    Kubelet->>Init: Run initContainer (programs iptables)
+    Init-->>Kubelet: Exit 0 (traffic redirects to port 15001)
+    Kubelet->>Envoy: Start istio-proxy (needs 1.5s for xDS/SDS)
+```
+
+**Phase 2: App Startup Race Against `istio-proxy`**
+
+```mermaid
+sequenceDiagram
+    participant Kubelet
     participant App as orders-worker App
     participant Envoy as istio-proxy Sidecar
 
-    Kubelet->>Init: Run initContainer (programs iptables rules)
-    Init-->>Kubelet: Exit 0 (traffic now redirects to port 15001)
-    par Parallel Container Boot
-        Kubelet->>App: Start orders-worker
-        Kubelet->>Envoy: Start istio-proxy (needs 1.5s for xDS + SDS certs)
-    end
-    App->>Envoy: Outbound HTTP/TCP call at T+80ms (iptables redirect)
-    Envoy-->>App: TCP Connection Refused (Envoy listener not bound yet)
+    Kubelet->>App: Start orders-worker in parallel
+    App->>Envoy: Outbound call at T+80ms (iptables redirect)
+    Envoy-->>App: TCP Connection Refused (not bound yet)
     App-->>Kubelet: Exit 1 (CrashLoopBackOff)
 ```
 

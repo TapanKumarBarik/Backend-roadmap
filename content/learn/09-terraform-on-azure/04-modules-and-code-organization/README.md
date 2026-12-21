@@ -19,31 +19,25 @@ By now you can write a resource group, a VNet, subnets, and NSGs. The moment you
 
 Terraform treats the directory where you invoke `terraform` as the **root module**, which holds the active `provider "azurerm"` configuration and wires inputs into reusable **child modules**. Every resource inside a child module is encapsulated behind `variables.tf` and `outputs.tf` and automatically namespaced in state under `module.<call_name>`:
 
+**Part 1: Root Module Wiring & Provider Inheritance**
+
 ```mermaid
 flowchart TD
-    subgraph Root["Root Module (04-modules)"]
-        Provider["provider azurerm (features and subscription_id)"]
-        RG["azurerm_resource_group.main"]
-        CallHub["module network (source: ./modules/network)"]
-        CallSpoke["module spoke_network (source: ./modules/network)"]
-        RootOut["output vnet_id = module.network.vnet_id"]
-        RG -->|Passes .name and .location| CallHub
-        RG -->|Passes .name and .location| CallSpoke
-        Provider -.->|Implicitly inherited| CallHub
-        Provider -.->|Implicitly inherited| CallSpoke
-    end
+    Provider["provider azurerm<br/>(features & subscription_id)"] -.->|Inherited| CallHub["module network<br/>(./modules/network)"]
+    Provider -.->|Inherited| CallSpoke["module spoke_network<br/>(./modules/network)"]
+    RG["azurerm_resource_group.main"] -->|".name & .location"| CallHub
+    RG -->|".name & .location"| CallSpoke
+    CallHub -->|vnet_id| RootOut["output vnet_id"]
+```
 
-    subgraph Child["Child Module (modules/network)"]
-        Versions["versions.tf (required_providers only)"]
-        Vars["variables.tf (Public Input Contract)"]
-        Body["main.tf (VNet + Subnets)"]
-        Out["outputs.tf (vnet_id, subnet_ids)"]
-        Vars --> Body --> Out
-    end
+**Part 2: Child Module Encapsulation & State Namespacing**
 
-    CallHub -->|State: module.network.azurerm_virtual_network.this| Child
-    CallSpoke -->|State: module.spoke_network.azurerm_virtual_network.this| Child
-    Out -->|Exposed back to caller| RootOut
+```mermaid
+flowchart TD
+    Vars["variables.tf<br/>(Input Contract)"] --> Body["main.tf<br/>(VNet + Subnets)"]
+    Versions["versions.tf<br/>(required_providers)"] -.-> Body
+    Body --> Out["outputs.tf<br/>(vnet_id, subnet_ids)"]
+    Body -->|State namespace| State["module.network.*<br/>module.spoke_network.*"]
 ```
 
 ### Core Concepts
@@ -167,19 +161,30 @@ The `version` argument works only for **registry** sources; for Git sources you 
 ### What Happened
 A platform network module created subnets using `count = length(var.subnet_prefixes)` with `subnet_prefixes = ["10.0.1.0/24", "10.0.2.0/24", "10.0.3.0/24"]`. Months later, an engineer removed the decommissioned first CIDR `"10.0.1.0/24"` from the list. Because `[1]` shifted to `[0]` and `[2]` shifted to `[1]`, Terraform saw different CIDRs at indices `0` and `1` and planned in-place updates / replacements across live application subnets while destroying `[2]`. On the same week, another squad embedded `provider "azurerm"` inside a shared child module, blocking a `for_each` multi-region refactor when Terraform refused to destroy or iterate over legacy provider instances.
 
+**Part 1: Positional `count` Index Shift in Plan**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Network Engineer
-    participant TF as Terraform Plan Engine
+    participant TF as Terraform Plan
     participant State as State (module.network)
+
+    Eng->>TF: Remove index 0 CIDR from subnet_prefixes
+    TF->>State: Compare indices 0, 1, 2 vs 2-item list
+    TF-->>Eng: Plans replace [0], [1] and destroy [2]
+```
+
+**Part 2: Unreviewed Apply Hits Live Subnet**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Network Engineer
+    participant TF as Terraform Apply
     participant ARM as Azure Resource Manager
 
-    Eng->>TF: Removes index 0 CIDR from subnet_prefixes list
-    TF->>State: Compares index 0, 1, 2 against new list of 2 items
-    TF-->>Eng: Plans modify or replace on [0] and [1] plus destroy [2]
     Eng->>TF: Approves apply without noticing index shift
-    TF->>ARM: Attempts DELETE / Modify on active prod subnet [2]
-    ARM-->>TF: Fails InUseSubnetCannotBeDeleted and disrupts routes
+    TF->>ARM: Attempts DELETE / Modify on active subnet [2]
+    ARM-->>TF: Fails InUseSubnetCannotBeDeleted (route drop)
 ```
 
 ### Root Cause Analysis

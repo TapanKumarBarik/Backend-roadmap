@@ -19,30 +19,33 @@ Module 00's second question was **is it authentic and unmodified?** — STRIDE's
 
 Keyless signing replaces static, leak-prone signing keys with a short-lived ephemeral keypair bound to a verified OIDC workflow identity by **Fulcio**, stamped into **Rekor's** immutable transparency log so signatures stay verifiable years after the 10-minute certificate expires, and stored right alongside the image in your **OCI registry**:
 
+**Step 1: Keyless OIDC Signing & Logging**
+
 ```mermaid
 flowchart LR
-    subgraph CI["CI Runner (Ephemeral Session)"]
-        Job["CI Job (OIDC JWT + Ephemeral Keypair)"]
-        Zero["Ephemeral Private Key Discarded"]
-        Job -->|4. Discards private key| Zero
-    end
+    Job["CI Job\n(OIDC + Ephem Key)"]
+    Fulcio["Fulcio CA\n(10-min OIDC Cert)"]
+    Rekor["Rekor Log\n(Append-Only Audit)"]
+    OCI["OCI Registry\n(app@sha256 + .sig)"]
+    Zero["Ephemeral Key\nDiscarded"]
 
-    subgraph Sigstore["Sigstore Public Good / Private Trust Infrastructure"]
-        Fulcio["Fulcio CA (Issues 10-min OIDC Cert)"]
-        Rekor["Rekor Transparency Log (Append-Only Audit + Timestamp)"]
-    end
+    Job -->|1. OIDC + pubkey| Fulcio
+    Fulcio -->|2. Short cert| Job
+    Job -->|3a. Log cert + sig| Rekor
+    Job -->|3b. Push .sig| OCI
+    Job -->|4. Discard key| Zero
+```
 
-    subgraph Registry["OCI Registry & Verifier"]
-        OCI["OCI Registry (app@sha256 + sha256-digest.sig)"]
-        Verify["cosign verify (Pins Identity + Issuer + Rekor)"]
-        OCI -->|Reads image digest and .sig| Verify
-    end
+**Step 2: Digest & Inclusion Verification**
 
-    Job -->|1. Sends OIDC token and pubkey| Fulcio
-    Fulcio -->|2. Returns short-lived cert| Job
-    Job -->|3. Logs cert + sig + digest| Rekor
-    Job -->|3b. Pushes .sig artifact| OCI
-    Rekor -->|Provides cryptographic inclusion proof| Verify
+```mermaid
+flowchart TD
+    OCI["OCI Registry\n(Image Digest + .sig)"]
+    Rekor["Rekor Transparency Log\n(Inclusion Proof + Timestamp)"]
+    Verify["cosign verify\n(Pins Identity + Issuer + Rekor)"]
+
+    OCI -->|Reads digest + .sig| Verify
+    Rekor -->|Cryptographic proof| Verify
 ```
 
 ### What signing an image actually does
@@ -155,19 +158,30 @@ Flag breakdown for `cosign sign --key azurekms://<vault>.vault.azure.net/<key> <
 
 To unblock a failing pipeline where a branch rename broke verification, an engineer modified the verification wrapper script to use `--certificate-identity-regexp '.*ci\.yml.*'` and omitted strict org/repository prefix anchoring. Days later, during a pen-test drill, an auditor pushed an image signed with a personal GitHub Actions workflow named `ci.yml` on an unrelated public repository (`attacker/sandbox/.github/workflows/ci.yml@refs/heads/main`). Because Fulcio validly signed the OIDC token from GitHub Actions and Rekor recorded it, the permissive verifier accepted the foreign image:
 
+**Phase 1: Rogue OIDC Cert & Signature**
+
 ```mermaid
 sequenceDiagram
     participant Rogue as External GitHub Repo
     participant Fulcio as Fulcio CA
     participant Rekor as Rekor Log
+
+    Rogue->>Fulcio: Auth with personal OIDC (ci.yml)
+    Fulcio-->>Rogue: Issue valid 10-min certificate
+    Rogue->>Rekor: Publish signature for rogue digest
+```
+
+**Phase 2: Permissive Regex Bypass**
+
+```mermaid
+sequenceDiagram
+    participant Rekor as Rekor Log
     participant Gate as Permissive Verifier
     participant Stage as Staging Cluster
 
-    Rogue->>Fulcio: Authenticate with personal repo OIDC token (ci.yml)
-    Fulcio-->>Rogue: Issue valid 10-minute certificate
-    Rogue->>Rekor: Publish valid signature for rogue digest
-    Gate->>Gate: Verify regex .*ci.yml.* matches SAN
-    Gate-->>Stage: Admit rogue image (signature valid but wrong org)
+    Gate->>Rekor: Fetch cert SAN & inclusion proof
+    Gate->>Gate: Regex .*ci.yml.* matches SAN
+    Gate-->>Stage: Admit rogue image (wrong org)
 ```
 
 ### Root Cause Analysis

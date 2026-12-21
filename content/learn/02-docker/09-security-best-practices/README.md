@@ -19,39 +19,23 @@
 
 Containers rely on kernel namespaces and cgroups for process isolation. Running as UID 0 inside a container means the process executes kernel syscalls with root privileges:
 
+**Insecure Container (UID 0 - Root Escape)**
+
 ```mermaid
 flowchart TD
-    subgraph Host["Host Linux Server (Bare Metal or Cloud VM)"]
-        Kernel["Shared Linux Kernel (Ring 0)<br/>Netfilter, cgroups, VFS, Memory Management"]
-        
-        subgraph InsecureContainer["Vulnerable Container (UID 0 - Root)"]
-            RootProc["Web App Process (UID 0)<br/>Capabilities: CAP_SYS_CHROOT, CAP_NET_RAW"]
-            WritableFS["Writable Root Filesystem (/)"]
-            RCE["Remote Code Execution Exploit"]
-            
-            RCE --> RootProc
-            RootProc -->|"Mounts host dev or exploits dirty COW"| Kernel
-        end
+    RCE["RCE Exploit"] --> Root["Web App (UID 0)<br/>Caps: CAP_SYS_CHROOT, CAP_NET_RAW<br/>Writable Root FS (/)"]
+    Root -->|"Exploits kernel / mounts host dev"| Kernel["Shared Host Kernel (Ring 0)"]
+    Kernel ==>|"CONTAINER ESCAPE"| Host["Host Root Compromise!"]
+```
 
-        subgraph HardenedContainer["Hardened Container (Non-Root Sandbox)"]
-            NonRootProc["Web App Process (UID 10001)<br/>Capabilities: NONE (cap-drop=ALL)"]
-            ReadOnlyFS["Read-Only Root Filesystem (ro)"]
-            Tmpfs[("Ephemeral In-Memory /tmp (noexec, nosuid)")]
-            SeccompEngine["Seccomp BPF Syscall Filter<br/>(Blocks ptrace, reboot, mount)"]
-            
-            BlockedRCE["Attacker RCE Exploit"] --> NonRootProc
-            NonRootProc -.->|"Syscall Rejected (EPERM / SIGSYS)"| SeccompEngine
-            SeccompEngine -.-> Kernel
-            NonRootProc --> Tmpfs
-        end
-    end
+**Hardened Container (Non-Root Sandbox)**
 
-    RootProc ==>|"CONTAINER ESCAPE: Host Root Compromise!"| Host
-    BlockedRCE -.-x|"Containment Maintained: Zero Privilege Escalation"| Host
-
-    style InsecureContainer fill:#450a0a,stroke:#ef4444,stroke-width:2px,color:#f8fafc
-    style HardenedContainer fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc
-    style Kernel fill:#1e293b,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
+```mermaid
+flowchart TD
+    RCE["Attacker RCE"] --> NonRoot["Web App (UID 10001)<br/>cap-drop=ALL, Read-Only FS"]
+    NonRoot --> Tmpfs[("In-Memory /tmp (noexec)")]
+    NonRoot -.->|"Syscall blocked (EPERM)"| Seccomp["Seccomp BPF Filter"]
+    Seccomp -.-> Kernel["Shared Host Kernel (Contained)"]
 ```
 
 ---
@@ -60,36 +44,36 @@ flowchart TD
 
 Passing credentials via `ARG` or plain `RUN` permanently seals secrets into Docker history layers. BuildKit secret mounts expose secrets strictly into ephemeral kernel memory during execution:
 
+**Anti-Pattern: Secret Baked into Layer or ARG**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Build Engine (CI/CD)
-    participant HostRAM as Host Kernel Tmpfs / Secret Store
-    participant BuildKit as BuildKit Engine
-    participant LayerFS as OCI Layer Filesystem (OverlayFS)
-    actor Attacker as Image Consumer / Inspecter
+    participant Dev as CI/CD Build
+    participant BK as BuildKit
+    participant FS as OCI Layers
 
-    rect rgb(30, 41, 59)
-        Note over Dev,Attacker: Anti-Pattern: Secret Baked into Layer or ARG
-        Dev->>BuildKit: docker build --build-arg DB_PASS=secret123 .
-        BuildKit->>LayerFS: Writes commit layer with ARG metadata
-        Dev->>BuildKit: RUN echo $DB_PASS > /app/cfg && ./build && rm /app/cfg
-        BuildKit->>LayerFS: Layer N: /app/cfg created | Layer N+1: /app/cfg unlinked
-        Attacker->>LayerFS: docker history --no-trunc leaky-image
-        LayerFS-->>Attacker: LEAK: "echo secret123 > /app/cfg" visible in cleartext!
-    end
+    Dev->>BK: --build-arg DB_PASS=secret123
+    BK->>FS: Commit layer with ARG metadata
+    Dev->>BK: RUN echo $DB_PASS > /cfg && rm /cfg
+    BK->>FS: Layer N creates /cfg, N+1 unlinks it
+    Note over FS: docker history leaks secret123 in cleartext!
+```
 
-    rect rgb(15, 23, 42)
-        Note over Dev,Attacker: Production Standard: BuildKit Secret Mount (--mount=type=secret)
-        Dev->>HostRAM: Allocate secret in-memory buffer (ID: pip_token)
-        Dev->>BuildKit: docker build --secret id=pip_token,src=/tmp/token.txt .
-        BuildKit->>HostRAM: Mounts read-only virtual memory at /run/secrets/pip_token
-        BuildKit->>BuildKit: Execute pip install using /run/secrets/pip_token
-        BuildKit->>HostRAM: Unmount memory buffer immediately upon RUN termination
-        BuildKit->>LayerFS: Commit layer (Contains only downloaded package wheels)
-        Attacker->>LayerFS: docker history --no-trunc hardened-image
-        LayerFS-->>Attacker: Secure: Zero trace of secret or mount path in layer metadata!
-    end
+**Production Standard: BuildKit Secret Mount (`--mount=type=secret`)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Dev as CI/CD Build
+    participant RAM as Host Tmpfs
+    participant BK as BuildKit
+
+    Dev->>BK: docker build --secret id=pip_token ...
+    BK->>RAM: Mount read-only at /run/secrets/pip_token
+    BK->>BK: Run pip install using secret
+    BK->>RAM: Unmount immediately after RUN
+    Note over BK: Zero trace of secret in image layers!
 ```
 
 ---
@@ -137,20 +121,15 @@ Linux capabilities divide monolithic root privileges into distinct units. By def
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Threat Actor
-    participant App as Web App (UID 0 - Writable FS)
-    participant Kernel as Host Linux Kernel
-    participant HostOS as Host Cloud Instance
+    participant Attacker as Threat Actor
+    participant App as Web App (UID 0)
+    participant Host as Host Kernel & VM
 
-    Attacker->>App: Sends Malicious RCE Payload to /render endpoint
-    App->>App: Executes payload -> Spawns reverse shell as root (UID 0)
-    Attacker->>App: apt-get update && apt-get install -y gcc kmod
-    Note over App: Writable rootfs allows attacker to drop persistence scripts
-    Attacker->>Kernel: Calls unblocked privileged syscalls (CAP_DAC_OVERRIDE)
-    Kernel-->>Attacker: Grants block device write access
-    Attacker->>HostOS: Injects root SSH key into host /etc/ssh/authorized_keys
-    HostOS-->>Attacker: Root Access on Host VM Granted!
-    Note over HostOS: Cluster node compromised#59 · lateral movement begins!
+    Attacker->>App: RCE payload -> root shell (UID 0)
+    Attacker->>App: apt-get install gcc kmod (writable FS)
+    Attacker->>Host: Privileged syscall (CAP_DAC_OVERRIDE)
+    Host-->>Attacker: Block device write access granted
+    Attacker->>Host: Inject SSH key -> Host VM compromised!
 ```
 
 - **The Resolution:** 

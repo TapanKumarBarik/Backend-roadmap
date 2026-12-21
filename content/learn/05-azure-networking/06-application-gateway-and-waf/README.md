@@ -13,15 +13,22 @@
 
 Application Gateway is Azure's **L7 (HTTP/HTTPS) load balancer**—the component you reach for when you need URL path-based routing, host-based routing, TLS termination, or a Web Application Firewall (WAF), none of which the L4 Azure Load Balancer (Module 04) can perform. It is also one of the two resources in this track that **bill hourly even when idle** (Azure Firewall is the other), so cost discipline is mandatory.
 
+**Part 1: Ingress, TLS Offload & WAF Inspection**
+
+```mermaid
+flowchart TD
+    Client["Client HTTPS"] --> PIP["Standard PIP"]
+    PIP --> Listener["Listener (443 + TLS Termination)"]
+    Listener --> WAF["WAF Engine (OWASP CRS 3.2)"]
+```
+
+**Part 2: Path-Based Routing & Health Probe**
+
 ```mermaid
 flowchart LR
-    Client["Client HTTPS Request"] --> PIP["Frontend Standard Public IP"]
-    PIP --> Listener["Listener (Port 443 + TLS Termination)"]
-    Listener --> WAF["WAF Engine (OWASP CRS 3.2 - Detection or Prevention)"]
-    WAF --> Rule["Routing Rule + URL Path Map"]
-    Rule -->|"/api/*"| PoolAPI["api-pool (10.0.2.10, 10.0.2.11)"]
+    Rule["Routing Rule +<br/>URL Path Map"] -->|"/api/*"| PoolAPI["api-pool<br/>(10.0.2.10, .11)"]
     Rule -->|"Default /*"| PoolWeb["appGatewayBackendPool"]
-    Probe["Health Probe (HTTP /health)"] -.->|"Polls Every Interval"| PoolAPI
+    Probe["Health Probe<br/>(HTTP /health)"] -.->|Polls| PoolAPI
 ```
 
 ### How the Pieces Wire Together (and Why 502 Happens)
@@ -35,12 +42,11 @@ App Gateway chains together six explicit objects, and deployment errors always r
 
 ```mermaid
 flowchart TD
-    Start["Health Probe requests GET /health"] --> Backend{"Backend Response?"}
-    Backend -->|"200-399 OK"| Healthy["Pool Marked Healthy"]
-    Backend -->|"404 / 401 / Timeout"| Unhealthy["Pool Marked Unhealthy"]
-    Healthy --> TrafficOK["Client Traffic Forwarded to Backend"]
-    Unhealthy --> ZeroHealthy{"Any Healthy Instances Left?"}
-    ZeroHealthy -->|No| Error502["App Gateway Returns 502 Bad Gateway"]
+    Start["Probe: GET /health"] --> Backend{"Backend<br/>Response?"}
+    Backend -->|"200-399"| Healthy["Pool Healthy"]
+    Backend -->|"404/401/Timeout"| Unhealthy["Pool Unhealthy"]
+    Healthy --> TrafficOK["Forward Traffic"]
+    Unhealthy --> Error502["0 Healthy -> 502 Bad Gateway"]
 ```
 
 ### Dedicated Subnet, SKU Choice, and Edge TLS Termination
@@ -102,23 +108,31 @@ flowchart TD
 
 ## 3. Production War Story Post-Mortem: The Probe 404 & Blind Prevention Outage
 
+**Step 1: Auth Middleware Breaks Health Probe (502)**
+
 ```mermaid
 sequenceDiagram
     participant Client as Mobile App User
-    participant AGW as Application Gateway WAF_v2
-    participant Probe as AGW Health Probe
-    participant API as Backend API Containers
+    participant AGW as App Gateway WAF_v2
+    participant API as Backend API
 
-    Note over AGW,API: Release v2.4 adds auth middleware protecting all routes including /health
-    Probe->>API: GET /health (Host 127.0.0.1)
-    API-->>Probe: HTTP 401 Unauthorized
-    Note over AGW: Probe expects 200-399 -> marks entire api-pool Unhealthy
+    Note over AGW,API: Release v2.4 adds auth on all routes incl. /health
+    AGW->>API: Probe GET /health (Host 127.0.0.1)
+    API-->>AGW: HTTP 401 Unauthorized (Pool marked Unhealthy)
     Client->>AGW: POST /api/v1/checkout
-    AGW-->>Client: HTTP 502 Bad Gateway (Zero healthy backends)
+    AGW-->>Client: HTTP 502 Bad Gateway
+```
 
-    Note over AGW,API: Secondary regression - WAF switched straight to Prevention
-    Probe->>API: GET /healthz (Fixed probe path)
-    API-->>Probe: HTTP 200 OK
+**Step 2: Blind Prevention Mode Causes False Positives (403)**
+
+```mermaid
+sequenceDiagram
+    participant Client as Mobile App User
+    participant AGW as App Gateway WAF_v2
+    participant API as Backend API
+
+    AGW->>API: Probe GET /healthz (Fixed path)
+    API-->>AGW: HTTP 200 OK
     Client->>AGW: POST /api/v1/search (query="select option 2")
     AGW-->>Client: HTTP 403 Forbidden (OWASP 942 SQLi false positive)
 ```

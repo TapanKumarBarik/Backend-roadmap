@@ -19,30 +19,33 @@ The very last mistake in [module 01](../01-k6-fundamentals/README.md) was the on
 
 Azure Load Testing separates test authoring from distributed execution and server-side observability. Your unmodified k6 script runs in parallel across `N` managed engine VMs while Azure Monitor streams target AKS/ACA resource telemetry into the same synchronized report timeline:
 
+**Step 1: Control Plane & Distributed Engine Fleet**
+
 ```mermaid
 flowchart LR
-    subgraph Control["ALT Control Plane"]
-        Res["Load Testing Resource (lt-perf)"]
-        Test["Test Definition (load.js, engine-instances = N, __ENV)"]
-        Res --> Test
-    end
+    Control["ALT Control Plane\n(lt-perf + load.js + __ENV)"]
+    E1["Engine 1 (200 VUs)"]
+    E2["Engine 2 (200 VUs)"]
+    EN["Engine N (200 VUs)"]
 
-    subgraph Engines["Distributed Load Generators"]
-        E1["Engine Instance 1 (200 VUs)"]
-        E2["Engine Instance 2 (200 VUs)"]
-        EN["Engine Instance N (200 VUs)"]
-    end
+    Control -->|Deploy & run| E1
+    Control -->|Deploy & run| E2
+    Control -->|Deploy & run| EN
+```
 
-    subgraph Target["Azure Workload + App Components"]
-        App["AKS / Container App Public or VNet Endpoint"]
-        Mon["Azure Monitor (CPU %, Memory, Replica Count)"]
-        App --> Mon
-    end
+**Step 2: Target Telemetry & Correlated Report**
 
-    Test -->|Deploy & start test run| Engines
-    Engines -->|Parallel N x 200 VUs traffic| App
-    Engines -->|Client p95 + error rate| Report["Correlated Test Run Report & Pass/Fail Gate"]
-    Mon -->|Server metrics on same timeline| Report
+```mermaid
+flowchart TD
+    Engines["Distributed Engines\n(N x 200 VUs)"]
+    App["AKS / Container App\n(Public or VNet Endpoint)"]
+    Mon["Azure Monitor\n(CPU %, Memory, Replicas)"]
+    Report["Correlated Test Run Report\n& Pass/Fail Gate"]
+
+    Engines -->|Parallel load| App
+    App --> Mon
+    Engines -->|Client p95 + errors| Report
+    Mon -->|Server metrics| Report
 ```
 
 ### It runs your k6 script — you do not rewrite anything
@@ -167,15 +170,14 @@ A release engineer triggered an 8-engine Azure Load Testing run against a stagin
 ```mermaid
 sequenceDiagram
     participant Eng as Release Engineer
-    participant LoadEngines as ALT Engines (8 Instances)
-    participant Target as AKS Cluster (Unregistered App Component)
-    participant Mon as Azure Monitor
+    participant Engines as ALT (8 Engines)
+    participant Target as AKS (No App Component)
 
-    Eng->>LoadEngines: Start 8-engine test run (latency-only threshold)
-    LoadEngines->>Target: Fires 1,600 VUs across 8 VMs
-    Target-->>LoadEngines: p95 stays 310ms while Pod Memory hits 97%
-    Note over Target,Mon: App Component not linked to ALT test
-    LoadEngines-->>Eng: Report shows PASS (no server-side memory criterion)
+    Eng->>Engines: Start 8-engine run (latency-only threshold)
+    Engines->>Target: Fire 1,600 VUs across 8 VMs
+    Target-->>Engines: p95 = 310ms while Pod Memory hits 97%
+    Note over Target: App Component unlinked -> Azure Monitor hidden
+    Engines-->>Eng: PASS (no server-side memory criterion)
     Note over Target: 18m into real launch pods OOMKill continuously
 ```
 

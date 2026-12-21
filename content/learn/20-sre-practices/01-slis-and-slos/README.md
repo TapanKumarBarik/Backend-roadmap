@@ -37,14 +37,12 @@ SLIs are **not** server-centric resource gauges like CPU %, disk usage, or JVM h
 
 ```mermaid
 flowchart TD
-    subgraph Hierarchy["The Reliability Commitment Hierarchy"]
-        SLI["1. SLI: Service Level Indicator - Good Events / Total Valid Events"]
-        SLO["2. SLO: Service Level Objective - Internal Target e.g. 99.9% over 30d"]
-        SLA["3. SLA: Service Level Agreement - Legal Contract e.g. 99.5% with Refunds"]
-    end
+    SLI["1. SLI: Service Level Indicator\n(Good Events / Total Valid Events)"]
+    SLO["2. SLO: Service Level Objective\n(Internal Target e.g. 99.9% over 30d)"]
+    SLA["3. SLA: Service Level Agreement\n(Legal Contract e.g. 99.5% + Refunds)"]
 
     SLI -->|Evaluated against| SLO
-    SLO -->|Provides safety buffer for| SLA
+    SLO -->|Safety buffer for| SLA
 ```
 
 ### The Four Golden Signals & Good vs. Bad SLIs
@@ -140,22 +138,33 @@ Choosing the wrong **measurement point** creates blind spots that compound durin
 
 ## 7. Protocol / Mechanism Deep Dive: Request Instrumentation & Aggregation
 
+**Phase 1: Request Timing at Gateway & App**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Client as End User
     participant GW as API Gateway
     participant App as App Middleware
-    participant Prom as Prometheus Scraper
 
     Client->>GW: POST /checkout
     GW->>App: Forward request (start timer)
-    App->>App: Execute handler and record status + duration
-    App-->>GW: HTTP 200 (duration = 0.142s)
+    App->>App: Record status + duration
+    App-->>GW: HTTP 200 (0.142s)
     GW-->>Client: HTTP 200 OK
+```
+
+**Phase 2: Prometheus Scrape & SLO Evaluation**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prom as Prometheus Scraper
+    participant App as App Middleware
+
     Prom->>App: GET /metrics (every 15s)
-    App-->>Prom: http_requests_total and http_request_duration_seconds_bucket
-    Note over Prom: Evaluates Good/Valid ratio over rolling 30d window
+    App-->>Prom: http_requests_total + duration_bucket
+    Note over Prom: Evaluate Good/Valid ratio over 30d window
 ```
 
 | Question | SRE Design Answer |
@@ -201,23 +210,32 @@ ROOT CAUSE: Availability was measured via a static HTTP /healthz ping rather tha
 
 ### Incident Timeline
 
+**Phase 1: Redis OOM Breaks Customer Checkouts**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Ping as Synthetic Ping Service
-    participant App as Checkout Service
-    participant Redis as Redis Session Cache
     participant User as End Users
+    participant App as Checkout Service
+    participant Redis as Redis Cache
 
-    Redis->>Redis: OOM Crash (Eviction policy failed)
-    Note over App: App crashes on every session lookup and returns HTTP 500
-    User->>App: Clicks Complete Purchase
+    Redis->>Redis: OOM Crash (eviction failed)
+    User->>App: Click Complete Purchase
     App-->>User: HTTP 500 Internal Error
-    Note over User: 100% of customer purchases fail for 3 days
-    Ping->>App: GET /healthz (Every 60s)
-    App-->>Ping: HTTP 200 OK (process is alive)
-    Note over Ping: Status page displays 100.0% UPTIME - ALL SYSTEMS HEALTHY
-    Note over App: Support tickets ignored because the dashboard is green
+    Note over User,App: 100% of purchases fail for 3 days
+```
+
+**Phase 2: Green `/healthz` Masks Outage**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Ping as Synthetic Ping
+    participant App as Checkout Service
+
+    Ping->>App: GET /healthz (every 60s)
+    App-->>Ping: HTTP 200 OK (process alive)
+    Note over Ping: Status page shows 100.0% UPTIME (tickets ignored)
 ```
 
 ### Root Cause & Fix

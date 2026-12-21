@@ -19,29 +19,28 @@ A platform's whole economic argument is *sharing*: many teams run on the same AK
 
 True platform multi-tenancy layers five independent boundaries around every tenant simultaneously so no single misconfiguration collapses isolation:
 
+**Step 1: Admission Control & Tenant Namespaces**
+
 ```mermaid
-flowchart TB
-    Gatekeeper["Admission Control (OPA / Gatekeeper: Enforces Labels and Quotas)"] --> Cluster
+flowchart TD
+    Gatekeeper["Admission Control\n(OPA / Gatekeeper)"]
+    TA["Tenant A NS\n(Quota + NetPol + SA)"]
+    TB["Tenant B NS\n(Quota + NetPol + SA)"]
+    Mesh["Service Mesh mTLS\n(Denies Cross-Tenant)"]
 
-    subgraph Cluster["Shared AKS Platform Cluster"]
-        subgraph TA["Tenant A Namespace (ResourceQuota + LimitRange + Default-Deny NetPol)"]
-            PodA["Tenant A Pod (SA + Labels: team=a, cost-center=cc-101)"]
-            WIA["Federated Workload Identity A"]
-        end
+    Gatekeeper --> TA
+    Gatekeeper --> TB
+    TA -.->|Blocked| Mesh
+    TB -.->|Blocked| Mesh
+```
 
-        subgraph TB["Tenant B Namespace (ResourceQuota + LimitRange + Default-Deny NetPol)"]
-            PodB["Tenant B Pod (SA + Labels: team=b, cost-center=cc-202)"]
-            WIB["Federated Workload Identity B"]
-        end
+**Step 2: Identity Vaults & FinOps Showback**
 
-        Mesh["Service Mesh mTLS AuthorizationPolicy (L7 Identity Boundary)"]
-        PodA -.->|Cross-tenant traffic blocked by NetPol and Mesh| Mesh
-        Mesh -.->|Denies Tenant B unless explicitly allowed| PodB
-    end
-
-    WIA -->|RBAC Scoped Only to Vault A| KVA["Key Vault A"]
-    WIB -->|RBAC Scoped Only to Vault B| KVB["Key Vault B"]
-    Cluster -->|Usage Metrics + Tenant Tags| FinOps["OpenCost / FinOps Showback"]
+```mermaid
+flowchart LR
+    WIA["Workload ID A"] -->|Vault A RBAC| KVA["Key Vault A"]
+    WIB["Workload ID B"] -->|Vault B RBAC| KVB["Key Vault B"]
+    Cluster["Tenant Tags + Metrics"] --> FinOps["OpenCost / FinOps\nShowback"]
 ```
 
 ### The tenant, and the isolation you owe each one
@@ -152,19 +151,15 @@ A well-meaning data scientist bypassed the platform portal and ran `kubectl crea
 
 ```mermaid
 sequenceDiagram
-    participant Engineer as Engineer Bypassing Portal
-    participant K8sAPI as Kubernetes API Server
-    participant Node as Shared AKS Node
-    participant Payments as tenant-payments Namespace
+    participant Engineer as Eng Bypassing Portal
+    participant K8s as K8s API + Shared Node
+    participant Payments as tenant-payments NS
 
-    Engineer->>K8sAPI: kubectl create namespace ml-sandbox
-    K8sAPI-->>Engineer: Namespace created without quota or tags
-    Engineer->>K8sAPI: Deploy pod with no resource limits
-    K8sAPI->>Node: Schedule unbounded pod on shared VM
-    Node-->>Payments: Evict payments pods under memory pressure
-    Node->>Payments: Probe internal metrics port across open CNI
-    Payments-->>Node: Responds because default-deny NetworkPolicy is missing
-    Note over Payments: Three-way breach: resource, network, and cost hole
+    Engineer->>K8s: kubectl create ns ml-sandbox (no quota/tags)
+    Engineer->>K8s: Deploy unbounded pod (48 GiB leak)
+    K8s-->>Payments: OOM evicts payments pods on shared node
+    K8s->>Payments: Probes internal metrics (no NetPol)
+    Note over Payments: Three-way breach: resource, network, cost hole
 ```
 
 ### Root Cause Analysis

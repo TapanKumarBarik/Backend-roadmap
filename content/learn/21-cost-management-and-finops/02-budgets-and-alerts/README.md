@@ -19,33 +19,30 @@ Cost Analysis (module 01) is *reactive* — you have to go look. A **budget** is
 
 An Azure budget evaluates accumulated or projected cost on a periodic schedule against a governance scope and optional filters, routing threshold crossings into reusable Azure Monitor Action Groups:
 
+**Step 1: Budget Definition & Periodic Evaluation**
+
+```mermaid
+flowchart TD
+    Def["1. Budget Definition (Free)\nScope + Tag/RG Filters + Amount/Grain"]
+    Actual["2a. Actual Rule\n(Incurred Spend >= 85%)"]
+    Forecast["2b. Forecasted Rule\n(Projected EOM >= 100%)"]
+
+    Def -->|8-24h Lag Eval| Actual
+    Def -->|8-24h Lag Eval| Forecast
+```
+
+**Step 2: Reusable Action Group Routing**
+
 ```mermaid
 flowchart LR
-    subgraph ScopeFilter["1. Budget Definition (Free)"]
-        Scope["Scope (MG / Subscription / RG)"]
-        Filters["Optional Filters (CostCenter Tag, RG, Service)"]
-        Plan["Amount + Grain (Monthly / Quarterly / Annual)"]
-        Scope --> Filters --> Plan
-    end
+    Eval["Threshold Crossed\n(ag-finops)"]
+    Notify["Email / SMS ->\nTeam & Finance"]
+    Webhook["Webhook ->\nSlack / PagerDuty"]
+    Cap["Runbook / Function ->\nStop Dev VMs"]
 
-    subgraph Eval["2. Periodic Evaluation (8-24h Lag)"]
-        Actual["Actual Rule (Incurred Spend >= 85%)"]
-        Forecast["Forecasted Rule (Projected EOM >= 100%)"]
-        Plan --> Actual
-        Plan --> Forecast
-    end
-
-    subgraph AG["3. Reusable Action Group (ag-finops)"]
-        Notify["Email / SMS / Push"]
-        Webhook["Webhook (Slack / Teams / PagerDuty)"]
-        Cap["Automation Runbook / Function (DIY Deallocate Cap)"]
-    end
-
-    Actual -->|"Ground-truth escalation"| AG
-    Forecast -->|"Early warning"| AG
-    Notify --> Channel1["Team & Finance Inbox"]
-    Webhook --> Channel2["Chat / On-Call Incident"]
-    Cap --> Channel3["Stop Dev VMs / Scale Down"]
+    Eval -->|Alert| Notify
+    Eval -->|Alert| Webhook
+    Eval -->|Automate| Cap
 ```
 
 ### A budget is a threshold plus alert rules on a scope
@@ -136,20 +133,30 @@ Flag breakdown — `az monitor action-group create --name ag-finops --resource-g
 
 A platform engineer created a team budget capped at \$1,500/month filtered on `CostCenter = CC-1001` (with a hyphen). However, the team's Terraform deployment tagged the AKS cluster and GPU node pool as `CostCenter = CC1001` (no hyphen). Because the budget's tag filter matched zero usage records, `currentSpend` never left `\$0.00`, no alerts fired, and a Friday batch retry loop kept scaling GPU VMs undetected until Monday morning.
 
+**Phase 1: Mismatched Tag Filter & Untested Budget**
+
 ```mermaid
 sequenceDiagram
-    participant Eng as Platform Engineer
-    participant Budget as Budget Filter (CC-1001)
-    participant AKS as GPU Node Pool (CC1001)
-    participant AG as Action Group (ag-finops)
+    participant Eng as Platform Eng
+    participant Budget as Budget (CC-1001)
+    participant AKS as GPU Pool (CC1001)
 
-    Eng->>Budget: Create USD 1,500 budget filtered CostCenter=CC-1001
+    Eng->>Budget: Create $1,500 budget (CostCenter=CC-1001)
     Note over Budget: No fire-test performed after creation
-    AKS->>AKS: Friday batch retry loop scales out 12 GPU nodes
-    Budget->>Budget: Evaluate spend matching CostCenter=CC-1001
-    Note over Budget,AG: Measured spend = USD 0.00 so zero alerts sent
-    Note over AKS: Burns USD 12,400 across 62 weekend hours
-    Eng->>AKS: Monday Cost Analysis review spots spike and scales down
+    AKS->>AKS: Friday loop scales out 12 GPU nodes
+```
+
+**Phase 2: Silent $0.00 Evaluation & Weekend Burn**
+
+```mermaid
+sequenceDiagram
+    participant Budget as Budget (CC-1001)
+    participant AKS as GPU Pool (CC1001)
+    participant Eng as Platform Eng
+
+    Budget->>Budget: Evaluate spend matching CC-1001 ($0.00)
+    Note over AKS: Zero alerts sent -> burns $12,400 over 62h
+    Eng->>AKS: Monday Cost Analysis spots spike & scales down
 ```
 
 ### Root Cause Analysis

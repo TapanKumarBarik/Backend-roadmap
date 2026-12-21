@@ -37,19 +37,12 @@ Sustainable on-call is **not** "hero culture" where a single exhausted engineer 
 
 ```mermaid
 flowchart TD
-    subgraph RotationTypes["On-Call Rotation Topologies"]
-        FTS["Follow-the-Sun: 3 Global Hubs APAC EMEA AMER with 8h Handoffs"]
-        PrimarySecondary["Primary and Secondary: Local Team with Immediate Backup"]
-    end
+    FTS["Follow-the-Sun\n(APAC / EMEA / AMER 8h)"]
+    PS["Primary & Secondary\n(Local + Backup)"]
+    Guarantees["Shift Guarantees:\n- Max 2 incidents / 12h\n- Sleep comp time\n- 100% Runbook links"]
 
-    subgraph ShiftGuarantees["Operational Health Guarantees"]
-        Cap["Max 2 Actionable Incidents per 12h Shift"]
-        Sleep["Mandatory Sleep Comp Time after Night Pages"]
-        Runbook["100% Pager-to-Runbook URL Linkage"]
-    end
-
-    FTS --> ShiftGuarantees
-    PrimarySecondary --> ShiftGuarantees
+    FTS --> Guarantees
+    PS --> Guarantees
 ```
 
 ### Escalation Path Mechanics
@@ -57,16 +50,14 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Alert as Alertmanager or PagerDuty
+    participant Alert as Alertmanager / PD
     participant Pri as Primary On-Call
     participant Sec as Secondary On-Call
-    participant Lead as Engineering Manager
 
-    Alert->>Pri: Pager Phone Call and SMS at T=0m
-    Note over Pri: Must acknowledge within 5 minutes
+    Alert->>Pri: Phone Call & SMS at T=0m
+    Note over Pri: Must acknowledge within 5m
     Alert->>Sec: Auto-escalates if unacked at T=10m
-    Note over Sec: Backup acknowledges or escalates
-    Alert->>Lead: Escalates to Incident Lead at T=20m
+    Note over Sec: Escalates to Incident Lead at T=20m
 ```
 
 ### Anatomy of a Production-Grade Runbook
@@ -238,23 +229,34 @@ ROOT CAUSE: Legacy cluster emitted 35 non-actionable alerts per night; no sleep 
 
 ### Incident Timeline
 
+**Phase 1: Unfiltered Pager Fatigue**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Staging and Prod Pods
-    participant AM as Alertmanager Unfiltered
-    participant Eng as On-Call Engineer Alice
-    participant Lead as VP of Engineering
+    participant App as Staging & Prod
+    participant AM as Unfiltered AM
+    participant Eng as On-Call Alice
 
-    Note over Eng: Alice is on call for 7 days straight and works 9am-6pm sprint tickets
-    App->>AM: Disk at 82% on Staging worker node
-    AM->>Eng: Pager fires at 01:15 AM
-    Note over Eng: Alice wakes up, sees it is staging, goes back to sleep
-    App->>AM: Transient memory spike on batch cron job at 02:45 AM
-    AM->>Eng: Pager fires again · 28 total pages overnight
-    Note over Eng: Day 5: Real P1 production database failure fires
-    Note over Eng: Alice silences phone assuming another fake alarm · DB down 6 hours
-    Eng->>Lead: Alice and two other senior engineers submit resignations
+    Note over Eng: 7d on-call + 9am-6pm sprint tickets
+    App->>AM: Staging disk at 82% (01:15 AM)
+    AM->>Eng: Page Alice (false alarm)
+    App->>AM: Batch memory spike (02:45 AM)
+    AM->>Eng: 28 pages overnight
+```
+
+**Phase 2: Missed P1 & Attrition**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant AM as Alertmanager
+    participant Eng as On-Call Alice
+    participant Lead as VP of Eng
+
+    Note over AM,Eng: Day 5: Real P1 prod DB failure fires
+    Note over Eng: Alice silences phone -> DB down 6 hours
+    Eng->>Lead: Alice + 2 senior engineers resign
 ```
 
 ### Root Cause & Fix

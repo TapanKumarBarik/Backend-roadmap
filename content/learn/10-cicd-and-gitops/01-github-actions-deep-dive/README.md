@@ -19,25 +19,32 @@ GitHub Actions organizes automation into a strict three-tier hierarchy: **Workfl
 
 A common point of confusion is assuming that jobs in the same workflow share disk storage. They do not. Every job executes on an isolated, ephemeral virtual machine runner:
 
+**Part 1: Job 1 — Build & Persist Artifact (Runner VM 1)**
+
 ```mermaid
 flowchart TD
-    subgraph Workflow ["Workflow: production-delivery.yml (Event: push to main)"]
-        subgraph JobA ["Job 1: build-and-test (Runner VM 1)"]
-            StepA1["Step 1: actions/checkout@v4"]
-            StepA2["Step 2: Compile & Run Unit Tests"]
-            StepA3["Step 3: actions/upload-artifact@v4<br/>(Persists ./bin to GitHub Storage)"]
-            StepA1 -->|Shared /home/runner/work| StepA2 --> StepA3
-        end
-
-        subgraph JobB ["Job 2: deploy-staging (Runner VM 2)"]
-            StepB1["Step 1: Fresh Empty Runner!"]
-            StepB2["Step 2: actions/download-artifact@v4<br/>(Downloads ./bin from GitHub Storage)"]
-            StepB3["Step 3: Deploy to Kubernetes Cluster"]
-            StepB1 --> StepB2 --> StepB3
-        end
+    subgraph JobA ["Job 1: build-and-test (Runner VM 1)"]
+        direction TB
+        StepA1["Step 1: actions/checkout@v4"]
+        StepA2["Step 2: Compile & Unit Tests"]
+        StepA3["Step 3: upload-artifact@v4<br/>(Saves ./bin to GitHub Storage)"]
+        StepA1 -->|"Shared /home/runner/work"| StepA2
+        StepA2 --> StepA3
     end
+```
 
-    JobA -->|"needs: [build-and-test]<br/>Explicit Artifact Handoff"| JobB
+**Part 2: Job 2 — Fresh Runner & Artifact Handoff (Runner VM 2)**
+
+```mermaid
+flowchart TD
+    Storage["GitHub Artifact Storage<br/>(Persisted ./bin)"]
+    subgraph JobB ["Job 2: deploy-staging (Runner VM 2)"]
+        StepB1["Step 1: Fresh Empty Runner"]
+        StepB2["Step 2: download-artifact@v4"]
+        StepB3["Step 3: Deploy to K8s Cluster"]
+        StepB1 --> StepB2 --> StepB3
+    end
+    Storage -->|"needs: [build-and-test]<br/>Explicit Handoff"| StepB2
 ```
 
 ---
@@ -46,21 +53,34 @@ flowchart TD
 
 Rather than storing long-lived, high-privilege cloud secrets (like AWS Access Keys or Azure Service Principal Passwords) in GitHub Secrets, modern pipelines use **OpenID Connect (OIDC)**:
 
+**Part 1: Requesting & Validating Ephemeral OIDC JWT**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Runner as GitHub Actions Runner VM
-    participant GHToken as GitHub OIDC Token Service
-    participant Cloud as Cloud Provider STS (AWS / Azure / GCP)
-    participant K8s as Target Managed Cluster
+    participant Runner as GitHub Actions Runner
+    participant GHToken as GitHub OIDC Service
+    participant Cloud as Cloud STS (AWS/Azure/GCP)
 
-    Runner->>GHToken: Request ephemeral JSON Web Token (JWT)<br/>Requires 'permissions: id-token: write'
-    GHToken-->>Runner: Signed OIDC JWT containing claims (repo, ref, env)
-    Runner->>Cloud: Exchange JWT for short-lived IAM credentials
-    Note over Cloud: Validates token signature & verifies claim:<br/>repo:my-org/backend-api:ref:refs/heads/main
-    Cloud-->>Runner: Returns temporary 15-minute STS session token
-    Runner->>K8s: Authenticates with short-lived token & applies manifests
-    Note over Runner: Job finishes#59 · temporary credentials expire immediately!
+    Runner->>GHToken: Request JWT (id-token: write)
+    GHToken-->>Runner: Signed OIDC JWT (repo, ref, env)
+    Runner->>Cloud: Exchange JWT for IAM creds
+    Note over Cloud: Validates signature & claim:<br/>repo:my-org/backend-api:main
+```
+
+**Part 2: Short-Lived Session & Cluster Deployment**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Runner as GitHub Actions Runner
+    participant Cloud as Cloud STS (AWS/Azure/GCP)
+    participant K8s as Managed Cluster
+
+    Cloud-->>Runner: Returns 15-min STS token
+    Runner->>K8s: Authenticate & apply manifests
+    K8s-->>Runner: Deployment applied
+    Note over Runner: Job ends - temp creds expire
 ```
 
 ---
@@ -121,23 +141,33 @@ During the incident investigation, security analysts discovered that an unpinned
 
 ### The Catastrophic Failure Sequence
 
+**Part 1: Compromised Action Exfiltrates Secrets**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Developer
     participant CI as GitHub Actions Runner
-    participant BadAction as Compromised Slack Action (@v1)
-    participant Hacker as Attacker Server
-    participant Cluster as Staging Kubernetes Cluster
+    participant BadAction as Compromised Action (@v1)
 
-    Dev->>CI: Push commit to main branch
-    Note over CI: Job 1 (build) compiles application into ./dist directory
-    Note over CI: Job 2 (deploy) starts on a completely separate, BLANK runner!
+    Dev->>CI: Push commit to main
+    Note over CI: Job 1 compiles ./dist<br/>Job 2 starts on BLANK runner
     CI->>BadAction: uses: third-party/notify-slack@v1
-    Note over BadAction: Upstream tag @v1 was repointed to malicious commit!<br/>Scrapes process.env for all secrets!
-    BadAction->>Hacker: Exfiltrates Stripe and Database credentials!
-    CI->>Cluster: kubectl apply -f ./dist/ (Directory does not exist!)
-    Note over Cluster: Deployment script falls back to apply current working dir!<br/>Applies empty directory, destroying cluster ingresses!
+    Note over BadAction: Tag @v1 hijacked to malicious commit<br/>Scrapes process.env secrets
+    BadAction-->>CI: Exfiltrates Stripe & DB keys
+```
+
+**Part 2: Missing Artifact Destroys Cluster Ingresses**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CI as GitHub Actions Runner (Job 2)
+    participant Cluster as Staging K8s Cluster
+
+    Note over CI: ./dist/ absent on blank runner
+    CI->>Cluster: kubectl apply -f ./dist/
+    Note over Cluster: Script falls back to CWD<br/>Applies empty dir & wipes ingresses
 ```
 
 ### Root Cause Analysis

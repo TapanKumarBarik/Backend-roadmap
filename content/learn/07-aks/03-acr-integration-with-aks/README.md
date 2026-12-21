@@ -19,37 +19,32 @@ You already build images and push them to Azure Container Registry (ACR) from th
 
 A very common mental error is assuming `az acr login` on your laptop authorizes your cluster. In reality, pushing from your workstation and pulling from AKS worker nodes travel along two completely independent identity paths:
 
+**Part 1: Workstation Push & Managed Identity Pull Path**
+
+```mermaid
+flowchart LR
+    DevCLI["Workstation: az acr login<br/>-> docker push demo-app:v1"]
+    Pod["AKS Pod (no imagePullSecrets)<br/>-> kubelet + containerd"]
+    Role["Kubelet Managed Identity<br/>(attach-acr -> AcrPull)"]
+    ACR["Private ACR<br/>(acraskslearn.azurecr.io)"]
+
+    DevCLI -->|Uploads layers| ACR
+    Pod -->|Token exchange| ACR
+    Role -->|Authorizes pulls| ACR
+```
+
+**Part 2: Legacy Fallback Path (Cross-Tenant Only)**
+
 ```mermaid
 flowchart TD
-    subgraph Dev["Developer Workstation (Push Path)"]
-        DevCLI["az acr login --name acraskslearn"]
-        DockerPush["docker push acraskslearn.azurecr.io/demo-app:v1"]
-        DevCLI -->|Caches Entra Token Locally| DockerPush
-    end
+    PodSpec["Pod spec.imagePullSecrets"]
+    K8sSecret["K8s Secret<br/>(type: docker-registry)"]
+    Kubelet["Node kubelet + containerd"]
+    ACR["Private ACR<br/>(Cross-Tenant / Cross-Sub)"]
 
-    subgraph AzureRBAC["Azure Control Plane & RBAC"]
-        ACR["Private ACR (acraskslearn.azurecr.io)"]
-        Role["Azure RBAC Assignment (Role: AcrPull on ACR Scope)"]
-        KubeletID["AKS Kubelet Managed Identity"]
-        KubeletID -->|Granted via az aks update --attach-acr| Role
-        Role -->|Authorizes Pulls| ACR
-    end
-
-    subgraph AKSNode["AKS Worker Node (Pull Path)"]
-        Pod["Pod Spec (no imagePullSecrets needed)"]
-        Kubelet["kubelet + containerd"]
-        Pod -->|Image Reference| Kubelet
-        Kubelet -->|Exchanges Identity Token for ACR Token| ACR
-    end
-
-    subgraph Fallback["Legacy Fallback Path (Cross-Tenant Only)"]
-        K8sSecret["Kubernetes Secret (type: docker-registry)"]
-        PodSpec["Pod spec.imagePullSecrets"]
-        PodSpec --> K8sSecret
-        K8sSecret -->|Static Username/Password| Kubelet
-    end
-
-    DockerPush -->|Uploads Private Image Layers| ACR
+    PodSpec --> K8sSecret
+    K8sSecret -->|Static username & password| Kubelet
+    Kubelet -->|Basic auth pull| ACR
 ```
 
 ### Core Concepts
@@ -125,22 +120,33 @@ Before managed-identity attachment existed (and still today for cross-tenant or 
 
 Months earlier, a team configured deployments using `kubectl create secret docker-registry` populated from the ACR admin user's password. Because existing nodes already cached image layers locally and existing pods stayed running, everything looked stable. During a quarterly security compliance audit, a cloud security engineer noticed `--admin-enabled true` on the ACR and regenerated/disabled the admin credentials. Two weeks later, an automated Kubernetes patch upgrade drained nodes one by one; every freshly provisioned node had an empty containerd image cache and tried pulling from ACR using the invalidated `imagePullSecret`, immediately failing with `401 Unauthorized`.
 
+**Step 1: Compliance Sweep Disables ACR Admin User**
+
 ```mermaid
 sequenceDiagram
     participant Sec as Security Audit
     participant ACR as Production ACR
-    participant Upgrade as AKS Node Pool Surge
-    participant NewNode as Fresh AKS Node
-    participant K8s as API Server
+    participant Cache as Existing Node Cache
 
-    Sec->>ACR: Disable ACR Admin User during compliance sweep
-    Note over ACR: Existing pods keep running from cached layers
-    Upgrade->>NewNode: Provision fresh node during K8s patch upgrade
-    K8s->>NewNode: Schedule checkout-api pods with stale imagePullSecret
-    NewNode->>ACR: Pull image using old admin Secret credentials
+    Sec->>ACR: Disable ACR Admin User (--admin-enabled false)
+    Note over ACR: Static admin password invalidated
+    Note over Cache: Existing pods stay up from cached layers
+```
+
+**Step 2: Node Upgrade Triggers `401 Unauthorized`**
+
+```mermaid
+sequenceDiagram
+    participant K8s as AKS API & Upgrade
+    participant NewNode as Fresh AKS Node
+    participant ACR as Production ACR
+
+    K8s->>NewNode: Provision surge node & schedule checkout-api
+    Note over NewNode: Empty containerd cache forces fresh pull
+    NewNode->>ACR: Pull image using stale imagePullSecret
     ACR-->>NewNode: Reject with 401 Unauthorized
-    NewNode-->>K8s: Report ErrImagePull and ImagePullBackOff
-    Note over K8s: On-call runs az aks update --attach-acr to restore pulls
+    NewNode-->>K8s: Report ErrImagePull & ImagePullBackOff
+    Note over K8s: On-call runs az aks update --attach-acr
 ```
 
 ### Root Cause Analysis

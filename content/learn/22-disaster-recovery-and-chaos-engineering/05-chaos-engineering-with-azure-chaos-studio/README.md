@@ -19,35 +19,28 @@ Module 04 gave you the discipline; `kubectl delete pod` gave you the crudest pos
 
 Azure Chaos Studio acts as the RBAC-governed Azure orchestration layer across VMs, NSGs, and AKS clusters, using an explicit **experiment managed identity** and opted-in **targets**. For AKS workloads, Chaos Studio delegates Kubernetes-level injection to **Chaos Mesh** CRDs reconciled inside the cluster, while track-12 Prometheus telemetry and track-20 burn-rate alerts form the closed-loop abort path:
 
+**Step 1: Chaos Studio Control Plane to AKS Data Plane**
+
 ```mermaid
-flowchart LR
-    subgraph Azure["Azure Chaos Studio Control Plane"]
-        Exp["Experiment Resource (Steps and Branches)"]
-        MI["Experiment Managed Identity (Least-Privilege RBAC)"]
-        Target["Opted-In Chaos Target (AKS / VM / NSG)"]
-        Exp -->|Uses identity| MI
-        MI -->|Authorized to fault| Target
-    end
+flowchart TD
+    Azure["Azure Chaos Studio\n(Experiment + Managed Identity + Target)"]
+    CM["Chaos Mesh Controller\n(CRD Reconciler)"]
+    Daemon["Chaos Daemon -> Target Pods\n(selector + mode + duration)"]
 
-    subgraph Cluster["AKS / Kubernetes Data Plane (Chaos Mesh)"]
-        CM["Chaos Mesh Controller (CRD Reconciler)"]
-        Daemon["Chaos Daemon (Pod / Network / Stress)"]
-        Pods["Target Pods (selector + mode + duration)"]
-        CM -->|Instructs node daemon| Daemon
-        Daemon -->|Injects bounded fault| Pods
-    end
+    Azure -->|AKS capabilities| CM
+    CM -->|Bounded fault| Daemon
+```
 
-    subgraph Obs["Observability and Abort Loop"]
-        Prom["Prometheus and Tracing (Track 12)"]
-        SLO["Burn-Rate Alert 2x (Track 20)"]
-        Abort["Big Red Button (Cancel / kubectl delete)"]
-        Prom -->|Evaluates SLO| SLO
-        SLO -->|Trips abort criteria| Abort
-    end
+**Step 2: Observability & Closed-Loop Abort**
 
-    Target -->|AKS capabilities invoke| CM
-    Pods -->|Emits SLIs and traces| Prom
-    Abort -->|Stops experiment or deletes CRD| CM
+```mermaid
+flowchart TD
+    Pods["Target Pods\n(SLIs + Traces)"]
+    Prom["Prometheus & Tracing\n(Track 12)"]
+    SLO["Burn-Rate Alert 2x\n(Track 20)"]
+    Abort["Big Red Button\n(Cancel / kubectl delete)"]
+
+    Pods --> Prom --> SLO --> Abort
 ```
 
 ### Azure Chaos Studio: managed fault injection
@@ -213,21 +206,30 @@ spec:
 
 An engineer applied `NetworkChaos` (`db-latency`) injecting `5000ms` delay strictly on egress traffic from `web` pods to `db` pods. The hypothesis was that only database-backed checkout requests would slow down while cached catalog endpoints stayed healthy. Within 60 seconds, all `web` pods were pulled from Kubernetes Service endpoints and unrelated routes returned `503`. The track-20 burn-rate alert (`2x`) fired, prompting the engineer to execute the rehearsed `kubectl delete networkchaos db-latency -n app` abort.
 
+**Phase 1: Latency Fault Cascades to Readiness Probe**
+
 ```mermaid
 sequenceDiagram
-    participant CM as Chaos Mesh Daemon
-    participant Web as Web Pods (Client Timeout 30s)
+    participant CM as Chaos Mesh
+    participant Web as Web Pods (30s Timeout)
     participant DB as DB Pod
-    participant Kubelet as Kubelet Readiness Probe
-    participant Operator as Engineer + Burn Alert
 
-    CM->>DB: Inject 5000ms delay from web to db
-    Web->>DB: SQL call stalls 5000ms (no circuit breaker)
-    Kubelet->>Web: GET /ready (checks DB connection pool)
-    Web-->>Kubelet: Probe times out after 2s -> pod marked NotReady
-    Note over Web: All web endpoints removed from Service (total 503)
-    Operator->>CM: 2x burn alert triggers kubectl delete networkchaos
-    CM-->>Web: Latency reverted and endpoints recover
+    CM->>DB: Inject 5000ms delay (web -> db)
+    Web->>DB: SQL stalls 5000ms (no circuit breaker)
+    Note over Web: Kubelet GET /ready (2s timeout) -> NotReady
+    Note over Web: All web endpoints removed -> total 503
+```
+
+**Phase 2: Burn-Rate Alert & Rehearsed Abort**
+
+```mermaid
+sequenceDiagram
+    participant Operator as Engineer + Alert
+    participant CM as Chaos Mesh
+    participant Web as Web Pods
+
+    Operator->>CM: 2x burn alert -> kubectl delete networkchaos
+    CM-->>Web: Latency reverted & endpoints recover
 ```
 
 ### Root Cause Analysis

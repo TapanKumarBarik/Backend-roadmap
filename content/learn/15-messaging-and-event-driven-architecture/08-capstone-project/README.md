@@ -23,42 +23,21 @@ Treat this as a project, not a checklist of isolated exercises — the pieces de
 
 Every component in this architecture validates one end-to-end invariant from Modules 00–07:
 
+**Step 1: Storage + Event Grid Push Pipeline**
+
 ```mermaid
-flowchart LR
-    subgraph Storage["Azure Storage + Event Grid (Push)"]
-        Blob["Storage Container (orders-docs)"]
-        EG["Event Grid Subscription (BlobCreated + Subject Prefix)"]
-        EGDLQ["Blob Dead-Letter Container (eg-deadletter)"]
-        Blob -->|Emits BlobCreated| EG
-        EG -->|Delivery exhausted| EGDLQ
-    end
+flowchart TD
+    Blob["Storage (orders-docs)"] -->|BlobCreated| EG["Event Grid (Subject Prefix)"]
+    EG -->|Push Event| IngestQ["Queue: doc-events"]
+    EG -->|Delivery Exhausted| EGDLQ["Blob DLQ (eg-deadletter)"]
+```
 
-    subgraph Messaging["Service Bus Namespace (Standard)"]
-        Topic["Topic: orders"]
-        SubHV["Subscription: high-value (SqlFilter: amount > 1000)"]
-        SubEU["Subscription: eu-orders (SqlFilter: region = eu)"]
-        IngestQ["Queue: doc-events"]
-        SBDLQ["Service Bus DLQ"]
-        Topic --> SubHV
-        Topic --> SubEU
-        SubHV -->|MaxDeliveryCount exceeded| SBDLQ
-    end
+**Step 2: Service Bus Topic, Dapr App & Monitor**
 
-    subgraph Runtime["Container Apps Environment + Dapr"]
-        Dapr["Dapr Sidecar (pubsub via secretRef)"]
-        App["Idempotent Order Consumer (Dedup by envelope id)"]
-        DedupDB["Idempotency Store"]
-        Dapr -->|POST /orders| App
-        App -->|Check and record id| DedupDB
-    end
-
-    subgraph Obs["Azure Monitor"]
-        Alert["Metric Alerts (DeadletteredMessages > 0, ActiveMessages)"]
-    end
-
-    EG -->|Pushes event| IngestQ
-    SubEU -->|Delivers via AMQP| Dapr
-    Messaging -->|Metrics every 1m| Alert
+```mermaid
+flowchart TD
+    Topic["Topic: orders"] -->|high-value / eu-orders| Dapr["Dapr Sidecar -> App -> Dedup DB"]
+    Topic -->|DLQ & 1m Metrics| Obs["Service Bus DLQ + Azure Monitor Alerts"]
 ```
 
 ### The project
@@ -117,19 +96,28 @@ Work top to bottom; each item depends on the previous ones actually working, not
 
 A team deployed a Terraform configuration creating `high-value` (`amount > 1000`) and `eu-orders` (`region = 'eu'`) subscriptions on an `orders` topic, forgetting that Azure Service Bus automatically attaches an implicit `TrueFilter` rule named `` `$Default` `` on every new subscription. Simultaneously, their Event Grid `BlobCreated` subscription omitted `--deadletter-endpoint` and used a guessed subject prefix `/orders-docs/` instead of `/blobServices/default/containers/orders-docs/`.
 
+**Phase 1: Leftover `$Default` Filter Misroutes Order**
+
 ```mermaid
 sequenceDiagram
     participant Producer as Order Producer
     participant Topic as Topic orders
-    participant HighVal as Sub high-value with leftover Default
-    participant EG as Event Grid BlobCreated
-    participant Storage as Storage Account
+    participant HighVal as Sub high-value
 
-    Producer->>Topic: Publish order amount 12 region us
-    Topic->>HighVal: Matches leftover Default TrueFilter
-    Note over HighVal: VIP service executes low-value workflow mistakenly
-    Storage->>EG: Emit BlobCreated subject blobServices default containers orders-docs
-    EG--xEG: Wrong prefix drops or delivery failure drops with no dead-letter blob
+    Producer->>Topic: Publish order (amount 12, region us)
+    Topic->>HighVal: Matches leftover $Default TrueFilter
+    Note over HighVal: VIP service runs low-value workflow
+```
+
+**Phase 2: Wrong Event Grid Prefix Drops Invoices**
+
+```mermaid
+sequenceDiagram
+    participant Storage as Storage Account
+    participant EG as Event Grid BlobCreated
+
+    Storage->>EG: Emit BlobCreated (orders-docs)
+    EG--xEG: Wrong prefix / no --deadletter-endpoint
     Note over Storage,EG: 380 invoice triggers permanently lost
 ```
 

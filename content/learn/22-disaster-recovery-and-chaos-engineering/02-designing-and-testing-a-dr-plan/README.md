@@ -19,17 +19,27 @@ A DR plan that has never been executed is a hypothesis, not a plan. Module 01 ga
 
 Your realized Recovery Time Objective (`RTO_achieved`) is not a single magic switch—it is the sum of six measurable execution latencies across the 7-phase regional failover runbook, where **DNS TTL caching** sits squarely inside `t_cutover(DNS)` for Traffic Manager:
 
-```mermaid
-flowchart LR
-    P1["1. Detect and Declare (t_detect + t_declare)"]
-    P2["2. Open Incident Comms (Named IC Role)"]
-    P3["3. Promote Secondary Data (t_promote_data -> Realized RPO)"]
-    P4["4. Traffic Cutover (t_cutover: DNS TTL or Instant L7 Edge)"]
-    P5["5. Scale Up Standby (t_scale_up: 0m Warm, Mins Pilot Light)"]
-    P6["6. Verify User Journeys (t_verify: End-to-End DB + App)"]
-    P7["7. Execute Failback (Reconcile Writes + Re-Replicate)"]
+**Phases 1–4: Detect, Declare, Promote & Cutover**
 
-    P1 --> P2 --> P3 --> P4 --> P5 --> P6 --> P7
+```mermaid
+flowchart TD
+    P1["1. Detect & Declare\n(t_detect + t_declare)"]
+    P2["2. Open Incident Comms\n(Named IC Role)"]
+    P3["3. Promote Secondary Data\n(t_promote_data -> RPO)"]
+    P4["4. Traffic Cutover\n(DNS TTL or L7 Edge)"]
+
+    P1 --> P2 --> P3 --> P4
+```
+
+**Phases 5–7: Scale, Verify & Failback**
+
+```mermaid
+flowchart TD
+    P5["5. Scale Up Standby\n(0m Warm / Mins Pilot Light)"]
+    P6["6. Verify User Journeys\n(End-to-End DB + App)"]
+    P7["7. Execute Failback\n(Reconcile Writes + Re-Replicate)"]
+
+    P5 --> P6 --> P7
 ```
 
 ### A runbook is written for the worst version of you
@@ -154,21 +164,31 @@ az sql failover-group set-primary \
 
 During a planned regional incident response, the Incident Commander executed the failover runbook: promoted the secondary database in `westus`, confirmed Traffic Manager returned only the `westus` IP from `dig @8.8.8.8`, and announced *"Traffic cutover complete"* at `T+4m`. Yet synthetic monitors from partner networks and JVM microservices kept timing out against the dead `eastus` IP for another 15 minutes. An engineer panicked and lowered the Traffic Manager TTL from `900` to `30` mid-outage, which accomplished nothing for resolvers already holding the `900`-second record.
 
+**Phase 1: Stale 900s DNS TTL Traps Clients**
+
 ```mermaid
 sequenceDiagram
-    participant Partner as Partner JVM Service
-    participant DNS as Corporate Recursive Resolver
-    participant TM as Azure Traffic Manager
-    participant EUS as Dead Primary (eastus)
-    participant WUS as Promoted Secondary (westus)
+    participant Partner as Partner JVM
+    participant DNS as Recursive DNS
+    participant TM as Traffic Manager
 
-    Note over DNS: Cached eastus IP with legacy 900s TTL
-    TM->>WUS: IC disables primary -> TM serves westus immediately
+    Note over DNS: Cached eastus IP (legacy 900s TTL)
+    TM->>TM: IC disables eastus -> serves westus
     Partner->>DNS: Lookup api.payments.example
-    DNS-->>Partner: Serves stale eastus IP until 900s expires
-    Partner->>EUS: POST /checkout (times out repeatedly)
-    Note over TM: Mid-incident TTL edit to 30s cannot flush cached 900s
-    DNS->>TM: TTL finally expires after 15m -> fetches westus IP
+    DNS-->>Partner: Serves stale eastus IP (until 900s expires)
+    Note over Partner: POST /checkout times out against dead eastus
+```
+
+**Phase 2: Mid-Incident TTL Edit & Recovery**
+
+```mermaid
+sequenceDiagram
+    participant Partner as Partner JVM
+    participant DNS as Recursive DNS
+    participant WUS as Promoted westus
+
+    Note over DNS: Mid-incident TTL edit to 30s cannot flush 900s
+    DNS->>DNS: Cached 900s TTL finally expires after 15m
     Partner->>WUS: POST /checkout -> 200 OK
 ```
 

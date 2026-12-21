@@ -28,14 +28,23 @@ When you create a VNet link with **auto-registration enabled**, Azure automatica
 ### How VMs Resolve Names
 By default, VMs use Azure-provided DNS (the platform resolver at `168.63.129.16`) which consults any private zones linked to the VM's VNet first, then falls back to public resolution. You can override a VNet's DNS servers to point at custom resolvers, but for this track the default Azure resolver plus a linked private zone is all you need — and understanding that default explains why linking is what makes private resolution "just work."
 
+**Part 1: Private DNS Resolution Check**
+
 ```mermaid
 flowchart TD
-    VM["VM in lab-vnet (10.0.2.4)"] -->|DNS Query: db.corp.internal| Wire["Azure Platform DNS Resolver\n(168.63.129.16)"]
-    Wire --> LinkCheck{"Is lab-vnet linked to\ncorp.internal Private Zone?"}
-    LinkCheck -->|Yes| PrivZone["Private DNS Zone: corp.internal\n(Returns Private IP 10.0.2.10)"]
-    LinkCheck -->|No| PubFallback["Recursive Public DNS Lookup"]
-    PubFallback -->|Internal Domain| NX["Returns NXDOMAIN"]
-    PubFallback -->|Public Domain e.g. www.example.com| PubZone["Azure Public DNS Zone\n(4 Authoritative NS via Registrar)"]
+    VM["VM in lab-vnet (10.0.2.4)"] -->|"db.corp.internal"| Wire["Azure DNS (168.63.129.16)"]
+    Wire --> LinkCheck{"VNet linked?"}
+    LinkCheck -->|Yes| PrivZone["Private Zone (10.0.2.10)"]
+    LinkCheck -->|No| PubFallback["Public DNS Fallback"]
+```
+
+**Part 2: Public DNS Fallback Outcomes**
+
+```mermaid
+flowchart TD
+    PubFallback["Fallback to Public DNS<br/>(No Private Link Match)"] --> Type{"Domain Type?"}
+    Type -->|"Internal (corp.internal)"| NX["Returns NXDOMAIN"]
+    Type -->|"Public (example.com)"| PubZone["Azure Public DNS Zone<br/>(Authoritative NS)"]
 ```
 
 ---
@@ -87,22 +96,31 @@ Flag breakdown — `az network private-dns record-set a add-record -g dns-lab-rg
 
 ### What Happened
 
+**Step 1: Unlinked Spoke Falls Back to NXDOMAIN**
+
 ```mermaid
 sequenceDiagram
-    participant App as Order App in orders-spoke-vnet
+    participant App as Order App (orders-spoke)
     participant Wire as Azure DNS 168.63.129.16
     participant Zone as Private Zone corp.internal
-    participant SRE as On-Call Engineer
 
-    App->>Wire: Query A record for db.corp.internal
-    Wire->>Zone: Check virtual network links for orders-spoke-vnet
-    Zone-->>Wire: Zero matching VNet links found
-    Wire->>Wire: Fall back to public recursive DNS
-    Wire-->>App: NXDOMAIN (domain does not exist)
-    SRE->>Zone: Run az network private-dns record-set a list
-    Zone-->>SRE: Record db -> 10.0.2.10 exists (false reassurance)
-    SRE->>Zone: Run az network private-dns link vnet list
-    Zone-->>SRE: Only hub-vnet linked, orders-spoke-vnet missing
+    App->>Wire: Query A record db.corp.internal
+    Wire->>Zone: Check VNet links for orders-spoke
+    Zone-->>Wire: Zero matching VNet links
+    Wire-->>App: Public DNS fallback -> NXDOMAIN
+```
+
+**Step 2: SRE Triage Identifies Missing Link**
+
+```mermaid
+sequenceDiagram
+    participant SRE as On-Call SRE
+    participant Zone as Private Zone corp.internal
+
+    SRE->>Zone: private-dns record-set a list
+    Zone-->>SRE: db -> 10.0.2.10 exists (false reassurance)
+    SRE->>Zone: private-dns link vnet list
+    Zone-->>SRE: Only hub-vnet linked (orders-spoke missing)
 ```
 
 ### Root Cause Analysis

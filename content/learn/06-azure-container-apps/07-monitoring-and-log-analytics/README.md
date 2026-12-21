@@ -19,34 +19,24 @@ You can't operate what you can't see. When a revision won't start, a scale rule 
 
 Azure Container Apps splits platform telemetry into fast numeric time-series **Metrics** and durable **Log Analytics** tables, alongside a direct **Live Stream** bypass for active incident triage:
 
+**Part 1: Live Console Stream & Log Analytics Tables**
+
 ```mermaid
 flowchart TD
-    subgraph Replica["Container App Replica & ACA Platform"]
-        AppStdout["App Container (stdout / stderr)"]
-        PlatformEvents["Platform Events (Provisioning, KEDA, Image Pull, Probes)"]
-        Counters["Numeric Counters (Replicas, CPU, Memory, Request Latency)"]
-    end
-
-    LiveCLI["Live Ephemeral Stream (az containerapp logs show --follow)"]
-    MetricsDB["Azure Monitor Metrics Store (Near Real-Time)"]
-    MetricAlert["Metric Alert Rules (Low Cost)"]
-
-    subgraph LAW["Log Analytics Workspace (Per-GiB Ingestion + Retention)"]
-        ConsoleTable["ContainerAppConsoleLogs_CL (App Output)"]
-        SystemTable["ContainerAppSystemLogs_CL (Platform Events)"]
-        KQL["KQL Historical Queries"]
-        LogAlert["Scheduled KQL Log-Query Alerts (Higher Cost)"]
-    end
-
-    AppStdout -->|Ephemeral Real-Time| LiveCLI
-    AppStdout -->|2-5 min Ingestion Delay| ConsoleTable
-    PlatformEvents -->|2-5 min Ingestion Delay| SystemTable
-    ConsoleTable --> KQL
+    AppStdout["App stdout/stderr"] -->|Real-Time| LiveCLI["Live Stream<br/>(logs show --follow)"]
+    AppStdout -->|2-5m| ConsoleTable["ConsoleLogs_CL"]
+    PlatformEvents["Platform Events<br/>(KEDA, Probes)"] -->|2-5m| SystemTable["SystemLogs_CL"]
+    ConsoleTable --> KQL["KQL Queries"]
     SystemTable --> KQL
-    KQL --> LogAlert
+    KQL --> LogAlert["Log Alerts"]
+```
 
-    Counters --> MetricsDB
-    MetricsDB --> MetricAlert
+**Part 2: Near Real-Time Azure Monitor Metrics**
+
+```mermaid
+flowchart TD
+    Counters["Numeric Counters (Replicas, CPU, Latency)"] --> MetricsDB["Azure Monitor Metrics (Near Real-Time)"]
+    MetricsDB --> MetricAlert["Metric Alert Rules (Low Cost)"]
 ```
 
 ### Core Concepts
@@ -116,23 +106,31 @@ You can attach **alert rules** to metrics (e.g. replica count pinned at max, or 
 
 ## 4. Production War Story: The Silent ImagePull Failure & \$4,200 Log Ingestion Spike
 
+**Step 1: Empty Live Stream vs. System Logs Diagnosis**
+
 ```mermaid
 sequenceDiagram
     actor Dev as On-Call Engineer
-    participant ACA as ACA Control Plane
-    participant Console as Live Console Stream (--follow)
-    participant System as System Logs (ContainerAppSystemLogs_CL)
-    participant LAW as Log Analytics Billing
+    participant Console as Live Console (--follow)
+    participant System as SystemLogs_CL
 
-    Dev->>ACA: Deploy new tag api:v2.4.1 (typo in tag name)
-    ACA->>ACA: Attempt ACR pull -> ImagePullError
+    Note over Console: api:v2.4.1 fails ACR pull (ImagePullError)
     Dev->>Console: Run az containerapp logs show --follow
-    Console-->>Dev: Empty output (container process never started)
-    Note over Dev: 25 minutes wasted debugging application startup code
+    Console-->>Dev: Empty output (container never started)
     Dev->>System: Query ContainerAppSystemLogs_CL / --type system
     System-->>Dev: Manifest unknown for api:v2.4.1
-    Note over LAW: Meanwhile another service runs LOG_LEVEL=DEBUG at 40 replicas
-    LAW-->>Dev: Monthly billing alert: 1.8 TB ingested into ConsoleLogs_CL (USD 4,200)
+```
+
+**Step 2: Unbounded DEBUG Logs Trigger Billing Spike**
+
+```mermaid
+sequenceDiagram
+    participant ACA as Webhook App (40 Replicas)
+    participant LAW as Log Analytics
+    actor Dev as On-Call / FinOps
+
+    ACA->>LAW: Emit 1.8 TB LOG_LEVEL=DEBUG stdout
+    LAW-->>Dev: Billing alert: ConsoleLogs_CL USD 4,200
 ```
 
 ### The Incident

@@ -19,15 +19,20 @@ The operator in module 03 protects you against a *Pod* dying — it fails over a
 
 A resilient backup strategy layers fast whole-volume recovery (`VolumeSnapshot`), continuous WAL + base backup Point-In-Time Recovery (`barmanObjectStore` to Azure Blob Storage), and portable table-granular dumps (`pg_dump`), always restoring into an **isolated target** rather than overwriting production:
 
-```mermaid
-flowchart LR
-    Primary["Live Primary Pod pg-1"] -->|Continuous WAL Stream| Blob["Azure Blob Storage (Base Backups + WAL)"]
-    Primary -->|Periodic ScheduledBackup| Blob
-    PrimaryPVC["Primary Azure Disk PVC"] -->|CSI VolumeSnapshot| AzSnap["Azure Disk Snapshot"]
-    Primary -->|pg_dump -Fc| DumpFile["Portable Logical Archive (.dump)"]
+**Step 1: Multi-Layer Backup Paths**
 
-    Blob -->|Bootstrap New Cluster + targetTime| RestoredCluster["Isolated Cluster: pg-restored"]
-    RestoredCluster -->|Verify Smoke Queries / Export Table| Cutover["Safe Cutover or Selective Merge"]
+```mermaid
+flowchart TD
+    Primary["Live Primary pg-1"] -->|WAL + ScheduledBackup| Blob["Azure Blob Storage"]
+    PrimaryPVC["Primary PVC"] -->|VolumeSnapshot| AzSnap["Azure Disk Snapshot / pg_dump"]
+```
+
+**Step 2: Isolated PITR Restore & Cutover**
+
+```mermaid
+flowchart TD
+    Blob["Azure Blob (Base + WAL)"] -->|Bootstrap + targetTime| RestoredCluster["Isolated Cluster: pg-restored"]
+    RestoredCluster -->|Verify Smoke Queries| Cutover["Safe Cutover or Merge"]
 ```
 
 ### Core Concepts
@@ -116,22 +121,31 @@ Field breakdown — CNPG restore-to-new-cluster (PITR):
 
 A compliance security scan forced rotation of an Azure Storage Account access key used by CloudNativePG's `barmanObjectStore` secret. Two weeks later, a Blob Lifecycle Management rule purged objects older than 14 days inside the `backups` container—deleting the last valid base backup. Because monitoring only checked whether the latest `Backup` CR object was older than 30 days—and ignored `ContinuousArchiving` failure counters—no alert fired. When a migration accidentally truncated a table and the team launched `Cluster/pg-restored` with `recoveryTarget.targetTime`, recovery failed immediately.
 
+**Phase 1: Key Rotation Silently Breaks WAL Archiving**
+
 ```mermaid
 sequenceDiagram
     participant Sec as Key Rotation Job
     participant Blob as Azure Blob Storage
-    participant PG as Live Primary Pod pg-1
-    participant Ops as On-Call Engineer
-    participant Restored as Restore Cluster pg-restored
+    participant PG as Live Primary pg-1
 
-    Sec->>Blob: Rotate Storage Account Key (Kubernetes Secret stale)
-    PG->>Blob: archive_command fails with HTTP 403 AuthenticationFailed
-    Note over PG: Continuous WAL archiving silently stalls for 18 days
-    Blob->>Blob: Lifecycle rule deletes base backup older than 14 days
-    Ops->>Restored: Deploy pg-restored with PITR targetTime after TRUNCATE incident
-    Restored->>Blob: Fetch latest base backup + replay WAL segments
-    Blob-->>Restored: Error: No valid base backup precedes recovery target
-    Note over Ops,Restored: Restore fails during SEV-1 outage
+    Sec->>Blob: Rotate Storage Key (K8s Secret stale)
+    PG->>Blob: archive_command fails (HTTP 403)
+    Note over PG: WAL archiving silently stalls for 18 days
+```
+
+**Phase 2: Lifecycle Purge & Failed PITR Restore**
+
+```mermaid
+sequenceDiagram
+    participant Blob as Azure Blob Storage
+    participant Ops as On-Call Engineer
+    participant Restored as pg-restored Cluster
+
+    Blob->>Blob: Lifecycle rule deletes base backup (>14d)
+    Ops->>Restored: Deploy pg-restored with targetTime
+    Restored->>Blob: Fetch base backup + replay WAL
+    Blob-->>Restored: Error: No base backup precedes target
 ```
 
 #### Root Cause Analysis (RCA)

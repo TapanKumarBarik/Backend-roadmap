@@ -21,31 +21,31 @@ Treat this as a project, not a checklist of isolated tasks. The pieces build on 
 
 Every artifact in the Capstone feeds the next stage of one continuous feedback loop rather than five disconnected scripts. **Part 1 (Inform)** establishes the amortized, tag-grouped baseline and unit cost; **Part 2** protects that baseline with a verified-to-fire budget; **Parts 3 and 4 (Optimize)** eliminate over-provisioning and orphans only after passing safety checks (`Average`/`Maximum` utilization and `Owner` tag verification) and re-measure via Part 1's own tooling; and **Part 5 (Operate)** pushes cost feedback left into pull requests while using Part 1's actuals to keep estimates honest:
 
+**Step 1: Inform & Optimize Loop**
+
 ```mermaid
-flowchart LR
-    subgraph Inform["1. Inform (Baseline & Economics)"]
-        P1["Part 1: Amortized Query by CostCenter + Environment"]
-        Unit["Unit Cost Metric + Explicit (untagged) %"]
-        P1 --> Unit
-    end
+flowchart TD
+    P1["1. Inform (Baseline & Economics)\nAmortized Query + Unit Cost + (untagged) %"]
+    P3["3. Optimize: Rightsizing\n(Dist Check + Resize + 24h Cost)"]
+    P4["4. Optimize: Orphan Sweep\n(Resource Graph + Owner + Delete)"]
 
-    subgraph Optimize["2. Optimize (Measured & Safe)"]
-        P3["Part 3: Distribution Check, Resize, 24h After-Cost"]
-        P4["Part 4: Resource Graph Orphan Sweep, Owner Check, Delete"]
-    end
+    P1 -->|Baseline deltas| P3
+    P1 -->|Allocation gaps| P4
+```
 
-    subgraph Operate["3. Operate (Proven Guardrails)"]
-        P2["Part 2: Budget + Action Group (Proven to Fire)"]
-        P5["Part 5: PR Infracost Diff + Rego or Azure Policy"]
-    end
+**Step 2: Operate & Feedback Loop**
 
-    Unit -->|Sets baseline for deltas| P3
-    Unit -->|Highlights allocation gap| P4
-    P3 -->|Measured savings verified| P2
-    P4 -->|Bill stops verified| P2
-    Unit -->|Calibrates plan assumptions| P5
-    P5 -->|Prevents regression on PR| Inform
-    P2 -->|Catches runtime drift| Inform
+```mermaid
+flowchart TD
+    Opt["Verified Optimize Savings\n(Parts 3 & 4)"]
+    P2["2. Operate: Budget + Action Group\n(Proven to Fire)"]
+    P5["5. Operate: PR Infracost + Rego\n& Azure Policy"]
+    P1["Calibrates Part 1 Baseline\n& Plan Assumptions"]
+
+    Opt --> P2
+    Opt --> P5
+    P2 -->|Runtime drift| P1
+    P5 -->|PR regression| P1
 ```
 
 ---
@@ -86,22 +86,31 @@ flowchart LR
 
 An engineer attempted to execute a FinOps sprint without the Capstone's evidence gates. Checking only a 7-day average CPU chart (9%), they downsized a bursty weekend-heavy API VM to a small burstable `B2s` instance and declared a "68% cost reduction" immediately without waiting 24 hours to measure post-change amortized spend. They also created a subscription budget wired to a Slack incoming webhook without scoping a test threshold to verify alert delivery. Three weekends later, sustained peak load drained `B2s` CPU credits to zero, forcing an emergency manual scale-out to `D8s_v5` nodes that blew past the monthly budget — while the webhook returned `401 Unauthorized` silently because of a stale secret.
 
+**Phase 1: Average-Only Downsize & Credit Exhaustion**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Engineer
     participant Mon as Azure Monitor
     participant Compute as API Compute (B2s)
-    participant Budget as Budget Evaluator
-    participant Hook as Webhook (Expired Token)
 
-    Eng->>Mon: Queries 7d Average CPU only (ignores Maximum peak)
-    Mon-->>Eng: Returns 9pct average
-    Eng->>Compute: Resizes D4s_v5 down to burstable B2s (no 24h after-cost check)
-    Note over Compute: Weekend traffic drains CPU credits causing 504 timeouts
-    Eng->>Compute: Emergency scales out to D8s_v5 exceeding monthly budget
-    Budget->>Hook: Fires budget alert to unverified webhook
-    Hook-->>Budget: Returns 401 Unauthorized silently
-    Note over Eng,Budget: Cost doubles for 19 days until manual invoice review
+    Eng->>Mon: Query 7d Avg CPU only (9% avg)
+    Eng->>Compute: Resize D4s_v5 -> B2s (no 24h check)
+    Note over Compute: Weekend traffic drains credits -> 504s
+    Eng->>Compute: Emergency scale to D8s_v5 (exceeds budget)
+```
+
+**Phase 2: Silent Webhook Failure**
+
+```mermaid
+sequenceDiagram
+    participant Budget as Budget Evaluator
+    participant Hook as Webhook (Expired)
+    participant Eng as Engineer
+
+    Budget->>Hook: Fire budget alert to unverified webhook
+    Hook-->>Budget: 401 Unauthorized (silent failure)
+    Note over Budget,Eng: Cost doubles for 19d until manual invoice review
 ```
 
 ### Root Cause Analysis

@@ -19,33 +19,26 @@ Revisions and traffic splitting are how you ship safely: canary a new version to
 
 Every Azure Container Apps Environment acts as a shared network and mesh boundary. In `multiple` revision mode, the platform's managed Envoy ingress splits live main-FQDN requests across active revision snapshots by weight, while each revision simultaneously retains a direct revision FQDN for isolated smoke testing. When Dapr is enabled, a sidecar container runs alongside every app replica on `localhost:3500` to resolve targets by `app-id` over mTLS:
 
+**Part 1: Multi-Revision Traffic Splitting & Direct Smoke Test**
+
 ```mermaid
 flowchart TD
-    Client["External Client"] --> MainFQDN["App Main FQDN (web.env.azurecontainerapps.io)"]
-    Tester["Smoke-Test Client"] --> RevFQDN["Revision FQDN (web--v2.env.azurecontainerapps.io)"]
+    Client["External Client"] --> MainFQDN["Main FQDN<br/>(web.env.azurecontainerapps.io)"]
+    Tester["Smoke-Test Client"] --> RevFQDN["Revision FQDN<br/>(web--v2.env.azurecontainerapps.io)"]
+    MainFQDN --> Envoy["Managed Envoy Ingress"]
+    Envoy -->|90 pct Weight| Rev1["Active: web--v1<br/>(Replicas: 1..N)"]
+    Envoy -->|10 pct Weight| Rev2["Canary: web--v2<br/>(Replicas: 0..N)"]
+    RevFQDN -->|Direct Bypass| Rev2
+    Rev0["Deactivated: web--v0<br/>(0 Replicas, Dormant)"]
+```
 
-    subgraph ACAEnv["Container Apps Environment (env-m05)"]
-        Envoy["Managed Envoy Ingress Proxy"]
-        MainFQDN --> Envoy
-        Envoy -->|90 pct Traffic Weight| Rev1["Active Revision: web--v1 (Replicas: 1..N)"]
-        Envoy -->|10 pct Traffic Weight| Rev2["Active Canary: web--v2 (Replicas: 0..N)"]
-        RevFQDN -->|Direct Test Bypass| Rev2
-        Rev0["Deactivated Revision: web--v0 (0 Replicas, Dormant)"]
+**Part 2: Dapr Sidecar Service Invocation (mTLS)**
 
-        subgraph FrontendPod["Frontend Replica (dapr-app-id: frontend)"]
-            FEApp["Frontend Container (port 80)"]
-            FESidecar["Dapr Sidecar (localhost:3500)"]
-            FEApp -->|HTTP Invoke| FESidecar
-        end
-
-        subgraph BackendPod["Backend Replica (dapr-app-id: backend)"]
-            BESidecar["Dapr Sidecar (mTLS Listener)"]
-            BEApp["Backend Container (port 80, Internal Ingress)"]
-            BESidecar -->|Forward to App Port| BEApp
-        end
-
-        FESidecar -->|mTLS + Retries by app-id| BESidecar
-    end
+```mermaid
+flowchart TD
+    FEApp["Frontend App (:80)"] -->|HTTP Invoke| FESidecar["Frontend Dapr Sidecar (:3500)"]
+    FESidecar -->|mTLS + Retries by app-id| BESidecar["Backend Dapr Sidecar"]
+    BESidecar -->|Forward| BEApp["Backend App (:80 Internal)"]
 ```
 
 ### Core Concepts
@@ -116,25 +109,32 @@ The headline pattern: app A calls app B without knowing B's address. A issues a 
 
 ## 4. Production War Story: The Blue/Green Cutover & Mutated Dapr App-ID Outage
 
+**Step 1: Mutated Dapr App-ID Cutover & 500 Outage**
+
 ```mermaid
 sequenceDiagram
     actor Engineer as Release Engineer
     participant ACA as ACA Control Plane
-    participant Envoy as Managed Envoy Ingress
-    participant Checkout as Checkout App + Dapr Sidecar
-    participant OrdersV2 as Orders v2 (dapr-app-id: orders-v2)
+    participant Checkout as Checkout + Dapr
 
-    Engineer->>ACA: Deploy orders v2 with --dapr-app-id orders-v2
-    Engineer->>ACA: ingress traffic set --revision-weight orders--v2=100
-    Engineer->>ACA: revision deactivate --revision orders--v1
-    Note over Checkout,OrdersV2: 100 pct live checkout traffic hits new deployment
-    Checkout->>Checkout: POST http://localhost:3500/v1.0/invoke/orders/method/submit
-    Checkout-->>ACA: Dapr mDNS/placement lookup for app-id orders
-    Note over OrdersV2: Only orders-v2 exists! orders--v1 is deactivated
-    Checkout-->>Envoy: HTTP 500 ERR_DIRECT_INVOKE (no active app-id orders)
+    Engineer->>ACA: Deploy v2 with --dapr-app-id orders-v2
+    Engineer->>ACA: Set traffic orders--v2=100 and deactivate v1
+    Checkout->>ACA: Dapr invoke app-id orders (localhost:3500)
+    ACA-->>Checkout: Not found (only orders-v2 is active)
+    Checkout-->>Engineer: HTTP 500 ERR_DIRECT_INVOKE (100 pct errors)
+```
+
+**Step 2: Reactivate v1 & Restore Traffic**
+
+```mermaid
+sequenceDiagram
+    actor Engineer as Release Engineer
+    participant ACA as ACA Control Plane
+    participant Envoy as Managed Envoy
+
     Note over Engineer: SEV-1 Alert: Checkout API 100 pct error rate
-    Engineer->>ACA: revision activate orders--v1 and set weight orders--v1=100
-    Envoy->>OrdersV2: Drain connections and restore orders--v1
+    Engineer->>ACA: Activate orders--v1 and set weight=100
+    ACA->>Envoy: Drain v2 connections and restore orders--v1
 ```
 
 ### The Incident

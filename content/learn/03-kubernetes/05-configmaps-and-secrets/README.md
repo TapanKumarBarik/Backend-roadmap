@@ -22,52 +22,36 @@ When Kubernetes mounts a ConfigMap or Secret as a volume, the `kubelet` writes t
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Admin as SRE / CI/CD
-    participant API as K8s API Server (etcd)
-    participant Kubelet as Node Kubelet Daemon
-    participant Tmpfs as Pod tmpfs Mount (/etc/config)
-    participant App as Application Container Process
+    participant Kubelet as Kubelet / API
+    participant Tmpfs as tmpfs (/etc/config)
+    participant App as App Container
 
-    Admin->>API: kubectl apply -f configmap.yaml (key: LOG_LEVEL=debug)
-    API->>Kubelet: Watch Event: ConfigMap updated to ResourceVersion 49102
-    Kubelet->>Tmpfs: Create new timestamp directory (..2026_11_10_12_00)
-    Kubelet->>Tmpfs: Write keys as individual files inside new timestamp directory
-    Kubelet->>Tmpfs: Atomically swap symlink: ..data_tmp -> ..2026_11_10_12_00
-    Kubelet->>Tmpfs: Rename ..data_tmp to ..data (Atomic rename syscall)
-    Note over Tmpfs: /etc/config/LOG_LEVEL -> ..data/LOG_LEVEL -> ..2026_11_10...
-    App->>Tmpfs: inotify / fsnotify triggers or file re-read
-    Tmpfs-->>App: Reads new content "debug" with zero locks or partial writes!
+    Kubelet->>Tmpfs: Watch ConfigMap update (LOG_LEVEL=debug)
+    Kubelet->>Tmpfs: Write files in ..2026_11_10_12_00
+    Kubelet->>Tmpfs: Swap ..data_tmp -> ..2026_11_10_12_00
+    Kubelet->>Tmpfs: Atomic rename ..data_tmp -> ..data
+    App->>Tmpfs: inotify / re-read LOG_LEVEL
+    Tmpfs-->>App: Reads "debug" with zero locks
 ```
 
 ---
 
 ### Environmental Injection vs Volume Projection
 
+**Path A: Environment Variable Injection**
+
 ```mermaid
 flowchart TD
-    subgraph K8sCore ["Kubernetes API Server & etcd"]
-        CM["ConfigMap: app-config<br/>(Plaintext JSON/YAML)"]
-        SEC["Secret: db-credentials<br/>(Base64 encoded / KMS encrypted)"]
-    end
+    Src["ConfigMap / Secret"] -->|"envFrom / valueFrom"| Env["Container Env ($DB_PASSWORD)"]
+    Env --> NoteA["Frozen at startup; requires Pod restart"]
+```
 
-    subgraph PodBoundary ["Pod Boundary"]
-        subgraph Mode1 ["Path A: Environment Variable Injection"]
-            EnvVar["Container Process Environment<br/>($DB_PASSWORD, $LOG_LEVEL)"]
-            EnvNote["⚠️ Frozen at container start.<br/>Requires full Pod restart to update.<br/>Visible via /proc/1/environ."]
-        end
+**Path B: Volume Projection (Recommended)**
 
-        subgraph Mode2 ["Path B: Volume Projection (Recommended)"]
-            VolMount["Node tmpfs Volume<br/>(/etc/secrets/db-pass)<br/>(/etc/config/app.json)"]
-            VolNote["✅ Live auto-updating via Kubelet.<br/>Atomic symlink swap prevents corruption.<br/>Integrates with inotify hot-reload."]
-        end
-    end
-
-    CM -->|envFrom / valueFrom| EnvVar
-    SEC -->|envFrom / valueFrom| EnvVar
-    CM -->|volumes.configMap| VolMount
-    SEC -->|volumes.secret| VolMount
-    EnvVar --- EnvNote
-    VolMount --- VolNote
+```mermaid
+flowchart TD
+    Src["ConfigMap / Secret"] -->|"volumes mount"| Vol["tmpfs Volume (/etc/secrets)"]
+    Vol --> NoteB["Live atomic symlink swap + hot-reload"]
 ```
 
 ---
@@ -135,25 +119,33 @@ To mitigate the leak, another engineer hastily executed `kubectl edit configmap 
 
 ### The Catastrophic Failure Sequence
 
+**Phase 1: Secret Leak & Exploitation**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Developer
-    participant Git as GitHub (Public)
-    participant Hacker as Automated Credential Scraper
-    participant SRE as On-Call SRE
-    participant K8s as Cluster API Server
-    participant Pods as 60 Production Pods
+    participant Dev as Developer
+    participant Git as Public GitHub
+    participant Bot as Scraper Bot
 
-    Dev->>Git: Commit secret.yaml (Base64 encoded AWS keys)
-    Hacker->>Git: Scraped within 12 seconds: Decoded via base64 -d
-    Hacker->>Dev: Spawns rogue crypto-miners on AWS account!
-    SRE->>K8s: Panic edit: kubectl apply -f secret.yaml with typo 'DB_URL'
-    SRE->>K8s: Marks ConfigMap immutable: true
-    K8s->>Pods: Deployments rolling update initiated...
-    Note over K8s,Pods: Pods fail to start: Key 'DATABASE_URL' missing from ConfigMap!<br/>API Server blocks updates due to immutable flag!
-    Pods-->>K8s: Status: CreateContainerConfigError
-    K8s-->>SRE: 100% Outage: Inability to roll forward or roll back!
+    Dev->>Git: Push secret.yaml (Base64 AWS keys)
+    Bot->>Git: Scrape & base64 -d in 12s
+    Note over Bot: Spawns rogue crypto-miners!
+```
+
+**Phase 2: Broken Hotfix & Lockout**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SRE as On-Call SRE
+    participant K8s as API Server
+    participant Pods as 60 Prod Pods
+
+    SRE->>K8s: Apply typo 'DB_URL' + immutable: true
+    K8s->>Pods: Rolling update starts
+    Pods-->>K8s: CreateContainerConfigError (no DATABASE_URL)
+    Note over K8s,SRE: immutable: true blocks emergency hotfix!
 ```
 
 ### Root Cause Analysis

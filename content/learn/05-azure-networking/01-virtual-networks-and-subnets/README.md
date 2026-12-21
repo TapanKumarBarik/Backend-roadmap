@@ -27,19 +27,25 @@ A subnet in Azure is more than an IP range — it's the attachment point for NSG
 
 Resources don't sit "in" a subnet directly — a resource has a **network interface (NIC)**, and the NIC has an **IP configuration** that binds to a subnet and gets a private IP (dynamic by default, or static if you set it). A VM, load balancer backend, or private endpoint is really "a NIC with an IP config in this subnet." You'll rarely create NICs by hand in this track, but knowing the layering explains error messages later.
 
-```mermaid
-flowchart TD
-    VNet["hub-vnet (10.0.0.0/16)\nExtended Space: 10.10.0.0/16"] --> Web["web-subnet (10.0.1.0/24)\n251 Usable Hosts"]
-    VNet --> App["app-subnet (10.0.2.0/24)\n251 Usable Hosts"]
-    VNet --> DB["db-subnet (10.0.3.0/24)\nDelegated to Managed PaaS"]
-    VNet --> AppGW["appgw-subnet (10.0.4.0/24)\nDedicated to App Gateway"]
-    VNet --> FW["AzureFirewallSubnet (10.0.10.0/26)\nExact Name Required"]
+**Part 1: VNet Address Space & Subnet Layout**
 
-    Web --> Res0[".0 Network Address (Reserved)"]
+```mermaid
+flowchart LR
+    VNet["hub-vnet<br/>10.0.0.0/16"] --> Workloads["web-subnet 10.0.1.0/24 (251)<br/>app-subnet 10.0.2.0/24 (251)"]
+    VNet --> DB["db-subnet 10.0.3.0/24 (Delegated)"]
+    VNet --> AppGW["appgw-subnet 10.0.4.0/24 (Dedicated)"]
+    VNet --> FW["AzureFirewallSubnet 10.0.10.0/26"]
+```
+
+**Part 2: Azure 5-IP Reservation Rule (web-subnet 10.0.1.0/24)**
+
+```mermaid
+flowchart LR
+    Web["web-subnet<br/>10.0.1.0/24"] --> Res0[".0 Network Address (Reserved)"]
     Web --> Res1[".1 Default Gateway (Reserved)"]
-    Web --> Res2[".2 / .3 Azure DNS Mapping (Reserved)"]
-    Web --> Host4["NIC IP Config: 10.0.1.4 (First Assignable IP)"]
-    Web --> Res255[".255 Broadcast Address (Reserved)"]
+    Web --> Res2[".2 / .3 Azure DNS (Reserved)"]
+    Web --> Host4[".4 First Assignable NIC IP"]
+    Web --> Res255[".255 Broadcast (Reserved)"]
 ```
 
 ---
@@ -108,21 +114,32 @@ Flag breakdown — `az network vnet subnet update ... --delegations Microsoft.DB
 
 ### What Happened
 
+**Step 1: Independent Overlapping /16 Deployments**
+
 ```mermaid
 sequenceDiagram
     participant TeamA as Payments Squad
     participant TeamB as Analytics Squad
-    participant ARM as Azure Network Control Plane
+    participant ARM as Azure Control Plane
 
-    TeamA->>ARM: Create prod-api-vnet with 10.0.0.0/16
-    ARM-->>TeamA: 201 Created (isolated by default)
-    TeamB->>ARM: Create prod-analytics-vnet with 10.0.0.0/16
-    ARM-->>TeamB: 201 Created (no conflict yet)
-    Note over TeamA,TeamB: Both teams deploy VMs, Private Endpoints, and DBs inside 10.0.0.0/16
-    TeamA->>ARM: Request VNet Peering from prod-api-vnet to prod-analytics-vnet
-    ARM-->>TeamA: 400 VnetAddressSpacesOverlap (cannot route identical 10.0.0.0/16 CIDRs)
-    TeamB->>ARM: Attempt subnet shrink to free non-overlapping range
-    ARM-->>TeamB: 400 InUseSubnetCannotBeUpdated (NICs bound to subnet)
+    TeamA->>ARM: Create prod-api-vnet (10.0.0.0/16)
+    ARM-->>TeamA: 201 Created
+    TeamB->>ARM: Create prod-analytics-vnet (10.0.0.0/16)
+    ARM-->>TeamB: 201 Created (isolated, no conflict yet)
+```
+
+**Step 2: Peering Rejection & In-Place Resize Lock**
+
+```mermaid
+sequenceDiagram
+    participant TeamA as Payments Squad
+    participant TeamB as Analytics Squad
+    participant ARM as Azure Control Plane
+
+    TeamA->>ARM: Request VNet Peering to prod-analytics-vnet
+    ARM-->>TeamA: 400 VnetAddressSpacesOverlap
+    TeamB->>ARM: Attempt subnet shrink to free CIDR
+    ARM-->>TeamB: 400 InUseSubnetCannotBeUpdated
 ```
 
 ### Root Cause Analysis

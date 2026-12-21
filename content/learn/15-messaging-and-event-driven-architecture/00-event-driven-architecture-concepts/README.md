@@ -19,18 +19,20 @@ Every reliability decision you'll make in this track — dead-lettering, the out
 
 Synchronous commands force caller and callee to be healthy at the exact same millisecond (**temporal coupling**). Asynchronous events insert a durable broker between publisher and consumers (**temporal decoupling**), trading immediate consistency for resilience and independent scaling while using a transactional deduplication key to turn unavoidable at-least-once deliveries into **effectively-once** outcomes:
 
-```mermaid
-flowchart LR
-    subgraph Sync["Synchronous Command (Temporally Coupled)"]
-        OrderSync["OrderService"] -->|POST /invoke/payment/charge| PaySync["PaymentService (Must Be Up Now)"]
-    end
+**Step 1: Synchronous Command (Temporally Coupled)**
 
-    subgraph Async["Asynchronous Event Flow (Temporally Decoupled)"]
-        OrderAsync["OrderService"] -->|Publish Past-Tense Fact: OrderPlaced| Broker["Durable Message Broker (At-Least-Once)"]
-        Broker -->|Copy 1: Competing Pool| InvW["InventoryWorker"]
-        Broker -->|Copy 2: Independent Sub| BillW["BillingWorker"]
-        BillW -->|Check + Insert EventId in 1 ACID Tx| DedupDB["Business DB + ProcessedEvents Table"]
-    end
+```mermaid
+flowchart TD
+    OrderSync["OrderService"] -->|"POST /invoke/payment/charge"| PaySync["PaymentService (Must Be Up Now)"]
+```
+
+**Step 2: Asynchronous Event Flow (Temporally Decoupled)**
+
+```mermaid
+flowchart TD
+    OrderAsync["OrderService"] -->|"Publish OrderPlaced"| Broker["Durable Broker (At-Least-Once)"]
+    Broker -->|"Copy 1: Competing"| InvW["InventoryWorker"]
+    Broker -->|"Copy 2: Independent"| BillW["BillingWorker -> Dedup DB"]
 ```
 
 ### Core Concepts
@@ -124,19 +126,28 @@ Flag breakdown — `az provider show -n Microsoft.ServiceBus --query registratio
 
 ### What Happened
 
+**Phase 1: Commit Before Ack & Pod OOM Crash**
+
 ```mermaid
 sequenceDiagram
     participant Pub as LedgerPublisher
     participant SB as ServiceBusBroker
     participant W1 as BillingWorkerPod1
+
+    Pub->>SB: Publish FundsWithdrawn (evt-901, 250)
+    SB->>W1: Deliver evt-901 under PeekLock
+    Note over W1: Commits balance - 250 to DB (no dedup)
+    Note over W1: Pod OOM-killed before sending Ack
+```
+
+**Phase 2: Lock Expiry & Double Debit**
+
+```mermaid
+sequenceDiagram
+    participant SB as ServiceBusBroker
     participant W2 as BillingWorkerPod2
     participant DB as AccountsPostgres
 
-    Pub->>SB: Publish FundsWithdrawn (eventId evt-901, amount 250)
-    SB->>W1: Deliver evt-901 under PeekLock
-    W1->>DB: UPDATE accounts SET balance = balance - 250
-    DB-->>W1: Commit OK
-    Note over W1: Pod OOM-killed before sending Ack to broker
     SB->>SB: Lock expires after 60s
     SB->>W2: Redeliver evt-901 (at-least-once)
     W2->>DB: UPDATE accounts SET balance = balance - 250

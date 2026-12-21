@@ -19,30 +19,26 @@ Every earlier module drilled one capability in isolation. Real systems combine t
 
 The capstone wires every subsystem from Modules 01–07 inside one VNet-integrated Environment so public requests traverse Envoy canary weights, invoke the private backend over Dapr mTLS, resolve secrets from Key Vault via Managed Identity, and emit correlated metrics and KQL telemetry:
 
+**Part 1: VNet-Integrated Ingress & Dapr Service Mesh**
+
 ```mermaid
 flowchart TD
-    Internet["Public Internet Client"] --> Envoy["Managed Envoy Ingress (External HTTPS)"]
+    Internet["Public Client"] --> Envoy["Envoy Ingress (/23 or /27 Subnet)"]
+    Envoy -->|80 pct| FEV1["frontend--v1 (KEDA)"]
+    Envoy -->|20 pct| FEV2["frontend--v2 (Canary)"]
+    FEV1 --> FEDapr["Frontend Dapr (:3500)"]
+    FEV2 --> FEDapr
+    FEDapr -->|mTLS app-id: backend| BE["Backend Dapr -> backend (Internal)"]
+```
 
-    subgraph RG["Resource Group: rg-aca-capstone"]
-        subgraph VNet["Custom VNet (10.0.0.0/16)"]
-            subgraph Subnet["Dedicated ACA Subnet (/23 or /27)"]
-                subgraph Env["Container Apps Environment"]
-                    Envoy -->|80 pct Weight| FEV1["frontend--v1 (KEDA HTTP Rule)"]
-                    Envoy -->|20 pct Weight| FEV2["frontend--v2 (Canary Revision)"]
-                    FEV1 --> FEDapr["Frontend Dapr Sidecar (localhost:3500)"]
-                    FEV2 --> FEDapr
-                    FEDapr -->|mTLS by app-id: backend| BEDapr["Backend Dapr Sidecar"]
-                    BEDapr --> BE["backend (Internal Ingress Only)"]
-                end
-            end
-        end
+**Part 2: Identity, Key Vault & Observability Sinks**
 
-        UAMI["User-Assigned Managed Identity"] -.->|Attached to| BE
-        BE -->|secretref + keyvaultref| KV["Azure Key Vault (RBAC: Key Vault Secrets User)"]
-        UAMI -->|OAuth2 Token| KV
-        Env -->|Replicas Metric| Metrics["Azure Monitor Metrics"]
-        Env -->|stdout and Platform Events| LAW["Custom Log Analytics Workspace"]
-    end
+```mermaid
+flowchart LR
+    UAMI["UAMI"] -->|OAuth2| KV["Key Vault"]
+    KV -->|keyvaultref| BE["backend"]
+    Env["ACA Env"] -->|Metrics| Metrics["Azure Monitor"]
+    Env -->|Logs| LAW["Log Analytics"]
 ```
 
 ---
@@ -98,23 +94,32 @@ Suggested resource group: `rg-aca-capstone` in a single region. Use the quicksta
 
 ## 4. Production War Story: The Multi-Layer Integration Cascade
 
+**Step 1: Undersized Subnet & Accidental Environment Split**
+
 ```mermaid
 sequenceDiagram
     actor Architect as Platform Engineer
     participant Net as VNet & Subnets
-    participant EnvA as Environment A (frontend)
-    participant EnvB as Environment B (backend)
-    participant KV as Key Vault
+    participant EnvA as Env A (frontend)
 
-    Architect->>Net: Create VNet with /28 subnet for ACA Environment
-    Net-->>Architect: SubnetCreationFailed (below /27 minimum CIDR)
-    Architect->>Net: Recreate /23 subnet and deploy two Environments by mistake
+    Architect->>Net: Create /28 subnet for ACA Environment
+    Net-->>Architect: SubnetCreationFailed (below /27 min)
+    Architect->>Net: Recreate /23 subnet (splits into EnvA + EnvB)
     Architect->>EnvA: Deploy frontend (--dapr-app-id frontend)
-    Architect->>EnvB: Deploy backend (--dapr-app-id backend) + keyvaultref
-    EnvB->>KV: Resolve secret immediately before RBAC propagation
-    KV-->>EnvB: HTTP 403 Forbidden (backend revision stuck failed)
-    Architect->>EnvA: Route 20 pct canary traffic and invoke Dapr backend
-    EnvA-->>Architect: ERR_DIRECT_INVOKE (Dapr cannot cross Environments)
+```
+
+**Step 2: RBAC Race & Cross-Env Dapr Failure**
+
+```mermaid
+sequenceDiagram
+    actor Architect as Platform Engineer
+    participant EnvB as Env B (backend)
+    participant KV as Azure Key Vault
+
+    Architect->>EnvB: Deploy backend + keyvaultref
+    EnvB->>KV: Resolve secret before RBAC propagation
+    KV-->>EnvB: HTTP 403 Forbidden (backend Failed)
+    Note over Architect,EnvB: EnvA canary hits ERR_DIRECT_INVOKE across Envs
 ```
 
 ### The Incident

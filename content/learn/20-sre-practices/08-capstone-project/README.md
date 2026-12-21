@@ -34,29 +34,36 @@ Operating a production service as an SRE means closing the feedback loop between
 
 ## 2. Anatomy: System Architecture & Capstone Deliverables
 
+**Step 1: Traffic Flow & Telemetry Scraping**
+
 ```mermaid
 flowchart TD
-    subgraph TrafficFlow["User Traffic and Chaos Injection"]
-        Client(["Load Generator and Chaos Injector"]) -->|HTTP Traffic| Ingress["API Gateway - ServiceMonitored"]
-        Ingress -->|Context Propagated| Backend["Order Processing Service"]
-        Backend --> DB[(PostgreSQL)]
-    end
+    Client["Load Gen & Chaos Injector"]
+    Ingress["API Gateway\n(ServiceMonitored)"]
+    Backend["Order Processing\nService"]
+    DB[("PostgreSQL")]
+    Prom["Prometheus Engine\n(30d SLIs & 14.4x Burn)"]
 
-    subgraph SREGovernance["SRE Operational Loop"]
-        Prom["Prometheus Engine - Computes 30d SLIs and 14.4x Burn Rate"]
-        AM["Alertmanager Routing - Groups alerts and dispatches P1 Page"]
-        Gate["CI/CD Error Budget Gate - Blocks deploys if budget <= 0"]
-        IC["Incident Command Protocol - IC, TL, CL, Mitigate First"]
-        PM["Blameless Post-Mortem - 5 Whys and Action Items"]
-    end
+    Client -->|HTTP| Ingress
+    Ingress --> Backend --> DB
+    Ingress -.->|/metrics| Prom
+    Backend -.->|/metrics| Prom
+```
 
-    Ingress -.->|Scrape /metrics| Prom
-    Backend -.->|Scrape /metrics| Prom
-    Prom -->|Burn Rate Alert| AM
+**Step 2: SRE Governance & Error Budget Loop**
+
+```mermaid
+flowchart TD
+    Prom["Prometheus Engine\n(30d SLIs & Burn Rate)"]
+    Gate["CI/CD Budget Gate\n(Blocks if budget <= 0)"]
+    AM["Alertmanager\n(P1 Page Routing)"]
+    IC["Incident Command\n(Mitigate / Rollback)"]
+    PM["Blameless Post-Mortem\n(5 Whys & Actions)"]
+
+    Prom -->|30d budget| Gate
+    Prom -->|Burn alert| AM
     AM -->|Page| IC
-    IC -->|Emergency Rollback| Ingress
-    IC -->|Incident Closed| PM
-    Prom -->|30d Error Budget Remaining| Gate
+    IC -->|Closed| PM
 ```
 
 ### Capstone Deliverables & Verification Matrix
@@ -261,29 +268,35 @@ OBJECTIVE: Detect via multi-burn-rate alert, establish Incident Command, mitigat
 
 ### Drill Execution Timeline
 
+**Phase 1: Chaos Injection & Burn-Rate Page**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Chaos as Chaos Injector
-    participant Gateway as API Gateway
-    participant Prom as Prometheus
-    participant AM as Alertmanager
-    actor IC as Incident Commander
-    actor TL as Tech Lead
+    participant GW as API Gateway
+    participant Prom as Prometheus & AM
 
-    Chaos->>Gateway: Injects faulty traffic (?simulate_error=true)
-    Gateway-->>Chaos: HTTP 500 Internal Error (8.5% failure rate)
-    Note over Prom: Dual-Window Evaluator: 1h and 5m burn rates both at 85.0x > 14.4x
-    Prom->>AM: Fires CapstoneSLOBurnRateFast
-    AM->>IC: PagerDuty alert dispatches
-    IC->>IC: Declares SEV-1 and appoints TL (@alice)
-    IC->>TL: "What was the most recent change?"
-    TL->>IC: "Revision 43 deployed 4 minutes ago."
-    IC->>TL: "Execute immediate rollback to Revision 42."
-    TL->>Gateway: kubectl rollout undo deployment/api-gateway
-    Note over Gateway: Pods revert to stable image · 5m error rate drops to 0.0%
-    Prom->>AM: Auto-resolves alert
-    IC->>IC: Incident mitigated in 4 minutes 12 seconds
+    Chaos->>GW: Inject ?simulate_error=true
+    GW-->>Chaos: HTTP 500 (8.5% failure rate)
+    Note over Prom: 1h & 5m burn rates at 85x (> 14.4x)
+    Prom->>Prom: Fire CapstoneSLOBurnRateFast -> Page IC
+```
+
+**Phase 2: ICS Triage, Rollback & Resolution**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor IC as Incident Cmdr
+    actor TL as Tech Lead
+    participant GW as API Gateway
+
+    IC->>TL: Declare SEV-1; what changed?
+    TL-->>IC: Revision 43 deployed 4m ago
+    IC->>TL: Roll back to Revision 42
+    TL->>GW: kubectl rollout undo deployment/api-gateway
+    Note over GW: 5m error rate 0.0% -> resolved in 4m12s
 ```
 
 ### Official Capstone Post-Mortem Template (`DRILL-9901`)

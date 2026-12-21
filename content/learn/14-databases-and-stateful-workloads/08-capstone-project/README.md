@@ -25,40 +25,22 @@ Every prior module taught one side of a skill; this is where you find out whethe
 
 One stateless `orders-api` application connects through a single resilience wrapper (exponential backoff + full jitter + PgBouncer transaction-mode safety) and toggles solely via configuration between **Path A (Self-Hosted CNPG on AKS)** and **Path B (Terraform-Managed Azure Flexible Server with Workload Identity)**:
 
+**Step 1: Path A — Self-Hosted CloudNativePG on AKS**
+
 ```mermaid
 flowchart TD
-    subgraph AppPlane["AKS Application Plane (Unchanged Code & Schema)"]
-        API["orders-api Pods (Retry + Exp Backoff + Jitter)"]
-        SA["ServiceAccount (Workload Identity Annotation)"]
-        API --> SA
-    end
+    API["orders-api (DB_MODE=selfhosted)"] -->|Secret DSN| SvcRW["Service: pg-rw"]
+    SvcRW --> CNPG["3x CNPG Pods (WaitForFirstConsumer Disks)"]
+    CNPG -->|Continuous WAL| Blob["Azure Blob -> pg-restored"]
+```
 
-    subgraph PathA["Path A: Self-Hosted CloudNativePG on AKS"]
-        SvcRW["Service: pg-rw (Always Points to Primary)"]
-        CNPG["3x CNPG Postgres Pods (AZ-Spread StatefulSet)"]
-        SC["Custom StorageClass (Premium_LRS, Retain, WaitForFirstConsumer)"]
-        Disks["3x Azure Managed Disks"]
-        Blob["Azure Blob WAL + Continuous Backup"]
-        Restore["Tested Restore Cluster: pg-restored"]
-        SvcRW --> CNPG
-        CNPG --> SC
-        SC --> Disks
-        CNPG -->|Continuous WAL & Base Backup| Blob
-        Blob -->|Verified Recovery Bootstrap| Restore
-    end
+**Step 2: Path B — Managed Azure PostgreSQL Flexible Server**
 
-    subgraph PathB["Path B: Managed Azure PostgreSQL Flexible Server"]
-        Entra["Entra ID (oss-rdbms Short-Lived JWT)"]
-        PgB["Built-In PgBouncer (Port 6432)"]
-        Flex["Flexible Server (Terraform, Password Auth Disabled)"]
-        AutoPITR["Azure Managed Backups + Automated PITR"]
-        SA -->|OIDC Federation Token Exchange| Entra
-        PgB --> Flex
-        Flex --> AutoPITR
-    end
-
-    API -->|DB_MODE=selfhosted via Secret DSN| SvcRW
-    API -->|DB_MODE=managed via Entra Bearer Token| PgB
+```mermaid
+flowchart TD
+    API["orders-api + SA (DB_MODE=managed)"] -->|OIDC Exchange| Entra["Entra ID (oss-rdbms JWT)"]
+    API -->|TLS + Bearer Token| PgB["Built-In PgBouncer (:6432)"]
+    PgB --> Flex["Flexible Server + Automated PITR"]
 ```
 
 ---
@@ -100,20 +82,30 @@ flowchart TD
 
 During a capstone-style dual-path platform validation, an engineer verified Path A backups solely by checking `kubectl get backups` showing `phase: completed`. When a simulated namespace deletion wiped the primary cluster, bootstrapping `pg-restored` failed because the Blob storage SAS token lacked read/list scope for base-backup manifests while WAL archiving had silently started failing three weeks earlier. The team pivoted urgently to Path B Flexible Server, ran `az group delete` on the old test AKS resource group assuming cleanup was finished, and discovered a month later that `Retain`-policy Azure Disks and snapshots inside `MC_*` resource groups—plus an un-deleted Flexible Server in a separate RG—kept billing continuously:
 
+**Phase 1: Untested Backup Fails Live DR Drill**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Platform Engineer
     participant CNPG as Path A CNPG Cluster
-    participant Blob as Azure Blob Backup Store
+    participant Blob as Azure Blob Store
+
+    Note over Eng,CNPG: Checks Backup Completed without restore drill
+    Eng->>CNPG: Simulate failure & bootstrap pg-restored
+    CNPG->>Blob: Fetch base backup manifest & WAL
+    Blob-->>CNPG: 403 AuthorizationFailure (stale SAS)
+```
+
+**Phase 2: `Retain` Disks Leak After Resource Group Delete**
+
+```mermaid
+sequenceDiagram
+    participant Eng as Platform Engineer
     participant Azure as Azure Resource Manager
 
-    Note over Eng,CNPG: Engineer checks Backup status Completed without running restore drill
-    Eng->>CNPG: Simulate primary failure and bootstrap pg-restored
-    CNPG->>Blob: Fetch base backup manifest and WAL archive
-    Blob-->>CNPG: 403 AuthorizationFailure due to stale SAS scope
-    Note over Eng,Azure: Emergency pivot to Path B then teardown via az group delete
-    Eng->>Azure: Delete AKS resource group expecting zero ongoing spend
-    Azure-->>Eng: Retain PVs leave orphaned Premium Disks and Snapshots billing 310 USD per month
+    Note over Eng,Azure: Emergency pivot to Path B then teardown
+    Eng->>Azure: az group delete on test AKS RG
+    Azure-->>Eng: Retain PVs leave orphaned disks ($310/mo)
 ```
 
 ### Root Cause Analysis

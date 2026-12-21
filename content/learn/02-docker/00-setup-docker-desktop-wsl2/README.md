@@ -19,52 +19,43 @@
 
 Windows does not contain a native Linux kernel. Docker Desktop runs a single, lightweight utility VM (`docker-desktop`) that exposes the Linux kernel and `dockerd` engine to multiple independent CLI clients over inter-process sockets:
 
+**Step 1: Client-to-Daemon IPC Multiplexing**
+
 ```mermaid
-flowchart TD
-    subgraph WindowsHost["Windows 11 Host Environment"]
-        subgraph Clients["Docker Client Interfaces"]
-            UbuntuCLI["WSL2 Ubuntu CLI<br/>(docker command)"]
-            PowerShellCLI["PowerShell / CMD<br/>(docker.exe)"]
-            DashboardGUI["Docker Desktop GUI<br/>(Electron Dashboard)"]
-        end
+flowchart LR
+    UbuntuCLI["WSL2 Ubuntu CLI"] <-->|"Unix Socket"| DockerDaemon["dockerd Daemon<br/>(docker-desktop VM)"]
+    PowerShellCLI["PowerShell / CMD"] <-->|"Named Pipe"| DockerDaemon
+    DashboardGUI["Docker Desktop GUI"] <-->|"IPC"| DockerDaemon
+```
 
-        subgraph WSL2Hypervisor["WSL2 Lightweight Hypervisor Subsystem"]
-            DistroVM["User Distro VM<br/>(Ubuntu /home/user)"]
-            
-            subgraph DockerVM["Docker Utility VM (docker-desktop)"]
-                DockerDaemon["dockerd (Docker Daemon Engine)"]
-                LinuxKernel["Shared Linux Kernel 5.15+"]
-                Container1["Running Container A (Node.js)"]
-                Container2["Running Container B (Postgres)"]
-            end
-        end
+**Step 2: WSL2 Utility VM & Shared Kernel**
+
+```mermaid
+flowchart LR
+    DistroVM["User Distro VM<br/>(Ubuntu)"]
+    subgraph DockerVM["Docker Utility VM"]
+        Daemon["dockerd"] --> Kernel["Linux Kernel 5.15+"]
+        Kernel --> C1["Container A<br/>(Node.js)"]
+        Kernel --> C2["Container B<br/>(Postgres)"]
     end
-
-    UbuntuCLI <-->|"Unix Socket /var/run/docker.sock"| DockerDaemon
-    PowerShellCLI <-->|"Named Pipe //./pipe/docker_engine"| DockerDaemon
-    DashboardGUI <-->|"Internal IPC"| DockerDaemon
-    DockerDaemon --> LinuxKernel
-    LinuxKernel --> Container1 & Container2
 ```
 
 ### 1.2 The Filesystem Performance Boundary (ext4 vs NTFS 9P)
 
 Crossing the host OS translation bridge creates extreme I/O degradation during container mounts:
 
+**Native Linux Filesystem (Fast)**
+
 ```mermaid
 flowchart LR
-    subgraph LinuxNative["Native Linux Filesystem (FAST)"]
-        NativeDir["/home/dev/project<br/>(ext4 Virtual VHDX)"]
-        ContainerA["Container Mount<br/>(-v /home/dev/project:/app)"]
-        NativeDir <-->|"Direct Linux Kernel VFS (~0.2ms latency)"| ContainerA
-    end
+    NativeDir["/home/dev/project<br/>(ext4 VHDX)"] <-->|"Direct VFS (~0.2ms)"| ContainerA["Container Mount<br/>(-v /home/dev/project:/app)"]
+```
 
-    subgraph WindowsCross["Cross-OS Translation Bridge (SLOW)"]
-        WinDir["C:\Users\dev\project<br/>(NTFS Host Drive)"]
-        Bridge["9P File Protocol Translation Bridge<br/>(/mnt/c/Users/dev/project)"]
-        ContainerB["Container Mount<br/>(-v /mnt/c/project:/app)"]
-        WinDir <-->|"Cross-boundary serialization (~10-25ms latency)"| Bridge <--> ContainerB
-    end
+**Cross-OS Translation Bridge (Slow)**
+
+```mermaid
+flowchart TD
+    WinDir["C:\Users\dev\project (NTFS)"] <-->|"~10-25ms"| Bridge["9P Bridge (/mnt/c/...)"] <--> ContainerB["Container (-v /mnt/c/...:/app)"]
 ```
 
 ---
@@ -125,20 +116,18 @@ When Sarah executed `docker compose up`, `npm install` stalled. The build ran fo
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Node as Container Node.js Process
-    participant LinuxVFS as WSL2 Linux Kernel
-    participant Bridge as 9P File System Bridge
-    participant NTFS as Windows NTFS Driver (C:\ Drive)
+    participant Node as Container Node.js
+    participant Bridge as WSL2 VFS / 9P Bridge
+    participant NTFS as Windows NTFS (C:\)
 
-    Node->>LinuxVFS: stat() 18,000 node_modules files
-    loop 18,000 File Operations
-        LinuxVFS->>Bridge: Translate Linux inode request to Windows handle
-        Bridge->>NTFS: Query Windows NTFS file attributes
-        NTFS-->>Bridge: Return file metadata (10ms latency per file!)
-        Bridge-->>LinuxVFS: Convert Windows attributes to Linux stat struct
+    Node->>Bridge: stat() 18,000 node_modules files
+    loop 18,000 File Ops
+        Bridge->>NTFS: Query NTFS file attributes
+        NTFS-->>Bridge: Metadata (10ms latency/file)
+        Bridge-->>Node: Convert to Linux stat struct
     end
-    Note over Node,NTFS: Cumulative delay: 18,000 * 10ms = 180 seconds per dependency sweep!
-    Node-->>Node: Timeout / CPU Throttled / Lock Contention (45 min crash)
+    Note over Node,NTFS: 18,000 x 10ms = 180s per sweep
+    Node-->>Node: ETIMEDOUT / CPU Throttled (45 min crash)
 ```
 
 ### The Post-Mortem & Fix

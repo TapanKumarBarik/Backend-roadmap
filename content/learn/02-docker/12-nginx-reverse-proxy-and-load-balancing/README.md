@@ -19,44 +19,22 @@
 
 An NGINX reverse proxy shields backend microservice containers, terminating public TLS connections and multiplexing requests across upstream replica pools:
 
+**Step 1: TLS Termination, Rate Limiting & L7 Routing**
+
 ```mermaid
 flowchart TD
-    subgraph PublicInternet["Public Internet Clients"]
-        Client1["HTTPS Web Client<br/>IP: 198.51.100.25"]
-        Client2["HTTPS Mobile App<br/>IP: 203.0.113.88"]
-    end
+    Clients["HTTPS Clients (Web & Mobile)"] -->|"TCP :443"| TLS["TLS 1.3 + Rate Limiter (10 req/s)"]
+    TLS --> L7["L7 Router (/api/, /static/)"]
+    L7 -->|"GET /static/app.css"| Cache[("Static Cache (/usr/share/nginx/html)")]
+```
 
-    subgraph DockerHost["Docker Swarm / Compose Host Infrastructure"]
-        subgraph EdgeProxy["Public Ingress Boundary: NGINX 1.27"]
-            SSLTerm["TLS 1.3 Termination<br/>Let's Encrypt / DigiCert PKI"]
-            RateLimiter["Rate Limiting Engine<br/>limit_req_zone (10r/s)"]
-            StaticCache[("Static Cache & Disk Assets<br/>/usr/share/nginx/html")]
-            L7Router["L7 Path & Host Router<br/>(location /api/, location /static/)"]
-        end
+**Step 2: Upstream Load Balancing (`backend-tier`)**
 
-        subgraph PrivateBridge["Internal User-Defined Bridge: backend-tier"]
-            subgraph UpstreamPool["Upstream Microservice Pool: payment-api"]
-                Worker1["Worker Replica 1<br/>172.24.0.2:8000 (PID 41)"]
-                Worker2["Worker Replica 2<br/>172.24.0.3:8000 (PID 42)"]
-                Worker3["Worker Replica 3<br/>172.24.0.4:8000 (PID 43)"]
-            end
-        end
-    end
-
-    Client1 -->|"TCP :443 (HTTPS)"| SSLTerm
-    Client2 -->|"TCP :443 (HTTPS)"| SSLTerm
-    SSLTerm --> RateLimiter
-    RateLimiter --> L7Router
-    
-    L7Router -->|"GET /static/app.css"| StaticCache
-    L7Router -->|"GET /api/v1/checkout (least_conn)"| Worker1
-    L7Router -.->|"Failover / Balance"| Worker2
-    L7Router -.->|"Failover / Balance"| Worker3
-
-    style EdgeProxy fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style PrivateBridge fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style UpstreamPool fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
-    style StaticCache fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
+```mermaid
+flowchart LR
+    L7["L7 Router<br/>(/api/v1/checkout)"] -->|"least_conn"| W1["Worker 1 (172.24.0.2:8000)"]
+    L7 -.->|"Failover"| W2["Worker 2 (172.24.0.3:8000)"]
+    L7 -.->|"Failover"| W3["Worker 3 (172.24.0.4:8000)"]
 ```
 
 ---
@@ -65,36 +43,28 @@ flowchart TD
 
 The choice of load balancing algorithm fundamentally dictates how asymmetric request durations impact microservice latency:
 
+**Round-Robin (Default)**
+
 ```mermaid
 flowchart TD
-    subgraph RoundRobin["Round-Robin (Default)"]
-        direction TB
-        R1["Req 1 (0.2s) -> Node A"]
-        R2["Req 2 (5.0s heavy query) -> Node B"]
-        R3["Req 3 (0.1s) -> Node C"]
-        R4["Req 4 (0.3s) -> Node A"]
-        R5["Req 5 (0.2s) -> Node B (QUEUED - Node B saturated!)"]
-    end
+    R1["Req 1 (0.2s) -> Node A"] --> R2["Req 2 (5.0s heavy) -> Node B"]
+    R2 --> R3["Req 3 (0.1s) -> Node C"] --> R5["Req 5 -> Node B (QUEUED!)"]
+```
 
-    subgraph LeastConn["Least-Connections (least_conn)"]
-        direction TB
-        LC1["Req 1 -> Node A (Active: 0)"]
-        LC2["Req 2 (Heavy) -> Node B (Active: 1)"]
-        LC3["Req 3 -> Node C (Active: 0)"]
-        LC4["Req 4 -> Node A (Active: 0)"]
-        LC5["Req 5 -> Evaluates: B is busy! Routes to Node C"]
-    end
+**Least-Connections (`least_conn`)**
 
-    subgraph IPHash["IP-Hash / Sticky Sessions (ip_hash)"]
-        direction TB
-        IP1["Client A (198.51.100.1) -> CRC32 Hash -> Node A"]
-        IP2["Client B (203.0.113.50) -> CRC32 Hash -> Node B"]
-        IP3["Client A Subsequent Calls -> Strictly Node A"]
-    end
+```mermaid
+flowchart TD
+    LC1["Req 1 -> A (0)"] --> LC2["Req 2 (Heavy) -> B (1)"]
+    LC2 --> LC3["Req 3 -> C (0)"] --> LC5["Req 5 -> Skips busy B -> C"]
+```
 
-    style RoundRobin fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style LeastConn fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#f8fafc
-    style IPHash fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
+**IP-Hash (`ip_hash`)**
+
+```mermaid
+flowchart LR
+    IP1["Client A (198.51.100.1) -> CRC32 -> Node A (Sticky)"]
+    IP2["Client B (203.0.113.50) -> CRC32 -> Node B (Sticky)"]
 ```
 
 ---
@@ -154,18 +124,16 @@ When proxying traffic, NGINX strips the raw TCP client socket. Headers must be s
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Attacker as Threat Actor (198.51.100.25)
-    participant Nginx as Public NGINX Reverse Proxy
-    participant Backend as Go API Backend Service
-    actor SecTeam as Security Operations
+    participant Attacker as Threat Actor (198.51.100.25)
+    participant Nginx as Public NGINX
+    participant Backend as Go API Backend
 
-    Attacker->>Nginx: GET /admin/export (Header: X-Forwarded-For: 10.240.1.50)
-    Note over Nginx: Naive config: appends real IP to existing header
-    Nginx->>Backend: Forwarded X-Forwarded-For: 10.240.1.50, 198.51.100.25
-    Note over Backend: Reads first IP in string: "10.240.1.50"
-    Backend->>Backend: Evaluates IP against internal CIDR 10.0.0.0/8 -> Match!
-    Backend-->>Attacker: 200 OK (Confidential Database Dump Delivered)
-    SecTeam->>Nginx: Remediation: Enforce X-Real-IP and set_real_ip_from
+    Attacker->>Nginx: GET /admin/export (X-Forwarded-For: 10.240.1.50)
+    Note over Nginx: Appends real IP to forged header
+    Nginx->>Backend: X-Forwarded-For: 10.240.1.50, 198.51.100.25
+    Note over Backend: Reads first IP "10.240.1.50" -> Matches 10.0.0.0/8!
+    Backend-->>Attacker: 200 OK (Confidential DB dump leaked!)
+    Note over Nginx: Fix: Enforce X-Real-IP and set_real_ip_from
 ```
 
 - **The Resolution:**

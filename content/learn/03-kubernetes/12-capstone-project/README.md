@@ -15,78 +15,58 @@
 
 The Capstone integrates every discipline mastered across the Kubernetes curriculum into a single, cohesive, production-grade distributed system:
 
+**Part 1: Ingress & Autoscaling API Tier**
+
 ```mermaid
 flowchart TD
-    subgraph PublicNet ["Internet / External Traffic"]
-        Client["Browser / Mobile Client"]
-    end
+    Client["Browser / Mobile"] -->|"HTTPS"| Ingress["Ingress NGINX (store/api.local.test)"]
+    Ingress -->|"/api"| APISvc["Service: api-service (:80)"]
+    APISvc --> Pods["API Pods 1..N (100m/128Mi)<br/>ConfigMap, Secret, api-sa"]
+    HPA["HPA (2-10, CPU 70%)"] -.->|"Scales"| Pods
+```
 
-    subgraph IngressLayer ["L7 Routing Layer (ingress-nginx)"]
-        Ingress["Ingress Controller<br/>(store.local.test / api.local.test)"]
-    end
+**Part 2: Zero-Trust Database & Persistence Tier**
 
-    subgraph AppNamespace ["Namespace: store-production"]
-        subgraph APITier ["Backend API Tier (Autoscaling)"]
-            HPA["Horizontal Pod Autoscaler (HPA)<br/>Min: 2, Max: 10 (CPU 70%)"]
-            APISvc["Service: api-service<br/>(ClusterIP :80)"]
-            APIPod1["API Pod 1<br/>Ready: True<br/>requests: 100m/128Mi"]
-            APIPod2["API Pod 2<br/>Ready: True<br/>requests: 100m/128Mi"]
-            ConfigMap["ConfigMap: app-config<br/>(checksum annotated)"]
-            Secret["Secret: db-creds<br/>(Opaque / KMS protected)"]
-            SA["ServiceAccount: api-sa<br/>(automountToken: false)"]
-        end
-
-        subgraph DataTier ["Durable Storage Tier (Zero-Trust Isolated)"]
-            DBSvc["Service: db-service<br/>(ClusterIP :5432)"]
-            DBPod["PostgreSQL Pod<br/>(Single Replica)"]
-            PVC["PersistentVolumeClaim (PVC)<br/>(10Gi, RWO, Retain/Keep)"]
-            PV["PersistentVolume (PV)<br/>(CSI / local-path backing)"]
-            NetPol["NetworkPolicy: db-isolation<br/>(Default-Deny + Ingress from API only)"]
-        end
-    end
-
-    Client -->|HTTP/HTTPS| Ingress
-    Ingress -->|Route /api| APISvc
-    APISvc --> APIPod1
-    APISvc --> APIPod2
-    HPA -.->|Adjusts Replicas| APITier
-    APIPod1 -->|TCP :5432| DBSvc
-    APIPod2 -->|TCP :5432| DBSvc
-    DBSvc --> DBPod
-    DBPod --- PVC
-    PVC --- PV
-    NetPol -.->|Guards Ingress| DBPod
-    ConfigMap -.->|Injected Env| APITier
-    Secret -.->|Injected Secrets| APITier
-    SA -.->|Workload Identity| APITier
+```mermaid
+flowchart TD
+    Pods["API Pods"] -->|"TCP :5432"| DBSvc["Service: db-service (:5432)"]
+    DBSvc --> DBPod["PostgreSQL Pod (1 Replica)"]
+    DBPod --- PVC["PVC (10Gi, RWO, keep)"]
+    PVC --- PV["PV (CSI / local-path)"]
+    NetPol["NetworkPolicy: db-isolation<br/>(Allow API only)"] -.->|"Guards"| DBPod
 ```
 
 ---
 
 ### The End-to-End Request, Data & Persistence Flow
 
+**Step 1: Ingress to Backend API**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Client App
+    participant Client as Client App
     participant Ingress as Ingress NGINX (:80)
-    participant APISvc as API ClusterIP Service (:80)
-    participant APIPod as Backend API Pod (:8080)
-    participant DBSvc as DB ClusterIP Service (:5432)
-    participant DBPod as PostgreSQL Pod (:5432)
-    participant Disk as PersistentVolume Disk (ext4)
+    participant API as api-svc / API Pod
 
-    Client->>Ingress: POST /api/v1/orders (Host: api.local.test)
-    Ingress->>APISvc: Forward matching L7 route
-    APISvc->>APIPod: Load-balanced TCP forward to healthy endpoint
-    Note over APIPod: Validates payload & checks DB connection pool
-    APIPod->>DBSvc: SQL INSERT INTO orders VALUES (...)
-    DBSvc->>DBPod: Internal network packet permitted by NetworkPolicy
-    DBPod->>Disk: Write Ahead Log (WAL) committed + fsync()
-    Disk-->>DBPod: Block I/O ACK
-    DBPod-->>APIPod: SQL 200 OK (Row inserted)
-    APIPod-->>Ingress: HTTP 201 Created (JSON order confirmation)
-    Ingress-->>Client: Response delivered in 14ms!
+    Client->>Ingress: POST /api/v1/orders
+    Ingress->>API: Forward L7 route -> Pod (:8080)
+    Note over API: Validate payload & check DB pool
+```
+
+**Step 2: Database Write & Persistence**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as API Pod (:8080)
+    participant DB as db-svc / Postgres
+    participant Disk as PV Disk (ext4)
+
+    API->>DB: SQL INSERT INTO orders (NetworkPolicy OK)
+    DB->>Disk: Write WAL + fsync()
+    Disk-->>DB: Block I/O ACK
+    DB-->>API: 200 OK -> 201 Created (14ms)
 ```
 
 ---
@@ -115,28 +95,33 @@ The command instantly eradicated the production database PersistentVolumeClaim, 
 
 ### The Catastrophic Failure Sequence
 
+**Step 1: PVC Deletion & Disk Wipe**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Junior SRE
-    participant Helm as Helm Client Engine
+    participant Helm as SRE / Helm CLI
     participant K8s as API Server
-    participant PVC as Database PVC
-    participant CloudDisk as Physical Persistent Disk
-    participant Backend as Backend API Pods
-    participant DB as PostgreSQL Pod
+    participant Disk as PVC / Cloud Disk
 
-    Dev->>Helm: helm uninstall platform-prod
-    Helm->>K8s: Purging all release resources...
-    K8s->>PVC: Deleting PVC db-data-pvc
-    Note over PVC,CloudDisk: ReclaimPolicy was 'Delete' & missing helm resource-policy!<br/>Cloud disk permanently wiped!
-    Dev->>Helm: helm install platform-prod ./chart
-    K8s->>Backend: Spawns Backend Pods
-    K8s->>DB: Spawns PostgreSQL Pod (Formatting brand new empty disk)
-    Backend->>DB: Dial tcp://db-service:5432 (Postgres still initializing!)
-    Note over Backend: Database refused connection!<br/>Application panics on startup with exit code 1!
-    Backend-->>K8s: Status: CrashLoopBackOff
-    K8s-->>Dev: Total Outage: Data permanently destroyed + 100% 502 Bad Gateway!
+    Helm->>K8s: helm uninstall platform-prod
+    K8s->>Disk: Delete PVC db-data-pvc
+    Note over Disk: ReclaimPolicy=Delete & no keep annotation -> Disk wiped!
+```
+
+**Step 2: Startup Race & CrashLoopBackOff**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant K8s as API Server
+    participant Backend as Backend Pods
+    participant DB as Postgres Pod
+
+    K8s->>Backend: Spawn Backend Pods
+    K8s->>DB: Spawn Postgres (formats empty disk)
+    Backend--xDB: Dial :5432 (Postgres still booting!)
+    Backend-->>K8s: CrashLoopBackOff -> 100% 502!
 ```
 
 ### Root Cause Analysis

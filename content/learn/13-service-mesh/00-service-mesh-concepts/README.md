@@ -19,32 +19,22 @@ By the end of track 03 you could route traffic with Services and Ingress, restri
 
 A service mesh separates **traffic execution** (the **data plane**, composed of per-Pod Envoy proxies on the request path) from **policy computation and distribution** (the **control plane**, `istiod`, which sits off the request path and pushes xDS config and SPIFFE certificates asynchronously):
 
+**Step 1: Control Plane (Off Request Path)**
+
 ```mermaid
-flowchart LR
-    subgraph ControlPlane["Control Plane (Off Request Path)"]
-        CRDs["Kubernetes CRDs (VirtualService, PeerAuthentication)"]
-        Istiod["istiod Controller and CA"]
-        CRDs -->|Watches| Istiod
-    end
+flowchart TD
+    CRDs["K8s CRDs (VirtualService, PeerAuth)"] -->|Watches| Istiod["istiod Controller & CA"]
+    Istiod -->|xDS & SPIFFE Certs| ProxyA["Frontend Envoy Sidecar"]
+    Istiod -->|xDS & SPIFFE Certs| ProxyB["Payments Envoy Sidecar"]
+```
 
-    subgraph DataPlane["Data Plane (On Request Path)"]
-        subgraph PodA["Frontend Pod"]
-            AppA["Frontend App Container"]
-            ProxyA["Envoy Sidecar Proxy"]
-            AppA -->|Plain HTTP via iptables| ProxyA
-        end
+**Step 2: Data Plane (On Request Path)**
 
-        subgraph PodB["Payments Pod"]
-            ProxyB["Envoy Sidecar Proxy"]
-            AppB["Payments App Container"]
-            ProxyB -->|Plain HTTP via iptables| AppB
-        end
-
-        ProxyA -->|mTLS, Retries, Routing, L7 Metrics| ProxyB
-    end
-
-    Istiod -->|xDS Config and Cert Push| ProxyA
-    Istiod -->|xDS Config and Cert Push| ProxyB
+```mermaid
+flowchart TD
+    AppA["Frontend App"] -->|iptables| ProxyA["Frontend Envoy Sidecar"]
+    ProxyA -->|mTLS, Retries, L7 Metrics| ProxyB["Payments Envoy Sidecar"]
+    ProxyB -->|iptables| AppB["Payments App"]
 ```
 
 ### Core Concepts
@@ -139,24 +129,33 @@ This module is conceptual — you install nothing yet. These are the terms and t
 
 During a cluster scale-up (450 new Pods), `istiod` ran out of memory (`OOMKilled`) due to unpinned xDS push concurrency. Steady-state traffic between `checkout` and `payments` kept flowing cleanly on cached Envoy configurations. However, operators noticed two simultaneous anomalies: newly deployed canary `VirtualService` updates never reached sidecars, and distributed traces split into disconnected root spans inside `payments`.
 
+**Phase 1: `istiod` OOM & Dropped Trace Header**
+
 ```mermaid
 sequenceDiagram
     participant Client
-    participant EnvoyCheckout as Checkout Envoy Sidecar
-    participant CheckoutApp as Checkout Service App
-    participant EnvoyPay as Payments Envoy Sidecar
-    participant PayApp as Payments Service App
-    participant Istiod as istiod Control Plane
+    participant EnvoyCheckout as Checkout Envoy
+    participant CheckoutApp as Checkout App
 
-    Note over Istiod: OOMKilled during 450-Pod burst xDS push
-    Client->>EnvoyCheckout: GET /api/checkout (traceparent 00-abc123...)
-    EnvoyCheckout->>CheckoutApp: HTTP GET /api/checkout (x-request-id + traceparent)
-    Note over CheckoutApp: App starts new HTTP client request WITHOUT forwarding trace headers
-    CheckoutApp->>EnvoyCheckout: POST http://payments/charge (missing traceparent)
-    EnvoyCheckout->>EnvoyPay: mTLS Encrypted Request (cached xDS config keeps traffic alive)
-    EnvoyPay->>PayApp: HTTP POST /charge (starts orphaned trace span)
-    PayApp-->>Client: 200 OK (traffic succeeds despite istiod outage)
-    Note over Istiod: Control plane recovers - resumes pushing pending VirtualService updates
+    Note over EnvoyCheckout: istiod OOMKilled on 450-Pod burst xDS push
+    Client->>EnvoyCheckout: GET /api/checkout (traceparent 00-abc123)
+    EnvoyCheckout->>CheckoutApp: HTTP GET /api/checkout (with traceparent)
+    Note over CheckoutApp: App omits traceparent on outbound call
+    CheckoutApp->>EnvoyCheckout: POST /charge (missing traceparent)
+```
+
+**Phase 2: Cached xDS Keeps Traffic Alive (Orphan Span)**
+
+```mermaid
+sequenceDiagram
+    participant EnvoyCheckout as Checkout Envoy
+    participant EnvoyPay as Payments Envoy
+    participant PayApp as Payments App
+
+    EnvoyCheckout->>EnvoyPay: mTLS Request (cached xDS keeps traffic up)
+    EnvoyPay->>PayApp: POST /charge (starts orphaned trace span)
+    PayApp-->>EnvoyCheckout: 200 OK (despite istiod outage)
+    Note over EnvoyPay: istiod recovers and pushes pending VirtualService
 ```
 
 ### Root Cause Analysis

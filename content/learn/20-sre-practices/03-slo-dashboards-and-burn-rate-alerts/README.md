@@ -48,17 +48,17 @@ flowchart TD
 ### The Multi-Window Evaluation Gate
 
 ```mermaid
-flowchart LR
-    subgraph MultiWindowRule["Multi-Window Evaluation Gate"]
-        LongWindow{"Long Window 1h: Burn Rate > 14.4?"}
-        ShortWindow{"Short Window 5m: Burn Rate > 14.4?"}
-        Trigger{"AND Condition: Both True?"}
-    end
+flowchart TD
+    LongWindow["Long Window 1h:\nBurn Rate > 14.4?"]
+    ShortWindow["Short Window 5m:\nBurn Rate > 14.4?"]
+    Trigger["AND Condition:\nBoth Windows True?"]
+    PageEngineers["DISPATCH PAGERDUTY\nALERT"]
+    AutoResolve["AUTO-RESOLVE\nWITHIN 5m"]
 
     LongWindow -->|Yes| Trigger
     ShortWindow -->|Yes| Trigger
-    Trigger -->|Both True| PageEngineers["DISPATCH PAGERDUTY ALERT"]
-    Trigger -->|Short Window Recovers| AutoResolve["AUTO-RESOLVE WITHIN 5m"]
+    Trigger -->|Both True| PageEngineers
+    Trigger -->|Short Recovers| AutoResolve
 ```
 
 ### Google SRE Burn Rate Alerting Matrix (30-Day Window)
@@ -148,22 +148,33 @@ How do different alerting strategies perform against real production failure mod
 
 ## 7. Protocol / Mechanism Deep Dive: Multi-Window Alert Lifecycle
 
+**Phase 1: Fast Burn Triggers Page**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prom as Prometheus Engine
+    participant AM as Alertmanager
+    participant PD as PagerDuty On-Call
+
+    Note over Prom: T=0m: Bad deploy -> 2.0% errors (20x burn)
+    Note over Prom: T=45m: 1h & 5m windows both > 14.4x
+    Prom->>AM: Fire ErrorBudgetBurnRateFast
+    AM->>PD: Page Primary On-Call Engineer
+```
+
+**Phase 2: Rollback & Short-Window Auto-Resolve**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Checkout Service
-    participant Prom as Prometheus Rule Engine
+    participant Prom as Prometheus Engine
     participant AM as Alertmanager
-    participant PD as PagerDuty On-Call
 
-    Note over App: T=0m: Bad deploy causes 2.0% error rate (20x burn on 99.9% SLO)
-    Prom->>Prom: Evaluates 5m rate (20x > 14.4x) AND 1h rate (rising...)
-    Note over Prom: T=45m: 1h rolling average crosses 14.4x · 5m is still 20x
-    Prom->>AM: Fires ErrorBudgetBurnRateFast
-    AM->>PD: Pages Primary On-Call Engineer
-    Note over App: T=50m: Engineer rolls back deploy · error rate drops to 0.01%
+    Note over App: T=50m: Rollback drops errors to 0.01%
     Prom->>Prom: T=55m: 5m window drops to 0.1x (< 14.4x)
-    Prom->>AM: Sends RESOLVED (even though 1h window is still > 14.4x!)
+    Prom->>AM: Send RESOLVED (even while 1h > 14.4x)
 ```
 
 | Question | SRE Design Answer |
@@ -209,21 +220,32 @@ ROOT CAUSE: Alerting configured on static "Error Rate > 5%". A 0.96% Safari-only
 
 ### Incident Timeline
 
+**Phase 1: Uncaught 0.96% Safari Outage**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Checkout Service
-    participant Prom as Prometheus (Static Alert > 5%)
-    participant SRE as On-Call Team
-    participant Finance as CFO and Enterprise Clients
+    participant Prom as Prometheus (Static > 5%)
 
-    App->>App: Bad config causes Safari checkout to return HTTP 500
-    Note over App: Safari is 12% of users · overall error rate rises to 0.96%
-    Prom->>Prom: Evaluates static rule error_rate > 5%?
-    Note over Prom: 0.96% < 5.0%. Zero alerts triggered for 21 days!
-    Note over SRE: SRE team assumes all systems are healthy
-    Finance->>SRE: Why are Fortune 500 clients demanding $850k in SLA credits?
-    SRE->>Prom: Inspects 30d availability: 99.04% vs 99.90% target (-960% budget)
+    App->>App: Bad config breaks Safari (12% of users)
+    Note over App: Overall error rate rises to 0.96%
+    Prom->>Prom: Check static rule error_rate > 5%
+    Note over Prom: 0.96% < 5.0% -> 0 alerts for 21 days!
+```
+
+**Phase 2: SLA Breach Discovered by Finance**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Finance as CFO & Clients
+    participant SRE as On-Call Team
+    participant Prom as Prometheus
+
+    Finance->>SRE: Enterprise clients demand $850k SLA credits
+    SRE->>Prom: Check 30d availability: 99.04% vs 99.90%
+    Note over SRE: -960% error budget consumed silently
 ```
 
 ### Root Cause & Fix

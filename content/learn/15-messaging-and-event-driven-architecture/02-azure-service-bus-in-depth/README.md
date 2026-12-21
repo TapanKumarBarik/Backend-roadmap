@@ -21,16 +21,22 @@ Service Bus is the workhorse behind almost everything else in this track: the Da
 
 In **PeekLock** mode, a received message transitions through an explicit lock state machine controlled by your consumer's settlement calls and broker bounds (`LockDuration`, `MaxDeliveryCount`, and `DefaultMessageTimeToLive`):
 
+**Step 1: Happy Path (`Active` -> `Locked` -> `Deleted` / `Deferred`)**
+
 ```mermaid
-stateDiagram-v2
-    [*] --> Active: Message Enqueued
-    Active --> Locked: Consumer Calls Receive (PeekLock)
-    Locked --> Deleted: Complete (Ack Success)
-    Locked --> Active: Abandon or Lock Expires (DeliveryCount++)
-    Locked --> Deferred: Defer (Save SequenceNumber)
-    Locked --> DeadLetterQueue: Explicit DeadLetter (Poison Reason)
-    Active --> DeadLetterQueue: Exceeds MaxDeliveryCount
-    Active --> DeadLetterQueue: TTL Expired (if DLQ-on-Expiry)
+flowchart TD
+    Active["Active (Enqueued)"] -->|PeekLock Receive| Locked["Locked (In-Flight)"]
+    Locked -->|Complete| Deleted["Deleted (Acked)"]
+    Locked -->|Defer| Deferred["Deferred (Saved Seq#)"]
+```
+
+**Step 2: Retry & Dead-Letter Paths**
+
+```mermaid
+flowchart TD
+    Locked["Locked (In-Flight)"] -->|Abandon / Lock Expiry| Active["Active (DeliveryCount++)"]
+    Active -->|MaxDeliveryCount / TTL| DLQ["$DeadLetterQueue"]
+    Locked -->|Explicit DeadLetter| DLQ
 ```
 
 ### Core Concepts
@@ -144,23 +150,32 @@ Flag-by-flag — `az servicebus topic subscription rule create ... -n amountRule
 
 ### What Happened
 
+**Phase 1: Leftover `$Default` Rule Floods VIP Subscription**
+
 ```mermaid
 sequenceDiagram
     participant TF as TerraformDeploy
     participant Topic as Topic_orders
     participant VIP as Sub_vip_fulfillment
+
+    TF->>Topic: Create vip-fulfillment + SqlFilter (amount > 1000)
+    Note over VIP: Implicit $Default TrueFilter remains active
+    Topic->>VIP: Route normal order (amount=15) via TrueFilter
+```
+
+**Phase 2: Lock Expiry & Auto-Dead-Lettering**
+
+```mermaid
+sequenceDiagram
+    participant VIP as Sub_vip_fulfillment
     participant Worker as VIPWorker
     participant DLQ as Sub_DLQ
 
-    TF->>Topic: Create subscription vip-fulfillment + SqlFilter amount gt 1000
-    Note over VIP: Implicit $Default TrueFilter remains active
-    Topic->>VIP: Route normal order (amount = 15) because TrueFilter matches all
     VIP->>Worker: Deliver order under 30s PeekLock
-    Worker->>Worker: Run 45s VIP enrichment API without lock renewal
-    VIP->>VIP: Lock expires at 30s while Worker still runs
-    VIP->>Worker: Redeliver same message (DeliveryCount climbs)
-    Worker->>VIP: Complete arrives late and fails LockLostException
-    VIP->>DLQ: Exceeds MaxDeliveryCount 10 triggers Auto-Dead-Lettering
+    Note over Worker: Runs 45s fraud API without lock renewal
+    VIP->>VIP: Lock expires at 30s (DeliveryCount++)
+    Worker->>VIP: Late Complete fails LockLostException
+    VIP->>DLQ: Exceeds MaxDeliveryCount 10 -> Auto-DLQ
 ```
 
 ### Root Cause Analysis

@@ -38,20 +38,12 @@ In this capstone, you will build and operate a self-contained distributed topolo
 
 ```mermaid
 flowchart TD
-    subgraph Remote["Upstream Bare Remote (/tmp/capstone-sim/remote.git)"]
-        BareDAG["Central Shared DAG (refs/heads/main, refs/tags/v1.0.0)"]
-    end
+    BareDAG["Upstream Bare Remote (remote.git)<br/>refs/heads/main, refs/tags/v1.0.0"]
+    AliceLocal["Alice Workstation (alice-repo)<br/>main & feat/alice-config"]
+    BobLocal["Bob Workstation (bob-repo)<br/>main & feat/bob-timeout"]
 
-    subgraph AliceWork["Alice Workstation (/tmp/capstone-sim/alice-repo)"]
-        AliceLocal["Alice main and feat/alice-config (push and fetch)"]
-    end
-
-    subgraph BobWork["Bob Workstation (/tmp/capstone-sim/bob-repo)"]
-        BobLocal["Bob main and feat/bob-timeout (rebase, squash, tag)"]
-    end
-
-    AliceLocal <-->|"git push and fetch"| BareDAG
-    BobLocal <-->|"git push and fetch"| BareDAG
+    AliceLocal <-->|"git push / fetch"| BareDAG
+    BobLocal <-->|"git push / fetch"| BareDAG
 ```
 
 ### Capstone Project Phase Matrix
@@ -246,21 +238,32 @@ sequenceDiagram
 
 ## 10. Production War Story: `INC-2025-112` — The Untagged Microservice Rollback Disaster
 
+**Step 1: Untagged Deploy & Outage Detection**
+
+```mermaid
+sequenceDiagram
+    actor SRE as On-Call SRE
+    participant CD as K8s CD Runner
+    participant Prod as Payment Service
+
+    CD->>Prod: Deploy latest main commit (untagged)
+    Note over Prod: Memory leak crashes pods every 90s
+    SRE->>CD: Rollback to last stable release tag!
+```
+
+**Step 2: Missing Tags Force Manual Forensic Archaeology**
+
 ```mermaid
 sequenceDiagram
     actor SRE as On-Call SRE
     participant Repo as Production Git Repo
-    participant CD as Kubernetes CD Runner
-    participant Prod as Payment Service Fleet
+    participant CD as K8s CD Runner
 
-    CD->>Prod: Deploy latest main commit (untagged)
-    Note over Prod: Memory leak crashes pods every 90 seconds
-    SRE->>CD: Rollback to last stable release tag!
     CD->>Repo: Query git tag -l
     Repo-->>CD: Empty (zero tags exist in repo!)
-    Note over SRE: 45 commits pushed to main in last 48 hours
-    Note over SRE: SRE spends 50 minutes comparing logs and image SHAs
-    Note over Prod: Outage lasts 65 minutes and SLAs breached
+    Note over SRE: 45 commits pushed to main in last 48h
+    Note over SRE: Spends 50 min correlating logs & image SHAs
+    Note over SRE: Outage lasts 65 min; SLAs breached
 ```
 
 ### The Incident

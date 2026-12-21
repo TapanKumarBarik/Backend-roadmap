@@ -19,42 +19,20 @@ In Track 9 you drove *one* `azurerm` provider against *one* subscription. A real
 
 Multi-subscription Terraform separates **where code lives** (one shared reusable module), **how environments differ** (explicit `*.tfvars` + separate backend keys per directory), and **which subscription receives each resource** (root-configured provider aliases mapped explicitly into modules):
 
+**Step 1: Structural Isolation & Shared Module**
+
 ```mermaid
-flowchart LR
-    subgraph Root["Root Directories (Structural Isolation)"]
-        DevDir["envs/dev (dev.tfvars)"]
-        ProdDir["envs/prod (prod.tfvars)"]
-    end
+flowchart TD
+    Envs["envs/dev & envs/prod (*.tfvars)"] -->|Calls| SharedMod["modules/environment"]
+    Envs -->|Isolated States| States["app-dev.tfstate & app-prod.tfstate"]
+```
 
-    subgraph Module["Shared Code Plane"]
-        SharedMod["modules/environment (configuration_aliases = azurerm.target)"]
-    end
+**Step 2: Root Provider Aliasing Across Subscriptions**
 
-    subgraph Providers["Root Provider Wiring"]
-        DefProv["Default azurerm (Connectivity Sub)"]
-        AliasProv["azurerm.workload (Workload Sub)"]
-    end
-
-    subgraph Backends["Separate State Backends"]
-        DevState["Dev Remote State (app-dev.tfstate)"]
-        ProdState["Prod Remote State (app-prod.tfstate + Prod RBAC)"]
-    end
-
-    subgraph Azure["Azure Subscription Plane"]
-        ConnSub["Connectivity Subscription (Hub RG / Peering)"]
-        WorkSub["Workload Subscription (App Spoke RG)"]
-    end
-
-    DevDir -->|Calls shared shape| SharedMod
-    ProdDir -->|Calls shared shape| SharedMod
-    DevDir -->|Reads and writes only dev state| DevState
-    ProdDir -->|Reads and writes only prod state| ProdState
-    DevDir -->|Wires default provider| DefProv
-    DevDir -->|Wires aliased provider| AliasProv
-    ProdDir -->|Wires default provider| DefProv
-    ProdDir -->|Wires aliased provider| AliasProv
-    DefProv -->|Authenticates independently| ConnSub
-    AliasProv -->|Authenticates independently| WorkSub
+```mermaid
+flowchart TD
+    DefProv["Default azurerm"] -->|Auths| ConnSub["Connectivity Sub (Hub RG)"]
+    AliasProv["azurerm.workload"] -->|Auths| WorkSub["Workload Sub (Spoke RG)"]
 ```
 
 ### Provider aliasing: many subscriptions from one configuration
@@ -200,20 +178,31 @@ Following from the above: each real environment should have its **own remote sta
 
 A platform engineer was validating a retention change for the `dev` landing zone in a repository that used **Terraform workspaces** over a shared `azurerm` remote backend. Their terminal prompt did not show the active Terraform workspace. Two hours earlier they had run a read-only `terraform plan` against the `prod` workspace and forgot to switch back:
 
+**Phase 1: Stale Workspace Targets `prod.tfstate`**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Platform Engineer
     participant TF as Terraform CLI
     participant Backend as Shared State Backend
-    participant Prod as Prod Subscription
 
-    Eng->>TF: Runs terraform apply -var-file=dev.tfvars -auto-approve
-    TF->>Backend: Reads active workspace pointer (still set to prod)
-    Backend-->>TF: Returns prod.tfstate (GRS storage, prod tags)
-    TF->>TF: Computes diff turning prod resources into dev shape
-    TF->>Prod: Modifies prod storage SKU and tags
+    Eng->>TF: Run terraform apply -var-file=dev.tfvars
+    TF->>Backend: Read active workspace pointer (still prod)
+    Backend-->>TF: Return prod.tfstate (GRS storage, prod tags)
+```
+
+**Phase 2: `dev.tfvars` Mutates Production Subscription**
+
+```mermaid
+sequenceDiagram
+    participant TF as Terraform CLI
+    participant Prod as Prod Subscription
+    participant Eng as Platform Engineer
+
+    TF->>TF: Compute diff turning prod into dev shape
+    TF->>Prod: Modify prod storage SKU & tags
     Prod-->>Eng: Alert fires on prod resource mutation
-    Eng->>TF: Checks terraform workspace show (outputs prod)
+    Eng->>TF: terraform workspace show -> outputs prod
 ```
 
 Because both `dev` and `prod` shared identical root `.tf` code, identical commands, and the same backend storage account, nothing structurally prevented `dev.tfvars` from executing against `prod.tfstate`.

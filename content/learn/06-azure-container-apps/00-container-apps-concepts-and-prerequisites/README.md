@@ -19,45 +19,48 @@ Before deploying anything, you need two things:
 
 ### How Azure Container Apps Works Under the Hood
 
+**Part 1: Environment Boundary & Shared Control Plane**
+
 ```mermaid
 flowchart TD
-    subgraph RG["Azure Resource Group (Logical & Billing Boundary)"]
-        subgraph ENV["Container Apps Environment (Managed Boundary)"]
-            Envoy["Envoy Proxy Layer\n(TLS Termination, L7 Routing, Traffic Splitting)"]
-            KEDA["KEDA Autoscaler\n(HTTP/TCP/Queue/Custom Event Triggers)"]
-            Dapr["Dapr Sidecars (Optional)\n(Service Invocation, State, Pub/Sub)"]
-            LAW["Log Analytics Workspace\n(Microsoft.OperationalInsights Sink)"]
+    Client["External / VNet Client"] -->|HTTPS/TCP| Envoy["Envoy Proxy (TLS & L7)"]
+    Envoy --> APP["Container App (Deploy + Svc + Ingress)"]
+    KEDA["KEDA Autoscaler"] -->|Scales| APP
+    APP <-->|gRPC| Dapr["Dapr Sidecars"]
+    APP -->|Logs| LAW["Log Analytics Workspace"]
+```
 
-            subgraph APP["Container App (Deployment + Service + Ingress + Scaler)"]
-                Rev1["Revision 1 (Immutable Snapshot)"]
-                Rev2["Revision 2 (Immutable Snapshot)"]
-                Rev1 --> Rep1["Container Replicas (0..N)"]
-                Rev2 --> Rep2["Container Replicas (0..N)"]
-            end
-        end
-    end
+**Part 2: Revisions & Replicas Inside a Container App**
 
-    Client["External or VNet Client"] -->|HTTPS or TCP| Envoy
-    Envoy -->|Traffic Split Routing| Rev1
-    Envoy -->|Traffic Split Routing| Rev2
-    KEDA -->|Scales Replicas| APP
-    APP <-->|gRPC or HTTP| Dapr
-    APP -->|Stdout and System Logs| LAW
+```mermaid
+flowchart TD
+    Envoy["Envoy (Traffic Split)"] --> Rev1["Revision 1"]
+    Envoy --> Rev2["Revision 2"]
+    Rev1 --> Rep1["Replicas (0..N)"]
+    Rev2 --> Rep2["Replicas (0..N)"]
+    KEDA["KEDA"] -->|Scales| Rep1
+    KEDA -->|Scales| Rep2
 ```
 
 ### Preflight Provisioning Dependency Chain
 
 Every `az containerapp` deployment relies on a strict prerequisite order. Skipping any upstream step surfaces misleading authorization or "command not recognized" errors downstream:
 
+**Step 1: Identity & CLI Extension Setup**
+
 ```mermaid
 flowchart LR
-    Login["1. az login\nAuthenticate Identity"] --> Sub["2. az account set\nSelect Target Subscription"]
-    Sub --> Ext["3. az extension add\nInstall containerapp CLI"]
-    Ext --> ProvApp["4a. Register Microsoft.App"]
-    Ext --> ProvLog["4b. Register Microsoft.OperationalInsights"]
-    ProvApp --> Loc["5. Verify Region Supports\nmanagedEnvironments"]
-    ProvLog --> Loc
-    Loc --> RG["6. az group create\nCreate Module Resource Group"]
+    Login["1. az login<br/>Authenticate"] --> Sub["2. az account set<br/>Select Subscription"]
+    Sub --> Ext["3. az extension add<br/>Install containerapp"]
+```
+
+**Step 2: Provider Registration & Resource Group**
+
+```mermaid
+flowchart LR
+    ProvApp["4a. Register<br/>Microsoft.App"] --> Loc["5. Check<br/>Region"]
+    ProvLog["4b. Register<br/>OpInsights"] --> Loc
+    Loc --> RG["6. az group<br/>create"]
 ```
 
 ### The Resource Hierarchy (Outside-In)
@@ -154,24 +157,31 @@ The `containerapp` commands live in an **Azure CLI extension**, not the core CLI
 
 During a partial regional outage in `eastus`, an on-call platform engineer triggered the automated DR pipeline to provision a standby Container Apps Environment in a dedicated, newly created DR Azure subscription (`sub-prod-dr`) in `westeurope`. Although the CI runner authenticated cleanly with a Service Principal, the Terraform/CLI bootstrap failed immediately on `az containerapp env create` with `MissingSubscriptionRegistration` and unrecognized CLI argument errors.
 
+**Step 1: Stale CLI Extension & Unregistered Provider Failure**
+
 ```mermaid
 sequenceDiagram
     participant OnCall as On-Call Engineer
-    participant Runner as CI Runner (Old CLI Ext)
+    participant Runner as CI Runner (Old Ext)
     participant ARM as Azure Resource Manager
-    participant AppRP as Microsoft.App RP
 
-    OnCall->>Runner: Trigger DR Pipeline (sub-prod-dr, westeurope)
-    Runner->>ARM: az containerapp env create --enable-workload-profiles
-    Runner-->>OnCall: Error - unrecognized argument enable-workload-profiles
-    OnCall->>Runner: Hotfix runner image and retry env create
+    OnCall->>Runner: Trigger DR Pipeline (sub-prod-dr)
+    Runner-->>OnCall: Error: unknown --enable-workload-profiles
+    OnCall->>Runner: Hotfix runner image and retry
     Runner->>ARM: PUT managedEnvironments/env-dr
-    ARM->>AppRP: Check subscription registration state
-    AppRP-->>ARM: NotRegistered (Microsoft.App and OperationalInsights)
     ARM-->>Runner: HTTP 409 MissingSubscriptionRegistration
-    OnCall->>ARM: az provider register --namespace Microsoft.App --wait
-    OnCall->>ARM: az provider register --namespace Microsoft.OperationalInsights --wait
-    ARM-->>OnCall: State = Registered (after 3m 40s)
+```
+
+**Step 2: Provider Registration & Recovery**
+
+```mermaid
+sequenceDiagram
+    participant OnCall as On-Call Engineer
+    participant Runner as CI Runner
+    participant ARM as Azure Resource Manager
+
+    OnCall->>ARM: Register Microsoft.App & OperationalInsights
+    ARM-->>OnCall: State = Registered (3m 40s)
     Runner->>ARM: Retry PUT managedEnvironments/env-dr
     ARM-->>Runner: HTTP 201 Provisioning Succeeded
 ```

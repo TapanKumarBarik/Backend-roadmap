@@ -19,35 +19,22 @@ A StatefulSet gives a database stable identity and private storage — but it st
 
 CloudNativePG splits database management into a **single cluster-wide controller** (running in `cnpg-system`) and **per-database `Cluster` Custom Resources** (in application namespaces). The controller watches Postgres health continuously and updates Kubernetes Services (`-rw`, `-ro`, `-r`) dynamically whenever the primary moves:
 
+**Step 1: Role-Aware Service Routing**
+
 ```mermaid
-flowchart LR
-    subgraph OperatorNS["Namespace: cnpg-system"]
-        Ctrl["cnpg-controller-manager (Watches All Namespaces)"]
-    end
+flowchart TD
+    WriteApp["Writer App"] --> RW["Service: pg-rw -> pg-1 (Primary)"]
+    ReadApp["Reader App"] --> RO["Service: pg-ro -> pg-2, pg-3"]
+```
 
-    subgraph AppNS["Namespace: db (Cluster: pg)"]
-        CR["Custom Resource: Cluster/pg (instances: 3)"]
-        RW["Service: pg-rw (Read-Write Primary)"]
-        RO["Service: pg-ro (Read-Only Replicas)"]
-        R["Service: pg-r (Any Healthy Instance)"]
+**Step 2: WAL Streaming & Read-Any Service**
 
-        Pod1["Pod pg-1 (Primary + PVC pg-1)"]
-        Pod2["Pod pg-2 (Replica + PVC pg-2)"]
-        Pod3["Pod pg-3 (Replica + PVC pg-3)"]
-
-        Pod1 -->|Streams WAL| Pod2
-        Pod1 -->|Streams WAL| Pod3
-        RW -->|Routes Writes| Pod1
-        RO -->|Load-Balances Reads| Pod2
-        RO -->|Load-Balances Reads| Pod3
-        R --> Pod1
-        R --> Pod2
-        R --> Pod3
-    end
-
-    Ctrl -->|Reconciles Pods, PVCs, TLS & Endpoints| CR
-    WriteApp["Writer Microservice"] -->|PG Connection| RW
-    ReadApp["Analytics Reader"] -->|PG Connection| RO
+```mermaid
+flowchart TD
+    Pod1["pg-1 (Primary)"] -->|Streams WAL| Pod2["pg-2 (Replica)"]
+    Pod1 -->|Streams WAL| Pod3["pg-3 (Replica)"]
+    R["Service: pg-r (Any)"] --> Pod1
+    R --> Pod2
 ```
 
 ### Core Concepts
@@ -159,22 +146,31 @@ Field breakdown — the CNPG `Cluster` spec:
 
 During a routine AKS node image upgrade, Azure drained the node hosting `orders-1` (the current primary of a 3-instance CNPG `Cluster`). Months earlier, an engineer had copied a template setting `primaryUpdateStrategy: supervised` thinking it sounded safer. When CNPG completed upgrading the replicas (`orders-2` and `orders-3`), it needed to switch primary leadership before draining `orders-1`—but under `supervised`, CNPG paused and waited for explicit human promotion. Meanwhile, the AKS drain timeout forcefully evicted `orders-1`, leaving `orders-rw` briefly unserved and app connection pools holding stale TCP sockets even after emergency promotion.
 
+**Phase 1: `supervised` Strategy Pauses Planned Switchover**
+
 ```mermaid
 sequenceDiagram
     participant AKS as AKS Node Upgrade (Drain)
     participant CNPG as CNPG Operator
     participant Pri as Pod orders-1 (Primary)
-    participant Rep as Pod orders-2 (Healthy Replica)
-    participant App as Orders API Pool
 
     AKS->>Pri: Cordon & initiate node drain
     CNPG->>CNPG: Check primaryUpdateStrategy (supervised)
-    CNPG-->>CNPG: Pause planned switchover awaiting operator approval
-    Note over Pri,Rep: On-call unaware manual kubectl cnpg promote is required
-    AKS->>Pri: Evict orders-1 after drain grace period
-    App->>Pri: Pooled TCP writes fail or hit read-only state after restart
-    CNPG->>Rep: Eventually promote orders-2 on crash recovery + update orders-rw
-    App-->>App: Stale pooled connections fail until pool recycles or verifies pg_is_in_recovery
+    CNPG-->>CNPG: Pause switchover awaiting manual promote
+    AKS->>Pri: Evict orders-1 after drain grace timeout
+```
+
+**Phase 2: Force Eviction & Stale App Connection Pool**
+
+```mermaid
+sequenceDiagram
+    participant App as Orders API Pool
+    participant CNPG as CNPG Operator
+    participant Rep as Pod orders-2 (Replica)
+
+    App->>CNPG: Pooled TCP writes fail during eviction
+    CNPG->>Rep: Promote orders-2 & update orders-rw
+    App-->>App: Stale sockets fail until pool recycles
 ```
 
 #### Root Cause Analysis (RCA)

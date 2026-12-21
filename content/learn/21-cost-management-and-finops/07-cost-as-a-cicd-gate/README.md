@@ -19,35 +19,30 @@ Every module so far reacts to cost *after* it's incurred: Cost Analysis shows la
 
 A resilient cost gate operates across two distinct enforcement planes before any dollar hits the cloud bill, followed by a post-deploy calibration loop. In CI, `terraform show -json` feeds `infracost diff` (augmented by an `infracost-usage.yml` file for consumption metrics) to produce a PR comment and evaluate an OPA/Rego guardrail. At deploy time, Azure Policy acts as the unbypassable backstop for portal clicks or manual `terraform apply` runs, while Modules 01–02 post-deploy actuals continuously recalibrate your usage assumptions:
 
+**Step 1: PR Feedback Loop (Shift-Left)**
+
 ```mermaid
-flowchart LR
-    subgraph PR["1. Pull Request Feedback Loop (Fast, Directional)"]
-        Plan["terraform plan + show -json"]
-        Usage["infracost-usage.yml (Stated Assumptions)"]
-        Diff["infracost diff vs Base Branch"]
-        Comment["PR Comment: Monthly Delta"]
-        Rego["OPA / Rego Guardrail Policy"]
-        Plan --> Diff
-        Usage --> Diff
-        Diff --> Comment
-        Diff --> Rego
-    end
+flowchart TD
+    Inputs["terraform plan + show -json\n+ infracost-usage.yml"]
+    Diff["infracost diff vs Base Branch"]
+    Comment["PR Comment:\nMonthly Delta"]
+    Rego["OPA / Rego\nGuardrail Policy"]
 
-    subgraph Gate["2. Human & Automated Decision"]
-        Pass["Delta Below Threshold: Check Passes"]
-        Approve["Delta Above Threshold: Requires Lead Approval"]
-        Rego -->|Below limit| Pass
-        Rego -->|Exceeds limit| Approve
-    end
+    Inputs --> Diff
+    Diff --> Comment
+    Diff --> Rego
+```
 
-    subgraph Runtime["3. Deploy-Time Backstop & Calibration"]
-        AzPol["Azure Policy Deny (Blocks Dev Oversize or Portal Bypass)"]
-        Actuals["Modules 01-02 Post-Deploy Actuals"]
-        Pass --> AzPol
-        Approve --> AzPol
-        AzPol --> Actuals
-        Actuals -->|Tunes thresholds and usage assumptions| Usage
-    end
+**Step 2: Decision Gate, Policy Backstop & Calibration**
+
+```mermaid
+flowchart TD
+    Gate["OPA / Rego Gate\n(Pass vs Lead Approval)"]
+    AzPol["Azure Policy Deny\n(Blocks Dev Oversize / Bypass)"]
+    Actuals["Modules 01-02\nPost-Deploy Actuals"]
+    Usage["Recalibrate\ninfracost-usage.yml"]
+
+    Gate --> AzPol --> Actuals --> Usage
 ```
 
 ### Shift cost left: from month-end to the pull request
@@ -162,20 +157,31 @@ infracost comment github --path infracost.json --policy-path cost-policy.rego \
 
 An infrastructure repository initially enabled a strict Infracost Rego gate that failed any PR increasing monthly estimates by more than **\$5/month**. Within two weeks, minor OS disk adjustments triggered constant CI failures, and one autoscaled resource estimated at \$400/mo actually billed \$90/mo in production — causing developers to dismiss the tool as "noisy and wrong." A team lead turned the required GitHub branch protection check off entirely. The following week, a developer accidentally committed `node_count = 40` (intended as `4`) in a `dev` Terraform module; with no CI gate *and* no Azure Policy `Deny` SKU/count limit on the `dev` resource group, `terraform apply` quietly provisioned 40 nodes.
 
+**Phase 1: Noisy Gate Disabled**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Engineer
-    participant CI as GitHub Actions (Infracost)
+    participant CI as GHA (Infracost)
     participant Lead as Repo Maintainer
+
+    Dev->>CI: Open PR (+$8/mo disk bump)
+    CI-->>Dev: FAIL (threshold is $5/mo)
+    Dev->>Lead: Escalate $400 est vs $90 actual mismatch
+    Lead->>CI: Remove required cost check from branch protection
+```
+
+**Phase 2: Unchecked Typo & Missing Policy Backstop**
+
+```mermaid
+sequenceDiagram
+    participant Dev as Engineer
+    participant CI as GitHub Actions
     participant ARM as Azure Control Plane
 
-    Dev->>CI: Opens trivial PR adding USD 8 per month disk bump
-    CI-->>Dev: FAILS check because threshold is USD 5 per month
-    Dev->>Lead: Escalates false alarms and USD 400 estimate vs USD 90 actual mismatch
-    Lead->>CI: Removes required CI cost check from branch protection
-    Dev->>CI: Opens PR with typo node_count = 40 in dev module
-    CI-->>ARM: Merges unchecked and provisions 40 Premium nodes (no Azure Policy backstop)
-    Note over ARM: Burns USD 5400 over 11 days before Module 02 budget fires
+    Dev->>CI: PR with typo node_count = 40 in dev
+    CI-->>ARM: Merge unchecked -> deploy 40 Premium nodes
+    Note over ARM: No Azure Policy backstop -> burns $5,400 over 11d
 ```
 
 ### Root Cause Analysis

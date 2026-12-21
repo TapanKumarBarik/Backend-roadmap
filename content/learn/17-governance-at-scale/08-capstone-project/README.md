@@ -21,23 +21,22 @@ Treat this as a project, not a checklist of isolated tasks — the pieces depend
 
 Each of the four capstone deliverables locks directly into the layer above and below it — hierarchy determines inheritance, policy enforces structure and taxonomy, and Terraform delivers repeatable, isolated, pre-tagged workloads beneath that governed tree:
 
+**Step 1: Management Group Hierarchy & Policy Initiatives**
+
 ```mermaid
 flowchart TD
-    Root["1. Org-Root MG (mg-org)"] --> Platform["mg-platform (Connectivity, Identity, Management)"]
-    Root --> LandingZones["mg-landing-zones (Payments, Web, Data)"]
-    Root --> Sandbox["mg-sandbox"]
-    Root --> Decomm["mg-decommissioned"]
+    Root["1. Org-Root MG (mg-org)"] --> Plat["mg-platform / mg-sandbox / mg-decomm"]
+    Root --> LZ["mg-landing-zones (PCI + Exemption)"]
+    Init["2. Custom Initiative + 3. Tag Deny"] -->|Assigned at mg-org| Root
+```
 
-    Init["2. Custom Initiative (3+ Policies + Shared Param, Audit Mode)"] -->|Assigned once at mg-org| Root
-    RegInit["Optional Regulatory Overlay (PCI-DSS / ISO 27001)"] -->|Specific Low at Payments branch| LandingZones
-    Exemp["Surgical Expiring Exemption (1 Member Policy, Lowest Scope)"] -->|Scoped Waiver / Mitigated| LandingZones
+**Step 2: Multi-Env Terraform & FinOps Verification**
 
-    TagPolicy["3. Required Tag Policy (Deny CostCenter inside Initiative)"] --> Init
-    SharedMod["4. Shared Terraform Module (modules/app + configuration_aliases)"] --> DevDir["envs/dev (dev.tfvars + dev.tfstate)"]
-    SharedMod --> ProdDir["envs/prod (prod.tfvars + prod.tfstate)"]
-    DevDir -->|Applies real tagged RG + Storage| DevApply["Lab Subscription (Under mg-landing-zones)"]
-    DevApply -->|Proves inherited policy + tag compliance| Init
-    DevApply -->|Emits creation-time tags| FinOps["Azure Cost Management (Track 21 Allocation)"]
+```mermaid
+flowchart TD
+    SharedMod["4. Shared TF Module (aliases)"] --> Envs["envs/dev & envs/prod"]
+    Envs -->|Applies Tagged RG + Storage| LabSub["Lab Sub (Under mg-landing-zones)"]
+    LabSub -->|Proves Compliance & Tags| FinOps["Policy + Cost Management"]
 ```
 
 ---
@@ -78,18 +77,28 @@ flowchart TD
 
 Four teams built the right governance artifacts in isolation — an MG diagram on Confluence, a baseline initiative assigned only to existing subscriptions, a tagging wiki page, and a workspace-based Terraform repo — without verifying how the pieces interconnected at runtime:
 
+**Phase 1: Disconnected Governance Artifacts**
+
 ```mermaid
 sequenceDiagram
     participant Platform as Platform Team
-    participant App as Payments App Team
     participant Azure as Azure Control Plane
-    participant TF as Terraform Shared Backend
 
-    Platform->>Azure: Creates new Payments subscription under Tenant Root (forgets MG move)
-    Platform->>Azure: Assigns policy initiative to old subscriptions individually
-    App->>TF: Runs terraform apply in dev workspace without CostCenter tag
-    TF->>Azure: Creates untagged public storage account cleanly
-    Azure-->>Platform: Audit reveals zero inherited guardrails and 100% untagged billing
+    Platform->>Azure: Create Payments sub under Tenant Root (no MG move)
+    Platform->>Azure: Assign policy initiative to old subs individually
+```
+
+**Phase 2: Untagged Public Storage Bypasses Audit**
+
+```mermaid
+sequenceDiagram
+    participant App as Payments App Team
+    participant TF as Terraform Shared Backend
+    participant Azure as Azure Control Plane
+
+    App->>TF: terraform apply in dev workspace (no CostCenter)
+    TF->>Azure: Create untagged public storage account cleanly
+    Azure-->>App: Audit reveals zero guardrails & untagged billing
 ```
 
 Because the new subscription stayed directly beneath the Tenant Root instead of `mg-landing-zones`, and the initiative had been assigned per subscription rather than at `mg-org`, zero guardrails applied. Because tag `Deny` lived outside the baseline (in fact, only in a wiki), untagged resources spun up freely.

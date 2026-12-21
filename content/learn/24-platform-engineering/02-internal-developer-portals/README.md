@@ -19,36 +19,30 @@ You designed a golden-path template in module 01, but a template sitting in a Gi
 
 An internal developer portal like Backstage acts as a thin human-facing index and orchestration layer over Git repositories, CI/CD, observability, and identity systems:
 
+**Step 1: Developer Auth & Portal Components**
+
+```mermaid
+flowchart TD
+    User["Engineer Browser Session\n(Entra ID Auth & Groups)"]
+    Portal["Backstage Internal Developer Portal\nCatalog (catalog-info.yaml) | Scaffolder\nTechDocs (MkDocs) | Annotation Plugins"]
+
+    User -->|Federated Sign-In| Portal
+```
+
+**Step 2: Aggregated Platform Substrate**
+
 ```mermaid
 flowchart LR
-    subgraph Devs["Developers & Identity"]
-        User["Engineer Browser Session"]
-        Entra["Entra ID Auth & Groups (Track 16)"]
-        User -->|Federated Sign-In| Entra
-    end
+    Portal["Backstage Portal"]
+    Git["GitHub / Azure Repos + CI\n(Track 10)"]
+    Argo["ArgoCD Sync Status\n(Track 10)"]
+    TF["Terraform Modules\n(Track 09)"]
+    Obs["Grafana / Prom SLOs\n(Tracks 12, 20)"]
 
-    subgraph Portal["Internal Developer Portal (Backstage)"]
-        Catalog["Software Catalog (catalog-info.yaml)"]
-        Scaffolder["Scaffolder Engine (template.yaml)"]
-        TechDocs["TechDocs Renderer (MkDocs)"]
-        Plugins["Annotation Join Plugins"]
-    end
-
-    subgraph Substrate["Platform Tools (Aggregated, Not Replaced)"]
-        Git["GitHub / Azure Repos + CI (Track 10)"]
-        Argo["ArgoCD Sync Status (Track 10)"]
-        TF["Terraform Modules (Track 09)"]
-        Obs["Grafana / Prometheus SLOs (Tracks 12, 20)"]
-    end
-
-    User --> Portal
-    Catalog -->|Reads YAML from repos| Git
-    Scaffolder -->|Creates repo and triggers TF| Git
-    Scaffolder -->|Provisions namespace| TF
-    Scaffolder -->|Registers entity| Catalog
-    Plugins -->|argocd/app-name| Argo
-    Plugins -->|prometheus.io/rule| Obs
-    TechDocs -->|Reads docs/index.md| Git
+    Portal -->|Catalog + TechDocs| Git
+    Portal -->|argocd/app-name| Argo
+    Portal -->|Provision NS| TF
+    Portal -->|prometheus.io/rule| Obs
 ```
 
 ### The portal as the platform's front door
@@ -186,17 +180,14 @@ During a checkout outage, `fraud-scorer` began timing out. The incident commande
 
 ```mermaid
 sequenceDiagram
-    participant IC as Incident Commander
-    participant Portal as Developer Portal Catalog
-    participant Pager as On-Call Pager
-    participant Entra as Entra ID Directory
+    participant IC as Incident Cmdr
+    participant Portal as Portal Catalog
+    participant Entra as Entra ID + Pager
 
-    IC->>Portal: Looks up owner of fraud-scorer
-    Portal-->>IC: Displays owner team-risk-legacy (from stale YAML)
-    IC->>Pager: Escalates outage to team-risk-legacy
-    Pager-->>Entra: Resolves group members
-    Entra-->>Pager: Group not found or empty membership
-    Note over IC,Entra: 18 minutes lost locating true owning team via git blame
+    IC->>Portal: Look up owner of fraud-scorer
+    Portal-->>IC: Shows team-risk-legacy (stale YAML)
+    IC->>Entra: Escalate to team-risk-legacy
+    Entra-->>IC: Group not found or empty (18m lost via git blame)
 ```
 
 ### Root Cause Analysis

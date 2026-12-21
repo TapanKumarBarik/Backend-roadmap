@@ -19,14 +19,28 @@ Module 00's threat model flagged the image and the pipeline that builds it as tr
 
 Every scanner works in two stages: first extracting a **Software Bill of Materials (SBOM)** ("what is inside the box") and then matching those package versions against known **CVE** databases ("which of those components have known vulnerabilities"). Placing that check between `docker build` and `docker push` prevents unpatched artifacts from ever entering your registry.
 
+**Step 1: Build & SBOM Extraction**
+
 ```mermaid
-flowchart LR
-    Src["Dockerfile & Source Lockfiles"] -->|"trivy fs and config"| Build["Build OCI Image"]
+flowchart TD
+    Src["Dockerfile & Lockfiles"] -->|"trivy fs and config"| Build["Build OCI Image"]
     Build -->|"Extract Inventory"| SBOM["SBOM (OS + App Packages)"]
-    SBOM -->|"Match CVE Advisories"| Gate{"Trivy Gate (--exit-code 1)"}
-    Gate -->|"Fixable HIGH or CRITICAL Found"| Fail["Fail CI Pipeline (Block Push)"]
-    Gate -->|"Exit 0 (Clean or Accepted Risk)"| Sign["Sign Image & Attest SBOM (Track 18)"]
-    Sign --> Push["Push to Azure Container Registry (ACR)"]
+```
+
+**Step 2: Trivy CI Gate**
+
+```mermaid
+flowchart TD
+    SBOM["SBOM Inventory"] -->|"Match CVE Advisories"| Gate{"Trivy (--exit-code 1)"}
+    Gate -->|"HIGH or CRITICAL"| Fail["Fail CI (Block Push)"]
+    Gate -->|"Exit 0 (Clean)"| Sign["Sign Image & Attest SBOM"]
+```
+
+**Step 3: Registry Push & Continuous Runtime Rescan**
+
+```mermaid
+flowchart TD
+    Sign["Signed Image & Attested SBOM"] --> Push["Push to Azure Container Registry (ACR)"]
     Push -->|"Always-On Rescan"| Defender["Microsoft Defender for Containers"]
     Push --> AKS["Deploy to AKS Cluster"]
 ```
@@ -103,24 +117,31 @@ Scanning answers "is what's in the image safe?" It does *not* answer "is this th
 
 To "speed up CI builds," an engineer reordered the pipeline so `docker push` ran immediately after `docker build`, launching an asynchronous Trivy job in parallel with the deployment stage. Trivy did not specify `--exit-code 1`, so it logged a massive table of `CRITICAL` CVEs and exited `0`.
 
+**Phase 1: Un-gated Build & Immediate Registry Push**
+
 ```mermaid
 sequenceDiagram
     participant Dev as Developer PR
     participant CI as CI Pipeline
-    participant Trivy as Trivy Scanner
     participant ACR as Azure Container Registry
-    participant AKS as Production AKS
 
     Dev->>CI: Merge main branch
-    CI->>CI: Build payment-worker using python:3.9-slim
+    CI->>CI: Build payment-worker (python:3.9-slim)
     CI->>ACR: Push payment-worker:v1.4.2 immediately
-    par Async Scan and Deploy
-        CI->>Trivy: Run trivy image without exit-code 1
-        Trivy-->>CI: Print 4 CRITICAL CVEs and exit 0
-        CI->>AKS: Rollout Deployment pulling v1.4.2
-    end
-    AKS->>ACR: Pull vulnerable image into production
-    Note over AKS: Vulnerable runtime serves live traffic for 6 hours
+```
+
+**Phase 2: Async Scan & Vulnerable Production Rollout**
+
+```mermaid
+sequenceDiagram
+    participant CI as CI Pipeline
+    participant Trivy as Trivy Scanner
+    participant AKS as Production AKS
+
+    CI->>Trivy: Run trivy image without --exit-code 1
+    Trivy-->>CI: Print 4 CRITICAL CVEs and exit 0
+    CI->>AKS: Rollout Deployment pulling v1.4.2
+    Note over AKS: Vulnerable runtime serves live traffic 6h
 ```
 
 ### Root Cause Analysis

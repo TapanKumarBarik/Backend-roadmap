@@ -38,25 +38,19 @@ SRE is **not** "DevOps with a cooler title," nor is it a 24/7 ticket-triage desk
 The core SRE control loop treats reliability as a finite currency shared between feature velocity and operational stability.
 
 ```mermaid
-flowchart LR
-    subgraph Dev["Product and Development"]
-        Velocity["Feature Velocity: New Code and Deploys"]
-    end
+flowchart TD
+    Dev["Product & Dev\n(Feature Velocity)"]
+    Ops["Reliability Eng\n(SLOs & Guardrails)"]
+    Budget["Error Budget\n(99.9% SLO = 0.1% Margin)"]
+    Gate["Budget Remaining > 0?"]
+    Deploy["Ship Faster &\nChaos Drills"]
+    Halt["Feature Freeze:\nFocus on Reliability"]
 
-    subgraph Ops["Reliability Engineering"]
-        Stability["System Stability: SLOs and Guardrails"]
-    end
-
-    subgraph SRE["SRE Reconciliation Engine"]
-        Budget["Error Budget: 99.9% SLO = 0.1% Failure Margin"]
-        Gate{"Budget Remaining > 0?"}
-    end
-
-    Dev -->|Pushes Changes| SRE
-    Ops -->|Defines Guardrails| SRE
-    SRE --> Gate
-    Gate -->|Yes: Spend Budget| Deploy["Ship Faster and Run Chaos Drills"]
-    Gate -->|No: Budget Exhausted| Halt["Feature Freeze: Focus on Reliability"]
+    Dev -->|Push changes| Budget
+    Ops -->|Define guardrails| Budget
+    Budget --> Gate
+    Gate -->|Yes| Deploy
+    Gate -->|No| Halt
 ```
 
 ### The Exponential Cost of "Nines"
@@ -166,17 +160,25 @@ Notice the compounding trap: **adding microservices on the synchronous critical 
 
 SRE operates as a continuous closed-loop feedback system connecting telemetry, error budgets, release gates, and post-mortems.
 
+**State Loop 1: Telemetry to Budget Decision**
+
 ```mermaid
 stateDiagram-v2
-    [*] --> MeasureSLI: Production Traffic
-    MeasureSLI --> EvaluateSLO: Rolling 30d Window
-    EvaluateSLO --> BudgetHealthy: Budget Remaining > 0%
-    EvaluateSLO --> BudgetExhausted: Budget Remaining <= 0%
-    BudgetHealthy --> FastRelease: Automated Canary and Chaos Drills
-    FastRelease --> MeasureSLI: Continuous Telemetry
-    BudgetExhausted --> FeatureFreeze: Block Non-Critical Deploys
-    FeatureFreeze --> ReliabilitySprint: Fix Tech Debt and Automate Runbooks
-    ReliabilitySprint --> EvaluateSLO: Old Outages Age Out of 30d Window
+    [*] --> MeasureSLI: Prod Traffic
+    MeasureSLI --> EvaluateSLO: 30d Window
+    EvaluateSLO --> BudgetHealthy: Budget > 0%
+    EvaluateSLO --> BudgetExhausted: Budget <= 0%
+```
+
+**State Loop 2: Velocity vs. Reliability Sprint**
+
+```mermaid
+stateDiagram-v2
+    BudgetHealthy --> FastRelease: Canary & Chaos
+    FastRelease --> MeasureSLI: Telemetry
+    BudgetExhausted --> FeatureFreeze: Block Deploys
+    FeatureFreeze --> ReliabilitySprint: Fix Tech Debt
+    ReliabilitySprint --> EvaluateSLO: Outages Age Out
 ```
 
 | Question | SRE Design Answer |
@@ -222,23 +224,34 @@ ROOT CAUSE: Executive mandate demanding "100% Zero-Failure Availability" without
 
 ### The Incident Flow
 
+**Phase 1: 100% Uptime Mandate Freezes Patches**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Exec as Executive Leadership
-    participant CAB as Change Advisory Board
-    participant Dev as Product Engineering
-    participant Hacker as Threat Actor
-    participant App as Core Banking Platform
+    participant Exec as Exec Leadership
+    participant CAB as Change Board
+    participant Dev as Product Eng
 
-    Exec->>CAB: Mandate: Zero production outages allowed (100% uptime)
-    Note over CAB: Institutes 4-week manual review cycles and 12 VP signatures
-    Dev->>CAB: Submits critical OpenSSL security patch
-    CAB-->>Dev: Rejected: Too risky, we cannot risk any downtime
-    Note over Dev: 9 months pass with zero releases · 14 engineers resign
-    Hacker->>App: Exploits 9-month-old unpatched public CVE
-    Note over App: Database breach · regulators force 14-day offline shutdown
-    Exec->>Dev: How did our 100% uptime policy cause a 2-week outage?
+    Exec->>CAB: Mandate: 100% uptime (zero outages)
+    Note over CAB: 4-week reviews + 12 VP signatures
+    Dev->>CAB: Submit critical OpenSSL patch
+    CAB-->>Dev: Rejected (too risky for uptime)
+```
+
+**Phase 2: Unpatched CVE Breach**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Hacker as Threat Actor
+    participant App as Core Banking
+    participant Exec as Exec & Dev
+
+    Note over App: 9 months with zero releases
+    Hacker->>App: Exploit 9-month-old public CVE
+    Note over App: DB breach -> 14-day forced shutdown
+    Exec->>App: Why did 100% uptime cause a 2-week outage?
 ```
 
 ### Root Cause & Fix

@@ -19,28 +19,23 @@ Real apps need connection strings, API keys, and registry credentials — and no
 
 When a Container App starts a revision that pulls private images or resolves Key Vault secrets, the ACA platform uses the app's **Managed Identity** to acquire an OAuth2 token from Microsoft Entra ID. The identity *proves who the app is* (authentication), while the **RBAC role assignment** on the target resource *proves what it is allowed to read* (authorization):
 
+**Part 1: Token Acquisition & Key Vault Secret Resolution**
+
 ```mermaid
 flowchart TD
-    subgraph ACA["Container App (web)"]
-        EnvVar["Container Env Var: DB_CONN=secretref:db-conn"]
-        AppSecret["App Secret Store (Encrypted): db-conn -> keyvaultref:URI"]
-        RegAuth["Registry Pull Auth (--identity system/user)"]
-        Identity["Managed Identity (Principal ID)"]
-    end
+    Identity["Managed Identity<br/>(Principal ID)"] -->|1. Request Token| Entra["Microsoft Entra ID"]
+    Entra -->|2. OAuth2 Token| Identity
+    Identity -->|3. Token + Secrets User| KV["Azure Key Vault<br/>(RBAC Enabled)"]
+    KV -->|4. Secret Value| AppSecret["App Secret<br/>(db-conn -> keyvaultref)"]
+    AppSecret -->|Runtime| EnvVar["Env Var<br/>DB_CONN=secretref:db-conn"]
+```
 
-    Entra["Microsoft Entra ID (Token Authority)"]
-    KV["Azure Key Vault (RBAC Enabled)"]
-    ACR["Azure Container Registry (Private Images)"]
+**Part 2: Private Registry Image Pull via Managed Identity**
 
-    Identity -->|1. Request Token| Entra
-    Entra -->|2. Issue OAuth2 Access Token| Identity
-
-    AppSecret -->|Resolves pointer at runtime| EnvVar
-    Identity -->|3a. Present Token + Role: Key Vault Secrets User| KV
-    KV -->|4a. Return Secret Value| AppSecret
-
-    Identity -->|3b. Present Token + Role: AcrPull| ACR
-    ACR -->|4b. Stream Container Image Layers| RegAuth
+```mermaid
+flowchart TD
+    Identity["Managed Identity (Principal ID)"] -->|Token + AcrPull| ACR["Azure Container Registry"]
+    ACR -->|Stream Image Layers| RegAuth["Registry Pull Auth (--identity)"]
 ```
 
 ### Core Concepts
@@ -116,27 +111,33 @@ Pulling a private image is a special case of the same idea. Instead of storing r
 
 ## 4. Production War Story: The Chicken-and-Egg ACR Pull & RBAC Propagation Outage
 
+**Step 1: Async RBAC Propagation Race Causes 403**
+
 ```mermaid
 sequenceDiagram
-    actor Pipeline as CI/CD Release Pipeline
+    actor Pipeline as Release Pipeline
     participant ACA as ACA Control Plane
-    participant Entra as Microsoft Entra ID
-    participant KV as Azure Key Vault (RBAC)
-    participant Replica as New Revision Replica
+    participant KV as Azure Key Vault
 
-    Pipeline->>ACA: Update secret to keyvaultref URI + deploy revision v4
-    Pipeline->>Entra: Grant Key Vault Secrets User to Principal ID (async propagation)
-    ACA->>Entra: Fetch token for app identity
-    Entra-->>ACA: Token issued (without newly propagated RBAC claim cache)
+    Pipeline->>ACA: Set keyvaultref URI + deploy revision v4
+    Pipeline->>KV: Grant Key Vault Secrets User (async)
+    ACA->>KV: GET /secrets/db-conn (stale token cache)
+    KV-->>ACA: HTTP 403 Forbidden
+    Note over ACA: Revision v4 enters Failed state
+```
+
+**Step 2: RBAC Verification & Healthy Rollout**
+
+```mermaid
+sequenceDiagram
+    actor Pipeline as Release Pipeline
+    participant ACA as ACA Control Plane
+    participant KV as Azure Key Vault
+
+    Pipeline->>KV: Verify az role assignment list (propagated)
+    Pipeline->>ACA: Roll revision v5
     ACA->>KV: GET /secrets/db-conn
-    KV-->>ACA: HTTP 403 Forbidden (Caller not authorized to perform action)
-    ACA->>Replica: Revision fails secret resolution and enters Failed state
-    Note over Pipeline: SEV-2: Revision v4 stuck while team debugs secret URI syntax
-    Pipeline->>KV: Verify az role assignment list (role exists!)
-    Note over Entra: 90 seconds later RBAC claim propagates globally
-    Pipeline->>ACA: Roll revision v5 with verified role propagation
-    KV-->>ACA: HTTP 200 OK (Secret resolved)
-    ACA->>Replica: Start healthy container
+    KV-->>ACA: HTTP 200 OK (container starts healthy)
 ```
 
 ### The Incident

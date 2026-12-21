@@ -21,13 +21,26 @@ Treat this as a project, not a checklist of isolated exercises. The pieces depen
 
 Every deliverable constrains and feeds the next in sequence—from paper RTO/RPO commitments, through Terraform multi-region provisioning and live failover measurement, into chaos validation and ranked remediation:
 
+**Deliverables 1–3: Plan, Substrate & Live Drill**
+
 ```mermaid
-flowchart TB
-    D1["1. Written DR Plan (Per-Tier RTO/RPO, SLOs, FinOps Strategy)"] --> D2["2. Multi-Region Terraform (Primary + Standby, Router, Geo-DB, ACR, Protected State)"]
-    D2 --> D3["3. Live Failover Drill (Detect -> Declare -> Promote -> Cutover -> Scale -> Verify)"]
-    D3 --> D4["4. 2+ Chaos Experiments (Hypothesis, Blast Radius, Abort, Track 12 Grafana/Traces)"]
-    D4 --> D5["5. Ranked Gap Analysis (Likelihood x Impact -> Fix Top Gap -> Re-Verify)"]
-    D5 --> Clean["6. Same-Day Teardown (terraform destroy + Purge Vaults/Snapshots/Chaos)"]
+flowchart TD
+    D1["1. Written DR Plan\n(Per-Tier RTO/RPO, SLOs, FinOps)"]
+    D2["2. Multi-Region Terraform\n(Primary + Standby, Router, Geo-DB, ACR)"]
+    D3["3. Live Failover Drill\n(Detect -> Declare -> Promote -> Cutover -> Verify)"]
+
+    D1 --> D2 --> D3
+```
+
+**Deliverables 4–6: Chaos, Gap Analysis & Teardown**
+
+```mermaid
+flowchart TD
+    D4["4. 2+ Chaos Experiments\n(Hypothesis, Blast Radius, Abort, Traces)"]
+    D5["5. Ranked Gap Analysis\n(Likelihood x Impact -> Fix Top Gap -> Re-Verify)"]
+    Clean["6. Same-Day Teardown\n(terraform destroy + Purge Vaults/Chaos)"]
+
+    D4 --> D5 --> Clean
 ```
 
 ### The project
@@ -87,18 +100,14 @@ A platform team previously claimed a "10-minute RTO" because database replica pr
 
 ```mermaid
 sequenceDiagram
-    participant Client as API Consumer (Pinned DNS)
-    participant Router as Global Traffic Manager (300s TTL)
-    participant Primary as Primary Region (Degraded + LRS State)
-    participant Secondary as Secondary Region (Pilot Light)
+    participant Client as Consumer (Pinned DNS)
+    participant Router as Traffic Mgr (300s TTL)
+    participant Regions as Primary & Standby
 
-    Note over Primary: Primary ingress and state storage unreachable
-    Router->>Primary: Health probe fails after 90s
-    Router->>Router: Switches DNS CNAME to Secondary
-    Client->>Primary: Continues hitting stale cached IP for 5-15m
-    Primary-->>Client: Connection timeouts
-    Note over Secondary: Cluster autoscaler needs 14m to scale nodes
-    Secondary-->>Client: 503 Overload until scale-up finishes
+    Note over Regions: Primary ingress & LRS state unreachable
+    Router->>Regions: Health probe fails after 90s -> switches to Standby
+    Client->>Regions: Hits stale Primary IP for 5-15m (timeouts)
+    Note over Regions: Standby autoscaler needs 14m -> 503 overload
 ```
 
 ### Root Cause Analysis

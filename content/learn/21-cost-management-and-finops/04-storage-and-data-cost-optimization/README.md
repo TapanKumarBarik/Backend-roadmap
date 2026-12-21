@@ -19,28 +19,32 @@ Compute waste is loud — a big VM shows up at the top of every cost chart. Stor
 
 Unlike compute, unattached disks and over-retained logs emit zero CPU alerts. Preventing silent storage accumulation requires continuous estate-wide sweeping (Resource Graph), automated tier aging (Lifecycle Policies), and telemetry ingestion governance:
 
+**Step 1: Quiet Storage Waste & Automated Sweeps**
+
 ```mermaid
 flowchart LR
-    subgraph Bleed["1. Three Quiet Storage Waste Vectors"]
-        Orphans["Orphaned Resources (Unattached Disks, Static IPs, Snapshots)"]
-        Blobs["Un-Tiered Blobs (Cold Data Sitting in Hot Tier)"]
-        Logs["Chatty Telemetry (Debug Ingestion + Long Interactive Retention)"]
-    end
+    Orphans["Orphaned Disks /\nIPs / Snapshots"]
+    Blobs["Un-Tiered Blobs\n(Cold in Hot Tier)"]
+    Logs["Chatty Telemetry\n(Debug + Retention)"]
 
-    subgraph Controls["2. Automated Detection & Tiering Controls"]
-        Graph["Scheduled Azure Resource Graph Sweep (Project Owner + Age)"]
-        Lifecycle["Blob Lifecycle Policy (Hot to Cool 30d to Archive 90d)"]
-        Workspace["Log Analytics Tuning (Basic Tables + 30d Retention + Daily Cap)"]
-    end
+    Graph["Resource Graph\nSweep (Owner + Age)"]
+    Lifecycle["Blob Lifecycle\n(Hot -> Cool -> Archive)"]
+    Workspace["Log Analytics\n(Basic + 30d + Cap)"]
 
-    subgraph Guard["3. Safe Execution & Governance Prevention"]
-        Verify["Verify Owner Tag + Snapshot Before Delete"]
-        Policy["Azure Policy Prevention (Deny Premium Disks in Dev + PV Delete Reclaim)"]
-    end
+    Orphans --> Graph
+    Blobs --> Lifecycle
+    Logs --> Workspace
+```
 
-    Orphans --> Graph --> Verify --> Policy
-    Blobs --> Lifecycle --> Policy
-    Logs --> Workspace --> Policy
+**Step 2: Safe Execution & Policy Prevention**
+
+```mermaid
+flowchart TD
+    Controls["Automated Detection &\nTiering Outputs"]
+    Verify["Verify Owner Tag +\nSnapshot Before Delete"]
+    Policy["Azure Policy Prevention\n(Deny Premium in Dev + Reclaim)"]
+
+    Controls --> Verify --> Policy
 ```
 
 ### Orphaned resources: paying for things nothing uses (track 14)
@@ -158,19 +162,27 @@ az storage account management-policy create --account-name <sa> -g <rg> --policy
 
 Two storage misconfigurations hit the same subscription. First, AKS StatefulSet rollouts used a StorageClass with `reclaimPolicy: Retain`; deleted pods left behind 42 unattached 512 GiB `Premium_LRS` disks in the managed node resource group (`MC_*`), invisible to compute utilization dashboards. Second, an engineer added a lifecycle rule moving audit blobs to `Archive` after just 7 days; a bi-weekly compliance script read 14-day-old blobs, forcing emergency high-priority rehydration plus 180-day early-deletion penalties.
 
+**Phase 1: `Retain` PVC Orphan Bleed**
+
 ```mermaid
 sequenceDiagram
-    participant AKS as AKS StatefulSet (Retain PVC)
-    participant RG as Node RG (0 VMs, 42 Disks)
-    participant Blob as Audit Storage (7d to Archive)
-    participant Job as Bi-Weekly Compliance Reader
+    participant AKS as AKS StatefulSet
+    participant RG as Node RG (42 Disks)
 
-    AKS->>RG: Pod deleted - PVC Retain leaves unattached Premium_LRS disk
-    Note over RG: 42 disks bill USD 2,100 per month with zero compute alerts
-    Blob->>Blob: Lifecycle rule moves 7-day-old audit logs to Archive
-    Job->>Blob: Compliance check reads 14-day-old archived blobs
-    Blob-->>Job: Offline error triggers High-Priority Rehydration + 180d penalty
-    Note over Blob,Job: Incurs USD 1,700 retrieval and early-deletion bill shock
+    AKS->>RG: Pod deleted (Retain PVC leaves disk)
+    Note over RG: 42 unattached disks bill $2,100/mo (0 CPU alerts)
+```
+
+**Phase 2: Premature Archive Rehydration**
+
+```mermaid
+sequenceDiagram
+    participant Blob as Audit Storage
+    participant Job as Compliance Job
+
+    Blob->>Blob: Lifecycle moves 7d logs to Archive
+    Job->>Blob: Read 14d blobs -> Offline error
+    Note over Blob,Job: High-Priority Rehydration + 180d penalty ($1,700)
 ```
 
 ### Root Cause Analysis

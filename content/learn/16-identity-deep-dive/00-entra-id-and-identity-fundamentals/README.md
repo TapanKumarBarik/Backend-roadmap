@@ -19,30 +19,20 @@ Every `az login`, every managed identity you attached, every `az role assignment
 
 An Entra ID tenant is the global directory that authenticates principals and issues signed JWTs, whereas an Azure subscription is a billing and resource container that trusts one tenant and enforces Azure RBAC:
 
+**Step 1: Identity Plane (Entra ID Tenant)**
+
 ```mermaid
-flowchart LR
-    subgraph Tenant["Identity Plane: Entra ID Tenant (tenantId)"]
-        User["Human User (objectId)"]
-        Group["Security Group: platform-admins (objectId)"]
-        AppReg["App Registration (Class: appId + secrets/federated creds)"]
-        SP["Service Principal / Enterprise App (Instance: spObjectId)"]
-        User -->|Member of| Group
-        AppReg -->|Instantiated in tenant as| SP
-    end
+flowchart TD
+    User["Human User (objectId)"] -->|Member of| Group["Security Group: platform-admins"]
+    AppReg["App Registration (appId)"] -->|Instantiated as| SP["Service Principal (spObjectId)"]
+```
 
-    subgraph Sub["Resource Plane: Azure Subscription (subscriptionId)"]
-        Trust["Trusts exactly 1 Entra ID Tenant"]
-        RG["Resource Group (rg-app)"]
-        KV["Target Resource (Key Vault / AKS / ACR)"]
-        RBAC["Azure RBAC Engine (Authz: Role Assignments)"]
-        Trust --> RG
-        RG --> KV
-        RBAC -->|Evaluates spObjectId or groupObjectId| KV
-    end
+**Step 2: Resource Plane (Azure Subscription)**
 
-    SP -->|Authn: Requests OAuth2 Token| Tenant
-    Tenant -->|Issues JWT with tid, oid, sub, aud| SP
-    SP -->|Calls ARM/Data API with Bearer JWT| RBAC
+```mermaid
+flowchart TD
+    Trust["Sub Trusts 1 Entra Tenant"] --> RG["Resource Group (rg-app)"] --> KV["Key Vault / AKS / ACR"]
+    SP["Service Principal"] -->|JWT tid, oid, aud| RBAC["Azure RBAC Engine -> KV"]
 ```
 
 ### The tenant is your directory
@@ -140,19 +130,30 @@ Flag-by-flag breakdowns:
 
 A platform engineer automated RBAC provisioning for a new deployment application using `az ad app show --id <appId> --query id -o tsv` instead of `az ad sp show --id <appId> --query id -o tsv`, and passed the **App Registration's object ID** (`appObjectId`) to `az role assignment create --assignee`. When the pipeline ran, Entra ID authenticated it cleanly and issued a JWT whose `oid` claim matched the **Service Principal's object ID** (`spObjectId`)—causing Azure RBAC to deny every request with `403 Forbidden`.
 
+**Phase 1: Provisioning Script Uses Wrong GUID**
+
 ```mermaid
 sequenceDiagram
     participant Script as RBAC Provisioning Script
     participant Entra as Entra ID Directory
-    participant Pipeline as Deployment Pipeline
     participant ARM as Azure RBAC Engine
 
-    Script->>Entra: Query az ad app show id returns App Registration Object ID
-    Script->>ARM: Grant Key Vault role to App Registration Object ID
+    Script->>Entra: az ad app show -> App Registration Object ID
+    Script->>ARM: Grant Key Vault role to App Registration ID
+```
+
+**Phase 2: Runtime Token `oid` Mismatch Causes 403**
+
+```mermaid
+sequenceDiagram
+    participant Pipeline as Deployment Pipeline
+    participant Entra as Entra ID Directory
+    participant ARM as Azure RBAC Engine
+
     Pipeline->>Entra: Authenticate with client credentials
-    Entra-->>Pipeline: Return valid JWT containing Service Principal oid
+    Entra-->>Pipeline: Valid JWT with Service Principal oid
     Pipeline->>ARM: Request secret with Bearer JWT
-    ARM-->>Pipeline: 403 Forbidden no role assignment matches SP oid
+    ARM-->>Pipeline: 403 Forbidden (no role matches SP oid)
 ```
 
 ### Root Cause Analysis

@@ -23,26 +23,22 @@ A **Container App** (`Microsoft.App/containerApps`) is a single Azure resource t
 
 Because you know Kubernetes, the mental translation is direct—you're just not authoring raw YAML or managing a cluster context.
 
+**Part 1: Container App Resource & Request Path**
+
 ```mermaid
 flowchart TD
-    Cmd["az containerapp create --name web --ingress external --target-port 80"] --> AppRes["Container App Resource (web)"]
+    Cmd["az containerapp create<br/>--ingress external --target-port 80"] --> Envoy
+    Internet["Public Client HTTPS :443"] -->|TLS Terminated| Envoy["Envoy L7 Proxy<br/>(Managed TLS Cert)"]
+    Envoy -->|--target-port 80| Svc["Internal DNS (http://web)"]
+    Svc --> Rev2["web--rev2 (Active: 100% Traffic)"]
+```
 
-    subgraph Managed["Managed Primitives Inside Environment"]
-        Envoy["Envoy L7 Proxy\n(Auto HTTPS TLS Cert on *.azurecontainerapps.io)"]
-        Svc["Internal Service Discovery\n(http://web inside Environment)"]
-        KEDA["KEDA Scaler\n(min-replicas..max-replicas)"]
+**Part 2: Autoscaling & Single-Revision Lifecycle**
 
-        subgraph Revs["Revision Lifecycle (Single-Revision Mode)"]
-            Rev1["web--rev1 (Deactivated after update)"]
-            Rev2["web--rev2 (Active: 100% Traffic)"]
-        end
-    end
-
-    Internet["Public Client HTTPS :443"] -->|TLS Terminated| Envoy
-    Envoy -->|Forwards to --target-port 80| Svc
-    Svc --> Rev2
-    KEDA -->|Scales Replicas 0..N| Rev2
-    AppRes --> Managed
+```mermaid
+flowchart LR
+    KEDA["KEDA Scaler<br/>(min..max replicas)"] -->|Scales 0..N| Rev2["web--rev2<br/>(Active: 100%)"]
+    Rev1["web--rev1<br/>(Deactivated)"] -.->|Replaced by| Rev2
 ```
 
 ### Key Deployment Mechanics
@@ -132,24 +128,32 @@ Azure Container Apps enforces a strict **1:2 vCPU-to-GiB memory ratio** for serv
 
 An engineering team refactored `checkout-api` from an NGINX-fronted container (listening on port `80`) to a standalone minimal Go HTTP service listening on unprivileged port `8080`. The CI pipeline ran `az containerapp update --name checkout-api --image myacr.azurecr.io/checkout:2.0.0`, which created a brand-new revision `checkout-api--rev14`. Because the container didn't crash (no exit code 1) and the team hadn't configured an HTTP readiness probe overriding Envoy's target port assumption, Envoy promoted `rev14` to 100% traffic in single-revision mode and began forwarding requests to port `80`, where nothing was listening.
 
+**Step 1: Rollout & Port Mismatch (502 Bad Gateway)**
+
+```mermaid
+sequenceDiagram
+    participant ACA as ACA Control Plane
+    participant Envoy as Envoy Ingress
+    participant Pod as Container (:8080)
+
+    ACA->>Pod: Start rev14 container (binds :8080)
+    ACA->>Envoy: Shift 100% traffic (targetPort still 80)
+    Note over Envoy,Pod: Process stays running so rollout looks healthy
+    Envoy->>Pod: Forward HTTPS request to :80
+    Pod-->>Envoy: TCP RST (Connection Refused)
+```
+
+**Step 2: Target Port Fix & Recovery**
+
 ```mermaid
 sequenceDiagram
     participant CI as CI/CD Pipeline
     participant ACA as ACA Control Plane
-    participant Envoy as Envoy Ingress
-    participant Pod as Container (Listens on 8080)
+    participant Envoy as Envoy & Pod (:8080)
 
-    CI->>ACA: az containerapp update --image checkout:2.0.0
-    ACA->>Pod: Start rev14 container (binds :8080)
-    ACA->>Envoy: Shift 100% traffic to rev14 (targetPort still 80)
-    Note over Envoy,Pod: Container stays Running so rollout looks healthy
-    Envoy->>Pod: Forward HTTPS request to container :80
-    Pod-->>Envoy: TCP RST (Connection Refused on port 80)
-    Envoy-->>CI: Clients receive HTTP 502 Bad Gateway
     CI->>ACA: az containerapp ingress update --target-port 8080
     ACA->>Envoy: Reload Envoy route to container :8080
-    Envoy->>Pod: Forward HTTPS request to :8080
-    Pod-->>Envoy: HTTP 200 OK
+    Envoy-->>CI: Forward to :8080 returns HTTP 200 OK
 ```
 
 ### Root Cause Analysis

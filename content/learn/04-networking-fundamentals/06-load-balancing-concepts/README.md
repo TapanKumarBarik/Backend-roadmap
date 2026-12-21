@@ -20,15 +20,22 @@ Framed by the TCP/IP mental model (module 00), the decisive split is which layer
 
 ### High Availability & Recursive Health Checks
 
+**Step 1: Redundant Edge Load Balancing & L7 Health Checks**
+
 ```mermaid
 flowchart TD
-    Clients["Clients\n(HTTPS Requests to app.example)"] --> Edge["Redundant Load Balancer Tier\n(Floating VIP / Health-Checked DNS\nActive-Active or Active-Standby)"]
-    Edge -->|"L7 Health Check: GET /healthz"| B1["Backend 1\n(10.0.1.11:8080 - 200 OK)"]
-    Edge -->|"L7 Health Check: GET /healthz"| B2["Backend 2\n(10.0.1.12:8080 - 200 OK)"]
-    Edge -->|"Fails 3x /healthz -> Evicted!"| B3["Backend 3\n(10.0.1.13:8080 - DB Dead -> 500)"]
-    B1 --> DB["Primary Database"]
-    B2 --> DB
-    DB -->|"Active-Standby Replication"| DBRep["Standby Replica\n(Promoted on Primary Failure)"]
+    Clients["Clients (HTTPS)"] --> Edge["Redundant LB Tier<br/>(Floating VIP / Active-Active)"]
+    Edge -->|"GET /healthz"| B1["Backend 1<br/>.11:8080 (200 OK)"]
+    Edge -->|"GET /healthz"| B2["Backend 2<br/>.12:8080 (200 OK)"]
+    Edge -->|"3x Fail -> Evict"| B3["Backend 3<br/>.13:8080 (500)"]
+```
+
+**Step 2: Healthy Backends to HA Database Tier**
+
+```mermaid
+flowchart TD
+    Healthy["Healthy Backends (1 & 2)"] --> DB["Primary Database"]
+    DB -->|"Active-Standby Replication"| DBRep["Standby Replica<br/>(Promoted on Failure)"]
 ```
 
 - **Active-Active vs. Active-Standby:** **Active-active** runs multiple nodes serving traffic concurrently (full capacity utilized, zero failover pause, degraded headroom on failure); **active-standby (active-passive)** keeps one warm standby replicating state (simpler write-conflict avoidance, idle capacity cost, brief failover detection gap).
@@ -91,23 +98,32 @@ Load balancers are usually managed platforms, but you can observe and simulate t
 
 ## 4. Production War Story: The Shallow TCP Check & 25% `502` Storm
 
+**Phase 1: Shallow L4 Probe Marks Dead Backend Healthy**
+
+```mermaid
+sequenceDiagram
+    participant LB as L7 Load Balancer
+    participant B3 as Backend 3 (.13)
+
+    Note over LB,B3: LB uses L4 TCP :8080 probe instead of /healthz
+    LB->>B3: TCP SYN :8080
+    B3-->>LB: SYN-ACK (Port open, DB pool dead!)
+    Note over LB: Marks Backend 3 HEALTHY
+```
+
+**Phase 2: 25% `502` Storm & `curl --resolve` Isolation**
+
 ```mermaid
 sequenceDiagram
     actor Client as Mobile Client
-    participant LB as L7 Load Balancer (Round-Robin)
-    participant B1 as Healthy Backend 1 (10.0.1.11)
-    participant B3 as Broken Backend 3 (10.0.1.13 - DB Pool Dead)
+    participant LB as L7 Load Balancer
+    participant B3 as Backend 3 (.13)
 
-    Note over LB,B3: LB configured with L4 TCP Port Check on :8080 instead of HTTP /healthz!
-    LB->>B3: TCP SYN :8080 (L4 Health Probe)
-    B3-->>LB: SYN-ACK (Process still listening!) -> Marked HEALTHY
     Client->>LB: POST /checkout
-    LB->>B1: Forward Request -> 200 OK
-    Client->>LB: POST /checkout
-    LB->>B3: Forward Request to Backend 3
-    B3-->>LB: Crash / Hang / Malformed Response (DB Pool Exhausted)
-    LB-->>Client: 502 Bad Gateway (Intermittent 25% failure across 4 backends!)
-    Note over Client,B3: Engineer uses "curl --resolve" directly to B3 -> isolates broken instance!
+    LB->>B3: Round-robin forwards to B3
+    B3-->>LB: Error / Hang (DB Pool Exhausted)
+    LB-->>Client: 502 Bad Gateway (25% failure rate)
+    Note over Client,B3: curl --resolve direct to B3 isolates broken node
 ```
 
 ### The Incident

@@ -19,32 +19,32 @@ Module 05 built the gate that refuses unverified images; module 04 keeps them sc
 
 At organizational scale, security and freshness are separated cleanly by control plane: **immutable pins** lock what builds today, **golden base images** constrain where `FROM` lines can pull from, and **update bots** turn upstream releases into reviewable, gate-verified pull requests:
 
+**Step 1: Immutable Inputs & Automated Updates**
+
 ```mermaid
 flowchart LR
-    subgraph Inputs["Immutable Input Plane"]
-        Golden["Curated Golden Bases (Distroless / Minimal + sha256 digest)"]
-        Lock["Committed Lockfiles (package-lock.json / go.sum / hashed requirements)"]
-    end
-
-    subgraph Automation["Automated Freshness Plane"]
-        Bot["Dependabot / Renovate Bot (pinDigests + grouped PRs + vuln alerts)"]
-        Advisory["CVE Advisories & Upstream Digest Releases"]
-        Advisory -->|Triggers security or routine bump| Bot
-    end
-
-    subgraph Gate["CI & Admission Control Point"]
-        PR["Pull Request (The Reviewable Control Point)"]
-        CI["Full Gate (Build + Syft SBOM + Grype Scan + Cosign Sign + SLSA Attest)"]
-        Merge["Auto-Merge (Patch/Digest only if green) or Human Review (Minor/Major)"]
-        Cluster["Gatekeeper K8sAllowedRepos & Admission Policy"]
-        Bot -->|Opens digest/version bump PR| PR
-        PR --> CI
-        CI --> Merge
-        Merge --> Cluster
-    end
+    Golden["Golden Bases\n(Distroless + sha256)"]
+    Lock["Lockfiles\n(package-lock / go.sum)"]
+    Bot["Dependabot / Renovate\n(CVE + Digest Bumps)"]
+    PR["Pull Request\n(Control Point)"]
 
     Golden --> PR
     Lock --> PR
+    Bot -->|Bump PR| PR
+```
+
+**Step 2: Gated Merge & Cluster Admission**
+
+```mermaid
+flowchart TD
+    PR["Pull Request"]
+    CI["Full Gate\n(Build + Syft + Grype + Cosign + SLSA)"]
+    Merge["Auto-Merge (Patch/Digest)\nor Human Review (Minor/Major)"]
+    Cluster["Gatekeeper K8sAllowedRepos\n& Admission Policy"]
+
+    PR --> CI
+    CI --> Merge
+    Merge --> Cluster
 ```
 
 ### Why hygiene is a supply-chain control, not just tidiness
@@ -166,21 +166,31 @@ Fields of a `renovate.json` (from exercise 6):
 
 To silence daily PR notifications six months earlier, an engineering squad disabled Renovate across 18 repositories. Meanwhile, two service Dockerfiles ran `RUN npm install --omit=dev` instead of `RUN npm ci --omit=dev`, silently ignoring `package-lock.json` whenever `package.json` used `^` ranges. When a maintainer account for a transitive helper library was hijacked and published a malicious patch bump, CI pulled the backdoored version without any lockfile diff in Git. Simultaneously, continuous SBOM scanning flagged Critical CVEs across 14 services whose digest-pinned `node:18` bases had never been updated since Renovate was turned off.
 
+**Phase 1: Disabled Bot & Lockfile Bypass**
+
 ```mermaid
 sequenceDiagram
-    participant Maintainer as Upstream Package Hijack
+    participant Maintainer as Hijacked Package
     participant CI as Unpinned CI Build
-    participant Renovate as Disabled Update Bot
-    participant Scanner as Continuous Grype Scan
-    participant Platform as Platform Security Team
+    participant Scanner as Continuous Grype
 
-    Note over Renovate: Disabled 6 months ago due to PR noise
-    Maintainer->>CI: Publishes malicious patch version inside ^ semver range
-    CI->>CI: Runs npm install ignoring package-lock.json
-    CI->>Scanner: Deploys tainted image and stale 270-day base digest
-    Scanner->>Platform: Flags Critical OpenSSL CVEs plus unknown dependency drift
-    Platform->>CI: Switches CI to npm ci plus committed lockfile check
-    Platform->>Renovate: Enables Renovate with pinDigests grouping and golden bases
+    Note over CI: Renovate disabled 6mo ago
+    Maintainer->>CI: Publish malicious patch in ^ range
+    CI->>CI: Run npm install (ignores lockfile)
+    CI->>Scanner: Deploy tainted app + 270d stale base
+```
+
+**Phase 2: Detection & Hygiene Remediation**
+
+```mermaid
+sequenceDiagram
+    participant Scanner as Continuous Grype
+    participant Platform as Platform Security
+    participant CI as CI & Renovate
+
+    Scanner->>Platform: Flag Critical OpenSSL CVEs + drift
+    Platform->>CI: Enforce npm ci + lockfile check
+    Platform->>CI: Re-enable Renovate with pinDigests
 ```
 
 ### Root Cause Analysis

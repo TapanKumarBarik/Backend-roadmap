@@ -19,20 +19,24 @@ Everything you've written so far hard-codes names, regions, and CIDR ranges dire
 
 Every Terraform configuration forms a clean pipeline: caller parameters enter through `variable` validation gates, pre-existing Azure resources are queried read-only via `data`, internal naming/tagging expressions are standardized in `locals`, and created resource attributes flow back out via `output` blocks:
 
-```mermaid
-flowchart LR
-    subgraph Inputs["Input Precedence (Highest to Lowest)"]
-        CLI["1. -var CLI Flag"] --> VarEval["Variable Validation Gate"]
-        VarFile["2. -var-file (dev.tfvars or prod.tfvars)"] --> VarEval
-        AutoVars["3. terraform.tfvars or *.auto.tfvars"] --> VarEval
-        EnvVars["4. TF_VAR_name Env Vars"] --> VarEval
-        Defaults["5. variable default Value"] --> VarEval
-    end
+**Part 1: Variable Precedence & Validation Gate**
 
-    VarEval -->|var.environment, var.location| Locals["locals (name_prefix, common_tags)"]
-    DataSrc["data.azurerm_resource_group (read-only lookup)"] -->|Existing RG attributes| Resources["Managed resource Blocks (create, update, destroy)"]
-    Locals -->|Derived names and tags| Resources
-    Resources -->|Computed IDs and FQDNs| Outputs["output Blocks (terraform output -raw or -json)"]
+```mermaid
+flowchart TD
+    CLI["1. -var CLI Flag (highest)"] --> VarFile["2. -var-file (dev.tfvars / prod.tfvars)"]
+    VarFile --> AutoVars["3. terraform.tfvars / *.auto.tfvars"]
+    AutoVars --> EnvVars["4. TF_VAR_name Env Vars"]
+    EnvVars --> Defaults["5. variable default -> Validation Gate"]
+```
+
+**Part 2: Data Sources, Locals, Resources & Outputs**
+
+```mermaid
+flowchart TD
+    VarEval["Validated Inputs<br/>(var.environment, var.location)"] --> Locals["locals<br/>(name_prefix, common_tags)"]
+    Locals -->|Derived names & tags| Resources["Managed resource Blocks<br/>(create, update, destroy)"]
+    DataSrc["data.azurerm_resource_group<br/>(read-only lookup)"] -->|Existing RG attributes| Resources
+    Resources -->|Computed IDs & FQDNs| Outputs["output Blocks<br/>(terraform output -raw / -json)"]
 ```
 
 ### Core Concepts
@@ -179,18 +183,28 @@ This turns a class of runtime failures (typo'd environment name → wrongly name
 ### What Happened
 A developer added a new required `variable "sql_admin_password"` with `sensitive = true` and no `default` to `variables.tf`, then merged the pull request without updating the CI workflow's `-var-file` or environment variables. When the main deployment pipeline ran `terraform plan` without `-input=false`, Terraform stalled waiting interactively for stdin input until the 45-minute runner timeout killed the job. To unblock the hotfix quickly, a teammate put the password inside `prod.tfvars` and pushed it to Git, assuming `sensitive = true` kept secrets safe.
 
+**Part 1: Missing Required Variable Hangs CI**
+
 ```mermaid
 sequenceDiagram
-    participant Dev as Developer PR
+    participant Git as Git Repository
     participant CI as CI Runner
     participant TF as Terraform CLI
-    participant Git as Git Repository
 
-    Dev->>Git: Adds required variable sql_admin_password without default
+    Note over Git: PR adds sql_admin_password without default
     Git->>CI: Triggers production terraform plan
     CI->>TF: Runs terraform plan without -input=false
-    TF-->>CI: Prompts stdin for var.sql_admin_password and hangs 45m
-    Note over Dev,Git: Teammate bypasses block by committing prod.tfvars with password
+    TF-->>CI: Prompts stdin and hangs 45m until timeout
+```
+
+**Part 2: Plaintext Secret Commit Triggers Alert**
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant Git as Git Repository
+
+    Note over Dev,Git: Teammate puts password in prod.tfvars (sensitive=true only redacts CLI logs)
     Dev->>Git: Pushes plaintext secret in prod.tfvars
     Git-->>Dev: Secret scanner triggers SEV-1 Credential Exposure
 ```

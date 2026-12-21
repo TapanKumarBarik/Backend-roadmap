@@ -20,22 +20,16 @@ Prior to Helm 3, Helm relied on an in-cluster pod called `Tiller` with cluster-a
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Engineer / CI Pipeline
-    participant Helm as Helm 3 CLI Engine
-    participant Values as values.yaml + -f overrides
-    participant Templates as Chart Templates (*.yaml + Sprig)
+    participant Helm as Helm 3 CLI
     participant API as K8s API Server
-    participant Secret as Release Storage (Secret in NS)
+    participant Secret as Release Secret
 
-    Dev->>Helm: helm upgrade --install my-app ./my-chart -f values-prod.yaml
-    Helm->>Values: Merge default values.yaml with values-prod.yaml
-    Helm->>Templates: Execute Go text/template + Sprig functions
-    Note over Helm: Computes 3-way strategic merge patch<br/>between Current State, Live State, and Target YAML
-    Helm->>API: Executes atomic HTTP PUT/PATCH requests
-    API-->>Helm: Kubernetes objects created/updated
-    Helm->>Secret: Store release metadata in Secret:<br/>sh.helm.release.v1.my-app.v2
-    Secret-->>Helm: State committed
-    Helm-->>Dev: Release "my-app" upgraded to Revision 2 (STATUS: deployed)
+    Note over Helm: Merge values.yaml + -f overrides + Sprig templates
+    Note over Helm: Compute 3-way strategic merge patch
+    Helm->>API: Atomic PUT/PATCH manifests
+    API-->>Helm: Objects created / updated
+    Helm->>Secret: Store sh.helm.release.v1.my-app.v2
+    Secret-->>Helm: Committed (STATUS: deployed)
 ```
 
 ---
@@ -44,37 +38,8 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    subgraph ChartDir ["Helm Chart Directory (my-microservice/)"]
-        ChartMeta["Chart.yaml<br/>(Metadata, API version, appVersion)"]
-        ValuesDef["values.yaml<br/>(Default parameter hierarchy)"]
-        TemplatesDir["templates/<br/>(YAML templates + Go text/template)"]
-        Helpers["templates/_helpers.tpl<br/>(Reusable template partials)"]
-        Notes["templates/NOTES.txt<br/>(Post-install user instructions)"]
-    end
-
-    subgraph Inputs ["Runtime Overrides"]
-        FileOverrides["-f values-staging.yaml"]
-        InlineOverrides["--set replicaCount=5"]
-    end
-
-    subgraph Engine ["Helm Template Engine"]
-        Render["3-Way Strategic Merge<br/>& Sprig Pipeline Processing"]
-    end
-
-    subgraph Output ["Rendered Manifests Applied to Cluster"]
-        DepYAML["Deployment: my-app-staging"]
-        SvcYAML["Service: my-app-staging"]
-        CmYAML["ConfigMap: my-app-staging-cfg"]
-    end
-
-    ValuesDef --> Render
-    FileOverrides --> Render
-    InlineOverrides --> Render
-    TemplatesDir --> Render
-    Helpers --> Render
-    Render --> DepYAML
-    Render --> SvcYAML
-    Render --> CmYAML
+    Inputs["Chart.yaml, values.yaml, templates/<br/>+ -f overrides & --set flags"] --> Render["Helm 3 Engine (Sprig + 3-Way Merge)"]
+    Render --> Output["Rendered Manifests:<br/>Deployment, Service, ConfigMap"]
 ```
 
 ---
@@ -133,22 +98,16 @@ When the SRE attempted an immediate rollback, Helm threw an unrecoverable error:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor CI as CI Runner
-    participant Helm as Helm Client Engine
-    participant K8s as API Server
-    participant Secret as Helm State Secret
+    participant Helm as CI / Helm CLI
+    participant K8s as API & Release Secret
     participant Pods as 20 Payment Pods
-    actor SRE as On-Call SRE
 
-    CI->>Helm: helm upgrade payment-gateway ./chart --set db.password=NewSecret!
-    Helm->>K8s: PATCH ConfigMap payment-gateway-cfg (new password written)
-    Note over K8s,Pods: Deployment spec did NOT change!<br/>K8s does NOT restart pods for ConfigMap changes!
-    Pods-->>Pods: Running with stale in-memory password...
-    CI->>CI: CI Runner cancelled / timeout triggered mid-deploy
-    Note over Secret: Release secret stuck in: pending-upgrade!
-    Pods-->>Pods: Database cuts old password -> 100% 401 Unauthorized!
-    SRE->>Helm: helm rollback payment-gateway 1
-    Helm-->>SRE: ERROR: another operation is in progress! (Release Locked)
+    Helm->>K8s: PATCH ConfigMap (new DB password)
+    Note over Pods: Deployment unchanged -> no Pod restart
+    Helm--xK8s: CI timeout (stuck pending-upgrade)
+    Pods-->>Pods: DB revokes old password -> 401!
+    Helm->>K8s: helm rollback payment-gateway 1
+    K8s-->>Helm: ERROR: operation in progress
 ```
 
 ### Root Cause Analysis

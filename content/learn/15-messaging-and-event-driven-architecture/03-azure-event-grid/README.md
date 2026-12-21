@@ -21,14 +21,22 @@ Service Bus (module 02) is a broker *your* apps send messages through. Event Gri
 
 Event Grid **initiates HTTP delivery** to handlers when an event matches a subscription's type, subject, and data filters—bridging Azure-native system events either directly to HTTPS webhooks or into a poll-based Service Bus buffer:
 
+**Step 1: Push Delivery & Hybrid Queue Buffering**
+
 ```mermaid
-flowchart LR
-    Src["Event Sources (Storage System Topic / Custom Topic)"] --> Topic["Event Grid Topic"]
-    Topic --> Sub{"Subscription Filter (Type + Subject + Data)"}
-    Sub -->|Direct Push| Webhook["HTTPS Webhook / Azure Function"]
-    Sub -->|Push-Front-Door / Poll-Buffer| SBQ["Service Bus Queue (Durable Backlog)"]
-    Webhook -->|Non-2xx Retry Exhausted| DLCheck{"--deadletter-endpoint Configured?"}
-    DLCheck -->|Yes Opt-In| BlobDLQ["Blob Storage Dead-Letter Container"]
+flowchart TD
+    Src["Event Sources"] --> Topic["Event Grid Topic"]
+    Topic --> Sub{"Subscription Filter"}
+    Sub -->|Direct Push| Webhook["HTTPS Webhook / Function"]
+    Sub -->|Poll-Buffer| SBQ["Service Bus Queue (Durable Backlog)"]
+```
+
+**Step 2: Retry Exhaustion & Dead-Letter Opt-In**
+
+```mermaid
+flowchart TD
+    Webhook["Webhook (Non-2xx Exhausted)"] --> DLCheck{"--deadletter-endpoint?"}
+    DLCheck -->|Yes Opt-In| BlobDLQ["Blob Dead-Letter Container"]
     DLCheck -->|No Default| Drop["Event Permanently Dropped"]
 ```
 
@@ -131,24 +139,32 @@ az eventgrid event-subscription create `
 
 ### What Happened
 
+**Phase 1: Expired Webhook TLS Triggers 24h Retries**
+
 ```mermaid
 sequenceDiagram
     participant Cust as CustomerUpload
     participant Blob as StorageSystemTopic
     participant EG as EventGridSub
-    participant Hook as KYCWebhookHandler
-    participant DLQ as BlobDeadLetterContainer
 
     Cust->>Blob: Upload passport.pdf to uploads/
     Blob->>EG: Emit Microsoft.Storage.BlobCreated
-    EG->>Hook: HTTPS POST CloudEvent (attempt 1)
-    Hook--xEG: TLS Certificate Expired (Handshake Failure)
+    Note over EG: Pushes CloudEvent to KYCWebhookHandler
+```
+
+**Phase 2: 24h TTL Expires & Event Dropped**
+
+```mermaid
+sequenceDiagram
+    participant EG as EventGridSub
+    participant Hook as KYCWebhookHandler
+
     loop Exponential Backoff for 24h
-        EG->>Hook: Retry HTTPS POST
-        Hook--xEG: TLS Handshake Failure
+        EG->>Hook: Retry HTTPS POST CloudEvent
+        Hook--xEG: TLS Certificate Expired (Handshake Fail)
     end
-    Note over EG,DLQ: Retry TTL (24h) expires with NO --deadletter-endpoint configured
-    EG->>EG: Permanently drop event (Zero audit trail in Storage)
+    Note over EG: 24h TTL expires, no --deadletter-endpoint
+    EG->>EG: Permanently drop event (zero audit trail)
 ```
 
 ### Root Cause Analysis

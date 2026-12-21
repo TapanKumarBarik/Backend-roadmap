@@ -21,30 +21,10 @@ Deployments do not manage Pods directly. A Deployment manages an immutable revis
 
 ```mermaid
 flowchart TD
-    subgraph DeploymentControl["Top-Level Intent: apps/v1 Deployment"]
-        Deploy["Deployment: payment-api<br/>Replicas: 3 | Strategy: RollingUpdate"]
-    end
-
-    subgraph RevisionHistory["ReplicaSet Revision History (Immutable Templates)"]
-        RS_Old["ReplicaSet: payment-api-6b8f7d<br/>(Revision 1 - Scaled to 0)<br/>Image: api:v1.0.0"]
-        RS_New["ReplicaSet: payment-api-94a2c1<br/>(Revision 2 - Active / Desired: 3)<br/>Image: api:v2.0.0"]
-    end
-
-    subgraph ActivePods["Managed Pod Sandbox Fleet (Labels: app=payment-api, pod-template-hash=94a2c1)"]
-        Pod1["Pod: payment-api-94a2c1-x8z9<br/>Status: Running (Ready 1/1)"]
-        Pod2["Pod: payment-api-94a2c1-k4p2<br/>Status: Running (Ready 1/1)"]
-        Pod3["Pod: payment-api-94a2c1-m1r5<br/>Status: Running (Ready 1/1)"]
-    end
-
-    Deploy -->|"Owns & Directs Rollout"| RS_Old
-    Deploy -->|"Owns & Directs Rollout"| RS_New
-    RS_New -->|"Maintains Count (N=3)"| Pod1
-    RS_New -->|"Maintains Count (N=3)"| Pod2
-    RS_New -->|"Maintains Count (N=3)"| Pod3
-
-    style DeploymentControl fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style RevisionHistory fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
-    style ActivePods fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
+    Deploy["Deployment: payment-api (Replicas: 3, RollingUpdate)"]
+    Deploy --> RSOld["Old ReplicaSet: 6b8f7d (Rev 1, v1.0.0, 0/0)"]
+    Deploy --> RSNew["New ReplicaSet: 94a2c1 (Rev 2, v2.0.0, 3/3)"]
+    RSNew --> Pods["3x Running Pods: x8z9, k4p2, m1r5 (Ready 1/1)"]
 ```
 
 ---
@@ -53,31 +33,33 @@ flowchart TD
 
 When `spec.template` changes, the Deployment orchestrates traffic transition by dynamically scaling up the new ReplicaSet while scaling down the old ReplicaSet within mathematical surge bounds:
 
+**Step 1: Surge Up New ReplicaSet (v2)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor CI as CI/CD Pipeline
-    participant Deploy as Deployment Controller
-    participant RSOld as Old ReplicaSet (v1)
-    participant RSNew as New ReplicaSet (v2)
-    participant Endpoints as Service EndpointSlice
+    participant Deploy as Deployment Ctrl
+    participant RSNew as New RS (v2)
+    participant EP as EndpointSlice
 
-    CI->>Deploy: kubectl set image deployment/web app=api:v2.0.0
-    Note over Deploy: Config: replicas=4, maxSurge=1, maxUnavailable=0
-    
-    Deploy->>RSNew: Scale to 1 (Surge: Total pods = 5, Max = 5)
-    RSNew->>RSNew: Pod 1 (v2) Spawned -> Passes Readiness Probe
-    RSNew-->>Endpoints: Register Pod 1 (v2) IP in Endpoints
-    
-    Deploy->>RSOld: Scale down to 3 (Total pods = 4, Min Available = 4)
-    RSOld-->>Endpoints: Deregister Pod 1 (v1) -> SIGTERM Draining
-    
-    Deploy->>RSNew: Scale to 2 (Surge: Total pods = 5)
-    RSNew->>RSNew: Pod 2 (v2) Spawned -> Passes Readiness Probe
-    Deploy->>RSOld: Scale down to 2
-    
-    Note over Deploy,RSNew: Progression repeats until RSNew=4 and RSOld=0
-    Deploy-->>CI: Rollout status: successfully rolled out!
+    Note over Deploy: replicas=4, maxSurge=1, maxUnavailable=0
+    Deploy->>RSNew: Scale up to 1 (total pods = 5)
+    RSNew->>RSNew: Pod 1 (v2) passes readinessProbe
+    RSNew-->>EP: Register Pod 1 (v2) IP
+```
+
+**Step 2: Drain & Scale Down Old ReplicaSet (v1)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Deploy as Deployment Ctrl
+    participant RSOld as Old RS (v1)
+    participant EP as EndpointSlice
+
+    Deploy->>RSOld: Scale down to 3 (min available = 4)
+    RSOld-->>EP: Deregister Pod 1 (v1) & SIGTERM
+    Note over Deploy,RSOld: Loop repeats until v2=4 and v1=0
 ```
 
 ---
@@ -134,19 +116,16 @@ $$\text{Minimum Available Pods During Rollout} = R - \lfloor R \times \text{maxU
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Deploy as Deployment Controller
-    participant LB as Ingress Load Balancer
-    participant OldPods as 8 Healthy v1 Pods
-    participant NewPods as New v2 Pods (No Readiness Probe)
-    actor Shoppers as 15,000 Live Customers
+    participant Deploy as Deployment Ctrl
+    participant Pods as v1 / v2 Pods
+    participant LB as Ingress / Users
 
-    Deploy->>NewPods: Spawn v2 pods
-    NewPods-->>Deploy: Process PID created -> Marked READY (Zero probe!)
-    Deploy->>OldPods: SIGTERM (Terminates healthy v1 pods)
-    LB->>NewPods: Route 100% of customer traffic
-    Shoppers->>NewPods: POST /checkout
-    NewPods--xShoppers: 502 Bad Gateway / Connection Refused (JVM still booting!)
-    Note over Shoppers: Total Outage: \$180,000 in failed transactions!
+    Deploy->>Pods: Spawn v2 pods (no readinessProbe)
+    Pods-->>Deploy: PID created -> marked READY (80ms)
+    Deploy->>Pods: SIGTERM all healthy v1 pods
+    LB->>Pods: POST /checkout -> v2 pods
+    Pods--xLB: 502 / ECONNREFUSED (JVM booting 45s)
+    Note over LB,Pods: 100% outage ($180k failed transactions)
 ```
 
 - **The Resolution:** 

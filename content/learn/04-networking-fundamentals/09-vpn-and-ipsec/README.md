@@ -16,11 +16,11 @@ Module 05's firewalls decide what's allowed through, and TLS ([TLS, SSL and HTTP
 ### Tunneling & IPSec ESP Tunnel Mode Encapsulation
 
 ```mermaid
-flowchart LR
-    HostA["Site A Host\n10.10.1.50"] -->|"Inner Packet: 10.10.1.50 to 10.20.2.50"| GWA["Site A VPN Gateway\nPublic IP 203.0.113.1"]
-    GWA -->|"Outer IP: 203.0.113.1 to 198.51.100.1\nESP Encrypts Entire Inner IP Packet"| Net["Untrusted Public Internet\nSees only outer public IPs and ESP"]
-    Net -->|"ESP Protocol 50 or UDP 4500 NAT-T"| GWB["Site B VPN Gateway\nPublic IP 198.51.100.1"]
-    GWB -->|"Decrypts and strips outer IP header"| HostB["Site B Host\n10.20.2.50"]
+flowchart TD
+    HostA["Site A Host (10.10.1.50)"] --> GWA["Site A GW (203.0.113.1)<br/>Wraps in Outer IP + ESP"]
+    GWA --> Net["Internet (ESP 50 / UDP 4500)"]
+    Net --> GWB["Site B GW (198.51.100.1)<br/>Decrypts & strips outer IP"]
+    GWB --> HostB["Site B Host (10.20.2.50)"]
 ```
 
 A VPN's core trick is **tunneling**: taking an entire original packet (source, destination, payload — often using private addresses that aren't routable on the internet at all, exactly module 01's private ranges) and wrapping it inside a *new* outer packet whose source and destination are the two VPN endpoints' *public* addresses. The outer packet is what actually traverses the internet; at the far end, the VPN device strips the outer wrapping and delivers the original inner packet onto the remote private network. From either private network's point of view, the other network is just... there, reachable, the way module 05 described a directly-connected subnet — the tunnel makes physically distant networks behave as logically adjacent ones. Encryption is a separate, additional property layered on top of tunneling (you can tunnel without encrypting — GRE does this — but a VPN specifically adds encryption so the tunneled traffic is unreadable in transit).
@@ -48,11 +48,11 @@ IPSec also runs in two **modes**, which decide *how much* of the original packet
 
 ```mermaid
 flowchart TD
-    Start["VPN Tunnel Initiated"] --> P1["IKE Phase 1 (UDP 500 or 4500)\nAuthenticate Peers via PSK/Cert + Diffie-Hellman"]
-    P1 -->|Auth or Proposal Mismatch| FailP1["IKE_SA Fails\nFix PSK, Cert, or IKE Crypto Suite"]
-    P1 -->|IKE_SA Established| P2["IKE Phase 2 (Encrypted Control Channel)\nNegotiate ESP Keys and Subnet Selectors"]
-    P2 -->|CIDR / Selector Mismatch| FailP2["CHILD_SA Fails\nFix leftsubnet / rightsubnet policy"]
-    P2 -->|CHILD_SA Installed| XFRM["Kernel XFRM State + Policy Active\nESP Data Flows Between Sites"]
+    Start["VPN Tunnel Initiated"] --> P1["IKE Phase 1 (UDP 500/4500)<br/>Auth via PSK/Cert + DH"]
+    P1 -->|Auth/Proposal Mismatch| FailP1["IKE_SA Fails<br/>Fix PSK, Cert, or Suite"]
+    P1 -->|IKE_SA Up| P2["IKE Phase 2 (Encrypted)<br/>Negotiate ESP & Subnets"]
+    P2 -->|Selector Mismatch| FailP2["CHILD_SA Fails<br/>Fix left/rightsubnet"]
+    P2 -->|CHILD_SA Up| XFRM["Kernel XFRM Active<br/>ESP Data Flows"]
 ```
 
 Before ESP can encrypt anything, both VPN endpoints need to agree on encryption keys and algorithms — and they have to do that negotiation *itself* securely, without ever transmitting the actual shared key in the open. **IKE (Internet Key Exchange)** is the protocol that does this, typically in two phases: **Phase 1** establishes a secure, authenticated channel between the two endpoints themselves (using Diffie-Hellman key exchange — the same category of "agree on a shared secret over a public channel without ever transmitting the secret itself" trick TLS's handshake uses); **Phase 2** uses that now-secure channel to negotiate the actual IPSec (ESP) parameters — the keys and algorithms that will encrypt the real tunneled traffic. The practical takeaway: a VPN connection has two distinct negotiation layers (IKE, then IPSec/ESP) with their own separate configuration and their own separate ways to fail — "IKE Phase 1 failed" and "Phase 2/IPSec failed" are genuinely different troubleshooting situations, not interchangeable "the VPN is down."
@@ -107,23 +107,33 @@ This module's hands-on work uses **strongSwan** (a widely-used open-source IPSec
 
 ## 3. Production War Story Post-Mortem: The Green `IKE_SA` Illusion
 
+**Phase 1: `IKE_SA` Green, `CHILD_SA` Missing New Subnet**
+
 ```mermaid
 sequenceDiagram
-    actor NetEng as Cloud Network Engineer
-    participant HQGW as On-Prem strongSwan GW
-    participant CloudGW as Cloud VPN Gateway
-    participant AppPod as Staging Pod 10.20.4.18
+    participant HQGW as On-Prem GW
+    participant CloudGW as Cloud VPN GW
 
     HQGW->>CloudGW: IKE_SA_INIT + IKE_AUTH (UDP 500)
     CloudGW-->>HQGW: IKE_SA ESTABLISHED (Phase 1 Green)
-    HQGW->>CloudGW: CREATE_CHILD_SA Traffic Selector 10.20.1.0/24 to 10.30.0.0/16
+    HQGW->>CloudGW: CREATE_CHILD_SA (10.20.1.0/24 <-> 10.30.0.0/16)
     CloudGW-->>HQGW: CHILD_SA Installed (10.20.1.0/24 only)
-    AppPod->>HQGW: Packet to Cloud DB 10.30.5.10 (src 10.20.4.18)
-    Note over HQGW: 10.20.4.0/24 not in Phase 2 CHILD_SA policy - dropped or sent unencrypted!
-    NetEng->>HQGW: Runs ipsec status (sees IKE_SA ESTABLISHED)
-    Note over NetEng: Assumes VPN is healthy for 40 minutes while DB calls time out
-    NetEng->>HQGW: Runs ipsec statusall and ip xfrm policy
-    Note over HQGW: Discovers TS_UNACCEPTABLE on 10.20.4.0/24 CHILD_SA negotiation
+```
+
+**Phase 2: Traffic Drop & `ipsec statusall` Diagnosis**
+
+```mermaid
+sequenceDiagram
+    actor NetEng as Cloud Engineer
+    participant HQGW as On-Prem GW
+    participant AppPod as Staging (10.20.4.18)
+
+    AppPod->>HQGW: Packet to Cloud DB 10.30.5.10
+    Note over HQGW: 10.20.4.0/24 not in CHILD_SA policy -> dropped!
+    NetEng->>HQGW: ipsec status (sees IKE_SA ESTABLISHED)
+    Note over NetEng: Assumes VPN healthy for 40 min
+    NetEng->>HQGW: ipsec statusall & ip xfrm policy
+    Note over HQGW: Reveals TS_UNACCEPTABLE on 10.20.4.0/24
 ```
 
 ### The Incident

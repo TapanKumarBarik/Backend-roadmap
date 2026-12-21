@@ -19,31 +19,34 @@ Everything before this module produced *proofs*: an SBOM (01), a signature (02),
 
 When a user, Argo CD, or Deployment controller submits a Pod spec, the Kubernetes API server runs Mutating Admission Webhooks before Validating Admission Webhooks. Supply-chain policy engines hook into both phases: they first resolve mutable image tags into immutable `@sha256:` digests (closing the time-of-check to time-of-use window), then verify OCI cryptographic signatures (Cosign or Notation) and SLSA provenance attestations against Fulcio certificates, Rekor transparency proofs, or trusted public keys before persisting the Pod to `etcd`:
 
+**Step 1: API Server Admission & Digest Mutation**
+
 ```mermaid
-flowchart LR
-    subgraph Caller["Deployment Plane"]
-        Deploy["kubectl / GitOps Controller (PodSpec image tag)"]
-    end
+flowchart TD
+    Deploy["kubectl / GitOps\n(PodSpec image tag)"]
+    Scope["Namespace & Glob Filter\n(exclude kube-system)"]
+    Mutate["Mutating Webhook\n(Resolve tag to sha256)"]
+    Validate["Validating Webhook\n(Policy Controller / Kyverno)"]
 
-    subgraph APIServer["Kubernetes API Server Admission Chain"]
-        Scope["Namespace & Image Glob Filter (exclude kube-system)"]
-        Mutate["Mutating Webhook (Resolve tag to immutable sha256 digest)"]
-        Validate["Validating Webhook (Policy Controller / Kyverno / Ratify)"]
-        Etcd["etcd Persistence & Kubelet Pull (by verified digest)"]
-        Scope -->|In Scope| Mutate
-        Mutate -->|Rewritten PodSpec| Validate
-        Validate -->|Admit or Warn| Etcd
-    end
+    Deploy --> Scope
+    Scope --> Mutate
+    Mutate --> Validate
+```
 
-    subgraph Verify["Cryptographic Verification Engine"]
-        Registry["OCI Registry (Image Manifest + .sig + .att / Referrers)"]
-        Trust["Identity & Issuer Pin (OIDC issuer + subject + SLSA predicate)"]
-        Registry -->|Fetch signature & attestation| Validate
-        Trust -->|Verify Fulcio cert & Rekor log| Validate
-    end
+**Step 2: Cryptographic Verification & Outcome**
 
-    Deploy -->|1. Pod Create Request| Scope
-    Validate -->|2. Missing proof or wrong identity| Reject["403 Forbidden Admission Rejected"]
+```mermaid
+flowchart TD
+    Registry["OCI Registry\n(Manifest + .sig + .att / Referrers)"]
+    Trust["Identity & Issuer Pin\n(OIDC + Subject + SLSA Predicate)"]
+    Validate["Validating Webhook"]
+    Etcd["etcd Persistence & Kubelet Pull\n(by verified digest)"]
+    Reject["403 Forbidden\nAdmission Rejected"]
+
+    Registry -->|Fetch sig & attestation| Validate
+    Trust -->|Verify Fulcio & Rekor| Validate
+    Validate -->|Admit| Etcd
+    Validate -->|Missing proof / wrong ID| Reject
 ```
 
 ### The same admission-control mechanism, a new check
@@ -152,22 +155,32 @@ Key fields of a Kyverno `verifyImages` rule:
 
 The team verified signatures in GitHub Actions (`cosign verify`), then deployed a Kyverno `ClusterPolicy` in `Audit` mode *without* `mutateDigest: true`. When a stale ACR push token was misused to overwrite `billing-api:v2.4`, the Pod had already passed admission against the previous `:v2.4` manifest — or had only logged an `Audit` warning — and Kubelet pulled the rogue digest. During containment, an operator patched `validationFailureAction: Enforce` with `imageReferences: ["*"]` and forgot `exclude` rules for `kube-system`, halting CoreDNS and CNI DaemonSet pod replacements during a node scale-up.
 
+**Phase 1: Mutable Tag TOCTOU Compromise**
+
 ```mermaid
 sequenceDiagram
-    participant Attacker as Compromised Push Token
+    participant Attacker as Compromised Token
     participant ACR as Container Registry
-    participant API as Kube API & Kyverno
-    participant Kubelet as Worker Node Kubelet
-    participant Ops as On-Call Engineer
+    participant Kubelet as Worker Kubelet
 
-    ACR->>API: Pod billing-api:v2.4 checked in Audit mode without mutateDigest
-    API-->>Kubelet: Pod scheduled using mutable tag billing-api:v2.4
-    Attacker->>ACR: Overwrites tag billing-api:v2.4 with rogue unsigned digest
-    Kubelet->>ACR: Pulls billing-api:v2.4 receiving rogue digest
-    Note over Kubelet: Runtime alert fires on unexpected shell execution
-    Ops->>API: Switches policy to Enforce with wildcard imageReferences
-    API-->>Kubelet: Rejects kube-system CoreDNS pods due to missing exclusion
-    Ops->>API: Scopes glob to ACR and excludes kube-system plus enables mutateDigest
+    Note over ACR,Kubelet: Pod billing-api:v2.4 passed Audit (no mutateDigest)
+    Attacker->>ACR: Overwrite :v2.4 with rogue digest
+    Kubelet->>ACR: Pull billing-api:v2.4
+    ACR-->>Kubelet: Serve rogue unsigned digest
+    Note over Kubelet: Runtime alert fires on unexpected shell
+```
+
+**Phase 2: Over-Broad Enforce & Recovery**
+
+```mermaid
+sequenceDiagram
+    participant Ops as On-Call Engineer
+    participant API as Kube API & Kyverno
+    participant Kubelet as Worker Kubelet
+
+    Ops->>API: Patch Enforce with wildcard imageReferences
+    API-->>Kubelet: Reject kube-system CoreDNS pods
+    Ops->>API: Scope ACR glob, exclude kube-system, mutateDigest
 ```
 
 ### Root Cause Analysis

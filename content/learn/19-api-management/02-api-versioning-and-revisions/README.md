@@ -20,18 +20,17 @@ APIs change, but consumers can't all upgrade at once — so you need a way to sh
 A **version set** groups separate API resources (`orders-v1`, `orders-v2`) under one selection scheme (`Path`, `Header`, or `Query`), while **revisions** fork a single version internally so you can validate changes on a non-current revision before atomically switching the live `current` pointer:
 
 ```mermaid
-flowchart TB
-    VS["Version Set: orders-vs (Scheme: Path / Header / Query)"]
-    VS -->|v1 breaking contract| APIv1["API Resource: orders-v1 (Own operations and policies)"]
-    VS -->|v2 breaking contract| APIv2["API Resource: orders-v2 (Own operations and policies)"]
+flowchart TD
+    VS["Version Set: orders-vs\n(Path / Header / Query)"]
+    APIv1["orders-v1\n(Own ops & policies)"]
+    APIv2["orders-v2\n(Own ops & policies)"]
+    Rev1["Rev 1 (Live /orders/v1/)"]
+    Rev2["Rev 2 (Private test rev=2)"]
 
-    subgraph Revisions["Revisions Inside orders-v1"]
-        Rev1["Revision 1 (Current live traffic at /orders/v1/)"]
-        Rev2["Revision 2 (Private test endpoint with rev=2 suffix)"]
-        Rev1 -->|Atomic release swap| Rev2
-    end
-
-    APIv1 --> Revisions
+    VS -->|v1| APIv1
+    VS -->|v2| APIv2
+    APIv1 --> Rev1
+    Rev1 -->|Atomic release| Rev2
 ```
 
 ### Versions vs. revisions: the one distinction that matters
@@ -126,23 +125,30 @@ Flag-by-flag breakdowns:
 
 During a release window, an engineer staged a non-breaking `/health` operation inside `orders-v1` revision 2, verified it privately using the revision-2 test suffix, and closed the deployment ticket—never running `az apim api release create` to promote revision 2 to current. Simultaneously, another engineer launched `orders-v2` inside the same version set and assumed the rate-limit policy configured on `orders-v1` would automatically protect `v2`. Live health probes hit `404` on revision 1 while load-test scripts hammered `v2` completely unthrottled.
 
+**Phase 1: Unreleased Revision & Unprotected `v2`**
+
 ```mermaid
 sequenceDiagram
     participant Engineer as Release Engineer
     participant APIM as APIM Gateway
-    participant Probe as Health Probe & Consumers
+    participant Probe as Health Probe
 
-    Note over Engineer,APIM: Revision 2 created with /health, never released as current
-    Engineer->>APIM: Test orders-v1 revision 2 private path
-    APIM-->>Engineer: 200 OK (revision 2 responds)
-    Probe->>APIM: GET /orders/v1/health (hits current revision 1)
-    APIM-->>Probe: 404 Not Found (health operation missing on rev 1)
+    Engineer->>APIM: Test orders-v1 rev=2 private path
+    APIM-->>Engineer: 200 OK (rev 2 responds)
+    Probe->>APIM: GET /orders/v1/health (hits rev 1)
+    APIM-->>Probe: 404 Not Found
+    Probe->>APIM: Burst /orders/v2/ (no v1 policies)
+    APIM-->>Probe: 200 OK (unthrottled)
+```
 
-    Note over Engineer,APIM: orders-v2 created as separate API resource without v1 policies
-    Probe->>APIM: Burst requests to /orders/v2/
-    APIM-->>Probe: 200 OK (no rate-limit policy on orders-v2)
+**Phase 2: Atomic Revision Promotion**
 
-    Note over Engineer,APIM: Fix - Release revision 2 and apply shared Product/CI policy
+```mermaid
+sequenceDiagram
+    participant Engineer as Release Engineer
+    participant APIM as APIM Gateway
+    participant Probe as Health Probe
+
     Engineer->>APIM: az apim api release create --api-revision 2
     Probe->>APIM: GET /orders/v1/health
     APIM-->>Probe: 200 OK

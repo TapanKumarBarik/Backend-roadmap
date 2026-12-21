@@ -19,23 +19,23 @@
 
 Pod security spans two checkpoints: **Admission Control** in the Kubernetes API server (deciding whether a Pod manifest is even persisted into `etcd`) and **Kernel Enforcement** on the worker node (constraining the running Linux process via UID, capabilities, seccomp syscall filters, and read-only mounts).
 
+**Step 1: API Admission Control (Pod Security Admission)**
+
 ```mermaid
 flowchart TD
-    Apply["kubectl apply Pod Manifest"] -->|"AuthN and RBAC"| PSA{"Pod Security Admission (Namespace Labels)"}
-    PSA -->|"Violates enforce=restricted"| Reject["403 Forbidden (Pod Never Scheduled)"]
-    PSA -->|"warn or audit mode"| LogWarn["Admit with Warning and Audit Event"]
-    PSA -->|"Compliant Spec"| Kubelet["Worker Node kubelet and Runtime"]
-    LogWarn --> Kubelet
+    Apply["kubectl apply Pod"] -->|"AuthN & RBAC"| PSA{"PSA Namespace"}
+    PSA -->|"Violates restricted"| Reject["403 Reject / Warn+Audit"]
+    PSA -->|"Compliant Spec"| Kubelet["Worker Node kubelet"]
+```
 
-    subgraph Kernel["Linux Kernel Process Isolation"]
-        UID["Non-Root UID (runAsNonRoot: true)"]
-        Caps["Drop ALL Capabilities (Zero Root Units)"]
-        NoPriv["no_new_privs (allowPrivilegeEscalation: false)"]
-        Seccomp["seccomp Filter (RuntimeDefault)"]
-        ROFS["Read-Only RootFS + Writable emptyDir"]
-    end
+**Step 2: Linux Kernel Process Isolation**
 
-    Kubelet --> Kernel
+```mermaid
+flowchart TD
+    Kubelet["Node kubelet"] --> UID["Non-Root UID"]
+    UID --> Caps["Drop ALL Caps"]
+    Caps --> NoPriv["allowPrivilegeEscalation: false"]
+    NoPriv --> Seccomp["seccomp + Read-Only RootFS"]
 ```
 
 ### Core Concepts
@@ -122,20 +122,30 @@ If you read older material: **PodSecurityPolicy (PSP)** was the previous mechani
 
 To satisfy an upcoming compliance audit, a platform engineer labeled the live `prod-checkout` namespace directly with `pod-security.kubernetes.io/enforce=restricted` without running `--dry-run=server` or staging `warn`/`audit` modes first. Existing running Pods stayed alive—giving false confidence that "nothing broke." Two hours later, an HPA autoscaling event attempted to launch 6 new Pods, and the API server rejected every single Pod creation from the ReplicaSet controller.
 
+**Phase 1: Direct `enforce=restricted` Label on Live Namespace**
+
 ```mermaid
 sequenceDiagram
     participant Ops as Platform Engineer
     participant API as Kubernetes API Server
-    participant HPA as HPA and ReplicaSet Controller
-    participant PSA as Pod Security Admission
 
     Ops->>API: kubectl label ns prod-checkout enforce=restricted
-    Note over API: Existing running Pods stay healthy giving false confidence
-    HPA->>API: Traffic spike triggers scale from 4 to 10 replicas
-    API->>PSA: Validate new Pod template from checkout Deployment
-    PSA-->>API: Reject - missing allowPrivilegeEscalation false and drop ALL
-    API-->>HPA: 403 Forbidden Pod violates restricted standard
-    Note over HPA: ReplicaSet stays stuck at 4 replicas causing 503 errors
+    Note over API: Existing running Pods stay healthy
+```
+
+**Phase 2: HPA Scale-Out Blocked by PSA**
+
+```mermaid
+sequenceDiagram
+    participant HPA as HPA & ReplicaSet
+    participant API as Kubernetes API Server
+    participant PSA as Pod Security Admission
+
+    HPA->>API: Traffic spike scales 4 to 10 replicas
+    API->>PSA: Validate checkout Pod template
+    PSA-->>API: Reject missing allowPrivilegeEscalation=false
+    API-->>HPA: 403 Forbidden violates restricted standard
+    Note over HPA: Stuck at 4 replicas causing 503 errors
 ```
 
 ### Root Cause Analysis

@@ -19,14 +19,32 @@ This is where APIM stops being a diagram and becomes a real resource with a gate
 
 When a consumer calls your APIM gateway URL, APIM extracts the API's consumer-facing `--path` suffix, matches the operation template imported from OpenAPI (or defined manually), enforces the subscription key, and appends only the remaining operation path onto the backend `--service-url`:
 
+**Step 1: Key Check & Route Matching**
+
 ```mermaid
-flowchart LR
-    Consumer["Consumer Request: GET apim.azure-api.net/orders/42"] --> GateCheck{"Ocp-Apim-Subscription-Key valid?"}
-    GateCheck -->|No| Reject401["Gateway 401 Access Denied (Never reaches backend)"]
-    GateCheck -->|Yes| RouteMatch["Match API (--path orders) & Operation (GET /42)"]
-    RouteMatch --> StripJoin["Strip /orders prefix -> Join with --service-url"]
-    StripJoin -->|Correct serviceUrl| OriginOK["Forward to https://orders.aca.io/42 -> 200 OK"]
-    StripJoin -->|Wrong subpath in serviceUrl| Origin404["Forward to https://orders.aca.io/bad/42 -> Backend 404"]
+flowchart TD
+    Consumer["Consumer Request\nGET apim.azure-api.net/orders/42"]
+    GateCheck{"Ocp-Apim-Subscription-Key\nvalid?"}
+    Reject401["Gateway 401 Access Denied\n(Never reaches backend)"]
+    RouteMatch["Match API (--path orders)\n& Operation (GET /42)"]
+
+    Consumer --> GateCheck
+    GateCheck -->|No| Reject401
+    GateCheck -->|Yes| RouteMatch
+```
+
+**Step 2: Prefix Stripping & Origin Forwarding**
+
+```mermaid
+flowchart TD
+    RouteMatch["Matched Operation\n(GET /42)"]
+    StripJoin["Strip /orders prefix ->\nJoin with --service-url"]
+    OriginOK["Correct serviceUrl:\nhttps://orders.aca.io/42 -> 200 OK"]
+    Origin404["Wrong subpath in serviceUrl:\nhttps://orders.aca.io/bad/42 -> 404"]
+
+    RouteMatch --> StripJoin
+    StripJoin -->|Root origin| OriginOK
+    StripJoin -->|Extra subpath| Origin404
 ```
 
 ### APIM tiers, and why Consumption is the learner's default
@@ -120,24 +138,32 @@ Flag-by-flag breakdowns:
 
 During onboarding of an `orders` microservice, an engineer launched `az apim create` on the `Developer` tier without `--no-wait`. Thinking the terminal froze after 20 minutes, they aborted with Ctrl-C and ran a second `az apim create` with a different name—leaving the first Developer instance provisioning in the background and billing around the clock. When the second instance finished, they configured `--path orders` AND set `--service-url` to `https://orders.env.azurecontainerapps.io/orders`, even though the Container App served routes from `/`. Every request through APIM passed key validation and hit the backend at `/orders/42` instead of `/42`, triggering backend `404`s.
 
+**Phase 1: Misconfigured `serviceUrl` Subpath**
+
 ```mermaid
 sequenceDiagram
     participant Client as API Consumer
-    participant APIM as APIM Gateway (path=/orders)
-    participant Backend as Orders Container App
+    participant APIM as APIM (path=/orders)
+    participant Backend as Orders App
 
-    Note over APIM,Backend: Misconfigured serviceUrl includes /orders subpath
-    Client->>APIM: GET /orders/42 (Valid Subscription Key)
-    APIM->>APIM: Key check passes and strips /orders prefix
+    Client->>APIM: GET /orders/42 (Valid Key)
+    APIM->>APIM: Strip /orders prefix
     APIM->>Backend: GET https://orders.aca.io/orders/42
-    Backend-->>APIM: 404 Not Found (Backend serves GET /42)
-    APIM-->>Client: 404 Not Found
+    Backend-->>Client: 404 Not Found (serves GET /42)
+```
 
-    Note over APIM,Backend: Fix via az apim api update --service-url root origin
-    Client->>APIM: GET /orders/42 (Valid Subscription Key)
+**Phase 2: Root `serviceUrl` Fix**
+
+```mermaid
+sequenceDiagram
+    participant Client as API Consumer
+    participant APIM as APIM (path=/orders)
+    participant Backend as Orders App
+
+    Note over APIM,Backend: Fix via az apim api update --service-url root
+    Client->>APIM: GET /orders/42 (Valid Key)
     APIM->>Backend: GET https://orders.aca.io/42
-    Backend-->>APIM: 200 OK
-    APIM-->>Client: 200 OK
+    Backend-->>Client: 200 OK
 ```
 
 ### Root Cause Analysis

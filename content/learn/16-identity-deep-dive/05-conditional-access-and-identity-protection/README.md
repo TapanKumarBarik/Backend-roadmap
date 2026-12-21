@@ -19,32 +19,21 @@ Everything so far answered "who is this identity and what may it do." This modul
 
 Conditional Access (CA) acts as an explicit policy decision engine inside Entra ID's Security Token Service (STS). Every interactive sign-in submits contextual signals alongside credentials; if *any* enabled policy fails its grant control, Entra ID aborts token issuance (`AADSTS53003` / `AADSTS50076`) before Azure RBAC is ever reached. Meanwhile, cryptographic workload credentials (Managed Identity, WIF) bypass interactive MFA prompts while remaining subject to **Workload Identity CA** (IP/location/risk rules where licensed):
 
+**Step 1: Authentication Signals & Conditional Access Gate**
+
 ```mermaid
-flowchart LR
-    subgraph Signals["Authentication Signals (Session Context)"]
-        Human["Human Interactive Sign-in (Password and Device State)"]
-        Machine["Machine Auth (Managed Identity or WIF OIDC)"]
-        Risk["Identity Protection (Sign-in Risk and User Risk)"]
-    end
+flowchart TD
+    Human["Human Sign-in + Risk"] -->|Session Signals| Eval["Conditional Access Engine"]
+    Eval -->|"Excluded / MFA OK"| Mint["Issue Access Token (JWT)"]
+    Eval -->|"Missing Grant"| Deny["Block (AADSTS53003) / MFA"]
+```
 
-    subgraph Gate["Entra ID Conditional Access Engine"]
-        Eval["Policy Evaluation (Users, Apps, Locations, Client App)"]
-        BG["Break-Glass Exclusion Check"]
-        Deny["Block Sign-in (AADSTS53003) or Challenge MFA"]
-        Mint["Issue Access Token (JWT with amr mfa claims)"]
-        Eval -->|Matches excluded emergency account| Mint
-        Eval -->|Matches condition without grant satisfaction| Deny
-        Eval -->|Satisfies MFA or Compliant Device| Mint
-    end
+**Step 2: Machine Auth & Resource RBAC**
 
-    subgraph Down["Target Resource Plane"]
-        RBAC["Azure RBAC Authorization (403 if missing role)"]
-    end
-
-    Human -->|Submits session signals| Eval
-    Risk -->|Feeds real-time risk score| Eval
-    Machine -->|Cryptographic proof skips human MFA| Mint
-    Mint -->|Token passed to ARM or Data Plane| RBAC
+```mermaid
+flowchart TD
+    Machine["Machine Auth (MI / WIF)"] -->|"Skips Human MFA"| Mint["Issue Access Token (JWT)"]
+    Mint -->|"Bearer JWT"| RBAC["Azure RBAC (403 if no role)"]
 ```
 
 ### MFA: something you have on top of something you know
@@ -132,19 +121,31 @@ You will mostly *encounter* these policies rather than write them, so know the p
 
 To satisfy a new compliance audit, the Identity Security team switched a Conditional Access policy from `Report-only` to `Enabled`: *"Require MFA for all users accessing Azure management APIs."* Unknown to Security, a legacy Python batch worker in Azure Container Instances still authenticated using a hardcoded username/password (`svc-reconcile@contoso.com`) via the OAuth2 ROPC grant instead of a Managed Identity. At midnight UTC, the cron failed immediately with `AADSTS50076: Due to a configuration change made by your administrator, you must use multi-factor authentication`. An on-call engineer briefly considered asking Security to exempt `svc-reconcile` from MFA, which Security rightly refused because excluding a password-only account from MFA leaves it vulnerable to credential stuffing.
 
+**Phase 1: ROPC Batch Job Hits MFA Policy**
+
 ```mermaid
 sequenceDiagram
-    participant Cron as Nightly Batch Worker (ROPC Human Account)
+    participant Cron as Batch Worker (ROPC User)
     participant Entra as Entra ID Token Endpoint
     participant CA as Conditional Access Engine
-    participant Sec as Platform and Security On-Call
 
-    Cron->>Entra: POST /token (grant_type password for svc-reconcile)
-    Entra->>CA: Evaluate enabled CA policy Require MFA for All Users
-    CA-->>Entra: Interactive MFA challenge required (ROPC cannot satisfy)
+    Cron->>Entra: POST /token (grant_type password)
+    Entra->>CA: Evaluate Require MFA for All Users
+    CA-->>Entra: Interactive MFA required (ROPC fails)
     Entra-->>Cron: 400 AADSTS50076 Multi-factor auth required
+```
+
+**Phase 2: Alert & Migration to Managed Identity**
+
+```mermaid
+sequenceDiagram
+    participant Cron as Batch Worker
+    participant Sec as Platform & Security On-Call
+    participant Entra as Entra ID
+
     Cron-->>Sec: Pager alert batch settlement halted
-    Note over Sec: Migrated job to User-Assigned Managed Identity (non-interactive auth)
+    Note over Sec: Migrate job to User-Assigned Managed Identity
+    Cron->>Entra: Non-interactive MI auth succeeds (no MFA)
 ```
 
 ### Root Cause Analysis

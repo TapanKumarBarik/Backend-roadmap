@@ -19,45 +19,22 @@
 
 Azure Container Instances provisions managed Linux kernel instances running in isolated Hyper-V microVMs without requiring VM infrastructure or Kubernetes cluster provisioning:
 
+**Step 1: Identity & Registry Image Pull**
+
 ```mermaid
 flowchart TD
-    subgraph AzureCloud["Azure Cloud Environment (Region: eastus)"]
-        subgraph ACR["Private Azure Container Registry (myacr.azurecr.io)"]
-            ImageBlob["Repository: payments/worker:v1.4<br/>Pinned Digest: sha256:7f3a..."]
-        end
+    UAMI["UAMI (Role: AcrPull)"] -->|"OAuth Token"| ACR["Private ACR<br/>(payments/worker:v1.4)"]
+    ACR -->|"Pull Image"| Group["ACI Group:<br/>payment-batch-runner"]
+```
 
-        subgraph ContainerGroup["ACI Container Group: payment-batch-runner"]
-            subgraph NetworkNamespace["Dedicated Network Namespace (VNet Integration)"]
-                PublicIP["Public IP / FQDN:<br/>payment-batch.eastus.azurecontainer.io"]
-                PortBinding["Published TCP Port: 8080"]
-            end
+**Step 2: Container Group Ingress & Storage**
 
-            subgraph Containers["Scheduled MicroVM Containers"]
-                MainContainer["Primary Container: worker<br/>Allocated: 1.0 vCPU, 2.0 GiB RAM<br/>Image: payments/worker:v1.4"]
-                SidecarContainer["Logging Sidecar: promtail<br/>Allocated: 0.2 vCPU, 256 MiB RAM"]
-            end
-
-            subgraph Storage["Ephemeral & External Storage"]
-                EmptyDir[("EmptyDir Volume: /tmp<br/>(Memory / Tmpfs)")]
-                AzureFile[("Azure File Share: /data<br/>(CIFS / SMB Mount)")]
-            end
-        end
-
-        UAMI["User-Assigned Managed Identity (UAMI)<br/>Role: AcrPull"]
-    end
-
-    UAMI -->|"OAuth Token Exchange"| ACR
-    ContainerGroup -->|"Pulls image using UAMI"| ACR
-    PublicIP --> PortBinding
-    PortBinding --> MainContainer
-    MainContainer --> EmptyDir
-    MainContainer --> AzureFile
-    SidecarContainer --> EmptyDir
-
-    style ContainerGroup fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
-    style NetworkNamespace fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#f8fafc
-    style Containers fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#f8fafc
-    style Storage fill:#1e293b,stroke:#f59e0b,stroke-width:1px,color:#f8fafc
+```mermaid
+flowchart TD
+    Pub["Public IP / FQDN (:8080)"] --> Main["worker (1.0 vCPU, 2.0 GiB)"]
+    Main --> Empty[("EmptyDir /tmp (Tmpfs)")]
+    Main --> File[("Azure File /data (SMB)")]
+    Sidecar["promtail (0.2 vCPU, 256 MiB)"] --> Empty
 ```
 
 ---
@@ -66,31 +43,28 @@ flowchart TD
 
 Understanding the state machine of ACI is essential to prevent infinite billing loops on batch jobs:
 
+**Step 1: Provisioning & Health Probes**
+
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: az container create
-    Pending --> Pulling: Authenticating with ACR
-    Pulling --> Running: Container Started (PID 1 Spawned)
-    
-    state Running {
-        [*] --> Executing
-        Executing --> Healthy: HTTP Probe 200 OK
-        Executing --> Unhealthy: Probe Failed
-    }
+    [*] --> Pending : az container create
+    Pending --> Pulling : Auth with ACR
+    Pulling --> Running : PID 1 Spawned
+    Running --> Healthy : HTTP Probe 200 OK
+    Running --> Unhealthy : Probe Failed
+```
 
-    Running --> Succeeded: Exit Code 0 (Task Complete)
-    Running --> Failed: Exit Code != 0 (Exception / Crash)
+**Step 2: Exit & Restart Policy Evaluation**
 
-    state RestartEvaluation <<choice>>
-    Failed --> RestartEvaluation: Check --restart-policy
-    
-    RestartEvaluation --> Pulling: Policy = Always / OnFailure
-    RestartEvaluation --> Terminated: Policy = Never
-
-    Succeeded --> Terminated: Policy = Never / OnFailure
-    Succeeded --> Pulling: Policy = Always (CRITICAL ANTI-PATTERN: Infinite Loop!)
-
-    Terminated --> [*]: az container delete (Billing Stops)
+```mermaid
+stateDiagram-v2
+    Running --> Succeeded : Exit Code 0
+    Running --> Failed : Exit Code != 0
+    Failed --> Pulling : Always / OnFailure
+    Failed --> Terminated : Never
+    Succeeded --> Terminated : Never / OnFailure
+    Succeeded --> Pulling : Always (Infinite Loop!)
+    Terminated --> [*] : az container delete
 ```
 
 ---
@@ -141,18 +115,16 @@ $$\text{Total Cost} = (\text{vCPUs} \times \text{Rate}_{\text{CPU}} + \text{RAM 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant ACI as ACI Fabric Supervisor
-    participant Job as Ingest Batch Worker
-    participant DB as Production Data Warehouse
+    participant ACI as ACI Supervisor
+    participant Job as Batch Worker
+    participant DB as Data Warehouse
 
     ACI->>Job: Spawn Container (Run 1)
-    Job->>DB: Ingest 50,000 Records
-    Job->>Job: Completed Task -> sys.exit(0)
-    Note over ACI: Process exited. Policy is 'Always' -> Triggering immediate restart!
+    Job->>DB: Ingest 50,000 records -> exit(0)
+    Note over ACI: Default policy 'Always' restarts container!
     ACI->>Job: Spawn Container (Run 2)
-    Job->>DB: Re-Ingest 50,000 Duplicate Records!
-    Job->>Job: sys.exit(0)
-    Note over ACI,Job: Loop repeats every 8 minutes for 21 days!
+    Job->>DB: Re-ingest 50,000 duplicates -> exit(0)
+    Note over ACI,Job: Repeats 3,420 times over 21 days ($2,840 burned)
 ```
 
 - **The Resolution:** 

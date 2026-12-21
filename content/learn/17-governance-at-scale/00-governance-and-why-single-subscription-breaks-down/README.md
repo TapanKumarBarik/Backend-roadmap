@@ -19,27 +19,20 @@ For sixteen tracks you have lived inside **one subscription** — one billing bo
 
 When multiple teams, environments, and regulated workloads share a single subscription, their failure domains, quotas, and invoices fuse together. Moving to a multi-subscription model governed from above separates blast radii while keeping policy consistent through inheritance:
 
-```mermaid
-flowchart LR
-    subgraph Broken["Single-Subscription Failure Mode"]
-        SingleSub["Single Shared Subscription (1 Quota Pool, 1 Invoice, 1 Blast Radius)"]
-        DevRG["rg-dev-loadtest (Exhausts East US vCPUs)"]
-        ProdRG["rg-prod-checkout (Starved of Quota)"]
-        PciRG["rg-payments-pci (No Hard Audit Boundary)"]
-        DevRG -->|Shares vCPU limit| SingleSub
-        ProdRG -->|Blocked scale-out| SingleSub
-        PciRG -->|Mixed permissions| SingleSub
-    end
+**Step 1: Single-Subscription Failure Mode**
 
-    subgraph Governed["Governed Multi-Subscription Model"]
-        MG["Org Management Group (Baseline Policy + Audit RBAC)"]
-        SubDev["sub-payments-dev (Permissive Quota + Separate Bill)"]
-        SubProd["sub-payments-prod (Strict Policy + PCI Boundary)"]
-        SubWeb["sub-web-prod (Isolated Team Blast Radius)"]
-        MG -->|Inherits guardrails down| SubDev
-        MG -->|Inherits guardrails down| SubProd
-        MG -->|Inherits guardrails down| SubWeb
-    end
+```mermaid
+flowchart TD
+    DevRG["rg-dev-loadtest (Exhausts vCPUs)"] -->|Shares Limit| SingleSub["Single Shared Sub (1 Quota, 1 Bill)"]
+    ProdRG["rg-prod-checkout (Blocked)"] -->|Mixed Perms| SingleSub
+```
+
+**Step 2: Governed Multi-Subscription Model**
+
+```mermaid
+flowchart TD
+    MG["Org Management Group (Policy + RBAC)"] -->|Inherits| SubDev["sub-payments-dev (Separate Bill)"]
+    MG -->|Inherits| SubProd["sub-payments-prod (Strict PCI)"]
 ```
 
 ### What "governance" actually means (beyond the buzzword)
@@ -131,21 +124,31 @@ Flag breakdown — `az role assignment list --all --assignee <you> --query "[].{
 
 A fast-growing fintech company kept three engineering teams (`Payments`, `Web`, `Data`) and both `dev` and `prod` environments inside a single legacy Azure subscription using separate resource groups (`rg-data-dev`, `rg-payments-prod`, etc.). On Tuesday afternoon, a Data engineer ran a Terraform stress test in `rg-data-dev` requesting 180 DSv5 vCPUs in `eastus`, unaware that the subscription's regional quota ceiling was 240 vCPUs. Minutes later, a marketing campaign triggered autoscaling on `rg-payments-prod`'s AKS cluster. Azure Resource Manager rejected the production VMSS scale-out with `OperationNotAllowed: QuotaExceeded`.
 
+**Phase 1: Dev Load Test Exhausts Shared Quota**
+
 ```mermaid
 sequenceDiagram
     participant DataDev as Data Engineer (rg-data-dev)
-    participant ProdAKS as Payments AKS Autoscaler (rg-payments-prod)
-    participant ARM as Azure Control Plane (Single Subscription)
-    participant FinOps as Finance & On-Call Team
+    participant ARM as Azure Control Plane (Single Sub)
+    participant ProdAKS as Payments AKS (rg-payments-prod)
 
-    DataDev->>ARM: Provision 180 DSv5 vCPUs for load test in eastus
-    ARM-->>DataDev: 201 Created (228 of 240 regional vCPUs now consumed)
-    Note over ARM: Single subscription shares one eastus vCPU quota pool
+    DataDev->>ARM: Provision 180 DSv5 vCPUs in eastus
+    ARM-->>DataDev: 201 Created (228 of 240 vCPUs used)
     ProdAKS->>ARM: Scale out 4 AKS nodes (32 vCPUs needed)
-    ARM-->>ProdAKS: 409 Conflict QuotaExceeded (228 + 32 exceeds 240)
-    ProdAKS-->>FinOps: Alert: HTTP 503 spike on checkout API
-    FinOps->>ARM: Inspect invoice and active deployments
-    ARM-->>FinOps: Single blended subscription bill hides team attribution
+    ARM-->>ProdAKS: 409 Conflict QuotaExceeded (228+32 > 240)
+```
+
+**Phase 2: Production Outage & Blended Invoice**
+
+```mermaid
+sequenceDiagram
+    participant ProdAKS as Payments AKS
+    participant FinOps as Finance & On-Call
+    participant ARM as Azure Control Plane
+
+    ProdAKS-->>FinOps: Alert HTTP 503 spike on checkout API
+    FinOps->>ARM: Inspect invoice & active deployments
+    ARM-->>FinOps: Single blended bill hides team attribution
 ```
 
 ### Root Cause Analysis

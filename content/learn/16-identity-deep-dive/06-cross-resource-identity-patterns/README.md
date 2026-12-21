@@ -19,35 +19,22 @@ You now hold every piece: Entra ID objects (00), service principals (01), manage
 
 A multi-hop architecture never shares one blanket credential end-to-end; each boundary executes its own discrete authentication exchange and authorization evaluation:
 
+**Step 1: CI/CD & AKS Workload Identity Hops**
+
 ```mermaid
-flowchart LR
-    subgraph HopA["Pattern A: CI/CD Pipeline"]
-        GH["GitHub Actions Runner"]
-        TF["Terraform azurerm Provider"]
-        GH -->|1. OIDC WIF sub refs heads main| TF
-    end
+flowchart TD
+    GH["GitHub Actions Runner"] -->|"1. OIDC WIF"| TF["Terraform azurerm"]
+    TF -.->|"Provisions UAMI & RBAC"| Pod["AKS Pod (workload.identity/use=true)"]
+    Pod -->|"2. AKS OIDC WIF"| KV["Azure Key Vault"]
+```
 
-    subgraph HopB["Pattern B: AKS Pod Workload"]
-        Pod["AKS Pod (azure.workload.identity use true)"]
-        KV["Azure Key Vault"]
-        Pod -->|2. AKS OIDC WIF sub system serviceaccount| KV
-    end
+**Step 2: Container App IMDS & Middle-Tier OBO**
 
-    subgraph HopC["Pattern C: Container App to DB"]
-        ACA["Container App"]
-        DB["Azure SQL or PostgreSQL"]
-        ACA -->|3. IMDS Managed Identity JWT| DB
-    end
-
-    subgraph HopD["Pattern D: Middle-Tier API (OBO)"]
-        User["Caller User JWT"]
-        API["Middle-Tier Backend API"]
-        Down["Downstream Graph or Storage API"]
-        User -->|Bearer Token| API
-        API -->|4. OBO jwt-bearer exchange with client assertion| Down
-    end
-
-    TF -.->|Provisions UAMI and Key Vault RBAC| HopB
+```mermaid
+flowchart TD
+    ACA["Container App"] -->|"3. IMDS MI JWT"| DB["Azure SQL / PostgreSQL"]
+    User["Caller User JWT"] --> API["Middle-Tier API"]
+    API -->|"4. OBO jwt-bearer"| Down["Graph / Storage API"]
 ```
 
 ### The universal identity question, applied at every hop
@@ -152,20 +139,32 @@ Hold this table in your head and the capstone is just wiring the boxes together.
 
 A platform pipeline ran `az identity create` followed immediately by `az role assignment create --assignee $uamiName --role "Key Vault Secrets User" --scope $vaultId`. Roughly 35% of runs failed immediately with `ERROR: Cannot find user or service principal in graph database`. Hoping to bypass name resolution, an engineer switched the script variable to `--assignee $cid` (`clientId`) instead of `--assignee $pid` (`principalId`). When `$cid` wasn't rejected at creation (or when they copied the wrong GUID), subsequent AKS pods booted with `WorkloadIdentityCredential`, received valid Entra tokens, and immediately threw `403 Forbidden` on Key Vault secret reads.
 
+**Phase 1: Wrong `--assignee` Binds `clientId` Instead of `principalId`**
+
 ```mermaid
 sequenceDiagram
-    participant CI as GitHub Pipeline (Pattern A)
+    participant CI as GitHub Pipeline
     participant ARM as Azure Resource Manager
-    participant Graph as Entra Microsoft Graph Cache
-    participant Pod as AKS Pod (Pattern B)
-    participant KV as Key Vault
+    participant Graph as Entra Graph Cache
 
     CI->>ARM: Create UAMI uami-chain
-    ARM-->>CI: Returns principalId (oid) and clientId (appId)
+    ARM-->>CI: Return principalId (oid) & clientId (appId)
     CI->>ARM: az role assignment create --assignee $cid
-    Note over ARM,Graph: Plain --assignee triggers Graph lookup or binds wrong ID
-    Pod->>KV: GET secret using JWT whose oid is principalId
-    KV-->>Pod: 403 Forbidden (RBAC grant checked against principalId, not clientId)
+    Note over ARM,Graph: Plain --assignee triggers Graph lookup or binds clientId
+```
+
+**Phase 2: AKS Pod Token `oid` Fails Key Vault RBAC**
+
+```mermaid
+sequenceDiagram
+    participant Pod as AKS Pod (Pattern B)
+    participant KV as Key Vault
+    participant ARM as Azure RBAC
+
+    Pod->>KV: GET secret with JWT (oid = principalId)
+    KV->>ARM: Check RBAC for principalId
+    ARM-->>KV: No match (assigned to clientId)
+    KV-->>Pod: 403 Forbidden
 ```
 
 ### Root Cause Analysis

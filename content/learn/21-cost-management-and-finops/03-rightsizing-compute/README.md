@@ -19,20 +19,30 @@ You've entered the **Optimize** phase (module 00), and for most organizations th
 
 Azure Advisor flags low-average compute automatically, but safe rightsizing requires triaging each workload's **distribution shape** (`Average` vs. `Maximum` / `p95`) and choosing the right compute lever across VMs, AKS, and Container Apps:
 
+**Step 1: Triage & Utilization Distribution**
+
 ```mermaid
 flowchart TD
-    Backlog["1. Triage Backlog (Advisor Cost + VPA + KEDA)"] --> Dist["2. Inspect Utilization Distribution (14-Day PT1H Average and Maximum)"]
-    Dist --> Shape{"Workload Shape and Bottleneck"}
+    Backlog["1. Triage Backlog\n(Advisor Cost + VPA + KEDA)"]
+    Dist["2. Inspect Utilization Distribution\n(14-Day PT1H Average vs Maximum)"]
 
-    Shape -->|"Low Average AND Low Peak"| SteadyLow["Steady Over-Provisioned: Shrink VM SKU or Lower ACA CPU/Mem"]
-    Shape -->|"High RAM and Low CPU"| FamilySwitch["Ratio Mismatch: Switch Family D-Series to Memory-Optimized E-Series"]
-    Shape -->|"Low Average BUT Sharp Peaks"| Bursty["Bursty Load: Reject Static Downsize! Use B-Series Burstable or Autoscale"]
-    Shape -->|"AKS Nodes Underutilized"| AKSSplit["AKS Lever: Rightsize Pod Requests so Cluster Autoscaler Consolidates Nodes"]
+    Backlog --> Dist
+```
 
-    SteadyLow --> Measure["3. Stage Rollout + Verify p99 SLO + Measure Before/After Amortized Cost"]
-    FamilySwitch --> Measure
-    Bursty --> Measure
-    AKSSplit --> Measure
+**Step 2: Workload-Specific Rightsizing & Verification**
+
+```mermaid
+flowchart LR
+    Dist["Workload Shape"]
+    SteadyLow["Low Avg + Low Peak ->\nShrink VM / ACA (Verify p99)"]
+    FamilySwitch["High RAM + Low CPU ->\nSwitch D-Series to E-Series"]
+    Bursty["Low Avg + Sharp Peaks ->\nKeep Burstable / Autoscale"]
+    AKSSplit["AKS Underutilized ->\nRightsize Pods + Consolidate"]
+
+    Dist --> SteadyLow
+    Dist --> FamilySwitch
+    Dist --> Bursty
+    Dist --> AKSSplit
 ```
 
 ### Azure Advisor is your automated Optimize backlog
@@ -129,21 +139,31 @@ az monitor metrics list \
 
 Azure Advisor flagged the settlement worker VM (`vm-settle-prod`) as underutilized because its 14-day average CPU sat at 9%. An engineer auto-applied the suggestion (`az vm resize --size Standard_B1s`) without pulling `Maximum` hourly buckets or checking known batch schedules. At 02:00 UTC, the nightly settlement reconciliation spiked CPU demand; `B1s` had only 1 vCPU and insufficient baseline/credit headroom, throttling execution past the 02:30 UTC partner cutoff.
 
+**Phase 1: Average-Only Downsize**
+
 ```mermaid
 sequenceDiagram
     participant Adv as Azure Advisor
     participant Eng as Engineer
-    participant VM as Settlement VM (vm-settle-prod)
-    participant Batch as 02:00 UTC Settlement Job
+    participant VM as Settlement VM
 
-    Adv-->>Eng: Recommend D4s_v5 to B1s (9% avg CPU saves USD 65/mo)
-    Eng->>VM: Execute az vm resize --size Standard_B1s
-    Note over Eng,VM: Only Average checked - Maximum peak (97%) ignored
-    Batch->>VM: Trigger 20-minute reconciliation burst at 02:00 UTC
-    VM-->>Batch: 100% CPU saturation and credit exhaustion
-    Batch-->>Eng: PagerDuty alert Settlement SLA breached at 02:07 UTC
-    Eng->>VM: Emergency resize back to D4s_v5 (triggers reboot)
-    Note over VM,Batch: Pipeline finishes 34 mins late - USD 31,000 SLA penalty
+    Adv-->>Eng: Recommend D4s_v5 -> B1s (9% avg CPU)
+    Eng->>VM: az vm resize --size Standard_B1s
+    Note over Eng,VM: Only Average checked (97% Max ignored)
+```
+
+**Phase 2: Batch Burst & SLA Breach**
+
+```mermaid
+sequenceDiagram
+    participant Batch as 02:00 UTC Job
+    participant VM as Settlement VM
+    participant Eng as Engineer
+
+    Batch->>VM: 20m reconciliation burst
+    VM-->>Batch: 100% CPU & credit exhaustion
+    Batch-->>Eng: PagerDuty SLA breach at 02:07 UTC
+    Eng->>VM: Emergency resize to D4s_v5 ($31k penalty)
 ```
 
 ### Root Cause Analysis

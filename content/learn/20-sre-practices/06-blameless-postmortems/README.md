@@ -36,27 +36,37 @@ A superficial post-mortem stops at the proximate human trigger: *"Bob ran the wr
 
 ### The 5 Whys Root-Cause Excavation
 
+**5 Whys (Steps 1–3): Symptom to Process Gap**
+
 ```mermaid
 flowchart TD
-    Why1["1. Why did the database drop? Engineer ran DROP TABLE orders on prod"] -->
-    Why2["2. Why was the engineer in prod? Manually fixing a corrupted customer row"] -->
-    Why3["3. Why was manual SQL required? Support portal lacked a row-edit API"] -->
-    Why4["4. Why did terminal allow DROP? CLI lacked confirmation prompts and guardrails"] -->
-    Why5["5. Why did user have DROP perms? Team shared a root superuser password"]
+    Why1["1. Why did DB drop?\nEngineer ran DROP TABLE orders on prod"]
+    Why2["2. Why in prod?\nManually fixing a corrupted customer row"]
+    Why3["3. Why manual SQL?\nSupport portal lacked a row-edit API"]
 
-    Fix["Systemic Fixes - Least-Privilege IAM, Admin Portal, Read-Only CLI Defaults"]
-    Why5 --> Fix
+    Why1 --> Why2 --> Why3
+```
+
+**5 Whys (Steps 4–5) & Systemic Fixes**
+
+```mermaid
+flowchart TD
+    Why4["4. Why did terminal allow DROP?\nCLI lacked confirmation & guardrails"]
+    Why5["5. Why did user have DROP perms?\nTeam shared a root superuser password"]
+    Fix["Systemic Fixes:\nLeast-Privilege IAM, Admin Portal, Read-Only CLI"]
+
+    Why4 --> Why5 --> Fix
 ```
 
 ### Three Tiers of Incident Action Items
 
 ```mermaid
-flowchart LR
-    subgraph Defenses["Three Tiers of Incident Action Items"]
-        Prev["1. Preventative - Make failure structurally impossible via schema checks or IAM"]
-        Det["2. Detective - Notice failure faster via burn-rate alerts or canaries"]
-        Corr["3. Mitigative - Recover faster via automated rollbacks and circuit breakers"]
-    end
+flowchart TD
+    Prev["1. Preventative\nMake failure impossible (schema checks, IAM)"]
+    Det["2. Detective\nNotice faster (burn-rate alerts, canaries)"]
+    Corr["3. Mitigative\nRecover faster (auto-rollbacks, circuit breakers)"]
+
+    Prev --> Det --> Corr
 ```
 
 | Action Item Type | Purpose | Production Example |
@@ -137,14 +147,22 @@ If a 6-engineer team generates **3 P0/P1 action items** per month averaging **2 
 
 ## 7. Protocol Deep Dive: Blameless Review Lifecycle
 
+**Review Lifecycle (Part 1: Draft to Tickets)**
+
 ```mermaid
 stateDiagram-v2
     [*] --> DraftTimeline: Incident Resolved
-    DraftTimeline --> FiveWhysAnalysis: Logs & Metrics Archived (24h)
-    FiveWhysAnalysis --> TicketCreation: P0/P1 Action Items Assigned
-    TicketCreation --> BlamelessReview: Peer & Leadership Walkthrough (48-72h)
-    BlamelessReview --> Published: Company-Wide Readout
-    Published --> Closed: All P0/P1 Tickets Verified Done
+    DraftTimeline --> FiveWhysAnalysis: Logs Archived (24h)
+    FiveWhysAnalysis --> TicketCreation: P0/P1 Items Assigned
+```
+
+**Review Lifecycle (Part 2: Review to Closure)**
+
+```mermaid
+stateDiagram-v2
+    TicketCreation --> BlamelessReview: Walkthrough (48-72h)
+    BlamelessReview --> Published: Company Readout
+    Published --> Closed: P0/P1 Tickets Done
 ```
 
 ### Decision Matrix
@@ -191,22 +209,33 @@ ROOT CAUSE: Management fired a junior engineer for running a faulty migration in
 
 ### Incident Timeline
 
+**Phase 1: Blame & Fear Silences Reporting**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Junior Engineer Dave
-    participant Exec as VP of Engineering
-    participant DB as Production DB Cluster
-    participant Dev2 as Senior Engineer Elena
+    participant Dev as Junior Eng Dave
+    participant DB as Prod DB Cluster
+    participant Exec as VP of Eng
 
-    Dev->>DB: Runs raw migration script via psql CLI in prod
-    Note over DB: Migration locks accounts table · production down for 2 hours.
+    Dev->>DB: Run raw migration via psql in prod
+    Note over DB: Locks accounts table -> 2h outage
     Exec->>Dev: "You violated protocol! You are fired."
-    Note over Exec: Dave terminated · no post-mortem written · migration tool unchanged.
-    Note over Dev2: Engineers stop reporting staging errors out of fear for 3 months.
-    Dev2->>DB: 3 months later, Elena runs similar script
-    Note over DB: Identical table lock crash occurs · site down 3 hours.
-    Dev2->>Exec: Elena resigns: "This workplace is unsafe."
+    Note over Exec: No post-mortem; team hides errors for 3mo
+```
+
+**Phase 2: Repeat Outage & Attrition**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Dev2 as Senior Eng Elena
+    participant DB as Prod DB Cluster
+    participant Exec as VP of Eng
+
+    Dev2->>DB: 3 months later, runs similar script
+    Note over DB: Identical table lock -> 3h outage
+    Dev2->>Exec: Resigns: "This workplace is unsafe."
 ```
 
 ### The Post-Mortem & Transformation

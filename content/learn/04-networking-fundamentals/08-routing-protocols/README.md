@@ -20,21 +20,25 @@ Module 05 gave you the routing table and told you entries get populated "statica
 
 ### IGP vs EGP & How Routers Select Paths
 
+**Part 1: IGP (OSPF) Within an AS vs. eBGP Between ASes**
+
 ```mermaid
 flowchart TD
-    subgraph AS1["Autonomous System 65001 (Enterprise / Cloud)"]
-        R1["Core Router A\nOSPF Area 0"] <-->|"OSPF LSAs (Cost metric)"| Edge["Edge Router\nRuns OSPF + BGP"]
-        R2["Branch Router B\nOSPF Area 0"] <-->|"OSPF LSAs (Cost metric)"| Edge
+    subgraph AS1["AS 65001 (Enterprise / Cloud)"]
+        R1["Core R1 (OSPF Area 0)"] <-->|"OSPF LSAs"| Edge["Edge Router (OSPF + BGP)"]
+        R2["Branch R2 (OSPF Area 0)"] <-->|"OSPF LSAs"| Edge
         R1 <-->|"OSPF LSAs"| R2
     end
+    Edge <-->|"eBGP (AS-Path)"| ISP1["ISP AS 65002"]
+    Edge <-->|"eBGP (Policy)"| ISP2["Peer AS 65003"]
+```
 
-    Edge <-->|"eBGP (AS-Path and Policy)"| ISP1["ISP Upstream AS 65002\nAdvertises summarized CIDR"]
-    Edge <-->|"eBGP (AS-Path and Policy)"| ISP2["Peer Network AS 65003"]
+**Part 2: Router RIB Decision Pipeline**
 
-    subgraph RIB["Router RIB Decision Pipeline"]
-        Step1["1. Longest Prefix Match\ne.g. /25 beats /24"] --> Step2["2. Lowest Administrative Distance\nConnected 0 < Static 1 < OSPF 110 < RIP 120"]
-        Step2 --> Step3["3. Protocol Metric\nOSPF Cost / RIP Hops / BGP Policy"]
-    end
+```mermaid
+flowchart TD
+    Step1["1. Longest Prefix Match<br/>/25 beats /24"] --> Step2["2. Lowest Administrative Distance<br/>Connected 0 < Static 1 < OSPF 110 < RIP 120"]
+    Step2 --> Step3["3. Protocol Metric<br/>OSPF Cost / RIP Hops / BGP Policy"]
 ```
 
 Routing protocols split into two categories by *scope*:
@@ -46,17 +50,20 @@ The practical distinction: you might run OSPF inside your company's network to r
 
 ### Distance-Vector vs Link-State: Two Ways to Compute a Route
 
-```mermaid
-flowchart LR
-    subgraph DV["Distance-Vector (RIP): Rumor / Gossip"]
-        D1["R1 tells R2:\nDest X is 1 hop"] -->|Periodic 30s update| D2["R2 tells R3:\nDest X is 2 hops"]
-        D2 -->|Slow hop-by-hop convergence| D3["R3 has no full map\nProne to count-to-infinity"]
-    end
+**Distance-Vector (RIP): Rumor / Gossip**
 
-    subgraph LS["Link-State (OSPF): Shared Map + SPF"]
-        L1["Every router floods\ndirect link LSAs to Area 0"] --> L2["Identical Link-State DB\non all routers"]
-        L2 --> L3["Each runs Dijkstra SPF\nFast convergence by bandwidth cost"]
-    end
+```mermaid
+flowchart TD
+    D1["R1 tells R2: Dest X is 1 hop"] -->|"30s update"| D2["R2 tells R3: Dest X is 2 hops"]
+    D2 -->|"Slow convergence"| D3["R3 has no full map<br/>Prone to count-to-infinity"]
+```
+
+**Link-State (OSPF): Shared Map + SPF**
+
+```mermaid
+flowchart TD
+    L1["Every router floods LSAs to Area 0"] --> L2["Identical Link-State DB on all routers"]
+    L2 --> L3["Each runs Dijkstra SPF<br/>Fast convergence by cost"]
 ```
 
 * **Distance-vector** protocols (RIP) work like gossip: each router tells its directly-connected neighbors "here's every destination I know about, and how many hops away it is," and each neighbor adds one hop and passes it on. No router ever sees the whole topology — just what its neighbors report. Simple to implement, but slow to converge after a failure (routes propagate hop-by-hop, one gossip round at a time) and historically prone to routing loops during that convergence window.
@@ -121,22 +128,31 @@ This module uses **FRRouting (FRR)**, the standard open-source router software a
 
 ## 3. Production War Story Post-Mortem: The Stale Static Route Blackhole
 
+**Phase 1: Fiber Cut & OSPF Reconvergence**
+
 ```mermaid
 sequenceDiagram
-    actor Maint as Network Maintenance
-    participant CoreR as Core Router (OSPF + Static)
-    participant LinkA as Primary Transit 10.0.1.2 (Fiber Cut)
-    participant LinkB as Backup Transit 10.0.2.2 (Healthy)
-    participant DBNet as DB Subnet 10.42.0.0/16
+    participant CoreR as Core Router
+    participant LinkA as Primary (10.0.1.2)
+    participant LinkB as Backup (10.0.2.2)
 
-    Note over CoreR: RIB holds both S 10.42.0.0/16 via 10.0.1.2 (AD 1) and O via 10.0.1.2 (AD 110)
-    Maint->>LinkA: Unplugs downstream metro optical circuit
-    Note over LinkA: Local switch link stays UP so 10.0.1.2 remains ARP-reachable
-    LinkA--xCoreR: OSPF Hello packets time out in 4s
-    CoreR->>CoreR: OSPF recalculates SPF and selects Backup LinkB (10.0.2.2, AD 110)
-    CoreR->>CoreR: Compares candidate routes in RIB: Static AD 1 beats OSPF AD 110!
-    Note over CoreR: Installs stale Static route via dead LinkA into Linux FIB
-    CoreR->>LinkA: Forwards all DB queries into blackholed optical circuit
+    Note over CoreR: RIB has Static AD 1 (LinkA) & OSPF AD 110
+    Note over LinkA: Optical circuit unplugged (port stays UP)
+    LinkA--xCoreR: OSPF Hellos time out in 4s
+    CoreR->>LinkB: OSPF SPF selects LinkB (AD 110)
+```
+
+**Phase 2: Static AD 1 Blackholes Traffic**
+
+```mermaid
+sequenceDiagram
+    participant CoreR as Core Router
+    participant LinkA as Primary (10.0.1.2)
+    participant DBNet as DB (10.42.0.0/16)
+
+    CoreR->>CoreR: RIB compare: Static AD 1 beats OSPF AD 110
+    Note over CoreR: Installs stale Static route into FIB
+    CoreR->>LinkA: Forwards DB traffic into dead circuit
     LinkA--xDBNet: 100% packet drop for 47 minutes
 ```
 

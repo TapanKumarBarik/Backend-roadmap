@@ -19,35 +19,30 @@ Every deploy so far in this track has been you, typing `docker build`, `docker p
 
 A production AKS pipeline decouples **build-and-push identity** (GitHub Actions runner holding `AcrPush` and cluster user rights via short-lived OIDC tokens) from **runtime pull identity** (AKS worker nodes holding `AcrPull` from Module 03):
 
+**Part 1: OIDC Federation & Image Push (`AcrPush`)**
+
 ```mermaid
-flowchart LR
-    subgraph GitHub["GitHub Actions Runner (push to main)"]
-        Code["Checkout Commit SHA"]
-        OIDCReq["Request OIDC JWT (id-token write)"]
-        AzLogin["azure/login@v2"]
-        BuildPush["docker build and push (tag = github.sha)"]
-        KubectlDeploy["kubectl set image + rollout status"]
-        Code --> OIDCReq --> AzLogin --> BuildPush --> KubectlDeploy
-    end
+flowchart TD
+    Code["GitHub Runner (push to main)<br/>Checkout + Request OIDC JWT"]
+    FedCred["Entra ID Federated Credential<br/>-> Short-Lived Access Token"]
+    BuildPush["docker build & push (github.sha)<br/>-> ACR (AcrPush role)"]
 
-    subgraph AzureIdentity["Microsoft Entra ID"]
-        FedCred["Federated Credential (sub = repo org/repo main)"]
-        ShortToken["Short-Lived Access Token"]
-        FedCred -->|Validates GitHub JWT| ShortToken
-    end
+    Code -->|"azure/login@v2 OIDC"| FedCred
+    FedCred -->|Authorizes session| BuildPush
+```
 
-    subgraph AzureInfra["Azure Container Registry and AKS"]
-        ACR["ACR (acraskslearn.azurecr.io)"]
-        AKSAPI["AKS API Server"]
-        Nodes["AKS Nodes (Kubelet with AcrPull Identity)"]
-        BuildPush -->|AcrPush Role| ACR
-        KubectlDeploy -->|AKS Cluster User Role| AKSAPI
-        AKSAPI -->|Creates new ReplicaSet| Nodes
-        Nodes -->|AcrPull pulls SHA image| ACR
-    end
+**Part 2: AKS Rollout & Runtime Pull (`AcrPull`)**
 
-    AzLogin -->|Presents OIDC JWT| FedCred
-    ShortToken -->|Authorizes runner session| BuildPush
+```mermaid
+flowchart TD
+    Deploy["GitHub Runner:<br/>kubectl set image + rollout status"]
+    AKSAPI["AKS API Server<br/>(AKS Cluster User Role)"]
+    Nodes["AKS Worker Nodes<br/>(Kubelet AcrPull Identity)"]
+    ACR["ACR (SHA-tagged image)"]
+
+    Deploy -->|Updates Deployment| AKSAPI
+    AKSAPI -->|Creates ReplicaSet| Nodes
+    Nodes -->|AcrPull pulls SHA image| ACR
 ```
 
 ### Core Concepts
@@ -94,24 +89,34 @@ flowchart LR
 - **Resolution Time:** 34 minutes
 - **Impact:** A startup panic caused by a missing config key was merged to `main`. Because the pipeline pushed `:latest` and omitted `kubectl rollout status`, GitHub Actions exited `0` (green). When nodes recycled pods, new pods entered `CrashLoopBackOff`. Worse, re-running the previous known-good GitHub Actions job pushed an older build under the *same* `:latest` tag—so `kubectl set image` saw zero diff and refused to roll pods back.
 
+**Step 1: Mutable `:latest` Tag & Missing Rollout Gate**
+
 ```mermaid
 sequenceDiagram
-    participant Dev as Developer
-    participant GHA as GitHub Actions Runner
+    participant GHA as GitHub Actions
     participant ACR as Azure Container Registry
+    participant AKS as AKS Control Plane
+
+    Note over GHA: Merge commit missing startup config
+    GHA->>ACR: Build and push checkout:latest
+    GHA->>AKS: kubectl set image checkout=checkout:latest
+    AKS-->>GHA: 200 OK (spec accepted)
+    Note over GHA: Exits without rollout status (GREEN!)
+```
+
+**Step 2: `CrashLoopBackOff` & Broken Rollback**
+
+```mermaid
+sequenceDiagram
+    participant GHA as GitHub Actions
     participant AKS as AKS Control Plane
     participant Pods as Checkout ReplicaSet
 
-    Dev->>GHA: Merge commit with missing startup config to main
-    GHA->>ACR: Build and push checkout:latest
-    GHA->>AKS: Run kubectl set image checkout=checkout:latest
-    AKS-->>GHA: 200 OK deployment spec accepted
-    Note over GHA: Workflow ends without rollout status and reports GREEN
-    AKS->>Pods: Trigger rolling restart (or pod eviction pulls latest)
-    Pods-->>AKS: CrashLoopBackOff (exit code 1 on startup)
-    Dev->>GHA: Re-run yesterday good workflow pushing checkout:latest
-    GHA->>AKS: Run kubectl set image checkout=checkout:latest
-    AKS-->>GHA: Spec unchanged - zero pods rolled
+    AKS->>Pods: Trigger rolling restart (pulls :latest)
+    Pods-->>AKS: CrashLoopBackOff (exit code 1)
+    Note over GHA: Re-run yesterday's good job (:latest)
+    GHA->>AKS: kubectl set image checkout=checkout:latest
+    AKS-->>GHA: Spec unchanged - zero pods rolled!
 ```
 
 ### Root Cause Analysis

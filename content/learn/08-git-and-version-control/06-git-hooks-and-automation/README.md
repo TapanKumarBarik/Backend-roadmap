@@ -36,31 +36,24 @@ They are **not** a replacement for CI/CD or server-side branch protection. Becau
 
 ## 2. Anatomy: The Hook Execution Lifecycle
 
+**Part 1: Local Commit Hooks & `--no-verify` Bypass**
+
 ```mermaid
 flowchart TD
-    subgraph ClientHooks["Client-Side Hooks on Workstation"]
-        PreCommit["1. pre-commit (Lint and secret scan)"]
-        PrepMsg["2. prepare-commit-msg (Inject ticket ID)"]
-        CommitMsg["3. commit-msg (Validate Conventional Commit)"]
-        PostCommit["4. post-commit (Local telemetry)"]
-        PrePush["5. pre-push (Run fast unit tests)"]
-    end
+    PreCommit["1. pre-commit (Lint & secret scan)"] --> PrepMsg["2. prepare-commit-msg (Inject ticket)"]
+    PrepMsg --> CommitMsg["3. commit-msg (Conventional Commit)"]
+    CommitMsg --> PostCommit["4. post-commit (Local telemetry)"]
+    PreCommit -.->|Bypassed| NoVerify["git commit --no-verify (Skips local hooks)"]
+```
 
-    subgraph Bypass["Client Bypass Hole"]
-        NoVerify["git commit --no-verify skips local hooks"]
-    end
+**Part 2: Pre-Push & Server-Side Quality Gates (Unbypassable)**
 
-    subgraph ServerHooks["Server-Side Quality Gates"]
-        PreReceive["6. pre-receive (Unbypassable secret and GPG gate)"]
-        UpdateHook["7. update (Per-branch policy check)"]
-        PostReceive["8. post-receive (Trigger CD webhook)"]
-    end
-
-    PreCommit --> PrepMsg --> CommitMsg --> PostCommit --> PrePush
-    PreCommit -.->|Bypassed| NoVerify
-    PrePush -->|git push| PreReceive
-    PreReceive -->|All checks green| UpdateHook --> PostReceive
-    PreReceive -->|Secret or policy violation| RejectPush["Push Rejected Exit 1"]
+```mermaid
+flowchart TD
+    PrePush["5. pre-push (Fast unit tests)"] -->|git push| PreReceive["6. pre-receive<br/>(Unbypassable secret & GPG gate)"]
+    PreReceive -->|All checks green| UpdateHook["7. update<br/>(Per-branch policy check)"]
+    UpdateHook --> PostReceive["8. post-receive<br/>(Trigger CD webhook)"]
+    PreReceive -->|Secret or policy violation| RejectPush["Push Rejected (Exit 1)"]
 ```
 
 ### Essential Git Hooks Compared
@@ -226,25 +219,33 @@ done
 
 When a client runs `git push origin feat/auth`, Git transfers packfiles into a temporary **quarantine directory** on the server before updating `refs/heads/feat/auth`. The `pre-receive` hook inspects those quarantined objects; if it exits non-zero, the quarantine is discarded and the repository's refs remain untouched.
 
+**Step 1: Receiving Packfile & Quarantine Inspection**
+
 ```mermaid
 sequenceDiagram
     participant Client as Developer git push
     participant ReceivePack as Server git-receive-pack
-    participant Quarantine as Object Quarantine Dir
-    participant PreReceive as Server pre-receive Hook
-    participant Refs as Server refs/heads/*
+    participant PreReceive as pre-receive Hook
 
-    Client->>ReceivePack: Send packfile + ref update (old_oid -> new_oid)
-    ReceivePack->>Quarantine: Unpack objects into temporary quarantine
+    Client->>ReceivePack: Send packfile + ref update (old -> new)
+    Note over ReceivePack: Unpacks objects into temp quarantine dir
     ReceivePack->>PreReceive: Pipe old_oid new_oid ref_name to stdin
-    PreReceive->>Quarantine: Inspect commits and blobs for secrets
+    Note over PreReceive: Inspects quarantined commits & blobs for secrets
+```
+
+**Step 2: Atomic Ref Update or Quarantine Discard**
+
+```mermaid
+sequenceDiagram
+    participant Client as Developer git push
+    participant ReceivePack as Server git-receive-pack
+    participant PreReceive as pre-receive Hook
+
     alt Secret Detected or Policy Violated
-        PreReceive-->>ReceivePack: Exit 1 (Reject)
-        ReceivePack->>Quarantine: Delete quarantine objects
+        PreReceive-->>ReceivePack: Exit 1 (Reject & delete quarantine)
         ReceivePack-->>Client: remote: error: hook declined to update refs
     else All Checks Passed
-        PreReceive-->>ReceivePack: Exit 0 (Approve)
-        ReceivePack->>Refs: Atomically migrate objects & update ref
+        PreReceive-->>ReceivePack: Exit 0 (Approve & update refs/heads/*)
         ReceivePack-->>Client: Push succeeded
     end
 ```
@@ -285,24 +286,32 @@ sequenceDiagram
 
 ## 10. Production War Story: `INC-2025-064` — The `--no-verify` Secret Leak Outage
 
+**Step 1: Bypassing Local Hook & Pushing Secret**
+
 ```mermaid
 sequenceDiagram
     actor Dev as Feature Developer
     participant Git as Local pre-commit Hook
     participant GitHub as Remote GitHub Repo
-    participant Bot as Automated Secret Scraper
+
+    Note over Dev: Stages .env with STRIPE_SECRET_KEY
+    Dev->>Git: git commit -m "fix: patch login bug"
+    Git-->>Dev: FAIL: ESLint warning in README.md
+    Dev->>Git: git commit --no-verify (skips secret scan!)
+    Dev->>GitHub: git push origin main (Push Protection off)
+```
+
+**Step 2: Automated Scraping & Financial Fraud**
+
+```mermaid
+sequenceDiagram
+    participant GitHub as Remote GitHub Repo
+    participant Bot as Secret Scraper Bot
     participant Stripe as Stripe Live API
 
-    Note over Dev: Dev runs git add . and stages .env with STRIPE_SECRET_KEY
-    Dev->>Git: git commit -m "fix: patch login bug"
-    Git-->>Dev: FAIL: ESLint trailing comma warning in README.md
-    Dev->>Git: git commit -m "hotfix: resolve login" --no-verify
-    Note over Git: --no-verify skips ESLint AND secret scanner
-    Dev->>GitHub: git push origin main
-    Note over GitHub: Server-side Push Protection was disabled
-    Bot->>GitHub: Scrapes STRIPE_SECRET_KEY in 45 seconds
-    Bot->>Stripe: Executes 15,000 fraudulent card-testing charges
-    Stripe-->>Dev: Account flagged and $45,000 penalty incurred
+    Bot->>GitHub: Scrapes STRIPE_SECRET_KEY in 45s
+    Bot->>Stripe: Executes 15,000 fraudulent card charges
+    Note over Stripe: Account flagged & $45,000 penalty incurred
 ```
 
 ### The Incident

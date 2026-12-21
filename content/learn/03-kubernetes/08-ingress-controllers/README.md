@@ -20,45 +20,37 @@ In Kubernetes, exposing each internal microservice with a separate `LoadBalancer
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as External Client / Browser
-    participant LB as Cloud Load Balancer (:80 / :443)
-    participant Controller as Ingress Controller (NGINX / Envoy Pod)
-    participant Secret as TLS Secret (cert-manager)
-    participant Pod as Backend App Pod (:8080)
+    participant Client as Client / Cloud LB
+    participant Ctrl as Ingress Ctrl (NGINX)
+    participant Pod as Backend Pod (:8080)
 
-    Client->>LB: TLS ClientHello (SNI: api.example.com)
-    LB->>Controller: Forward TCP packet to Ingress Pod
-    Controller->>Secret: Load matching TLS certificate (api.example.com)
-    Controller-->>Client: Complete TLS Handshake & Decrypt payload
-    Note over Controller: Evaluates Ingress Routing Rules:<br/>1. Host header = api.example.com<br/>2. Path prefix = /v1/orders
-    Note over Controller: Bypasses Service VIP! Resolves healthy<br/>Pod IP directly via EndpointSlices (172.17.0.8:8080)
-    Controller->>Pod: HTTP/1.1 or gRPC forward with X-Forwarded-For
-    Pod-->>Controller: HTTP 200 OK + JSON
-    Controller-->>Client: Encrypted TLS Response
+    Client->>Ctrl: TLS ClientHello (SNI: api.example.com)
+    Note over Ctrl: Load TLS Secret (cert-manager)
+    Ctrl-->>Client: Complete TLS Handshake
+    Note over Ctrl: Match Host + /v1/orders -> EndpointSlice IP
+    Ctrl->>Pod: Forward HTTP/gRPC (X-Forwarded-For)
+    Pod-->>Ctrl: 200 OK + JSON
+    Ctrl-->>Client: Encrypted TLS Response
 ```
 
 ---
 
 ### Ingress API vs Next-Generation Gateway API
 
+**Traditional Ingress (Monolithic Spec)**
+
+```mermaid
+flowchart LR
+    Ing["Ingress Resource<br/>(Host, Path, TLS, Annotations)"] --> Ctrl["Ingress Controller<br/>(ingress-nginx)"]
+```
+
+**Modern Gateway API (Role-Oriented)**
+
 ```mermaid
 flowchart TD
-    subgraph TraditionalIngress ["Traditional Ingress (Monolithic Spec)"]
-        IngManifest["Ingress Resource<br/>(One developer YAML defines host, path, TLS, and controller annotations)"]
-        IngCtrl["Ingress Controller (e.g. ingress-nginx)"]
-        IngManifest --> IngCtrl
-    end
-
-    subgraph GatewayAPI ["Modern Gateway API (Role-Oriented Architecture)"]
-        GC["GatewayClass<br/>(Defined by Platform / Infra Team)"]
-        GW["Gateway (L4/L7 Entry Point)<br/>(Managed by Cluster Ops / NetOps)"]
-        HR1["HTTPRoute: api.example.com/v1<br/>(Managed by App Team A)"]
-        HR2["HTTPRoute: api.example.com/v2<br/>(Managed by App Team B)"]
-
-        GC --> GW
-        GW --> HR1
-        GW --> HR2
-    end
+    GC["GatewayClass (Infra Team)"] --> GW["Gateway L4/L7 (NetOps)"]
+    GW --> HR1["HTTPRoute /v1 (Team A)"]
+    GW --> HR2["HTTPRoute /v2 (Team B)"]
 ```
 
 ---
@@ -111,17 +103,16 @@ A digital health platform rolled out a new microservice architecture. Mobile cli
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Mobile as Mobile App Client
-    participant Ingress as Ingress NGINX Controller
-    participant Backend as Telehealth Microservice Pod (:8080)
+    participant Mobile as Mobile Client
+    participant Ingress as Ingress NGINX
+    participant Backend as Telehealth Pod
 
     Mobile->>Ingress: GET /telehealth/v1/patients/9021
-    Note over Ingress: Evaluates bad rewrite annotation:<br/>rewrite-target: /<br/>Path: /telehealth/(.*)
-    Note over Ingress: Ingress replaces entire URI with static '/'!
-    Ingress->>Backend: Forwarded request: GET / (query stripped!)
-    Note over Backend: Pod router only listens on /v1/patients<br/>Does NOT have a root '/' handler!
-    Backend-->>Ingress: HTTP 404 Not Found
-    Ingress-->>Mobile: HTTP 404 Not Found (Outage triggered!)
+    Note over Ingress: Bad rewrite-target: / strips URI!
+    Ingress->>Backend: GET /
+    Note over Backend: Router only handles /v1/patients
+    Backend-->>Ingress: 404 Not Found
+    Ingress-->>Mobile: 404 Not Found (Outage!)
 ```
 
 ### Root Cause Analysis

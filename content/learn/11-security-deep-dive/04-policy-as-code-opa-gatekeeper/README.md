@@ -19,23 +19,23 @@ Module 03 ended on a hard limit: Pod Security Admission enforces exactly three f
 
 Gatekeeper operates through two coordinated loops inside `gatekeeper-system`: a synchronous **validating admission webhook** that intercepts API create/update requests in real time, and an asynchronous **audit controller** that continuously evaluates already-running cluster objects and populates `status.violations`.
 
+**Step 1: Synchronous Admission Path**
+
 ```mermaid
 flowchart TD
-    subgraph AdmissionPath["Synchronous Admission Path"]
-        Req["kubectl apply / Deployment Rollout"] --> API["Kubernetes API Server"]
-        API -->|"AdmissionReview Webhook"| Webhook["gatekeeper-controller-manager"]
-        Webhook -->|"Evaluates Rego Rules"| Match{"Matches Scope & Not Exempt?"}
-        Match -->|"No / Compliant"| Allow["Admit & Persist to etcd"]
-        Match -->|"Violation + deny"| Deny["Reject Request (HTTP 403)"]
-        Match -->|"Violation + dryrun or warn"| AllowLog["Admit (Warn / Record Only)"]
-    end
+    API["K8s API Server (kubectl apply)"] -->|AdmissionReview| Webhook["Gatekeeper Webhook"]
+    Webhook -->|Evaluate Rego| Match{"Compliant?"}
+    Match -->|Yes| Allow["Admit to etcd"]
+    Match -->|No| Action["deny: 403 / warn: Log"]
+```
 
-    subgraph AuditPath["Asynchronous Audit Loop"]
-        AuditPod["gatekeeper-audit Controller"] -->|"Periodic Cluster Scan"| API
-        AuditPod -->|"Writes status.violations"| ConstraintCR["Constraint CR Status"]
-    end
+**Step 2: Asynchronous Audit Loop & Templates**
 
-    Template["ConstraintTemplate (Rego Logic + Schema)"] -->|"Generates CRD Kind"| ConstraintCR
+```mermaid
+flowchart TD
+    Template["ConstraintTemplate"] -->|"Creates CRD"| ConstraintCR["Constraint CR"]
+    AuditPod["gatekeeper-audit"] -->|"Scans"| API["API Server"]
+    AuditPod -->|"Writes Violations"| ConstraintCR
 ```
 
 ### Core Concepts
@@ -110,20 +110,32 @@ Layering, not replacing: **PSA** cheaply enforces the common Pod-hardening basel
 
 An engineer wrote a `K8sAllowedRepos` Constraint enforcing `repos: ["myreg.azurecr.io/"]` across all `Pod` resources cluster-wide with `enforcementAction: deny`—skipping `dryrun` and omitting `excludedNamespaces`. Immediately after, a node pool upgrade drained a worker node. When Kubernetes tried to reschedule `coredns` (`registry.k8s.io/coredns/...`) and `gatekeeper-controller-manager` (`openpolicyagent/gatekeeper`), Gatekeeper's own webhook blocked them because their images came from upstream registries, not `myreg.azurecr.io/`.
 
+**Phase 1: Cluster-Wide Deny Applied Without Exclusions**
+
 ```mermaid
 sequenceDiagram
     participant Eng as Platform Engineer
     participant API as Kubernetes API Server
     participant GK as Gatekeeper Webhook
-    participant Drain as Node Pool Drain Controller
 
-    Eng->>API: Apply K8sAllowedRepos deny Constraint cluster-wide
-    Note over GK: No excludedNamespaces for kube-system or gatekeeper-system
-    Drain->>API: Evict CoreDNS and Gatekeeper Pods for node upgrade
-    API->>GK: AdmissionReview for new CoreDNS Pod (registry.k8s.io)
-    GK-->>API: DENY - image not in myreg.azurecr.io/
-    API-->>Drain: ReplicaSet fails to schedule replacement CoreDNS Pod
-    Note over API: Cluster DNS fails and Gatekeeper webhook stalls cluster control operations
+    Eng->>API: Apply K8sAllowedRepos deny cluster-wide
+    API->>GK: Register Constraint without exclusions
+    Note over GK: kube-system and gatekeeper-system not excluded
+```
+
+**Phase 2: Node Drain Blocked on CoreDNS**
+
+```mermaid
+sequenceDiagram
+    participant Drain as Node Drain Controller
+    participant API as Kubernetes API Server
+    participant GK as Gatekeeper Webhook
+
+    Drain->>API: Evict CoreDNS Pod for node upgrade
+    API->>GK: AdmissionReview for CoreDNS (registry.k8s.io)
+    GK-->>API: DENY image not in myreg.azurecr.io/
+    API-->>Drain: Fail to schedule replacement CoreDNS
+    Note over API: Cluster DNS fails and control stalls
 ```
 
 ### Root Cause Analysis

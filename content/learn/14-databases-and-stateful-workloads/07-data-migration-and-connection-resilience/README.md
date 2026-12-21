@@ -19,34 +19,21 @@ Modules 03–06 gave you two homes for a database and a framework for choosing b
 
 Resilient database architecture separates **application concurrency** from **Postgres backend processes** via PgBouncer while pairing **logical replication** with a **checksum-gated cutover**:
 
+**Step 1: Connection Multiplexing (`PgBouncer`)**
+
 ```mermaid
-flowchart LR
-    subgraph Fleet["AKS Application Fleet (100+ Pods)"]
-        AppA["Pod 1 (Retry + Exp Backoff + Jitter)"]
-        AppB["Pod N (Retry + Exp Backoff + Jitter)"]
-    end
+flowchart TD
+    Fleet["AKS Fleet (Retry + Exp Backoff + Jitter)"] -->|"Short Client Sockets"| PgB["PgBouncer (transaction mode, max 1000)"]
+    PgB -->|"20 Persistent Conns"| SrcPrimary["Source CNPG Primary (pg-rw)"]
+```
 
-    subgraph Pool["Connection Multiplexing Layer"]
-        PgB["PgBouncer (pool_mode=transaction, max_client_conn=1000)"]
-    end
+**Step 2: Logical Replication & Parity Cutover**
 
-    subgraph Source["Source DB: CNPG Cluster (pg-rw)"]
-        SrcPrimary["Source Primary (default_pool_size=20)"]
-        Pub["Logical Publication (mig)"]
-        SrcPrimary --> Pub
-    end
-
-    subgraph Target["Target DB: Azure Flexible Server"]
-        Sub["Logical Subscription (Azure DMS / Native)"]
-        TgtPrimary["Target Primary (Built-In PgBouncer Port 6432)"]
-        Sub --> TgtPrimary
-    end
-
-    AppA -->|Short-Lived Client Sockets| PgB
-    AppB -->|Short-Lived Client Sockets| PgB
-    PgB -->|20 Persistent Server Conns| SrcPrimary
-    Pub -->|Continuous WAL Change Stream| Sub
-    SrcPrimary -.->|Shadow Checksum Parity Gate| TgtPrimary
+```mermaid
+flowchart TD
+    SrcPrimary["Source CNPG Primary"] -->|"WAL Stream"| Sub["Flexible Server Subscription (DMS)"]
+    Sub --> TgtPrimary["Target Primary (PgBouncer :6432)"]
+    SrcPrimary -.->|"Shadow Checksum Parity Gate"| TgtPrimary
 ```
 
 ### Core Concepts

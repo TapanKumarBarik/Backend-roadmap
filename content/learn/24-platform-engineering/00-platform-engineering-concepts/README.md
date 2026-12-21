@@ -19,32 +19,23 @@ You just spent 23 tracks learning to build a modern cloud platform *by hand* —
 
 Platform engineering sits *above* infrastructure engineering, DevOps culture, and SRE reliability practices, packaging raw cloud and delivery capabilities into a self-service product that serves internal engineering teams:
 
+**Step 1: Capabilities Into the Internal Developer Platform**
+
+```mermaid
+flowchart TD
+    Foundations["Underlying Capabilities (Tracks 05-20)\nInfra (VNets, AKS, TF) | DevOps (CI/GitOps) | SRE (SLOs)"]
+    Road["Paved Road / Golden Path\n(80% Self-Service)"]
+    DX["DX & Adoption Telemetry\n(TTFD, Lead Time, Tickets)"]
+
+    Foundations --> Road --> DX
+```
+
+**Step 2: Customer Adoption & Off-Ramp**
+
 ```mermaid
 flowchart LR
-    subgraph Foundations["Underlying Capabilities (Tracks 05-20)"]
-        Infra["Infrastructure Engineering (VNets, AKS, Terraform)"]
-        DevOps["DevOps Practices (CI/CD, GitOps)"]
-        SRE["SRE Discipline (SLOs, Error Budgets)"]
-    end
-
-    subgraph IDP["Internal Developer Platform (Platform-as-a-Product)"]
-        Road["Paved Road / Golden Path (80% Common Case: Self-Service)"]
-        OffRamp["Explicit Off-Ramp (20% Edge Cases: Team-Owned)"]
-        DX["DX & Adoption Telemetry (TTFD, Lead Time, Ticket Rate)"]
-    end
-
-    subgraph Customers["Internal Customers"]
-        AppTeamA["Product Team A (Adopts Paved Road)"]
-        AppTeamB["ML / Stateful Team B (Uses Off-Ramp)"]
-    end
-
-    Infra --> Road
-    DevOps --> Road
-    SRE --> Road
-    AppTeamA -->|Self-serves in minutes| Road
-    AppTeamB -->|Forks bespoke path with full ownership| OffRamp
-    Road --> DX
-    DX -->|Product Discovery Loop| IDP
+    AppTeamA["Product Team A\n(80% Common Case)"] -->|Self-serves| Road["Paved Road\n(Golden Path)"]
+    AppTeamB["ML / Stateful Team B\n(20% Edge Cases)"] -->|Forks bespoke| OffRamp["Explicit Off-Ramp\n(Team-Owned)"]
 ```
 
 ### What a platform team actually does — and what it does not
@@ -147,16 +138,14 @@ An internal infrastructure group spent nine months building a custom portal and 
 ```mermaid
 sequenceDiagram
     participant Dev as App Developer
-    participant IDP as Custom IDP Portal
-    participant Ops as Platform Ticket Queue
+    participant IDP as Portal + Ticket Queue
     participant Git as Legacy Repo Template
 
-    Dev->>IDP: Submits 28-field New Service form
-    IDP->>Ops: Opens manual approval ticket (SLA 72h)
-    Ops-->>Dev: Rejects request for Redis sidecar without off-ramp
+    Dev->>IDP: Submit 28-field New Service form
+    IDP-->>Dev: 72h manual ticket; rejects Redis (no off-ramp)
     Note over Dev: Time-to-first-deploy exceeds 4 days
-    Dev->>Git: Clones legacy unpatched workflow in 5 minutes
-    Note over Dev,Git: Ships without OTel, cost tags, or image scan gates
+    Dev->>Git: Clone legacy unpatched workflow in 5m
+    Note over Dev,Git: Ships without OTel, cost tags, or scan gates
 ```
 
 ### Root Cause Analysis

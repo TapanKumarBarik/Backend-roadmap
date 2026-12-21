@@ -19,27 +19,32 @@ The moment other teams depend on your platform, the platform *is* production —
 
 A mature internal developer platform operates two distinct observability planes using the same Prometheus/OTel stack: one plane monitors **the platform control plane itself** (scaffolder, portal, provisioning pipeline, GitOps controller), while the second plane **provides pre-wired telemetry to hosted tenant apps** without blurring on-call accountability:
 
+**Plane 1: Platform Observability Plane (Platform On-Call)**
+
 ```mermaid
-flowchart LR
-    subgraph PlatformPlane["Platform Observability Plane (Owned by Platform On-Call)"]
-        Control["Platform Services (Scaffolder / Portal / Provisioner)"]
-        PlatSLI["End-to-End Platform SLIs (scaffolder_runs_total / provision_latency)"]
-        PlatAM["Multi-Burn-Rate Alerts (5m and 1h fast burn)"]
-        PlatPager["Platform On-Call + TechDocs Runbook"]
-        Control -->|Exports developer-facing outcome metrics| PlatSLI
-        PlatSLI -->|Evaluated against platform SLO| PlatAM
-        PlatAM -->|Pages when developer journeys fail| PlatPager
-    end
+flowchart TD
+    Control["Platform Services\n(Scaffolder / Portal / Provisioner)"]
+    PlatSLI["Platform SLIs\n(scaffolder_runs_total / latency)"]
+    PlatAM["Multi-Burn-Rate Alerts\n(5m & 1h fast burn)"]
+    PlatPager["Platform On-Call\n+ TechDocs Runbook"]
 
-    subgraph WorkloadPlane["Workload Observability Plane (Provided to App Teams)"]
-        App["Hosted Service (Pre-wired OTel + ServiceMonitor)"]
-        AppSLI["Workload SLIs (Business API latency and 5xx rate)"]
-        AppPager["App Team On-Call"]
-        App -->|Exports app business metrics| AppSLI
-        AppSLI -->|Pages only on app logic failures| AppPager
-    end
+    Control -->|Outcome metrics| PlatSLI
+    PlatSLI -->|Platform SLO| PlatAM
+    PlatAM -->|Pages| PlatPager
+```
 
-    Control -.->|Stamps OTel and starter SLO onto| App
+**Plane 2: Workload Observability Plane (App Team On-Call)**
+
+```mermaid
+flowchart TD
+    Control["Platform Scaffolder\n(Stamps OTel + Starter SLO)"]
+    App["Hosted Service\n(Pre-wired OTel + ServiceMonitor)"]
+    AppSLI["Workload SLIs\n(API latency & 5xx rate)"]
+    AppPager["App Team On-Call"]
+
+    Control -.->|Provisions| App
+    App -->|Business metrics| AppSLI
+    AppSLI -->|App failures| AppPager
 ```
 
 ### The platform is a production service to its customers
@@ -166,23 +171,32 @@ A fast-burn alert on that SLO (multi-burn-rate, track 20 module 03):
 
 The platform team shipped a golden-path observability stack that instrumented every hosted microservice cleanly, yet their own Backstage scaffolder only exposed `/healthz` for Kubernetes liveness. When an internal catalog API token rotated unexpectedly, every scaffolder run succeeded in creating a GitHub repository and pushing initial boilerplate, then crashed on the final `catalog:register` step. Because the process stayed up and `/healthz` returned `200 OK`, zero alerts fired until angry engineers flooded `#platform-help` four hours later.
 
+**Phase 1: Scaffolder Fails After Repo Creation**
+
 ```mermaid
 sequenceDiagram
-    participant Dev as Internal Developer
-    participant Scaffolder as Platform Scaffolder
-    participant GitHub as GitHub API
-    participant Catalog as Backstage Catalog
-    participant Prom as Prometheus Monitor
+    participant Dev as Internal Dev
+    participant Scaffolder as Scaffolder
+    participant GitCat as GitHub & Catalog
 
     Dev->>Scaffolder: Click Create New HTTP Service
-    Scaffolder->>GitHub: Create repo and push CI workflow
-    GitHub-->>Scaffolder: 201 Created
-    Scaffolder->>Catalog: POST catalog-info.yaml registration
-    Catalog-->>Scaffolder: 401 Unauthorized after expired token rotation
-    Scaffolder-->>Dev: Scaffold fails leaving orphaned GitHub repo
-    Prom->>Scaffolder: GET /healthz readiness probe
-    Scaffolder-->>Prom: 200 OK process alive
-    Note over Prom: No end-to-end SLI metric emitted so dashboards stay green
+    Scaffolder->>GitCat: Create repo & push CI (201 Created)
+    Scaffolder->>GitCat: POST catalog-info.yaml registration
+    GitCat-->>Scaffolder: 401 Unauthorized (expired token)
+    Scaffolder-->>Dev: Fails leaving orphaned GitHub repo
+```
+
+**Phase 2: Green `/healthz` Masks Outage**
+
+```mermaid
+sequenceDiagram
+    participant Prom as Prometheus
+    participant Scaffolder as Scaffolder
+    participant Dev as Internal Dev
+
+    Prom->>Scaffolder: GET /healthz liveness probe
+    Scaffolder-->>Prom: 200 OK (process alive, 0 alerts)
+    Note over Dev,Prom: No end-to-end SLI -> #platform-help floods 4h later
 ```
 
 ### Root Cause Analysis

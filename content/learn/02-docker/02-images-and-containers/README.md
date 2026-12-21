@@ -19,55 +19,55 @@
 
 Docker combines read-only image layers and ephemeral container write layers into a single unified directory tree using the Linux kernel `overlay2` storage driver:
 
+**Step 1: Immutable Image Stack (`lowerdir`)**
+
 ```mermaid
 flowchart TD
-    subgraph ContainerView["Unified Container Filesystem View (/mnt/merged)"]
-        Merged["Unified Merged View<br/>(Visible to container application process)"]
-    end
+    L3["L3: COPY app.py /code/ (12 KB)"]
+    L2["L2: RUN pip install (48 MB)"]
+    L1["L1: COPY requirements.txt (2 KB)"]
+    L0["L0: FROM python:3.12-slim (125 MB)"]
+    Note["Shared by all containers<br/>(0 extra disk per replica)"]
 
-    subgraph WritableLayer["Ephemeral Container Layer (upperdir)"]
-        Upper["Thin Copy-on-Write (CoW) Layer<br/>(New files, modified files, deletion whiteouts)"]
-    end
+    L3 --> L2 --> L1 --> L0 -.-> Note
+```
 
-    subgraph ReadOnlyLayers["Immutable Content-Addressed Image Stack (lowerdir)"]
-        L3["Layer 3: COPY app.py /code/<br/>(SHA: c8f1... Size: 12 KB)"]
-        L2["Layer 2: RUN pip install -r requirements.txt<br/>(SHA: 4a2e... Size: 48 MB)"]
-        L1["Layer 1: COPY requirements.txt /code/<br/>(SHA: 91b0... Size: 2 KB)"]
-        L0["Layer 0: FROM python:3.12-slim (Base OS)<br/>(SHA: 38d7... Size: 125 MB)"]
-    end
+**Step 2: Container Write Layer & Merged View**
 
-    Merged --> Upper
-    Upper --> L3
-    L3 --> L2 --> L1 --> L0
+```mermaid
+flowchart TD
+    Merged["Unified Merged View (/mnt/merged)<br/>(Visible to container process)"]
+    Upper["Ephemeral CoW Layer (upperdir)<br/>(New/modified files & whiteouts)"]
+    Lower["Read-Only Image Stack (lowerdir)<br/>(Layers L0 - L3)"]
 
-    noteRight["Shared across all running containers!<br/>100 containers created from this image<br/>consume zero additional disk space for layers 0-3."]
-    L0 -.-> noteRight
+    Merged --> Upper --> Lower
 ```
 
 ### 1.2 The Complete Container Lifecycle State Machine
 
 A container's lifecycle directly mirrors the operating system state of its **PID 1** process:
 
+**Step 1: Creation & Execution States**
+
 ```mermaid
 stateDiagram-v2
     [*] --> Created : docker create
     Created --> Running : docker start
-    
-    [*] --> Running : docker run (create + start + attach)
-
-    Running --> Paused : docker pause (cgroup freezer)
+    [*] --> Running : docker run
+    Running --> Paused : docker pause
     Paused --> Running : docker unpause
+```
 
-    Running --> Stopped : docker stop (SIGTERM -> 10s timeout -> SIGKILL)
-    Running --> Stopped : PID 1 process exits (exit 0 or crash)
-    Running --> Killed : docker kill (Immediate SIGKILL)
+**Step 2: Termination & Cleanup States**
 
+```mermaid
+stateDiagram-v2
+    Running --> Stopped : docker stop / PID 1 exit
+    Running --> Killed : docker kill (SIGKILL)
     Stopped --> Running : docker start
     Killed --> Running : docker start
-
-    Stopped --> Destroyed : docker rm (Deletes upperdir writable layer)
+    Stopped --> Destroyed : docker rm
     Killed --> Destroyed : docker rm -f
-
     Destroyed --> [*]
 ```
 
@@ -119,22 +119,34 @@ Within 18 days:
 - With zero remaining disk space, Linux kernel writes failed globally across the host node.
 - The Kubernetes kubelet crashed, the Docker daemon became unresponsive, and 14 co-located production microservices crashed simultaneously in a cascading outage resulting in \$40,000 in SLA penalty credits.
 
+**Step 1: Ephemeral Write Exhaustion**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Redis as Redis Server (inside Container)
-    participant CoW as Ephemeral Container Layer (upperdir)
-    participant HostDisk as Host NVMe SSD (/var/lib/docker)
-    participant Neighbor as Co-located Production Services
+    participant Redis as Redis Container
+    participant CoW as Ephemeral upperdir
+    participant Disk as Host NVMe SSD
 
-    loop 18 Days of High-Velocity Ticks
-        Redis->>CoW: Write AOF mutation logs (280 GB)
-        CoW->>HostDisk: Consume raw host disk blocks
+    loop 18 Days of Ticks
+        Redis->>CoW: Write AOF logs (280 GB)
+        CoW->>Disk: Allocate host disk blocks
     end
-    Note over HostDisk: DISK FULL: 0 Bytes Available (ENOSPC)
-    HostDisk-->>Redis: Write Failed: No space left on device
-    HostDisk-->>Neighbor: Global Write Failure!
-    Note over Neighbor: All databases, pods, and daemons CRASH!
+    Note over Disk: DISK FULL: 0 Bytes (ENOSPC)
+```
+
+**Step 2: Cascading Node Failure**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Disk as Host NVMe SSD
+    participant Redis as Redis Container
+    participant Neighbor as Co-located Services
+
+    Disk-->>Redis: Write Failed (ENOSPC)
+    Disk-->>Neighbor: Global Write Failure
+    Note over Neighbor: Kubelet, Dockerd & 14 services CRASH!
 ```
 
 ### The Post-Mortem & Fix

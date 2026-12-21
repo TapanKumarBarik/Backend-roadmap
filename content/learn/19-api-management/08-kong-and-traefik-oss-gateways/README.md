@@ -21,26 +21,15 @@ All three gateways enforce the exact same edge pattern—front door routing, aut
 
 ```mermaid
 flowchart LR
-    Client["API Caller"] -->|HTTPS Request| Gateways
+    Client["API Caller"]
+    APIM["Azure APIM (PaaS)\nXML Policies + Subs"]
+    Kong["Kong DB-less (Git)\nkong.yml + Plugins"]
+    Traefik["Traefik (Auto)\nDocker / K8s Labels"]
+    Origin["Backend Origin"]
 
-    subgraph Gateways["Gateway Pattern Implementations"]
-        subgraph APIM["Azure APIM (Managed PaaS)"]
-            A1["Microsoft patches and scales gateway"]
-            A2["XML Policies + Subscriptions"]
-        end
-
-        subgraph Kong["Kong DB-less (Self-Hosted Explicit)"]
-            K1["kong.yml in Git (Source of Truth)"]
-            K2["Routes + Plugins (key-auth / rate-limiting)"]
-        end
-
-        subgraph Traefik["Traefik (Self-Hosted Auto-Discovery)"]
-            T1["Watches Docker Labels / K8s Ingress"]
-            T2["Auto-wired Routers + Middlewares"]
-        end
-    end
-
-    Gateways -->|Proxies valid requests only| Origin["Backend Origin Service"]
+    Client -->|HTTPS| APIM --> Origin
+    Client -->|HTTPS| Kong --> Origin
+    Client -->|HTTPS| Traefik --> Origin
 ```
 
 ### Same gateway pattern, different operating model
@@ -143,16 +132,16 @@ An engineer added a new `admin-service` block to `kong.yml` assuming `key-auth` 
 ```mermaid
 sequenceDiagram
     participant Caller as External Caller
-    participant Kong as Kong Proxy (3 Replicas)
-    participant AdminSvc as New admin-service
+    participant Kong as Kong (3 Replicas)
+    participant AdminSvc as admin-service
 
-    Caller->>Kong: GET /admin/users with NO apikey header
-    Note over Kong: key-auth is scoped only to demo-service
-    Kong->>AdminSvc: Proxies unauthenticated request to origin
-    AdminSvc-->>Caller: HTTP 200 OK exposes internal endpoint
-    Note over Kong: Ops attaches key-auth to admin-service and sets policy redis
-    Caller->>Kong: Retries GET /admin/users with NO apikey header
-    Kong-->>Caller: HTTP 401 Unauthorized rejected at gateway
+    Caller->>Kong: GET /admin/users (NO apikey)
+    Note over Kong: key-auth scoped only to demo-service
+    Kong->>AdminSvc: Proxy unauthenticated request
+    AdminSvc-->>Caller: 200 OK (exposes internal endpoint)
+    Note over Kong: Attach key-auth to admin-service + Redis rate-limit
+    Caller->>Kong: Retry GET /admin/users (NO apikey)
+    Kong-->>Caller: 401 Unauthorized (rejected at edge)
 ```
 
 ### Root Cause Analysis

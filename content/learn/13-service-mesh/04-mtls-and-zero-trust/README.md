@@ -19,21 +19,22 @@ In track 03, NetworkPolicy could say "frontend may reach backend," but the traff
 
 `istiod` acts as the cluster's Certificate Authority (CA), issuing short-lived SPIFFE X.509 certificates to sidecars over the Envoy Secret Discovery Service (SDS) and enforcing mTLS posture via `PeerAuthentication` with **most-specific-wins** scope precedence:
 
+**Step 1: SPIFFE Certificate Issuance & mTLS Handshake**
+
 ```mermaid
 flowchart TD
-    Istiod["istiod CA and SDS Server"] -->|Issues and Rotates 24h SPIFFE Cert| FEProxy["Frontend Envoy Sidecar (spiffe://cluster.local/ns/mesh-demo/sa/frontend)"]
-    Istiod -->|Issues and Rotates 24h SPIFFE Cert| BEProxy["Backend Envoy Sidecar (spiffe://cluster.local/ns/mesh-demo/sa/backend)"]
+    Istiod["istiod CA & SDS"] -->|24h SPIFFE Cert| FEProxy["Frontend Envoy"]
+    Istiod -->|24h SPIFFE Cert| BEProxy["Backend Envoy"]
+    FEProxy -->|Mutual TLS| BEProxy
+```
 
-    FEProxy -->|Mutual TLS Handshake| BEProxy
-    LegacyPod["Unmeshed Legacy Pod (READY 1/1 - Plaintext Only)"] -->|Plaintext HTTP| BEProxy
+**Step 2: `PeerAuthentication` Precedence (Most-Specific-Wins)**
 
-    subgraph PolicyEval["PeerAuthentication Precedence (Most-Specific-Wins)"]
-        Workload["1. Workload Scope (spec.selector matchLabels)"] -->|Overrides| NS["2. Namespace Scope (no selector)"]
-        NS -->|Overrides| Mesh["3. Mesh-Wide Scope (istio-system)"]
-    end
-
-    Mesh -->|Resolves Effective Mode| BEProxy
-    BEProxy -->|If STRICT Rejects Plaintext via TCP Reset| LegacyPod
+```mermaid
+flowchart TD
+    Workload["1. Workload Scope (selector)"] -->|Overrides| NS["2. Namespace Scope"]
+    NS -->|Overrides| Mesh["3. Mesh Scope (istio-system)"]
+    Mesh -->|If STRICT| Reject["Reject Unmeshed Plaintext (TCP RST)"]
 ```
 
 ### Core Concepts
@@ -120,19 +121,31 @@ You never touched a certificate in modules 01–03, yet every call was mTLS. Tha
 
 To satisfy an encryption-in-transit compliance milestone, a security engineer applied a namespace-wide `PeerAuthentication` (`mode: STRICT`) to `production`. Immediately, a legacy batch CronJob running in an unmeshed `batch` namespace (`READY 1/1`) started failing with TCP connection resets. To restore the job fast, an on-call engineer applied a workload-scoped `PeerAuthentication` (`mode: PERMISSIVE`) targeting `app: backend`. Weeks later, the `batch` namespace was meshed, yet a security scanner discovered `backend` still accepted plaintext because nobody cleaned up the workload-level `PERMISSIVE` override.
 
+**Phase 1: Namespace `STRICT` Breaks Unmeshed CronJob**
+
 ```mermaid
 sequenceDiagram
-    participant CronJob as Legacy CronJob (1/1 Unmeshed)
-    participant BackendProxy as Backend Envoy Sidecar
+    participant CronJob as Legacy CronJob (1/1)
+    participant BackendProxy as Backend Envoy
     participant K8s as Kubernetes API
 
-    K8s->>BackendProxy: Apply Namespace PeerAuthentication mode STRICT
-    CronJob->>BackendProxy: Plaintext HTTP POST /billing (no mTLS cert)
-    BackendProxy-->>CronJob: TCP RST (Connection reset by peer)
-    Note over K8s: On-call applies temporary workload PERMISSIVE override on backend
-    K8s->>BackendProxy: Override mode becomes PERMISSIVE (most-specific-wins)
+    K8s->>BackendProxy: Apply Namespace PeerAuth STRICT
     CronJob->>BackendProxy: Plaintext HTTP POST /billing
-    BackendProxy-->>CronJob: 200 OK (plaintext hole left open until override deleted)
+    BackendProxy-->>CronJob: TCP RST (Connection reset)
+```
+
+**Phase 2: Workload `PERMISSIVE` Override Leaves Plaintext Hole**
+
+```mermaid
+sequenceDiagram
+    participant K8s as Kubernetes API
+    participant BackendProxy as Backend Envoy
+    participant CronJob as Legacy CronJob (1/1)
+
+    K8s->>BackendProxy: Apply workload PERMISSIVE on backend
+    Note over BackendProxy: Most-specific-wins overrides STRICT
+    CronJob->>BackendProxy: Plaintext HTTP POST /billing
+    BackendProxy-->>CronJob: 200 OK (plaintext hole left open)
 ```
 
 ### Root Cause Analysis

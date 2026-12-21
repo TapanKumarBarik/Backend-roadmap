@@ -25,16 +25,31 @@ Across 23 tracks you learned to build every layer of a modern cloud platform *by
 
 Every component you built individually across the curriculum snaps together into one self-service control plane and paved-road runtime:
 
+**Step 1: Portal, CI Supply Chain & Landing Zone**
+
 ```mermaid
-flowchart LR
-    Dev["Developer (Portal Form Input)"] -->|Self-serves New HTTP Service| Portal["Front Door (Backstage + Catalog + TechDocs)"]
-    Portal -->|Triggers CI/CD + Supply Chain| Pipeline["Golden Path CI (Build + Trivy Scan + SBOM + Cosign)"]
-    Pipeline -->|Pushes signed image| ACR["Azure Container Registry + Admission Policy"]
-    Portal -->|Provisions governed infra| Terraform["Terraform + Azure Policy Landing Zone"]
-    Terraform -->|Stamps 5-axis tenant bundle| Runtime["Multi-Tenant AKS / ACA (Quota + NetPol + Entra UAMI + APIM)"]
-    ACR -->|Reconciles Healthy/Synced| Argo["Argo CD GitOps Controller"]
-    Argo --> Runtime
-    Runtime -->|Exports telemetry + FinOps tags| Obs["OTel + Service SLO + Platform SLO + OpenCost"]
+flowchart TD
+    Dev["Developer\n(Portal Form Input)"]
+    Portal["Front Door\n(Backstage + Catalog + TechDocs)"]
+    Pipeline["Golden Path CI\n(Build + Trivy + SBOM + Cosign)"]
+    ACR["ACR + Admission Policy"]
+    Terraform["Terraform + Azure Policy\nLanding Zone"]
+
+    Dev -->|Self-serves| Portal
+    Portal -->|CI/CD| Pipeline --> ACR
+    Portal -->|Provision| Terraform
+```
+
+**Step 2: GitOps Runtime, Multi-Tenancy & Observability**
+
+```mermaid
+flowchart TD
+    Sources["Signed ACR Image +\nTerraform Tenant Bundle"]
+    Argo["Argo CD GitOps Controller"]
+    Runtime["Multi-Tenant AKS / ACA\n(Quota + NetPol + Entra UAMI + APIM)"]
+    Obs["OTel + Service SLO +\nPlatform SLO + OpenCost"]
+
+    Sources --> Argo --> Runtime --> Obs
 ```
 
 ---
@@ -162,22 +177,28 @@ This is the final exam of the whole curriculum — the checklist is long and exp
 
 A platform engineer finished wiring all nine capstone layers and verified that every YAML manifest and Terraform module applied cleanly. However, when running actual negative runtime tests for the acceptance checklist, three silent misconfigurations surfaced: Gatekeeper constraints had been deployed with `enforcementAction: dryrun`, the local test cluster lacked a `NetworkPolicy`-enforcing CNI plugin, and the platform `ServiceMonitor` lacked the `release: prometheus` label required by Prometheus Operator's selector.
 
+**Phase 1: Dryrun Gatekeeper & Unenforced NetworkPolicy**
+
 ```mermaid
 sequenceDiagram
-    participant Engineer as Platform Engineer
+    participant Engineer as Platform Eng
     participant Cluster as AKS / Kind Cluster
-    participant UnsignedPod as Unsigned Test Pod
-    participant Neighbor as Neighbor Tenant Pod
+    participant Pods as Unsigned & Neighbor
+
+    Engineer->>Cluster: Apply Terraform, Gatekeeper & SLOs
+    Engineer->>Pods: Deploy unsigned image (Gatekeeper dryrun!)
+    Pods->>Pods: Curl neighbor tenant -> responds (CNI ignores NetPol)
+```
+
+**Phase 2: Missing `ServiceMonitor` Label**
+
+```mermaid
+sequenceDiagram
+    participant Engineer as Platform Eng
     participant Prom as Prometheus Stack
 
-    Engineer->>Cluster: Apply Terraform, Gatekeeper, and SLO manifests
-    Cluster-->>Engineer: All configs accepted cleanly
-    Engineer->>Cluster: Deploy unsigned container image
-    Cluster-->>UnsignedPod: Pod scheduled because Gatekeeper is in dryrun mode
-    UnsignedPod->>Neighbor: Curl cross-tenant endpoint
-    Neighbor-->>UnsignedPod: Responds because CNI ignores NetworkPolicy
-    Engineer->>Prom: Trigger scaffolder outage to test fast-burn alert
-    Prom-->>Engineer: Silent because ServiceMonitor label misses selector
+    Engineer->>Prom: Trigger scaffolder outage to test burn alert
+    Prom-->>Engineer: Silent (ServiceMonitor lacks release: prometheus)
 ```
 
 ### Root Cause Analysis

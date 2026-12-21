@@ -19,35 +19,29 @@ Every earlier security lesson handed you a *fix* — run non-root, scope an RBAC
 
 Your **attack surface** is the sum of all points where an attacker can interact with your system: exposed ports, the Kubernetes API server, a public Ingress, a container registry, the CI pipeline, and every secret or token. A **trust boundary** is any line where data or control crosses from one level of trust to another. Threats cluster at trust boundaries because that is where an attacker tries to get a trusted component to act on untrusted input.
 
+**Step 1: Edge & Workload Trust Boundaries**
+
 ```mermaid
-flowchart LR
-    subgraph Untrusted["Untrusted Zone"]
-        Internet["Public Internet Clients"]
-        CI["CI Runner (GitHub Actions)"]
-    end
+flowchart TD
+    Internet["Public Internet Clients"] -->|"Boundary 1: TLS and Auth"| Ingress["Public Ingress Controller"]
+    Ingress -->|"Boundary 2: Routing and Input"| AppPod["Application Pod (Non-Root, SA Token)"]
+    AppPod --> NetPol["NetworkPolicy and PSA Controls"]
+```
 
-    subgraph Edge["Cluster Ingress Boundary"]
-        Ingress["Public Ingress Controller"]
-    end
+**Step 2: CI/CD Supply Chain Boundary**
 
-    subgraph AKS_Customer["AKS Customer Responsibility Plane"]
-        AppPod["Application Pod (Non-Root, SA Token)"]
-        NetPol["NetworkPolicy and PSA Controls"]
-        AppPod --> NetPol
-    end
+```mermaid
+flowchart TD
+    CI["CI Runner (GitHub Actions)"] -->|"Boundary 5: OIDC Push"| ACR["Azure Container Registry"]
+    CI -->|"Boundary 6: Sub RBAC"| APIServer["AKS API Server"]
+```
 
-    subgraph Azure_Managed["Azure Managed Services & Control Plane"]
-        APIServer["AKS Control Plane (API Server, etcd)"]
-        ACR["Azure Container Registry (ACR)"]
-        AKV["Azure Key Vault (Crown Jewel Secrets)"]
-    end
+**Step 3: Workload to Control Plane & Vault**
 
-    Internet -->|"Boundary 1: TLS and Auth"| Ingress
-    Ingress -->|"Boundary 2: Routing and Input"| AppPod
-    AppPod -->|"Boundary 3: RBAC and Token Auth"| APIServer
-    AppPod -->|"Boundary 4: Workload Identity"| AKV
-    CI -->|"Boundary 5: OIDC Push and Deploy"| ACR
-    CI -->|"Boundary 6: Subscription RBAC"| APIServer
+```mermaid
+flowchart TD
+    AppPod["Application Pod (Non-Root)"] -->|"Boundary 3: RBAC & Token"| APIServer["AKS API Server"]
+    AppPod -->|"Boundary 4: Workload Identity"| AKV["Azure Key Vault"]
 ```
 
 ### Core Concepts
@@ -124,23 +118,33 @@ You cannot fix everything, so you rank with **risk ≈ likelihood × impact**. A
 
 A team migrated an internal reporting tool onto AKS and assumed "managed Kubernetes means Azure handles cluster security." During early debugging, an engineer bound the `default` ServiceAccount in the `analytics` namespace to `cluster-admin` and left it there. Weeks later, an unauthenticated path-traversal bug in a third-party PDF renderer exposed the Pod.
 
+**Phase 1: Initial Exploit & ServiceAccount Token Theft**
+
 ```mermaid
 sequenceDiagram
     participant Attacker
     participant Ingress as Public Ingress
     participant WebPod as Analytics Pod (default SA)
+
+    Attacker->>Ingress: Exploit payload hits PDF renderer
+    Ingress->>WebPod: Forward request across edge boundary
+    WebPod->>WebPod: Read mounted serviceaccount token
+```
+
+**Phase 2: Privilege Escalation via `default` SA**
+
+```mermaid
+sequenceDiagram
+    participant WebPod as Analytics Pod (default SA)
     participant API as AKS API Server
     participant Node as AKS Worker Node
 
-    Attacker->>Ingress: Exploit payload hits PDF renderer endpoint
-    Ingress->>WebPod: Forwards request across Internet-Ingress boundary
-    WebPod->>WebPod: Code execution reads /var/run/secrets/kubernetes.io/serviceaccount/token
-    WebPod->>API: GET /api/v1/secrets (using default SA token)
-    Note over API: AKS control plane enforces RBAC faithfully - default SA has cluster-admin
-    API-->>WebPod: Returns all cluster Secrets across namespaces
-    WebPod->>API: POST privileged hostPath Pod manifest
-    API->>Node: Schedules privileged Pod onto node
-    Node-->>Attacker: Node root compromise established
+    WebPod->>API: GET /api/v1/secrets (default SA token)
+    Note over API: default SA bound to cluster-admin
+    API-->>WebPod: Return all cluster Secrets
+    WebPod->>API: POST privileged hostPath Pod
+    API->>Node: Schedule privileged Pod on node
+    Note over Node: Node root compromise established
 ```
 
 ### Root Cause Analysis

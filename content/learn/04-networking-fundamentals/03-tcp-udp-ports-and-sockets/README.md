@@ -29,26 +29,36 @@ A **socket** is the OS kernel file descriptor handle for one endpoint:
 
 ### TCP 3-Way Handshake, Teardown & Socket States
 
+**Part 1: 3-Way Handshake & Data Transfer**
+
 ```mermaid
 sequenceDiagram
-    actor Client as Client (Ephemeral Port 54120)
-    participant Server as Server Socket (0.0.0.0:443)
+    actor Client as Client (Port 54120)
+    participant Server as Server (0.0.0.0:443)
 
     Note over Server: State: LISTEN
-    Client->>Server: 1. SYN (Client ISN seq=1000)
+    Client->>Server: 1. SYN (ISN seq=1000)
     Note over Client: State: SYN-SENT
-    Server-->>Client: 2. SYN-ACK (Server ISN seq=5000, ack=1001)
+    Server-->>Client: 2. SYN-ACK (seq=5000, ack=1001)
     Client->>Server: 3. ACK (ack=5001)
-    Note over Client,Server: State: ESTABLISHED (Application HTTP/TLS bytes flow)
+    Note over Client,Server: State: ESTABLISHED (Bytes flow)
     Client->>Server: Data Segment (PSH, ACK)
     Server-->>Client: Data Segment + ACK
-    Note over Client,Server: Polite 4-Way Teardown (or abrupt RST)
+```
+
+**Part 2: Polite 4-Way Teardown**
+
+```mermaid
+sequenceDiagram
+    actor Client as Client (Port 54120)
+    participant Server as Server (0.0.0.0:443)
+
     Client->>Server: FIN-ACK (Client done writing)
-    Note over Server: State: CLOSE-WAIT (Waiting for local app close!)
+    Note over Server: State: CLOSE-WAIT (App must close!)
     Server-->>Client: ACK
-    Server->>Client: FIN-ACK (Server app closes socket)
+    Server->>Client: FIN-ACK (Server closes socket)
     Client-->>Server: ACK
-    Note over Client: State: TIME-WAIT (Catches delayed packets ~60s)
+    Note over Client: State: TIME-WAIT (~60s)
 ```
 
 TCP builds a **reliable, ordered byte stream** over best-effort IP using sequence numbers, ACKs, retransmissions, and congestion control—at the cost of handshake RTT latency and kernel state.
@@ -103,21 +113,29 @@ TCP builds a **reliable, ordered byte stream** over best-effort IP using sequenc
 
 ## 4. Production War Story: The `CLOSE-WAIT` FD Leak & Loopback Bind Trap
 
+**Bug 1: Loopback-Only Bind (`127.0.0.1:8080`)**
+
 ```mermaid
 sequenceDiagram
-    actor LB as Load Balancer Health Checker
-    participant App as Webhook Worker (PID 412)
-    participant Upstream as Partner API (Remote)
+    actor LB as Load Balancer
+    participant App as Webhook App
 
-    Note over App: App binds admin port to 127.0.0.1:8080 instead of 0.0.0.0:8080
+    Note over App: Binds 127.0.0.1:8080 instead of 0.0.0.0
     LB->>App: TCP SYN to eth0_IP:8080
-    App-->>LB: Immediate TCP RST (Nothing listening on eth0!)
-    Note over App: Meanwhile, outbound worker ignores resp.Body.Close() on timeout
-    App->>Upstream: Outbound HTTP request (ephemeral port 48912)
-    Upstream->>App: Partner closes idle socket -> sends FIN
-    App-->>Upstream: OS Kernel sends ACK -> moves socket to CLOSE-WAIT
-    Note over App: App never calls close() -> thousands of sockets stuck in CLOSE-WAIT!
-    Note over App: Process hits ulimit -n (1024 FDs) and crashes with EMFILE Too Many Open Files!
+    App-->>LB: Immediate TCP RST (Nothing on eth0)
+```
+
+**Bug 2: Unclosed Sockets (`CLOSE-WAIT` FD Leak)**
+
+```mermaid
+sequenceDiagram
+    actor App as Webhook App
+    participant Upstream as Partner API
+
+    App->>Upstream: Outbound HTTP (port 48912)
+    Upstream->>App: Partner closes idle socket (FIN)
+    App-->>Upstream: Kernel ACKs -> socket in CLOSE-WAIT
+    Note over App: App skips close() on error!<br/>Hits ulimit -n (1024) -> EMFILE crash
 ```
 
 ### The Incident

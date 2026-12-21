@@ -19,19 +19,29 @@ Scaffolding a service (module 02) is the easy half of self-service; the hard hal
 
 Self-service infrastructure replaces human ticket queues with an automated pipeline bounded by preventive plan-time guardrails, scoped GitOps approvals, and detective cloud backstops:
 
+**Step 1: Intent Mapping & Preventive Policy Gate**
+
 ```mermaid
-flowchart LR
-    Dev["Developer Portal Form (name, env, sizeTier)"] --> Mapping["Platform Maps Intent to Hardened TF Module"]
-    Mapping --> Plan["terraform plan -out=tf.plan -> JSON"]
-    Plan --> OPA["Preventive Policy Engine (conftest / Rego)"]
+flowchart TD
+    Dev["Developer Portal Form\n(name, env, sizeTier)"]
+    Mapping["Platform Maps Intent\nto Hardened TF Module"]
+    Plan["terraform plan -out=tf.plan\n-> JSON"]
+    OPA["Preventive Policy Engine\n(conftest / Rego)"]
 
-    OPA -->|Policy Violation| Reject["Graceful Rejection UX (Policy + Why + Next Step)"]
-    OPA -->|Low Blast Radius: Dev/Sandbox| AutoMerge["Auto-Commit to GitOps Repo"]
-    OPA -->|High Blast Radius: Prod or Exception| PRGate["Scoped GitOps PR Approval (Track 10/16)"]
+    Dev --> Mapping --> Plan --> OPA
+```
 
-    PRGate -->|Approved| AutoMerge
-    AutoMerge --> Reconcile["CI / GitOps Apply (Track 09/10) + Azure Policy Default"]
-    Reconcile --> Detective["Detective Backstop (Azure Policy Audit + Track 21 Budgets)"]
+**Step 2: Approval, GitOps Reconcile & Detective Backstop**
+
+```mermaid
+flowchart TD
+    OPA["Preventive Policy\n(conftest / Rego)"]
+    Reject["Graceful Rejection UX\n(Policy + Why + Next Step)"]
+    Gate["Dev: Auto-Merge |\nProd: Scoped GitOps PR"]
+    Reconcile["GitOps Apply + Azure Policy\n-> Audit & FinOps Budgets"]
+
+    OPA -->|Violation| Reject
+    OPA -->|Pass| Gate --> Reconcile
 ```
 
 ### Self-service infra = your Terraform modules, minus the human
@@ -135,18 +145,14 @@ A platform team deployed Azure Policy `Deny` assignments and `conftest` checks w
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Product Developer
-    participant Portal as Infra Self-Service Form
-    participant Policy as Raw Policy Engine
-    participant Shadow as Unmanaged Sandbox Sub
+    participant Dev as Developer
+    participant Policy as Portal + Policy Engine
+    participant Shadow as Unmanaged Sandbox
 
-    Dev->>Portal: Requests staging storage account
-    Portal->>Policy: Evaluates plan and Azure Policy
-    Policy-->>Dev: Returns raw 403 RequestDisallowedByPolicy JSON
-    Note over Dev: No policy name, reason, or remediation hint shown
-    Dev->>Shadow: Requests separate ungoverned subscription
-    Shadow-->>Dev: Creates storage with public_network_access_enabled
-    Note over Shadow: Security posture alert triggers 11 days later
+    Dev->>Policy: Request staging storage account
+    Policy-->>Dev: Raw 403 RequestDisallowedByPolicy JSON (no hint)
+    Dev->>Shadow: Request separate ungoverned subscription
+    Shadow-->>Dev: Create public storage (alert 11d later)
 ```
 
 ### Root Cause Analysis

@@ -19,14 +19,27 @@ Modules 04–06 found resilience gaps by *breaking things*. This module finds th
 
 A resilience gap analysis is not a one-off spreadsheet exercise. It forms a closed engineering loop anchored in real runtime telemetry (Track 12 traces) at the start and real failure injection (Module 05 chaos) at the end:
 
+**Steps 1–3: Trace-Driven Discovery & Scoring**
+
 ```mermaid
-flowchart LR
-    Traces["1. Distributed Traces (Real Call Graph)"] --> Matrix["2. Pattern & SPOF Matrix (7 Patterns x N Edges)"]
-    Matrix --> Risk["3. Risk Scoring (Likelihood x Impact vs SLOs)"]
-    Risk --> Backlog["4. Ranked Backlog (P0-P3 with FinOps Trade-Offs)"]
-    Backlog -->|Remediate P0/P1| Fix["5. Mesh / K8s / Code Fix (Timeouts, CB, PDB)"]
-    Fix -->|Re-run Module 05 Fault| Chaos["6. Chaos Verification (Steady State Holds)"]
-    Chaos -.->|New edge or regression| Traces
+flowchart TD
+    Traces["1. Distributed Traces\n(Real Call Graph)"]
+    Matrix["2. Pattern & SPOF Matrix\n(7 Patterns x N Edges)"]
+    Risk["3. Risk Scoring\n(Likelihood x Impact vs SLOs)"]
+
+    Traces --> Matrix --> Risk
+```
+
+**Steps 4–6: Ranked Backlog, Fix & Chaos Verification**
+
+```mermaid
+flowchart TD
+    Backlog["4. Ranked Backlog\n(P0-P3 with FinOps Trade-Offs)"]
+    Fix["5. Mesh / K8s / Code Fix\n(Timeouts, CB, PDB)"]
+    Chaos["6. Chaos Verification\n(Steady State Holds -> Traces)"]
+
+    Backlog -->|Remediate P0/P1| Fix
+    Fix -->|Re-run Module 05 Fault| Chaos
 ```
 
 ### The resilience patterns to audit
@@ -143,17 +156,13 @@ An order-checkout microservice called a third-party loyalty-points enrichment en
 ```mermaid
 sequenceDiagram
     participant User as Shopper
-    participant Checkout as Checkout Pod (No Timeout + Deep Liveness)
-    participant Loyalty as Third-Party Loyalty API
-    participant Kubelet as Kubernetes Kubelet
+    participant Checkout as Checkout (No Timeout)
+    participant Loyalty as 3rd-Party Loyalty
 
     User->>Checkout: POST /checkout
     Checkout->>Loyalty: GET /points (unbounded timeout)
     Note over Loyalty: Partner degrades to 15s latency
-    Kubelet->>Checkout: GET /health/deep (livenessProbe)
-    Checkout->>Loyalty: Probe checks downstream health
-    Loyalty-->>Checkout: Hangs past 3s probe deadline
-    Kubelet-->>Checkout: SIGKILL pod restart loop
+    Note over Checkout: Kubelet /health/deep probe hangs > 3s -> SIGKILL loop
     Checkout-->>User: 503 Service Unavailable
 ```
 

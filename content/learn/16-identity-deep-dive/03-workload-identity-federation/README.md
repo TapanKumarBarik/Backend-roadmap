@@ -19,31 +19,20 @@ Managed identity (Module 02) solved the stored-secret problem for workloads runn
 
 The whole mechanism rests on the OIDC pieces from Module 00. An external platform (GitHub Actions, an AKS cluster running `--enable-oidc-issuer`, or Terraform Cloud) runs an **OIDC issuer** with a public JWKS discovery document (`/.well-known/openid-configuration`). When your workload runs, that issuer signs a short-lived **ID token** carrying exact `iss`, `sub`, and `aud` claims. Instead of presenting a static password, the workload presents that signed JWT as a `client_assertion` (`urn:ietf:params:oauth:client-assertion-type:jwt-bearer`) to Entra ID:
 
+**Step 1: External OIDC Token & FIC Validation**
+
 ```mermaid
-flowchart LR
-    subgraph External["External Workload Plane (GitHub Actions or AKS Pod)"]
-        Issuer["External OIDC Issuer (GitHub or AKS OIDC URL)"]
-        Runner["Workload Process (Runner or Labeled Pod)"]
-        Issuer -->|1. Mints ephemeral signed JWT| Runner
-    end
+flowchart TD
+    Issuer["External OIDC Issuer"] -->|"1. Ephemeral JWT"| Runner["Runner / Labeled Pod"]
+    Runner -->|"2. client_assertion"| JWKS["Entra JWKS + FIC (iss, sub, aud)"]
+```
 
-    subgraph Entra["Microsoft Entra ID Token Endpoint"]
-        JWKS["Public JWKS Discovery Validation"]
-        FIC["Federated Identity Credential (iss, sub, aud)"]
-        Access["Azure Access Token (5-60 min TTL)"]
-        JWKS -->|Signature valid| FIC
-        FIC -->|Exact claim match| Access
-    end
+**Step 2: Access Token Exchange & Azure RBAC**
 
-    subgraph Azure["Target Azure Control or Data Plane"]
-        RBAC["Azure RBAC Check (principalId)"]
-        Vault["Key Vault / ARM Resource"]
-        RBAC -->|Allows scoped action| Vault
-    end
-
-    Runner -->|2. Sends JWT as client_assertion| JWKS
-    Access -->|3. Returns Bearer token| Runner
-    Runner -->|4. Calls API with Bearer token| RBAC
+```mermaid
+flowchart TD
+    FIC["Matched FIC"] -->|"3. Azure JWT (5-60m)"| Runner["Workload"]
+    Runner -->|"4. Bearer JWT"| RBAC["Azure RBAC -> Key Vault / ARM"]
 ```
 
 ### The trust handshake: no secret, just a matched claim
@@ -156,20 +145,30 @@ ServiceAccount annotation shape (Kubernetes YAML, applied with `kubectl apply`):
 
 A platform team migrated their release pipelines off stored Service Principal secrets onto GitHub Actions Workload Identity Federation using `repo:acme/payments:ref:refs/heads/main`. Deployments ran cleanly for three weeks. To add a manual approval gate before production rollouts, a DevOps engineer added `environment: production` to the deploy job in `.github/workflows/release.yml` — without updating the Entra ID federated identity credential. Immediately, every production deployment failed at `azure/login@v2` with `AADSTS70021`. Believing the pipeline had lost Azure permissions, an on-call engineer spent 10 minutes adding `Contributor` at subscription scope — which had zero effect because the runner never obtained a token.
 
+**Phase 1: GitHub `environment` Changes `sub` Claim**
+
 ```mermaid
 sequenceDiagram
-    participant GH as GitHub Actions (environment production)
+    participant GH as GitHub Actions (env: production)
     participant OIDC as GitHub OIDC Issuer
     participant Entra as Entra ID Token Endpoint
-    participant FIC as Federated Credential (ref heads main)
 
     GH->>OIDC: Request ID token for job
-    OIDC-->>GH: JWT with sub repo acme/payments environment production
-    GH->>Entra: POST /oauth2/v2.0/token with client_assertion JWT
-    Entra->>FIC: Lookup matching iss, aud, and exact sub
-    FIC-->>Entra: No match found (configured sub is ref heads main)
-    Entra-->>GH: 401 AADSTS70021 No matching federated identity record found
-    Note over GH,Entra: Authn rejected before RBAC is ever evaluated
+    OIDC-->>GH: JWT (sub: repo:acme/payments:environment:production)
+    GH->>Entra: POST /token with client_assertion JWT
+```
+
+**Phase 2: `AADSTS70021` Fails Before RBAC**
+
+```mermaid
+sequenceDiagram
+    participant GH as GitHub Actions
+    participant Entra as Entra ID Token Endpoint
+    participant FIC as Federated Cred (ref: heads/main)
+
+    Entra->>FIC: Lookup matching iss, aud, exact sub
+    FIC-->>Entra: No match (configured sub is ref:heads/main)
+    Entra-->>GH: 401 AADSTS70021 (Rejected before RBAC)
 ```
 
 ### Root Cause Analysis

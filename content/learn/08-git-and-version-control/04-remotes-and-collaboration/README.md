@@ -16,30 +16,21 @@
 
 Git is a decentralized version control system. A remote repository on GitHub, GitLab, or Azure DevOps is not an authoritative master controller; it is simply another clone of the repository's DAG hosted on a remote server (typically as a `--bare` repository with no working directory):
 
+**Part 1: `git fetch` Flow (Read-Only Synchronization)**
+
+```mermaid
+flowchart TD
+    RemoteRef["Remote Branch<br/>(refs/heads/main)"] -->|git fetch| RemoteTracking["Remote-Tracking Ref<br/>(refs/remotes/origin/main)"]
+    RemoteDB["Remote Object Store<br/>(Bare Repo)"] -->|downloads objects| LocalDB["Local Object Store<br/>(.git/objects)"]
+    RemoteTracking -.->|upstream tracking| LocalBranch["Local Branch<br/>(refs/heads/main)"]
+```
+
+**Part 2: `git push` Flow (Uploading Local Commits)**
+
 ```mermaid
 flowchart LR
-    subgraph LocalMachine["Your Local Workstation"]
-        LocalBranch["Local Branch (refs/heads/main)"]
-        RemoteTracking["Remote-Tracking Ref (refs/remotes/origin/main)"]
-        LocalDB["Local Object Store (.git/objects)"]
-    end
-
-    subgraph Wire["Network Wire (SSH / HTTPS)"]
-        FetchPipe["git fetch (Downloads objects)"]
-        PushPipe["git push (Uploads commits)"]
-    end
-
-    subgraph RemoteServer["Remote Host (GitHub / GitLab)"]
-        RemoteRef["Remote Branch (refs/heads/main)"]
-        RemoteDB["Remote Object Store (Bare Repo)"]
-    end
-
-    LocalBranch -.->|Upstream tracking| RemoteTracking
-    RemoteTracking <-->|git fetch| FetchPipe
-    LocalBranch <-->|git push| PushPipe
-    FetchPipe <--> RemoteRef
-    PushPipe <--> RemoteRef
-    LocalDB <--> RemoteDB
+    LocalBranch["Local Branch<br/>(refs/heads/main)"] -->|git push| RemoteRef["Remote Branch<br/>(refs/heads/main)"]
+    LocalDB["Local Object Store<br/>(.git/objects)"] -->|uploads commits| RemoteDB["Remote Object Store<br/>(Bare Repo)"]
 ```
 
 ### The Three Branches You Must Track
@@ -126,23 +117,33 @@ git push origin main
 
 ## 5. Production War Story (`INC-2024-1201`): The Default `git pull` Merge Bubble Outage
 
+**Step 1: Divergent Pushes & Default `git pull` Merge**
+
 ```mermaid
 sequenceDiagram
     actor DevA as Developer Alice
     actor DevB as Developer Bob
     participant Origin as GitHub (origin/main)
-    participant CI as Automated Release Tagger
 
     Note over DevA,DevB: Both pull at 09:00 (Commit 100)
-    DevA->>Origin: git push origin main (Pushes Commit 101)
-    Note over DevB: Bob has Commit 102 locally and runs git push
+    DevA->>Origin: git push origin main (Commit 101)
+    DevB->>Origin: git push (has Commit 102 locally)
     Origin-->>DevB: Rejected (non-fast-forward)
-    Note over DevB: Bob runs raw "git pull" (defaults to 3-way merge)
-    Note over DevB: Creates commit: "Merge branch main of github.com"
-    DevB->>Origin: git push origin main
-    Note over Origin,CI: 20 developers repeat this 50 times in 2 days
-    Note over CI: Semantic-release parses linear commit history
-    Note over CI: 120 merge bubbles break version tagger (SEV-1 release block)
+    Note over DevB: Runs raw "git pull" (defaults to 3-way merge)
+    DevB->>Origin: Pushes "Merge branch main of github.com"
+```
+
+**Step 2: Merge Bubble Accumulation Breaks Release Tagger**
+
+```mermaid
+sequenceDiagram
+    participant Origin as GitHub (origin/main)
+    participant CI as Release Tagger
+
+    Note over Origin: 20 developers repeat this 50 times in 2 days
+    Origin->>CI: Trigger semantic-release tagger
+    Note over CI: Parses linear commit history
+    Note over CI: 120 merge bubbles break version tagger (SEV-1)
 ```
 
 ### The Incident

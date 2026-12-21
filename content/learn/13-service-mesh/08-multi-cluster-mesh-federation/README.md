@@ -19,42 +19,31 @@ Every module in this track so far — sidecar injection, traffic management, mTL
 
 Multi-primary, multi-network Istio federation splits control-plane coordination and data-plane forwarding across two distinct bridges:
 
+**Step 1: Shared Root CA & Cross-Cluster Control Plane**
+
 ```mermaid
-flowchart LR
-    RootCA["Shared Offline Root CA"]
-    RootCA -->|"Signs Intermediate A"| Istiod1["Cluster 1 istiod (network1)"]
-    RootCA -->|"Signs Intermediate B"| Istiod2["Cluster 2 istiod (network2)"]
+flowchart TD
+    RootCA["Shared Offline Root CA"] -->|Int. A| Istiod1["Cluster 1 istiod"]
+    RootCA -->|Int. B| Istiod2["Cluster 2 istiod"]
+    Istiod1 -->|Remote Secret| KubeAPI2["Cluster 2 API"]
+    Istiod2 -->|Remote Secret| KubeAPI1["Cluster 1 API"]
+```
 
-    subgraph C1["Cluster 1 (kind-cluster1)"]
-        Istiod1
-        KubeAPI1["Cluster 1 kube-apiserver"]
-        Sleep["sleep Pod (Cluster 1)"]
-        SvcMirror["Mirrored Service: helloworld"]
-        Istiod1 -->|"Watches local endpoints"| KubeAPI1
-        Sleep -->|"Calls helloworld.default:5000"| SvcMirror
-    end
+**Step 2: East-West mTLS Data Plane**
 
-    subgraph C2["Cluster 2 (kind-cluster2)"]
-        Istiod2
-        KubeAPI2["Cluster 2 kube-apiserver"]
-        EWGW["istio-eastwestgateway (:15443 MetalLB IP)"]
-        HWv2["helloworld-v2 Pod (Cluster 2)"]
-        Istiod2 -->|"Watches local endpoints"| KubeAPI2
-        EWGW -->|"End-to-End mTLS Passthrough"| HWv2
-    end
-
-    Istiod1 -->|"Remote Secret (in-network IP:6443)"| KubeAPI2
-    Istiod2 -->|"Remote Secret (in-network IP:6443)"| KubeAPI1
-    Sleep -->|"mTLS via East-West Gateway"| EWGW
+```mermaid
+flowchart TD
+    Sleep["sleep Pod (Cluster 1)"] -->|"mTLS via EWGW"| EWGW["istio-eastwestgateway (:15443)"]
+    EWGW -->|"End-to-End mTLS Passthrough"| HWv2["helloworld-v2 (Cluster 2)"]
 ```
 
 When healthy endpoints exist in **both** clusters without `localityLbSetting`, Envoy distributes requests across local and remote endpoints uniformly rather than pinning to the local cluster:
 
 ```mermaid
-flowchart LR
-    Client["sleep Sidecar (Cluster 1)"] -->|"Approx 50% Local Pool"| LocalPod["helloworld-v1 (Cluster 1 Pod)"]
-    Client -->|"Approx 50% Cross-Network Pool"| Gateway["Cluster 2 East-West Gateway"]
-    Gateway --> RemotePod["helloworld-v2 (Cluster 2 Pod)"]
+flowchart TD
+    Client["sleep Sidecar (Cluster 1)"] -->|"~50% Local Pool"| LocalPod["helloworld-v1 (Cluster 1)"]
+    Client -->|"~50% Remote Pool"| Gateway["Cluster 2 East-West Gateway"]
+    Gateway --> RemotePod["helloworld-v2 (Cluster 2)"]
 ```
 
 ### Core Concepts
@@ -114,19 +103,28 @@ This module's local lab uses two `kind` clusters plus **MetalLB** to give Istio'
 
 Platform engineers federated two regional clusters (`eu-west` and `us-east`) on different VNet ranges. Two issues compounded: (1) they forgot a `DestinationRule` with `localityLbSetting`, so Istio immediately split 50% of EU traffic across the Atlantic via the east-west gateway; (2) the remote secret pointing `eu-west`'s `istiod` at `us-east` was generated from a workstation kubeconfig using a private bastion `127.0.0.1` tunnel URL, so `eu-west` stopped receiving live endpoint updates from `us-east`.
 
+**Phase 1: Non-Routable Remote Secret (`127.0.0.1`)**
+
+```mermaid
+sequenceDiagram
+    participant EUIstiod as istiod (eu-west)
+    participant USAPI as kube-apiserver (us-east)
+
+    EUIstiod->>EUIstiod: Reads remote secret (https://127.0.0.1:54321)
+    EUIstiod--xUSAPI: Connection refused (127.0.0.1 is self)
+    Note over EUIstiod: Stale cache misses new us-east Pods
+```
+
+**Phase 2: Cross-Atlantic 50% Split Without Locality LB**
+
 ```mermaid
 sequenceDiagram
     participant EUApp as Checkout Pod (eu-west)
     participant EUProxy as Checkout Envoy (eu-west)
-    participant EUIstiod as istiod (eu-west)
     participant USEW as East-West Gateway (us-east)
-    participant USAPI as kube-apiserver (us-east)
 
-    EUIstiod->>EUIstiod: Reads remote secret server=https://127.0.0.1:54321
-    EUIstiod--xUSAPI: Connection refused (127.0.0.1 is self, not us-east!)
-    Note over EUIstiod: Stale endpoint cache misses newly scaled us-east Pods
     EUApp->>EUProxy: Call payments.prod.svc.cluster.local
-    EUProxy->>USEW: 50% of requests cross Atlantic (no localityLbSetting)
+    EUProxy->>USEW: 50% traffic crosses Atlantic (no localityLb)
     USEW-->>EUProxy: 195ms RTT response (p99 SLO breached)
 ```
 

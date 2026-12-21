@@ -90,11 +90,11 @@ print(celsius_to_fahrenheit(-40))
 This is the confusion that costs beginners the most time. `print` **shows** a value on the screen. `return` **gives** the value back to the code that called the function, which can then use it.
 
 ```mermaid
-flowchart LR
-    P["add_printing(2, 3)"] --> Screen["Writes 5 to screen"]
-    P --> RetNone["Returns None to caller"]
-    R["add_returning(2, 3)"] --> RetVal["Returns 5 to caller"]
-    RetVal --> Reuse["Caller stores x = 5"]
+flowchart TD
+    P["add_printing(2, 3)"] --> Screen["Writes 5"]
+    P --> RetNone["Returns None"]
+    R["add_returning(2, 3)"] --> RetVal["Returns 5"]
+    RetVal --> Reuse["x = 5"]
 ```
 
 ```python

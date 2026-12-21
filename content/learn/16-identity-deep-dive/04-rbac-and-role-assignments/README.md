@@ -19,27 +19,21 @@ Every module so far ended the same way: the identity authenticated, but it still
 
 Azure evaluates authorization through an additive allow-only model (combined with explicit Azure Policy `Deny` or Deny Assignments). Role assignments attach at any tier in the four-level scope tree and **inherit downward** to every child resource beneath that node. Crucially, Azure RBAC is governed by Azure Resource Manager (ARM) and stays strictly separate from Kubernetes API Server RBAC unless bridged via `--enable-azure-rbac`:
 
+**Step 1: Azure RBAC Scope Tree (Downward Inheritance)**
+
 ```mermaid
-flowchart TB
-    subgraph Hierarchy["Azure RBAC Scope Tree (Downward Inheritance)"]
-        MG["Management Group (Org-Wide Governance)"]
-        SUB["Subscription (Billing and Quota Boundary)"]
-        RG["Resource Group (Workload Lifecycle Unit)"]
-        KV["Single Resource (Key Vault or ACR)"]
-        MG -->|Inherits downward| SUB
-        SUB -->|Inherits downward| RG
-        RG -->|Inherits downward| KV
-    end
+flowchart TD
+    MG["Management Group"] -->|Inherits| SUB["Subscription"]
+    SUB -->|Inherits| RG["Resource Group"]
+    RG -->|Inherits| KV["Key Vault / ACR"]
+```
 
-    subgraph Planes["Authorization Enforcement Planes"]
-        ARM["Azure Resource Manager (Actions and DataActions)"]
-        K8S["Kubernetes API Server (RoleBinding and ClusterRoleBinding)"]
-        PIM["Entra PIM (Just-in-Time Eligible Role Activation)"]
-        PIM -->|Activates time-bound grant| ARM
-    end
+**Step 2: Authorization Enforcement Planes**
 
-    KV -->|Evaluated by| ARM
-    ARM -.->|Separate unless --enable-azure-rbac| K8S
+```mermaid
+flowchart TD
+    PIM["Entra PIM (JIT)"] -->|Activates| ARM["ARM (Actions & DataActions)"]
+    ARM -.->|"Separate unless --enable-azure-rbac"| K8S["K8s RBAC (RoleBinding)"]
 ```
 
 ### The three parts of every role assignment
@@ -165,18 +159,29 @@ Custom role definition (`custom-role.json`), created with `az role definition cr
 
 A backend engineer deployed a new RBAC-enabled Azure Key Vault (`--enable-rbac-authorization true`) for a billing service. On startup, the container returned `403 Forbidden (Caller is not authorized to perform action on resource: Microsoft.KeyVault/vaults/secrets/getSecret/action)`. During emergency triage, another engineer attempted to "unblock first and tighten later" by granting `Contributor` to the service's Managed Identity at **subscription scope**. The service still failed with the exact same `403`. Security SIEM immediately triggered a high-severity alert for a broad `Contributor` assignment attached to a runtime workload principal.
 
+**Phase 1: `Contributor` Lacks `DataActions`**
+
 ```mermaid
 sequenceDiagram
-    participant App as Billing Pod (Managed Identity)
+    participant App as Billing Pod (MI)
     participant KV as Key Vault (RBAC Mode)
+    participant ARM as Azure RBAC Evaluator
+
+    App->>KV: GET /secrets/stripe-api-key
+    KV->>ARM: Check DataAction secrets/getSecret/action
+    ARM-->>KV: Denied (Contributor has zero DataActions)
+    KV-->>App: 403 Forbidden (AccessDenied)
+```
+
+**Phase 2: Broad Subscription Assignment Triggers SIEM**
+
+```mermaid
+sequenceDiagram
     participant ARM as Azure RBAC Evaluator
     participant Sec as Security Audit Log
 
-    App->>KV: GET /secrets/stripe-api-key
-    KV->>ARM: Check DataAction secrets/getSecret/action for principalId
-    ARM-->>KV: Denied (Contributor has Actions only, zero DataActions)
-    KV-->>App: 403 Forbidden (AccessDenied)
     ARM->>Sec: Alert Subscription Contributor assigned to workload SP
+    Note over Sec: High-severity SIEM alert fired
 ```
 
 ### Root Cause Analysis

@@ -44,7 +44,7 @@ False
 ```
 
 ```mermaid
-flowchart LR
+flowchart TD
     Key["Key: 'coffee'"] --> Hash["hash('coffee')"]
     Hash --> Slot["Hash Table Slot"]
     Slot --> Val["Value: 3.75 (O(1) average)"]

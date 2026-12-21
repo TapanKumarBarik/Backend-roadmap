@@ -19,35 +19,29 @@ Everything in modules 00-03 is a recovery mechanism you *believe* works: failove
 
 Chaos engineering is an empirical feedback loop gated by observability and strict containment boundaries. You establish a baseline SLI first, bound the target, traffic, and duration before injecting a fault, and automatically trip the abort switch if SLO burn crosses your pre-agreed threshold:
 
+**Step 1: Pre-Flight Gate**
+
 ```mermaid
-flowchart LR
-    subgraph Prep["Pre-Flight Gate"]
-        SS["1. Define Steady State (Track 12 SLI)"]
-        HYP["2. Form Falsifiable Hypothesis (Track 20 SLO)"]
-        BR["Bound Blast Radius (Target + Traffic + Time-Box)"]
-        SS --> HYP
-        HYP --> BR
-    end
+flowchart TD
+    SS["1. Define Steady State\n(Track 12 SLI)"]
+    HYP["2. Form Falsifiable Hypothesis\n(Track 20 SLO)"]
+    BR["Bound Blast Radius\n(Target + Traffic + Time-Box)"]
 
-    subgraph Exec["Controlled Fault Execution"]
-        INJ["3. Inject Smallest Real Fault"]
-        OBS["4. Observe Dashboards and Tracing"]
-        GATE{"Steady State Held?"}
-        ABORT["Big Red Button (Abort and Restore)"]
-        INJ --> OBS
-        OBS --> GATE
-        GATE -->|Breaches abort criteria| ABORT
-    end
+    SS --> HYP --> BR
+```
 
-    subgraph Outcome["Empirical Deliverable"]
-        VALID["Hypothesis Validated (Evidence Gained)"]
-        FIX["5. Hypothesis Falsified (Gap Found -> Fix in Module 07)"]
-    end
+**Step 2: Controlled Fault Execution & Outcome**
 
-    BR --> INJ
+```mermaid
+flowchart TD
+    INJ["3. Inject Smallest Real Fault\n-> 4. Observe Tracing & SLOs"]
+    GATE["Steady State Held?"]
+    VALID["Hypothesis Validated\n(Evidence Gained)"]
+    FIX["5. Hypothesis Falsified / Aborted\n(Gap Found -> Fix in Module 07)"]
+
+    INJ --> GATE
     GATE -->|Yes within SLO| VALID
-    GATE -->|No degradation exposed| FIX
-    ABORT --> FIX
+    GATE -->|No / Abort tripped| FIX
 ```
 
 ### The core principle: experiments, not breakage
@@ -169,16 +163,14 @@ A checkout service ran with `replicas: 3` and passed an informal ad-hoc test mon
 ```mermaid
 sequenceDiagram
     participant Client as Checkout Traffic
-    participant Ingress as Ingress / Service
-    participant NodeA as VM Node-A (3 of 3 Pods)
-    participant Control as AKS Upgrade Controller
+    participant NodeA as VM Node-A (3/3 Pods)
+    participant Control as AKS Upgrade Ctrl
 
-    Note over NodeA: Missing topologySpreadConstraints and PDB
-    Client->>Ingress: POST /api/checkout (steady 200 OK)
-    Control->>NodeA: Cordon and drain Node-A for kernel patch
-    NodeA-->>Control: Evicts all 3 checkout pods simultaneously
-    Ingress-->>Client: 503 Service Unavailable (0 ready endpoints)
-    Note over Client,Ingress: Prior ad-hoc pod kill never tested node fault domain
+    Note over NodeA: Missing topologySpreadConstraints & PDB
+    Client->>NodeA: POST /api/checkout (200 OK)
+    Control->>NodeA: Cordon & drain Node-A for kernel patch
+    NodeA-->>Control: Evicts all 3 pods simultaneously
+    NodeA-->>Client: 503 Service Unavailable (0 endpoints)
 ```
 
 ### Root Cause Analysis

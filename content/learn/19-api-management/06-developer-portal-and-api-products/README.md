@@ -19,23 +19,31 @@ You've built the machinery — a fronted, versioned, policy-protected, privately
 
 Products sit between consumers and your APIs. A developer discovers published products in the **Developer Portal**, accepts legal terms, passes optional approval, receives a **product-scoped subscription** with two rotating keys, and sends runtime calls through APIM's nested policy pipeline (`Global → Product → API → Operation`):
 
+**Step 1: Portal Onboarding & Subscription Issuance**
+
 ```mermaid
-flowchart LR
-    Dev["API Consumer"] -->|1. Sign up & Accept Terms| Portal["Managed Developer Portal (Classic Tier Published)"]
-    Portal -->|2a. approvalRequired false| Instant["Instant Active Subscription"]
-    Portal -->|2b. approvalRequired true| Pending["Pending Admin Approval"]
-    Pending -->|Publisher Approves| Instant
+flowchart TD
+    Portal["1. Consumer -> Developer Portal\n(Sign up + Accept Terms)"]
+    Instant["Instant Active\nSubscription"]
+    Pending["Pending Admin\nApproval"]
+    KeyScope["Subscription Scope\n(Primary + Secondary Keys)"]
 
-    Instant -->|Issues Primary + Secondary Key| KeyScope["Subscription Scope (/products/free or /products/partner)"]
+    Portal -->|approvalRequired false| Instant
+    Portal -->|approvalRequired true| Pending
+    Pending -->|Publisher approves| Instant
+    Instant --> KeyScope
+```
 
-    subgraph Runtime["Gateway Policy Evaluation Pipeline"]
-        Global["Global Policy"] --> ProdPol["Product Policy (quota-by-key / rate-limit)"]
-        ProdPol --> APIPol["API Policy (validate-jwt)"]
-        APIPol --> OpPol["Operation Policy"]
-        OpPol --> BE["Backend Service"]
-    end
+**Step 2: Nested Gateway Policy Pipeline**
 
-    KeyScope -->|3. Runtime Call + Ocp-Apim-Subscription-Key| Global
+```mermaid
+flowchart TD
+    Global["1. Global Policy"]
+    ProdPol["2. Product Policy\n(quota-by-key / rate-limit)"]
+    APIPol["3. API & Op Policy\n(validate-jwt)"]
+    BE["4. Backend Service"]
+
+    Global --> ProdPol --> APIPol --> BE
 ```
 
 ### Products: packaging APIs for consumers
@@ -129,20 +137,31 @@ Flag-by-flag breakdowns:
 
 A platform team configured a `Partner` product with `<quota calls="10000" renewal-period="86400" />` intending to give *each* partner 10,000 calls/day. When Partner A entered a retry loop, Partner B and Partner C were immediately locked out. Worse, an operator regenerated Partner A's primary key directly instead of rotating via the secondary key first.
 
+**Phase 1: Shared `<quota>` Starvation**
+
 ```mermaid
 sequenceDiagram
-    participant PartnerA as Partner A (Retry Loop)
-    participant PartnerB as Partner B (Healthy)
+    participant PartnerA as Partner A (Retry)
     participant APIM as APIM Gateway
-    participant Ops as Platform Engineer
+    participant PartnerB as Partner B (Healthy)
 
-    PartnerA->>APIM: 10000 burst calls with Partner A Primary Key
-    APIM-->>PartnerA: HTTP 200 OK until shared product quota hits 10000
-    PartnerB->>APIM: Normal production call with Partner B Key
-    APIM-->>PartnerB: HTTP 403 Quota Exceeded product pool exhausted
-    Ops->>APIM: Switches policy to quota-by-key (context.Subscription.Id)
-    PartnerB->>APIM: Retries call with Partner B Key
-    APIM-->>PartnerB: HTTP 200 OK isolated per-subscription budget
+    PartnerA->>APIM: 10,000 burst calls (Key A)
+    APIM-->>PartnerA: 200 OK until shared quota = 0
+    PartnerB->>APIM: Normal call (Key B)
+    APIM-->>PartnerB: 403 Quota Exceeded (pool exhausted)
+```
+
+**Phase 2: `quota-by-key` Isolation**
+
+```mermaid
+sequenceDiagram
+    participant Ops as Platform Engineer
+    participant APIM as APIM Gateway
+    participant PartnerB as Partner B (Healthy)
+
+    Ops->>APIM: Switch to quota-by-key (Subscription.Id)
+    PartnerB->>APIM: Retry call (Key B)
+    APIM-->>PartnerB: 200 OK (isolated per-sub budget)
 ```
 
 ### Root Cause Analysis

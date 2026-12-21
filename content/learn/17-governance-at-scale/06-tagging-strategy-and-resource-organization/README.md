@@ -19,15 +19,20 @@ You've structured the org (management groups), governed it (initiatives), and pr
 
 Unlike Azure RBAC and Azure Policy (which flow down automatically from Management Groups to Subscriptions and Resource Groups), **Azure Resource Tags stop at the scope where you wrote them**. To turn tags into reliable metadata for Cost Management and Resource Graph queries, your platform uses policy enforcement (`Deny` + `Modify`) and IaC `locals`:
 
+**Step 1: Tag Non-Inheritance & Policy Enforcement**
+
 ```mermaid
 flowchart TD
-    Sub["Subscription (Tags Do NOT Auto-Inherit)"] --> RG["Resource Group (Has CostCenter, Environment, Owner, DataClassification)"]
-    RG -.->|No automatic tag inheritance| ResCreate["New Resource Deployment"]
-    IaC["Terraform locals.common_tags"] -->|Applies tags explicitly on each resource| ResCreate
-    PolicyDeny["Policy: Require a Tag (Effect = Deny)"] -->|Blocks untagged creation at ARM| ResCreate
-    PolicyMod["Policy: Inherit Tag from RG (Effect = Modify + MI)"] -->|Copies missing tag down and backfills| ResCreate
-    ResCreate -->|Emits usage records stamped with creation tags| Cost["Azure Cost Management (Track 21 Showback)"]
-    ResCreate -->|Indexed across all subscriptions| Graph["Azure Resource Graph Compliance Queries"]
+    RG["RG (CostCenter, Owner)"] -.->|No Auto-Inherit| ResCreate["New Resource Deployment"]
+    Enforce["Terraform locals + Policy (Deny / Modify)"] -->|Applies/Enforces| ResCreate
+```
+
+**Step 2: FinOps & Resource Graph Telemetry**
+
+```mermaid
+flowchart TD
+    ResCreate["Tagged Resource"] -->|Usage Records| Cost["Azure Cost Management (Showback)"]
+    ResCreate -->|Indexed Across Subs| Graph["Azure Resource Graph Queries"]
 ```
 
 ### Tags are queryable metadata, and the taxonomy is the point
@@ -155,19 +160,29 @@ resource "azurerm_storage_account" "app" {
 
 A data engineering squad provisioned a fleet of high-memory compute nodes into a pre-tagged Resource Group (`CostCenter=CC-4400`) assuming Azure worked like RBAC and auto-inherited the RG's tags down to child VMs and managed disks. Because the org's tagging policy was still in `Audit` mode, Azure Resource Manager allowed the untagged compute resources to spin up and emit usage records for an entire month:
 
+**Phase 1: Audit Mode Allows Untagged Compute (\$40k)**
+
 ```mermaid
 sequenceDiagram
     participant Team as Data Engineering CLI
     participant ARM as Azure Resource Manager
-    participant Policy as Azure Policy (Audit Mode)
-    participant Billing as Cost Management Pipeline
+    participant Billing as Cost Management
 
-    Team->>ARM: Deploys untagged compute into tagged RG (assumes inheritance)
-    Policy-->>ARM: Logs Audit warning only and permits creation
-    ARM->>Billing: Streams 28 days of usage with empty tags
-    Billing-->>Team: Month-end bill shows 40k USD Unallocated
-    Team->>ARM: Runs az resource tag --tags Project=ml-v2 without --is-incremental
-    ARM-->>Team: Replaces entire tag map and wipes CostCenter and Owner
+    Team->>ARM: Deploy untagged compute in tagged RG
+    Note over ARM: Policy in Audit mode logs warning & allows
+    ARM->>Billing: Stream 28 days of usage with empty tags
+    Billing-->>Team: Month-end bill shows $40k Unallocated
+```
+
+**Phase 2: Bulk Tag Without `--is-incremental` Wipes Tags**
+
+```mermaid
+sequenceDiagram
+    participant Team as Data Engineering CLI
+    participant ARM as Azure Resource Manager
+
+    Team->>ARM: az resource tag --tags Project=ml-v2 (no --is-incremental)
+    ARM-->>Team: Replaces tag map & wipes CostCenter/Owner
 ```
 
 When finance flagged the \$40,000 unallocated spike, a well-meaning engineer ran a bulk `az resource tag --tags Project=ml-v2` loop across resources to annotate them — omitting `--is-incremental` — wiping every existing tag key on 140 resources.

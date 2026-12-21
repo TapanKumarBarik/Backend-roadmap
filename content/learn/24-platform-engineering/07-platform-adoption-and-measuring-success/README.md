@@ -19,15 +19,30 @@ You can build a technically flawless platform — great golden paths, a slick po
 
 A sustainable internal platform runs as a continuous product feedback loop rather than a one-time infrastructure delivery project. Discovery with non-adopting teams feeds a prioritized backlog, which evolves versioned golden paths whose true impact is verified through triangulated quantitative and qualitative telemetry:
 
+**Step 1: Discovery to Paved Road Delivery**
+
 ```mermaid
-flowchart LR
-    Discovery["Product Discovery (Developer Interviews and Friction Logs)"] -->|Identifies high-friction workflows| Backlog["Prioritized Roadmap (Adoption Impact vs. Effort)"]
-    Backlog -->|Ships versioned improvements| PavedRoad["Golden Path + Migration Tooling (Deprecations Handled Safely)"]
-    PavedRoad -->|Generates organic usage signals| Telemetry["Triangulated Signals (DORA + Time-to-Deploy + SPACE Survey)"]
-    Telemetry -->|Evaluates chasm crossing| Decision{"Adoption Growing?"}
-    Decision -->|Yes - Expand majority| Discovery
-    Decision -->|No - Low usage after 1y| Sunset["Fix, Pivot, or Sunset Capability (Avoid Sunk Cost)"]
-    Sunset --> Discovery
+flowchart TD
+    Discovery["1. Product Discovery\n(Developer Interviews & Friction Logs)"]
+    Backlog["2. Prioritized Roadmap\n(Adoption Impact vs Effort)"]
+    PavedRoad["3. Golden Path + Migration Tooling\n(Safe Deprecations)"]
+
+    Discovery -->|High-friction workflows| Backlog
+    Backlog -->|Versioned improvements| PavedRoad
+```
+
+**Step 2: Adoption Telemetry & Lifecycle Decision**
+
+```mermaid
+flowchart TD
+    Telemetry["4. Triangulated Signals\n(DORA + Time-to-Deploy + SPACE)"]
+    Decision["Adoption Growing?"]
+    Expand["Yes -> Expand Majority\n(Feed Discovery)"]
+    Sunset["No -> Fix, Pivot, or Sunset\n(Avoid Sunk Cost)"]
+
+    Telemetry --> Decision
+    Decision -->|Yes| Expand
+    Decision -->|No| Sunset
 ```
 
 ### Adoption is the metric — output is a vanity metric
@@ -125,18 +140,15 @@ To accelerate return on platform investment, engineering leadership mandated tha
 
 ```mermaid
 sequenceDiagram
-    participant Exec as Engineering Leadership
+    participant Exec as Eng Leadership
     participant Platform as Platform Team
-    participant Dev as Pragmatic Majority Team
-    participant ShadowCI as Legacy Jenkins Pipeline
+    participant Dev as Product Team
 
-    Exec->>Platform: Mandate 100 percent portal onboarding by Q2
-    Platform->>Exec: Reports 100 percent catalog registration metric
-    Dev->>Platform: Commits empty catalog-info.yaml stub to pass check
-    Dev->>ShadowCI: Ships real production releases bypassing golden path
-    Dev->>Platform: Opens 3x manual Jira tickets for DB exceptions
-    Platform->>Dev: Runs discovery interviews after dismal SPACE survey
-    Note over Platform: Only 46 percent of services actively deploy via GitOps
+    Exec->>Platform: Mandate 100% portal onboarding by Q2
+    Platform->>Exec: Report 100% catalog registration metric
+    Dev->>Platform: Commit empty catalog-info.yaml stub
+    Dev->>Dev: Ship real releases via legacy Jenkins
+    Platform->>Dev: SPACE survey reveals 46% real GitOps adoption
 ```
 
 ### Root Cause Analysis

@@ -15,31 +15,52 @@
 
 A production image pipeline does not merely invoke `docker build`. It standardizes metadata extraction, multi-architecture compilation, BuildKit layer caching, vulnerability scanning, and cryptographic artifact signing:
 
+**Part 1: Metadata Tagging & BuildKit Cache Restore**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Git as GitHub Event (Commit / Tag)
-    participant Meta as docker/metadata-action
+    participant Git as GitHub Event
     participant Buildx as Docker Buildx (BuildKit)
-    participant Cache as GitHub Actions Cache (type=gha)
-    participant Scanner as Trivy Security Scanner
-    participant Registry as OCI Registry (ACR / GHCR)
-    participant Cosign as Sigstore Cosign
+    participant Cache as GHA Cache (type=gha)
 
-    Git->>Meta: Pass commit SHA, branch, and semver tag
-    Meta-->>Buildx: Generated Tags: [sha-a1b2c3d, v1.4.2]
-    Buildx->>Cache: Check for cached layers from previous runs
-    Cache-->>Buildx: Hit: Base OS & Dependency layers restored!
-    Buildx->>Buildx: Compile application layer only (30s vs 5m)
+    Git->>Buildx: Pass commit SHA & semver tag
+    Note over Buildx: Metadata tags: [sha-a1b2c3d, v1.4.2]
+    Buildx->>Cache: Check for cached layers
+    Cache-->>Buildx: Hit: Base OS & deps restored
+    Note over Buildx: Compile app layer only (30s vs 5m)
+```
+
+**Part 2: Vulnerability Scanning Gate**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Buildx as Docker Buildx
+    participant Scanner as Trivy Scanner
+    participant Git as Pipeline Status
+
     Buildx->>Scanner: Scan image filesystem for CVEs
     alt Critical / High CVE Found
-        Scanner-->>Git: Fails Pipeline! Block registry push.
+        Scanner-->>Git: Fail pipeline & block push
     else Zero High/Critical CVEs
-        Scanner->>Registry: Push Multi-Platform Image + Manifest List
-        Registry-->>Buildx: Returns Immutable Digest: sha256:7f9b84a...
-        Buildx->>Cosign: Cryptographically sign OCI digest via OIDC
-        Cosign->>Registry: Attach signature to image manifest
+        Scanner-->>Buildx: Security gate passed
     end
+```
+
+**Part 3: Multi-Arch Push & Cosign Digest Signing**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Buildx as Docker Buildx
+    participant Registry as OCI Registry (ACR/GHCR)
+    participant Cosign as Sigstore Cosign
+
+    Buildx->>Registry: Push multi-platform manifest list
+    Registry-->>Buildx: Return digest sha256:7f9b84a
+    Buildx->>Cosign: Sign OCI digest via OIDC
+    Cosign->>Registry: Attach signature to manifest
 ```
 
 ---
@@ -48,21 +69,17 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    subgraph RegistryNamespace ["OCI Container Registry (myacr.azurecr.io/order-api)"]
-        subgraph Tags ["Mutable Human Pointers (Tags)"]
-            Tag1["tag: v1.4.2 (Release Pointer)"]
-            Tag2["tag: sha-a1b2c3d (Git Commit Pointer)"]
-            Tag3["tag: latest (Convenience Pointer)"]
-        end
+    subgraph Tags ["Mutable Human Pointers (Tags)"]
+        Tag1["v1.4.2<br/>(Release)"]
+        Tag2["sha-a1b2c3d<br/>(Commit)"]
+        Tag3["latest<br/>(Mutable)"]
+    end
 
-        subgraph OCIIndex ["OCI Image Index / Manifest List"]
-            IndexDigest["Immutable Content Digest<br/>sha256:88a91bf..."]
-        end
+    IndexDigest["OCI Image Index / Manifest List<br/>Immutable: sha256:88a91bf..."]
 
-        subgraph ArchManifests ["Architecture-Specific Manifests"]
-            LinuxAMD["linux/amd64 Manifest<br/>(Blob layers: OS, Deps, Binary)"]
-            LinuxARM["linux/arm64 Manifest<br/>(Blob layers: OS, Deps, Binary)"]
-        end
+    subgraph Arch ["Architecture Manifests"]
+        LinuxAMD["linux/amd64<br/>(OS, Deps, Binary)"]
+        LinuxARM["linux/arm64<br/>(OS, Deps, Binary)"]
     end
 
     Tag1 --> IndexDigest
@@ -107,24 +124,35 @@ Because of the misordered layers, Docker BuildKit invalidated the entire layer c
 
 ### The Catastrophic Failure Sequence
 
+**Part 1: Layer Cache Bust & Registry Quota Exhaustion**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Developer
-    participant Git as GitHub Actions
-    participant Docker as Docker Buildx Engine
+    participant Docker as Docker Buildx
     participant ACR as Azure Container Registry
-    actor Sec as Security Ops
 
-    Dev->>Git: Commit Dockerfile refactoring: Moves 'COPY . .' to top
-    Note over Git,Docker: Every commit invalidates layer cache at Step 2!<br/>Re-downloads all 450MB of npm dependencies every run!
-    Docker->>ACR: Pushes full un-deduplicated 1.2GB image layers on every build
-    Note over ACR: ACR storage quota hits 100% capacity!<br/>Storage engine enters read-only lockdown mode!
-    Sec->>Git: Urgent CVE Hotfix: Emergency patch for authentication bypass
-    Git->>Docker: Build emergency patch image
-    Docker->>ACR: docker push myacr.azurecr.io/telehealth:sha-hotfix
-    ACR-->>Docker: ERROR: 429 Disk Quota Exceeded: Registry is read-only!
-    Docker-->>Git: Pipeline failed! Emergency deployment blocked!
+    Dev->>Docker: Commit Dockerfile moving 'COPY . .' to top
+    Note over Docker: Every commit busts cache at Step 2<br/>Re-downloads 450MB npm deps
+    Docker->>ACR: Push un-deduplicated 1.2GB layers
+    Note over ACR: Storage quota hits 100%<br/>Registry enters read-only lockdown
+```
+
+**Part 2: Emergency CVE Patch Blocked by Read-Only Registry**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Sec as Security Ops
+    participant Docker as Docker Buildx
+    participant ACR as Azure Container Registry
+
+    Sec->>Docker: Urgent CVE auth-bypass hotfix
+    Note over Docker: Builds emergency patch image
+    Docker->>ACR: Push telehealth:sha-hotfix
+    ACR-->>Docker: 429 Disk Quota Exceeded (Read-Only)
+    Docker-->>Sec: Pipeline failed - deploy blocked
 ```
 
 ### Root Cause Analysis

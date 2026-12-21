@@ -19,34 +19,30 @@ This is the module the whole track was built to reach. In [track 03 module 09](.
 
 An autoscaler only sees what its metrics pipeline reports. Between traffic arriving and new capacity serving requests, multiple scrape, evaluation, scheduling, and readiness delays stack up—and if the workload is I/O-bound while the HPA watches CPU, the control loop never triggers at all:
 
+**Step 1: Open-Model Load & Signal Split**
+
 ```mermaid
 flowchart LR
-    subgraph Load["1. Open-Model Load Plane"]
-        K6["k6 Arrival-Rate Generator or ALT"]
-    end
+    K6["k6 Arrival-Rate\nor ALT"]
+    CPUApp["CPU-Bound Handler\n(CPU Signal Rises)"]
+    IOApp["I/O-Bound Handler\n(Waits on DB, CPU Calm)"]
 
-    subgraph Workload["2. Application Pods"]
-        CPUApp["CPU-Bound Handler (CPU Rises)"]
-        IOApp["I/O-Bound Handler (Waits on DB, CPU Calm)"]
-    end
+    K6 -->|Sustained RPS| CPUApp
+    K6 -->|Sustained RPS| IOApp
+```
 
-    subgraph Control["3. Autoscaler Control Loop"]
-        Metrics["metrics-server or Prometheus"]
-        HPA["HPA / KEDA Eval Loop (~15s Sync)"]
-        Lag["Scale Lag (Schedule, Pull, Readiness Probe)"]
-        Metrics -->|Scrapes target signal| HPA
-        HPA -->|Increases desiredReplicas| Lag
-    end
+**Step 2: Autoscaler Control Loop & Timeline**
 
-    subgraph Obs["4. Correlated Grafana Timeline"]
-        Panels["Offered RPS, Watched Metric, Replicas, Client p95"]
-    end
+```mermaid
+flowchart TD
+    Metrics["metrics-server / Prometheus"]
+    HPA["HPA / KEDA Eval Loop\n(~15s Sync)"]
+    Lag["Scale Lag\n(Schedule, Pull, Readiness)"]
+    Panels["Correlated Grafana Timeline\n(RPS, Watched Metric, Replicas, p95)"]
 
-    K6 -->|Sustained RPS| Workload
-    CPUApp -->|Moves CPU signal| Metrics
-    IOApp -->|Leaves CPU flat, stalls on I/O| Metrics
-    Workload -->|Metrics & Latency| Obs
-    Control -->|Capacity updates| Obs
+    Metrics -->|Scrape signal| HPA
+    HPA -->|desiredReplicas| Lag
+    Lag --> Panels
 ```
 
 ### The demo proved the mechanism; you're proving the system
@@ -134,17 +130,15 @@ An order-orchestration service was validated prior to launch using a closed-VU l
 
 ```mermaid
 sequenceDiagram
-    participant Traffic as Flash Sale Users (380 RPS)
+    participant Traffic as Flash Sale (380 RPS)
     participant Pods as Order API (2 Replicas)
-    participant Downstream as Payment & DB I/O
-    participant HPA as Kubernetes HPA (60% CPU Target)
+    participant HPA as K8s HPA (60% CPU)
 
     Traffic->>Pods: Burst of concurrent checkout calls
-    Pods->>Downstream: Open I/O waits (worker slots saturate)
-    Note over Pods: Worker queue fills, p95 hits 11.4s
+    Note over Pods: Downstream I/O saturates worker queue (p95 11.4s)
     HPA->>Pods: Scrape metrics-server CPU
-    Pods-->>HPA: Reports 22% CPU (mostly waiting on I/O)
-    Note over HPA: 22% < 60% target, desiredReplicas stays 2
+    Pods-->>HPA: 22% CPU (mostly waiting on I/O)
+    Note over HPA: 22% < 60% target -> desiredReplicas stays 2
     Pods-->>Traffic: 504 Gateway Timeout queue overflow
 ```
 

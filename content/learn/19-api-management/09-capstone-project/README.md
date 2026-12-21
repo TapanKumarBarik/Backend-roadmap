@@ -21,21 +21,33 @@ This is the last module of the API Management track. There's no new concept sect
 
 Every module from 00–07 fits into one cohesive request pipeline—where edge metering (`Product` + `rate-limit-by-key`), workload authorization (`validate-jwt`), versioned routing (`v1` / `v2` + revisions), private VNet backend resolution (`set-backend-service` + Private DNS), and correlated observability (`GatewayLogs` + `traceparent`) work together:
 
+**Step 1: Edge Metering, Auth & Version Routing**
+
 ```mermaid
-flowchart LR
-    Consumer["API Consumer (Product Key + Entra JWT)"] -->|1. HTTPS + traceparent| Edge
+flowchart TD
+    Consumer["API Consumer\n(Product Key + Entra JWT)"]
+    Edge["Product Key + Quota +\nrate-limit-by-key"]
+    JWT["validate-jwt\n(Entra aud, iss, scp)"]
+    Version["Version Set (v1 / v2)\n+ Promoted Revision"]
 
-    subgraph APIM["APIM Developer Gateway (apim-subnet)"]
-        Edge["Product Subscription Check"] -->|2. Key Valid| Quota["Product Quota + rate-limit-by-key (Subscription.Id)"]
-        Quota -->|3. Within Budget| JWT["validate-jwt (Entra aud, iss, scp)"]
-        JWT -->|4. Authorized| Version["Version Set (v1 / v2) + Promoted Revision"]
-        Version -->|5. set-backend-service| NamedBE["Named Backend (orders-be)"]
-    end
+    Consumer -->|1. HTTPS + traceparent| Edge
+    Edge -->|2. Within budget| JWT
+    JWT -->|3. Authorized| Version
+```
 
-    NamedBE -->|6. Resolves private IP| DNS["Private DNS Zone (VNet Linked)"]
-    NamedBE -->|7. Private VNet Leg| ACA["Internal Container Apps Env (orders)"]
-    APIM -->|8. GatewayLogs + Spans| Obs["Log Analytics + Application Insights"]
-    ACA -->|9. Backend Spans| Obs
+**Step 2: Private VNet Backend & Observability**
+
+```mermaid
+flowchart TD
+    NamedBE["Named Backend\n(orders-be)"]
+    DNS["Private DNS Zone\n(VNet Linked)"]
+    ACA["Internal Container App\n(orders)"]
+    Obs["Log Analytics +\nApplication Insights"]
+
+    NamedBE -->|4. Resolve IP| DNS
+    NamedBE -->|5. Private VNet call| ACA
+    NamedBE -->|6. GatewayLogs| Obs
+    ACA -->|7. Backend spans| Obs
 ```
 
 ### The Project (Build Order)
@@ -95,23 +107,33 @@ Work through these in order; each depends on the previous ones actually working,
 
 During final capstone integration testing, an engineer promoted Revision 2 of `/v2/orders` with an updated inbound `validate-jwt` policy. Immediately, valid Entra tokens failed with `401 Unauthorized`, and load tests showed the product-scope quota had silently stopped counting.
 
+**Phase 1: Omitted `<base />` & Audience Mismatch**
+
 ```mermaid
 sequenceDiagram
     participant Client as Consumer App
     participant Entra as Entra ID
-    participant APIM as APIM Gateway (v2 Rev 2)
+    participant APIM as APIM (v2 Rev 2)
+
+    Client->>Entra: Get token (api://orders-api)
+    Entra-->>Client: JWT (aud api://orders-api, scp Orders.Read)
+    Client->>APIM: GET /v2/orders (Key + JWT)
+    Note over APIM: Rev 2 omitted <base /> (product quota skipped)
+    APIM-->>Client: 401 Unauthorized (checks bare GUID aud)
+```
+
+**Phase 2: Policy Fix & Private VNet Flow**
+
+```mermaid
+sequenceDiagram
+    participant Client as Consumer App
+    participant APIM as APIM (v2 Rev 2)
     participant BE as Private ACA Backend
 
-    Client->>Entra: az account get-access-token --resource api://orders-api
-    Entra-->>Client: Returns JWT with aud api://orders-api and scp Orders.Read
-    Client->>APIM: GET /v2/orders with Subscription Key and JWT
-    Note over APIM: Rev 2 API policy omitted base tag so product quota skipped
-    APIM->>APIM: validate-jwt checks bare GUID instead of api://orders-api
-    APIM-->>Client: HTTP 401 Unauthorized audience mismatch
-    Note over APIM: Engineer restores base tag and aligns audiences XML
-    Client->>APIM: Retries GET /v2/orders
-    APIM->>BE: Proxies over VNet with traceparent header
-    BE-->>Client: HTTP 200 OK from private backend
+    Note over APIM: Restore <base /> and align audiences XML
+    Client->>APIM: Retry GET /v2/orders
+    APIM->>BE: Proxy over VNet with traceparent
+    BE-->>Client: 200 OK from private backend
 ```
 
 ### Root Cause Analysis

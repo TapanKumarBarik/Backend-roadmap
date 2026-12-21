@@ -19,30 +19,32 @@ Module 00 named the first of the three questions an image must answer for itself
 
 An SBOM decouples **inventory extraction** (the durable noun computed once per immutable image digest) from **vulnerability evaluation** (the repeatable verb re-run whenever CVE databases change):
 
+**Step 1: Digest-Bound SBOM Generation**
+
+```mermaid
+flowchart TD
+    Img["Built OCI Image\n(app@sha256:abc123...)"]
+    Syft["Syft Cataloger\n(OS + Language + PURLs)"]
+    SPDX["SPDX JSON\n(ISO/IEC 5962)"]
+    CDX["CycloneDX JSON\n(OWASP)"]
+
+    Img -->|Catalogs exact bytes| Syft
+    Syft -->|Emits schema| SPDX
+    SPDX -->|syft convert| CDX
+```
+
+**Step 2: Downstream SBOM Consumers**
+
 ```mermaid
 flowchart LR
-    subgraph Build["CI Build Step (Digest-Bound)"]
-        Img["Built OCI Image (app@sha256:abc123...)"]
-        Syft["Syft Cataloger (OS + Language + PURLs)"]
-        Img -->|Catalogs exact bytes| Syft
-    end
+    Store["Durable SBOM Store\n(SPDX / CycloneDX)"]
+    Attest["1. Cosign Attestation\n(Module 03)"]
+    Grype["2. Continuous CVE Scan\n(Module 04)"]
+    Query["3. Incident PURL Query\n(Module 07)"]
 
-    subgraph Artifact["Durable SBOM Store"]
-        SPDX["SPDX JSON (ISO/IEC 5962)"]
-        CDX["CycloneDX JSON (OWASP)"]
-        Syft -->|Emits schema| SPDX
-        SPDX -->|syft convert| CDX
-    end
-
-    subgraph Payoffs["Downstream Consumers"]
-        Attest["1. Cosign Attestation (Module 03)"]
-        Grype["2. Continuous CVE Scan (Module 04)"]
-        Query["3. Incident PURL Blast-Radius Query (Module 07)"]
-    end
-
-    SPDX -->|Sign and attach to digest| Attest
-    CDX -->|Join against fresh CVE feeds| Grype
-    SPDX -->|Query pkg:purl across fleet| Query
+    Store -->|Sign & attach| Attest
+    Store -->|Join CVE feeds| Grype
+    Store -->|Query pkg:purl| Query
 ```
 
 ### What an SBOM actually contains
@@ -151,20 +153,31 @@ Flag breakdown for `docker buildx build --sbom=true --provenance=mode=max -t app
 
 A platform team generated SBOMs via a Sunday-night cron job that pulled `:prod` tags from ACR and saved `service-sbom.json` to object storage without recording the image digest. On Tuesday afternoon, a hotfix added a new transitive OS library to three services and pushed updated images to `:prod`. On Wednesday morning, a critical OpenSSL advisory dropped. Security queried the Sunday SBOM archive, saw the older version or absent transitive library, and declared the fleet clean — while running pods in AKS had already switched to the Tuesday digest:
 
+**Phase 1: Stale Cron Snapshot vs. Hotfix Drift**
+
 ```mermaid
 sequenceDiagram
     participant Cron as Weekly SBOM Cron
     participant Reg as Container Registry
-    participant CI as Tuesday Hotfix CI
     participant Store as SBOM Store
-    participant Sec as Incident Response
 
     Cron->>Reg: Pull app:prod (Digest A)
-    Cron->>Store: Save app-sbom.json tagged app:prod (no sha256 recorded)
-    CI->>Reg: Push new build with vulnerable lib to app:prod (Digest B)
-    Sec->>Store: Query SBOMs for CVE-affected package on Wednesday
-    Store-->>Sec: Returns Sunday SBOM (Digest A) showing clean
-    Sec->>Reg: Live pod digest audit reveals Digest B running in production
+    Cron->>Store: Save SBOM (no sha256 recorded)
+    Note over Reg: Tuesday CI pushes Digest B to :prod
+```
+
+**Phase 2: Blind Incident Query**
+
+```mermaid
+sequenceDiagram
+    participant Sec as Incident Response
+    participant Store as SBOM Store
+    participant Reg as Container Registry
+
+    Sec->>Store: Query SBOM for CVE package
+    Store-->>Sec: Return Sunday SBOM (Digest A, clean)
+    Sec->>Reg: Audit live pod digests
+    Reg-->>Sec: Digest B running in production
 ```
 
 ### Root Cause Analysis

@@ -19,32 +19,21 @@ This is the last module of the track, and it has no new concepts, no quiz, and n
 
 Notice how the two User-Assigned Managed Identities (`uami-pipeline` and `uami-workload`) completely decouple CI/CD infrastructure provisioning permissions from runtime pod data-plane permissions — neither holds a secret, and neither can escalate across the other's boundary:
 
+**Step 1: Hop 1 — Secretless CI/CD Provisioning**
+
 ```mermaid
-flowchart LR
-    subgraph Pipeline["Hop 1: Secretless CI/CD Provisioning"]
-        GH["GitHub Actions (main branch, id-token write)"]
-        UAMI1["uami-pipeline (Federated sub repo main)"]
-        TF["Terraform azurerm Provider"]
-        GH -->|1. Exchanges GitHub OIDC JWT| UAMI1
-        UAMI1 -->|2. Contributor plus RBAC grant on rg-capstone| TF
-    end
+flowchart TD
+    GH["GitHub Actions (id-token: write)"] -->|"1. OIDC JWT"| UAMI1["uami-pipeline"]
+    UAMI1 -->|"2. Contributor + RBAC"| TF["Terraform (AKS + KV + uami-workload)"]
+```
 
-    subgraph Infra["Provisioned Azure Resource Group (rg-capstone)"]
-        AKS["AKS Cluster (OIDC Issuer and Workload ID Enabled)"]
-        KV["Azure Key Vault (RBAC Mode, 1 Secret)"]
-        UAMI2["uami-workload (User-Assigned Identity)"]
-    end
+**Step 2: Hop 2 — Per-Pod Runtime Secret Fetch**
 
-    subgraph Runtime["Hop 2: Per-Pod Runtime Secret Fetch"]
-        SA["ServiceAccount workload-sa (clientId annotation)"]
-        Pod["App Pod (azure.workload.identity use true)"]
-        SA -->|3. Projects K8s OIDC JWT| Pod
-        Pod -->|4. Exchanges K8s JWT for uami-workload token| UAMI2
-        UAMI2 -->|5. Key Vault Secrets User on single vault| KV
-    end
-
-    TF -->|Provisions resources and FIC| Infra
-    AKS -->|Hosts| Runtime
+```mermaid
+flowchart TD
+    SA["ServiceAccount (workload-sa)"] -->|"3. K8s OIDC JWT"| Pod["App Pod (use: true)"]
+    Pod -->|"4. Exchange JWT"| UAMI2["uami-workload"]
+    UAMI2 -->|"5. Secrets User"| KV["Azure Key Vault"]
 ```
 
 ### The project
@@ -179,22 +168,32 @@ spec:
 
 During a capstone-style deployment cutover, an engineer applied the ServiceAccount annotated with `azure.workload.identity/client-id` and ran `DefaultAzureCredential` inside the application container. In staging, Key Vault calls succeeded — leading the team to ship to production, where every pod immediately crashed with `403 Forbidden`. Inspecting `AADServicePrincipalSignInLogs` showed the pods were authenticating not as `uami-workload`, but as the AKS node pool's `aks-agentpool` kubelet Managed Identity (which happened to hold an old test role in staging, masking the bug until prod).
 
+**Phase 1: Missing Pod Label Skips Token Injection**
+
 ```mermaid
 sequenceDiagram
+    participant Pod as App Pod (No Label)
     participant Webhook as AKS Workload ID Webhook
-    participant Pod as App Pod (Missing Label)
+    participant SDK as DefaultAzureCredential
+
+    Pod->>Webhook: Scheduled referencing workload-sa
+    Webhook-->>Pod: Skips injection (missing use: true label)
+    Pod->>SDK: Request Key Vault token
+    SDK->>SDK: Skips WorkloadIdentity (no token file)
+```
+
+**Phase 2: IMDS Fallback Authenticates as Kubelet**
+
+```mermaid
+sequenceDiagram
     participant SDK as DefaultAzureCredential
     participant IMDS as Node IMDS (169.254.169.254)
     participant KV as Prod Key Vault
 
-    Pod->>Webhook: Pod scheduled referencing ServiceAccount workload-sa
-    Webhook-->>Pod: Skips token injection (missing label azure.workload.identity use true)
-    Pod->>SDK: Request Key Vault token via DefaultAzureCredential
-    SDK->>SDK: WorkloadIdentityCredential skipped (no AZURE_FEDERATED_TOKEN_FILE)
-    SDK->>IMDS: Fallback to ManagedIdentityCredential (node kubelet identity)
-    IMDS-->>SDK: Returns kubelet identity token
+    SDK->>IMDS: Fallback to ManagedIdentity (kubelet)
+    IMDS-->>SDK: Return kubelet identity token
     SDK->>KV: GET /secrets/capstone-secret
-    KV-->>Pod: 403 Forbidden (uami-workload has role, kubelet does not)
+    KV-->>SDK: 403 Forbidden (kubelet has no KV role)
 ```
 
 ### Root Cause Analysis

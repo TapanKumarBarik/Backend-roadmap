@@ -19,13 +19,26 @@ This is the last module of the performance track, and it exists to make you do t
 
 The capstone integrates all eight modules into a single closed-loop engineering workflow where each stage provides the evidence required by the next:
 
+**Phases 1–3: Deploy, Load Mix & Autoscaling**
+
 ```mermaid
 flowchart TD
-    P1["1. Production-Like Deploy (AKS / ACA + HPA or KEDA + Grafana)"] --> P2["2. Realistic Open-Model k6 Mix (Weights + Think Time + CSV Data + SLO Gates)"]
-    P2 --> P3["3. Autoscaling Proof (Correlate RPS, Watched Metric, Replicas, p95)"]
-    P3 --> P4["4. Bottleneck Isolation (Rule Out Client -> Find Knee -> 1-Var Move)"]
-    P4 --> P5["5. Remediation & FinOps (Code Fix vs Infra Scale + RPS-per-Replica)"]
-    P5 --> P6["6. CI Regression Gate (Ephemeral Env + Summary Artifact + Always Cleanup)"]
+    P1["1. Production-Like Deploy\n(AKS / ACA + HPA/KEDA + Grafana)"]
+    P2["2. Realistic Open-Model k6 Mix\n(Weights + Think Time + CSV + SLO Gates)"]
+    P3["3. Autoscaling Proof\n(Correlate RPS, Metric, Replicas, p95)"]
+
+    P1 --> P2 --> P3
+```
+
+**Phases 4–6: Bottlenecks, FinOps & CI Gate**
+
+```mermaid
+flowchart TD
+    P4["4. Bottleneck Isolation\n(Rule Out Client -> Find Knee -> 1-Var Move)"]
+    P5["5. Remediation & FinOps\n(Code Fix vs Scale + RPS-per-Replica)"]
+    P6["6. CI Regression Gate\n(Ephemeral Env + Summary + Cleanup)"]
+
+    P4 --> P5 --> P6
 ```
 
 ### The project
@@ -91,18 +104,15 @@ An engineering team checked off every surface item before launch: HPA configured
 
 ```mermaid
 sequenceDiagram
-    participant PreTest as Flawed Pre-Launch Test (Closed VUs, 2-vCPU Box)
-    participant ProdTraffic as Launch Day Mixed Traffic (400 RPS)
-    participant API as Orders API Pods (3 to 16)
-    participant DB as Postgres (max_connections 150)
+    participant Traffic as Test vs Launch (400 RPS)
+    participant API as Orders API (3 -> 16 Pods)
+    participant DB as Postgres (max_conn 150)
 
-    PreTest->>API: Uniform GET /catalog capped at 250 RPS by generator CPU
-    Note over PreTest: Green report missed /checkout N+1 and false ceiling
-    ProdTraffic->>API: Real checkout mix hits N+1 query
-    API->>DB: Hold connections 600ms per request
-    Note over API: HPA scales 3 to 16 pods x 15 pool conns = 240 conns
-    API->>DB: Exceeds max_connections (150)
-    DB-->>API: Rejects new connections, site collapses
+    Traffic->>API: Test: GET /catalog capped at 250 RPS (2-vCPU)
+    Note over API: Missed /checkout N+1 and false ceiling
+    Traffic->>API: Launch: mixed traffic hits N+1 query
+    API->>DB: HPA scales 16 pods x 15 = 240 conns (600ms hold)
+    DB-->>API: Rejects new conns (>150) -> site collapses
 ```
 
 ### Root Cause Analysis

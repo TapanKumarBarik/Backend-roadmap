@@ -21,34 +21,20 @@ In a synchronous API you and your caller are online together and you can deploy 
 
 Because publishers cannot upgrade every downstream consumer atomically, schema evolution relies on separating a **stable routing envelope** (CloudEvents) from a **versioned payload** (`data`), backed by a **schema registry compatibility gate** in CI/CD:
 
+**Step 1: Producer & CI Schema Registry Gate**
+
 ```mermaid
-flowchart LR
-    subgraph Producer["Producer Service"]
-        Emit["Emit Event (Envelope id, type, dataschema, data)"]
-    end
+flowchart TD
+    Schemas["order-placed/1.json & 2.json"] --> Check["CI Compat Gate (Blocks Breaking)"]
+    Emit["Emit CloudEvent (id, type, dataschema)"] -->|Validates| Check
+```
 
-    subgraph Registry["Schema Registry / CI Gate"]
-        V1["order-placed/1.json (amount: string)"]
-        V2["order-placed/2.json (amount: number)"]
-        Check["CI Compat Gate (Blocks in-place breaking change)"]
-        V1 --> Check
-        V2 --> Check
-    end
+**Step 2: Versioned Broker Routing & Consumers**
 
-    subgraph Broker["Service Bus Topic (orders)"]
-        FilterV1["Subscription v1 (SqlFilter: schemaVersion = 1)"]
-        FilterV2["Subscription v2 (SqlFilter: schemaVersion = 2)"]
-    end
-
-    subgraph Consumers["Uncoordinated Consumers"]
-        OldC["Legacy Consumer v1 (Tolerant Reader)"]
-        NewC["Modern Consumer v2 (Upcaster + Strict Core)"]
-    end
-
-    Emit -->|Validates against| Registry
-    Emit -->|Parallel Publish or Versioned Envelope| Broker
-    FilterV1 -->|Delivers v1| OldC
-    FilterV2 -->|Delivers v2| NewC
+```mermaid
+flowchart TD
+    Topic["Service Bus Topic: orders"] -->|"schemaVersion = 1"| OldC["Legacy Consumer v1 (Tolerant)"]
+    Topic -->|"schemaVersion = 2"| NewC["Modern Consumer v2 (Upcaster)"]
 ```
 
 ### Why schema matters more in async than in sync APIs
@@ -150,19 +136,30 @@ This module is design-led; the "commands" are the schema-carrying fields you set
 
 The Checkout team refactored their domain DTO and renamed `amount` (string `"149.99"`) to `totalAmount` (number `149.99`) inside the `OrderPlaced` payload without changing the CloudEvents `type` (`com.shop.OrderPlaced.v1`) or bumping `schemaVersion`. Because no CI schema compatibility gate existed, the PR merged and deployed straight to production. Billing, Fulfillment, and Analytics all subscribed to the same `orders` Service Bus topic, and Billing's strict deserializer crashed on every incoming message (`KeyNotFoundException: 'amount'`), exhausting `MaxDeliveryCount = 5` and flooding the DLQ.
 
+**Phase 1: Breaking Rename Deployed Without Gate**
+
 ```mermaid
 sequenceDiagram
     participant Checkout as Checkout Producer
     participant Topic as Service Bus Topic orders
     participant Billing as Billing Consumer v1
+
+    Checkout->>Topic: Publish OrderPlaced.v1 (totalAmount number)
+    Topic->>Billing: Deliver message (deliveryCount 1)
+    Billing-->>Topic: Deserialization crash (missing amount) -> Abandon
+```
+
+**Phase 2: Poison Retries Flood Billing DLQ**
+
+```mermaid
+sequenceDiagram
+    participant Topic as Service Bus Topic orders
+    participant Billing as Billing Consumer v1
     participant DLQ as Billing Dead-Letter Queue
 
-    Checkout->>Topic: Publish com.shop.OrderPlaced.v1 with totalAmount number
-    Topic->>Billing: Deliver message deliveryCount 1
-    Billing-->>Topic: Deserialization crash missing amount Abandon
     Note over Topic,Billing: Retries 2 through 5 fail identically
-    Topic->>DLQ: Move poison message MaxDeliveryCountExceeded
-    Note over DLQ: 41200 invoices stalled until hotfix
+    Topic->>DLQ: Move poison message (MaxDeliveryCountExceeded)
+    Note over DLQ: 41,200 invoices stalled until hotfix
 ```
 
 ### Root Cause Analysis

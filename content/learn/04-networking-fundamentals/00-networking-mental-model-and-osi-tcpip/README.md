@@ -23,30 +23,30 @@ Layering applies strict **separation of concerns**. Each lower layer exposes a n
 
 Textbooks teach the seven-layer **OSI model**, and you will hear phrases like "Layer 3 issue" (IP/routing) or "Layer 7 proxy" (HTTP). In day-to-day backend debugging, however, the **four-layer TCP/IP model** is what maps directly to Linux tools and packet headers:
 
+**Step 1: Sending Host Encapsulation**
+
 ```mermaid
 flowchart TD
-    subgraph ClientHost["Sending Host (Your Laptop)"]
-        App["4. Application Layer\nHTTP Request Message"]
-        Trans["3. Transport Layer\nTCP Header (SrcPort:52410, DstPort:80) + Data = Segment"]
-        Net["2. Internet / IP Layer\nIP Header (SrcIP:192.168.1.25, DstIP:93.184.216.34, TTL:64) = Packet"]
-        Link["1. Link Layer\nEthernet Header (SrcMAC:AA:BB, DstMAC:Router_MAC) = Frame"]
-        App --> Trans --> Net --> Link
-    end
+    App["4. Application: HTTP Request"] --> Trans["3. Transport: TCP (52410 -> 80) = Segment"]
+    Trans --> Net["2. IP: 192.168.1.25 -> 93.184.216.34 (TTL 64)"]
+    Net --> Link["1. Link: Ethernet (AA:BB -> GW_MAC) = Frame"]
+```
 
-    subgraph Wire["Hop-by-Hop Transit Across Internet"]
-        GW["Default Gateway (Router 1)\nStrips Link Frame, Decrements TTL (64 -> 63),\nRe-wraps in New Link Frame"]
-        ISP["ISP Routers (Hop 2..N)\nIP Addresses Stay Identical End-to-End\nMAC Addresses Change Every Hop"]
-        Link -->|"Same Local Wire"| GW
-        GW -->|"New Frame Each Hop"| ISP
-    end
+**Step 2: Hop-by-Hop Transit Across the Internet**
 
-    subgraph ServerHost["Receiving Host (93.184.216.34)"]
-        SLink["1. Link Layer: Strip Frame"]
-        SNet["2. IP Layer: Verify DstIP, Strip IP Header"]
-        STrans["3. Transport Layer: Match Port 80, Reorder Stream"]
-        SApp["4. Application Layer: Deliver HTTP to Web Server"]
-        ISP --> SLink --> SNet --> STrans --> SApp
-    end
+```mermaid
+flowchart TD
+    Link["Sending Host Frame"] -->|"Local Wire"| GW["Default Gateway (Router 1)<br/>Strip Frame, TTL 64 -> 63, New Frame"]
+    GW -->|"New Frame / Hop"| ISP["ISP Routers (Hop 2..N)<br/>IPs Unchanged, MACs Change Every Hop"]
+```
+
+**Step 3: Receiving Host Decapsulation**
+
+```mermaid
+flowchart TD
+    SLink["1. Link Layer<br/>Strip Ethernet Frame"] --> SNet["2. IP Layer<br/>Verify DstIP, Strip IP Header"]
+    SNet --> STrans["3. Transport Layer<br/>Match Port 80, Reorder Stream"]
+    STrans --> SApp["4. Application Layer<br/>Deliver HTTP to Web Server"]
 ```
 
 ### How a Packet Travels: `curl http://example.com` Step by Step
@@ -110,23 +110,33 @@ The IP layer is strictly **best-effort**: packets can be dropped, duplicated, de
 
 ## 4. Production War Story: The ICMP Blackhole & TTL Loop Misdiagnosis
 
+**Phase 1: The Misleading `ping` Failure**
+
 ```mermaid
 sequenceDiagram
-    actor Client as API Client Host
-    participant GW as Gateway Router A (TTL 64->63)
-    participant Core as Core Router B (Misconfigured)
-    participant Web as Edge Web Tier (Port 443)
+    actor Client as API Client
+    participant GW as Gateway Router A
 
-    Note over Client,Web: Cloud firewall drops all ICMP Echo (ping fails 100%)
+    Note over Client,GW: Firewall drops ICMP Echo (ping fails 100%)
     Client->>GW: ICMP Echo Request (ping)
-    GW--xClient: Dropped by security policy (No ICMP Echo Reply)
-    Note over Client: On-call engineer assumes network is down!
-    Client->>GW: TCP SYN to Edge Web Tier (TTL=64)
-    GW->>Core: Forward Packet (TTL=63, DstMAC updated)
-    Core->>GW: Misconfigured static route loops back (TTL=62)
+    GW--xClient: Dropped by policy (No Echo Reply)
+    Note over Client: On-call assumes network is down!
+```
+
+**Phase 2: The IP Routing Loop & TTL Expiry**
+
+```mermaid
+sequenceDiagram
+    actor Client as API Client
+    participant GW as Router A
+    participant Core as Router B
+
+    Client->>GW: TCP SYN to Web Port 443 (TTL=64)
+    GW->>Core: Forward (TTL=63, DstMAC updated)
+    Core->>GW: Misconfigured route loops back (TTL=62)
     Note over GW,Core: Loop repeats until TTL hits 0!
-    Core--xClient: Drops packet and emits ICMP Time Exceeded
-    Client->>Web: traceroute reveals repeating hop cycle A <-> B
+    Core--xClient: Drop + ICMP Time Exceeded
+    Note over Client: traceroute reveals A <-> B loop
 ```
 
 ### The Incident

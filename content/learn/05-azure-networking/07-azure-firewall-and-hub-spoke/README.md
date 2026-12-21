@@ -14,41 +14,34 @@
 This module ties the entire track together into the topology real Azure enterprises run in production: **hub-and-spoke**, with a central **Azure Firewall** governing egress and inter-spoke flows. It is where peering (Module 05), route tables (UDRs), and firewall policy converge—and where you finally enable spoke-to-spoke communication safely despite peering's non-transitivity. Azure Firewall is also the second resource in this track that **bills hourly even when idle**, and it is the most expensive resource in the curriculum, so cost discipline is critical.
 
 ```mermaid
-flowchart LR
-    subgraph SpokeA["Spoke A VNet (10.1.0.0/16)"]
-        SubA["app-subnet (10.1.1.0/24) + spokeA-rt UDR"]
-    end
-
-    subgraph Hub["Hub VNet (10.0.0.0/16)"]
-        FWSubnet["AzureFirewallSubnet (10.0.1.0/26)"]
-        FW["Azure Firewall (10.0.1.4)"]
-    end
-
-    subgraph SpokeB["Spoke B VNet (10.2.0.0/16)"]
-        SubB["app-subnet (10.2.1.0/24) + spokeB-rt UDR"]
-    end
-
-    Internet["Allowed Egress (*.ubuntu.com)"]
-
-    SubA -->|"1. UDR 0.0.0.0/0 + allowForwardedTraffic"| FW
-    FW -->|"2. Network Rule allows 443"| SubB
-    FW -->|"3. App Rule allows *.ubuntu.com"| Internet
+flowchart TD
+    SubA["Spoke A (10.1.0.0/16)<br/>app-subnet + spokeA-rt UDR"] -->|"1. UDR 0.0.0.0/0 + allowForwardedTraffic"| FW["Hub VNet (10.0.0.0/16)<br/>AzureFirewallSubnet (10.0.1.0/26)<br/>Azure Firewall (10.0.1.4)"]
+    FW -->|"2. Network Rule (443)"| SubB["Spoke B (10.2.0.0/16)<br/>app-subnet + spokeB-rt UDR"]
+    FW -->|"3. App Rule (*.ubuntu.com)"| Internet["Allowed Egress (*.ubuntu.com)"]
 ```
 
 ### The Three-Gate Packet Journey
 When a VM in `spokeA-vnet` (`10.1.1.4`) calls `spokeB-vnet` (`10.2.1.4`) or an external HTTPS endpoint, Azure enforces three sequential gates. Missing **any one** silently drops packets or lets traffic bypass inspection completely:
 
+**Part 1: UDR & Peering Forwarding Gates**
+
 ```mermaid
 flowchart TD
-    Packet["Packet leaves Spoke A app-subnet"] --> Gate1{"1. Subnet has UDR 0.0.0.0/0 to 10.0.1.4?"}
-    Gate1 -->|No| Bypass["Bypasses Firewall via Default System Route!"]
-    Gate1 -->|Yes| Gate2{"2. Peerings have allow-forwarded-traffic?"}
-    Gate2 -->|No| DropPeer["Dropped at Hub Forwarding Boundary"]
-    Gate2 -->|Yes| Gate3["Arrives at Hub Firewall (10.0.1.4)"]
-    Gate3 --> RuleEval{"3. DNAT / Network / App Rule Match?"}
-    RuleEval -->|"Network Rule Match (L3/L4)"| AllowNet["Forwarded to Spoke B"]
-    RuleEval -->|"App Rule Match (L7 FQDN)"| AllowApp["Forwarded to Internet"]
-    RuleEval -->|"No Match"| DefaultDeny["Implicit Default Deny + Logged"]
+    Packet["Packet leaves Spoke A"] --> Gate1["1. UDR 0.0.0.0/0<br/>to 10.0.1.4?"]
+    Gate1 -->|No| Bypass["Bypasses Firewall<br/>(System Route)"]
+    Gate1 -->|Yes| Gate2["2. Peerings allow<br/>forwarded traffic?"]
+    Gate2 -->|No| DropPeer["Dropped at Hub"]
+    Gate2 -->|Yes| Gate3["Reaches Firewall<br/>(10.0.1.4)"]
+```
+
+**Part 2: Azure Firewall Rule Evaluation**
+
+```mermaid
+flowchart LR
+    Gate3["Firewall<br/>(10.0.1.4)"] --> RuleEval{"3. Rule Match?"}
+    RuleEval -->|"Network (L3/L4)"| AllowNet["To Spoke B"]
+    RuleEval -->|"App (L7 FQDN)"| AllowApp["To Internet"]
+    RuleEval -->|"No Match"| DefaultDeny["Default Deny"]
 ```
 
 ### Core Architecture Rules
@@ -111,23 +104,31 @@ flowchart TD
 
 ## 3. Production War Story Post-Mortem: The Unrouted Firewall Bypass & Inter-Spoke Drop
 
+**Step 1: Detached Route Table Bypasses Firewall**
+
 ```mermaid
 sequenceDiagram
-    participant SpokeA as Spoke A App VM (10.1.1.4)
+    participant SpokeA as Spoke A VM (10.1.1.4)
     participant Router as Azure Subnet Router
-    participant FW as Hub Azure Firewall (10.0.1.4)
-    participant SpokeB as Spoke B DB API (10.2.1.4)
-    participant External as Unapproved Third-Party Host
+    participant External as Unapproved Host
 
-    Note over SpokeA,External: After Terraform drift - spokeA-rt detached from app-subnet
+    Note over SpokeA,External: Terraform drift detached spokeA-rt from app-subnet
     SpokeA->>Router: Outbound HTTPS to evil-mirror.example
-    Note over Router: No UDR on Spoke A -> Azure System Route 0.0.0.0/0 -> Internet
-    Router->>External: Direct Internet Egress (Firewall completely bypassed!)
+    Note over Router: No UDR -> System Route 0.0.0.0/0 -> Internet
+    Router->>External: Direct Egress (Firewall bypassed)
+```
 
-    Note over SpokeA,SpokeB: Engineers re-attach spokeA-rt to 10.0.1.4 - now Spoke A to B fails
+**Step 2: Re-Attached UDR Hits Missing allowForwardedTraffic**
+
+```mermaid
+sequenceDiagram
+    participant SpokeA as Spoke A VM (10.1.1.4)
+    participant FW as Hub Firewall (10.0.1.4)
+    participant SpokeB as Spoke B API (10.2.1.4)
+
+    Note over SpokeA,SpokeB: spokeA-rt re-attached to 10.0.1.4
     SpokeA->>FW: TCP 443 to 10.2.1.4 (via UDR)
-    FW-->>SpokeA: Packet dropped at hub-to-B peering (allowForwardedTraffic=false)
-    Note over SpokeA: SEV-2 Security Audit Failure + Cross-Spoke Timeout
+    FW-->>SpokeA: Dropped at hub-to-B (allowForwardedTraffic=false)
 ```
 
 ### The Incident
