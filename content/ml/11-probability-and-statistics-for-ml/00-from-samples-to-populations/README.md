@@ -21,13 +21,20 @@ This module separates the two, gives you the formula for the noise, and uses a f
 
 ## 1. Architectural Mental Model: Population, Frame, Sample, Estimate
 
+**Step 1: Reaching the Data**
+
 ```mermaid
-flowchart LR
+flowchart TD
     P["Population<br/>everyone you mean"] --> F["Sampling frame<br/>the list you can reach"]
     F --> S["Sample<br/>who is picked"]
-    S --> R["Respondents<br/>who answers"]
-    R --> E["Estimate<br/>a number from the rows"]
-    E --> T["Truth<br/>the parameter<br/>of the population"]
+```
+
+**Step 2: Measuring and Comparing to Truth**
+
+```mermaid
+flowchart TD
+    R["Respondents<br/>who answers"] --> E["Estimate<br/>a number from the rows"]
+    E --> T["Truth<br/>population parameter"]
 ```
 
 Each arrow is a place where the data can stop matching the group you care about. A **sampling frame** that leaves people out (coverage), a way of **picking** that favours some people (selection), and people who are picked but **do not answer** (non-response) all push the estimate away from the truth in one direction. None of them is fixed by collecting more rows from the same process.
@@ -110,13 +117,27 @@ In 1936 the magazine *The Literary Digest* ran a straw poll of the US presidenti
 | The rival | George Gallup's poll used a much smaller sample, about 50,000, and predicted a Roosevelt win; his final poll gave Roosevelt 55.7% |
 | What Squire found | Using a 1937 Gallup survey that asked people whether they had taken part in the Digest poll, he concluded that the Digest's **sample** and its **response** were both biased, and that together they produced a badly wrong estimate; had everyone polled responded, the Digest would at least have predicted that Roosevelt would win |
 
+**Step 1: Literary Digest — Coverage Bias in the Frame**
+
 ```mermaid
 flowchart TD
-    A["About 10 million people addressed<br/>readers, car owners, telephone users"] --> B["Coverage bias<br/>richer households over-represented"]
+    A["About 10 million addressed<br/>readers, car & phone lists"] --> B["Coverage bias<br/>richer households over-represented"]
     B --> C["2.38 million replies<br/>about 24%"]
-    C --> D["Non-response bias<br/>those who answered differ from those who did not"]
-    D --> E["Landon 57.08%"]
-    G["About 50,000 people<br/>chosen by quotas"] --> H["Roosevelt ahead"]
+```
+
+**Step 2: Literary Digest vs. Gallup — Non-Response and Outcome**
+
+```mermaid
+flowchart TD
+    subgraph Digest["Literary Digest"]
+        direction TD
+        C2["2.38 million replies"] --> D["Non-response bias<br/>answerers differ from<br/>non-answerers"]
+        D --> E["Predicted:<br/>Landon 57.08%"]
+    end
+    subgraph Gallup["George Gallup"]
+        direction TD
+        G["About 50,000 people<br/>chosen by quotas"] --> H["Predicted:<br/>Roosevelt ahead"]
+    end
 ```
 
 ### What to Take From It

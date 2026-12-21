@@ -27,13 +27,21 @@ There is also a practical trap: the **largest value in a sample is a poor estima
 
 A population has a fixed, unknown value $\theta$ (a **parameter**: the true mean, the true rate, the true number of tanks). You draw a sample and apply a **recipe**, an **estimator** $\hat{\theta}$, which turns the sample into one number, the **estimate**. A different sample gives a different estimate, so the estimator has a whole distribution of answers, its **sampling distribution**. Everything in this module is a statement about that distribution.
 
+**Step 1: From Population to Sampling Distribution**
+
 ```mermaid
 flowchart TD
     A["Population<br/>fixed true value theta"] --> B["Draw a sample"]
     B --> C["Apply the estimator<br/>a recipe with one number out"]
     C --> D["One estimate<br/>the only thing you ever see"]
     C -->|"repeat with new samples"| E["Sampling distribution<br/>of the estimate"]
-    E --> F["Its centre minus the truth<br/>is the bias"]
+```
+
+**Step 2: Bias, Variance, and Mean Squared Error**
+
+```mermaid
+flowchart TD
+    E["Sampling distribution<br/>of the estimate"] --> F["Its centre minus truth<br/>is the bias"]
     E --> G["Its width<br/>is the variance"]
     F --> H["MSE = bias squared + variance"]
     G --> H
@@ -83,13 +91,21 @@ $$L(\theta) = \prod_{i=1}^{n} f(x_i, \theta)$$
 
 The **maximum likelihood estimate** is the $\theta$ at which $L$ is largest. Products are awkward, and the logarithm is increasing, so we maximise the **log-likelihood** $\ell(\theta) = \sum \log f(x_i, \theta)$ instead: same peak, a sum instead of a product.
 
+**Step 1: Form the Log-Likelihood**
+
 ```mermaid
-flowchart LR
-    A["Data x1 to xn<br/>and a model f(x, theta)"] --> B["Likelihood<br/>product of f(xi, theta)"]
+flowchart TD
+    A["Data x1 to xn<br/>and model f(x, theta)"] --> B["Likelihood<br/>product of f(xi, theta)"]
     B --> C["Log-likelihood<br/>sum of log f(xi, theta)"]
-    C --> D["Find the theta<br/>where it peaks"]
+```
+
+**Step 2: Maximize and Read the Curvature**
+
+```mermaid
+flowchart TD
+    C["Log-likelihood<br/>sum of log f(xi, theta)"] --> D["Find the theta<br/>where it peaks"]
     D --> E["The MLE<br/>theta-hat"]
-    C --> F["The curvature at the peak<br/>gives the standard error"]
+    C --> F["Curvature at the peak<br/>gives the standard error"]
 ```
 
 Worked cases, each from setting the derivative of $\ell$ to zero:
@@ -172,12 +188,20 @@ During the Second World War the Allies tried to estimate how many tanks Germany 
 
 (The last two columns are computed from the first three, which are Wikipedia's table.)
 
+**Step 1: From Serial Numbers to the Unbiased Estimate**
+
 ```mermaid
 flowchart LR
-    A["Captured tanks<br/>serial numbers on parts"] --> B["m = largest number seen<br/>k = how many tanks seen"]
-    B --> C["Estimate = m + m/k - 1<br/>the largest plus the average gap"]
-    C --> D["Tanks made per month"]
-    D --> E["Compared with German<br/>records found after the war"]
+    A["Captured tanks<br/>serial numbers"] --> B["m = max seen<br/>k = tanks seen"]
+    B --> C["Estimate = m + m/k - 1<br/>max plus average gap"]
+```
+
+**Step 2: Monthly Output vs. Historical Records**
+
+```mermaid
+flowchart TD
+    C["Estimate = m + m/k - 1"] --> D["Tanks made<br/>per month"]
+    D --> E["Compared with German<br/>post-war records"]
 ```
 
 ### What to Take From It

@@ -26,15 +26,23 @@ Four things you will meet again and again come from this one idea:
 
 A test starts from a **null hypothesis** $H_0$: a specific, boring claim such as "the two variants convert at the same rate" or "the model's improvement is zero". You compute a **test statistic** that measures how far the data are from $H_0$, and then ask how often chance alone, in a world where $H_0$ is true, would produce a statistic that far away or farther. That fraction is the **p-value**. If it is small, the data are hard to reconcile with $H_0$, and you reject it. If it is not small, you have learned only that the data are *compatible* with $H_0$, which is not the same as showing that $H_0$ is true.
 
+**Step 1: Formulate the Null and Compute the p-Value**
+
 ```mermaid
 flowchart TD
-    A["Question<br/>is there an effect"] --> B["Null hypothesis H0<br/>no effect, a specific claim"]
-    B --> C["Collect data<br/>compute a test statistic"]
-    C --> D["p-value<br/>how often chance alone goes at least this far<br/>if H0 were true"]
-    D --> E{"p at or below alpha"}
-    E -->|"yes"| F["Reject H0<br/>the data do not fit no effect"]
-    E -->|"no"| G["Do not reject H0<br/>this is not proof of no effect"]
-    G --> H["Was the test powerful enough<br/>to see an effect worth caring about"]
+    A["Question:<br/>is there an effect?"] --> B["Null hypothesis H0:<br/>no effect (specific claim)"]
+    B --> C["Collect data,<br/>compute test statistic"]
+    C --> D["p-value: how often chance alone<br/>goes this far if H0 is true"]
+```
+
+**Step 2: Decision and Power Check**
+
+```mermaid
+flowchart TD
+    D["p-value"] --> E{"p <= alpha?"}
+    E -->|"yes"| F["Reject H0:<br/>data do not fit no effect"]
+    E -->|"no"| G["Do not reject H0:<br/>not proof of no effect"]
+    G --> H["Was power high enough to<br/>detect a meaningful effect?"]
 ```
 
 ### The Vocabulary
@@ -181,12 +189,20 @@ Two sources frame everything in this module. The first is a statement by the Ame
 
 A caution from the literature: Patil, Peng and Leek, *Perspectives on Psychological Science* 11:539 to 544 (2016), argue that the headline "36%" is a narrow reading of the results: 77% of the replication effect sizes were within a 95% prediction interval computed from the original effect size. They add that when the original studies are imprecise, a broad range of replication results is consistent with them, so a replication can "succeed" without telling you much about the size, or the existence, of the true effect.
 
+**Step 1: Publication Bias Inflates Original Effects**
+
 ```mermaid
 flowchart LR
-    A["Many studies, modest power"] --> B["Only the significant ones<br/>get written up"]
+    A["Many studies,<br/>modest power"] --> B["Only significant ones<br/>get written up"]
     B --> C["Published effects<br/>are exaggerated"]
-    C --> D["A replication with a larger sample<br/>finds an effect about half the size"]
-    D --> E["Fewer replications reach significance"]
+```
+
+**Step 2: Larger Replications Shrink the Effect**
+
+```mermaid
+flowchart TD
+    C["Published effects<br/>are exaggerated"] --> D["Larger-sample replication<br/>finds ~half the effect"]
+    D --> E["Fewer replications<br/>reach significance"]
 ```
 
 ### What to Take From It

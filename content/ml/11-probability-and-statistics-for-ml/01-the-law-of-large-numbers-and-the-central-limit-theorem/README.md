@@ -21,15 +21,29 @@ Two theorems do the work. The **law of large numbers** says where an average end
 
 Take a random sample of $n$ values and compute their mean $\bar{X}_n$. Repeat with a new sample and you get a slightly different mean. The mean of a sample is itself a random quantity with a **centre** and a **spread**, and the two theorems describe each.
 
+**Step 1: Check Independence**
+
 ```mermaid
 flowchart TD
     A["Many draws,<br/>then their average"] --> B{"Are the draws<br/>independent?"}
-    B -->|"no"| C["The effective sample is smaller than n.<br/>Shared errors do not cancel"]
-    B -->|"yes"| D{"Does a mean exist?"}
-    D -->|"no, e.g. Cauchy"| E["The average never settles.<br/>Use the median or quantiles"]
-    D -->|"yes"| F{"Is the variance finite?"}
-    F -->|"no, e.g. Pareto with alpha 1.5"| G["The law of large numbers holds,<br/>but slowly and not as a bell curve"]
-    F -->|"yes"| H["Central limit theorem:<br/>bell-shaped, spread sigma over root n.<br/>How big is big enough depends on skew"]
+    B -->|"no"| C["Effective sample is smaller than n.<br/>Shared errors do not cancel"]
+    B -->|"yes"| D_next["Proceed to Step 2:<br/>Check mean and variance"]
+```
+
+**Step 2: Check Existence of Mean (LLN)**
+
+```mermaid
+flowchart TD
+    D{"Does a mean exist?"} -->|"no, e.g. Cauchy"| E["Average never settles.<br/>Use median or quantiles"]
+    D -->|"yes"| F_next["Proceed to Step 3:<br/>Check finite variance"]
+```
+
+**Step 3: Check Finite Variance (CLT)**
+
+```mermaid
+flowchart TD
+    F{"Is the variance finite?"} -->|"no, e.g. Pareto alpha 1.5"| G["LLN holds, but slowly<br/>and not as a bell curve"]
+    F -->|"yes"| H["CLT: bell-shaped, spread sigma/sqrt(n).<br/>Sample size needed depends on skew"]
 ```
 
 ### The Two Statements
@@ -106,11 +120,12 @@ In 1906 Francis Galton collected the entry cards of a weight-judging competition
 | The caveat | Wikipedia notes that averaging removes random errors but not systematic errors that affect the whole crowd in the same way, and that noise cancellation assumes the individual judgments are independent |
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["787 separate guesses<br/>each 3% or more off"] --> B["Random errors<br/>point both ways"]
+    A --> E["If every guess leaned<br/>the same way"]
     B --> C["They cancel<br/>in the average"]
+    E --> F["The average would<br/>lean the same way"]
     C --> D["Mean 1,197 lb<br/>true weight 1,197 lb"]
-    A --> E["If every guess leaned<br/>the same way"] --> F["The average would<br/>lean the same way"]
 ```
 
 ### What to Take From It

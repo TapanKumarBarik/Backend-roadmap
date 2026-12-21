@@ -26,14 +26,22 @@ Four things you will meet again and again come from this one idea:
 
 The true value $\theta$ (the true mean, the true rate) is a fixed, unknown number. You draw a sample, compute an estimate and its standard error, and build an interval around the estimate. A different sample gives a different estimate, so a different interval, in a different place and with a different width. The **95%** describes the procedure: if you could repeat the whole thing many times, about 95 of every 100 intervals would contain $\theta$. It says nothing about which 95.
 
+**Step 1: Constructing a Single Interval**
+
 ```mermaid
 flowchart TD
     A["Population<br/>one fixed true value theta"] --> B["Draw a sample"]
     B --> C["Estimate and<br/>its standard error"]
-    C --> D["Interval = estimate plus or minus<br/>multiplier times standard error"]
-    D --> E["This interval contains theta<br/>or it does not, you cannot tell which"]
-    B -->|"repeat with new samples"| F["Many intervals<br/>different centres, different widths"]
-    F --> G["About 95 in 100 contain theta<br/>that is what 95% means"]
+    C --> D["Interval = estimate +/-<br/>multiplier * standard error"]
+```
+
+**Step 2: One Interval vs. Repeated Sampling**
+
+```mermaid
+flowchart TD
+    D["This interval"] --> E["Contains theta or not;<br/>you cannot tell which"]
+    R["Repeat with new samples"] --> F["Many intervals:<br/>different centres, different widths"]
+    F --> G["About 95 in 100 contain theta;<br/>that is what 95% means"]
 ```
 
 ### The Recipe: Estimate Plus or Minus a Multiplier Times the Standard Error
@@ -145,11 +153,11 @@ Morey et al. (2016), "The fallacy of placing confidence in confidence intervals"
 | **Likelihood fallacy** | "The interval contains the likely values" | It contains the values the data do not rule out at that level |
 
 ```mermaid
-flowchart LR
-    A["Report says<br/>95% interval from 50 to 54"] --> B["Tempting reading<br/>95% chance the truth is inside"]
-    A --> C["Correct reading<br/>the procedure captures the truth<br/>in 95% of samples"]
-    B --> D["Needs a prior belief<br/>the Bayesian answer of Module 06"]
-    C --> E["Is judged by coverage<br/>which you can simulate"]
+flowchart TD
+    A["Report says:<br/>95% interval from 50 to 54"] --> B["Tempting reading:<br/>95% chance truth is inside"]
+    A --> C["Correct reading:<br/>procedure captures truth<br/>in 95% of samples"]
+    B --> D["Needs a prior belief:<br/>Bayesian answer (Module 06)"]
+    C --> E["Judged by coverage,<br/>which you can simulate"]
 ```
 
 ### What to Take From It
