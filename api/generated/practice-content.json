@@ -168817,6 +168817,447 @@
     }
    ]
   },
+  "python-functions": {
+   "title": "Python: functions",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/05-functions/README.md",
+   "description": "Defining and calling, return and print, defaults and keywords, *args and **kwargs, scope, functions as values and closures, recursion and the mutable default.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does a function return if it never reaches a `return`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`None`"
+      },
+      {
+       "id": "b",
+       "text": "`0`"
+      },
+      {
+       "id": "c",
+       "text": "An empty string"
+      },
+      {
+       "id": "d",
+       "text": "It raises an error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A function without `return` hands `None` back to the caller."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the difference between `print(x)` and `return x` in a function?",
+     "options": [
+      {
+       "id": "a",
+       "text": "There is none"
+      },
+      {
+       "id": "b",
+       "text": "`print` shows the value; `return` gives it back to the caller to use"
+      },
+      {
+       "id": "c",
+       "text": "`return` shows it on the screen"
+      },
+      {
+       "id": "d",
+       "text": "`print` ends the function"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A printed value cannot be used in a calculation. A returned one can."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `def f(x, items=[])` do for every call that leaves out `items`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Starts from a new empty list"
+      },
+      {
+       "id": "b",
+       "text": "Raises an error"
+      },
+      {
+       "id": "c",
+       "text": "Shares one list between all those calls"
+      },
+      {
+       "id": "d",
+       "text": "Sets `items` to `None`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The default is made once, when `def` runs. Use `items=None` and make the list inside."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does `count = count + 1` fail inside a function when `count` is a global?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Global names cannot be read in functions"
+      },
+      {
+       "id": "b",
+       "text": "`+` is not allowed on globals"
+      },
+      {
+       "id": "c",
+       "text": "Functions cannot use numbers"
+      },
+      {
+       "id": "d",
+       "text": "Assigning makes `count` local for the whole function, and it is read before it has a value"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Python raises `UnboundLocalError`. Pass the value in and return the new one instead."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is `numbers` inside `def total(*numbers)` for the call `total(1, 2, 3)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list, `[1, 2, 3]`"
+      },
+      {
+       "id": "b",
+       "text": "A tuple, `(1, 2, 3)`"
+      },
+      {
+       "id": "c",
+       "text": "A set"
+      },
+      {
+       "id": "d",
+       "text": "A dictionary"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`*args` collects extra positional arguments into a tuple, and `**kwargs` collects keywords into a dictionary."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `area(*(3, 4))` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Passes the tuple as one argument"
+      },
+      {
+       "id": "b",
+       "text": "Multiplies the tuple by a pointer"
+      },
+      {
+       "id": "c",
+       "text": "Spreads the tuple into two separate arguments"
+      },
+      {
+       "id": "d",
+       "text": "Raises a `SyntaxError`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A star in a call unpacks a collection into arguments. Two stars unpack a dictionary into keyword arguments."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is `[f() for f in [lambda: n for n in range(3)]]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[2, 2, 2]`"
+      },
+      {
+       "id": "b",
+       "text": "`[0, 1, 2]`"
+      },
+      {
+       "id": "c",
+       "text": "`[3, 3, 3]`"
+      },
+      {
+       "id": "d",
+       "text": "`[0, 0, 0]`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "All three lambdas see the same variable `n`, which ends at 2. `lambda n=n: n` freezes the value."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which keyword lets an inner function assign to a variable of the function around it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`global`"
+      },
+      {
+       "id": "b",
+       "text": "`local`"
+      },
+      {
+       "id": "c",
+       "text": "`outer`"
+      },
+      {
+       "id": "d",
+       "text": "`nonlocal`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`global` is for module-level names. `nonlocal` is for the enclosing function."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `greet(greeting=\"Hi\", name=\"Ravi\")` show about keyword arguments?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They must be in the order of the definition"
+      },
+      {
+       "id": "b",
+       "text": "They can only be used for defaults"
+      },
+      {
+       "id": "c",
+       "text": "The order of keyword arguments does not matter"
+      },
+      {
+       "id": "d",
+       "text": "They are slower than positional ones"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Naming the parameter makes the order free, and the call easier to read."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does a function that ends with `return a, b` give back?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two separate values"
+      },
+      {
+       "id": "b",
+       "text": "One tuple, `(a, b)`"
+      },
+      {
+       "id": "c",
+       "text": "A list"
+      },
+      {
+       "id": "d",
+       "text": "Only `a`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A comma makes a tuple. The caller unpacks it: `x, y = f()`."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `sorted(words, key=len)` pass as `key`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The function `len` itself, with no parentheses"
+      },
+      {
+       "id": "b",
+       "text": "The number returned by calling `len()`"
+      },
+      {
+       "id": "c",
+       "text": "A string"
+      },
+      {
+       "id": "d",
+       "text": "A list of lengths"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Functions are values. `len` is the function; `len(x)` is a call."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What must a recursive function have to stop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A global counter"
+      },
+      {
+       "id": "b",
+       "text": "A `while` loop"
+      },
+      {
+       "id": "c",
+       "text": "A `lambda`"
+      },
+      {
+       "id": "d",
+       "text": "A base case that returns without calling itself"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Without a base case the calls never stop and Python raises `RecursionError`."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why test `if tags is None:` and not `if not tags:` for an optional list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`is None` is faster"
+      },
+      {
+       "id": "b",
+       "text": "An empty list passed in by the caller is also false, and would be replaced by a different list"
+      },
+      {
+       "id": "c",
+       "text": "`not tags` raises an error for lists"
+      },
+      {
+       "id": "d",
+       "text": "There is no difference"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "With `if not tags:` the caller's empty list would stay empty while a new list was filled."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a closure?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A function with no parameters"
+      },
+      {
+       "id": "b",
+       "text": "A function that has been called once"
+      },
+      {
+       "id": "c",
+       "text": "An inner function that remembers variables of the call that made it"
+      },
+      {
+       "id": "d",
+       "text": "A function written on one line"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`make_adder(5)` returns a function that still knows `n = 5`."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How do you call a function that needs `connect(host, *, timeout=5)` with a timeout of 10?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`connect(\"db\", 10)`"
+      },
+      {
+       "id": "b",
+       "text": "`connect(\"db\", *10)`"
+      },
+      {
+       "id": "c",
+       "text": "`connect(timeout=\"db\", 10)`"
+      },
+      {
+       "id": "d",
+       "text": "`connect(\"db\", timeout=10)`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Parameters after the `*` can only be given by name."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Where should a function that calculates a price put its answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In a `return`, and let the caller decide to print it"
+      },
+      {
+       "id": "b",
+       "text": "In a `print`, so it shows"
+      },
+      {
+       "id": "c",
+       "text": "In a global variable"
+      },
+      {
+       "id": "d",
+       "text": "In the docstring"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A function that returns can be tested and reused. One that prints can only be read by a person."
+    }
+   ]
+  },
   "python-gotchas-and-idioms": {
    "title": "Python gotchas and idioms",
    "topic": "python",
@@ -231687,6 +232128,47 @@
    ],
    "explanation": "Circuit Breakers (popularized by Netflix Hystrix and Resilience4j) protect backend microservices from cascading failures. When a downstream dependency fails repeatedly, opening the circuit fails fast without wasting connection pools and worker threads."
   },
+  "clamp-value": {
+   "title": "Clamp a Value",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/05-functions/README.md",
+   "description": "Write a function that keeps a number between a low and a high limit, with early returns and a clear error for impossible limits.",
+   "related": [
+    {
+     "slug": "fresh-tag-list",
+     "why": "Another small function where a detail of how Python treats defaults decides the answer."
+    },
+    {
+     "slug": "make-counter",
+     "why": "A function that gives back another function."
+    }
+   ],
+   "statement": "Write `clamp(value, low, high)` which returns:\n\n- `low` if `value` is below `low`,\n- `high` if `value` is above `high`,\n- `value` itself otherwise.\n\nIf `low` is greater than `high` there is no right answer, so raise `ValueError`. The function must **return** its answer, not print it.\n\n**Examples**\n\n```python\nclamp(5, 0, 10)      # 5\nclamp(-3, 0, 10)     # 0\nclamp(42, 0, 10)     # 10\nclamp(2.5, 0, 1)     # 1\n```",
+   "starter": "def clamp(value, low, high):\n    \"\"\"Return value limited to the range low..high.\"\"\"\n    ...\n",
+   "tests": [
+    "assert clamp(5, 0, 10) == 5",
+    "assert clamp(-3, 0, 10) == 0",
+    "assert clamp(42, 0, 10) == 10",
+    "assert clamp(0, 0, 10) == 0",
+    "assert clamp(10, 0, 10) == 10",
+    "assert clamp(2.5, 0, 1) == 1",
+    "assert clamp(0.5, 0, 1) == 0.5",
+    "assert clamp(-5, -10, -1) == -5",
+    "assert clamp(5, 3, 3) == 3",
+    "assert clamp(1, 3, 3) == 3",
+    "assert clamp(\"m\", \"a\", \"f\") == \"f\"",
+    "assert clamp(7, 0, 10) is not None",
+    "try:\n    clamp(1, 5, 2)\n    assert False, 'a low above the high must raise ValueError'\nexcept ValueError:\n    pass\nfor v in range(-20, 21):\n    assert clamp(v, -5, 7) == max(-5, min(v, 7)), v"
+   ],
+   "hints": [
+    "Check the special cases first and `return` from each.",
+    "What should happen if `low` is above `high`? Raise an error before comparing `value`.",
+    "The function must `return` the number. `print` would give the caller `None`."
+   ],
+   "solution": "def clamp(value, low, high):\n    if low > high:\n        raise ValueError(\"low must not be greater than high\")\n    if value < low:\n        return low\n    if value > high:\n        return high\n    return value\n",
+   "explanation": "A function stops the moment it reaches `return`, so the special cases are handled first, one after the other, and the last line is the ordinary case. The limits are checked before anything else, because there is no sensible answer when `low > high` and a quiet wrong answer is worse than an error.\n\nThe same idea fits in one expression, `max(low, min(value, high))`. A function that only `print`s the answer would give the caller `None`, which is the most common mistake with functions."
+  },
   "climbing-stairs": {
    "title": "Climbing Stairs",
    "topic": "dynamic-programming",
@@ -239023,6 +239505,48 @@
    ],
    "solution": "def format_cents(cents):\n    sign = \"-\" if cents < 0 else \"\"\n    dollars, rest = divmod(abs(cents), 100)\n    return f\"{sign}${dollars:,}.{rest:02d}\"\n",
    "explanation": "Work with the size of the amount and put the sign on at the end, so `-5` does not become `-1.-5`. `divmod(abs(cents), 100)` gives the whole dollars and the cents left over, both whole numbers, so there is no rounding at all. `{dollars:,}` puts the commas in and `{rest:02d}` pads the cents to two digits.\n\nWhy not `cents / 100`? Because `4.35 * 100` is `434.99999999999994`: floats lose cents. Whole numbers do not."
+  },
+  "fresh-tag-list": {
+   "title": "A Fresh List Each Call",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/05-functions/README.md",
+   "description": "Write a function whose optional list argument starts empty on every call, avoiding the mutable default argument bug.",
+   "related": [
+    {
+     "slug": "clamp-value",
+     "why": "Another small function, with early returns."
+    },
+    {
+     "slug": "make-counter",
+     "why": "A function that remembers something between calls on purpose."
+    }
+   ],
+   "statement": "Write `add_tag(tag, tags=None)` which adds `tag` to a list of tags and returns the list.\n\n- If a list is passed in as `tags`, add the tag **to that same list** and return it.\n- If no list is passed in, start from a **new empty list on every call**: two calls without `tags` must never see each other's tags.\n- Do not use `[]` as the default value in the `def` line.\n\n**Examples**\n\n```python\nadd_tag(\"a\")                 # ['a']\nadd_tag(\"b\")                 # ['b']   (not ['a', 'b'])\nmine = [\"x\"]\nadd_tag(\"y\", mine)           # ['x', 'y']   and mine is now ['x', 'y']\n```",
+   "starter": "def add_tag(tag, tags=None):\n    \"\"\"Add tag to tags (or to a new list) and return the list.\"\"\"\n    ...\n",
+   "tests": [
+    "assert add_tag(\"a\") == [\"a\"]",
+    "assert add_tag(\"b\") == [\"b\"]",
+    "assert add_tag(\"c\") == [\"c\"]",
+    "mine = [\"x\"]\nout = add_tag(\"y\", mine)",
+    "assert out == [\"x\", \"y\"] and mine == [\"x\", \"y\"] and out is mine",
+    "empty = []\nadd_tag(\"z\", empty)",
+    "assert empty == [\"z\"]",
+    "first = add_tag(\"one\")\nsecond = add_tag(\"two\")",
+    "assert first == [\"one\"] and second == [\"two\"] and first is not second",
+    "assert add_tag(\"q\", tags=[\"p\"]) == [\"p\", \"q\"]",
+    "assert add_tag(\"\", None) == [\"\"]",
+    "import inspect",
+    "assert inspect.signature(add_tag).parameters[\"tags\"].default is None",
+    "for i in range(100):\n    assert add_tag(i) == [i]"
+   ],
+   "hints": [
+    "The default is created once, not at each call. What value is safe to share?",
+    "Use `None` as the default, and make a new list inside the function when you get `None`.",
+    "Test `is None`, not truthiness: an empty list passed in by the caller must still be the one that is filled."
+   ],
+   "solution": "def add_tag(tag, tags=None):\n    if tags is None:\n        tags = []\n    tags.append(tag)\n    return tags\n",
+   "explanation": "A default value is made **once**, when `def` runs, and shared by every call that does not pass its own. With `tags=[]` the second call would get the list the first one filled. The fix is `None` as the default and a fresh `[]` made inside the function.\n\nTest `tags is None`, not `if not tags:`. An empty list that the caller **did** pass is false, and the function would throw it away and fill a different list, so the caller's list would stay empty."
   },
   "g-counter-crdt": {
    "title": "G-Counter CRDT",
@@ -248505,6 +249029,51 @@
    ],
    "solution": "def majority_element(nums):\n    candidate, votes = None, 0\n    for x in nums:\n        if votes == 0:\n            candidate = x                       # nobody is ahead right now, so the current value takes over\n        votes += 1 if x == candidate else -1    # a different value cancels one vote for the candidate\n    return candidate\n",
    "explanation": "**The idea (Boyer-Moore voting).** Keep one `candidate` and a `votes` counter. A value equal to the candidate adds a vote; a different value cancels one; when the counter is 0 the current value becomes the new candidate. Every cancellation pairs two *different* values, and the majority value appears more often than all the other values together, so it can never be cancelled completely: it is the candidate that is left at the end.\n\n**Complexity.** One pass: O(n) time and O(1) extra space.\n\n**Other ways that pass.** A dictionary of counts (`collections.Counter`) is O(n) time and O(n) space. Sorting and taking the middle item works too, because the majority value always covers the middle position: O(n log n). Counting each value with `nums.count(x)` is O(n²).\n\n**Note.** The voting trick relies on the guarantee that a majority exists. On a list without one it still returns some value, so check with a second counting pass if the guarantee is not yours to rely on.\n\n**Follow-up.** Find all values that appear more than a third of the time: the same idea with two candidates and two counters."
+  },
+  "make-counter": {
+   "title": "Make a Counter",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/05-functions/README.md",
+   "description": "Write a function that returns another function, which remembers how far it has counted between calls, using a closure and nonlocal.",
+   "related": [
+    {
+     "slug": "clamp-value",
+     "why": "A plain function: this one gives back a function."
+    },
+    {
+     "slug": "fresh-tag-list",
+     "why": "Another place where state must belong to one call or one counter, not be shared."
+    }
+   ],
+   "statement": "Write `make_counter(start=0, step=1)` which returns a **function**. Each call of that function gives back the next number: first `start`, then `start + step`, then `start + 2 * step`, and so on.\n\n- Two counters made by two calls of `make_counter` count **independently**.\n- `step` can be negative or zero. No global variables.\n\n**Examples**\n\n```python\ntick = make_counter()\ntick(), tick(), tick()          # 0, 1, 2\nby_ten = make_counter(100, 10)\nby_ten(), by_ten()              # 100, 110\ntick()                          # 3  (the other counter does not touch it)\n```",
+   "starter": "def make_counter(start=0, step=1):\n    \"\"\"Return a function that gives the next number each time it is called.\"\"\"\n    ...\n",
+   "tests": [
+    "tick = make_counter()",
+    "assert [tick(), tick(), tick()] == [0, 1, 2]",
+    "by_ten = make_counter(100, 10)",
+    "assert [by_ten(), by_ten()] == [100, 110]",
+    "assert tick() == 3",
+    "down = make_counter(5, -2)",
+    "assert [down(), down(), down()] == [5, 3, 1]",
+    "same = make_counter(7, 0)",
+    "assert [same(), same()] == [7, 7]",
+    "a = make_counter()\nb = make_counter()",
+    "assert [a(), a(), a(), b(), a(), b()] == [0, 1, 2, 0, 3, 1]",
+    "assert callable(make_counter())",
+    "assert make_counter(start=4)() == 4",
+    "c = make_counter(0.5, 0.25)",
+    "assert [c(), c(), c()] == [0.5, 0.75, 1.0]",
+    "many = make_counter()\nfor _ in range(100000):\n    many()",
+    "assert many() == 100000"
+   ],
+   "hints": [
+    "Define a function inside `make_counter` and return it (without calling it).",
+    "The inner function needs a variable that outlives one call. Where can it live?",
+    "Assigning to a name from the outer function needs the `nonlocal` keyword."
+   ],
+   "solution": "def make_counter(start=0, step=1):\n    value = start - step\n\n    def next_value():\n        nonlocal value\n        value += step\n        return value\n\n    return next_value\n",
+   "explanation": "`next_value` is a function made **inside** `make_counter`, and it remembers the variable `value` of the call that made it (a **closure**). Every call of `make_counter` makes its own `value`, so two counters never mix.\n\n`value += step` assigns to `value`, which would make it a new local name inside `next_value` and raise `UnboundLocalError`. `nonlocal value` says \"this is the `value` of the enclosing function\". Starting at `start - step` makes the first answer `start`."
   },
   "make-string-palindrome": {
    "title": "Make String Palindrome",

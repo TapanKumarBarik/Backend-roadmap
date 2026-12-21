@@ -1,0 +1,45 @@
+{
+  "title": "Make a Counter",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/05-functions/README.md",
+  "description": "Write a function that returns another function, which remembers how far it has counted between calls, using a closure and nonlocal.",
+  "related": [
+    {
+      "slug": "clamp-value",
+      "why": "A plain function: this one gives back a function."
+    },
+    {
+      "slug": "fresh-tag-list",
+      "why": "Another place where state must belong to one call or one counter, not be shared."
+    }
+  ],
+  "statement": "Write `make_counter(start=0, step=1)` which returns a **function**. Each call of that function gives back the next number: first `start`, then `start + step`, then `start + 2 * step`, and so on.\n\n- Two counters made by two calls of `make_counter` count **independently**.\n- `step` can be negative or zero. No global variables.\n\n**Examples**\n\n```python\ntick = make_counter()\ntick(), tick(), tick()          # 0, 1, 2\nby_ten = make_counter(100, 10)\nby_ten(), by_ten()              # 100, 110\ntick()                          # 3  (the other counter does not touch it)\n```",
+  "starter": "def make_counter(start=0, step=1):\n    \"\"\"Return a function that gives the next number each time it is called.\"\"\"\n    ...\n",
+  "tests": [
+    "tick = make_counter()",
+    "assert [tick(), tick(), tick()] == [0, 1, 2]",
+    "by_ten = make_counter(100, 10)",
+    "assert [by_ten(), by_ten()] == [100, 110]",
+    "assert tick() == 3",
+    "down = make_counter(5, -2)",
+    "assert [down(), down(), down()] == [5, 3, 1]",
+    "same = make_counter(7, 0)",
+    "assert [same(), same()] == [7, 7]",
+    "a = make_counter()\nb = make_counter()",
+    "assert [a(), a(), a(), b(), a(), b()] == [0, 1, 2, 0, 3, 1]",
+    "assert callable(make_counter())",
+    "assert make_counter(start=4)() == 4",
+    "c = make_counter(0.5, 0.25)",
+    "assert [c(), c(), c()] == [0.5, 0.75, 1.0]",
+    "many = make_counter()\nfor _ in range(100000):\n    many()",
+    "assert many() == 100000"
+  ],
+  "hints": [
+    "Define a function inside `make_counter` and return it (without calling it).",
+    "The inner function needs a variable that outlives one call. Where can it live?",
+    "Assigning to a name from the outer function needs the `nonlocal` keyword."
+  ],
+  "solution": "def make_counter(start=0, step=1):\n    value = start - step\n\n    def next_value():\n        nonlocal value\n        value += step\n        return value\n\n    return next_value\n",
+  "explanation": "`next_value` is a function made **inside** `make_counter`, and it remembers the variable `value` of the call that made it (a **closure**). Every call of `make_counter` makes its own `value`, so two counters never mix.\n\n`value += step` assigns to `value`, which would make it a new local name inside `next_value` and raise `UnboundLocalError`. `nonlocal value` says \"this is the `value` of the enclosing function\". Starting at `start - step` makes the first answer `start`."
+}

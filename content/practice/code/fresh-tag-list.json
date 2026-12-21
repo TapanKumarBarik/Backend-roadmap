@@ -1,0 +1,42 @@
+{
+  "title": "A Fresh List Each Call",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/05-functions/README.md",
+  "description": "Write a function whose optional list argument starts empty on every call, avoiding the mutable default argument bug.",
+  "related": [
+    {
+      "slug": "clamp-value",
+      "why": "Another small function, with early returns."
+    },
+    {
+      "slug": "make-counter",
+      "why": "A function that remembers something between calls on purpose."
+    }
+  ],
+  "statement": "Write `add_tag(tag, tags=None)` which adds `tag` to a list of tags and returns the list.\n\n- If a list is passed in as `tags`, add the tag **to that same list** and return it.\n- If no list is passed in, start from a **new empty list on every call**: two calls without `tags` must never see each other's tags.\n- Do not use `[]` as the default value in the `def` line.\n\n**Examples**\n\n```python\nadd_tag(\"a\")                 # ['a']\nadd_tag(\"b\")                 # ['b']   (not ['a', 'b'])\nmine = [\"x\"]\nadd_tag(\"y\", mine)           # ['x', 'y']   and mine is now ['x', 'y']\n```",
+  "starter": "def add_tag(tag, tags=None):\n    \"\"\"Add tag to tags (or to a new list) and return the list.\"\"\"\n    ...\n",
+  "tests": [
+    "assert add_tag(\"a\") == [\"a\"]",
+    "assert add_tag(\"b\") == [\"b\"]",
+    "assert add_tag(\"c\") == [\"c\"]",
+    "mine = [\"x\"]\nout = add_tag(\"y\", mine)",
+    "assert out == [\"x\", \"y\"] and mine == [\"x\", \"y\"] and out is mine",
+    "empty = []\nadd_tag(\"z\", empty)",
+    "assert empty == [\"z\"]",
+    "first = add_tag(\"one\")\nsecond = add_tag(\"two\")",
+    "assert first == [\"one\"] and second == [\"two\"] and first is not second",
+    "assert add_tag(\"q\", tags=[\"p\"]) == [\"p\", \"q\"]",
+    "assert add_tag(\"\", None) == [\"\"]",
+    "import inspect",
+    "assert inspect.signature(add_tag).parameters[\"tags\"].default is None",
+    "for i in range(100):\n    assert add_tag(i) == [i]"
+  ],
+  "hints": [
+    "The default is created once, not at each call. What value is safe to share?",
+    "Use `None` as the default, and make a new list inside the function when you get `None`.",
+    "Test `is None`, not truthiness: an empty list passed in by the caller must still be the one that is filled."
+  ],
+  "solution": "def add_tag(tag, tags=None):\n    if tags is None:\n        tags = []\n    tags.append(tag)\n    return tags\n",
+  "explanation": "A default value is made **once**, when `def` runs, and shared by every call that does not pass its own. With `tags=[]` the second call would get the list the first one filled. The fix is `None` as the default and a fresh `[]` made inside the function.\n\nTest `tags is None`, not `if not tags:`. An empty list that the caller **did** pass is false, and the function would throw it away and fill a different list, so the caller's list would stay empty."
+}

@@ -1,0 +1,441 @@
+{
+  "title": "Python: functions",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/05-functions/README.md",
+  "description": "Defining and calling, return and print, defaults and keywords, *args and **kwargs, scope, functions as values and closures, recursion and the mutable default.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a function return if it never reaches a `return`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`None`"
+        },
+        {
+          "id": "b",
+          "text": "`0`"
+        },
+        {
+          "id": "c",
+          "text": "An empty string"
+        },
+        {
+          "id": "d",
+          "text": "It raises an error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A function without `return` hands `None` back to the caller."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between `print(x)` and `return x` in a function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "There is none"
+        },
+        {
+          "id": "b",
+          "text": "`print` shows the value; `return` gives it back to the caller to use"
+        },
+        {
+          "id": "c",
+          "text": "`return` shows it on the screen"
+        },
+        {
+          "id": "d",
+          "text": "`print` ends the function"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A printed value cannot be used in a calculation. A returned one can."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `def f(x, items=[])` do for every call that leaves out `items`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Starts from a new empty list"
+        },
+        {
+          "id": "b",
+          "text": "Raises an error"
+        },
+        {
+          "id": "c",
+          "text": "Shares one list between all those calls"
+        },
+        {
+          "id": "d",
+          "text": "Sets `items` to `None`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The default is made once, when `def` runs. Use `items=None` and make the list inside."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `count = count + 1` fail inside a function when `count` is a global?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global names cannot be read in functions"
+        },
+        {
+          "id": "b",
+          "text": "`+` is not allowed on globals"
+        },
+        {
+          "id": "c",
+          "text": "Functions cannot use numbers"
+        },
+        {
+          "id": "d",
+          "text": "Assigning makes `count` local for the whole function, and it is read before it has a value"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Python raises `UnboundLocalError`. Pass the value in and return the new one instead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is `numbers` inside `def total(*numbers)` for the call `total(1, 2, 3)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list, `[1, 2, 3]`"
+        },
+        {
+          "id": "b",
+          "text": "A tuple, `(1, 2, 3)`"
+        },
+        {
+          "id": "c",
+          "text": "A set"
+        },
+        {
+          "id": "d",
+          "text": "A dictionary"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`*args` collects extra positional arguments into a tuple, and `**kwargs` collects keywords into a dictionary."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `area(*(3, 4))` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Passes the tuple as one argument"
+        },
+        {
+          "id": "b",
+          "text": "Multiplies the tuple by a pointer"
+        },
+        {
+          "id": "c",
+          "text": "Spreads the tuple into two separate arguments"
+        },
+        {
+          "id": "d",
+          "text": "Raises a `SyntaxError`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A star in a call unpacks a collection into arguments. Two stars unpack a dictionary into keyword arguments."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is `[f() for f in [lambda: n for n in range(3)]]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[2, 2, 2]`"
+        },
+        {
+          "id": "b",
+          "text": "`[0, 1, 2]`"
+        },
+        {
+          "id": "c",
+          "text": "`[3, 3, 3]`"
+        },
+        {
+          "id": "d",
+          "text": "`[0, 0, 0]`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "All three lambdas see the same variable `n`, which ends at 2. `lambda n=n: n` freezes the value."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which keyword lets an inner function assign to a variable of the function around it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`global`"
+        },
+        {
+          "id": "b",
+          "text": "`local`"
+        },
+        {
+          "id": "c",
+          "text": "`outer`"
+        },
+        {
+          "id": "d",
+          "text": "`nonlocal`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`global` is for module-level names. `nonlocal` is for the enclosing function."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `greet(greeting=\"Hi\", name=\"Ravi\")` show about keyword arguments?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They must be in the order of the definition"
+        },
+        {
+          "id": "b",
+          "text": "They can only be used for defaults"
+        },
+        {
+          "id": "c",
+          "text": "The order of keyword arguments does not matter"
+        },
+        {
+          "id": "d",
+          "text": "They are slower than positional ones"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Naming the parameter makes the order free, and the call easier to read."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a function that ends with `return a, b` give back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two separate values"
+        },
+        {
+          "id": "b",
+          "text": "One tuple, `(a, b)`"
+        },
+        {
+          "id": "c",
+          "text": "A list"
+        },
+        {
+          "id": "d",
+          "text": "Only `a`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A comma makes a tuple. The caller unpacks it: `x, y = f()`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `sorted(words, key=len)` pass as `key`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The function `len` itself, with no parentheses"
+        },
+        {
+          "id": "b",
+          "text": "The number returned by calling `len()`"
+        },
+        {
+          "id": "c",
+          "text": "A string"
+        },
+        {
+          "id": "d",
+          "text": "A list of lengths"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Functions are values. `len` is the function; `len(x)` is a call."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What must a recursive function have to stop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global counter"
+        },
+        {
+          "id": "b",
+          "text": "A `while` loop"
+        },
+        {
+          "id": "c",
+          "text": "A `lambda`"
+        },
+        {
+          "id": "d",
+          "text": "A base case that returns without calling itself"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without a base case the calls never stop and Python raises `RecursionError`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why test `if tags is None:` and not `if not tags:` for an optional list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`is None` is faster"
+        },
+        {
+          "id": "b",
+          "text": "An empty list passed in by the caller is also false, and would be replaced by a different list"
+        },
+        {
+          "id": "c",
+          "text": "`not tags` raises an error for lists"
+        },
+        {
+          "id": "d",
+          "text": "There is no difference"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With `if not tags:` the caller's empty list would stay empty while a new list was filled."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a closure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A function with no parameters"
+        },
+        {
+          "id": "b",
+          "text": "A function that has been called once"
+        },
+        {
+          "id": "c",
+          "text": "An inner function that remembers variables of the call that made it"
+        },
+        {
+          "id": "d",
+          "text": "A function written on one line"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`make_adder(5)` returns a function that still knows `n = 5`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you call a function that needs `connect(host, *, timeout=5)` with a timeout of 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`connect(\"db\", 10)`"
+        },
+        {
+          "id": "b",
+          "text": "`connect(\"db\", *10)`"
+        },
+        {
+          "id": "c",
+          "text": "`connect(timeout=\"db\", 10)`"
+        },
+        {
+          "id": "d",
+          "text": "`connect(\"db\", timeout=10)`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Parameters after the `*` can only be given by name."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should a function that calculates a price put its answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In a `return`, and let the caller decide to print it"
+        },
+        {
+          "id": "b",
+          "text": "In a `print`, so it shows"
+        },
+        {
+          "id": "c",
+          "text": "In a global variable"
+        },
+        {
+          "id": "d",
+          "text": "In the docstring"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A function that returns can be tested and reused. One that prints can only be read by a person."
+    }
+  ]
+}
