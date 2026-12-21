@@ -1,0 +1,60 @@
+{
+  "title": "Lifetime Container (Singleton)",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/06-creational-patterns/README.md",
+  "description": "Write a small container that creates objects lazily as singleton or transient, resolves dependencies, and detects cycles.",
+  "related": [
+    {
+      "slug": "sender-registry",
+      "why": "Also about handing out objects by name through a factory."
+    },
+    {
+      "slug": "notification-builder",
+      "why": "Also about creation that must stay valid."
+    }
+  ],
+  "statement": "A global `Database.instance` is a hidden dependency. A **container** owns the lifetime instead: the class is not a singleton, the *registration* says so. Write `Container`:\n\n- `register(name, factory, lifetime=\"transient\")`:\n  - `name` must be a non-empty string, `factory` must be callable, `lifetime` must be `\"singleton\"` or `\"transient\"`, and a name can be registered only once. Anything else raises `ValueError`.\n  - Registering does **not** call the factory.\n- `resolve(name)`:\n  - An unknown name raises `KeyError`.\n  - The factory is called with the container itself as its only argument (`factory(container)`), so it can resolve its own dependencies.\n  - `\"singleton\"`: the factory runs on the **first** resolve, and every later resolve returns that same object, even if the object is falsy (for example `0` or an empty list).\n  - `\"transient\"`: the factory runs on **every** resolve and returns a new object.\n  - A factory that is being built and asks for itself again (directly or through others) is a cycle: raise `ValueError` whose message starts with `circular dependency`.\n  - If a factory raises, the error passes through, nothing is remembered, and a later resolve may try again.\n- `lifetime(name)` returns the registered lifetime (`KeyError` if unknown).\n\n**Examples**\n\n```python\nc = Container()\nc.register(\"pool\", lambda c: object(), \"singleton\")\nc.register(\"repo\", lambda c: (\"repo\", c.resolve(\"pool\")))      # transient, uses the pool\nc.resolve(\"pool\") is c.resolve(\"pool\")                         # True\nc.resolve(\"repo\") is c.resolve(\"repo\")                         # False (new tuple each time)\n```",
+  "starter": "class Container:\n    def __init__(self):\n        ...\n\n    def register(self, name, factory, lifetime=\"transient\"):\n        ...\n\n    def resolve(self, name):\n        ...\n\n    def lifetime(self, name):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = Container()\nbuilt = []\ndef make_pool(container):\n    built.append(\"pool\")\n    return object()\nc.register(\"pool\", make_pool, \"singleton\")",
+    "assert built == []",
+    "p1 = c.resolve(\"pool\")",
+    "assert built == [\"pool\"] and c.resolve(\"pool\") is p1 and built == [\"pool\"]",
+    "c.register(\"repo\", lambda container: [\"repo\", container.resolve(\"pool\")])\nr1, r2 = c.resolve(\"repo\"), c.resolve(\"repo\")",
+    "assert r1 is not r2 and r1[1] is p1 and r2[1] is p1",
+    "assert c.lifetime(\"pool\") == \"singleton\" and c.lifetime(\"repo\") == \"transient\"",
+    "c.register(\"explicit\", lambda container: object(), \"transient\")",
+    "assert c.resolve(\"explicit\") is not c.resolve(\"explicit\")",
+    "c.register(\"zero\", lambda container: 0, \"singleton\")\nzeros = []\nc.register(\"zero2\", lambda container: (zeros.append(1), [])[1], \"singleton\")",
+    "assert c.resolve(\"zero\") == 0",
+    "first = c.resolve(\"zero2\")",
+    "assert c.resolve(\"zero2\") is first and zeros == [1]",
+    "c.register(\"nothing\", lambda container: (zeros.append(2), None)[1], \"singleton\")",
+    "assert c.resolve(\"nothing\") is None and c.resolve(\"nothing\") is None and zeros == [1, 2]",
+    "assert raises(KeyError, c.resolve, \"missing\") and raises(KeyError, c.lifetime, \"missing\")",
+    "assert raises(ValueError, c.register, \"pool\", make_pool) and raises(ValueError, c.register, \"pool\", make_pool, \"singleton\")",
+    "assert raises(ValueError, c.register, \"\", make_pool) and raises(ValueError, c.register, 5, make_pool)",
+    "assert raises(ValueError, c.register, \"x\", \"not callable\") and raises(ValueError, c.register, \"x\", make_pool, \"scoped\")",
+    "assert raises(KeyError, c.resolve, \"x\")",
+    "d = Container()\nd.register(\"a\", lambda container: container.resolve(\"b\"))\nd.register(\"b\", lambda container: container.resolve(\"c\"))\nd.register(\"c\", lambda container: container.resolve(\"a\"))\nfor name in (\"a\", \"b\", \"c\"):\n    assert raises(ValueError, d.resolve, name)\ntry:\n    d.resolve(\"a\")\nexcept ValueError as e:\n    assert str(e).startswith(\"circular dependency\") and \"a\" in str(e)\nd.register(\"self\", lambda container: container.resolve(\"self\"), \"singleton\")",
+    "assert raises(ValueError, d.resolve, \"self\") and raises(ValueError, d.resolve, \"self\")",
+    "e = Container()\nstate = {\"fail\": True}\ndef flaky(container):\n    if state[\"fail\"]:\n        raise RuntimeError(\"db down\")\n    return \"connected\"\ne.register(\"db\", flaky, \"singleton\")",
+    "assert raises(RuntimeError, e.resolve, \"db\")",
+    "state[\"fail\"] = False",
+    "assert e.resolve(\"db\") == \"connected\" and e.resolve(\"db\") == \"connected\"",
+    "e.register(\"x\", lambda container: container.resolve(\"db\") + \"!\", \"singleton\")",
+    "assert e.resolve(\"x\") == \"connected!\"",
+    "f = Container()\nf.register(\"one\", lambda container: [], \"singleton\")\nf.register(\"two\", lambda container: container.resolve(\"one\"))",
+    "assert f.resolve(\"two\") is f.resolve(\"one\")",
+    "g = Container()\ng.register(\"pool\", lambda container: object(), \"singleton\")",
+    "assert g.resolve(\"pool\") is not c.resolve(\"pool\")"
+  ],
+  "hints": [
+    "Keep two dictionaries: the registrations `{name: (factory, lifetime)}` and the singleton cache `{name: instance}`.",
+    "Test the cache with `name in self._cache`, not with `if self._cache.get(name)`: a singleton may be falsy.",
+    "A list of names currently being built finds cycles; remove the name in a `finally` so a failing factory cannot leave it behind."
+  ],
+  "solution": "class Container:\n    _LIFETIMES = (\"singleton\", \"transient\")\n\n    def __init__(self):\n        self._entries = {}\n        self._cache = {}\n        self._building = []\n\n    def register(self, name, factory, lifetime=\"transient\"):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        if not callable(factory):\n            raise ValueError(\"factory must be callable\")\n        if lifetime not in self._LIFETIMES:\n            raise ValueError(\"lifetime must be singleton or transient\")\n        if name in self._entries:\n            raise ValueError(\"already registered: \" + name)\n        self._entries[name] = (factory, lifetime)\n\n    def resolve(self, name):\n        factory, lifetime = self._entries[name]\n        if lifetime == \"singleton\" and name in self._cache:\n            return self._cache[name]\n        if name in self._building:\n            raise ValueError(\"circular dependency: \" + \" -> \".join(self._building + [name]))\n        self._building.append(name)\n        try:\n            instance = factory(self)\n        finally:\n            self._building.pop()\n        if lifetime == \"singleton\":\n            self._cache[name] = instance\n        return instance\n\n    def lifetime(self, name):\n        return self._entries[name][1]\n",
+  "explanation": "The class being built (a pool, a repository) is an **ordinary class** with no `instance()` and no static state. The *registration* decides whether there is one of it or many, so a test can build a fresh `Container` and get a fresh singleton, and nothing hides behind a global.\n\nThe four details: the cache is checked with `name in self._cache` (not truthiness), so a singleton that is `0`, `[]` or `None` is still cached and built once. The factory result is stored **after** it succeeds, so a failed construction leaves nothing behind and can be retried. `self._building` is a stack of names in progress; seeing a name that is already on it means a cycle, and the `finally` pops it even when the factory raises, so one failure does not poison later calls. And `\"singleton\"` here means one per container, which is exactly what a DI lifetime means."
+}

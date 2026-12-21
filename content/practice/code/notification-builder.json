@@ -1,0 +1,58 @@
+{
+  "title": "Notification Builder",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/06-creational-patterns/README.md",
+  "description": "Write a fluent builder whose build() is the only gate, producing an immutable notification that a later builder call cannot change.",
+  "related": [
+    {
+      "slug": "sender-registry",
+      "why": "Also about creation, for choosing the type instead of assembling the fields."
+    },
+    {
+      "slug": "lifetime-container",
+      "why": "Also about who creates an object and how long it lives."
+    }
+  ],
+  "statement": "A notification has a recipient, a body, and optional extras. Write the **builder** so a half-built message can never escape.\n\n- `Notification` is **immutable** (a frozen dataclass) with fields `recipient`, `body`, `subject`, `priority`, `tags` (a tuple).\n- `NotificationBuilder(recipient)`: `recipient` must be a non-empty string, otherwise `ValueError`.\n- Setters return the builder so calls chain: `with_subject(text)`, `with_body(text)`, `with_priority(level)`, `with_tag(tag)` (adds one tag; call it again for more). Setters only **store**; they do not validate.\n- `build()` is the **only gate** and returns a `Notification`, or raises `ValueError` when:\n  - the body is missing or blank,\n  - the priority is not one of `low`, `normal`, `high` (default `normal`),\n  - the priority is `high` and there is no subject,\n  - a tag is not a non-empty string.\n- Building twice gives two independent objects: calling `with_tag` **after** `build()` must not change the notification that was already built.\n\n**Examples**\n\n```python\nn = (NotificationBuilder(\"asha@x.com\").with_subject(\"Paid\")\n     .with_body(\"Thanks\").with_priority(\"high\").with_tag(\"billing\").build())\nn.tags            # ('billing',)\nNotificationBuilder(\"asha@x.com\").build()      # ValueError: body required\n```",
+  "starter": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Notification:\n    ...\n\n\nclass NotificationBuilder:\n    def __init__(self, recipient):\n        ...\n\n    def with_subject(self, subject):\n        ...\n\n    def with_body(self, body):\n        ...\n\n    def with_priority(self, priority):\n        ...\n\n    def with_tag(self, tag):\n        ...\n\n    def build(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nn = NotificationBuilder(\"asha@x.com\").with_body(\"Thanks\").build()",
+    "assert n.recipient == \"asha@x.com\" and n.body == \"Thanks\" and n.subject is None and n.priority == \"normal\" and n.tags == ()",
+    "full = (NotificationBuilder(\"asha@x.com\").with_subject(\"Paid\").with_body(\"Thanks\")\n        .with_priority(\"high\").with_tag(\"billing\").with_tag(\"eu\").build())",
+    "assert full.subject == \"Paid\" and full.priority == \"high\" and full.tags == (\"billing\", \"eu\") and isinstance(full.tags, tuple)",
+    "assert raises(AttributeError, setattr, full, \"body\", \"changed\")",
+    "assert raises(AttributeError, setattr, full, \"tags\", ())",
+    "b = NotificationBuilder(\"asha@x.com\")",
+    "assert b.with_subject(\"s\") is b and b.with_body(\"x\") is b and b.with_priority(\"low\") is b and b.with_tag(\"t\") is b",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"   \").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(5).build)",
+    "assert raises(ValueError, NotificationBuilder, \"\") and raises(ValueError, NotificationBuilder, None) and raises(ValueError, NotificationBuilder, 7)",
+    "assert NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"low\").build().priority == \"low\"",
+    "assert NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"normal\").build().priority == \"normal\"",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"urgent\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"HIGH\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"high\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"high\").with_subject(\"\").build)",
+    "assert NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"high\").with_subject(\"Hi\").build().subject == \"Hi\"",
+    "assert NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"low\").build().subject is None",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_tag(\"\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_tag(3).build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_tag(\"ok\").with_tag(\"   \").build)",
+    "shared = NotificationBuilder(\"a@x.com\").with_body(\"x\").with_tag(\"one\")\nfirst = shared.build()\nshared.with_tag(\"two\")\nsecond = shared.build()",
+    "assert first.tags == (\"one\",) and second.tags == (\"one\", \"two\")",
+    "assert first is not shared.build()",
+    "assert shared.with_body(\"y\").build().body == \"y\" and first.body == \"x\"",
+    "late = NotificationBuilder(\"a@x.com\").with_priority(\"urgent\").with_tag(\"\")\nlate.with_priority(\"low\").with_body(\"ok\")",
+    "assert raises(ValueError, late.build)"
+  ],
+  "hints": [
+    "The setters only store the value and `return self`. Put every check in `build()`.",
+    "Make `Notification` a frozen dataclass, and pass `tuple(self._tags)` so the builder's list is copied.",
+    "The high-priority rule needs both the priority and the subject, so it can only be checked at the end."
+  ],
+  "solution": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Notification:\n    recipient: str\n    body: str\n    subject: object\n    priority: str\n    tags: tuple\n\n\nclass NotificationBuilder:\n    _PRIORITIES = (\"low\", \"normal\", \"high\")\n\n    def __init__(self, recipient):\n        if type(recipient) is not str or not recipient:\n            raise ValueError(\"recipient must be a non-empty string\")\n        self._recipient = recipient\n        self._body = None\n        self._subject = None\n        self._priority = \"normal\"\n        self._tags = []\n\n    def with_subject(self, subject):\n        self._subject = subject\n        return self\n\n    def with_body(self, body):\n        self._body = body\n        return self\n\n    def with_priority(self, priority):\n        self._priority = priority\n        return self\n\n    def with_tag(self, tag):\n        self._tags.append(tag)\n        return self\n\n    def build(self):\n        if type(self._body) is not str or not self._body.strip():\n            raise ValueError(\"body required\")\n        if self._priority not in self._PRIORITIES:\n            raise ValueError(\"priority must be low, normal or high\")\n        if self._priority == \"high\" and (type(self._subject) is not str or not self._subject.strip()):\n            raise ValueError(\"a high priority notification needs a subject\")\n        for tag in self._tags:\n            if type(tag) is not str or not tag.strip():\n                raise ValueError(\"a tag must be a non-empty string\")\n        return Notification(self._recipient, self._body, self._subject, self._priority, tuple(self._tags))\n",
+  "explanation": "The setters are dumb on purpose: they store a value and return `self`, so a call chain reads like a sentence. All the rules live in `build()`, the **one gate**, so there is exactly one place to read to know what a valid notification is, and a `Notification` that exists is always valid.\n\nTwo protections make the product safe. It is a **frozen** dataclass, so nobody can edit it after the fact. And `build()` turns the tag list into a **tuple copy**, so the builder can keep going (`with_tag(\"two\")`) without reaching into a notification that was already handed out. A builder that passed its own list to the product would let a later call silently change an old message."
+}

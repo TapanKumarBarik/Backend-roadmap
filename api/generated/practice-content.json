@@ -126323,6 +126323,447 @@
     }
    ]
   },
+  "lld-creational-patterns": {
+   "title": "LLD: creational patterns",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/06-creational-patterns/README.md",
+   "description": "Factory registries, Abstract Factory, Builder with one gate, Prototype shallow versus deep, and singleton lifetimes.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the point of a creational pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To make classes shorter"
+      },
+      {
+       "id": "b",
+       "text": "To keep concrete `new` calls out of business logic"
+      },
+      {
+       "id": "c",
+       "text": "To remove interfaces"
+      },
+      {
+       "id": "d",
+       "text": "To avoid tests"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The caller says what it needs; something else decides which class and how it is assembled."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A service has `if channel == \"email\" ... elif channel == \"sms\" ...`. What is the usual fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A registry that maps a channel to a factory"
+      },
+      {
+       "id": "b",
+       "text": "A longer if-chain"
+      },
+      {
+       "id": "c",
+       "text": "A global variable"
+      },
+      {
+       "id": "d",
+       "text": "A subclass per customer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The choice becomes data, so Checkout never changes for a new channel."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "When is Abstract Factory the right choice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For a single product type"
+      },
+      {
+       "id": "b",
+       "text": "Whenever you use an interface"
+      },
+      {
+       "id": "c",
+       "text": "When products must match as a family"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A Windows button must not sit next to a Mac checkbox; the factory is the guarantee."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the price of Abstract Factory?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It cannot create more than one product"
+      },
+      {
+       "id": "b",
+       "text": "It needs a global variable"
+      },
+      {
+       "id": "c",
+       "text": "It forbids interfaces"
+      },
+      {
+       "id": "d",
+       "text": "Adding a new product (a Slider) touches every factory"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "That is why a plain registry is right for one product type."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In a builder, where should the validation live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In every setter"
+      },
+      {
+       "id": "b",
+       "text": "In `build()`, the single gate"
+      },
+      {
+       "id": "c",
+       "text": "In the product's getters"
+      },
+      {
+       "id": "d",
+       "text": "Nowhere"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Rules that span fields, such as high priority needs a subject, can only be checked at the end."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why should `build()` copy the builder's list into the product?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A later setter would otherwise change an object that was already delivered"
+      },
+      {
+       "id": "b",
+       "text": "Lists are slow"
+      },
+      {
+       "id": "c",
+       "text": "Python requires it"
+      },
+      {
+       "id": "d",
+       "text": "To save memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pass a tuple copy and freeze the product."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why make the built object immutable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It runs faster"
+      },
+      {
+       "id": "b",
+       "text": "It allows more setters"
+      },
+      {
+       "id": "c",
+       "text": "A half-built or edited object can never escape or change later"
+      },
+      {
+       "id": "d",
+       "text": "It removes the builder"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The builder is the only place where the object can be invalid."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does a shallow copy of a dictionary holding a list share?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "The list"
+      },
+      {
+       "id": "c",
+       "text": "The dictionary"
+      },
+      {
+       "id": "d",
+       "text": "The interpreter"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Only the top level is copied; children are shared."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How do you make a Prototype clone safe to edit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use a deep copy, or make the children immutable"
+      },
+      {
+       "id": "b",
+       "text": "Use a shallow copy"
+      },
+      {
+       "id": "c",
+       "text": "Rename the fields"
+      },
+      {
+       "id": "d",
+       "text": "Call `clone` twice"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Say shallow or deep out loud; default to deep."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why does `if instance is None: instance = Pool()` fail under threads?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python forbids it"
+      },
+      {
+       "id": "b",
+       "text": "The check is too slow"
+      },
+      {
+       "id": "c",
+       "text": "Several threads can pass the check before any of them assigns"
+      },
+      {
+       "id": "d",
+       "text": "None is not comparable"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Check-then-create is a race unless it is guarded."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which is a correct fix for the singleton race in C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A longer sleep"
+      },
+      {
+       "id": "b",
+       "text": "A second static field"
+      },
+      {
+       "id": "c",
+       "text": "Catching the exception"
+      },
+      {
+       "id": "d",
+       "text": "`Lazy<T>` with `ExecutionAndPublication`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Go has sync.Once, Python has the module import or a lock."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the better way to get one per process?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A static `Instance` property"
+      },
+      {
+       "id": "b",
+       "text": "A container lifetime, with the interface injected"
+      },
+      {
+       "id": "c",
+       "text": "A global variable"
+      },
+      {
+       "id": "d",
+       "text": "A class with no constructor"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The class stays ordinary and testable; the registration says one."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why should a registry reject a duplicate `register(\"email\", ...)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A silent overwrite hides the first registration and start-up order decides behaviour"
+      },
+      {
+       "id": "b",
+       "text": "Dictionaries cannot hold the same key"
+      },
+      {
+       "id": "c",
+       "text": "It makes lookups slower"
+      },
+      {
+       "id": "d",
+       "text": "Python raises it automatically"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Fail at start-up, where it is cheap."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A singleton in a container returns `0`. What goes wrong if the cache test is `if cache.get(name)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "The container crashes at register"
+      },
+      {
+       "id": "c",
+       "text": "It is treated as missing and rebuilt on every resolve"
+      },
+      {
+       "id": "d",
+       "text": "It becomes transient on purpose"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Test with `name in cache`; falsy is still a value."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does the composition root do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It runs every test"
+      },
+      {
+       "id": "b",
+       "text": "It is the one place that knows the concrete classes and wires them"
+      },
+      {
+       "id": "c",
+       "text": "It replaces the interfaces"
+      },
+      {
+       "id": "d",
+       "text": "It holds global state"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Everything else depends on interfaces."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "When is a plain constructor the right design?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When creation does not vary and assembly is simple"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Only for singletons"
+      },
+      {
+       "id": "d",
+       "text": "Only with a builder"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Creational patterns earn their keep only when creation varies or assembly is complex."
+    }
+   ]
+  },
   "lld-generics-exceptions-and-value-objects": {
    "title": "LLD: generics, exceptions and value objects",
    "topic": "object-oriented-design",
@@ -265846,6 +266287,66 @@
    "solution": "class Library:\n    def __init__(self):\n        self._copies = {}            # title -> how many copies the library owns\n        self._out = {}               # title -> how many of them are borrowed\n\n    def add_book(self, title, copies=1):\n        self._copies[title] = self._copies.get(title, 0) + copies\n        self._out.setdefault(title, 0)\n\n    def available(self, title):\n        return self._copies.get(title, 0) - self._out.get(title, 0)\n\n    def borrow(self, title):\n        if self.available(title) < 1:\n            return False\n        self._out[title] += 1\n        return True\n\n    def return_book(self, title):\n        if self._out.get(title, 0) < 1:\n            return False\n        self._out[title] -= 1\n        return True\n",
    "explanation": "**The idea.** Two numbers describe each title: how many copies the library owns, and how many of those are out. What is on the shelf is the difference, so `available` works it out and the other methods use it.\n\n**One place for the rule.** `borrow` asks `available`, rather than repeating the subtraction. If the rule for \"is a copy free?\" ever changes (say, reserved copies), it changes in one place.\n\n**Unknown titles.** `dict.get(title, 0)` answers \"none\" for a title the library has never seen, so `available`, `borrow` and `return_book` all handle unknown titles without a special case. Note what `return_book` checks: the number *out*, not the number owned. A library cannot take back a copy that nobody borrowed.\n\n**Going further.** Who borrowed which copy, and when it is due, would need a small object for each loan: a natural next step in a real design."
   },
+  "lifetime-container": {
+   "title": "Lifetime Container (Singleton)",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/06-creational-patterns/README.md",
+   "description": "Write a small container that creates objects lazily as singleton or transient, resolves dependencies, and detects cycles.",
+   "related": [
+    {
+     "slug": "sender-registry",
+     "why": "Also about handing out objects by name through a factory."
+    },
+    {
+     "slug": "notification-builder",
+     "why": "Also about creation that must stay valid."
+    }
+   ],
+   "statement": "A global `Database.instance` is a hidden dependency. A **container** owns the lifetime instead: the class is not a singleton, the *registration* says so. Write `Container`:\n\n- `register(name, factory, lifetime=\"transient\")`:\n  - `name` must be a non-empty string, `factory` must be callable, `lifetime` must be `\"singleton\"` or `\"transient\"`, and a name can be registered only once. Anything else raises `ValueError`.\n  - Registering does **not** call the factory.\n- `resolve(name)`:\n  - An unknown name raises `KeyError`.\n  - The factory is called with the container itself as its only argument (`factory(container)`), so it can resolve its own dependencies.\n  - `\"singleton\"`: the factory runs on the **first** resolve, and every later resolve returns that same object, even if the object is falsy (for example `0` or an empty list).\n  - `\"transient\"`: the factory runs on **every** resolve and returns a new object.\n  - A factory that is being built and asks for itself again (directly or through others) is a cycle: raise `ValueError` whose message starts with `circular dependency`.\n  - If a factory raises, the error passes through, nothing is remembered, and a later resolve may try again.\n- `lifetime(name)` returns the registered lifetime (`KeyError` if unknown).\n\n**Examples**\n\n```python\nc = Container()\nc.register(\"pool\", lambda c: object(), \"singleton\")\nc.register(\"repo\", lambda c: (\"repo\", c.resolve(\"pool\")))      # transient, uses the pool\nc.resolve(\"pool\") is c.resolve(\"pool\")                         # True\nc.resolve(\"repo\") is c.resolve(\"repo\")                         # False (new tuple each time)\n```",
+   "starter": "class Container:\n    def __init__(self):\n        ...\n\n    def register(self, name, factory, lifetime=\"transient\"):\n        ...\n\n    def resolve(self, name):\n        ...\n\n    def lifetime(self, name):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = Container()\nbuilt = []\ndef make_pool(container):\n    built.append(\"pool\")\n    return object()\nc.register(\"pool\", make_pool, \"singleton\")",
+    "assert built == []",
+    "p1 = c.resolve(\"pool\")",
+    "assert built == [\"pool\"] and c.resolve(\"pool\") is p1 and built == [\"pool\"]",
+    "c.register(\"repo\", lambda container: [\"repo\", container.resolve(\"pool\")])\nr1, r2 = c.resolve(\"repo\"), c.resolve(\"repo\")",
+    "assert r1 is not r2 and r1[1] is p1 and r2[1] is p1",
+    "assert c.lifetime(\"pool\") == \"singleton\" and c.lifetime(\"repo\") == \"transient\"",
+    "c.register(\"explicit\", lambda container: object(), \"transient\")",
+    "assert c.resolve(\"explicit\") is not c.resolve(\"explicit\")",
+    "c.register(\"zero\", lambda container: 0, \"singleton\")\nzeros = []\nc.register(\"zero2\", lambda container: (zeros.append(1), [])[1], \"singleton\")",
+    "assert c.resolve(\"zero\") == 0",
+    "first = c.resolve(\"zero2\")",
+    "assert c.resolve(\"zero2\") is first and zeros == [1]",
+    "c.register(\"nothing\", lambda container: (zeros.append(2), None)[1], \"singleton\")",
+    "assert c.resolve(\"nothing\") is None and c.resolve(\"nothing\") is None and zeros == [1, 2]",
+    "assert raises(KeyError, c.resolve, \"missing\") and raises(KeyError, c.lifetime, \"missing\")",
+    "assert raises(ValueError, c.register, \"pool\", make_pool) and raises(ValueError, c.register, \"pool\", make_pool, \"singleton\")",
+    "assert raises(ValueError, c.register, \"\", make_pool) and raises(ValueError, c.register, 5, make_pool)",
+    "assert raises(ValueError, c.register, \"x\", \"not callable\") and raises(ValueError, c.register, \"x\", make_pool, \"scoped\")",
+    "assert raises(KeyError, c.resolve, \"x\")",
+    "d = Container()\nd.register(\"a\", lambda container: container.resolve(\"b\"))\nd.register(\"b\", lambda container: container.resolve(\"c\"))\nd.register(\"c\", lambda container: container.resolve(\"a\"))\nfor name in (\"a\", \"b\", \"c\"):\n    assert raises(ValueError, d.resolve, name)\ntry:\n    d.resolve(\"a\")\nexcept ValueError as e:\n    assert str(e).startswith(\"circular dependency\") and \"a\" in str(e)\nd.register(\"self\", lambda container: container.resolve(\"self\"), \"singleton\")",
+    "assert raises(ValueError, d.resolve, \"self\") and raises(ValueError, d.resolve, \"self\")",
+    "e = Container()\nstate = {\"fail\": True}\ndef flaky(container):\n    if state[\"fail\"]:\n        raise RuntimeError(\"db down\")\n    return \"connected\"\ne.register(\"db\", flaky, \"singleton\")",
+    "assert raises(RuntimeError, e.resolve, \"db\")",
+    "state[\"fail\"] = False",
+    "assert e.resolve(\"db\") == \"connected\" and e.resolve(\"db\") == \"connected\"",
+    "e.register(\"x\", lambda container: container.resolve(\"db\") + \"!\", \"singleton\")",
+    "assert e.resolve(\"x\") == \"connected!\"",
+    "f = Container()\nf.register(\"one\", lambda container: [], \"singleton\")\nf.register(\"two\", lambda container: container.resolve(\"one\"))",
+    "assert f.resolve(\"two\") is f.resolve(\"one\")",
+    "g = Container()\ng.register(\"pool\", lambda container: object(), \"singleton\")",
+    "assert g.resolve(\"pool\") is not c.resolve(\"pool\")"
+   ],
+   "hints": [
+    "Keep two dictionaries: the registrations `{name: (factory, lifetime)}` and the singleton cache `{name: instance}`.",
+    "Test the cache with `name in self._cache`, not with `if self._cache.get(name)`: a singleton may be falsy.",
+    "A list of names currently being built finds cycles; remove the name in a `finally` so a failing factory cannot leave it behind."
+   ],
+   "solution": "class Container:\n    _LIFETIMES = (\"singleton\", \"transient\")\n\n    def __init__(self):\n        self._entries = {}\n        self._cache = {}\n        self._building = []\n\n    def register(self, name, factory, lifetime=\"transient\"):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        if not callable(factory):\n            raise ValueError(\"factory must be callable\")\n        if lifetime not in self._LIFETIMES:\n            raise ValueError(\"lifetime must be singleton or transient\")\n        if name in self._entries:\n            raise ValueError(\"already registered: \" + name)\n        self._entries[name] = (factory, lifetime)\n\n    def resolve(self, name):\n        factory, lifetime = self._entries[name]\n        if lifetime == \"singleton\" and name in self._cache:\n            return self._cache[name]\n        if name in self._building:\n            raise ValueError(\"circular dependency: \" + \" -> \".join(self._building + [name]))\n        self._building.append(name)\n        try:\n            instance = factory(self)\n        finally:\n            self._building.pop()\n        if lifetime == \"singleton\":\n            self._cache[name] = instance\n        return instance\n\n    def lifetime(self, name):\n        return self._entries[name][1]\n",
+   "explanation": "The class being built (a pool, a repository) is an **ordinary class** with no `instance()` and no static state. The *registration* decides whether there is one of it or many, so a test can build a fresh `Container` and get a fresh singleton, and nothing hides behind a global.\n\nThe four details: the cache is checked with `name in self._cache` (not truthiness), so a singleton that is `0`, `[]` or `None` is still cached and built once. The factory result is stored **after** it succeeds, so a failed construction leaves nothing behind and can be retried. `self._building` is a stack of names in progress; seeing a name that is already on it means a cycle, and the `finally` pops it even when the factory raises, so one failure does not poison later calls. And `\"singleton\"` here means one per container, which is exactly what a DI lifetime means."
+  },
   "linear-regression-gradient-descent": {
    "title": "Linear Regression by Gradient Descent",
    "topic": "ml-from-scratch",
@@ -275501,6 +276002,64 @@
    "solution": "def normalize_path(path):\n    stack = []                                # the names accepted so far, from the root down\n    for segment in path.split(\"/\"):\n        if segment in (\"\", \".\"):\n            continue                          # a repeated slash, or \"here\"\n        if segment == \"..\":\n            if stack:\n                stack.pop()                   # at the root there is nothing above to go to\n        else:\n            stack.append(segment)\n    result = \"/\" + \"/\".join(stack)\n    if stack and path.endswith(\"/\"):\n        result += \"/\"                         # keep the trailing slash, except for the root\n    return result\n",
    "explanation": "**The idea.** Treat the path as a stack of names. Read the segments left to right: skip empty ones (repeated slashes) and `.`; for `..` pop the last name if there is one; push anything else. Joining the stack with `/` gives the clean path, and an empty stack is the root.\n\n**Why this is a security fix.** The classic path traversal attack requests `/static/../../etc/passwd`. If the server joins that onto its web root without resolving it, the file system happily climbs out of the directory. Resolving `..` against an empty stack and ignoring it means a request can never leave the root. In production, resolve the path *before* checking permissions, and compare the final real path with the root again.\n\n**The trailing slash** comes from the original string: `/docs/` names a directory and `/docs` a file, so the distinction is kept, except that the root is always just `/`.\n\n**Complexity.** O(n) time and space. Repeatedly replacing `/x/../` pairs inside the string is O(n²) on a deeply nested path.\n\n**Usual mistakes.** Popping from an empty list, treating `...` or `.hidden` as dot segments, and returning `//` for the root.\n\n**Follow-up.** Real servers also decode `%2e%2e` and `%2f` before resolving, and treat backslashes as slashes on Windows. Decoding after the safety check, or decoding twice, are famous vulnerabilities."
   },
+  "notification-builder": {
+   "title": "Notification Builder",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/06-creational-patterns/README.md",
+   "description": "Write a fluent builder whose build() is the only gate, producing an immutable notification that a later builder call cannot change.",
+   "related": [
+    {
+     "slug": "sender-registry",
+     "why": "Also about creation, for choosing the type instead of assembling the fields."
+    },
+    {
+     "slug": "lifetime-container",
+     "why": "Also about who creates an object and how long it lives."
+    }
+   ],
+   "statement": "A notification has a recipient, a body, and optional extras. Write the **builder** so a half-built message can never escape.\n\n- `Notification` is **immutable** (a frozen dataclass) with fields `recipient`, `body`, `subject`, `priority`, `tags` (a tuple).\n- `NotificationBuilder(recipient)`: `recipient` must be a non-empty string, otherwise `ValueError`.\n- Setters return the builder so calls chain: `with_subject(text)`, `with_body(text)`, `with_priority(level)`, `with_tag(tag)` (adds one tag; call it again for more). Setters only **store**; they do not validate.\n- `build()` is the **only gate** and returns a `Notification`, or raises `ValueError` when:\n  - the body is missing or blank,\n  - the priority is not one of `low`, `normal`, `high` (default `normal`),\n  - the priority is `high` and there is no subject,\n  - a tag is not a non-empty string.\n- Building twice gives two independent objects: calling `with_tag` **after** `build()` must not change the notification that was already built.\n\n**Examples**\n\n```python\nn = (NotificationBuilder(\"asha@x.com\").with_subject(\"Paid\")\n     .with_body(\"Thanks\").with_priority(\"high\").with_tag(\"billing\").build())\nn.tags            # ('billing',)\nNotificationBuilder(\"asha@x.com\").build()      # ValueError: body required\n```",
+   "starter": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Notification:\n    ...\n\n\nclass NotificationBuilder:\n    def __init__(self, recipient):\n        ...\n\n    def with_subject(self, subject):\n        ...\n\n    def with_body(self, body):\n        ...\n\n    def with_priority(self, priority):\n        ...\n\n    def with_tag(self, tag):\n        ...\n\n    def build(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nn = NotificationBuilder(\"asha@x.com\").with_body(\"Thanks\").build()",
+    "assert n.recipient == \"asha@x.com\" and n.body == \"Thanks\" and n.subject is None and n.priority == \"normal\" and n.tags == ()",
+    "full = (NotificationBuilder(\"asha@x.com\").with_subject(\"Paid\").with_body(\"Thanks\")\n        .with_priority(\"high\").with_tag(\"billing\").with_tag(\"eu\").build())",
+    "assert full.subject == \"Paid\" and full.priority == \"high\" and full.tags == (\"billing\", \"eu\") and isinstance(full.tags, tuple)",
+    "assert raises(AttributeError, setattr, full, \"body\", \"changed\")",
+    "assert raises(AttributeError, setattr, full, \"tags\", ())",
+    "b = NotificationBuilder(\"asha@x.com\")",
+    "assert b.with_subject(\"s\") is b and b.with_body(\"x\") is b and b.with_priority(\"low\") is b and b.with_tag(\"t\") is b",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"   \").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(5).build)",
+    "assert raises(ValueError, NotificationBuilder, \"\") and raises(ValueError, NotificationBuilder, None) and raises(ValueError, NotificationBuilder, 7)",
+    "assert NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"low\").build().priority == \"low\"",
+    "assert NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"normal\").build().priority == \"normal\"",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"urgent\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"HIGH\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"high\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"high\").with_subject(\"\").build)",
+    "assert NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"high\").with_subject(\"Hi\").build().subject == \"Hi\"",
+    "assert NotificationBuilder(\"a@x.com\").with_body(\"x\").with_priority(\"low\").build().subject is None",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_tag(\"\").build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_tag(3).build)",
+    "assert raises(ValueError, NotificationBuilder(\"a@x.com\").with_body(\"x\").with_tag(\"ok\").with_tag(\"   \").build)",
+    "shared = NotificationBuilder(\"a@x.com\").with_body(\"x\").with_tag(\"one\")\nfirst = shared.build()\nshared.with_tag(\"two\")\nsecond = shared.build()",
+    "assert first.tags == (\"one\",) and second.tags == (\"one\", \"two\")",
+    "assert first is not shared.build()",
+    "assert shared.with_body(\"y\").build().body == \"y\" and first.body == \"x\"",
+    "late = NotificationBuilder(\"a@x.com\").with_priority(\"urgent\").with_tag(\"\")\nlate.with_priority(\"low\").with_body(\"ok\")",
+    "assert raises(ValueError, late.build)"
+   ],
+   "hints": [
+    "The setters only store the value and `return self`. Put every check in `build()`.",
+    "Make `Notification` a frozen dataclass, and pass `tuple(self._tags)` so the builder's list is copied.",
+    "The high-priority rule needs both the priority and the subject, so it can only be checked at the end."
+   ],
+   "solution": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Notification:\n    recipient: str\n    body: str\n    subject: object\n    priority: str\n    tags: tuple\n\n\nclass NotificationBuilder:\n    _PRIORITIES = (\"low\", \"normal\", \"high\")\n\n    def __init__(self, recipient):\n        if type(recipient) is not str or not recipient:\n            raise ValueError(\"recipient must be a non-empty string\")\n        self._recipient = recipient\n        self._body = None\n        self._subject = None\n        self._priority = \"normal\"\n        self._tags = []\n\n    def with_subject(self, subject):\n        self._subject = subject\n        return self\n\n    def with_body(self, body):\n        self._body = body\n        return self\n\n    def with_priority(self, priority):\n        self._priority = priority\n        return self\n\n    def with_tag(self, tag):\n        self._tags.append(tag)\n        return self\n\n    def build(self):\n        if type(self._body) is not str or not self._body.strip():\n            raise ValueError(\"body required\")\n        if self._priority not in self._PRIORITIES:\n            raise ValueError(\"priority must be low, normal or high\")\n        if self._priority == \"high\" and (type(self._subject) is not str or not self._subject.strip()):\n            raise ValueError(\"a high priority notification needs a subject\")\n        for tag in self._tags:\n            if type(tag) is not str or not tag.strip():\n                raise ValueError(\"a tag must be a non-empty string\")\n        return Notification(self._recipient, self._body, self._subject, self._priority, tuple(self._tags))\n",
+   "explanation": "The setters are dumb on purpose: they store a value and return `self`, so a call chain reads like a sentence. All the rules live in `build()`, the **one gate**, so there is exactly one place to read to know what a valid notification is, and a `Notification` that exists is always valid.\n\nTwo protections make the product safe. It is a **frozen** dataclass, so nobody can edit it after the fact. And `build()` turns the tag list into a **tuple copy**, so the builder can keep going (`with_tag(\"two\")`) without reaching into a notification that was already handed out. A builder that passed its own list to the product would let a later call silently change an old message."
+  },
   "notification-dispatcher": {
    "title": "Notification Dispatcher",
    "topic": "python-fundamentals",
@@ -282378,6 +282937,66 @@
    ],
    "solution": "def to_clock(total):\n    hours = total // 3600\n    minutes = (total % 3600) // 60\n    seconds = total % 60\n    return f\"{hours}:{minutes:02d}:{seconds:02d}\"\n",
    "explanation": "Take the biggest unit first and keep what is left. `total // 3600` is the whole hours. `total % 3600` is what is left after them, and `// 60` of that is the whole minutes. `total % 60` is the seconds. The format `:02d` pads a number with a zero to two digits. The tests compare with `divmod`, a different way to get the same pieces.\n\nA mistake to avoid: `(total // 60) % 60` also gives the minutes, but `total // 60` alone does not (it counts the hours in too)."
+  },
+  "sender-registry": {
+   "title": "Sender Registry (Factory)",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/06-creational-patterns/README.md",
+   "description": "Write a registry that creates the right notification sender from a channel name, so Checkout never names a concrete class.",
+   "related": [
+    {
+     "slug": "notification-builder",
+     "why": "Also about creation, for a message with many optional parts."
+    },
+    {
+     "slug": "lifetime-container",
+     "why": "Also about who creates an object and how long it lives."
+    }
+   ],
+   "statement": "Checkout must send a message on whatever channel the customer chose, without an `if channel == \"email\"` chain. Write a **factory registry**:\n\n- `EmailSender().send(recipient, body)` returns `\"email:<recipient>:<body>\"`. `SmsSender().send(recipient, body)` returns `\"sms:<recipient>:<body>\"`.\n- `SenderRegistry()` starts empty.\n  - `register(channel, factory)`: `channel` is a non-empty string, stored **lower-cased with surrounding spaces removed** (otherwise `ValueError`). `factory` must be callable (otherwise `ValueError`). Registering a channel that already exists raises `ValueError`.\n  - `create(channel)`: looks the channel up the same way (so `\" EMAIL \"` finds `email`) and returns a **new** sender by calling the factory. An unknown channel raises `ValueError` whose message starts with `unknown channel`.\n  - `channels()` returns a **sorted tuple** of the registered names.\n- `default_registry()` returns a registry with `email` and `sms` registered.\n- `Checkout(registry).notify(channel, recipient, body)` asks the registry for a sender and returns what its `send` returns. `Checkout` must not mention any channel name. A `None` registry raises `ValueError`.\n\n**Examples**\n\n```python\nregistry = default_registry()\nCheckout(registry).notify(\"SMS\", \"+91 99\", \"paid\")     # 'sms:+91 99:paid'\nregistry.register(\"slack\", lambda: SlackSender())      # one new line, nothing else edited\nregistry.channels()                                    # ('email', 'slack', 'sms')\n```",
+   "starter": "class EmailSender:\n    def send(self, recipient, body):\n        ...\n\n\nclass SmsSender:\n    def send(self, recipient, body):\n        ...\n\n\nclass SenderRegistry:\n    def __init__(self):\n        ...\n\n    def register(self, channel, factory):\n        ...\n\n    def create(self, channel):\n        ...\n\n    def channels(self):\n        ...\n\n\ndef default_registry():\n    ...\n\n\nclass Checkout:\n    def __init__(self, registry):\n        ...\n\n    def notify(self, channel, recipient, body):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert EmailSender().send(\"a@x.com\", \"hi\") == \"email:a@x.com:hi\"",
+    "assert SmsSender().send(\"+91 99\", \"hi\") == \"sms:+91 99:hi\"",
+    "reg = default_registry()",
+    "assert reg.channels() == (\"email\", \"sms\") and isinstance(reg.channels(), tuple)",
+    "assert isinstance(reg.create(\"email\"), EmailSender) and isinstance(reg.create(\"sms\"), SmsSender)",
+    "assert isinstance(reg.create(\"EMAIL\"), EmailSender) and isinstance(reg.create(\"  Sms \"), SmsSender)",
+    "assert reg.create(\"email\") is not reg.create(\"email\")",
+    "assert raises(ValueError, reg.create, \"fax\") and raises(ValueError, reg.create, \"\")",
+    "try:\n    reg.create(\"fax\")\nexcept ValueError as e:\n    assert str(e).startswith(\"unknown channel\")",
+    "assert Checkout(reg).notify(\"SMS\", \"+91 99\", \"paid\") == \"sms:+91 99:paid\"",
+    "assert Checkout(reg).notify(\"email\", \"a@x.com\", \"paid\") == \"email:a@x.com:paid\"",
+    "assert raises(ValueError, Checkout(reg).notify, \"fax\", \"x\", \"y\")",
+    "assert raises(ValueError, Checkout, None)",
+    "class SlackSender:\n    def send(self, recipient, body):\n        return \"slack:\" + recipient + \":\" + body\nreg.register(\"slack\", SlackSender)",
+    "assert reg.channels() == (\"email\", \"slack\", \"sms\")",
+    "assert Checkout(reg).notify(\"Slack\", \"#ops\", \"up\") == \"slack:#ops:up\"",
+    "assert raises(ValueError, reg.register, \"email\", EmailSender) and raises(ValueError, reg.register, \" EMAIL \", EmailSender)",
+    "assert raises(ValueError, reg.register, \"\", SlackSender) and raises(ValueError, reg.register, \"   \", SlackSender)",
+    "assert raises(ValueError, reg.register, 5, SlackSender) and raises(ValueError, reg.register, \"push\", \"not callable\")",
+    "assert reg.channels() == (\"email\", \"slack\", \"sms\")",
+    "reg.register(\"  Push \", SlackSender)",
+    "assert reg.channels() == (\"email\", \"push\", \"slack\", \"sms\")",
+    "assert isinstance(reg.create(\"PUSH\"), SlackSender)",
+    "empty = SenderRegistry()",
+    "assert empty.channels() == () and raises(ValueError, empty.create, \"email\")",
+    "other = default_registry()\nother.register(\"slack\", SlackSender)",
+    "assert default_registry().channels() == (\"email\", \"sms\")",
+    "calls = []\ndef make():\n    calls.append(1)\n    return EmailSender()\ncounted = SenderRegistry()\ncounted.register(\"mail\", make)",
+    "assert calls == []",
+    "counted.create(\"mail\")\ncounted.create(\"mail\")",
+    "assert len(calls) == 2"
+   ],
+   "hints": [
+    "Keep a dictionary `{name: factory}` and one small helper that turns a channel into its key, used by every method.",
+    "`create` calls `factory()` each time. Do not cache the sender.",
+    "A bad or missing channel in `create` should look the same to the caller: `ValueError(\"unknown channel: ...\")`."
+   ],
+   "solution": "class EmailSender:\n    def send(self, recipient, body):\n        return \"email:\" + recipient + \":\" + body\n\n\nclass SmsSender:\n    def send(self, recipient, body):\n        return \"sms:\" + recipient + \":\" + body\n\n\nclass SenderRegistry:\n    def __init__(self):\n        self._factories = {}\n\n    @staticmethod\n    def _key(channel):\n        if type(channel) is not str or not channel.strip():\n            raise ValueError(\"channel must be a non-empty string\")\n        return channel.strip().lower()\n\n    def register(self, channel, factory):\n        key = self._key(channel)\n        if not callable(factory):\n            raise ValueError(\"factory must be callable\")\n        if key in self._factories:\n            raise ValueError(\"already registered: \" + key)\n        self._factories[key] = factory\n\n    def create(self, channel):\n        try:\n            key = self._key(channel)\n            factory = self._factories[key]\n        except (ValueError, KeyError):\n            raise ValueError(\"unknown channel: \" + str(channel)) from None\n        return factory()\n\n    def channels(self):\n        return tuple(sorted(self._factories))\n\n\ndef default_registry():\n    registry = SenderRegistry()\n    registry.register(\"email\", EmailSender)\n    registry.register(\"sms\", SmsSender)\n    return registry\n\n\nclass Checkout:\n    def __init__(self, registry):\n        if registry is None:\n            raise ValueError(\"a registry is required\")\n        self._registry = registry\n\n    def notify(self, channel, recipient, body):\n        return self._registry.create(channel).send(recipient, body)\n",
+   "explanation": "The `if channel == ...` chain moved out of `Checkout` into **data**: a dictionary from a channel name to a factory (a callable that makes a sender). `Checkout` asks `create(channel)` and calls `send`, so it knows no channel names, and adding Slack is one `register` line (the open/closed idea from SOLID, applied to creation).\n\nTwo details are the ones interviewers poke at. The key is normalised once (`strip().lower()`) in one helper, so `register`, `create` and the duplicate check all agree. And `create` calls the factory **every time**, so each caller gets its own sender; the registry stores recipes, not instances. A duplicate registration is an error rather than a silent overwrite, because a second `register(\"email\", ...)` that quietly replaces the first is a bug that is very hard to find."
   },
   "serialize-binary-tree": {
    "title": "Serialize and Deserialize a Binary Tree",

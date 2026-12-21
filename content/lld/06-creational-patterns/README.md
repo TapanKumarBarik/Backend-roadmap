@@ -1,176 +1,197 @@
-# Creational Design Patterns
+# Creational Patterns — Factory, Builder, Prototype, Singleton
 
-> **Prerequisites:** [04 · SOLID](../04-solid-principles/README.md), [05 · Core Design Principles](../05-core-design-principles/README.md)  
-> **Reading time:** ~25 minutes (plus ~10 to run the demos)  
-> **Audience:** LLD / machine-coding rounds where object creation is the design question
+<!-- hero: lld -->
+**Low-Level Design · Lecture 6 · 50 minutes** · Prerequisites: [04 · SOLID](../04-solid-principles/README.md) and [05 · Core Design Principles](../05-core-design-principles/README.md).
 
-> [!NOTE]
-> **Quick Overview vs. Deep Dive:** This lesson gives you a fast grouped overview of Creational patterns. Want to study each pattern one at a time with full UML + Python + C# drills? See [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
+> [!sixty]
+> 1. **Creational patterns move `new ConcreteThing()` out of business logic.** The caller says *what* it needs; something else decides *which class* and *how it is assembled*. That is what lets you swap, extend or share instances without editing the callers.
+> 2. **Factory = choose the subtype.** An interface, plus a registry or function that maps a name to a recipe. Adding Slack is one new class and one registration; `Checkout` is never edited. **Abstract Factory** is the same idea for a *family* that must match (Windows button with Windows checkbox).
+> 3. **Builder = assemble with one gate.** Many optional fields, validated together. The setters only store; `build()` is the single place that decides "valid", and the product is immutable, so a half-built object never escapes.
+> 4. **Prototype = clone, and say shallow or deep.** A shallow copy shares its children: change the clone and you have changed the original.
+> 5. **Singleton is a lifetime, not a class.** A static `Instance` hides dependencies and races on first use. Let a container own "one per process"; the class itself stays ordinary and testable.
 
-> [!NOTE]
-> **In one line:** Creational patterns move `new ConcreteThing()` out of business logic so you can swap, assemble, or share instances without rewriting callers.
+## Roadmap
 
-> [!TIP]
-> **Golden rule:** Prefer a **factory or DI** for polymorphic types, a **builder** for many optional fields, and treat **singleton** as a last resort (or as a DI lifetime) — never as a dump for global mutable state.
+SOLID and the core principles told you *what good code looks like*. Creational patterns answer one narrow question: **who calls `new`, and how do you stop that from spreading through the code?** They show up when an interviewer says *"How would you create the right notification channel from config, without an if-else chain in the service?"*, *"This message has ten optional fields, what would you do?"*, or *"Is a Singleton fine for the database pool?"* They want a named pattern, a reason, and the **trap** for each (the race in a Singleton, the shared children in a Prototype). We build each pattern from a small example and run it.
 
-> [!TIP]
-> **Try it:** Model `Notification` + `SenderFactory` in [LLD Studio](/tools/lld-studio/), then run the Python example below.
+After this lecture you will be able to:
 
----
+- replace an `if channel == ...` chain with a registry of factories
+- say when Abstract Factory earns its keep, and when it is overkill
+- write a builder whose `build()` is the only gate and whose product is immutable
+- explain shallow versus deep copies, and the bug in each
+- explain why a naive Singleton races, and use a container lifetime instead
+- say when *not* to use any of them
 
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Creational Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+> [!key] **Creation behind an interface; assembly with a builder; sharing with a lifetime.** If creation does not vary and assembly is simple, plain `new` is the right design.
 
-## 1. When this shows up in an interview
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Checkout → SenderRegistry → NotificationSender` and then the three senders under it, and run the Python demos below.
 
-Interviewer: *"How would you create the right notification channel from config without `if` soup in the service?"*
+> [!tip] **PDF Study Pack (Python Edition):** [Creational Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-creational-complete-guide.pdf). Want each pattern one at a time with full UML? See [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
 
-Answer shape: name **Factory** (or Abstract Factory for families), show the interface, say where the map/registry lives, mention **Builder** if the payload has many optional parts.
+## A puzzle: the copy that was not a copy
+
+A team keeps a prototype schema and clones it for every new order type. One clone adds a field. What does the original print, and are the two fields lists the same list?
+
+```python
+import copy
+
+base = {"name": "order", "fields": ["id", "total"]}
+clone = copy.copy(base)
+clone["fields"].append("coupon")
+
+print(base["fields"])
+print(clone is base, clone["fields"] is base["fields"])
+```
+
+Decide before you open the answer.
+
+<details>
+<summary>Answer</summary>
+
+```text
+['id', 'total', 'coupon']
+False True
+```
+
+`clone` is a different dictionary (`clone is base` is `False`), but a **shallow** copy copies only the top level: both dictionaries point at the **same** `fields` list. Appending through the clone changed the original too. This is the classic Prototype bug, and it is why the pattern always comes with the question *shallow or deep?*
+
+</details>
+
+## When this shows up in an interview
 
 ```mermaid
 flowchart LR
-  Client["Checkout / Service"] --> Factory["Factory / DI"]
-  Factory --> Email["EmailSender"]
-  Factory --> Sms["SmsSender"]
-  Client --> Builder["NotificationBuilder"]
-  Builder --> Msg["Notification"]
+  Need["Need an object"] --> Vary{"Does the type vary at runtime?"}
+  Vary -->|yes| Fam{"A matching family?"}
+  Fam -->|yes| AF["Abstract Factory"]
+  Fam -->|no| F["Factory / registry"]
+  Vary -->|no| Many{"Many optional fields or validation?"}
+  Many -->|yes| B["Builder"]
+  Many -->|no| Clone{"Cloning cheaper than building?"}
+  Clone -->|yes| P["Prototype (deep copy!)"]
+  Clone -->|no| One{"Exactly one per process?"}
+  One -->|yes| S["Container lifetime (singleton)"]
+  One -->|no| N["Plain constructor"]
 ```
 
----
-
-## 2. Cheat view
+### Cheat view
 
 | Pattern | Use when | Skip when |
 | :--- | :--- | :--- |
-| **Factory Method / Simple Factory** | Choose a subtype from type/config | One concrete class forever |
-| **Abstract Factory** | Create a *family* (WinButton + WinCheckbox) | Only one product type |
-| **Builder** | 4+ optional fields or multi-step validation | 2–3 required fields → constructor is enough |
-| **Prototype** | Clone is cheaper than re-init (heavy graph) | Cheap plain objects |
-| **Singleton** | Truly one process-wide resource | “Convenient globals”; prefer DI `scoped`/`singleton` lifetime |
+| **Factory / registry** | The subtype comes from a name or config | One concrete class, forever |
+| **Abstract Factory** | Products must **match each other** (a family) | A single product type |
+| **Builder** | 4+ optional fields, or checks across several fields | 2-3 required fields: a constructor is enough |
+| **Prototype** | Cloning a configured object beats rebuilding it | Cheap plain objects |
+| **Singleton (as a lifetime)** | One shared resource per process (a pool, a config) | "It is convenient to reach from anywhere" |
 
----
+## Step 1: Factory, pick the subtype
 
-## 3. Factory — pick the subtype
+### By hand
 
-**Smell:** `if channel == "email": … elif channel == "sms": …` inside `Checkout`.
+Look at the code that creates the object. If a `switch` on a name sits inside business logic, every new type means editing that logic. Move the **choice** into data: a table from a name to a *recipe* (a callable that makes the object). The business logic only asks the table.
 
-**Design:** `NotificationSender` interface + factory/registry that returns implementations. Adding Slack = new class + one registration (OCP).
+### Step 1: the if-chain in the service
 
-````carousel
 ```python
-from __future__ import annotations
-from abc import ABC, abstractmethod
-from typing import Callable
+class EmailSender:
+    def send(self, to, body):
+        return f"email -> {to}: {body}"
 
 
-class Notification:
-    def __init__(self, recipient: str, body: str, subject: str | None = None) -> None:
-        self.recipient = recipient
-        self.body = body
-        self.subject = subject
+class SmsSender:
+    def send(self, to, body):
+        return f"sms -> {to}: {body}"
 
 
-class NotificationSender(ABC):
-    @abstractmethod
-    def send(self, n: Notification) -> None: ...
+class Checkout:
+    def notify(self, channel, to, body):
+        if channel == "email":
+            sender = EmailSender()
+        elif channel == "sms":
+            sender = SmsSender()
+        else:
+            raise ValueError(f"unknown channel: {channel}")
+        return sender.send(to, body)
 
 
-class EmailSender(NotificationSender):
-    def send(self, n: Notification) -> None:
-        print(f"email → {n.recipient}: [{n.subject}] {n.body}")
-
-
-class SmsSender(NotificationSender):
-    def send(self, n: Notification) -> None:
-        print(f"sms → {n.recipient}: {n.body}")
-
-
-_REGISTRY: dict[str, Callable[[], NotificationSender]] = {
-    "email": EmailSender,
-    "sms": SmsSender,
-}
-
-
-def create_sender(channel: str) -> NotificationSender:
-    try:
-        return _REGISTRY[channel.lower()]()
-    except KeyError as e:
-        raise ValueError(f"unknown channel: {channel}") from e
-
-
-# --- Builder for optional payload fields ---
-class NotificationBuilder:
-    def __init__(self, recipient: str) -> None:
-        self._recipient = recipient
-        self._body = ""
-        self._subject: str | None = None
-
-    def with_subject(self, subject: str) -> NotificationBuilder:
-        self._subject = subject
-        return self
-
-    def with_body(self, body: str) -> NotificationBuilder:
-        self._body = body
-        return self
-
-    def build(self) -> Notification:
-        if not self._body:
-            raise ValueError("body required")
-        return Notification(self._recipient, self._body, self._subject)
-
-
-if __name__ == "__main__":
-    msg = (
-        NotificationBuilder("user@co.com")
-        .with_subject("Paid")
-        .with_body("Thanks")
-        .build()
-    )
-    create_sender("email").send(msg)
+print(Checkout().notify("sms", "+91 99", "paid"))
+try:
+    Checkout().notify("slack", "#ops", "paid")
+except ValueError as e:
+    print(e)
 ```
-<!-- slide -->
-```csharp
-public interface INotificationSender
-{
-    void Send(Notification message);
-}
 
-public static class SenderFactory
-{
-    private static readonly Dictionary<string, Func<INotificationSender>> Registry = new()
-    {
-        ["email"] = () => new EmailSender(),
-        ["sms"] = () => new SmsSender(),
-    };
-
-    public static INotificationSender Create(string channel) =>
-        Registry.TryGetValue(channel.ToLowerInvariant(), out var make)
-            ? make()
-            : throw new ArgumentException($"unknown channel: {channel}");
-}
-
-public sealed class NotificationBuilder
-{
-    private readonly string _recipient;
-    private string _body = "";
-    private string? _subject;
-
-    public NotificationBuilder(string recipient) => _recipient = recipient;
-    public NotificationBuilder WithSubject(string s) { _subject = s; return this; }
-    public NotificationBuilder WithBody(string b) { _body = b; return this; }
-
-    public Notification Build()
-    {
-        if (string.IsNullOrEmpty(_body)) throw new InvalidOperationException("body required");
-        return new Notification(_recipient, _body, _subject);
-    }
-}
+```text
+sms -> +91 99: paid
+unknown channel: slack
 ```
-````
 
-### Abstract Factory — a whole matching family
+It works, and that is the trap: the day Slack arrives you must edit `Checkout`, the hot path that is already tested and shipped. Every channel touches the same function.
 
-Use it when products must be **consistent with each other** (a Windows button must not sit next to a Mac checkbox). The factory is the guarantee.
+### Step 2: a registry of recipes
+
+```python
+class EmailSender:
+    def send(self, to, body):
+        return f"email -> {to}: {body}"
+
+
+class SmsSender:
+    def send(self, to, body):
+        return f"sms -> {to}: {body}"
+
+
+class SenderRegistry:
+    def __init__(self):
+        self._factories = {}
+
+    def register(self, channel, factory):
+        key = channel.strip().lower()
+        if key in self._factories:
+            raise ValueError(f"already registered: {key}")
+        self._factories[key] = factory
+
+    def create(self, channel):
+        factory = self._factories.get(channel.strip().lower())
+        if factory is None:
+            raise ValueError(f"unknown channel: {channel}")
+        return factory()                       # a NEW sender each time
+
+
+class Checkout:
+    def __init__(self, registry):
+        self._registry = registry
+
+    def notify(self, channel, to, body):
+        return self._registry.create(channel).send(to, body)   # no channel names here
+
+
+registry = SenderRegistry()
+registry.register("email", EmailSender)
+registry.register("sms", SmsSender)
+print(Checkout(registry).notify("SMS", "+91 99", "paid"))
+
+
+class SlackSender:
+    def send(self, to, body):
+        return f"slack -> {to}: {body}"
+
+
+registry.register("slack", SlackSender)                        # the ONLY line that changes
+print(Checkout(registry).notify("slack", "#ops", "paid"))
+```
+
+```text
+sms -> +91 99: paid
+slack -> #ops: paid
+```
+
+`Checkout` knows no channel names and was not edited. Adding a channel is a new class and one `register` line: that is the open/closed idea from [04](../04-solid-principles/README.md) applied to **creation**. Two details to say aloud: the key is normalised in one place (so `"SMS"` finds `sms`), and a duplicate registration is an **error**, because a second `register("email", ...)` that quietly replaced the first is a bug nobody can find.
+
+### Step 3: Abstract Factory, a whole matching family
+
+Use it when products must be **consistent with each other**. The factory is the guarantee: a client that holds a `WinFactory` cannot be handed a Mac checkbox.
 
 ```python
 from abc import ABC, abstractmethod
@@ -178,96 +199,222 @@ from abc import ABC, abstractmethod
 
 class Button(ABC):
     @abstractmethod
-    def render(self) -> str: ...
+    def render(self): ...
+
 
 class Checkbox(ABC):
     @abstractmethod
-    def render(self) -> str: ...
+    def render(self): ...
+
 
 class WinButton(Button):
-    def render(self) -> str: return "[ OK ]"
+    def render(self):
+        return "[ OK ]"
+
+
 class MacButton(Button):
-    def render(self) -> str: return "( OK )"
+    def render(self):
+        return "( OK )"
+
+
 class WinCheckbox(Checkbox):
-    def render(self) -> str: return "[x]"
+    def render(self):
+        return "[x]"
+
+
 class MacCheckbox(Checkbox):
-    def render(self) -> str: return "(x)"
+    def render(self):
+        return "(x)"
 
 
 class UiFactory(ABC):
     @abstractmethod
-    def create_button(self) -> Button: ...
+    def create_button(self): ...
+
     @abstractmethod
-    def create_checkbox(self) -> Checkbox: ...
+    def create_checkbox(self): ...
+
 
 class WinFactory(UiFactory):
-    def create_button(self) -> Button: return WinButton()
-    def create_checkbox(self) -> Checkbox: return WinCheckbox()
+    def create_button(self):
+        return WinButton()
+
+    def create_checkbox(self):
+        return WinCheckbox()
+
+
 class MacFactory(UiFactory):
-    def create_button(self) -> Button: return MacButton()
-    def create_checkbox(self) -> Checkbox: return MacCheckbox()
+    def create_button(self):
+        return MacButton()
+
+    def create_checkbox(self):
+        return MacCheckbox()
 
 
-def render_form(factory: UiFactory) -> str:
-    # Client never names a concrete class, and can't mix families by accident.
+def render_form(factory):
+    # The client never names a concrete class, and cannot mix families by accident.
     return f"{factory.create_button().render()} {factory.create_checkbox().render()}"
 
 
-if __name__ == "__main__":
-    print(render_form(WinFactory()), "|", render_form(MacFactory()))   # [ OK ] [x] | ( OK ) (x)
+print(render_form(WinFactory()), "|", render_form(MacFactory()))
 ```
 
-Don't use it for a single product type — that's factory overkill (and adding a new product, e.g. `Slider`, touches every factory).
+```text
+[ OK ] [x] | ( OK ) (x)
+```
 
----
+The price: adding a new *product* (a `Slider`) touches every factory. That is why Abstract Factory is for a **family** that really must match, and a plain registry is right for a single product type.
 
-## 4. Builder — assemble carefully
+## Step 2: Builder, assemble with one gate
 
-Use when construction has optional fields, defaults, or validation that shouldn't live in an 8-arg constructor. The builder above is the pattern; three rules make it interview-proof:
+### By hand
 
-- `build()` is the **only gate**: validate required fields there, not in setters.
-- The product is **immutable** (no setters) so a half-built object never escapes.
-- A builder is **not thread-safe and not reusable by default** — one builder per object, or `build()` must copy.
+A constructor with six positional arguments is unreadable (`Notification("a", "b", None, "high", (), True)`: what is `True`?), and it lets invalid combinations through (a high-priority message with no subject). A builder fixes both: **named steps** to read, and **one method** that checks everything.
 
-Python note: for simple cases a `@dataclass(frozen=True)` with defaults and keyword arguments *is* the builder. Reach for the fluent class only when validation or multi-step assembly is real.
+### Step 1: the constructor lets a half-valid object out
 
----
+```python
+class Notification:
+    def __init__(self, recipient, body, subject=None, priority="normal", tags=()):
+        self.recipient, self.body, self.subject = recipient, body, subject
+        self.priority, self.tags = priority, tags
 
-## 5. Prototype — clone expensive state
 
-Use when copying a configured object (parsed schema, warm cache entry) beats reconstructing from scratch. Decide **shallow vs deep** explicitly — shared mutable children are the classic bug:
+n = Notification("asha@x.com", "", priority="high")        # no body, no subject
+print(repr(n.body), n.subject, n.priority)
+n.priority = "whenever"                                     # and anyone can break it later
+print(n.priority)
+```
+
+```text
+'' None high
+whenever
+```
+
+A message with no body, marked `high` with no subject, exists and travels through the system. The checks are nowhere, because the constructor is the only door and it checks nothing.
+
+### Step 2: setters store, `build()` decides
+
+```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Notification:
+    recipient: str
+    body: str
+    subject: object
+    priority: str
+    tags: tuple
+
+
+class NotificationBuilder:
+    def __init__(self, recipient):
+        self._recipient = recipient
+        self._body = None
+        self._subject = None
+        self._priority = "normal"
+        self._tags = []
+
+    def with_subject(self, subject):
+        self._subject = subject
+        return self
+
+    def with_body(self, body):
+        self._body = body
+        return self
+
+    def with_priority(self, priority):
+        self._priority = priority
+        return self
+
+    def with_tag(self, tag):
+        self._tags.append(tag)
+        return self
+
+    def build(self):                                       # the ONLY gate
+        if not self._body or not self._body.strip():
+            raise ValueError("body required")
+        if self._priority not in ("low", "normal", "high"):
+            raise ValueError("priority must be low, normal or high")
+        if self._priority == "high" and not self._subject:
+            raise ValueError("a high priority notification needs a subject")
+        return Notification(self._recipient, self._body, self._subject,
+                            self._priority, tuple(self._tags))   # a COPY of the tags
+
+
+builder = NotificationBuilder("asha@x.com").with_body("Thanks").with_tag("billing")
+first = builder.build()
+builder.with_tag("eu")
+second = builder.build()
+print(first.tags, second.tags)
+
+try:
+    NotificationBuilder("asha@x.com").with_body("Thanks").with_priority("high").build()
+except ValueError as e:
+    print("refused:", e)
+
+try:
+    first.body = "changed"
+except AttributeError as e:
+    print("frozen:", type(e).__name__)
+```
+
+```text
+('billing',) ('billing', 'eu')
+refused: a high priority notification needs a subject
+frozen: FrozenInstanceError
+```
+
+Three rules make a builder interview-proof, and each is visible above: **`build()` is the only gate** (the high-priority rule involves two fields, so it can only be checked at the end); **the product is immutable** (a frozen dataclass, so no one edits it later); and **`build()` copies** (`tuple(self._tags)`), so `with_tag("eu")` after the first build cannot reach into a message that was already handed out.
+
+In Python a `@dataclass(frozen=True)` with defaults and keyword arguments is often the whole builder. Reach for the fluent class when the validation or the assembly is real.
+
+## Step 3: Prototype, clone expensive state
+
+### By hand
+
+Copy a configured object instead of rebuilding it from scratch: a parsed schema, a warm cache entry, a game unit with a heavy setup. Then ask the one question that decides the design: **do the clone and the original share their children?** A shallow copy shares them. A deep copy does not.
+
+### Step 1: shallow versus deep
 
 ```python
 import copy
 
 
 class Schema:
-    def __init__(self, name: str, fields: list[str]) -> None:
+    def __init__(self, name, fields):
         self.name, self.fields = name, fields
 
-    def clone(self, deep: bool = True) -> "Schema":
+    def clone(self, deep=True):
         return copy.deepcopy(self) if deep else copy.copy(self)
 
 
-if __name__ == "__main__":
-    base = Schema("order", ["id", "total"])
-    s = base.clone(deep=False)
-    s.fields.append("coupon")
-    print("shallow leaks:", base.fields)        # ['id', 'total', 'coupon']  ← base was mutated
+base = Schema("order", ["id", "total"])
+shallow = base.clone(deep=False)
+shallow.fields.append("coupon")
+print("shallow leaks:", base.fields)
 
-    base = Schema("order", ["id", "total"])
-    d = base.clone()
-    d.fields.append("coupon")
-    print("deep safe   :", base.fields, d.fields)
+base = Schema("order", ["id", "total"])
+deep = base.clone()
+deep.fields.append("coupon")
+print("deep is safe :", base.fields, deep.fields)
 ```
 
-Interview line: *"I'd expose `clone()` only if init cost is proven; otherwise a factory is clearer. If I do, I'd make the copy deep or the children immutable."*
+```text
+shallow leaks: ['id', 'total', 'coupon']
+deep is safe : ['id', 'total'] ['id', 'total', 'coupon']
+```
 
----
+The interview line: *"I would expose `clone()` only if construction cost is proven; otherwise a factory is clearer. If I do, I make the copy deep, or make the children immutable (a tuple instead of a list) so sharing them is harmless."*
 
-## 6. Singleton — one instance, done right
+## Step 4: Singleton, one instance done right
 
-**Smell:** naive lazy init is a race.
+### By hand
+
+Two questions, in order. **Do you really need exactly one?** (A connection pool, a config object: maybe. A "convenient logger": no.) **Who creates it, and when?** If the answer is "whoever calls `instance()` first", then two threads can both be first.
+
+### Step 1: the race
 
 ````carousel
 ```python
@@ -279,13 +426,13 @@ class NaivePool:
     _instance = None
     created = 0
 
-    def __init__(self) -> None:
-        time.sleep(0.05)                 # stand-in for opening connections
+    def __init__(self):
+        time.sleep(0.05)                  # stand-in for opening connections
         NaivePool.created += 1
 
     @classmethod
-    def instance(cls) -> "NaivePool":
-        if cls._instance is None:        # ← every thread passes this check together
+    def instance(cls):
+        if cls._instance is None:         # every thread passes this check together
             cls._instance = cls()
         return cls._instance
 
@@ -295,12 +442,12 @@ class SafePool:
     _lock = threading.Lock()
     created = 0
 
-    def __init__(self) -> None:
+    def __init__(self):
         time.sleep(0.05)
         SafePool.created += 1
 
     @classmethod
-    def instance(cls) -> "SafePool":
+    def instance(cls):
         if cls._instance is None:                 # fast path, no lock
             with cls._lock:
                 if cls._instance is None:         # re-check inside the lock
@@ -308,16 +455,17 @@ class SafePool:
         return cls._instance
 
 
-def hammer(get) -> None:
+def hammer(get):
     threads = [threading.Thread(target=get) for _ in range(20)]
-    for t in threads: t.start()
-    for t in threads: t.join()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
 
 
-if __name__ == "__main__":
-    hammer(NaivePool.instance)
-    hammer(SafePool.instance)
-    print("naive created", NaivePool.created, "| safe created", SafePool.created)  # 20 | 1
+hammer(NaivePool.instance)
+hammer(SafePool.instance)
+print("naive created", NaivePool.created, "| safe created", SafePool.created)
 ```
 <!-- slide -->
 ```csharp
@@ -341,7 +489,7 @@ var (
 	poolOnce sync.Once
 )
 
-// Pool returns the process-wide pool; sync.Once guarantees one init.
+// Pool returns the process-wide pool; sync.Once guarantees a single init.
 func Pool() *DbPool {
 	poolOnce.Do(func() { pool = newDbPool() })
 	return pool
@@ -349,136 +497,557 @@ func Pool() *DbPool {
 ```
 ````
 
-The `NaivePool` demo reliably prints 20 creations here because `__init__` sleeps — in production the window is smaller but the bug is the same.
+Run the Python slide and it prints `naive created 20 | safe created 1`: twenty threads, twenty pools, versus exactly one. The naive pool reliably misbehaves here because `__init__` sleeps; in production the window is smaller but the bug is the same. **War story (compressed):** 80 boot threads all saw `null`, each opened a 50-connection pool, and Postgres refused thousands of connections: a SEV-1 caused by one unlocked `if`. The fix is a language primitive (`Lazy<T>`, `sync.Once`, a module import) **or**, better, no static at all.
 
-**War story (compressed):** 80 boot threads all saw `null`, each opened a 50-conn pool → thousands of Postgres connections → SEV-1.
+### Step 2: the lifetime belongs to a container
 
-**Fix:** language primitives (`Lazy<T>`, `sync.Once`, Python module import) or **DI container singleton lifetime**. Prefer injecting `IDbPool` over `DatabasePool.Instance` so tests can substitute:
+```python
+class Container:
+    def __init__(self):
+        self._entries = {}
+        self._cache = {}
 
-```text
-Prefer:  services.AddSingleton<IDbPool, DbPool>()
-Avoid:   static mutable Singleton with hidden dependencies
+    def register(self, name, factory, lifetime="transient"):
+        self._entries[name] = (factory, lifetime)
+
+    def resolve(self, name):
+        factory, lifetime = self._entries[name]
+        if lifetime == "singleton" and name in self._cache:
+            return self._cache[name]
+        instance = factory(self)                      # the factory may resolve its own needs
+        if lifetime == "singleton":
+            self._cache[name] = instance
+        return instance
+
+
+class Pool:
+    opened = 0
+
+    def __init__(self):
+        Pool.opened += 1
+
+
+class Repo:
+    def __init__(self, pool):
+        self.pool = pool
+
+
+c = Container()
+c.register("pool", lambda c: Pool(), "singleton")
+c.register("repo", lambda c: Repo(c.resolve("pool")))         # transient
+r1, r2 = c.resolve("repo"), c.resolve("repo")
+print(r1 is r2, r1.pool is r2.pool, Pool.opened)
+
+other = Container()                                            # a fresh container, a fresh pool
+other.register("pool", lambda c: Pool(), "singleton")
+print(other.resolve("pool") is c.resolve("pool"), Pool.opened)
 ```
 
-**Edges:** a singleton is shared by every thread, so its *state* must be thread-safe too (the pool, not just its construction). Tests that mutate a singleton leak into each other — another reason to inject.
+```text
+False True 1
+False 2
+```
 
----
+`Pool` and `Repo` are ordinary classes: no `instance()`, no static state. The **registration** says "one of these", so a test builds its own `Container` and gets its own pool, and nothing hides behind a global. The next step adds what a real container also needs: a name can be registered only once, and a cycle (`a` needs `b`, `b` needs `a`) must fail loudly instead of recursing forever. You write exactly that in the code editor below.
 
-## 7. When *not* to use creational patterns
+**Edges:** a singleton is shared by every thread, so its *state* must be thread-safe, not just its construction. And a singleton whose value is falsy (`0`, an empty list) is still a singleton: test the cache with `name in cache`, never with `if cache.get(name)`.
+
+### Step 3: the whole thing, wired in one place
+
+The whole program, in two languages: the senders come from a registry, the message from a builder, and **one composition root** wires them, so no class reaches for a global.
+
+````carousel
+```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Message:
+    to: str
+    body: str
+
+
+class MessageBuilder:
+    def __init__(self, to):
+        self._to, self._body = to, ""
+
+    def with_body(self, body):
+        self._body = body
+        return self
+
+    def build(self):
+        if not self._body:
+            raise ValueError("body required")
+        return Message(self._to, self._body)
+
+
+class EmailSender:
+    def send(self, m):
+        return f"email -> {m.to}: {m.body}"
+
+
+class SmsSender:
+    def send(self, m):
+        return f"sms -> {m.to}: {m.body}"
+
+
+class SenderRegistry:
+    def __init__(self):
+        self._factories = {}
+
+    def register(self, channel, factory):
+        self._factories[channel] = factory
+
+    def create(self, channel):
+        try:
+            return self._factories[channel]()
+        except KeyError:
+            raise ValueError(f"unknown channel: {channel}") from None
+
+
+class Checkout:
+    def __init__(self, registry):
+        self._registry = registry
+
+    def notify(self, channel, message):
+        return self._registry.create(channel).send(message)
+
+
+def compose():
+    """The composition root: the one place that knows the concrete classes."""
+    registry = SenderRegistry()
+    registry.register("email", EmailSender)
+    registry.register("sms", SmsSender)
+    return Checkout(registry)
+
+
+if __name__ == "__main__":
+    checkout = compose()
+    message = MessageBuilder("asha@x.com").with_body("Thanks").build()
+    print(checkout.notify("email", message))
+    print(checkout.notify("sms", message))
+    try:
+        checkout.notify("fax", message)
+    except ValueError as e:
+        print("refused:", e)
+```
+<!-- slide -->
+```csharp
+public sealed record Message(string To, string Body);
+
+public sealed class MessageBuilder
+{
+    private readonly string _to;
+    private string _body = "";
+    public MessageBuilder(string to) => _to = to;
+    public MessageBuilder WithBody(string body) { _body = body; return this; }
+
+    public Message Build() =>
+        string.IsNullOrEmpty(_body)
+            ? throw new InvalidOperationException("body required")
+            : new Message(_to, _body);
+}
+
+public interface ISender { string Send(Message m); }
+
+public sealed class SenderRegistry
+{
+    private readonly Dictionary<string, Func<ISender>> _factories = new();
+    public void Register(string channel, Func<ISender> factory) => _factories[channel] = factory;
+
+    public ISender Create(string channel) =>
+        _factories.TryGetValue(channel, out var make)
+            ? make()
+            : throw new ArgumentException($"unknown channel: {channel}");
+}
+
+public sealed class Checkout
+{
+    private readonly SenderRegistry _registry;
+    public Checkout(SenderRegistry registry) => _registry = registry;
+    public string Notify(string channel, Message m) => _registry.Create(channel).Send(m);
+}
+
+// Composition root: Program.cs, or the DI container's AddSingleton / AddTransient calls.
+```
+````
+
+## When not to use creational patterns
 
 | Pattern theater | Better |
 | :--- | :--- |
-| Factory for one class | `new` or constructor injection |
-| Builder for `(id, name)` | Constructor / dataclass |
-| Singleton logger + config + DB | Separate services; inject them |
-| Abstract Factory “for flexibility” with one family | Simple factory |
+| A factory for one class | Call the constructor |
+| A builder for `(id, name)` | A constructor or a dataclass |
+| A Singleton logger + config + database | Three small services, injected |
+| Abstract Factory "for flexibility" with one family | A simple registry |
+| `clone()` on a cheap object | Build a new one |
 
-Creational patterns earn their keep when **creation varies** or **assembly is complex**. Otherwise they are YAGNI.
+Creational patterns earn their keep when **creation varies** or **assembly is complex**. Otherwise they are YAGNI ([05](../05-core-design-principles/README.md)).
 
----
+## Which tool?
 
-## 8. Anti-patterns
+| You see | Pattern | Do this |
+| :--- | :--- | :--- |
+| `if channel == "email" ... elif ...` in a service | Factory | A registry from name to recipe; the service asks it |
+| Widgets that must all be Windows *or* all Mac | Abstract Factory | One factory per family |
+| A constructor with 7 arguments, some optional | Builder | Named steps, one `build()` gate |
+| A heavy configured object you need 100 copies of | Prototype | `deepcopy`, or immutable children |
+| `Database.instance` called from everywhere | Singleton as a lifetime | Register it as a singleton in a container; inject it |
+| Two classes, one field each | (none) | A constructor |
+
+## A recipe
+
+```mermaid
+flowchart TD
+  A["1. Who calls new?"] --> B["2. Does the type vary?"]
+  B -->|yes| C["3. Interface + registry or factory"]
+  B -->|no| D["4. Many optional fields?"]
+  D -->|yes| E["5. Builder; checks only in build()"]
+  D -->|no| F["6. Plain constructor"]
+  C --> G["7. Needs exactly one per process?"]
+  E --> G
+  F --> G
+  G -->|yes| H["8. Container lifetime, not a static Instance"]
+  G -->|no| I["9. Done: say what you chose NOT to build"]
+  H --> I
+```
+
+## Tricks and traps
 
 | Wrong design | Why it hurts | Fix |
 | :--- | :--- | :--- |
-| `if channel == "email" … elif …` inside `Checkout` | Every channel edits the hot path | Factory/registry + interface |
+| `if channel == ...` inside `Checkout` | Every new channel edits the hot path | Registry + interface |
 | `Config.Instance`, `Logger.Instance`, `Db.Instance` everywhere | Hidden dependencies, order-of-init bugs, untestable | Inject interfaces; one composition root |
-| Factory that returns a `Dictionary<string, object>` | Type safety lost; callers cast | Return the interface type |
-| Builder that returns a half-valid object | Callers discover missing fields at runtime | Validate in `build()` |
-| Prototype with a shallow copy of mutable children | Clone and original silently share state | Deep copy or immutable children |
+| A factory that returns `dict[str, object]` | Type safety is lost; callers cast | Return the interface type |
+| A builder that returns a half-valid object | Callers find the missing field at runtime | Validate everything in `build()` |
+| A builder that hands its own list to the product | A later setter silently edits an old object | Copy in `build()`; freeze the product |
+| Prototype with a shallow copy of mutable children | Clone and original share state | Deep copy, or immutable children |
+| A duplicate `register` that overwrites | The first registration vanishes silently | Raise on a duplicate |
+| Lazy singleton without a lock or `Once` | Several instances under load | `Lazy<T>`, `sync.Once`, or a container |
 
----
+## Real-world examples
 
-## 9. What you’d say in two minutes
+- **Payment and notification channels:** a registry from `"stripe"` or `"sms"` to a factory, wired once at start-up, so the service never branches on a name.
+- **Query and request objects:** a builder for a search request with filters, paging and sort, validated in `build()` before anything hits the database.
+- **Game and document editors:** prototypes cloned from a configured template, with a deep copy so edits to one unit do not change the template.
+- **Connection pools and config:** one per process, but registered as a singleton lifetime in the DI container (ASP.NET, Spring) rather than a static `Instance`.
 
-> "I'd keep business code free of concrete `new` for things that vary — a small factory or DI registration picks Email vs SMS. If the message has many optional fields I'd use a builder with validation in `Build`. I'd avoid classic singleton unless we truly need one process instance, and even then I'd expose it as an injected interface with a thread-safe lifetime, not a static `Instance` callers reach for."
+## Practice
 
----
+Try each item before opening the answer.
 
-## 10. Interview questions
+### 1. By hand
+
+Name the pattern: (a) `Notifier.for_channel("sms")` returns an `SmsSender`. (b) `Report().with_title("Q3").with_footer("v2").build()`. (c) `template.clone()` for each new enemy in a game. (d) `services.AddSingleton<IDbPool, DbPool>()`.
+
+<details>
+<summary>Answer</summary>
+
+(a) **Factory** (a name picks the subtype). (b) **Builder** (named steps, `build()` last). (c) **Prototype** (copy a configured object; ask shallow or deep). (d) **Singleton as a lifetime**: one pool per container, no static.
+
+</details>
+
+### 2. Predict the output
+
+```python
+import copy
+
+row = {"id": 1, "tags": ["a"]}
+shallow = copy.copy(row)
+deep = copy.deepcopy(row)
+row["tags"].append("b")
+print(shallow["tags"], deep["tags"])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['a', 'b'] ['a']
+```
+
+The shallow copy shares the `tags` list with `row`, so it sees `"b"`. The deep copy was made before the append and owns its own list, so it does not.
+
+</details>
+
+### 3. Find the bug
+
+```python
+class Builder:
+    def __init__(self):
+        self._tags = []
+
+    def with_tag(self, tag):
+        self._tags.append(tag)
+        return self
+
+    def build(self):
+        return {"tags": self._tags}
+
+
+b = Builder().with_tag("one")
+first = b.build()
+b.with_tag("two")
+print(first["tags"])
+```
+
+What does it print, and what is the smallest fix?
+
+<details>
+<summary>Answer</summary>
+
+```text
+['one', 'two']
+```
+
+`first` was built when there was only `"one"`, but it prints both: `build()` handed out the builder's **own list**, so the next `with_tag` changed an object that was already delivered. Fix: copy in `build()`, `{"tags": tuple(self._tags)}` (or `list(self._tags)`), and make the product immutable so nobody edits it afterwards.
+
+</details>
+
+### 4. Factory without the chain
+
+Rewrite this so adding `"ios"` does not edit `send_push`:
+
+```python
+def send_push(platform, token):
+    if platform == "android":
+        return "fcm:" + token
+    elif platform == "web":
+        return "webpush:" + token
+    raise ValueError("unknown platform")
+```
+
+<details>
+<summary>Answer</summary>
+
+```python
+SENDERS = {
+    "android": lambda token: "fcm:" + token,
+    "web": lambda token: "webpush:" + token,
+}
+
+
+def send_push(platform, token):
+    try:
+        return SENDERS[platform](token)
+    except KeyError:
+        raise ValueError("unknown platform") from None
+
+
+SENDERS["ios"] = lambda token: "apns:" + token          # the only line that changes
+print(send_push("ios", "abc"))
+```
+
+```text
+apns:abc
+```
+
+The choice became **data**. `send_push` never changes again; a new platform is one new entry. (For classes with state, store the class or a factory in the dictionary, as the registry above does.)
+
+</details>
+
+### 5. Singleton or not?
+
+Your service has a `Logger`, a `Config`, a `DbPool` and a `RateLimiter`. A teammate makes all four Singletons with a static `instance()`. What do you say?
+
+<details>
+<summary>Answer</summary>
+
+"One per process" is a **lifetime**, not a property of the class. The pool and the config may well be singleton *lifetimes*, but registered in a container and **injected**, so tests can pass a fake and nothing hides behind a global. The logger is usually provided by the framework. The rate limiter is probably per user or per key, so it is not a singleton at all. A static `instance()` on all four hides the dependencies and makes tests leak state into each other.
+
+</details>
+
+### 6. Why does the registry reject a duplicate?
+
+`registry.register("email", EmailSender)` is called twice. Why raise instead of overwrite?
+
+<details>
+<summary>Answer</summary>
+
+A silent overwrite means whichever call ran *last* wins, and the order of start-up code decides production behaviour. The first registration vanishes without a trace, and the bug appears as "emails go out the wrong way" with no error to point at. Raising makes the conflict visible at start-up, where it is cheap to fix.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** a registry that creates the right sender, so `Checkout` never names a channel.
+- **[Notification Builder](/practice/code/notification-builder/):** a builder with one gate and an immutable product that a later call cannot change.
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** singleton and transient lifetimes, dependencies resolved by the container, and a cycle that fails loudly.
+
+## What you'd say in two minutes
+
+> "I'd keep business code free of concrete `new` for anything that varies: a small registry maps `email` or `sms` to a factory, so Checkout depends only on the sender interface and Slack is one registration. If a message has many optional fields I'd use a builder where the setters only store and `build()` is the single gate, returning an immutable object and copying the lists. For a prototype I'd say shallow or deep out loud, and default to deep. I would not write a classic Singleton: a static `Instance` hides dependencies and races on first use, so I'd register the pool as a singleton lifetime in the container and inject an interface, with the constructor guarded by a lock or `Lazy` if there is no container. And if creation does not vary, I'd just call the constructor."
+
+## Mini interview Q&A
 
 <details>
 <summary><strong>1. Factory Method vs Simple Factory? [BASIC]</strong></summary>
 
-Simple factory = one function/class that switches on type. Factory Method = creator hierarchy where subclasses override `create()`. Interviews usually accept a registry-based simple factory.
+A simple factory is one function or registry that picks a subtype from a name. Factory Method is a creator hierarchy where subclasses override `create()`. Interviews usually accept a registry-based simple factory.
 
 </details>
 
 <details>
 <summary><strong>2. When is Builder better than a constructor? [BASIC]</strong></summary>
 
-Many optional fields, readable fluent setup, or multi-step validation before the object exists.
+When there are many optional fields, a readable fluent setup is wanted, or checks span several fields so they can only run at the end.
 
 </details>
 
 <details>
 <summary><strong>3. Why are naive singletons dangerous? [BASIC]</strong></summary>
 
-Races create multiple instances; they hide dependencies and make tests hard. Use safe lazy init or DI.
+Lazy init races and creates several instances; they hide dependencies; and tests cannot replace them. Use `Lazy`, `Once` or, better, a container lifetime.
 
 </details>
 
 <details>
-<summary><strong>4. Abstract Factory vs Factory Method? [BASIC]</strong></summary>
+<summary><strong>4. Abstract Factory vs Factory? [BASIC]</strong></summary>
 
-Abstract Factory creates a *family* of related products. Factory Method creates one product type via subclassing/registry.
+Abstract Factory creates a **family** of related products that must match. A factory (registry) creates one product type.
 
 </details>
 
 <details>
 <summary><strong>5. Add Slack without editing Checkout. [SCENARIO]</strong></summary>
 
-`SlackSender` + register in factory/DI. Checkout only depends on `NotificationSender`.
+A `SlackSender` class and one `register("slack", SlackSender)` line. Checkout depends only on the sender interface.
 
 </details>
 
 <details>
-<summary><strong>6. Connection pool as singleton under traffic spike. [SCENARIO]</strong></summary>
+<summary><strong>6. A connection pool under a traffic spike at start-up. [SCENARIO]</strong></summary>
 
-Thread-safe once-init; cap pool size; inject interface; never construct pools in an unlocked `if null`.
+Create it exactly once with a thread-safe primitive or a container singleton, cap its size, inject an interface, and never construct a pool in an unlocked `if null`.
 
 </details>
 
 <details>
 <summary><strong>7. Is a Python module a singleton? [TRICKY]</strong></summary>
 
-Yes in practice — imports are cached. Still prefer explicit injection for testability of stateful resources.
+In practice yes: imports are cached, so a module-level object exists once per process. Still prefer explicit injection for stateful resources, so tests can substitute them.
 
 </details>
 
 <details>
-<summary><strong>8. Prototype vs Factory for config-heavy objects? [TRICKY]</strong></summary>
+<summary><strong>8. Prototype or factory for config-heavy objects? [TRICKY]</strong></summary>
 
-Prototype when clone cost ≪ rebuild. Factory when construction from parameters is clear and cheap. Measure or justify; don’t default to clone.
+Prototype when cloning is much cheaper than rebuilding and you can show it. A factory when construction from parameters is clear and cheap. If you clone, make it deep, or make the children immutable.
 
 </details>
 
----
+## Quiz
 
-## 11. Try it
+1. What is the point of a creational pattern?
+   - A) To make classes shorter
+   - B) To keep concrete `new` calls out of business logic
+   - C) To remove interfaces
+   - D) To avoid tests
+2. A service has `if channel == "email" ... elif channel == "sms" ...`. What is the usual fix?
+   - A) A longer if-chain
+   - B) A global variable
+   - C) A registry that maps a channel to a factory
+   - D) A subclass per customer
+3. When is Abstract Factory the right choice?
+   - A) For one product type
+   - B) When products must match as a family
+   - C) Whenever you use an interface
+   - D) Never
+4. In a builder, where should the validation live?
+   - A) In every setter
+   - B) In the product's getters
+   - C) Nowhere
+   - D) In `build()`, the single gate
+5. Why should `build()` copy the builder's list?
+   - A) A later setter would otherwise change an object that was already delivered
+   - B) Lists are slow
+   - C) Python requires it
+   - D) To save memory
+6. What does a shallow copy of a dictionary holding a list share?
+   - A) Nothing
+   - B) The list
+   - C) The dictionary
+   - D) The interpreter
+7. Why does `if instance is None: instance = Pool()` fail under threads?
+   - A) Python forbids it
+   - B) The check is too slow
+   - C) Several threads can pass the check before any assigns
+   - D) `None` is not comparable
+8. What is the better way to get "one per process"?
+   - A) A static `Instance` property
+   - B) A container lifetime, with the interface injected
+   - C) A global variable
+   - D) A class with no constructor
 
-1. Run the three Python blocks. Confirm `NaivePool` creates 20 instances and `SafePool` creates 1.
-2. Add `SlackSender` to the factory registry and send a message — how many existing lines did you edit? (Target: the one registry line.)
-3. Make `Notification` a `@dataclass(frozen=True)` and delete the builder. For which cases is that enough, and when do you miss the builder?
-4. Model `Notification` + `SenderFactory` in [LLD Studio](/tools/lld-studio/).
-5. See factories and singletons under real requirements in [Parking Lot](../12-parking-lot-and-elevator/README.md) (vehicle/spot creation).
+<details>
+<summary>Show Answer Key</summary>
 
----
+1. **B**: callers stop naming concrete classes.
+2. **C**: the choice becomes data.
+3. **B**: a family that must stay consistent.
+4. **D**: one gate, so one place to read.
+5. **A**: otherwise the product shares the builder's state.
+6. **B**: the top level is copied, the children are shared.
+7. **C**: check-then-act is a race.
+8. **B**: the registration owns the lifetime.
 
-## 12. One-page cheat sheet
+</details>
+
+For more practice, take the full quiz set [Creational patterns](/practice/quiz/lld-creational-patterns/) (16 questions).
+
+## Glossary
+
+- **Factory:** code that chooses and creates the right subtype for a caller.
+- **Registry:** a table from a name to a factory, so adding a type is data, not an edit.
+- **Abstract Factory:** one factory that creates a whole family of matching products.
+- **Builder:** step-by-step assembly where one `build()` method checks and returns the product.
+- **Prototype:** creating an object by copying a configured one.
+- **Shallow copy:** copies the top level; children are shared.
+- **Deep copy:** copies the whole graph; nothing is shared.
+- **Singleton:** exactly one instance per process (or per container).
+- **Lifetime:** how long an instance lives and who shares it: singleton, transient, scoped.
+- **Composition root:** the one place that knows the concrete classes and wires them.
+
+## One-page cheat sheet
 
 ```text
-Factory         new subtype from config/type; registry + interface
-Abstract Factory families of related products
-Builder          many optionals / validated assembly; Build() is the gate
-Prototype        clone expensive graphs; define shallow vs deep
-Singleton        one instance — Lazy/Once/DI; not a global junk drawer
+Factory          name -> recipe in a registry; the service asks, never branches
+Abstract Factory a family that must match; costly to add a product
+Builder          setters store, build() checks; product frozen; copy the lists
+Prototype        clone; say shallow or deep; default deep
+Singleton        a lifetime in a container, not a static Instance
+Race             check-then-create needs a lock, Lazy<T> or sync.Once
 
-Interview line: “Creation behind an interface; assembly with builder; share with DI lifetime.”
+Duplicate register -> error, never a silent overwrite.
+Interview line: "Creation behind an interface; assembly with a builder; sharing with a lifetime."
 ```
 
----
+## Check yourself
+
+> [!check]
+> - I can replace an `if channel == ...` chain with a registry, and add a type by one line
+> - I can say when Abstract Factory is worth it and when a registry is enough
+> - I can write a builder with one gate, an immutable product and a copy in `build()`
+> - I can explain shallow versus deep with an example of the bug
+> - I can explain the singleton race and use a container lifetime instead
+> - I can say when to just call the constructor
+
+## Go deeper on the site
+
+- [Core Design Principles](../05-core-design-principles/README.md): the previous lecture, and the YAGNI test for "do I need a factory yet?"
+- [Structural Patterns](../07-structural-patterns/README.md): the next lecture
+- [Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md): each pattern with full UML
+- [Parking Lot & Elevator](../12-parking-lot-and-elevator/README.md): vehicle and spot creation under real requirements
+
+## Further reading
+
+- [Refactoring.Guru: Creational patterns](https://refactoring.guru/design-patterns/creational-patterns)
+- [Python docs: copy, shallow and deep copy operations](https://docs.python.org/3/library/copy.html)
+- [Microsoft Learn: dependency injection service lifetimes](https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection#service-lifetimes)
+- [Go: sync.Once](https://pkg.go.dev/sync#Once)
 
 ## Next
 
-**[07 · Structural Patterns](../07-structural-patterns/README.md)** — Adapter, Decorator, Facade, Proxy, Composite.
+**[07 · Structural Patterns](../07-structural-patterns/README.md)**: Adapter, Decorator, Facade, Proxy, Composite.

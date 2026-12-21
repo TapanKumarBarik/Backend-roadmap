@@ -1,0 +1,60 @@
+{
+  "title": "Sender Registry (Factory)",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/06-creational-patterns/README.md",
+  "description": "Write a registry that creates the right notification sender from a channel name, so Checkout never names a concrete class.",
+  "related": [
+    {
+      "slug": "notification-builder",
+      "why": "Also about creation, for a message with many optional parts."
+    },
+    {
+      "slug": "lifetime-container",
+      "why": "Also about who creates an object and how long it lives."
+    }
+  ],
+  "statement": "Checkout must send a message on whatever channel the customer chose, without an `if channel == \"email\"` chain. Write a **factory registry**:\n\n- `EmailSender().send(recipient, body)` returns `\"email:<recipient>:<body>\"`. `SmsSender().send(recipient, body)` returns `\"sms:<recipient>:<body>\"`.\n- `SenderRegistry()` starts empty.\n  - `register(channel, factory)`: `channel` is a non-empty string, stored **lower-cased with surrounding spaces removed** (otherwise `ValueError`). `factory` must be callable (otherwise `ValueError`). Registering a channel that already exists raises `ValueError`.\n  - `create(channel)`: looks the channel up the same way (so `\" EMAIL \"` finds `email`) and returns a **new** sender by calling the factory. An unknown channel raises `ValueError` whose message starts with `unknown channel`.\n  - `channels()` returns a **sorted tuple** of the registered names.\n- `default_registry()` returns a registry with `email` and `sms` registered.\n- `Checkout(registry).notify(channel, recipient, body)` asks the registry for a sender and returns what its `send` returns. `Checkout` must not mention any channel name. A `None` registry raises `ValueError`.\n\n**Examples**\n\n```python\nregistry = default_registry()\nCheckout(registry).notify(\"SMS\", \"+91 99\", \"paid\")     # 'sms:+91 99:paid'\nregistry.register(\"slack\", lambda: SlackSender())      # one new line, nothing else edited\nregistry.channels()                                    # ('email', 'slack', 'sms')\n```",
+  "starter": "class EmailSender:\n    def send(self, recipient, body):\n        ...\n\n\nclass SmsSender:\n    def send(self, recipient, body):\n        ...\n\n\nclass SenderRegistry:\n    def __init__(self):\n        ...\n\n    def register(self, channel, factory):\n        ...\n\n    def create(self, channel):\n        ...\n\n    def channels(self):\n        ...\n\n\ndef default_registry():\n    ...\n\n\nclass Checkout:\n    def __init__(self, registry):\n        ...\n\n    def notify(self, channel, recipient, body):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert EmailSender().send(\"a@x.com\", \"hi\") == \"email:a@x.com:hi\"",
+    "assert SmsSender().send(\"+91 99\", \"hi\") == \"sms:+91 99:hi\"",
+    "reg = default_registry()",
+    "assert reg.channels() == (\"email\", \"sms\") and isinstance(reg.channels(), tuple)",
+    "assert isinstance(reg.create(\"email\"), EmailSender) and isinstance(reg.create(\"sms\"), SmsSender)",
+    "assert isinstance(reg.create(\"EMAIL\"), EmailSender) and isinstance(reg.create(\"  Sms \"), SmsSender)",
+    "assert reg.create(\"email\") is not reg.create(\"email\")",
+    "assert raises(ValueError, reg.create, \"fax\") and raises(ValueError, reg.create, \"\")",
+    "try:\n    reg.create(\"fax\")\nexcept ValueError as e:\n    assert str(e).startswith(\"unknown channel\")",
+    "assert Checkout(reg).notify(\"SMS\", \"+91 99\", \"paid\") == \"sms:+91 99:paid\"",
+    "assert Checkout(reg).notify(\"email\", \"a@x.com\", \"paid\") == \"email:a@x.com:paid\"",
+    "assert raises(ValueError, Checkout(reg).notify, \"fax\", \"x\", \"y\")",
+    "assert raises(ValueError, Checkout, None)",
+    "class SlackSender:\n    def send(self, recipient, body):\n        return \"slack:\" + recipient + \":\" + body\nreg.register(\"slack\", SlackSender)",
+    "assert reg.channels() == (\"email\", \"slack\", \"sms\")",
+    "assert Checkout(reg).notify(\"Slack\", \"#ops\", \"up\") == \"slack:#ops:up\"",
+    "assert raises(ValueError, reg.register, \"email\", EmailSender) and raises(ValueError, reg.register, \" EMAIL \", EmailSender)",
+    "assert raises(ValueError, reg.register, \"\", SlackSender) and raises(ValueError, reg.register, \"   \", SlackSender)",
+    "assert raises(ValueError, reg.register, 5, SlackSender) and raises(ValueError, reg.register, \"push\", \"not callable\")",
+    "assert reg.channels() == (\"email\", \"slack\", \"sms\")",
+    "reg.register(\"  Push \", SlackSender)",
+    "assert reg.channels() == (\"email\", \"push\", \"slack\", \"sms\")",
+    "assert isinstance(reg.create(\"PUSH\"), SlackSender)",
+    "empty = SenderRegistry()",
+    "assert empty.channels() == () and raises(ValueError, empty.create, \"email\")",
+    "other = default_registry()\nother.register(\"slack\", SlackSender)",
+    "assert default_registry().channels() == (\"email\", \"sms\")",
+    "calls = []\ndef make():\n    calls.append(1)\n    return EmailSender()\ncounted = SenderRegistry()\ncounted.register(\"mail\", make)",
+    "assert calls == []",
+    "counted.create(\"mail\")\ncounted.create(\"mail\")",
+    "assert len(calls) == 2"
+  ],
+  "hints": [
+    "Keep a dictionary `{name: factory}` and one small helper that turns a channel into its key, used by every method.",
+    "`create` calls `factory()` each time. Do not cache the sender.",
+    "A bad or missing channel in `create` should look the same to the caller: `ValueError(\"unknown channel: ...\")`."
+  ],
+  "solution": "class EmailSender:\n    def send(self, recipient, body):\n        return \"email:\" + recipient + \":\" + body\n\n\nclass SmsSender:\n    def send(self, recipient, body):\n        return \"sms:\" + recipient + \":\" + body\n\n\nclass SenderRegistry:\n    def __init__(self):\n        self._factories = {}\n\n    @staticmethod\n    def _key(channel):\n        if type(channel) is not str or not channel.strip():\n            raise ValueError(\"channel must be a non-empty string\")\n        return channel.strip().lower()\n\n    def register(self, channel, factory):\n        key = self._key(channel)\n        if not callable(factory):\n            raise ValueError(\"factory must be callable\")\n        if key in self._factories:\n            raise ValueError(\"already registered: \" + key)\n        self._factories[key] = factory\n\n    def create(self, channel):\n        try:\n            key = self._key(channel)\n            factory = self._factories[key]\n        except (ValueError, KeyError):\n            raise ValueError(\"unknown channel: \" + str(channel)) from None\n        return factory()\n\n    def channels(self):\n        return tuple(sorted(self._factories))\n\n\ndef default_registry():\n    registry = SenderRegistry()\n    registry.register(\"email\", EmailSender)\n    registry.register(\"sms\", SmsSender)\n    return registry\n\n\nclass Checkout:\n    def __init__(self, registry):\n        if registry is None:\n            raise ValueError(\"a registry is required\")\n        self._registry = registry\n\n    def notify(self, channel, recipient, body):\n        return self._registry.create(channel).send(recipient, body)\n",
+  "explanation": "The `if channel == ...` chain moved out of `Checkout` into **data**: a dictionary from a channel name to a factory (a callable that makes a sender). `Checkout` asks `create(channel)` and calls `send`, so it knows no channel names, and adding Slack is one `register` line (the open/closed idea from SOLID, applied to creation).\n\nTwo details are the ones interviewers poke at. The key is normalised once (`strip().lower()`) in one helper, so `register`, `create` and the duplicate check all agree. And `create` calls the factory **every time**, so each caller gets its own sender; the registry stores recipes, not instances. A duplicate registration is an error rather than a silent overwrite, because a second `register(\"email\", ...)` that quietly replaces the first is a bug that is very hard to find."
+}

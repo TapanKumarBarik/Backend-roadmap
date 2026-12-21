@@ -1,0 +1,441 @@
+{
+  "title": "LLD: creational patterns",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/06-creational-patterns/README.md",
+  "description": "Factory registries, Abstract Factory, Builder with one gate, Prototype shallow versus deep, and singleton lifetimes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the point of a creational pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make classes shorter"
+        },
+        {
+          "id": "b",
+          "text": "To keep concrete `new` calls out of business logic"
+        },
+        {
+          "id": "c",
+          "text": "To remove interfaces"
+        },
+        {
+          "id": "d",
+          "text": "To avoid tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The caller says what it needs; something else decides which class and how it is assembled."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A service has `if channel == \"email\" ... elif channel == \"sms\" ...`. What is the usual fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A registry that maps a channel to a factory"
+        },
+        {
+          "id": "b",
+          "text": "A longer if-chain"
+        },
+        {
+          "id": "c",
+          "text": "A global variable"
+        },
+        {
+          "id": "d",
+          "text": "A subclass per customer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The choice becomes data, so Checkout never changes for a new channel."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is Abstract Factory the right choice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For a single product type"
+        },
+        {
+          "id": "b",
+          "text": "Whenever you use an interface"
+        },
+        {
+          "id": "c",
+          "text": "When products must match as a family"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A Windows button must not sit next to a Mac checkbox; the factory is the guarantee."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the price of Abstract Factory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot create more than one product"
+        },
+        {
+          "id": "b",
+          "text": "It needs a global variable"
+        },
+        {
+          "id": "c",
+          "text": "It forbids interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Adding a new product (a Slider) touches every factory"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is why a plain registry is right for one product type."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a builder, where should the validation live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In every setter"
+        },
+        {
+          "id": "b",
+          "text": "In `build()`, the single gate"
+        },
+        {
+          "id": "c",
+          "text": "In the product's getters"
+        },
+        {
+          "id": "d",
+          "text": "Nowhere"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rules that span fields, such as high priority needs a subject, can only be checked at the end."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should `build()` copy the builder's list into the product?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A later setter would otherwise change an object that was already delivered"
+        },
+        {
+          "id": "b",
+          "text": "Lists are slow"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "To save memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pass a tuple copy and freeze the product."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why make the built object immutable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs faster"
+        },
+        {
+          "id": "b",
+          "text": "It allows more setters"
+        },
+        {
+          "id": "c",
+          "text": "A half-built or edited object can never escape or change later"
+        },
+        {
+          "id": "d",
+          "text": "It removes the builder"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The builder is the only place where the object can be invalid."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a shallow copy of a dictionary holding a list share?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The list"
+        },
+        {
+          "id": "c",
+          "text": "The dictionary"
+        },
+        {
+          "id": "d",
+          "text": "The interpreter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only the top level is copied; children are shared."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you make a Prototype clone safe to edit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a deep copy, or make the children immutable"
+        },
+        {
+          "id": "b",
+          "text": "Use a shallow copy"
+        },
+        {
+          "id": "c",
+          "text": "Rename the fields"
+        },
+        {
+          "id": "d",
+          "text": "Call `clone` twice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Say shallow or deep out loud; default to deep."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does `if instance is None: instance = Pool()` fail under threads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python forbids it"
+        },
+        {
+          "id": "b",
+          "text": "The check is too slow"
+        },
+        {
+          "id": "c",
+          "text": "Several threads can pass the check before any of them assigns"
+        },
+        {
+          "id": "d",
+          "text": "None is not comparable"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Check-then-create is a race unless it is guarded."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which is a correct fix for the singleton race in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A longer sleep"
+        },
+        {
+          "id": "b",
+          "text": "A second static field"
+        },
+        {
+          "id": "c",
+          "text": "Catching the exception"
+        },
+        {
+          "id": "d",
+          "text": "`Lazy<T>` with `ExecutionAndPublication`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Go has sync.Once, Python has the module import or a lock."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the better way to get one per process?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A static `Instance` property"
+        },
+        {
+          "id": "b",
+          "text": "A container lifetime, with the interface injected"
+        },
+        {
+          "id": "c",
+          "text": "A global variable"
+        },
+        {
+          "id": "d",
+          "text": "A class with no constructor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The class stays ordinary and testable; the registration says one."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should a registry reject a duplicate `register(\"email\", ...)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A silent overwrite hides the first registration and start-up order decides behaviour"
+        },
+        {
+          "id": "b",
+          "text": "Dictionaries cannot hold the same key"
+        },
+        {
+          "id": "c",
+          "text": "It makes lookups slower"
+        },
+        {
+          "id": "d",
+          "text": "Python raises it automatically"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fail at start-up, where it is cheap."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A singleton in a container returns `0`. What goes wrong if the cache test is `if cache.get(name)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The container crashes at register"
+        },
+        {
+          "id": "c",
+          "text": "It is treated as missing and rebuilt on every resolve"
+        },
+        {
+          "id": "d",
+          "text": "It becomes transient on purpose"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Test with `name in cache`; falsy is still a value."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the composition root do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs every test"
+        },
+        {
+          "id": "b",
+          "text": "It is the one place that knows the concrete classes and wires them"
+        },
+        {
+          "id": "c",
+          "text": "It replaces the interfaces"
+        },
+        {
+          "id": "d",
+          "text": "It holds global state"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Everything else depends on interfaces."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is a plain constructor the right design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When creation does not vary and assembly is simple"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Only for singletons"
+        },
+        {
+          "id": "d",
+          "text": "Only with a builder"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Creational patterns earn their keep only when creation varies or assembly is complex."
+    }
+  ]
+}
