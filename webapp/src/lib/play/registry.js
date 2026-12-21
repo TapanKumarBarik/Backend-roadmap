@@ -239,6 +239,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Checking brackets with a stack'
   },
+  'monotone-stack': {
+    kind: 'Step through',
+    title: 'The next greater value with a stack'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

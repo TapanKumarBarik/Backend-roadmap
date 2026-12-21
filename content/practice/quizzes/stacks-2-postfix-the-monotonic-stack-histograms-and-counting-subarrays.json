@@ -1,0 +1,441 @@
+{
+  "title": "Stacks 2: postfix, the monotonic stack, histograms and counting subarrays",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/13-stacks-2/README.md",
+  "description": "Evaluating postfix with a stack of numbers, converting infix to postfix with a stack of operators, the next greater and the nearest smaller value with a monotonic stack, the largest rectangle in a histogram and in a matrix, and counting the subarrays of each element for the sum of max minus min.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In postfix, which operand is popped first when an operator `-` arrives for `a b -`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`a`, the left operand"
+        },
+        {
+          "id": "b",
+          "text": "`b`, the right operand, which is on top of the stack"
+        },
+        {
+          "id": "c",
+          "text": "The operator itself"
+        },
+        {
+          "id": "d",
+          "text": "Neither: they are read from the list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The numbers are pushed in order, so `b` is on top and `a` is under it: `a - b` is `second popped - first popped`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is `5 1 2 + 4 * + 3 -` in postfix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "17"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`1 2 +` is 3, `3 4 *` is 12, `5 12 +` is 17, and `17 3 -` is 14."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Python's `//` the wrong division for Evaluate Expression?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is too slow"
+        },
+        {
+          "id": "b",
+          "text": "It gives a float"
+        },
+        {
+          "id": "c",
+          "text": "It floors toward minus infinity: `-7 // 2` is -4, but the problem wants -3"
+        },
+        {
+          "id": "d",
+          "text": "It cannot divide negative numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Divide the absolute values and put the sign back to truncate toward zero."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Infix to Postfix, what happens to a letter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It goes to the output at once, because the letters keep their order"
+        },
+        {
+          "id": "b",
+          "text": "It waits on the stack"
+        },
+        {
+          "id": "c",
+          "text": "It is popped by the next operator"
+        },
+        {
+          "id": "d",
+          "text": "It is pushed after the operators"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the operators have to wait until their right operand is finished."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is `a-b-c` in postfix, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`abc--`, because the last `-` is applied first"
+        },
+        {
+          "id": "b",
+          "text": "`ab-c-`, because `-` has the highest precedence"
+        },
+        {
+          "id": "c",
+          "text": "`abc-`, because one `-` is enough"
+        },
+        {
+          "id": "d",
+          "text": "`ab-c-`: `-` is left-associative, so the first `-` comes out before the second is pushed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An operator of equal precedence on the stack is popped when the new operator is left-associative."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For `a^b^c`, why does the second `^` not pop the first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`^` has the lowest precedence"
+        },
+        {
+          "id": "b",
+          "text": "`^` is right-associative, so an equal precedence does not pop: the result is `abc^^`"
+        },
+        {
+          "id": "c",
+          "text": "There are no brackets"
+        },
+        {
+          "id": "d",
+          "text": "It always pops"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`a^b^c` is `a^(b^c)`, so the second `^` is applied first."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For a descending list of 3,000 values, how many steps does the stack take for Next Greater, and how many looks does looking right take in the lecture?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4,498,500 steps against 3,000 looks"
+        },
+        {
+          "id": "b",
+          "text": "6,000 steps against 6,000 looks"
+        },
+        {
+          "id": "c",
+          "text": "3,000 steps (nothing is popped) against 4,498,500 looks"
+        },
+        {
+          "id": "d",
+          "text": "3,000 steps either way"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every value is pushed once and none is popped; looking right makes `n² / 2` looks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the next greater of `4 5 2 10` come to, and what does the stack hold after the 5 is read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5, 10, 10, -1, and the stack holds only the 5 (the 4 was popped by it)"
+        },
+        {
+          "id": "b",
+          "text": "5, 10, 10, -1, and the stack holds the 4 and the 5"
+        },
+        {
+          "id": "c",
+          "text": "5, 5, 10, -1, and the stack is empty"
+        },
+        {
+          "id": "d",
+          "text": "10, 10, 10, -1, and the stack holds the 5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 5 is greater than the waiting 4, so it answers it and is pushed; the 2 and then the 10 do the rest."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Next Greater, why must the comparison be strict (`<`) and not `<=`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`<=` is slower"
+        },
+        {
+          "id": "b",
+          "text": "`<=` skips the last value"
+        },
+        {
+          "id": "c",
+          "text": "It makes no difference"
+        },
+        {
+          "id": "d",
+          "text": "An equal value is not greater, so equal values must not answer each other"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With `<=`, `[3, 3]` would give `[3, -1]` instead of `[-1, -1]`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Nearest Smaller Element, when is the answer read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Before the new value is pushed, after the values that are not smaller are popped"
+        },
+        {
+          "id": "b",
+          "text": "When a value is popped"
+        },
+        {
+          "id": "c",
+          "text": "After the push"
+        },
+        {
+          "id": "d",
+          "text": "At the end of the pass"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The top of the stack after the pops is the nearest smaller value to the left."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Largest Rectangle in Histogram, what are the two borders of a popped bar?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first and the last bar"
+        },
+        {
+          "id": "b",
+          "text": "The bar that pops it (the right border) and the new top of the stack (the left border)"
+        },
+        {
+          "id": "c",
+          "text": "The two tallest bars"
+        },
+        {
+          "id": "d",
+          "text": "The bars on each side of it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both are the first lower bar on that side, and the stack finds them in one pass."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the largest rectangle in the heights `2 1 5 6 2 3`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "10, from the bars 5 and 6 with the height 5"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The bars 5 and 6 give a rectangle of height 5 and width 2."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the histogram code add a last bar of height 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the answer larger"
+        },
+        {
+          "id": "b",
+          "text": "To pop the bars that are still on the stack so they are measured too"
+        },
+        {
+          "id": "c",
+          "text": "To count the bars"
+        },
+        {
+          "id": "d",
+          "text": "To avoid an empty list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without it the bars left on the stack are never measured."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Maximum Rectangle, what is the height of a cell in the row's histogram?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of 1s in its row"
+        },
+        {
+          "id": "b",
+          "text": "The number of 1s in the matrix"
+        },
+        {
+          "id": "c",
+          "text": "1 for a 1, and 0 for a 0"
+        },
+        {
+          "id": "d",
+          "text": "The number of 1s straight above it, including itself, reset to 0 at a 0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A rectangle of 1s whose bottom edge is on the row is a rectangle in that histogram."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In MAX and MIN, how many subarrays have `a[i]` as their maximum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`(i - left) * (right - i)`, from the borders of its nearest greater elements"
+        },
+        {
+          "id": "b",
+          "text": "`i * (n - i)`"
+        },
+        {
+          "id": "c",
+          "text": "`left * right`"
+        },
+        {
+          "id": "d",
+          "text": "`n * (n + 1) / 2`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The subarray starts after the left border and ends before the right border."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In MAX and MIN, how is the sum of the minima found without a second kind of stack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By sorting the list"
+        },
+        {
+          "id": "b",
+          "text": "By running the stack backwards"
+        },
+        {
+          "id": "c",
+          "text": "As minus the sum of the maxima of the negated values, so the answer is `sum_of_max(a) + sum_of_max(negated a)`"
+        },
+        {
+          "id": "d",
+          "text": "It is not needed: the minima are equal to the maxima"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The minimum of a subarray is minus the maximum of the negated subarray."
+    }
+  ]
+}

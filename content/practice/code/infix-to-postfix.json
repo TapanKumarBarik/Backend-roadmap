@@ -1,0 +1,52 @@
+{
+  "title": "Infix to Postfix",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/13-stacks-2/README.md",
+  "description": "Convert an infix expression with brackets, precedence and right-associative ^ to postfix with a stack of operators: pop the operators that bind at least as tightly before pushing a new one.",
+  "related": [
+    {
+      "slug": "evaluate-expression",
+      "why": "The next step: evaluating the postfix form that this problem produces."
+    },
+    {
+      "slug": "valid-parentheses",
+      "why": "The same stack for the open brackets, and the same check that a closer finds its opener."
+    },
+    {
+      "slug": "generate-parentheses",
+      "why": "Another problem about the structure of brackets."
+    }
+  ],
+  "statement": "Write `to_postfix(expression)`, which converts an **infix** expression to **postfix** (Reverse Polish Notation) and returns it as a string.\n\n- Operands are single lowercase letters. The operators are `+`, `-`, `*`, `/` and `^`, and `(` and `)` group. The expression has no spaces and is always valid.\n- **Precedence**, from the tightest: `^`, then `*` and `/`, then `+` and `-`.\n- `+`, `-`, `*` and `/` are **left-associative** (`a-b-c` is `(a-b)-c`), and `^` is **right-associative** (`a^b^c` is `a^(b^c)`).\n- Brackets do not appear in the answer.\n- The large tests have 100,000 characters, so do not split the string again and again at the operator with the lowest precedence.\n\n**Examples**\n\n```python\nto_postfix(\"a+b*c\")                  # \"abc*+\"\nto_postfix(\"(a+b)*c\")                # \"ab+c*\"\nto_postfix(\"a-b-c\")                  # \"ab-c-\"\nto_postfix(\"a^b^c\")                  # \"abc^^\"\nto_postfix(\"a+b*(c^d-e)^(f+g*h)-i\")  # \"abcd^e-fgh*+^*+i-\"\n```",
+  "starter": "def to_postfix(expression):\n    \"\"\"Return the postfix form of an infix expression.\"\"\"\n    ...\n",
+  "tests": [
+    "PREC = {\"+\": 1, \"-\": 1, \"*\": 2, \"/\": 2, \"^\": 3}\ndef reference(s):\n    if len(s) == 1:\n        return s\n    depth, best = 0, -1\n    for i, ch in enumerate(s):\n        if ch == \"(\":\n            depth += 1\n        elif ch == \")\":\n            depth -= 1\n        elif depth == 0 and ch in PREC:\n            if best < 0 or PREC[ch] < PREC[s[best]]:\n                best = i\n            elif PREC[ch] == PREC[s[best]] and ch != \"^\":\n                best = i\n    if best < 0:\n        return reference(s[1:-1])\n    return reference(s[:best]) + reference(s[best + 1:]) + s[best]\nx = 6\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef make(depth):\n    if depth == 0 or rnd(3) == 0:\n        return \"abcde\"[rnd(5)]\n    s = make(depth - 1) + \"+-*/^\"[rnd(5)] + make(depth - 1)\n    return \"(\" + s + \")\" if rnd(2) else s",
+    "assert to_postfix(\"a+b*c\") == \"abc*+\"",
+    "assert to_postfix(\"(a+b)*c\") == \"ab+c*\"",
+    "assert to_postfix(\"a-b-c\") == \"ab-c-\"",
+    "assert to_postfix(\"a^b^c\") == \"abc^^\"",
+    "assert to_postfix(\"a+b*(c^d-e)^(f+g*h)-i\") == \"abcd^e-fgh*+^*+i-\"",
+    "assert to_postfix(\"a\") == \"a\"",
+    "assert to_postfix(\"(a)\") == \"a\"",
+    "assert to_postfix(\"((a+b))\") == \"ab+\"",
+    "assert to_postfix(\"a*b+c\") == \"ab*c+\"",
+    "assert to_postfix(\"a/b/c\") == \"ab/c/\"",
+    "assert to_postfix(\"a-(b-c)\") == \"abc--\"",
+    "assert to_postfix(\"a^b*c\") == \"ab^c*\"",
+    "assert to_postfix(\"a*b^c\") == \"abc^*\"",
+    "assert to_postfix(\"(a^b)^c\") == \"ab^c^\"",
+    "for _ in range(300):\n    s = make(4)\n    assert to_postfix(s) == reference(s), s",
+    "assert to_postfix(\"a+\" * 50000 + \"a\") == \"a\" + \"a+\" * 50000, \"too slow or wrong on 100,001 characters of a + a + a ...\"",
+    "assert to_postfix(\"a^\" * 50000 + \"a\") == \"a\" * 50001 + \"^\" * 50000",
+    "assert to_postfix(\"(\" * 50000 + \"a\" + \")\" * 50000) == \"a\"",
+    "assert to_postfix(\"a-\" * 30000 + \"((b))\") == \"a\" + \"a-\" * 29999 + \"b-\""
+  ],
+  "hints": [
+    "The letters keep their order in the postfix form. Which part has to wait?",
+    "Keep the operators that are waiting on a stack. Before pushing a new operator, pop the ones on top that should come out first.",
+    "When does an operator on top come out first: higher precedence, equal precedence (for which operators?), and what about `(`?"
+  ],
+  "solution": "PREC = {\"+\": 1, \"-\": 1, \"*\": 2, \"/\": 2, \"^\": 3}\n\n\ndef to_postfix(expression):\n    out = []\n    ops = []\n    for ch in expression:\n        if ch == \"(\":\n            ops.append(ch)\n        elif ch == \")\":\n            while ops[-1] != \"(\":\n                out.append(ops.pop())\n            ops.pop()\n        elif ch in PREC:\n            while ops and ops[-1] != \"(\":\n                top = PREC[ops[-1]]\n                if top > PREC[ch] or (top == PREC[ch] and ch != \"^\"):\n                    out.append(ops.pop())\n                else:\n                    break\n            ops.append(ch)\n        else:\n            out.append(ch)\n    while ops:\n        out.append(ops.pop())\n    return \"\".join(out)\n",
+  "explanation": "**The slow way.** Find the operator that is applied **last**: the one with the lowest precedence outside every bracket (the last one of its kind for the left-associative operators, the first `^` for the right-associative one). It splits the expression in two; the postfix form is the postfix of the left part, then of the right part, then that operator. Each level scans its whole part again, so `a+a+a+...` takes O(n²) (159,999 looks for 799 characters in the lecture) and recurses n levels deep.\n\n**The observation.** The operands keep their order in the postfix form, so every letter goes to the output **at once**. Only the **operators** have to wait: an operator has to come out after its right operand, so it waits on a stack until something that binds **less tightly** (or a closing bracket, or the end) shows that its right operand is finished.\n\n**The rules.** A `(` is pushed. A `)` pops operators to the output until the `(`, and discards both brackets. For an operator `o`, pop to the output every operator on top that **binds at least as tightly**: higher precedence, or **equal precedence when `o` is left-associative** (so `a-b-c` gives `ab-c-`). For `^`, equal precedence does not pop (right-associative: `a^b^c` gives `abc^^`). Never pop a `(`. Then push `o`. At the end pop everything.\n\n**Checking it.** The tests compare with the slow recursive split for 300 random expressions with brackets and all five operators, the examples (including `a^b*c` and `a*b^c`), and strings of 100,000 characters.\n\n**Complexity.** O(n) time and O(n) memory. Mistakes to avoid: popping on equal precedence for `^`, popping a `(`, and forgetting the operators left at the end."
+}

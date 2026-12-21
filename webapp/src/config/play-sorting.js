@@ -512,6 +512,29 @@ export const PLAY_SORTING = {
     open: (s) => `The string is read, but ${s.stack.join(' ')} ${s.stack.length === 1 ? 'is' : 'are'} still open, so it is not balanced: an empty stack is part of the answer.`
   },
 
+  // the next greater value with a monotonic stack (lecture 57)
+  monotoneStack: {
+    presets: [
+      { label: 'The lecture example', values: [4, 5, 2, 10] },
+      { label: 'Up and down', values: [2, 7, 4, 3, 5, 1, 6] },
+      { label: 'Going down', values: [9, 7, 5, 3, 1] }
+    ],
+    choose: 'The values',
+    unit: 'Step',
+    values: 'The values, from left to right',
+    answers: 'The next greater value to the right (? while it is still waiting, - for none)',
+    stack: 'The stack of values that are still waiting (the most recent on top)',
+    unknown: '?',
+    none: '-',
+    empty: '·',
+    meters: { pushes: 'pushes', pops: 'pops' },
+    zones: { now: 'the value being read, the answer just found, and the top of the stack', done: 'answered, or waiting below the top' },
+    start: (s) => `${s.n} values, left to right. The stack holds the values that have not found a greater value to their right yet. Its values only go down from the bottom to the top.`,
+    pop: (s) => `${s.value} is greater than the top of the stack, ${s.poppedValue}: so ${s.value} is the next greater value of ${s.poppedValue}. Pop it, and look at the new top.`,
+    push: (s) => `${s.value} is not greater than the top, or the stack is empty, so nothing more is answered. ${s.value} starts to wait: push it. The stack is now ${s.stackValues.join(', ')} with the most recent last.`,
+    done: (s) => `The values are all read. ${s.leftValues.length ? `${s.leftValues.join(', ')} ${s.leftValues.length === 1 ? 'is' : 'are'} still waiting: nothing greater comes after ${s.leftValues.length === 1 ? 'it' : 'them'}, so the answer is none.` : 'Nothing is waiting.'}`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 264,
-    "todo": 496
+    "exists": 271,
+    "todo": 489
   },
   "problems": [
     {
@@ -9058,8 +9058,8 @@
       "companies": [],
       "description": "Evaluate an arithmetic expression in Reverse Polish Notation.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "evaluate-expression",
+      "status": "exists"
     },
     {
       "slug": "finish-maximum-jobs",
@@ -9097,8 +9097,8 @@
       "companies": [],
       "description": "Convert an infix expression to postfix notation.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "infix-to-postfix",
+      "status": "exists"
     },
     {
       "slug": "k-places-apart",
@@ -9136,8 +9136,8 @@
       "companies": [],
       "description": "Find the area of the largest rectangle in a histogram.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "largest-rectangle-in-histogram",
+      "status": "exists"
     },
     {
       "slug": "lru-cache",
@@ -9188,8 +9188,8 @@
       "companies": [],
       "description": "Return the sum of (max - min) over all subarrays, modulo 1e9+7 (monotonic stacks).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-and-min-of-all-subarrays",
+      "status": "exists"
     },
     {
       "slug": "maximum-array-sum-after-b-negations",
@@ -9227,8 +9227,8 @@
       "companies": [],
       "description": "Find the largest rectangle of all 1s in a binary matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-rectangle",
+      "status": "exists"
     },
     {
       "slug": "merge-k-sorted-lists",
@@ -9318,8 +9318,8 @@
       "companies": [],
       "description": "For each element, find the nearest smaller element to its left.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "nearest-smaller-element",
+      "status": "exists"
     },
     {
       "slug": "next-greater",
@@ -9331,8 +9331,8 @@
       "companies": [],
       "description": "For each element, find the next greater element to its right.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "next-greater",
+      "status": "exists"
     },
     {
       "slug": "optimal-partitioning",

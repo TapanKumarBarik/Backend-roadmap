@@ -1642,6 +1642,23 @@ test('lecture 56: ([]{}) is read with a stack never deeper than 2, and ([)] stop
   await context.close();
 });
 
+test('lecture 57: the 5 answers the waiting 4, and a descending list pops nothing and leaves every value without an answer', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const stack = await piece(page, 'monotone-stack');
+  assert.match(await caption(stack), /4 values, left to right\./);
+  await next(stack);
+  assert.match(await caption(stack), /4 is not greater than the top, or the stack is empty/);
+  await next(stack);
+  assert.match(await caption(stack), /5 is greater than the top of the stack, 4: so 5 is the next greater value of 4\./);
+  assert.match(await finish(page, stack), /The values are all read\. 10 is still waiting: nothing greater comes after it, so the answer is none\./);
+  await stack.getByRole('button', { name: 'Going down' }).click();
+  assert.match(await finish(page, stack), /9, 7, 5, 3, 1 are still waiting/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

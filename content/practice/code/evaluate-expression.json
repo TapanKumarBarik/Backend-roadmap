@@ -1,0 +1,49 @@
+{
+  "title": "Evaluate Expression",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/13-stacks-2/README.md",
+  "description": "Evaluate an arithmetic expression in Reverse Polish Notation with a stack of numbers: a number is pushed, and an operator pops two numbers and pushes the result; division truncates toward zero.",
+  "related": [
+    {
+      "slug": "infix-to-postfix",
+      "why": "The step before this one: turning an expression with brackets into the order this problem evaluates."
+    },
+    {
+      "slug": "valid-parentheses",
+      "why": "Another stack where the newest item is the first one used."
+    },
+    {
+      "slug": "min-stack",
+      "why": "Another use of push, pop and the top of a stack."
+    }
+  ],
+  "statement": "Write `evaluate(tokens)`, which evaluates an arithmetic expression written in **Reverse Polish Notation** (postfix), where each operator comes **after** its two operands, and returns its value.\n\n- `tokens` is a list of strings. Each token is an integer such as `\"13\"` or `\"-11\"`, or one of the operators `\"+\"`, `\"-\"`, `\"*\"` and `\"/\"`.\n- An operator applies to the **two numbers before it**: `[\"4\", \"13\", \"5\", \"/\", \"+\"]` is `4 + (13 / 5)`. The first of the two is the **left** operand: `[\"7\", \"2\", \"-\"]` is `7 - 2`.\n- **Division truncates toward zero**: `7 / 2` is `3` and `-7 / 2` is `-3` (not `-4`, which is what Python's `//` gives). The tests never divide by zero.\n- The expression is always valid and has at least one token.\n- The large tests have 100,000 tokens, so do not search the list for the first operator again and again.\n\n**Examples**\n\n```python\nevaluate([\"2\", \"1\", \"+\", \"3\", \"*\"])        # (2 + 1) * 3 = 9\nevaluate([\"4\", \"13\", \"5\", \"/\", \"+\"])       # 4 + (13 / 5) = 6\nevaluate([\"-7\", \"2\", \"/\"])                 # -3\n```",
+  "starter": "def evaluate(tokens):\n    \"\"\"Return the value of an expression in Reverse Polish Notation.\"\"\"\n    ...\n",
+  "tests": [
+    "def apply(op, a, b):\n    if op == \"+\":\n        return a + b\n    if op == \"-\":\n        return a - b\n    if op == \"*\":\n        return a * b\n    q = abs(a) // abs(b)\n    return q if (a < 0) == (b < 0) else -q\nx = 4\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef make(depth):\n    if depth == 0 or rnd(4) == 0:\n        v = rnd(19) - 9\n        return [str(v)], v\n    left, lv = make(depth - 1)\n    right, rv = make(depth - 1)\n    op = \"+-*/\"[rnd(4)]\n    if op == \"/\" and rv == 0:\n        op = \"+\"\n    return left + right + [op], apply(op, lv, rv)",
+    "assert evaluate([\"2\", \"1\", \"+\", \"3\", \"*\"]) == 9",
+    "assert evaluate([\"4\", \"13\", \"5\", \"/\", \"+\"]) == 6",
+    "assert evaluate(\"10 6 9 3 + -11 * / * 17 + 5 +\".split()) == 22",
+    "assert evaluate([\"42\"]) == 42",
+    "assert evaluate([\"-5\"]) == -5",
+    "assert evaluate([\"7\", \"2\", \"-\"]) == 5",
+    "assert evaluate([\"2\", \"7\", \"-\"]) == -5",
+    "assert evaluate([\"-7\", \"2\", \"/\"]) == -3",
+    "assert evaluate([\"7\", \"-2\", \"/\"]) == -3",
+    "assert evaluate([\"-7\", \"-2\", \"/\"]) == 3",
+    "assert evaluate([\"1\", \"2\", \"3\", \"4\", \"+\", \"+\", \"+\"]) == 10",
+    "assert evaluate([\"8\", \"3\", \"2\", \"-\", \"-\"]) == 7",
+    "for _ in range(300):\n    tokens, value = make(4)\n    assert evaluate(tokens) == value, tokens",
+    "assert evaluate([\"1\"] * 50000 + [\"+\"] * 49999) == 50000, \"too slow or wrong on 100,000 tokens with all the operators last\"",
+    "assert evaluate([\"3\"] + [\"1\", \"+\"] * 50000) == 50003",
+    "assert evaluate([\"2\"] + [\"1\", \"-\"] * 49999) == 2 - 49999"
+  ],
+  "hints": [
+    "An operator uses the two most recent numbers that are not used yet. Which structure gives you the most recent one first?",
+    "Push every number. For an operator, pop twice, apply it, and push the result.",
+    "Which popped number is the left operand? And what does `//` do to a negative quotient?"
+  ],
+  "solution": "def evaluate(tokens):\n    stack = []\n    for t in tokens:\n        if t in (\"+\", \"-\", \"*\", \"/\"):\n            b = stack.pop()\n            a = stack.pop()\n            if t == \"+\":\n                stack.append(a + b)\n            elif t == \"-\":\n                stack.append(a - b)\n            elif t == \"*\":\n                stack.append(a * b)\n            else:\n                q = abs(a) // abs(b)\n                stack.append(q if (a < 0) == (b < 0) else -q)\n        else:\n            stack.append(int(t))\n    return stack[0]\n",
+  "explanation": "**The slow way.** Find the first operator, apply it to the two numbers before it, replace the three tokens by the result, and start again from the front. Every round searches again from the beginning: for 2,000 numbers followed by 1,999 plus signs the lecture's program looks at 2,000,999 tokens, and the work grows with the square of the length.\n\n**The observation.** In Reverse Polish Notation the operands of an operator are **the two most recent results that have not been used yet**: a stack. A number is pushed. An operator pops two numbers and pushes the result, so a finished sub-expression is just one number on the stack, ready to be an operand of the next operator. At the end one number is left: the answer. There are no brackets and no precedence to remember: the order of the tokens already says it all.\n\n**Two traps.** The first number popped is the **right** operand, so `a - b` needs `b = pop()` first and then `a = pop()`. And `//` in Python rounds toward minus infinity: `-7 // 2` is `-4`, but the problem asks for `-3`, so divide the absolute values and put the sign back.\n\n**Checking it.** The tests compare with the value of 300 random expression trees (written as tokens with the value found while writing them), the traps (`-7 / 2`, `7 - 2` against `2 - 7`), and lists of 100,000 tokens.\n\n**Complexity.** O(n) time and O(n) memory. Mistakes to avoid: swapping the operands, flooring the division, and treating `-11` as an operator."
+}

@@ -1,0 +1,48 @@
+{
+  "title": "MAX and MIN of all subarrays",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "advanced",
+  "module": "sde-program/05-advanced-dsa-2/13-stacks-2/README.md",
+  "description": "Return the sum of (max - min) over all subarrays modulo 1e9+7, by counting for each element the subarrays in which it is the maximum, and the minimum, with two passes of a monotonic stack.",
+  "related": [
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "Counting for each element how many subarrays contain it, instead of listing the subarrays."
+    },
+    {
+      "slug": "next-greater",
+      "why": "The same stack finds how far each element is the largest."
+    },
+    {
+      "slug": "largest-rectangle-in-histogram",
+      "why": "The same borders: the nearest greater (or lower) element on each side of an element."
+    }
+  ],
+  "statement": "Write `max_and_min(a)`, which returns the sum, over **all subarrays** of `a`, of **(the largest value in the subarray minus the smallest value in it)**, modulo `1_000_000_007`.\n\n- A subarray is a non-empty run of consecutive elements. An array of `n` elements has `n * (n + 1) / 2` of them, and subarrays at different positions count separately even if their values are the same.\n- `max_and_min([1, 2, 3])` is `4`: the subarrays `[1, 2]` and `[2, 3]` give 1 each, `[1, 2, 3]` gives 2, and the three single elements give 0.\n- The array has at least one element. Values are between 1 and 1,000,000,000.\n- The large tests have 100,000 elements, so looking at every subarray takes too long.\n\n**Examples**\n\n```python\nmax_and_min([1, 2, 3])    # 4\nmax_and_min([3, 1, 2])    # 5\nmax_and_min([4, 4])       # 0\nmax_and_min([5])          # 0\n```",
+  "starter": "def max_and_min(a):\n    \"\"\"Return the sum of (max - min) over all subarrays of a, modulo 1_000_000_007.\"\"\"\n    ...\n",
+  "tests": [
+    "MOD = 1_000_000_007\ndef reference(a):\n    total = 0\n    for i in range(len(a)):\n        hi = lo = a[i]\n        for j in range(i, len(a)):\n            hi = max(hi, a[j])\n            lo = min(lo, a[j])\n            total += hi - lo\n    return total % MOD\ndef by_pairs(a):\n    n = len(a)\n    return sum(a[k] * (2 * k - n + 1) for k in range(n)) % MOD",
+    "assert max_and_min([1, 2, 3]) == 4",
+    "assert max_and_min([3, 1, 2]) == 5",
+    "assert max_and_min([4, 4]) == 0",
+    "assert max_and_min([5]) == 0",
+    "assert max_and_min([1, 1000000000]) == 999999999",
+    "assert max_and_min([2, 1]) == 1",
+    "assert max_and_min([1, 3, 2]) == 5",
+    "assert max_and_min([5, 5, 5, 5]) == 0",
+    "x = 3\nfor _ in range(300):\n    a = []\n    for _ in range(x % 13 + 1):\n        x = (x * 7919 + 13) % 1000003\n        a.append(x % 10 + 1)\n    x = (x * 7919 + 13) % 1000003\n    assert max_and_min(a) == reference(a), a\na = []\nfor _ in range(1500):\n    x = (x * 7919 + 13) % 1000003\n    a.append(x * 997 + 1)",
+    "assert max_and_min(a) == reference(a), \"wrong on 1,500 large values\"",
+    "n = 100000\nup = list(range(1, n + 1))",
+    "assert max_and_min(up) == by_pairs(up), \"too slow or wrong on 100,000 elements in ascending order\"",
+    "assert max_and_min(up[::-1]) == by_pairs(up)",
+    "assert max_and_min([7] * n) == 0",
+    "assert max_and_min([1000000000 - k for k in range(n)]) == by_pairs([1000000000 - k for k in range(n)][::-1])"
+  ],
+  "hints": [
+    "Instead of looking at every subarray, ask for each element: in how many subarrays is it the largest?",
+    "It is the largest from the nearest greater element on its left to the nearest greater element on its right. A stack finds both. Count `(i - left) * (right - i)`.",
+    "Equal values must not count a subarray twice: be strict on one side and not on the other. For the minimum, use the same function on the negated values."
+  ],
+  "solution": "def max_and_min(a):\n    def sum_of_max(values):\n        n = len(values)\n        left, right, stack = [-1] * n, [n] * n, []\n        for i in range(n):\n            while stack and values[stack[-1]] <= values[i]:\n                right[stack.pop()] = i\n            left[i] = stack[-1] if stack else -1\n            stack.append(i)\n        return sum(values[i] * (i - left[i]) * (right[i] - i) for i in range(n))\n\n    return (sum_of_max(a) + sum_of_max([-v for v in a])) % 1_000_000_007\n",
+  "explanation": "**The slow way.** Take every subarray, track its largest and smallest value while the right end moves on, and add the difference. It is right, but there are `n(n + 1) / 2` subarrays: 2,001,000 for 2,000 elements in the lecture.\n\n**The observation.** The sum of `(max - min)` is the sum of all the **maxima** minus the sum of all the **minima**, and the sum of the maxima can be counted **element by element**: how many subarrays have `a[i]` as their maximum? They start somewhere after the nearest greater element on the left and end somewhere before the nearest greater element on the right, so there are `(i - left) * (right - i)` of them, and `a[i]` contributes `a[i]` for each.\n\n**Ties.** With equal values a subarray has several elements that are its maximum, and it must be counted **once**. Choose a rule: an element stops at a **strictly** greater element on the left but at a **greater or equal** element on the right (the loop pops with `<=`), so a subarray is counted for its **rightmost** maximum.\n\n**The minima for free.** The minimum of a subarray is minus the maximum of the negated values, so `sum of minima = - sum_of_max([-v for v in a])`, and `max - min` adds `sum_of_max(a)` and `sum_of_max(negated a)`. One function, called twice.\n\n**Checking it.** The tests compare with looking at every subarray for 300 random arrays with many ties and for 1,500 large values, and use a formula (every pair of an ascending array) for 100,000 elements, an array of equal values, and a descending array.\n\n**Complexity.** O(n) time and O(n) memory. Mistakes to avoid: counting a subarray twice for equal maxima (use `<` on one side and `<=` on the other), forgetting the modulo, and subtracting the modulo in the middle (take the remainder at the end)."
+}

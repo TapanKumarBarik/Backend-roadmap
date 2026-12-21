@@ -69,6 +69,7 @@ export const PIECES = {
   'floyd-meet': () => import('./widgets/floydMeet.js'),
   'lru-order': () => import('./widgets/lruOrder.js'),
   'bracket-stack': () => import('./widgets/bracketStack.js'),
+  'monotone-stack': () => import('./widgets/monotoneStack.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

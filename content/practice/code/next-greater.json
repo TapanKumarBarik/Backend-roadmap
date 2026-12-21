@@ -1,0 +1,47 @@
+{
+  "title": "Next Greater",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/13-stacks-2/README.md",
+  "description": "For each element find the first element to its right that is strictly greater, or -1: one pass with a stack of the positions that are still waiting, where each element is pushed once and popped at most once.",
+  "related": [
+    {
+      "slug": "daily-temperatures",
+      "why": "The same stack, asking for the distance to the next greater value instead of the value."
+    },
+    {
+      "slug": "nearest-smaller-element",
+      "why": "The same stack turned round: the nearest smaller value on the left."
+    },
+    {
+      "slug": "largest-rectangle-in-histogram",
+      "why": "Uses the same stack to find the first bar that is lower on each side."
+    }
+  ],
+  "statement": "Write `next_greater(a)`, which returns a list with, for each element of `a`, the **first element to its right that is strictly greater** than it, or `-1` if there is none.\n\n- `next_greater([4, 5, 2, 10])` is `[5, 10, 10, -1]`: the next greater value of 4 is 5, of 5 is 10, of 2 is 10, and 10 has nothing greater after it.\n- **Strictly greater**: an equal value does not count, so `next_greater([3, 3])` is `[-1, -1]`.\n- The array may be empty (return an empty list) and may hold negative numbers.\n- The large tests have 200,000 elements, so looking to the right of every element until you find a greater one takes too long.\n\n**Examples**\n\n```python\nnext_greater([4, 5, 2, 10])    # [5, 10, 10, -1]\nnext_greater([3, 2, 1])        # [-1, -1, -1]\nnext_greater([1, 3, 2, 4])     # [3, 4, 4, -1]\n```",
+  "starter": "def next_greater(a):\n    \"\"\"Return, for each element, the first strictly greater element to its right, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "def reference(a):\n    out = []\n    for i in range(len(a)):\n        later = [v for v in a[i + 1:] if v > a[i]]\n        out.append(later[0] if later else -1)\n    return out\ndef from_the_right(a):\n    out = [-1] * len(a)\n    stack = []\n    for i in range(len(a) - 1, -1, -1):\n        while stack and stack[-1] <= a[i]:\n            stack.pop()\n        out[i] = stack[-1] if stack else -1\n        stack.append(a[i])\n    return out",
+    "assert next_greater([4, 5, 2, 10]) == [5, 10, 10, -1]",
+    "assert next_greater([3, 2, 1]) == [-1, -1, -1]",
+    "assert next_greater([1, 3, 2, 4]) == [3, 4, 4, -1]",
+    "assert next_greater([]) == []",
+    "assert next_greater([7]) == [-1]",
+    "assert next_greater([3, 3]) == [-1, -1]",
+    "assert next_greater([1, 1, 2]) == [2, 2, -1]",
+    "assert next_greater([-3, -5, -1]) == [-1, -1, -1]",
+    "assert next_greater([-5, -3, -4]) == [-3, -1, -1]",
+    "x = 8\nfor _ in range(300):\n    a = []\n    for _ in range(x % 15):\n        x = (x * 7919 + 13) % 1000003\n        a.append(x % 10 - 3)\n    x = (x * 7919 + 13) % 1000003\n    assert next_greater(a) == reference(a), a\nn = 200000",
+    "assert next_greater(list(range(n, 0, -1))) == [-1] * n, \"too slow on 200,000 elements in descending order\"",
+    "assert next_greater(list(range(n))) == list(range(1, n)) + [-1]",
+    "big = []\nfor _ in range(n):\n    x = (x * 7919 + 13) % 1000003\n    big.append(x % 1000)",
+    "assert next_greater(big) == from_the_right(big)"
+  ],
+  "hints": [
+    "Going left to right, which elements are still waiting for a greater one? In what order do they get their answer?",
+    "Keep the waiting positions on a stack. When a new value arrives, it answers every waiting element that is smaller than it, and those are on top.",
+    "Why is each position pushed once and popped at most once? What does `-1` mean for a position that is still on the stack at the end?"
+  ],
+  "solution": "def next_greater(a):\n    out = [-1] * len(a)\n    stack = []\n    for i, v in enumerate(a):\n        while stack and a[stack[-1]] < v:\n            out[stack.pop()] = v\n        stack.append(i)\n    return out\n",
+  "explanation": "**The slow way.** For every element, look to the right until a greater one turns up. For a descending list every element looks at everything after it and finds nothing: the lecture's program makes 4,498,500 looks for 3,000 elements, `n² / 2`.\n\n**The observation.** Read the elements from left to right and keep the positions that are **still waiting** for their answer on a stack. When the next value `v` arrives, it is the answer for **every waiting element that is smaller than `v`**, and those are exactly the ones on top: the waiting values never go up from the bottom to the top (if one waiting value were smaller than the one above it, the one above it would have answered it already). So pop while the top is smaller than `v` and give each of them `v`; then `v` itself starts to wait. What is left in the stack at the end has no greater value to its right: `-1`.\n\n**Why it is O(n).** Every position is pushed once and popped at most once, however many `while` rounds there are: at most 2n steps (3,000 steps for a descending list of 3,000, about 5,994 for random values in the lecture).\n\n**Checking it.** The tests compare with looking to the right for 300 random lists (with negative numbers and equal values), with a second method that reads from the right on 200,000 random values, and use a descending and an ascending list of 200,000.\n\n**Complexity.** O(n) time and O(n) memory. Mistakes to avoid: `<=` instead of `<` (equal values would answer each other), pushing the value instead of the position (you cannot give the answer to a value), and forgetting `-1` for what is left."
+}

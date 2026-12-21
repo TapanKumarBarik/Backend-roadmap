@@ -1,0 +1,51 @@
+{
+  "title": "Largest Rectangle in Histogram",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "advanced",
+  "module": "sde-program/05-advanced-dsa-2/13-stacks-2/README.md",
+  "description": "Find the area of the largest rectangle in a histogram of bars of width 1 with a stack of bars whose heights go up: when a bar is popped, the bar that pops it and the bar below it are its two borders.",
+  "related": [
+    {
+      "slug": "next-greater",
+      "why": "The same stack of waiting positions; here a lower bar ends the wait."
+    },
+    {
+      "slug": "nearest-smaller-element",
+      "why": "The nearest lower bar on the left is the left border of each rectangle."
+    },
+    {
+      "slug": "maximum-rectangle",
+      "why": "Applies this problem to every row of a matrix of 0s and 1s."
+    }
+  ],
+  "statement": "Write `largest_rectangle(heights)`, which returns the area of the **largest rectangle** in a histogram.\n\n- `heights[i]` is the height of bar `i`, a non-negative integer. Every bar has width 1 and the bars touch.\n- The rectangle must lie **inside the bars**: it covers some consecutive bars, and its height is the height of the **lowest** of them. Its area is that height times the number of bars.\n- `heights` may be empty (the answer is 0) and may hold zeros.\n- The large tests have 100,000 bars, so stretching every bar to both sides one step at a time takes too long.\n\n**Examples**\n\n```python\nlargest_rectangle([2, 1, 5, 6, 2, 3])    # 10: the bars 5 and 6, height 5, width 2\nlargest_rectangle([2, 4])                # 4\nlargest_rectangle([])                    # 0\n```",
+  "starter": "def largest_rectangle(heights):\n    \"\"\"Return the area of the largest rectangle that fits inside the histogram.\"\"\"\n    ...\n",
+  "tests": [
+    "def reference(h):\n    best = 0\n    for i in range(len(h)):\n        left = right = i\n        while left > 0 and h[left - 1] >= h[i]:\n            left -= 1\n        while right + 1 < len(h) and h[right + 1] >= h[i]:\n            right += 1\n        best = max(best, h[i] * (right - left + 1))\n    return best",
+    "assert largest_rectangle([2, 1, 5, 6, 2, 3]) == 10",
+    "assert largest_rectangle([2, 4]) == 4",
+    "assert largest_rectangle([]) == 0",
+    "assert largest_rectangle([0]) == 0",
+    "assert largest_rectangle([5]) == 5",
+    "assert largest_rectangle([0, 0]) == 0",
+    "assert largest_rectangle([3, 3, 3]) == 9",
+    "assert largest_rectangle([1, 2, 3, 4, 5]) == 9",
+    "assert largest_rectangle([5, 4, 3, 2, 1]) == 9",
+    "assert largest_rectangle([6, 2, 5, 4, 5, 1, 6]) == 12",
+    "assert largest_rectangle([2, 0, 2]) == 2",
+    "x = 5\nfor _ in range(300):\n    h = []\n    for _ in range(x % 13):\n        x = (x * 7919 + 13) % 1000003\n        h.append(x % 10)\n    x = (x * 7919 + 13) % 1000003\n    assert largest_rectangle(h) == reference(h), h\nn = 100000",
+    "assert largest_rectangle([7] * n) == 7 * n, \"too slow on 100,000 bars of the same height\"",
+    "assert largest_rectangle(list(range(1, n + 1))) == max((k + 1) * (n - k) for k in range(n))",
+    "assert largest_rectangle(list(range(n, 0, -1))) == max((k + 1) * (n - k) for k in range(n))",
+    "big = []\nfor _ in range(2000):\n    x = (x * 7919 + 13) % 1000003\n    big.append(x % 1000)",
+    "assert largest_rectangle(big) == reference(big)",
+    "assert largest_rectangle([1000000007] * n) == 1000000007 * n"
+  ],
+  "hints": [
+    "Take each bar as the lowest bar of its rectangle. How far can it stretch to the left and to the right?",
+    "Those two borders are the nearest lower bars on each side. A stack of bars whose heights go up gives you both in one pass.",
+    "When the stack pops a bar, what is the right border and what is the left border? What do you push at the very end to measure the bars that are left?"
+  ],
+  "solution": "def largest_rectangle(heights):\n    best = 0\n    stack = []\n    for i in range(len(heights) + 1):\n        now = heights[i] if i < len(heights) else 0\n        while stack and heights[stack[-1]] >= now:\n            height = heights[stack.pop()]\n            left = stack[-1] if stack else -1\n            best = max(best, height * (i - left - 1))\n        stack.append(i)\n    return best\n",
+  "explanation": "**The slow way.** Take every bar as the **lowest** bar of the rectangle and stretch it to both sides while the neighbours are at least as tall. The area is its height times the width it reached. It is right, but a histogram of equal bars makes every bar walk to both ends: 3,998,000 steps for 2,000 bars in the lecture.\n\n**The observation.** For a bar, the widest rectangle in which it is the lowest runs from **the nearest lower bar on the left** to **the nearest lower bar on the right**. Those are the nearest smaller elements of the last problem, on both sides, and a stack finds them both in one pass.\n\n**The finished version.** Keep a stack of bars whose heights **go up** from the bottom to the top. When the next bar `i` is lower than (or as low as) the top, the top's rectangle cannot go further right: `i` is its **right border**, and the bar below it on the stack is its **left border** (the stack is increasing, so that bar is the nearest lower one on the left). So pop it and its area is `height * (i - left - 1)`, where `left` is the new top, or `-1` if the stack is empty. Do this for every bar that the new bar is not higher than, then push `i`. A final bar of height 0 at the end (the loop goes to `len(heights)`) pops everything that is left.\n\n**Checking it.** The tests compare with stretching each bar for 300 random histograms with zeros and for 2,000 random bars, and check formulas on lists of 100,000 bars (equal, going up and going down).\n\n**Complexity.** O(n) time and O(n) memory: each bar is pushed once and popped once. Mistakes to avoid: forgetting the last bar of height 0 (the bars still on the stack are never measured), `i - left` instead of `i - left - 1`, and using the index of the popped bar as its left border."
+}

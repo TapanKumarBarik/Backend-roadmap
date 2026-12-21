@@ -1,0 +1,46 @@
+{
+  "title": "Nearest Smaller Element",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/13-stacks-2/README.md",
+  "description": "For each element find the nearest element to its left that is strictly smaller, or -1: a stack of values that go up from the bottom to the top, popping the ones that are not smaller.",
+  "related": [
+    {
+      "slug": "next-greater",
+      "why": "The same stack, looking right for a greater value and answering when a value is popped."
+    },
+    {
+      "slug": "largest-rectangle-in-histogram",
+      "why": "Uses the nearest smaller bar on each side to find how far a bar can stretch."
+    },
+    {
+      "slug": "daily-temperatures",
+      "why": "Another problem answered by one pass with a stack of positions."
+    }
+  ],
+  "statement": "Write `nearest_smaller(a)`, which returns a list with, for each element of `a`, the **nearest element to its left that is strictly smaller** than it, or `-1` if there is none.\n\n- `nearest_smaller([4, 5, 2, 10, 8])` is `[-1, 4, -1, 2, 2]`: nothing is to the left of 4; the nearest smaller to the left of 5 is 4; 2 has nothing smaller to its left; the nearest smaller to the left of 10 is 2, and of 8 is 2 (10 is not smaller).\n- **Strictly smaller**: an equal value does not count, so `nearest_smaller([2, 2])` is `[-1, -1]`.\n- The array may be empty, and may hold negative numbers.\n- The large tests have 200,000 elements, so looking to the left of every element until you find a smaller one takes too long.\n\n**Examples**\n\n```python\nnearest_smaller([4, 5, 2, 10, 8])    # [-1, 4, -1, 2, 2]\nnearest_smaller([3, 2, 1])           # [-1, -1, -1]\nnearest_smaller([1, 3, 2, 4])        # [-1, 1, 1, 2]\n```",
+  "starter": "def nearest_smaller(a):\n    \"\"\"Return, for each element, the nearest strictly smaller element to its left, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "def reference(a):\n    out = []\n    for i in range(len(a)):\n        j = i - 1\n        while j >= 0 and a[j] >= a[i]:\n            j -= 1\n        out.append(a[j] if j >= 0 else -1)\n    return out\ndef from_the_right(a):\n    out = [-1] * len(a)\n    stack = []\n    for i in range(len(a) - 1, -1, -1):\n        while stack and a[stack[-1]] > a[i]:\n            out[stack.pop()] = a[i]\n        stack.append(i)\n    return out",
+    "assert nearest_smaller([4, 5, 2, 10, 8]) == [-1, 4, -1, 2, 2]",
+    "assert nearest_smaller([3, 2, 1]) == [-1, -1, -1]",
+    "assert nearest_smaller([1, 3, 2, 4]) == [-1, 1, 1, 2]",
+    "assert nearest_smaller([]) == []",
+    "assert nearest_smaller([9]) == [-1]",
+    "assert nearest_smaller([2, 2]) == [-1, -1]",
+    "assert nearest_smaller([1, 2, 2]) == [-1, 1, 1]",
+    "assert nearest_smaller([-1, -3, -2]) == [-1, -1, -3]",
+    "x = 12\nfor _ in range(300):\n    a = []\n    for _ in range(x % 15):\n        x = (x * 7919 + 13) % 1000003\n        a.append(x % 10 - 3)\n    x = (x * 7919 + 13) % 1000003\n    assert nearest_smaller(a) == reference(a), a\nn = 200000",
+    "assert nearest_smaller(list(range(n))) == [-1] + list(range(n - 1)), \"too slow on 200,000 elements in ascending order\"",
+    "assert nearest_smaller(list(range(n, 0, -1))) == [-1] * n",
+    "big = []\nfor _ in range(n):\n    x = (x * 7919 + 13) % 1000003\n    big.append(x % 1000)",
+    "assert nearest_smaller(big) == from_the_right(big)"
+  ],
+  "hints": [
+    "When a new value `v` arrives, which earlier values can never be the answer for `v` or for any later element?",
+    "Pop the values on the stack that are not smaller than `v`. What is on top then?",
+    "Compare with Next Greater: which of the two reads its answer when something is popped, and which when something arrives?"
+  ],
+  "solution": "def nearest_smaller(a):\n    out = []\n    stack = []\n    for v in a:\n        while stack and stack[-1] >= v:\n            stack.pop()\n        out.append(stack[-1] if stack else -1)\n        stack.append(v)\n    return out\n",
+  "explanation": "**The slow way.** For every element, walk to the left until a smaller one turns up. For an ascending list the first step already finds it, but for a descending list every element walks all the way to the start: O(n²).\n\n**The observation.** Keep a stack of values that **could be the answer of a later element**. When `v` arrives, any value on the stack that is **greater than or equal to `v`** can never be the answer for `v` or for anything after it: `v` is nearer, and at least as small. So pop them. What is left on top is the nearest smaller value: that is the answer. Then push `v`. The stack always **goes up from the bottom to the top** (a monotonic stack), which is what makes the top the nearest.\n\n**The same stack as Next Greater, turned round.** Next Greater answers when a value is **popped** (a later value is greater than it); here the answer is read **before pushing**. The comparison flips (`>=` instead of `<`) because the answer is the nearest smaller value, and the direction flips because it looks left.\n\n**Checking it.** The tests compare with walking to the left for 300 random lists (negative numbers and equal values), with a second method run from the right on 200,000 random values, and use an ascending and a descending list of 200,000.\n\n**Complexity.** O(n) time and O(n) memory: each value is pushed once and popped at most once. Mistakes to avoid: `>` instead of `>=` (equal values would be answers), and reading the answer after the push."
+}

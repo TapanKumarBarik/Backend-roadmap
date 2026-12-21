@@ -1,0 +1,50 @@
+{
+  "title": "Maximum Rectangle",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/13-stacks-2/README.md",
+  "description": "Find the area of the largest rectangle of 1s in a matrix of 0s and 1s: build a histogram for every row (the number of 1s above and including each cell) and use the largest rectangle in a histogram on each.",
+  "related": [
+    {
+      "slug": "largest-rectangle-in-histogram",
+      "why": "The problem this one is built from: every row of the matrix is a histogram."
+    },
+    {
+      "slug": "count-rectangles",
+      "why": "Another problem about rectangles, counted from points instead."
+    },
+    {
+      "slug": "min-stack",
+      "why": "Another problem solved with push, pop and the top of a stack."
+    }
+  ],
+  "statement": "Write `maximal_rectangle(matrix)`, which returns the **area of the largest rectangle that contains only 1s** in a matrix of 0s and 1s.\n\n- `matrix` is a list of rows, each a list of the integers `0` and `1`, all rows of the same length. The matrix may be empty (return `0`).\n- The rectangle covers consecutive rows and consecutive columns, and every cell in it is `1`. Its area is the number of cells.\n- The large tests have up to 250,000 cells, so trying every rectangle takes too long.\n\n**Examples**\n\n```python\nmaximal_rectangle([[1, 0, 1, 0, 0],\n                   [1, 0, 1, 1, 1],\n                   [1, 1, 1, 1, 1],\n                   [1, 0, 0, 1, 0]])     # 6: the 2 by 3 block in rows 1-2, columns 2-4\nmaximal_rectangle([[0]])                 # 0\nmaximal_rectangle([[1, 1], [1, 1]])      # 4\n```",
+  "starter": "def maximal_rectangle(matrix):\n    \"\"\"Return the area of the largest rectangle of 1s.\"\"\"\n    ...\n",
+  "tests": [
+    "def brute(m):\n    best = 0\n    for t in range(len(m)):\n        for b in range(t, len(m)):\n            for l in range(len(m[0])):\n                for r in range(l, len(m[0])):\n                    cells = [m[i][j] for i in range(t, b + 1) for j in range(l, r + 1)]\n                    if all(cells):\n                        best = max(best, len(cells))\n    return best\ndef by_columns(m):\n    best = 0\n    cols = len(m[0])\n    heights = [0] * cols\n    for row in m:\n        for j in range(cols):\n            heights[j] = heights[j] + 1 if row[j] else 0\n        for left in range(cols):\n            low = heights[left]\n            for right in range(left, cols):\n                low = min(low, heights[right])\n                best = max(best, low * (right - left + 1))\n    return best",
+    "assert maximal_rectangle([[1, 0, 1, 0, 0], [1, 0, 1, 1, 1], [1, 1, 1, 1, 1], [1, 0, 0, 1, 0]]) == 6",
+    "assert maximal_rectangle([[0]]) == 0",
+    "assert maximal_rectangle([[1]]) == 1",
+    "assert maximal_rectangle([[1, 1], [1, 1]]) == 4",
+    "assert maximal_rectangle([]) == 0",
+    "assert maximal_rectangle([[0, 0], [0, 0]]) == 0",
+    "assert maximal_rectangle([[1, 1, 1, 1]]) == 4",
+    "assert maximal_rectangle([[1], [1], [1]]) == 3",
+    "assert maximal_rectangle([[1, 0], [0, 1]]) == 1",
+    "assert maximal_rectangle([[1, 1, 0], [1, 1, 1], [0, 1, 1]]) == 4",
+    "x = 7\nfor _ in range(300):\n    rows, cols = x % 5 + 1, (x // 5) % 6 + 1\n    g = []\n    for _ in range(rows):\n        row = []\n        for _ in range(cols):\n            x = (x * 7919 + 13) % 1000003\n            row.append(x % 2)\n        g.append(row)\n    x = (x * 7919 + 13) % 1000003\n    assert maximal_rectangle(g) == brute(g), g\nmedium = []\nfor _ in range(60):\n    row = []\n    for _ in range(60):\n        x = (x * 7919 + 13) % 1000003\n        row.append(0 if x % 7 == 0 else 1)\n    medium.append(row)",
+    "assert maximal_rectangle(medium) == by_columns(medium)",
+    "assert maximal_rectangle([[1] * 500 for _ in range(500)]) == 250000, \"too slow on 250,000 cells\"",
+    "assert maximal_rectangle([[1] * 5 for _ in range(50000)]) == 250000",
+    "assert maximal_rectangle([[1] * 50000 for _ in range(5)]) == 250000",
+    "big = []\nfor _ in range(100):\n    row = []\n    for _ in range(100):\n        x = (x * 7919 + 13) % 1000003\n        row.append(0 if x % 5 == 0 else 1)\n    big.append(row)",
+    "assert maximal_rectangle(big) == by_columns(big)"
+  ],
+  "hints": [
+    "A rectangle of 1s has a bottom row. If you fix that row, what does the matrix above it look like?",
+    "For each cell count the 1s straight above it, including itself, and reset to 0 at a 0. Each row is now a histogram.",
+    "You already have the largest rectangle in a histogram. Run it on every row and keep the best."
+  ],
+  "solution": "def maximal_rectangle(matrix):\n    if not matrix:\n        return 0\n    heights = [0] * len(matrix[0])\n    best = 0\n    for row in matrix:\n        for j, v in enumerate(row):\n            heights[j] = heights[j] + 1 if v == 1 else 0\n        stack = []\n        for i in range(len(heights) + 1):\n            now = heights[i] if i < len(heights) else 0\n            while stack and heights[stack[-1]] >= now:\n                height = heights[stack.pop()]\n                left = stack[-1] if stack else -1\n                best = max(best, height * (i - left - 1))\n            stack.append(i)\n    return best\n",
+  "explanation": "**The slow way.** Try every rectangle (every top-left and bottom-right corner) and check with a table of sums that all its cells are 1. It is right, but there are `(r(r+1)/2) * (c(c+1)/2)` rectangles: 672,400 for a 40 by 40 matrix in the lecture.\n\n**The observation.** Look at the matrix **one row at a time**. For each cell, count the 1s **straight above it, including itself** (a 0 resets the count to 0): the numbers in a row are the heights of a **histogram**, and a rectangle of 1s whose **bottom edge is on this row** is exactly a rectangle inside that histogram. So the answer is the best of the largest rectangles of the histograms of all the rows.\n\n**The pieces.** Keep one list of heights. For each row: `heights[j] += 1` for a 1 and `heights[j] = 0` for a 0, then run the stack of the last problem on `heights`. The histogram step is O(columns), so the whole thing is O(rows * columns), one visit to every cell and two to every stack entry.\n\n**Checking it.** The tests compare with trying every rectangle for 300 small random matrices, with a second method (every pair of columns) on a 60 by 60 matrix, and use matrices of 250,000 cells (500 by 500, 50,000 by 5 and 5 by 50,000, all ones).\n\n**Complexity.** O(rows * columns) time and O(columns) memory. Mistakes to avoid: not resetting the height on a 0, running the histogram only on the last row, and mixing up the width and the height of the area."
+}

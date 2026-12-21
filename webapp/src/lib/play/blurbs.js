@@ -63,6 +63,7 @@ export const BLURBS = {
   'floyd-meet': "Find where a cycle begins in a linked list: a slow and a fast pointer meet inside the cycle, then one pointer starts again at the head and both walk to the start.",
   'lru-order': "Run gets and puts on a cache that drops the entry used least recently, and watch each key move to the most recent end.",
   'bracket-stack': "Check a string of brackets with a stack: push each opening bracket, make each closing bracket close the one on top, and see the three ways a string can fail.",
+  'monotone-stack': "Find the next greater value to the right of every value with one pass and a stack: a value greater than the top answers the top, and then waits itself, so every value is pushed once and popped at most once.",
   'water-walls': "Find the two walls that hold the most water with a pointer on each outer wall: the shorter wall can never do better with any wall that is left, so its pointer moves in, and every look gives up one wall.",
   'merge-count': 'Merge two sorted runs and count the pairs where a value of the first is bigger than a value of the second: when the front of B goes first, every value left in A makes a pair with it.',
   'pair-scan': 'Count the pairs of a sorted list whose sum is at most a limit with one pointer at each end: every look adds a whole block of pairs or drops the largest value, so the scan takes at most n - 1 looks.',
