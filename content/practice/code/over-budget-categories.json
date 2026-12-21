@@ -1,0 +1,42 @@
+{
+  "title": "Over Budget",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/08-capstone-expense-tracker/README.md",
+  "description": "Report the categories whose spending went over their budget, and by how much, from expense records and a dictionary of limits.",
+  "related": [
+    {
+      "slug": "spending-by-month",
+      "why": "The same total, grouped by month instead."
+    },
+    {
+      "slug": "parse-amount-to-cents",
+      "why": "Makes the cents that are compared here."
+    }
+  ],
+  "statement": "Each expense is a dictionary with a `\"category\"` and `\"cents\"`. `budgets` is a dictionary from category to its limit in cents. Write `over_budget(expenses, budgets)` which returns a dictionary from category to **how many cents over** its limit it went.\n\n- Only categories **strictly over** their limit appear (spending exactly the limit is fine).\n- A category with a budget but no expenses is not over. A category with expenses but **no budget** is not reported.\n- The keys come in the order of `budgets`. Do not change either argument.\n\n**Examples**\n\n```python\nexpenses = [\n    {\"category\": \"food\", \"cents\": 1250},\n    {\"category\": \"food\", \"cents\": 5499},\n    {\"category\": \"fun\", \"cents\": 899},\n]\nover_budget(expenses, {\"food\": 6000, \"fun\": 1000, \"transport\": 500})   # {'food': 749}\n```",
+  "starter": "def over_budget(expenses, budgets):\n    \"\"\"Return {category: cents over its budget} for the categories that went over.\"\"\"\n    ...\n",
+  "tests": [
+    "expenses = [{\"category\": \"food\", \"cents\": 1250}, {\"category\": \"food\", \"cents\": 5499}, {\"category\": \"fun\", \"cents\": 899}]",
+    "assert over_budget(expenses, {\"food\": 6000, \"fun\": 1000, \"transport\": 500}) == {\"food\": 749}",
+    "assert over_budget(expenses, {\"food\": 6749}) == {}",
+    "assert over_budget(expenses, {\"food\": 6748}) == {\"food\": 1}",
+    "assert over_budget([], {\"food\": 10}) == {}",
+    "assert over_budget(expenses, {}) == {}",
+    "assert over_budget(expenses, {\"rent\": 0}) == {}",
+    "assert over_budget([{\"category\": \"a\", \"cents\": 5}], {\"a\": 0}) == {\"a\": 5}",
+    "assert list(over_budget([{\"category\": \"b\", \"cents\": 9}, {\"category\": \"a\", \"cents\": 9}], {\"b\": 1, \"a\": 1})) == [\"b\", \"a\"]",
+    "assert over_budget([{\"category\": \"a\", \"cents\": 5}], {\"a\": 4.5}) == {\"a\": 0.5}",
+    "exp = [{\"category\": \"x\", \"cents\": 3}]\nbud = {\"x\": 1}\nover_budget(exp, bud)",
+    "assert exp == [{\"category\": \"x\", \"cents\": 3}] and bud == {\"x\": 1}",
+    "big = [{\"category\": \"c%d\" % (i % 100), \"cents\": 10} for i in range(100000)]\ngot = over_budget(big, {\"c%d\" % i: 9000 for i in range(100)})",
+    "assert len(got) == 100 and got[\"c7\"] == 1000"
+  ],
+  "hints": [
+    "First total the spending of each category. Which pattern counts things with a dictionary?",
+    "Then loop over the budgets, and read what was spent with `get(category, 0)`.",
+    "Only report a category when it is strictly over: `>`, not `>=`."
+  ],
+  "solution": "def over_budget(expenses, budgets):\n    spent = {}\n    for expense in expenses:\n        category = expense[\"category\"]\n        spent[category] = spent.get(category, 0) + expense[\"cents\"]\n\n    alerts = {}\n    for category, limit in budgets.items():\n        if spent.get(category, 0) > limit:\n            alerts[category] = spent[category] - limit\n    return alerts\n",
+  "explanation": "Two passes: first total the spending per category (the counting pattern), then compare each **budget** with what was spent. Looping over `budgets` gives the order the problem asks for, and means a category with no budget is never looked at. `spent.get(category, 0)` treats a category with no expenses as 0, which is never over.\n\nThe comparison is `>`, not `>=`: spending exactly the limit is allowed."
+}

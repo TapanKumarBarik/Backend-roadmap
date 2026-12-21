@@ -1,28 +1,54 @@
 # Module 08: Capstone, an Expense Tracker
 
-> **Prerequisites:** Modules [00](../00-running-python-values-and-types/README.md) to [07](../07-errors-files-and-modules/README.md). Everything below uses something you have already met.  
-> **Estimated Reading Time:** 45 minutes  
-> **Who this is for:** Anyone who has finished the track and wants to see the pieces working together in one small, real program.  
-> **Interview relevance:** "Design a small program" questions: structure, validation, persistence, testing, what you would improve.
+<!-- hero: lld -->
+**Python Refresher · Lecture 9 of 9 · 45 minutes** · Prerequisites: Modules [00](../00-running-python-values-and-types/README.md) to [07](../07-errors-files-and-modules/README.md). Everything below uses something you have already met.
 
-> [!key]
-> A program is a handful of small functions that each do one job, working on a plain data structure. Here the data is a **list of dictionaries**, one per expense, and the functions add to it, add it up, print it and save it. The last step shows the same program as a **class**, which is where the next topic begins.
+> [!sixty]
+> 1. **A small program is data plus small functions that each do one job.** Here the data is a **list of dictionaries**, one per expense (`date`, `category`, `description`, `cents`), and the functions add to it, total it, print it and save it.
+> 2. **Money is stored as whole cents in an `int`.** `12.50` is saved as `1250`; arithmetic is exact, and you turn it back into `12.50` only to show it (`f"{cents / 100:,.2f}"`).
+> 3. **Validate at the edge and raise `ValueError` with a clear message.** `parse_amount` and `parse_date` only check and convert. The loop that receives the input is the one place that catches the error, and a bad entry never reaches the list.
+> 4. **The questions are the patterns you know:** `sum(e["cents"] for e in expenses)`, `totals.get(key, 0) + cents` for groups, `max(..., key=...)`, and `sorted(..., key=...)` for the report, with f-string widths for the columns.
+> 5. **Save as JSON in a `with` block, treat "no file yet" as "no data yet", and use `main()` under `if __name__ == "__main__":`.** When the same list is the first argument of every function, that is the hint to turn them into a class.
 
-> [!note]
-> A small program is data plus small single-purpose functions; money is stored in cents, input is validated at the edge, and saves are atomic.
+## Roadmap
 
-> [!tip]
-> Narrate the design as you go: data shape, functions, errors, persistence, then "what I would improve". That is the shape of a strong answer.
+This is the last lesson of the track, and the first that is a whole program. Nothing in it is new: every piece comes from lessons 00 to 07. The new skill is **design**: choosing the data, splitting the work into small functions, deciding where errors are caught, and testing each piece by hand. We build it **one step at a time**, running each step, until the complete program at the end. Every example runs on the page.
 
-## What you will be able to do
+After this lesson you will be able to:
 
-- Break a small problem into data and functions.
-- Validate input and report mistakes without crashing.
-- Group and total records, and print them as an aligned report.
-- Save to a file and load it back.
-- See how a set of functions that share one list becomes a class.
+- break a small problem into data and functions
+- validate input and report mistakes without crashing
+- group and total records, and print them as an aligned report
+- save to a file and load it back, and keep a half-written save from ruining the file
+- see how a set of functions that share one list becomes a class
 
-## 1. What we are building
+> [!key] A program is a handful of small functions that each do one job, working on a plain data structure. Here the data is a **list of dictionaries**, one per expense, and the functions add to it, add it up, print it and save it. The last step shows the same program as a **class**, which is where the next topic begins.
+
+## A puzzle: the three that do not add up
+
+An expense tracker adds up three small amounts in dollars, and a colleague checks the total:
+
+```python
+total = 0.10 + 0.20 + 0.30
+print(total)
+print(total == 0.6)
+```
+
+What does it print? Make your guess before you open the answer.
+
+<details>
+<summary>Answer</summary>
+
+```text
+0.6000000000000001
+False
+```
+
+**`0.6000000000000001` and `False`.** Floats are binary approximations (Module 00), so three prices that add up to 0.60 on paper do not add up to exactly 0.6 in the program. A tracker that keeps dollars as floats will, sooner or later, show a total that is slightly off. That is why this program stores **whole cents** in an `int`: `10 + 20 + 30` is exactly `60`, and you divide by 100 only when you print.
+
+</details>
+
+## What we are building
 
 An expense tracker. You give it expenses (a date, a category, a description and an amount) and it can total them, group them by category, print a report and remember them between runs.
 
@@ -47,7 +73,7 @@ flowchart TD
     Store --> JSON["Atomic JSON Persistence"]
 ```
 
-## 2. Step 1: the data and showing money
+## Step 1: the data and showing money
 
 ```python
 expenses = [
@@ -75,11 +101,11 @@ print(money(123456789))
 
 `money` is used by almost everything else, which is a good sign: it is one tiny function with one job. If you later want a currency symbol, you change it in one place.
 
-## 3. Step 2: adding expenses safely
+## Step 2: adding expenses safely
 
 Real input is messy: someone types `abc` for an amount, or a date that does not exist. We turn raw text into clean values in small functions that **raise** `ValueError` when the text is no good, and one function that puts an expense together.
 
-**Step 1: Parse text to float**
+First, parse the text:
 
 ```mermaid
 flowchart TD
@@ -88,7 +114,7 @@ flowchart TD
     Parse -- "Yes" --> Next["Proceed to range check"]
 ```
 
-**Step 2: Validate range and convert to integer cents**
+Then check the range and convert to whole cents:
 
 ```mermaid
 flowchart TD
@@ -189,7 +215,7 @@ print(round(4.35 * 100))
 
 `4.35 * 100` is a hair under 435, so `int` throws the fraction away and gives 434, one cent short. `round` gives the 435 you meant.
 
-## 4. Step 3: totals, groups and the report
+## Step 3: totals, groups and the report
 
 Now the useful part: answering questions about the expenses.
 
@@ -271,7 +297,7 @@ Walk through the parts, because each is a lesson from earlier in the track:
 - **`biggest`** uses `max` with a `key` function, like `sorted` in Module 02, and returns `None` for an empty list instead of crashing.
 - **`report`** starts with a guard clause (`if not expenses: ... return`), then formats a table using widths and alignment from Module 01. It sorts the rows by date without changing the original list, and sorts the categories by amount, biggest first.
 
-## 5. Step 4: remembering between runs
+## Step 4: remembering between runs
 
 A program that forgets everything when it stops is not much of a tracker. Saving is a few lines of `json`:
 
@@ -305,7 +331,7 @@ print(load("demo.json"))
 
 `load` treats "no file yet" as "no expenses yet", which is what you want the very first time the program runs. Our data is already plain lists, dictionaries, text and integers, so JSON saves it with no conversion.
 
-## 6. The complete program
+## The complete program
 
 Here is everything together as one program. It runs a scripted session (a real one would read from the keyboard or a web form): load what was saved; if nothing was saved yet, try six entries, two of them bad, and save the good ones; then print the report.
 
@@ -457,7 +483,7 @@ transport        30.00   16.0%
 
 Everything in it is something you have already met. The only new idea is the **shape**: small functions, each doing one thing, each testable on its own, with `main` as the only function that knows the order of events.
 
-## 7. A preview: the same program as a class
+## A preview: the same program as a class
 
 Look at the functions above. Almost every one starts with the same parameter, `expenses`. That is a hint: the list and the functions that work on it belong together. A **class** bundles them:
 
@@ -606,6 +632,84 @@ We check the position ourselves so the caller gets a message that makes sense fo
 
 </details>
 
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. They are the three parts of the tracker you just read, one at a time.
+
+- **[Parse an Amount to Cents](/practice/code/parse-amount-to-cents/):** validate at the edge, convert, and raise a clear `ValueError`.
+- **[Spending by Month](/practice/code/spending-by-month/):** group records with a dictionary and report in order.
+- **[Over-Budget Categories](/practice/code/over-budget-categories/):** compare totals with limits and sort the answer.
+
+## Quiz
+
+1. Why does the tracker store money as whole cents in an `int`?
+   - A) Integers are faster to print
+   - B) Python has no `float` type
+   - C) Whole numbers add up exactly, with no 0.1 + 0.2 style drift
+   - D) JSON cannot hold decimals
+2. Where should the program catch the `ValueError` raised by `parse_amount`?
+   - A) Inside `parse_amount` itself
+   - B) In the loop that receives the input, so it can show the message and ask again
+   - C) Nowhere; the program should crash
+   - D) In `save`
+3. What does `totals.get(category, 0) + cents` do?
+   - A) Adds the amount to the running total, starting from 0 for a new category
+   - B) Raises `KeyError` for a new category
+   - C) Replaces the total with `cents`
+   - D) Removes the category
+4. Which call gives the category with the biggest total from a dictionary `totals`?
+   - A) `sorted(totals)[0]`
+   - B) `min(totals, key=totals.get)`
+   - C) `totals.max()`
+   - D) `max(totals, key=totals.get)`
+5. What does `f"{name:<10}{cents / 100:>8,.2f}"` do?
+   - A) Pads the name to 10 characters, left-aligned, and shows the amount in 8 characters, right-aligned, with 2 decimals
+   - B) Raises an error
+   - C) Rounds the name
+   - D) Prints the amount in cents
+6. What should `load()` do when the data file does not exist yet?
+   - A) Crash, so the user notices
+   - B) Create a corrupt file
+   - C) Ask the user for a path
+   - D) Return an empty list, because "no file yet" means "no data yet"
+7. What does `json.dump` do to the tuple `(1, 2)`?
+   - A) Writes `[1, 2]`, so it comes back as a list
+   - B) Keeps it as a tuple
+   - C) Raises an error
+   - D) Writes it as text `"(1, 2)"`
+8. When is it time to turn the functions into a class?
+   - A) Never; classes are slower
+   - B) As soon as a program has more than one function
+   - C) When the same data is the first argument of every function, so data and behaviour belong together
+   - D) Only when the program is saved to a file
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **C**: whole numbers are exact.
+2. **B**: the function only checks and raises; the loop decides what to do.
+3. **A**: `get` with a default starts a new category at 0.
+4. **D**: `max` with `key=totals.get` compares the totals and returns the key.
+5. **A**: `<10` left-aligns in 10 characters, `>8,.2f` right-aligns a 2-decimal number in 8.
+6. **D**: a missing file is the normal first run.
+7. **A**: JSON has no tuples.
+8. **C**: shared data plus the functions that use it is a class.
+
+</details>
+
+For more practice, take the full quiz set [Capstone: an expense tracker](/practice/quiz/python-capstone-expense-tracker/) (16 questions).
+
+## Glossary
+
+- **Cents:** money kept as a whole number of the smallest unit, so arithmetic is exact.
+- **Validate:** check input and refuse it with a clear error before it enters the data.
+- **Edge of the program:** the place where outside data arrives (input, files); where checking belongs.
+- **Record:** one item of data, here a dictionary for one expense.
+- **Grouping:** adding up records by a key with a dictionary.
+- **`main()`:** the function that runs the program, called under `if __name__ == "__main__":`.
+- **Atomic save:** write to a temporary file, then swap it in, so a crash never leaves half a file.
+- **Class:** data plus the functions that work on it, bundled into one object.
+
 ## Where to go from here
 
 - **Go deeper on what you just saw:** [Classes and objects](../../../lld/01-classes-objects-and-oop-building-blocks/README.md) and the [object-oriented programming guide](/topics/oop-python/) turn the class preview above into a full topic, with coding exercises.
@@ -635,7 +739,6 @@ Saving over the old file directly can leave it half-written if the program stops
 ```python
 import json
 import os
-import tempfile
 from pathlib import Path
 
 
@@ -646,18 +749,17 @@ def save_atomic(path, data):
     os.replace(tmp, path)          # all-or-nothing swap
 
 
-with tempfile.TemporaryDirectory() as folder:
-    target = Path(folder) / "expenses.json"
-    save_atomic(target, [{"description": "tea", "amount_cents": 250}])
-    save_atomic(target, [{"description": "tea", "amount_cents": 250},
-                         {"description": "bus", "amount_cents": 400}])
-    print([e["description"] for e in json.loads(target.read_text(encoding="utf-8"))])
-    print(sorted(p.name for p in Path(folder).iterdir()))
+target = Path("expenses_atomic.json")
+save_atomic(target, [{"description": "tea", "amount_cents": 250}])
+save_atomic(target, [{"description": "tea", "amount_cents": 250},
+                     {"description": "bus", "amount_cents": 400}])
+print([e["description"] for e in json.loads(target.read_text(encoding="utf-8"))])
+print(sorted(p.name for p in Path(".").glob("expenses_atomic*")))
 ```
 
 ```text
 ['tea', 'bus']
-['expenses.json']
+['expenses_atomic.json']
 ```
 
 Validate at the edge of the program and keep the inside simple. A function that **returns a new list** is easier to test than one that edits a global:

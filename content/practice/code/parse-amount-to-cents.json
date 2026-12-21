@@ -1,0 +1,41 @@
+{
+  "title": "Parse an Amount into Cents",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/08-capstone-expense-tracker/README.md",
+  "description": "Turn text such as \"12.50\" into whole cents without a float, and raise ValueError with a clear message for anything that is not a valid amount.",
+  "related": [
+    {
+      "slug": "spending-by-month",
+      "why": "Adds up the cents this function produces."
+    },
+    {
+      "slug": "over-budget-categories",
+      "why": "Compares those totals with a limit."
+    }
+  ],
+  "statement": "The tracker keeps money as **whole cents**. Write `parse_amount(text)` which turns the text a person typed into cents, **without using a float**.\n\n- Accepted: an optional leading space or space at the end, digits, and **at most two digits** after a single point: `\"12.50\"`, `\"12.5\"` (is 1250), `\"12\"`, `\".5\"` (is 50), `\"0.05\"`.\n- The amount must be **more than zero** and **less than 1,000,000** dollars.\n- Anything else raises `ValueError` (with any message): letters, a minus sign, two points, **three or more digits after the point**, an empty text, `\".\"`.\n\n**Examples**\n\n```python\nparse_amount(\"12.50\")     # 1250\nparse_amount(\" 8.9 \")     # 890\nparse_amount(\"30\")        # 3000\nparse_amount(\"4.35\")      # 435    (and not 434)\nparse_amount(\"abc\")       # raises ValueError\n```",
+  "starter": "def parse_amount(text):\n    \"\"\"Return text such as '12.50' as whole cents, or raise ValueError.\"\"\"\n    ...\n",
+  "tests": [
+    "assert parse_amount(\"12.50\") == 1250",
+    "assert parse_amount(\" 8.9 \") == 890",
+    "assert parse_amount(\"30\") == 3000",
+    "assert parse_amount(\"4.35\") == 435",
+    "assert parse_amount(\"12.5\") == 1250",
+    "assert parse_amount(\".5\") == 50",
+    "assert parse_amount(\"0.05\") == 5",
+    "assert parse_amount(\"0.01\") == 1",
+    "assert parse_amount(\"19.99\") == 1999",
+    "assert parse_amount(\"999999.99\") == 99999999",
+    "assert parse_amount(\"8.99\") == 899",
+    "assert parse_amount(\"1.10\") == 110",
+    "for bad in [\"abc\", \"\", \".\", \"-4\", \"1.234\", \"1.2.3\", \"0\", \"0.00\", \"1000000\", \"1000000.00\", \"12,50\", \"1e3\", \"+5\", \"--1\", \"5.\"]:\n    try:\n        parse_amount(bad)\n        assert False, \"should have raised ValueError for %r\" % bad\n    except ValueError:\n        pass\nfor cents in range(1, 3000, 7):\n    assert parse_amount(\"%d.%02d\" % (cents // 100, cents % 100)) == cents, cents"
+  ],
+  "hints": [
+    "Do not use `float`. `text.partition(\".\")` splits the text into the part before the point, the point and the part after.",
+    "`\"5\".ljust(2, \"0\")` is `\"50\"`: a one-digit fraction is tens of cents.",
+    "Check that the pieces are only digits first, then at most two after the point, then the range."
+  ],
+  "solution": "def parse_amount(text):\n    text = text.strip()\n    whole, point, fraction = text.partition(\".\")\n    if not (whole + fraction).isdigit() or not (whole or fraction):\n        raise ValueError(f\"not an amount: {text!r}\")\n    if not whole.isdigit() and whole:\n        raise ValueError(f\"not an amount: {text!r}\")\n    if len(fraction) > 2 or (point and not fraction):\n        raise ValueError(f\"at most two digits after the point: {text!r}\")\n    if not (whole + fraction).isascii():\n        raise ValueError(f\"not an amount: {text!r}\")\n    cents = int(whole or \"0\") * 100 + int(fraction.ljust(2, \"0\") or \"0\")\n    if not 0 < cents < 100_000_000:\n        raise ValueError(\"amount must be between 0 and 1,000,000\")\n    return cents\n",
+  "explanation": "`4.35 * 100` is `434.99999999999994`, so a float would lose a cent. Working on the **text** avoids the float altogether: `partition(\".\")` splits it into the whole part and the fraction, `fraction.ljust(2, \"0\")` makes `\"5\"` into `\"50\"`, and the answer is `whole * 100 + fraction`, all whole numbers.\n\nEvery check raises `ValueError` before anything is returned: only digits (which also rejects `-`, `+`, `e` and a second point), at most two after the point, and a range check last. `isascii` stops digits from other alphabets, which `isdigit` accepts."
+}

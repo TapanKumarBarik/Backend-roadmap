@@ -1,0 +1,441 @@
+{
+  "title": "Python: capstone expense tracker",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/08-capstone-expense-tracker/README.md",
+  "description": "Whole cents, validating at the edge, grouping and reporting, saving to JSON, main(), and when a set of functions becomes a class.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the tracker store money as whole cents in an `int`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Integers print faster"
+        },
+        {
+          "id": "b",
+          "text": "Python has no `float` type"
+        },
+        {
+          "id": "c",
+          "text": "Whole numbers add up exactly, with no `0.1 + 0.2` drift"
+        },
+        {
+          "id": "d",
+          "text": "JSON cannot hold decimals"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`0.1 + 0.2 + 0.3` is not `0.6`, while `10 + 20 + 30` is exactly `60`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where should the program catch the `ValueError` raised by `parse_amount`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside `parse_amount` itself"
+        },
+        {
+          "id": "b",
+          "text": "In the loop that receives the input, so it can show the message and ask again"
+        },
+        {
+          "id": "c",
+          "text": "Nowhere, so the program crashes"
+        },
+        {
+          "id": "d",
+          "text": "Inside `save`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The function checks and raises; the code that owns the conversation decides what to do about it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `totals.get(category, 0) + cents` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adds to the running total, starting at 0 for a new category"
+        },
+        {
+          "id": "b",
+          "text": "Raises `KeyError` for a new category"
+        },
+        {
+          "id": "c",
+          "text": "Replaces the total with `cents`"
+        },
+        {
+          "id": "d",
+          "text": "Removes the category"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`get` with a default is the safe way to start a group."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which call gives the key with the biggest value in a dictionary `totals`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`sorted(totals)[0]`"
+        },
+        {
+          "id": "b",
+          "text": "`min(totals, key=totals.get)`"
+        },
+        {
+          "id": "c",
+          "text": "`totals.max()`"
+        },
+        {
+          "id": "d",
+          "text": "`max(totals, key=totals.get)`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`max` loops over the keys and compares them by what `key` returns."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `f\"{name:<10}{cents / 100:>8,.2f}\"` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rounds the name"
+        },
+        {
+          "id": "b",
+          "text": "Left-aligns the name in 10 characters and right-aligns the amount in 8, with a comma and 2 decimals"
+        },
+        {
+          "id": "c",
+          "text": "Prints the amount in cents"
+        },
+        {
+          "id": "d",
+          "text": "Raises an error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Widths are how a report gets straight columns."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should `load()` do when the data file does not exist yet?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return an empty list: no file yet means no data yet"
+        },
+        {
+          "id": "b",
+          "text": "Crash, so the user notices"
+        },
+        {
+          "id": "c",
+          "text": "Ask the user for a path"
+        },
+        {
+          "id": "d",
+          "text": "Create a corrupt file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A missing file on the first run is normal, so `FileNotFoundError` is caught and turned into an empty result."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `json.dump` do to the tuple `(1, 2)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keeps it as a tuple"
+        },
+        {
+          "id": "b",
+          "text": "Raises an error"
+        },
+        {
+          "id": "c",
+          "text": "Writes `[1, 2]`, so it comes back as a list"
+        },
+        {
+          "id": "d",
+          "text": "Writes the text `\"(1, 2)\"`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "JSON has only lists, so a tuple does not survive the round trip."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is it time to turn the functions into a class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never; classes are slower"
+        },
+        {
+          "id": "b",
+          "text": "As soon as there is a second function"
+        },
+        {
+          "id": "c",
+          "text": "Only when the program is saved to a file"
+        },
+        {
+          "id": "d",
+          "text": "When the same data is the first argument of every function"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Data and the functions that work on it belong together."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `parse_date` called before an expense is added to the list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bad entry must never reach the list"
+        },
+        {
+          "id": "b",
+          "text": "It makes the list faster"
+        },
+        {
+          "id": "c",
+          "text": "Dates cannot be stored otherwise"
+        },
+        {
+          "id": "d",
+          "text": "It sorts the list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Validate at the edge, and the rest of the program can trust the data."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the safest way to turn the text `\"12.50\"` into cents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`int(float(text) * 100)` with no rounding"
+        },
+        {
+          "id": "b",
+          "text": "Parse it, check the range, then `round(value * 100)`"
+        },
+        {
+          "id": "c",
+          "text": "`int(text)`"
+        },
+        {
+          "id": "d",
+          "text": "`text * 100`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`int(0.29 * 100)` is 28, not 29, so round instead of cutting."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does a report line use `sorted(totals.items(), key=...)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dictionaries cannot be printed"
+        },
+        {
+          "id": "b",
+          "text": "It copies the dictionary"
+        },
+        {
+          "id": "c",
+          "text": "A dictionary has no order to rely on for display, so you choose the order"
+        },
+        {
+          "id": "d",
+          "text": "It converts cents to dollars"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sorting by the total (largest first) or by name gives a stable, readable report."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you get the month `\"2024-05\"` from the date text `\"2024-05-17\"`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`date.month()`"
+        },
+        {
+          "id": "b",
+          "text": "`date.split(\"/\")`"
+        },
+        {
+          "id": "c",
+          "text": "`int(date)`"
+        },
+        {
+          "id": "d",
+          "text": "Slice the first seven characters: `date[:7]`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "ISO dates are fixed-width text, so a slice is enough."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does saving to a temporary file and then `os.replace` protect against?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A crash in the middle of saving leaving a half-written file"
+        },
+        {
+          "id": "b",
+          "text": "Two people reading the file"
+        },
+        {
+          "id": "c",
+          "text": "Typing a wrong amount"
+        },
+        {
+          "id": "d",
+          "text": "A missing import"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The swap is all-or-nothing, so readers see the old file or the new one."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should the functions that compute totals avoid doing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Returning a value"
+        },
+        {
+          "id": "b",
+          "text": "Reading input or printing inside them"
+        },
+        {
+          "id": "c",
+          "text": "Taking a list as an argument"
+        },
+        {
+          "id": "d",
+          "text": "Using a loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Data in, data out: logic that does no I/O is easy to test with a plain `assert`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `if __name__ == \"__main__\": main()` buy you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The program runs twice"
+        },
+        {
+          "id": "b",
+          "text": "The program runs faster"
+        },
+        {
+          "id": "c",
+          "text": "The file can be imported without starting the program"
+        },
+        {
+          "id": "d",
+          "text": "Errors are hidden"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Importing sets `__name__` to the module name, so `main()` does not run."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which is the better way to tell the user an amount is wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return `-1` and let the caller guess"
+        },
+        {
+          "id": "b",
+          "text": "Print a message and carry on with the bad value"
+        },
+        {
+          "id": "c",
+          "text": "Call `exit()`"
+        },
+        {
+          "id": "d",
+          "text": "Raise `ValueError(\"amount must be greater than 0\")` and let the loop show it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A raised error cannot be ignored by accident, and its message says what to fix."
+    }
+  ]
+}

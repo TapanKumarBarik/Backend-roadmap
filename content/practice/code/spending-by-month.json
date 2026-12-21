@@ -1,0 +1,40 @@
+{
+  "title": "Spending by Month",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/08-capstone-expense-tracker/README.md",
+  "description": "Total a list of expense records by month, using the first seven characters of the date as the key.",
+  "related": [
+    {
+      "slug": "over-budget-categories",
+      "why": "The same counting pattern, grouped by category."
+    },
+    {
+      "slug": "parse-amount-to-cents",
+      "why": "Makes the cents that are added up here."
+    }
+  ],
+  "statement": "Each expense is a dictionary with a `\"date\"` (text `\"YYYY-MM-DD\"`) and `\"cents\"` (a whole number). Write `totals_by_month(expenses)` which returns a dictionary from `\"YYYY-MM\"` to the total cents of that month.\n\n- The keys must come in **calendar order** (the earliest month first), not in the order the expenses were given.\n- A month with no expenses does not appear. An empty list gives `{}`.\n- Do not change `expenses`.\n\n**Examples**\n\n```python\ntotals_by_month([\n    {\"date\": \"2024-06-02\", \"cents\": 5499},\n    {\"date\": \"2024-05-01\", \"cents\": 1250},\n    {\"date\": \"2024-05-20\", \"cents\": 899},\n])\n# {'2024-05': 2149, '2024-06': 5499}\n```",
+  "starter": "def totals_by_month(expenses):\n    \"\"\"Return {'YYYY-MM': total cents}, with the months in calendar order.\"\"\"\n    ...\n",
+  "tests": [
+    "e = [{\"date\": \"2024-06-02\", \"cents\": 5499}, {\"date\": \"2024-05-01\", \"cents\": 1250}, {\"date\": \"2024-05-20\", \"cents\": 899}]",
+    "assert totals_by_month(e) == {\"2024-05\": 2149, \"2024-06\": 5499}",
+    "assert list(totals_by_month(e)) == [\"2024-05\", \"2024-06\"]",
+    "assert totals_by_month([]) == {}",
+    "assert totals_by_month([{\"date\": \"2023-12-31\", \"cents\": 1}, {\"date\": \"2024-01-01\", \"cents\": 2}]) == {\"2023-12\": 1, \"2024-01\": 2}",
+    "assert list(totals_by_month([{\"date\": \"2024-01-01\", \"cents\": 2}, {\"date\": \"2023-12-31\", \"cents\": 1}])) == [\"2023-12\", \"2024-01\"]",
+    "assert totals_by_month([{\"date\": \"2024-05-01\", \"cents\": 0}]) == {\"2024-05\": 0}",
+    "assert totals_by_month([{\"date\": \"2024-05-01\", \"cents\": 5, \"category\": \"x\"}] * 3) == {\"2024-05\": 15}",
+    "data = [{\"date\": \"2024-02-01\", \"cents\": 7}, {\"date\": \"2024-01-01\", \"cents\": 5}]\ntotals_by_month(data)",
+    "assert data == [{\"date\": \"2024-02-01\", \"cents\": 7}, {\"date\": \"2024-01-01\", \"cents\": 5}]",
+    "big = [{\"date\": \"2024-%02d-%02d\" % (1 + i % 12, 1 + i % 28), \"cents\": i} for i in range(100000)]\ngot = totals_by_month(big)",
+    "assert list(got) == [\"2024-%02d\" % m for m in range(1, 13)] and sum(got.values()) == sum(range(100000))"
+  ],
+  "hints": [
+    "The month is the first seven characters of the date. A slice gives it.",
+    "Use the counting pattern: `totals.get(month, 0) + cents`.",
+    "Text like `\"2024-05\"` sorts in calendar order. Sort the items at the end."
+  ],
+  "solution": "def totals_by_month(expenses):\n    totals = {}\n    for expense in expenses:\n        month = expense[\"date\"][:7]\n        totals[month] = totals.get(month, 0) + expense[\"cents\"]\n    return dict(sorted(totals.items()))\n",
+  "explanation": "The same counting pattern as in lesson 03: the key is the month, which is the first seven characters of the date text (`\"2024-05\"` from `\"2024-05-20\"`), and `totals.get(month, 0) + cents` adds to what is there. Text of the form `YYYY-MM` sorts in calendar order, so `sorted(totals.items())` puts the months right, and `dict(...)` keeps that order.\n\nBuilding a new dictionary, and never touching `expenses`, means the caller's list is as it was."
+}
