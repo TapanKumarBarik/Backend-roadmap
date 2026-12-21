@@ -1,0 +1,44 @@
+{
+  "title": "VAT: One Authority",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/05-core-design-principles/README.md",
+  "description": "Write one VatPolicy and three services that use it, so invoices, refunds and credit notes can never disagree by a cent.",
+  "related": [
+    {
+      "slug": "wallet-tell-dont-ask",
+      "why": "Also about putting a rule next to the thing that owns it."
+    },
+    {
+      "slug": "shipping-cost-table",
+      "why": "Also about replacing copies with one place that holds the rule."
+    }
+  ],
+  "statement": "Invoices, refunds and credit notes must all add the **same** VAT, rounded the **same** way. Today each one has its own copy of the formula and they have drifted. Write one authority and three services that use it. Amounts are whole cents; a rate is in **tenths of a percent** (`75` means 7.5 %).\n\n- `VatPolicy(rate)`: `rate` is a whole number from 0 to 1000, otherwise `ValueError`. `vat(net)` returns the VAT on a net amount (a whole number of at least 0, otherwise `ValueError`), **rounded half up**, using whole-number arithmetic: `(net * rate + 500) // 1000`.\n- `InvoiceService(policy).total(net)` returns `net + policy.vat(net)`.\n- `RefundService(policy).refund(net)` returns `net + policy.vat(net)` (the money given back includes the VAT).\n- `CreditNoteService(policy).amount(net)` returns `net + policy.vat(net)`.\n- Each service must **ask the policy**: none of them may hold a rate or a rounding rule of its own. Each rejects a policy that is `None` with `ValueError`.\n\n**Examples**\n\n```python\npolicy = VatPolicy(75)                      # 7.5 %\nInvoiceService(policy).total(1010)          # 1086   (vat 76)\nRefundService(policy).refund(1010)          # 1086\nCreditNoteService(policy).amount(1010)      # 1086\n```",
+  "starter": "class VatPolicy:\n    def __init__(self, rate):\n        ...\n\n    def vat(self, net):\n        ...\n\n\nclass InvoiceService:\n    def __init__(self, policy):\n        ...\n\n    def total(self, net):\n        ...\n\n\nclass RefundService:\n    def __init__(self, policy):\n        ...\n\n    def refund(self, net):\n        ...\n\n\nclass CreditNoteService:\n    def __init__(self, policy):\n        ...\n\n    def amount(self, net):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\npolicy = VatPolicy(75)",
+    "assert policy.vat(1010) == 76 and policy.vat(0) == 0 and policy.vat(1000) == 75",
+    "assert policy.vat(6) == 0 and policy.vat(7) == 1",
+    "assert VatPolicy(0).vat(99999) == 0 and VatPolicy(1000).vat(1234) == 1234",
+    "assert VatPolicy(200).vat(1050) == 210 and VatPolicy(190).vat(1050) == 200",
+    "assert InvoiceService(policy).total(1010) == 1086",
+    "assert RefundService(policy).refund(1010) == 1086",
+    "assert CreditNoteService(policy).amount(1010) == 1086",
+    "for net in (0, 1, 6, 7, 13, 14, 99, 1010, 5555, 10**6):\n    expected = net + policy.vat(net)\n    assert InvoiceService(policy).total(net) == RefundService(policy).refund(net) == CreditNoteService(policy).amount(net) == expected\nother = VatPolicy(200)",
+    "assert InvoiceService(other).total(1000) == 1200 and RefundService(other).refund(1000) == 1200 and CreditNoteService(other).amount(1000) == 1200",
+    "class Fixed:\n    def vat(self, net):\n        return 5",
+    "assert InvoiceService(Fixed()).total(100) == 105 and RefundService(Fixed()).refund(100) == 105 and CreditNoteService(Fixed()).amount(100) == 105",
+    "assert raises(ValueError, VatPolicy, -1) and raises(ValueError, VatPolicy, 1001) and raises(ValueError, VatPolicy, 7.5) and raises(ValueError, VatPolicy, True)",
+    "assert raises(ValueError, policy.vat, -1) and raises(ValueError, policy.vat, 1.5) and raises(ValueError, policy.vat, True)",
+    "assert raises(ValueError, InvoiceService, None) and raises(ValueError, RefundService, None) and raises(ValueError, CreditNoteService, None)",
+    "assert isinstance(policy.vat(1010), int) and isinstance(InvoiceService(policy).total(1010), int)"
+  ],
+  "hints": [
+    "Only `VatPolicy` may contain the rate and the rounding. The services just call `policy.vat(net)`.",
+    "The three services do the same thing; a small shared base class (or helper) keeps even that in one place.",
+    "Round half up with whole numbers: `(net * rate + 500) // 1000`."
+  ],
+  "solution": "class VatPolicy:\n    def __init__(self, rate):\n        if type(rate) is not int or not 0 <= rate <= 1000:\n            raise ValueError(\"rate must be a whole number from 0 to 1000\")\n        self._rate = rate\n\n    def vat(self, net):\n        if type(net) is not int or net < 0:\n            raise ValueError(\"net must be a whole number of cents, at least 0\")\n        return (net * self._rate + 500) // 1000\n\n\nclass _UsesPolicy:\n    def __init__(self, policy):\n        if policy is None:\n            raise ValueError(\"a VAT policy is required\")\n        self._policy = policy\n\n    def _gross(self, net):\n        return net + self._policy.vat(net)\n\n\nclass InvoiceService(_UsesPolicy):\n    def total(self, net):\n        return self._gross(net)\n\n\nclass RefundService(_UsesPolicy):\n    def refund(self, net):\n        return self._gross(net)\n\n\nclass CreditNoteService(_UsesPolicy):\n    def amount(self, net):\n        return self._gross(net)\n",
+  "explanation": "The **rule** (what the rate is and how it is rounded) lives in exactly one place, `VatPolicy.vat`. The three services are three *uses* of that rule, and they share even the \"add the VAT\" step in one helper, so there is nothing left to drift: change the policy and all three change together, and no copy can be \"fixed\" by itself.\n\nThis is **essential** duplication (the same business rule), which is the kind DRY removes. The rounding uses whole numbers: `(net * rate + 500) // 1000` is \"add half, then drop the remainder\", so `1010 * 75 = 75750`, plus 500 is 76250, divided by 1000 is 76. A float would make the cent depend on how the number happened to be stored."
+}

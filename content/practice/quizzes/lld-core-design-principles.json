@@ -1,0 +1,441 @@
+{
+  "title": "LLD: core design principles",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/05-core-design-principles/README.md",
+  "description": "DRY with the Rule of Three, KISS, YAGNI, and the Law of Demeter with tell-don't-ask.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does DRY actually protect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One authority for each business rule"
+        },
+        {
+          "id": "b",
+          "text": "Every line of code appearing once"
+        },
+        {
+          "id": "c",
+          "text": "Short files"
+        },
+        {
+          "id": "d",
+          "text": "Fewer classes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same rule in two places will drift; same-looking characters are not the point."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "By the Rule of Three, when do you extract shared code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After the first copy"
+        },
+        {
+          "id": "b",
+          "text": "After the second copy, always"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "At the third copy of the same domain rule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first two copies may be a coincidence."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is coincidental duplication?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Code that looks alike but changes for different reasons, so it should stay separate"
+        },
+        {
+          "id": "b",
+          "text": "The same tax formula in four services"
+        },
+        {
+          "id": "c",
+          "text": "A copied file"
+        },
+        {
+          "id": "d",
+          "text": "A repeated import"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Customer and Vendor with the same two fields are the classic example."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A `PaymentPluginRegistry` exists for a single provider. What is at stake?",
+      "options": [
+        {
+          "id": "a",
+          "text": "DRY"
+        },
+        {
+          "id": "b",
+          "text": "Liskov substitution"
+        },
+        {
+          "id": "c",
+          "text": "YAGNI: it is speculative cost with no benefit yet"
+        },
+        {
+          "id": "d",
+          "text": "Interface segregation"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Write the plain function until a second real caller exists."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is an interface not a YAGNI violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the requirement already names the next providers"
+        },
+        {
+          "id": "b",
+          "text": "When you can imagine a future provider"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "When the team is large"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Foresight from a real requirement is not speculation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `order.get_customer().get_wallet().deduct(50)` violate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Law of Demeter"
+        },
+        {
+          "id": "b",
+          "text": "The Rule of Three"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "KISS only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The caller is coupled to three classes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does \"tell, don't ask\" suggest instead of that chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add getters for every field"
+        },
+        {
+          "id": "b",
+          "text": "Make the wallet field public"
+        },
+        {
+          "id": "c",
+          "text": "Call `customer.pay(50)` and let the customer decide how"
+        },
+        {
+          "id": "d",
+          "text": "Pass the wallet to the checkout"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The caller depends on one friend."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is `sum(prices)` repeated in three functions not a DRY problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python forbids helpers for it"
+        },
+        {
+          "id": "b",
+          "text": "It is a one-call built-in, not a business rule; the functions encode different rules"
+        },
+        {
+          "id": "c",
+          "text": "It is faster inline"
+        },
+        {
+          "id": "d",
+          "text": "DRY only applies to classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "DRY is about rules, not identical characters."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can the invoice and refund VAT disagree by a cent in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decimal is imprecise"
+        },
+        {
+          "id": "b",
+          "text": "VAT is random"
+        },
+        {
+          "id": "c",
+          "text": "Refunds use a different currency"
+        },
+        {
+          "id": "d",
+          "text": "The same rule was written twice and one copy was edited"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One authority removes the second copy to drift."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should the numbers in three near-identical shipping functions become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Data in one table, with the formula written once"
+        },
+        {
+          "id": "b",
+          "text": "Three classes"
+        },
+        {
+          "id": "c",
+          "text": "Three more functions"
+        },
+        {
+          "id": "d",
+          "text": "Global variables"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A new speed becomes a new row."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is simple, as opposed to easy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding another flag to the God method"
+        },
+        {
+          "id": "b",
+          "text": "Copying the code once more"
+        },
+        {
+          "id": "c",
+          "text": "Two small types that do not tangle"
+        },
+        {
+          "id": "d",
+          "text": "Putting everything in one file"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Easy is the next flag; simple is clear boundaries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where should the checks for a wallet's amount and balance live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside `Wallet`, next to the data"
+        },
+        {
+          "id": "b",
+          "text": "In every caller"
+        },
+        {
+          "id": "c",
+          "text": "In `Checkout` only"
+        },
+        {
+          "id": "d",
+          "text": "In a global `utils` module"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Then every caller gets them for free."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why must a wallet's check and debit be one atomic step under concurrency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python needs a lock for every method"
+        },
+        {
+          "id": "b",
+          "text": "Otherwise two threads both see enough money and overdraw"
+        },
+        {
+          "id": "c",
+          "text": "Locks are faster"
+        },
+        {
+          "id": "d",
+          "text": "Debits are slow"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Check-then-act is a race unless it is guarded."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What goes wrong when you DRY consumer and vendor accounts into one helper with flags?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing; it is the ideal design"
+        },
+        {
+          "id": "b",
+          "text": "The helper becomes faster"
+        },
+        {
+          "id": "c",
+          "text": "The classes become immutable"
+        },
+        {
+          "id": "d",
+          "text": "Every caller's change risks everyone else, and a flag flip can corrupt the wrong rows"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Separate types; share only proven domain rules."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a Law of Demeter wrapper not worth it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For a field that is only data, such as an immutable value object's `currency`"
+        },
+        {
+          "id": "b",
+          "text": "For a chain that couples you to three classes"
+        },
+        {
+          "id": "c",
+          "text": "For a wallet's balance rules"
+        },
+        {
+          "id": "d",
+          "text": "For an object that guards its invariants"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Hide chains that create coupling; do not wrap every field."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which question decides whether to extract two similar pieces of code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Which one is shorter?"
+        },
+        {
+          "id": "b",
+          "text": "Is it the same rule, or does it just look the same?"
+        },
+        {
+          "id": "c",
+          "text": "Which one was written first?"
+        },
+        {
+          "id": "d",
+          "text": "Which one has fewer imports?"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The answer separates essential from coincidental duplication."
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "title": "Wallet: Tell, Don't Ask",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/05-core-design-principles/README.md",
+  "description": "Write Wallet, Customer and Checkout so the checkout talks to the customer only, never reaching through to the wallet.",
+  "related": [
+    {
+      "slug": "vat-one-authority",
+      "why": "Also about keeping a rule in one place."
+    },
+    {
+      "slug": "shipping-cost-table",
+      "why": "Also about keeping the design as simple as the requirement."
+    }
+  ],
+  "statement": "`order.get_customer().get_wallet().deduct(50)` couples the caller to three classes. Write the version where the caller **talks only to the customer**:\n\n- `Wallet(balance)`: `balance` is a whole number of cents, at least 0, otherwise `ValueError`. `balance` is a read-only property.\n- `Wallet.deduct(cents)`: `cents` must be a whole number greater than 0, otherwise `ValueError` (the wallet owns this rule). If the balance is enough, subtract it and return `True`; otherwise change nothing and return `False`.\n- `Wallet.refund(cents)`: same input rule; adds the amount back.\n- `Customer(wallet)`: raises `ValueError` if `wallet` is `None`. `pay(cents)` returns `wallet.deduct(cents)`. `refund(cents)` adds back. `Customer` has **no public `wallet` attribute and no `balance`**: the outside world cannot reach through it.\n- `Checkout().charge(customer, cents)`: calls `customer.pay(cents)`; if that returns `False`, raise `InsufficientFunds`, a subclass of `ValueError`. It uses nothing but `customer.pay`.\n\n**Examples**\n\n```python\ncustomer = Customer(Wallet(10_000))\nCheckout().charge(customer, 4_000)       # fine\nCheckout().charge(customer, 9_000)       # raises InsufficientFunds\n```",
+  "starter": "class InsufficientFunds(ValueError):\n    pass\n\n\nclass Wallet:\n    def __init__(self, balance):\n        ...\n\n    @property\n    def balance(self):\n        ...\n\n    def deduct(self, cents):\n        ...\n\n    def refund(self, cents):\n        ...\n\n\nclass Customer:\n    def __init__(self, wallet):\n        ...\n\n    def pay(self, cents):\n        ...\n\n    def refund(self, cents):\n        ...\n\n\nclass Checkout:\n    def charge(self, customer, cents):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(InsufficientFunds, ValueError)",
+    "w = Wallet(10000)",
+    "assert w.balance == 10000",
+    "assert w.deduct(4000) is True and w.balance == 6000",
+    "assert w.deduct(7000) is False and w.balance == 6000",
+    "assert w.deduct(6000) is True and w.balance == 0",
+    "assert w.deduct(1) is False and w.balance == 0",
+    "assert raises(ValueError, w.deduct, 0) and raises(ValueError, w.deduct, -5) and raises(ValueError, w.deduct, 1.5) and raises(ValueError, w.deduct, True)",
+    "w.refund(250)",
+    "assert w.balance == 250",
+    "assert raises(ValueError, w.refund, 0) and raises(ValueError, w.refund, -1) and w.balance == 250",
+    "assert raises(ValueError, Wallet, -1) and raises(ValueError, Wallet, 1.5) and raises(ValueError, Wallet, True)",
+    "assert Wallet(0).balance == 0",
+    "assert raises(AttributeError, setattr, w, \"balance\", 5)",
+    "inner = Wallet(10000)\nc = Customer(inner)",
+    "assert c.pay(4000) is True and inner.balance == 6000",
+    "assert c.pay(9000) is False and inner.balance == 6000",
+    "c.refund(500)",
+    "assert inner.balance == 6500",
+    "assert raises(ValueError, Customer, None)",
+    "assert not hasattr(c, \"wallet\") and not hasattr(c, \"balance\") and not hasattr(c, \"get_wallet\")",
+    "shop = Customer(Wallet(10000))\nCheckout().charge(shop, 4000)",
+    "assert raises(InsufficientFunds, Checkout().charge, shop, 9000)",
+    "assert raises(ValueError, Checkout().charge, shop, 9000)",
+    "Checkout().charge(shop, 6000)",
+    "assert raises(InsufficientFunds, Checkout().charge, shop, 1)",
+    "class FakeCustomer:\n    def __init__(self, result):\n        self.result = result\n        self.paid = []\n    def pay(self, cents):\n        self.paid.append(cents)\n        return self.result\nyes, no = FakeCustomer(True), FakeCustomer(False)",
+    "assert Checkout().charge(yes, 70) is None and yes.paid == [70]",
+    "assert raises(InsufficientFunds, Checkout().charge, no, 70) and no.paid == [70]",
+    "assert raises(ValueError, Checkout().charge, Customer(Wallet(5)), 0)"
+  ],
+  "hints": [
+    "Keep the wallet in `self._wallet` and give `Customer` no property that returns it.",
+    "`Wallet.deduct` checks the amount, then the balance, and only then subtracts.",
+    "`Checkout.charge` should be two lines: call `customer.pay`, and raise if it returned `False`."
+  ],
+  "solution": "class InsufficientFunds(ValueError):\n    pass\n\n\ndef _whole_positive(cents):\n    if type(cents) is not int or cents <= 0:\n        raise ValueError(\"amount must be a whole number of cents greater than 0\")\n\n\nclass Wallet:\n    def __init__(self, balance):\n        if type(balance) is not int or balance < 0:\n            raise ValueError(\"balance must be a whole number of cents, at least 0\")\n        self._balance = balance\n\n    @property\n    def balance(self):\n        return self._balance\n\n    def deduct(self, cents):\n        _whole_positive(cents)\n        if self._balance < cents:\n            return False\n        self._balance -= cents\n        return True\n\n    def refund(self, cents):\n        _whole_positive(cents)\n        self._balance += cents\n\n\nclass Customer:\n    def __init__(self, wallet):\n        if wallet is None:\n            raise ValueError(\"a wallet is required\")\n        self._wallet = wallet\n\n    def pay(self, cents):\n        return self._wallet.deduct(cents)\n\n    def refund(self, cents):\n        self._wallet.refund(cents)\n\n\nclass Checkout:\n    def charge(self, customer, cents):\n        if not customer.pay(cents):\n            raise InsufficientFunds(\"insufficient funds\")\n",
+  "explanation": "`Checkout` calls exactly one method on exactly one friend, `customer.pay`. It never learns that a wallet exists, so swapping the wallet for a credit line later changes `Customer` only. That is the Law of Demeter, and \"tell, don't ask\": the caller **tells** the customer to pay instead of **asking** for the wallet and deciding itself.\n\nThe rules live **next to the data**: the wallet checks the amount and the balance, and the customer checks that it has a wallet at construction, so no caller has to repeat those checks. The test that `Customer` has no `wallet` attribute is the point of the exercise: a public `wallet` is a door that lets callers walk around the rules again."
+}

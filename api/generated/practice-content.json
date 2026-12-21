@@ -125882,6 +125882,447 @@
     }
    ]
   },
+  "lld-core-design-principles": {
+   "title": "LLD: core design principles",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/05-core-design-principles/README.md",
+   "description": "DRY with the Rule of Three, KISS, YAGNI, and the Law of Demeter with tell-don't-ask.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does DRY actually protect?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One authority for each business rule"
+      },
+      {
+       "id": "b",
+       "text": "Every line of code appearing once"
+      },
+      {
+       "id": "c",
+       "text": "Short files"
+      },
+      {
+       "id": "d",
+       "text": "Fewer classes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Same rule in two places will drift; same-looking characters are not the point."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "By the Rule of Three, when do you extract shared code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "After the first copy"
+      },
+      {
+       "id": "b",
+       "text": "After the second copy, always"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "At the third copy of the same domain rule"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The first two copies may be a coincidence."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is coincidental duplication?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Code that looks alike but changes for different reasons, so it should stay separate"
+      },
+      {
+       "id": "b",
+       "text": "The same tax formula in four services"
+      },
+      {
+       "id": "c",
+       "text": "A copied file"
+      },
+      {
+       "id": "d",
+       "text": "A repeated import"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Customer and Vendor with the same two fields are the classic example."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A `PaymentPluginRegistry` exists for a single provider. What is at stake?",
+     "options": [
+      {
+       "id": "a",
+       "text": "DRY"
+      },
+      {
+       "id": "b",
+       "text": "Liskov substitution"
+      },
+      {
+       "id": "c",
+       "text": "YAGNI: it is speculative cost with no benefit yet"
+      },
+      {
+       "id": "d",
+       "text": "Interface segregation"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Write the plain function until a second real caller exists."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When is an interface not a YAGNI violation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When the requirement already names the next providers"
+      },
+      {
+       "id": "b",
+       "text": "When you can imagine a future provider"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "When the team is large"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Foresight from a real requirement is not speculation."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `order.get_customer().get_wallet().deduct(50)` violate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The Law of Demeter"
+      },
+      {
+       "id": "b",
+       "text": "The Rule of Three"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "KISS only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The caller is coupled to three classes."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does \"tell, don't ask\" suggest instead of that chain?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Add getters for every field"
+      },
+      {
+       "id": "b",
+       "text": "Make the wallet field public"
+      },
+      {
+       "id": "c",
+       "text": "Call `customer.pay(50)` and let the customer decide how"
+      },
+      {
+       "id": "d",
+       "text": "Pass the wallet to the checkout"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The caller depends on one friend."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why is `sum(prices)` repeated in three functions not a DRY problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python forbids helpers for it"
+      },
+      {
+       "id": "b",
+       "text": "It is a one-call built-in, not a business rule; the functions encode different rules"
+      },
+      {
+       "id": "c",
+       "text": "It is faster inline"
+      },
+      {
+       "id": "d",
+       "text": "DRY only applies to classes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "DRY is about rules, not identical characters."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why can the invoice and refund VAT disagree by a cent in the puzzle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decimal is imprecise"
+      },
+      {
+       "id": "b",
+       "text": "VAT is random"
+      },
+      {
+       "id": "c",
+       "text": "Refunds use a different currency"
+      },
+      {
+       "id": "d",
+       "text": "The same rule was written twice and one copy was edited"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One authority removes the second copy to drift."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What should the numbers in three near-identical shipping functions become?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Data in one table, with the formula written once"
+      },
+      {
+       "id": "b",
+       "text": "Three classes"
+      },
+      {
+       "id": "c",
+       "text": "Three more functions"
+      },
+      {
+       "id": "d",
+       "text": "Global variables"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A new speed becomes a new row."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is simple, as opposed to easy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Adding another flag to the God method"
+      },
+      {
+       "id": "b",
+       "text": "Copying the code once more"
+      },
+      {
+       "id": "c",
+       "text": "Two small types that do not tangle"
+      },
+      {
+       "id": "d",
+       "text": "Putting everything in one file"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Easy is the next flag; simple is clear boundaries."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Where should the checks for a wallet's amount and balance live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Inside `Wallet`, next to the data"
+      },
+      {
+       "id": "b",
+       "text": "In every caller"
+      },
+      {
+       "id": "c",
+       "text": "In `Checkout` only"
+      },
+      {
+       "id": "d",
+       "text": "In a global `utils` module"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Then every caller gets them for free."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why must a wallet's check and debit be one atomic step under concurrency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python needs a lock for every method"
+      },
+      {
+       "id": "b",
+       "text": "Otherwise two threads both see enough money and overdraw"
+      },
+      {
+       "id": "c",
+       "text": "Locks are faster"
+      },
+      {
+       "id": "d",
+       "text": "Debits are slow"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Check-then-act is a race unless it is guarded."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What goes wrong when you DRY consumer and vendor accounts into one helper with flags?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing; it is the ideal design"
+      },
+      {
+       "id": "b",
+       "text": "The helper becomes faster"
+      },
+      {
+       "id": "c",
+       "text": "The classes become immutable"
+      },
+      {
+       "id": "d",
+       "text": "Every caller's change risks everyone else, and a flag flip can corrupt the wrong rows"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Separate types; share only proven domain rules."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When is a Law of Demeter wrapper not worth it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For a field that is only data, such as an immutable value object's `currency`"
+      },
+      {
+       "id": "b",
+       "text": "For a chain that couples you to three classes"
+      },
+      {
+       "id": "c",
+       "text": "For a wallet's balance rules"
+      },
+      {
+       "id": "d",
+       "text": "For an object that guards its invariants"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Hide chains that create coupling; do not wrap every field."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which question decides whether to extract two similar pieces of code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Which one is shorter?"
+      },
+      {
+       "id": "b",
+       "text": "Is it the same rule, or does it just look the same?"
+      },
+      {
+       "id": "c",
+       "text": "Which one was written first?"
+      },
+      {
+       "id": "d",
+       "text": "Which one has fewer imports?"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The answer separates essential from coincidental duplication."
+    }
+   ]
+  },
   "lld-generics-exceptions-and-value-objects": {
    "title": "LLD: generics, exceptions and value objects",
    "topic": "object-oriented-design",
@@ -283438,6 +283879,50 @@
    "solution": "import math\n\n\nclass Shape:\n    def __init__(self, name):\n        self.name = name\n\n    def area(self):\n        raise NotImplementedError(\"Subclasses must implement area\")\n\n    def describe(self):\n        return f\"{self.name} with area {self.area():.2f}\"\n\n\nclass Rectangle(Shape):\n    def __init__(self, width, height, name=\"Rectangle\"):\n        super().__init__(name)\n        self.width = width\n        self.height = height\n\n    def area(self):\n        return self.width * self.height\n\n\nclass Circle(Shape):\n    def __init__(self, radius):\n        super().__init__(\"Circle\")\n        self.radius = radius\n\n    def area(self):\n        return math.pi * self.radius ** 2\n\n\nclass Square(Rectangle):\n    def __init__(self, side):\n        super().__init__(side, side, name=\"Square\")\n",
    "explanation": "**The idea.** `Shape` says what every shape can do (`area`, `describe`) and the subclasses say *how* for their own kind. Code that holds a list of shapes can call `describe()` on each without asking what kind it is: `Rectangle`, `Circle` and `Square` each answer in their own way. That is polymorphism.\n\n**Inheritance.** A subclass starts with everything its parent has. `Rectangle` adds a width and a height and its own `area`. `Square` is *a* rectangle whose two sides are equal, so it only needs to pass `side` twice to `Rectangle.__init__`; it inherits `area` as it is (the last test checks it did not write its own).\n\n**`super()`.** `super().__init__(name)` runs the parent's setup, so `name` is stored in one place. Without it the subclass would have to set `self.name` itself, and a change to `Shape.__init__` would not reach it.\n\n**The base class contract.** `Shape.area` raises `NotImplementedError` so that forgetting to write `area` in a new subclass fails loudly instead of returning nonsense. `describe` is written once, in `Shape`, and calls `self.area()`, which finds the subclass's version.\n\n**Going further.** Python's `abc` module can make `Shape` impossible to create at all; this exercise uses the plain version to keep the idea in view."
   },
+  "shipping-cost-table": {
+   "title": "Shipping Cost Table",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/05-core-design-principles/README.md",
+   "description": "Replace three nearly identical shipping functions with one calculator driven by a table of rates.",
+   "related": [
+    {
+     "slug": "vat-one-authority",
+     "why": "Also about one place for a rule instead of copies."
+    },
+    {
+     "slug": "wallet-tell-dont-ask",
+     "why": "Also about keeping a design as simple as the requirement."
+    }
+   ],
+   "statement": "Three functions `standard_cost`, `express_cost` and `overnight_cost` each do the same sum with different numbers. That is the third copy, so it is time to extract. Write `ShippingCalculator` where the **numbers are data**:\n\n- Costs are in whole cents. Each speed has a **base** price and a **per-step** price, and a step is **500 grams or part of it**: `steps = ceil(grams / 500)`.\n\n| speed | base | per step |\n| :--- | ---: | ---: |\n| `standard` | 500 | 100 |\n| `express` | 1200 | 250 |\n| `overnight` | 2500 | 400 |\n\n- `cost(speed, grams)`: `grams` is a whole number greater than 0 (otherwise `ValueError`). Returns `base + per_step * steps`. An unknown `speed` raises `KeyError`.\n- `speeds()` returns a **sorted tuple** of the speed names.\n- Use whole-number arithmetic only (no `math` or floats needed: `-(-grams // 500)` is a ceiling).\n\n**Examples**\n\n```python\ncalc = ShippingCalculator()\ncalc.cost(\"standard\", 500)      # 600   (1 step)\ncalc.cost(\"standard\", 501)      # 700   (2 steps)\ncalc.cost(\"express\", 1200)      # 1950  (3 steps)\ncalc.speeds()                   # ('express', 'overnight', 'standard')\n```",
+   "starter": "class ShippingCalculator:\n    def cost(self, speed, grams):\n        ...\n\n    def speeds(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalc = ShippingCalculator()",
+    "assert calc.cost(\"standard\", 500) == 600",
+    "assert calc.cost(\"standard\", 501) == 700",
+    "assert calc.cost(\"standard\", 1) == 600",
+    "assert calc.cost(\"standard\", 1000) == 700 and calc.cost(\"standard\", 1001) == 800",
+    "assert calc.cost(\"express\", 1200) == 1950 and calc.cost(\"express\", 500) == 1450 and calc.cost(\"express\", 501) == 1700",
+    "assert calc.cost(\"overnight\", 500) == 2900 and calc.cost(\"overnight\", 2500) == 4500 and calc.cost(\"overnight\", 2501) == 4900",
+    "assert calc.cost(\"standard\", 10**6) == 500 + 100 * 2000",
+    "assert calc.speeds() == (\"express\", \"overnight\", \"standard\") and isinstance(calc.speeds(), tuple)",
+    "assert raises(KeyError, calc.cost, \"teleport\", 100) and raises(KeyError, calc.cost, \"Standard\", 100)",
+    "assert raises(ValueError, calc.cost, \"standard\", 0) and raises(ValueError, calc.cost, \"standard\", -5)",
+    "assert raises(ValueError, calc.cost, \"standard\", 1.5) and raises(ValueError, calc.cost, \"standard\", True) and raises(ValueError, calc.cost, \"standard\", \"500\")",
+    "assert raises(ValueError, calc.cost, \"teleport\", 0)",
+    "other = ShippingCalculator()",
+    "assert other.cost(\"express\", 1) == calc.cost(\"express\", 1) == 1450",
+    "assert all(isinstance(calc.cost(s, 750), int) for s in calc.speeds())"
+   ],
+   "hints": [
+    "Put each speed's `(base, per_step)` in a dictionary, and write the formula once.",
+    "A ceiling with whole numbers: `-(-grams // 500)`.",
+    "Check `grams` first; a dictionary lookup on a missing speed already raises `KeyError`."
+   ],
+   "solution": "class ShippingCalculator:\n    _RATES = {\n        \"standard\": (500, 100),\n        \"express\": (1200, 250),\n        \"overnight\": (2500, 400),\n    }\n\n    def cost(self, speed, grams):\n        if type(grams) is not int or grams <= 0:\n            raise ValueError(\"grams must be a whole number greater than 0\")\n        base, per_step = self._RATES[speed]\n        steps = -(-grams // 500)\n        return base + per_step * steps\n\n    def speeds(self):\n        return tuple(sorted(self._RATES))\n",
+   "explanation": "The three functions differed only in **numbers**, so the numbers become a table and the logic is written once. A new speed is one new row; the formula never changes. This is DRY at the right moment (the third copy) and KISS: a dictionary of tuples, no class per speed, because nothing about a speed needs behaviour of its own.\n\n`-(-grams // 500)` is a whole-number ceiling: floor division rounds toward minus infinity, so negating before and after turns \"round down\" into \"round up\". 500 g is `-(-500 // 500) = 1` step, 501 g is `-(-501 // 500) = 2`. The input is checked before the table lookup, so a bad weight fails with `ValueError` even for an unknown speed."
+  },
   "shopping-cart": {
    "title": "Shopping Cart",
    "topic": "oop-and-classes",
@@ -288235,6 +288720,50 @@
    "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef is_valid_bst(root):\n    def valid(node, low, high):            # every value in this subtree must satisfy low < value < high\n        if node is None:\n            return True\n        if not low < node.val < high:\n            return False\n        return valid(node.left, low, node.val) and valid(node.right, node.val, high)\n\n    return valid(root, float(\"-inf\"), float(\"inf\"))\n",
    "explanation": "**The trap.** Comparing every node with only its two children is not enough. In the tree `5 -> (1, 6 -> (3, 7))` each node is fine next to its parent, yet the `3` sits in the right subtree of `5`, so it has to be larger than 5. The rule is about whole subtrees.\n\n**The idea.** Every node must lie strictly inside an open range `(low, high)` decided by its ancestors. The root may be anything. Going left, the parent's value becomes the new upper limit; going right, it becomes the new lower limit. A node outside its range breaks the tree.\n\n**Details that matter.** Comparisons are strict, because duplicates are invalid. Start with no limits at all: `float(\"-inf\")` and `float(\"inf\")` work for every integer, while a \"big\" number such as `2**31` fails on bigger values.\n\n**Another way.** Walking a valid search tree in order (left, node, right) visits the values in strictly increasing order, so one in-order walk that checks each value is greater than the one before also works.\n\n**Complexity.** O(n) time and O(h) space for a tree of height h.\n\n**Follow-up.** What changes if equal values are allowed, but only on the right?"
   },
+  "vat-one-authority": {
+   "title": "VAT: One Authority",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/05-core-design-principles/README.md",
+   "description": "Write one VatPolicy and three services that use it, so invoices, refunds and credit notes can never disagree by a cent.",
+   "related": [
+    {
+     "slug": "wallet-tell-dont-ask",
+     "why": "Also about putting a rule next to the thing that owns it."
+    },
+    {
+     "slug": "shipping-cost-table",
+     "why": "Also about replacing copies with one place that holds the rule."
+    }
+   ],
+   "statement": "Invoices, refunds and credit notes must all add the **same** VAT, rounded the **same** way. Today each one has its own copy of the formula and they have drifted. Write one authority and three services that use it. Amounts are whole cents; a rate is in **tenths of a percent** (`75` means 7.5 %).\n\n- `VatPolicy(rate)`: `rate` is a whole number from 0 to 1000, otherwise `ValueError`. `vat(net)` returns the VAT on a net amount (a whole number of at least 0, otherwise `ValueError`), **rounded half up**, using whole-number arithmetic: `(net * rate + 500) // 1000`.\n- `InvoiceService(policy).total(net)` returns `net + policy.vat(net)`.\n- `RefundService(policy).refund(net)` returns `net + policy.vat(net)` (the money given back includes the VAT).\n- `CreditNoteService(policy).amount(net)` returns `net + policy.vat(net)`.\n- Each service must **ask the policy**: none of them may hold a rate or a rounding rule of its own. Each rejects a policy that is `None` with `ValueError`.\n\n**Examples**\n\n```python\npolicy = VatPolicy(75)                      # 7.5 %\nInvoiceService(policy).total(1010)          # 1086   (vat 76)\nRefundService(policy).refund(1010)          # 1086\nCreditNoteService(policy).amount(1010)      # 1086\n```",
+   "starter": "class VatPolicy:\n    def __init__(self, rate):\n        ...\n\n    def vat(self, net):\n        ...\n\n\nclass InvoiceService:\n    def __init__(self, policy):\n        ...\n\n    def total(self, net):\n        ...\n\n\nclass RefundService:\n    def __init__(self, policy):\n        ...\n\n    def refund(self, net):\n        ...\n\n\nclass CreditNoteService:\n    def __init__(self, policy):\n        ...\n\n    def amount(self, net):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\npolicy = VatPolicy(75)",
+    "assert policy.vat(1010) == 76 and policy.vat(0) == 0 and policy.vat(1000) == 75",
+    "assert policy.vat(6) == 0 and policy.vat(7) == 1",
+    "assert VatPolicy(0).vat(99999) == 0 and VatPolicy(1000).vat(1234) == 1234",
+    "assert VatPolicy(200).vat(1050) == 210 and VatPolicy(190).vat(1050) == 200",
+    "assert InvoiceService(policy).total(1010) == 1086",
+    "assert RefundService(policy).refund(1010) == 1086",
+    "assert CreditNoteService(policy).amount(1010) == 1086",
+    "for net in (0, 1, 6, 7, 13, 14, 99, 1010, 5555, 10**6):\n    expected = net + policy.vat(net)\n    assert InvoiceService(policy).total(net) == RefundService(policy).refund(net) == CreditNoteService(policy).amount(net) == expected\nother = VatPolicy(200)",
+    "assert InvoiceService(other).total(1000) == 1200 and RefundService(other).refund(1000) == 1200 and CreditNoteService(other).amount(1000) == 1200",
+    "class Fixed:\n    def vat(self, net):\n        return 5",
+    "assert InvoiceService(Fixed()).total(100) == 105 and RefundService(Fixed()).refund(100) == 105 and CreditNoteService(Fixed()).amount(100) == 105",
+    "assert raises(ValueError, VatPolicy, -1) and raises(ValueError, VatPolicy, 1001) and raises(ValueError, VatPolicy, 7.5) and raises(ValueError, VatPolicy, True)",
+    "assert raises(ValueError, policy.vat, -1) and raises(ValueError, policy.vat, 1.5) and raises(ValueError, policy.vat, True)",
+    "assert raises(ValueError, InvoiceService, None) and raises(ValueError, RefundService, None) and raises(ValueError, CreditNoteService, None)",
+    "assert isinstance(policy.vat(1010), int) and isinstance(InvoiceService(policy).total(1010), int)"
+   ],
+   "hints": [
+    "Only `VatPolicy` may contain the rate and the rounding. The services just call `policy.vat(net)`.",
+    "The three services do the same thing; a small shared base class (or helper) keeps even that in one place.",
+    "Round half up with whole numbers: `(net * rate + 500) // 1000`."
+   ],
+   "solution": "class VatPolicy:\n    def __init__(self, rate):\n        if type(rate) is not int or not 0 <= rate <= 1000:\n            raise ValueError(\"rate must be a whole number from 0 to 1000\")\n        self._rate = rate\n\n    def vat(self, net):\n        if type(net) is not int or net < 0:\n            raise ValueError(\"net must be a whole number of cents, at least 0\")\n        return (net * self._rate + 500) // 1000\n\n\nclass _UsesPolicy:\n    def __init__(self, policy):\n        if policy is None:\n            raise ValueError(\"a VAT policy is required\")\n        self._policy = policy\n\n    def _gross(self, net):\n        return net + self._policy.vat(net)\n\n\nclass InvoiceService(_UsesPolicy):\n    def total(self, net):\n        return self._gross(net)\n\n\nclass RefundService(_UsesPolicy):\n    def refund(self, net):\n        return self._gross(net)\n\n\nclass CreditNoteService(_UsesPolicy):\n    def amount(self, net):\n        return self._gross(net)\n",
+   "explanation": "The **rule** (what the rate is and how it is rounded) lives in exactly one place, `VatPolicy.vat`. The three services are three *uses* of that rule, and they share even the \"add the VAT\" step in one helper, so there is nothing left to drift: change the policy and all three change together, and no copy can be \"fixed\" by itself.\n\nThis is **essential** duplication (the same business rule), which is the kind DRY removes. The rounding uses whole numbers: `(net * rate + 500) // 1000` is \"add half, then drop the remainder\", so `1010 * 75 = 75750`, plus 500 is 76250, divided by 1000 is 76. A float would make the cent depend on how the number happened to be stored."
+  },
   "vector-clock-compare": {
    "title": "Compare Vector Clocks",
    "topic": "distributed-systems",
@@ -288440,6 +288969,65 @@
    ],
    "solution": "def recover(wal_records, initial_state=None):\n    state = dict(initial_state or {})\n    committed = set()\n    aborted = set()\n\n    # Analysis Pass\n    for rec in wal_records:\n        t = rec.get(\"type\")\n        tx = rec.get(\"tx_id\")\n        if t == \"COMMIT\":\n            committed.add(tx)\n        elif t == \"ABORT\":\n            aborted.add(tx)\n\n    # Redo Pass (Chronological)\n    for rec in wal_records:\n        if rec.get(\"type\") == \"WRITE\":\n            tx = rec.get(\"tx_id\")\n            if tx in committed and tx not in aborted:\n                state[rec[\"key\"]] = rec[\"new_val\"]\n\n    # Undo Pass (Reverse Chronological)\n    for rec in reversed(wal_records):\n        if rec.get(\"type\") == \"WRITE\":\n            tx = rec.get(\"tx_id\")\n            if tx not in committed or tx in aborted:\n                key = rec[\"key\"]\n                if key in state and state[key] == rec[\"new_val\"]:\n                    if rec.get(\"old_val\") is None:\n                        state.pop(key, None)\n                    else:\n                        state[key] = rec[\"old_val\"]\n\n    return state\n",
    "explanation": "**The problem.** When a database server abruptly crashes or experiences power failure, in-flight transactions are interrupted. Uncommitted dirty writes may have been flushed to disk pages, while committed transactions may have only been written to the log buffer.\n\n**The ARIES Recovery Paradigm.** Developed by C. Mohan at IBM, ARIES (Algorithms for Recovery and Isolation Exploiting Semantics) establishes three recovery passes:\n1. **Analysis Pass:** Scans the WAL forward to identify active (uncommitted) transactions and determine the dirty page table at the time of the crash.\n2. **Redo Pass (Repeating History):** Replays all logged operations forward to restore the system to the exact state it was in right before the crash, ensuring durability.\n3. **Undo Pass:** Scans backward to roll back all operations performed by uncommitted or aborted transactions, ensuring atomicity.\n\n**Complexity.** O(R) time where R is the number of WAL records, and O(K) space where K is the number of distinct keys."
+  },
+  "wallet-tell-dont-ask": {
+   "title": "Wallet: Tell, Don't Ask",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/05-core-design-principles/README.md",
+   "description": "Write Wallet, Customer and Checkout so the checkout talks to the customer only, never reaching through to the wallet.",
+   "related": [
+    {
+     "slug": "vat-one-authority",
+     "why": "Also about keeping a rule in one place."
+    },
+    {
+     "slug": "shipping-cost-table",
+     "why": "Also about keeping the design as simple as the requirement."
+    }
+   ],
+   "statement": "`order.get_customer().get_wallet().deduct(50)` couples the caller to three classes. Write the version where the caller **talks only to the customer**:\n\n- `Wallet(balance)`: `balance` is a whole number of cents, at least 0, otherwise `ValueError`. `balance` is a read-only property.\n- `Wallet.deduct(cents)`: `cents` must be a whole number greater than 0, otherwise `ValueError` (the wallet owns this rule). If the balance is enough, subtract it and return `True`; otherwise change nothing and return `False`.\n- `Wallet.refund(cents)`: same input rule; adds the amount back.\n- `Customer(wallet)`: raises `ValueError` if `wallet` is `None`. `pay(cents)` returns `wallet.deduct(cents)`. `refund(cents)` adds back. `Customer` has **no public `wallet` attribute and no `balance`**: the outside world cannot reach through it.\n- `Checkout().charge(customer, cents)`: calls `customer.pay(cents)`; if that returns `False`, raise `InsufficientFunds`, a subclass of `ValueError`. It uses nothing but `customer.pay`.\n\n**Examples**\n\n```python\ncustomer = Customer(Wallet(10_000))\nCheckout().charge(customer, 4_000)       # fine\nCheckout().charge(customer, 9_000)       # raises InsufficientFunds\n```",
+   "starter": "class InsufficientFunds(ValueError):\n    pass\n\n\nclass Wallet:\n    def __init__(self, balance):\n        ...\n\n    @property\n    def balance(self):\n        ...\n\n    def deduct(self, cents):\n        ...\n\n    def refund(self, cents):\n        ...\n\n\nclass Customer:\n    def __init__(self, wallet):\n        ...\n\n    def pay(self, cents):\n        ...\n\n    def refund(self, cents):\n        ...\n\n\nclass Checkout:\n    def charge(self, customer, cents):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(InsufficientFunds, ValueError)",
+    "w = Wallet(10000)",
+    "assert w.balance == 10000",
+    "assert w.deduct(4000) is True and w.balance == 6000",
+    "assert w.deduct(7000) is False and w.balance == 6000",
+    "assert w.deduct(6000) is True and w.balance == 0",
+    "assert w.deduct(1) is False and w.balance == 0",
+    "assert raises(ValueError, w.deduct, 0) and raises(ValueError, w.deduct, -5) and raises(ValueError, w.deduct, 1.5) and raises(ValueError, w.deduct, True)",
+    "w.refund(250)",
+    "assert w.balance == 250",
+    "assert raises(ValueError, w.refund, 0) and raises(ValueError, w.refund, -1) and w.balance == 250",
+    "assert raises(ValueError, Wallet, -1) and raises(ValueError, Wallet, 1.5) and raises(ValueError, Wallet, True)",
+    "assert Wallet(0).balance == 0",
+    "assert raises(AttributeError, setattr, w, \"balance\", 5)",
+    "inner = Wallet(10000)\nc = Customer(inner)",
+    "assert c.pay(4000) is True and inner.balance == 6000",
+    "assert c.pay(9000) is False and inner.balance == 6000",
+    "c.refund(500)",
+    "assert inner.balance == 6500",
+    "assert raises(ValueError, Customer, None)",
+    "assert not hasattr(c, \"wallet\") and not hasattr(c, \"balance\") and not hasattr(c, \"get_wallet\")",
+    "shop = Customer(Wallet(10000))\nCheckout().charge(shop, 4000)",
+    "assert raises(InsufficientFunds, Checkout().charge, shop, 9000)",
+    "assert raises(ValueError, Checkout().charge, shop, 9000)",
+    "Checkout().charge(shop, 6000)",
+    "assert raises(InsufficientFunds, Checkout().charge, shop, 1)",
+    "class FakeCustomer:\n    def __init__(self, result):\n        self.result = result\n        self.paid = []\n    def pay(self, cents):\n        self.paid.append(cents)\n        return self.result\nyes, no = FakeCustomer(True), FakeCustomer(False)",
+    "assert Checkout().charge(yes, 70) is None and yes.paid == [70]",
+    "assert raises(InsufficientFunds, Checkout().charge, no, 70) and no.paid == [70]",
+    "assert raises(ValueError, Checkout().charge, Customer(Wallet(5)), 0)"
+   ],
+   "hints": [
+    "Keep the wallet in `self._wallet` and give `Customer` no property that returns it.",
+    "`Wallet.deduct` checks the amount, then the balance, and only then subtracts.",
+    "`Checkout.charge` should be two lines: call `customer.pay`, and raise if it returned `False`."
+   ],
+   "solution": "class InsufficientFunds(ValueError):\n    pass\n\n\ndef _whole_positive(cents):\n    if type(cents) is not int or cents <= 0:\n        raise ValueError(\"amount must be a whole number of cents greater than 0\")\n\n\nclass Wallet:\n    def __init__(self, balance):\n        if type(balance) is not int or balance < 0:\n            raise ValueError(\"balance must be a whole number of cents, at least 0\")\n        self._balance = balance\n\n    @property\n    def balance(self):\n        return self._balance\n\n    def deduct(self, cents):\n        _whole_positive(cents)\n        if self._balance < cents:\n            return False\n        self._balance -= cents\n        return True\n\n    def refund(self, cents):\n        _whole_positive(cents)\n        self._balance += cents\n\n\nclass Customer:\n    def __init__(self, wallet):\n        if wallet is None:\n            raise ValueError(\"a wallet is required\")\n        self._wallet = wallet\n\n    def pay(self, cents):\n        return self._wallet.deduct(cents)\n\n    def refund(self, cents):\n        self._wallet.refund(cents)\n\n\nclass Checkout:\n    def charge(self, customer, cents):\n        if not customer.pay(cents):\n            raise InsufficientFunds(\"insufficient funds\")\n",
+   "explanation": "`Checkout` calls exactly one method on exactly one friend, `customer.pay`. It never learns that a wallet exists, so swapping the wallet for a credit line later changes `Customer` only. That is the Law of Demeter, and \"tell, don't ask\": the caller **tells** the customer to pay instead of **asking** for the wallet and deciding itself.\n\nThe rules live **next to the data**: the wallet checks the amount and the balance, and the customer checks that it has a wallet at construction, so no caller has to repeat those checks. The test that `Customer` has no `wallet` attribute is the point of the exercise: a public `wallet` is a door that lets callers walk around the rules again."
   },
   "wave-array": {
    "title": "Wave Array",
