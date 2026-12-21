@@ -67,6 +67,7 @@ When a public address moves, add a row here and a line to `webapp/public/_redire
 | `/backend/10-distributed-systems-patterns/00-cap-theorem-and-consistency-models/` | `/system-design/01-core-fundamentals/13-cap-theorem/` | 301 | Same topic taught twice; merged into its home (one home per topic) | 2026-11-04 |
 | `/learn/04-networking-fundamentals/04-http-https-and-tls-fundamentals/` | `/backend/01-request-response-fundamentals/09-tls-ssl-and-https/` | 301 | Same topic taught twice; merged into its home (one home per topic) | 2026-11-04 |
 | `/learn/04-networking-fundamentals/11-websocket-and-grpc/` | `/backend/06-background-processing-and-realtime/07-websockets-and-server-sent-events/` | 301 | Same topic taught twice; merged into its home (one home per topic) | 2026-11-04 |
+| `/lld/00-programming-basics-python-and-csharp/` | `/learn/00-python-refresher/` | 301 | Page removed at the owner's request; the Python Refresher track replaces it | 2026-12-21 |
 
 ## What the 2.0 audit found
 

@@ -1,6 +1,6 @@
 # Track 26: C# and .NET Interview Questions
 
-> **Prerequisites:** [00 · Programming Basics](../00-programming-basics-python-and-csharp/README.md), [01 · Classes & Objects](../01-classes-objects-and-oop-building-blocks/README.md), [24 · OOP Interview Questions](../24-oop-interview-questions/README.md)  
+> **Prerequisites:** [Python Refresher](/learn/00-python-refresher/), [01 · Classes & Objects](../01-classes-objects-and-oop-building-blocks/README.md), [24 · OOP Interview Questions](../24-oop-interview-questions/README.md)  
 > **Reading time:** ~15 minutes for this overview; ~20–25 minutes per lesson  
 > **Audience:** .NET backend candidates (and Python developers moving to .NET) preparing for C#, ASP.NET Core and EF Core rounds
 

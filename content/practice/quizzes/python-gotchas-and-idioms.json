@@ -2,7 +2,7 @@
   "title": "Python gotchas and idioms",
   "topic": "python",
   "difficulty": "intermediate",
-  "module": "lld/00-programming-basics-python-and-csharp/README.md",
+  "module": "learn/00-python-refresher/06-names-references-and-mutability/README.md",
   "description": "Mutable defaults, identity versus equality, shallow copies, generators, closures, decorators, context managers, the GIL and dataclasses: the Python behaviour that catches people out.",
   "questions": [
     {

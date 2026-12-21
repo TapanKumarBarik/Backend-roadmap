@@ -1,6 +1,6 @@
 # Classes, Objects & OOP Building Blocks
 
-> **Prerequisites:** [00 · Programming Basics (Python & C#)](../00-programming-basics-python-and-csharp/README.md) — references, value vs reference, collections, `Decimal` / `decimal`.  
+> **Prerequisites:** [Python Refresher](/learn/00-python-refresher/) — references, value vs reference, collections, `Decimal` / `decimal`.  
 > **Reading time:** ~22 minutes  
 > **Audience:** Anyone in an LLD / machine-coding round who will be asked to "design a class" — a bank account, wallet, order, or locker — and defend its encapsulation
 

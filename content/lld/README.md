@@ -192,7 +192,6 @@ flowchart TD
 ### Tier 1: Programming & Object-Oriented Foundations
 | # | Module | Core Architectural Concepts | Key Deliverable |
 |:---|:---|:---|:---|
-| **00** | [Programming Basics](00-programming-basics-python-and-csharp/README.md) | Syntax equivalence, memory models, primitives vs references, stack vs heap | Polyglot baseline in Python & C# |
 | **01** | [Classes & OOP Building Blocks](01-classes-objects-and-oop-building-blocks/README.md) | Constructors, access modifiers, properties, static state, collections | Domain entity encapsulation |
 | **02** | [OOP Foundations & UML](02-oop-foundations-and-uml/README.md) | Encapsulation, abstraction, inheritance vs realization, UML Class & Sequence notation | High-fidelity UML diagrams |
 | **28** | [Python Basics, Step by Step](28-python-basics-step-by-step/README.md) | 11 modules: values, loops, functions, lists, tuples, sets and dictionaries (every operation), comprehensions, errors, files, first classes | Zero to comfortable in Python, with C# beside it |
@@ -298,4 +297,4 @@ Passive reading does not develop machine coding speed or architectural clarity. 
 
 ---
 
-Ready to begin? Start with [Module 00: Programming Basics in Python & C#](00-programming-basics-python-and-csharp/README.md) or jump straight to [Module 04: SOLID Principles Deep Dive](04-solid-principles/README.md).
+Ready to begin? Start with the [Python Refresher](/learn/00-python-refresher/) or jump straight to [Module 04: SOLID Principles Deep Dive](04-solid-principles/README.md).

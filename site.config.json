@@ -433,7 +433,6 @@
             "label": "Foundations",
             "tracks": [
               "learn/00-python-refresher",
-              "00-programming-basics-python-and-csharp",
               "28-python-basics-step-by-step",
               "40-csharp-basics-step-by-step",
               "01-classes-objects-and-oop-building-blocks",
