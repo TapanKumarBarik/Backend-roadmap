@@ -1,0 +1,441 @@
+{
+  "title": "LLD: elevator state and strategy",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/12-parking-lot-and-elevator/02-elevator-state-and-strategy/README.md",
+  "description": "The car as a single-state machine, SCAN, dispatch as a cost strategy over snapshots, and why new behaviour is a new state.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is one `state` better than `is_moving`, `is_door_open` and `is_idle`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "Booleans are slow"
+        },
+        {
+          "id": "c",
+          "text": "Contradictory combinations cannot exist"
+        },
+        {
+          "id": "d",
+          "text": "Python forbids booleans"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Three booleans allow eight combinations, five illegal."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which pattern describes the car's idle, moving and door-open behaviour?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State"
+        },
+        {
+          "id": "b",
+          "text": "Strategy"
+        },
+        {
+          "id": "c",
+          "text": "Singleton"
+        },
+        {
+          "id": "d",
+          "text": "Factory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The machine moves itself to its next state."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which pattern describes choosing a car for a hall call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State"
+        },
+        {
+          "id": "b",
+          "text": "Strategy"
+        },
+        {
+          "id": "c",
+          "text": "Observer"
+        },
+        {
+          "id": "d",
+          "text": "Builder"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The caller or config picks the algorithm."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does SCAN do when stops remain ahead of the car?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reverses at once"
+        },
+        {
+          "id": "b",
+          "text": "Goes idle"
+        },
+        {
+          "id": "c",
+          "text": "Keeps moving in the same direction"
+        },
+        {
+          "id": "d",
+          "text": "Opens every door"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Reverse only when nothing is ahead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A car at 4 must serve 7, 3, 9 and 1. Which order does SCAN produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7, 3, 9, 1"
+        },
+        {
+          "id": "b",
+          "text": "1, 3, 7, 9"
+        },
+        {
+          "id": "c",
+          "text": "9, 7, 3, 1"
+        },
+        {
+          "id": "d",
+          "text": "3, 1, 7, 9"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Nearest is 3, so it sweeps down, reverses, sweeps up."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is first-come first-served worse here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It crosses the building repeatedly"
+        },
+        {
+          "id": "b",
+          "text": "It uses more memory"
+        },
+        {
+          "id": "c",
+          "text": "It needs locks"
+        },
+        {
+          "id": "d",
+          "text": "It cannot reverse"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "21 floors versus 11 in the lecture example."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the dispatcher read snapshots?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Snapshots are faster to type"
+        },
+        {
+          "id": "b",
+          "text": "To avoid holding several car locks and to decide on plain data"
+        },
+        {
+          "id": "c",
+          "text": "Cars cannot be locked"
+        },
+        {
+          "id": "d",
+          "text": "To save memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One lock at a time, never two."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A stale snapshot made a worse car answer. How serious is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A deadlock"
+        },
+        {
+          "id": "b",
+          "text": "Data corruption"
+        },
+        {
+          "id": "c",
+          "text": "A quality issue only, because the car's state machine is the authority"
+        },
+        {
+          "id": "d",
+          "text": "A security hole"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Dispatch is a best-effort hint."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the cost function, what does an idle car cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its distance to the call"
+        },
+        {
+          "id": "b",
+          "text": "Distance plus four"
+        },
+        {
+          "id": "c",
+          "text": "Zero"
+        },
+        {
+          "id": "d",
+          "text": "Twice its distance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing to finish first."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A car on the way in the call's direction costs:",
+      "options": [
+        {
+          "id": "a",
+          "text": "Distance plus four"
+        },
+        {
+          "id": "b",
+          "text": "Infinity"
+        },
+        {
+          "id": "c",
+          "text": "Zero"
+        },
+        {
+          "id": "d",
+          "text": "Its distance, because it will pass the call anyway"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Moving away or the wrong way pays distance + 2*pending + 4."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you add fire mode?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a boolean to every method"
+        },
+        {
+          "id": "b",
+          "text": "Add a new state class"
+        },
+        {
+          "id": "c",
+          "text": "Rewrite the controller"
+        },
+        {
+          "id": "d",
+          "text": "Add a thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Existing states stay unchanged."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the limitation of the naive SCAN in the lecture?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot reverse"
+        },
+        {
+          "id": "b",
+          "text": "It needs two locks"
+        },
+        {
+          "id": "c",
+          "text": "It ignores the hall call's direction when the car passes"
+        },
+        {
+          "id": "d",
+          "text": "It forgets stops"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Real controllers keep (floor, direction) pairs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why not hold every car's lock while choosing a car?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Taking several locks at once risks lock-ordering deadlock"
+        },
+        {
+          "id": "b",
+          "text": "Locks are expensive to create"
+        },
+        {
+          "id": "c",
+          "text": "Cars have no locks"
+        },
+        {
+          "id": "d",
+          "text": "It makes SCAN slower"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Snapshot, decide, then touch one car."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A car going up stops for a down hall call as it passes. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The door sensor failed"
+        },
+        {
+          "id": "b",
+          "text": "The naive SCAN serves any stop it reaches and ignores the call's direction"
+        },
+        {
+          "id": "c",
+          "text": "It is idle"
+        },
+        {
+          "id": "d",
+          "text": "The dispatcher chose it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keep direction-tagged stops to fix it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does pure nearest-first dispatch risk starvation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It needs more memory"
+        },
+        {
+          "id": "b",
+          "text": "It uses two locks"
+        },
+        {
+          "id": "c",
+          "text": "Far floors can be ignored while nearer calls keep arriving"
+        },
+        {
+          "id": "d",
+          "text": "It reverses too often"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "SCAN bounds waiting to one sweep; aging helps further."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is an enum and a switch enough instead of State classes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "When there are many cars"
+        },
+        {
+          "id": "d",
+          "text": "A few states with trivial behaviour, such as only up, down and idle"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "State pays off at four or more states with distinct behaviour."
+    }
+  ]
+}

@@ -1,0 +1,441 @@
+{
+  "title": "LLD: thread-safe parking lot",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/12-parking-lot-and-elevator/01-parking-lot-thread-safe/README.md",
+  "description": "Atomic best-fit reserve per level, strategies that only propose, single-use tickets, plate claims and keeping I/O out of locks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the check-then-act race in a parking lot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two gates both see the last spot free and both take it"
+        },
+        {
+          "id": "b",
+          "text": "A slow sign"
+        },
+        {
+          "id": "c",
+          "text": "A ticket printed twice"
+        },
+        {
+          "id": "d",
+          "text": "A full level"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both checks were true when they ran."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What fixes it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sleep"
+        },
+        {
+          "id": "b",
+          "text": "A lock around `occupy` only"
+        },
+        {
+          "id": "c",
+          "text": "Making find-and-take one atomic step inside the level"
+        },
+        {
+          "id": "d",
+          "text": "Fewer gates"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A lock around only the act leaves the check outside."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why one lock per level rather than per lot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python requires it"
+        },
+        {
+          "id": "b",
+          "text": "Gates only contend when they want the same level"
+        },
+        {
+          "id": "c",
+          "text": "It is the smallest lock"
+        },
+        {
+          "id": "d",
+          "text": "Levels are immutable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A single lot lock makes every gate wait for every other."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why not one lock per spot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Spots cannot be locked"
+        },
+        {
+          "id": "b",
+          "text": "It is always slower"
+        },
+        {
+          "id": "c",
+          "text": "Spots have no ids"
+        },
+        {
+          "id": "d",
+          "text": "Scanning many spots needs lock ordering, and an unlocked scan brings the race back"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Over-engineered for the problem."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does `Spot` have no `occupied` field?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Anyone holding a spot could change it without the level's lock"
+        },
+        {
+          "id": "b",
+          "text": "Spots are rare"
+        },
+        {
+          "id": "c",
+          "text": "Fields are slow"
+        },
+        {
+          "id": "d",
+          "text": "Records cannot have booleans"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One door to change state."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `try_reserve` do for a vehicle needing size 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Takes the largest spot"
+        },
+        {
+          "id": "b",
+          "text": "Takes the smallest free spot of size 2 or larger"
+        },
+        {
+          "id": "c",
+          "text": "Takes any spot"
+        },
+        {
+          "id": "d",
+          "text": "Takes a spot of exactly size 2 only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Best fit keeps large spots for large vehicles."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the level-order strategy return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The exact spot"
+        },
+        {
+          "id": "b",
+          "text": "The price"
+        },
+        {
+          "id": "c",
+          "text": "An ordering of levels, a hint"
+        },
+        {
+          "id": "d",
+          "text": "A ticket"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It reads counts that are stale by the time it acts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The first level in the order is full when the car arrives. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The lot tries the next level"
+        },
+        {
+          "id": "b",
+          "text": "The car is rejected"
+        },
+        {
+          "id": "c",
+          "text": "The lot crashes"
+        },
+        {
+          "id": "d",
+          "text": "The strategy re-runs forever"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "try_reserve is the authority."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why remove the ticket first on exit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To save memory"
+        },
+        {
+          "id": "b",
+          "text": "A second scan finds nothing and cannot free a re-assigned spot"
+        },
+        {
+          "id": "c",
+          "text": "To print a receipt"
+        },
+        {
+          "id": "d",
+          "text": "Tickets are heavy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Exit becomes idempotent."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What must `release` check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the plate is long"
+        },
+        {
+          "id": "b",
+          "text": "That the clock is set"
+        },
+        {
+          "id": "c",
+          "text": "That the spot is actually occupied"
+        },
+        {
+          "id": "d",
+          "text": "That the level is full"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A double release would put a spot in the free list twice."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why roll back the plate claim when the lot is full?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "To free memory"
+        },
+        {
+          "id": "c",
+          "text": "The interviewer asks for it"
+        },
+        {
+          "id": "d",
+          "text": "Otherwise every turned-away car is locked out forever"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A failed park must not leave state behind."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why publish signage updates to a queue?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Queues are faster than locks"
+        },
+        {
+          "id": "b",
+          "text": "To avoid holding a lock during slow I/O"
+        },
+        {
+          "id": "c",
+          "text": "Signs need threads"
+        },
+        {
+          "id": "d",
+          "text": "To count tickets"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One stalled RPC under a global lock caused an hour-long outage."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why use integer cents for fees?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floating point cannot represent most decimals exactly"
+        },
+        {
+          "id": "b",
+          "text": "Integers are faster to print"
+        },
+        {
+          "id": "c",
+          "text": "Cents are required by law"
+        },
+        {
+          "id": "d",
+          "text": "Floats cannot be negative"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Rounding errors accumulate with floats."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why inject the clock into pricing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clocks are slow"
+        },
+        {
+          "id": "b",
+          "text": "So fee tests are deterministic without sleeping"
+        },
+        {
+          "id": "c",
+          "text": "To avoid time zones"
+        },
+        {
+          "id": "d",
+          "text": "To make fees cheaper"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "datetime.now() inside pricing is untestable."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a simple counter enough instead of levels and strategies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "When there are many gates"
+        },
+        {
+          "id": "c",
+          "text": "One vehicle size and one level"
+        },
+        {
+          "id": "d",
+          "text": "When fees change daily"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Name the lock you would add and keep it simple."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which test shows the race is gone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One thread parks once"
+        },
+        {
+          "id": "b",
+          "text": "Parking an empty lot"
+        },
+        {
+          "id": "c",
+          "text": "Printing the free count"
+        },
+        {
+          "id": "d",
+          "text": "100 threads, 50 spots: exactly 50 tickets, 50 rejections, 50 distinct spots"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A concurrency test must have more contenders than resources."
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "title": "Parking Lot: Tickets, Plates and Level Order",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/12-parking-lot-and-elevator/01-parking-lot-thread-safe/README.md",
+  "description": "Park and exit with single-use tickets, a plate claim that rolls back when the lot is full, and a swappable rule for which level to try first.",
+  "related": [
+    {
+      "slug": "parking-level-best-fit",
+      "why": "The level that does the atomic reserve."
+    },
+    {
+      "slug": "lld-parking-lot-2",
+      "why": "Pricing pulled out of the lot as a rule."
+    }
+  ],
+  "statement": "Write a class `ParkingLot` made of levels, with tickets that can be used once.\n\n**Creating one:** `ParkingLot(layout, order=\"lowest\")`. `layout` maps a level number to its spot counts, e.g. `{1: {2: 1}, 2: {2: 2, 3: 1}}` (sizes `1` motorcycle, `2` compact, `3` large). Spots on a level are numbered in order of ascending size, then creation, as `\"<level>-<nn>\"` (two digits, from 1), e.g. `\"2-01\"`.\n\n- `park(plate, need)` finds the **smallest free spot with size `>= need`** on the first level (in `order`) that has one, and returns a **ticket id**: `1, 2, 3, ...` in the order of successful parks. A failed call does not use up a ticket id.\n  - `order=\"lowest\"` tries levels by ascending level number.\n  - `order=\"least_loaded\"` tries levels with the most free spots first (ties: lowest level number).\n  - Within a level use the smallest fitting size; among equal sizes the lowest spot number.\n  - If the plate is already parked, raise `ValueError(\"already parked\")`. If nothing fits anywhere, raise `ValueError(\"lot full\")`, and the plate must **not** stay claimed (it can try again later).\n- `spot_of(ticket_id)` returns `(level, spot_id)` for an open ticket.\n- `exit(ticket_id, hours)` closes a ticket, frees the spot and returns the fee in whole cents: the rate of the **spot's size** (`1` -> 100, `2` -> 300, `3` -> 600 cents per hour) times `max(1, hours)`. A ticket works **once**: an unknown or already used id raises `ValueError(\"bad ticket\")`, and the spot is not freed twice.\n- `free()` returns the number of free spots in the whole lot.\n\n`park` raises `ValueError(\"bad vehicle\")` when `plate` is empty or not a string or `need` is not `1`, `2` or `3`; `exit` raises `ValueError(\"bad hours\")` when `hours` is not a whole number `>= 0`. Both checks come **before** anything changes. `order` must be `\"lowest\"` or `\"least_loaded\"`, otherwise `ValueError` when creating the lot.\n\n**Example**\n\n```python\nlot = ParkingLot({1: {2: 1}, 2: {2: 1}})\nlot.park(\"A\", 2)         # 1   (spot 1-01)\nlot.park(\"B\", 2)         # 2   (level 1 is full: spot 2-01)\nlot.park(\"C\", 2)         # ValueError: lot full\nlot.exit(1, 3)           # 900\nlot.exit(1, 3)           # ValueError: bad ticket\n```",
+  "starter": "class ParkingLot:\n    def __init__(self, layout, order=\"lowest\"):\n        ...\n\n    def park(self, plate, need):\n        ...\n\n    def spot_of(self, ticket_id):\n        ...\n\n    def exit(self, ticket_id, hours):\n        ...\n\n    def free(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef msg(call, *args):\n    try:\n        call(*args)\n    except ValueError as e:\n        return str(e)\n    return None\nlot = ParkingLot({1: {2: 1}, 2: {2: 1}})",
+    "assert lot.free() == 2",
+    "assert lot.park(\"A\", 2) == 1 and lot.spot_of(1) == (1, \"1-01\")",
+    "assert lot.park(\"B\", 2) == 2 and lot.spot_of(2) == (2, \"2-01\")",
+    "assert msg(lot.park, \"C\", 2) == \"lot full\" and lot.free() == 0",
+    "assert lot.exit(1, 3) == 900 and lot.free() == 1",
+    "assert msg(lot.exit, 1, 3) == \"bad ticket\" and lot.free() == 1",
+    "assert lot.park(\"C\", 2) == 3 and lot.spot_of(3) == (1, \"1-01\")",
+    "assert msg(lot.park, \"C\", 2) == \"already parked\"",
+    "assert msg(lot.park, \"B\", 1) == \"already parked\"",
+    "assert lot.exit(2, 0) == 300",
+    "assert lot.park(\"B\", 1) == 4",
+    "assert msg(lot.exit, 99, 1) == \"bad ticket\" and msg(lot.exit, 0, 1) == \"bad ticket\"",
+    "full = ParkingLot({1: {1: 1}})",
+    "assert full.park(\"X\", 1) == 1",
+    "assert msg(full.park, \"Y\", 1) == \"lot full\"",
+    "assert full.exit(1, 1) == 100",
+    "assert full.park(\"Y\", 1) == 2",
+    "big = ParkingLot({1: {1: 1, 2: 1}, 2: {3: 1}})",
+    "assert big.park(\"m\", 1) == 1 and big.spot_of(1) == (1, \"1-01\")",
+    "assert big.park(\"m2\", 1) == 2 and big.spot_of(2) == (1, \"1-02\")",
+    "assert big.park(\"m3\", 1) == 3 and big.spot_of(3) == (2, \"2-01\")",
+    "assert msg(big.park, \"t\", 3) == \"lot full\"",
+    "assert big.exit(3, 2) == 1200 and big.exit(2, 1) == 300 and big.exit(1, 5) == 500",
+    "lo = ParkingLot({1: {2: 1}, 2: {2: 3}, 3: {2: 2}})",
+    "assert [lo.spot_of(lo.park(\"p%d\" % i, 2))[0] for i in range(4)] == [1, 2, 2, 2]",
+    "ll = ParkingLot({1: {2: 1}, 2: {2: 3}, 3: {2: 2}}, order=\"least_loaded\")",
+    "assert [ll.spot_of(ll.park(\"p%d\" % i, 2))[0] for i in range(6)] == [2, 2, 3, 1, 2, 3]",
+    "ll2 = ParkingLot({1: {2: 2}, 2: {2: 2}}, order=\"least_loaded\")",
+    "assert [ll2.spot_of(ll2.park(\"q%d\" % i, 2))[0] for i in range(4)] == [1, 2, 1, 2]",
+    "ll3 = ParkingLot({1: {2: 1}, 2: {3: 1}}, order=\"least_loaded\")",
+    "assert ll3.spot_of(ll3.park(\"a\", 3))[0] == 2",
+    "mix = ParkingLot({1: {3: 1}, 2: {2: 1}})",
+    "assert mix.spot_of(mix.park(\"a\", 2))[0] == 1",
+    "for bad in (\"\", None, 5):\n    assert msg(lot.park, bad, 2) == \"bad vehicle\"\nfor bad in (0, 4, True, 1.5, \"2\", None):\n    assert msg(lot.park, \"zz\", bad) == \"bad vehicle\"\nfree_before = lot.free()",
+    "assert msg(lot.park, \"\", 2) == \"bad vehicle\" and lot.free() == free_before",
+    "assert msg(lot.park, \"zz\", 9) == \"bad vehicle\"",
+    "for bad in (-1, 1.5, True, \"1\", None):\n    assert msg(lot.exit, 3, bad) == \"bad hours\"",
+    "assert lot.exit(3, 1) == 300",
+    "assert raises(ValueError, ParkingLot, {1: {2: 1}}, \"random\") and raises(ValueError, ParkingLot, {1: {2: 1}}, None)",
+    "t = ParkingLot({1: {1: 1}})\nt.park(\"a\", 1)\nt.exit(1, 1)",
+    "assert t.free() == 1 and msg(t.exit, 1, 1) == \"bad ticket\" and t.free() == 1",
+    "assert t.park(\"b\", 1) == 2",
+    "assert msg(t.park, \"c\", 1) == \"lot full\" and t.exit(2, 1) == 100 and t.park(\"c\", 1) == 3"
+  ],
+  "hints": [
+    "Add the plate to an `inside` set before searching, and remove it again if the search ends in an error.",
+    "`exit` should `pop` the ticket first, so a second exit finds nothing.",
+    "For `least_loaded`, sort level numbers by `(-free_count, number)`."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass ParkingLot:\n    def __init__(self, layout, order=\"lowest\"):\n        if type(order) is not str or order not in (\"lowest\", \"least_loaded\"):\n            raise ValueError(\"order must be 'lowest' or 'least_loaded'\")\n        self._order = order\n        self._levels = {}\n        self._size = {}\n        for number in sorted(layout):\n            counts = layout[number]\n            free = {1: [], 2: [], 3: []}\n            n = 0\n            for size in sorted(counts):\n                for _ in range(counts[size]):\n                    n += 1\n                    spot = \"%d-%02d\" % (number, n)\n                    self._size[spot] = size\n                    free[size].append(spot)\n            self._levels[number] = free\n        self._next = 1\n        self._tickets = {}\n        self._inside = set()\n\n    def _count(self, number):\n        return sum(len(q) for q in self._levels[number].values())\n\n    def park(self, plate, need):\n        if type(plate) is not str or not plate or not _whole(need) or need not in (1, 2, 3):\n            raise ValueError(\"bad vehicle\")\n        if plate in self._inside:\n            raise ValueError(\"already parked\")\n        numbers = sorted(self._levels)\n        if self._order == \"least_loaded\":\n            numbers.sort(key=lambda n: (-self._count(n), n))\n        self._inside.add(plate)\n        try:\n            for number in numbers:\n                free = self._levels[number]\n                for size in (1, 2, 3):\n                    if size >= need and free[size]:\n                        spot = free[size].pop(0)\n                        ticket = self._next\n                        self._next += 1\n                        self._tickets[ticket] = (plate, number, spot)\n                        return ticket\n            raise ValueError(\"lot full\")\n        except BaseException:\n            if not any(t[0] == plate for t in self._tickets.values()):\n                self._inside.discard(plate)\n            raise\n\n    def spot_of(self, ticket_id):\n        _, number, spot = self._tickets[ticket_id]\n        return (number, spot)\n\n    def exit(self, ticket_id, hours):\n        if not _whole(hours) or hours < 0:\n            raise ValueError(\"bad hours\")\n        if ticket_id not in self._tickets:\n            raise ValueError(\"bad ticket\")\n        plate, number, spot = self._tickets.pop(ticket_id)\n        self._inside.discard(plate)\n        size = self._size[spot]\n        self._levels[number][size].append(spot)\n        return {1: 100, 2: 300, 3: 600}[size] * max(1, hours)\n\n    def free(self):\n        return sum(self._count(n) for n in self._levels)\n",
+  "explanation": "Three ideas from the lecture meet here. **The plate is claimed before the search and given back if the search fails**: a full lot must not leave the plate marked \"inside\", or every turned-away car is locked out forever. The `try/except` around the search does the rollback, and the check that no ticket exists for the plate keeps the claim only on success.\n\n**The ticket is single-use**: `exit` removes the ticket from the dictionary before it frees the spot, so a second call finds nothing and raises, instead of returning the spot to the free list twice. **Order is a strategy**: `lowest` and `least_loaded` differ only in how the list of level numbers is sorted; the atomic part (take the smallest fitting spot) is the same either way. Note that `least_loaded` reads counts that could be stale in a threaded lot: it only proposes an order, and the level's reserve is what decides. Fees use integer cents and `max(1, hours)` for the one-hour minimum."
+}

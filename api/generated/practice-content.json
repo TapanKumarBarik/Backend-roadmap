@@ -175591,6 +175591,447 @@
     }
    ]
   },
+  "lld-elevator-state-and-strategy": {
+   "title": "LLD: elevator state and strategy",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/12-parking-lot-and-elevator/02-elevator-state-and-strategy/README.md",
+   "description": "The car as a single-state machine, SCAN, dispatch as a cost strategy over snapshots, and why new behaviour is a new state.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why is one `state` better than `is_moving`, `is_door_open` and `is_idle`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is shorter"
+      },
+      {
+       "id": "b",
+       "text": "Booleans are slow"
+      },
+      {
+       "id": "c",
+       "text": "Contradictory combinations cannot exist"
+      },
+      {
+       "id": "d",
+       "text": "Python forbids booleans"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Three booleans allow eight combinations, five illegal."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which pattern describes the car's idle, moving and door-open behaviour?",
+     "options": [
+      {
+       "id": "a",
+       "text": "State"
+      },
+      {
+       "id": "b",
+       "text": "Strategy"
+      },
+      {
+       "id": "c",
+       "text": "Singleton"
+      },
+      {
+       "id": "d",
+       "text": "Factory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The machine moves itself to its next state."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which pattern describes choosing a car for a hall call?",
+     "options": [
+      {
+       "id": "a",
+       "text": "State"
+      },
+      {
+       "id": "b",
+       "text": "Strategy"
+      },
+      {
+       "id": "c",
+       "text": "Observer"
+      },
+      {
+       "id": "d",
+       "text": "Builder"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The caller or config picks the algorithm."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does SCAN do when stops remain ahead of the car?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reverses at once"
+      },
+      {
+       "id": "b",
+       "text": "Goes idle"
+      },
+      {
+       "id": "c",
+       "text": "Keeps moving in the same direction"
+      },
+      {
+       "id": "d",
+       "text": "Opens every door"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Reverse only when nothing is ahead."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "A car at 4 must serve 7, 3, 9 and 1. Which order does SCAN produce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7, 3, 9, 1"
+      },
+      {
+       "id": "b",
+       "text": "1, 3, 7, 9"
+      },
+      {
+       "id": "c",
+       "text": "9, 7, 3, 1"
+      },
+      {
+       "id": "d",
+       "text": "3, 1, 7, 9"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Nearest is 3, so it sweeps down, reverses, sweeps up."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is first-come first-served worse here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It crosses the building repeatedly"
+      },
+      {
+       "id": "b",
+       "text": "It uses more memory"
+      },
+      {
+       "id": "c",
+       "text": "It needs locks"
+      },
+      {
+       "id": "d",
+       "text": "It cannot reverse"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "21 floors versus 11 in the lecture example."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does the dispatcher read snapshots?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Snapshots are faster to type"
+      },
+      {
+       "id": "b",
+       "text": "To avoid holding several car locks and to decide on plain data"
+      },
+      {
+       "id": "c",
+       "text": "Cars cannot be locked"
+      },
+      {
+       "id": "d",
+       "text": "To save memory"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One lock at a time, never two."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "A stale snapshot made a worse car answer. How serious is it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A deadlock"
+      },
+      {
+       "id": "b",
+       "text": "Data corruption"
+      },
+      {
+       "id": "c",
+       "text": "A quality issue only, because the car's state machine is the authority"
+      },
+      {
+       "id": "d",
+       "text": "A security hole"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Dispatch is a best-effort hint."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In the cost function, what does an idle car cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its distance to the call"
+      },
+      {
+       "id": "b",
+       "text": "Distance plus four"
+      },
+      {
+       "id": "c",
+       "text": "Zero"
+      },
+      {
+       "id": "d",
+       "text": "Twice its distance"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Nothing to finish first."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "A car on the way in the call's direction costs:",
+     "options": [
+      {
+       "id": "a",
+       "text": "Distance plus four"
+      },
+      {
+       "id": "b",
+       "text": "Infinity"
+      },
+      {
+       "id": "c",
+       "text": "Zero"
+      },
+      {
+       "id": "d",
+       "text": "Its distance, because it will pass the call anyway"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Moving away or the wrong way pays distance + 2*pending + 4."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How do you add fire mode?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Add a boolean to every method"
+      },
+      {
+       "id": "b",
+       "text": "Add a new state class"
+      },
+      {
+       "id": "c",
+       "text": "Rewrite the controller"
+      },
+      {
+       "id": "d",
+       "text": "Add a thread"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Existing states stay unchanged."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the limitation of the naive SCAN in the lecture?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It cannot reverse"
+      },
+      {
+       "id": "b",
+       "text": "It needs two locks"
+      },
+      {
+       "id": "c",
+       "text": "It ignores the hall call's direction when the car passes"
+      },
+      {
+       "id": "d",
+       "text": "It forgets stops"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Real controllers keep (floor, direction) pairs."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why not hold every car's lock while choosing a car?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Taking several locks at once risks lock-ordering deadlock"
+      },
+      {
+       "id": "b",
+       "text": "Locks are expensive to create"
+      },
+      {
+       "id": "c",
+       "text": "Cars have no locks"
+      },
+      {
+       "id": "d",
+       "text": "It makes SCAN slower"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Snapshot, decide, then touch one car."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A car going up stops for a down hall call as it passes. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The door sensor failed"
+      },
+      {
+       "id": "b",
+       "text": "The naive SCAN serves any stop it reaches and ignores the call's direction"
+      },
+      {
+       "id": "c",
+       "text": "It is idle"
+      },
+      {
+       "id": "d",
+       "text": "The dispatcher chose it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keep direction-tagged stops to fix it."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why does pure nearest-first dispatch risk starvation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It needs more memory"
+      },
+      {
+       "id": "b",
+       "text": "It uses two locks"
+      },
+      {
+       "id": "c",
+       "text": "Far floors can be ignored while nearer calls keep arriving"
+      },
+      {
+       "id": "d",
+       "text": "It reverses too often"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "SCAN bounds waiting to one sweep; aging helps further."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "When is an enum and a switch enough instead of State classes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "When there are many cars"
+      },
+      {
+       "id": "d",
+       "text": "A few states with trivial behaviour, such as only up, down and idle"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "State pays off at four or more states with distinct behaviour."
+    }
+   ]
+  },
   "lld-generics-exceptions-and-value-objects": {
    "title": "LLD: generics, exceptions and value objects",
    "topic": "object-oriented-design",
@@ -177793,6 +178234,447 @@
       "c"
      ],
      "explanation": "Bridge: abstraction and implementation vary independently."
+    }
+   ]
+  },
+  "lld-thread-safe-parking-lot": {
+   "title": "LLD: thread-safe parking lot",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/12-parking-lot-and-elevator/01-parking-lot-thread-safe/README.md",
+   "description": "Atomic best-fit reserve per level, strategies that only propose, single-use tickets, plate claims and keeping I/O out of locks.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the check-then-act race in a parking lot?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two gates both see the last spot free and both take it"
+      },
+      {
+       "id": "b",
+       "text": "A slow sign"
+      },
+      {
+       "id": "c",
+       "text": "A ticket printed twice"
+      },
+      {
+       "id": "d",
+       "text": "A full level"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both checks were true when they ran."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What fixes it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A sleep"
+      },
+      {
+       "id": "b",
+       "text": "A lock around `occupy` only"
+      },
+      {
+       "id": "c",
+       "text": "Making find-and-take one atomic step inside the level"
+      },
+      {
+       "id": "d",
+       "text": "Fewer gates"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A lock around only the act leaves the check outside."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why one lock per level rather than per lot?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python requires it"
+      },
+      {
+       "id": "b",
+       "text": "Gates only contend when they want the same level"
+      },
+      {
+       "id": "c",
+       "text": "It is the smallest lock"
+      },
+      {
+       "id": "d",
+       "text": "Levels are immutable"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A single lot lock makes every gate wait for every other."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why not one lock per spot?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Spots cannot be locked"
+      },
+      {
+       "id": "b",
+       "text": "It is always slower"
+      },
+      {
+       "id": "c",
+       "text": "Spots have no ids"
+      },
+      {
+       "id": "d",
+       "text": "Scanning many spots needs lock ordering, and an unlocked scan brings the race back"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Over-engineered for the problem."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does `Spot` have no `occupied` field?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Anyone holding a spot could change it without the level's lock"
+      },
+      {
+       "id": "b",
+       "text": "Spots are rare"
+      },
+      {
+       "id": "c",
+       "text": "Fields are slow"
+      },
+      {
+       "id": "d",
+       "text": "Records cannot have booleans"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "One door to change state."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `try_reserve` do for a vehicle needing size 2?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Takes the largest spot"
+      },
+      {
+       "id": "b",
+       "text": "Takes the smallest free spot of size 2 or larger"
+      },
+      {
+       "id": "c",
+       "text": "Takes any spot"
+      },
+      {
+       "id": "d",
+       "text": "Takes a spot of exactly size 2 only"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Best fit keeps large spots for large vehicles."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does the level-order strategy return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The exact spot"
+      },
+      {
+       "id": "b",
+       "text": "The price"
+      },
+      {
+       "id": "c",
+       "text": "An ordering of levels, a hint"
+      },
+      {
+       "id": "d",
+       "text": "A ticket"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It reads counts that are stale by the time it acts."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "The first level in the order is full when the car arrives. What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The lot tries the next level"
+      },
+      {
+       "id": "b",
+       "text": "The car is rejected"
+      },
+      {
+       "id": "c",
+       "text": "The lot crashes"
+      },
+      {
+       "id": "d",
+       "text": "The strategy re-runs forever"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "try_reserve is the authority."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why remove the ticket first on exit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To save memory"
+      },
+      {
+       "id": "b",
+       "text": "A second scan finds nothing and cannot free a re-assigned spot"
+      },
+      {
+       "id": "c",
+       "text": "To print a receipt"
+      },
+      {
+       "id": "d",
+       "text": "Tickets are heavy"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Exit becomes idempotent."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What must `release` check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That the plate is long"
+      },
+      {
+       "id": "b",
+       "text": "That the clock is set"
+      },
+      {
+       "id": "c",
+       "text": "That the spot is actually occupied"
+      },
+      {
+       "id": "d",
+       "text": "That the level is full"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A double release would put a spot in the free list twice."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why roll back the plate claim when the lot is full?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "To free memory"
+      },
+      {
+       "id": "c",
+       "text": "The interviewer asks for it"
+      },
+      {
+       "id": "d",
+       "text": "Otherwise every turned-away car is locked out forever"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A failed park must not leave state behind."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why publish signage updates to a queue?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Queues are faster than locks"
+      },
+      {
+       "id": "b",
+       "text": "To avoid holding a lock during slow I/O"
+      },
+      {
+       "id": "c",
+       "text": "Signs need threads"
+      },
+      {
+       "id": "d",
+       "text": "To count tickets"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One stalled RPC under a global lock caused an hour-long outage."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why use integer cents for fees?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Floating point cannot represent most decimals exactly"
+      },
+      {
+       "id": "b",
+       "text": "Integers are faster to print"
+      },
+      {
+       "id": "c",
+       "text": "Cents are required by law"
+      },
+      {
+       "id": "d",
+       "text": "Floats cannot be negative"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rounding errors accumulate with floats."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why inject the clock into pricing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Clocks are slow"
+      },
+      {
+       "id": "b",
+       "text": "So fee tests are deterministic without sleeping"
+      },
+      {
+       "id": "c",
+       "text": "To avoid time zones"
+      },
+      {
+       "id": "d",
+       "text": "To make fees cheaper"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "datetime.now() inside pricing is untestable."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When is a simple counter enough instead of levels and strategies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never"
+      },
+      {
+       "id": "b",
+       "text": "When there are many gates"
+      },
+      {
+       "id": "c",
+       "text": "One vehicle size and one level"
+      },
+      {
+       "id": "d",
+       "text": "When fees change daily"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Name the lock you would add and keep it simple."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which test shows the race is gone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One thread parks once"
+      },
+      {
+       "id": "b",
+       "text": "Parking an empty lot"
+      },
+      {
+       "id": "c",
+       "text": "Printing the free count"
+      },
+      {
+       "id": "d",
+       "text": "100 threads, 50 spots: exactly 50 tickets, 50 rejections, 50 distinct spots"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A concurrency test must have more contenders than resources."
     }
    ]
   },
@@ -311998,6 +312880,143 @@
    "solution": "def min_removal_cost(A):\n    # Largest first. The element at position i of the sorted order is\n    # still in the list for its own removal and the i removals before it.\n    ordered = sorted(A, reverse=True)\n    return sum((i + 1) * v for i, v in enumerate(ordered))\n",
    "explanation": "**The idea.** Look at any two neighbours in the order of removals: `x` removed right before `y`, with `x < y`. Let `S` be the sum of the list just before `x` is removed. In that order the two removals cost `S + (S - x)`. Swap them and they cost `S + (S - y)`, which is smaller because `y > x`. Nothing else changes: the removals before them and after them see the same sums. So whenever a smaller value is removed right before a larger one, swapping them makes the total smaller, and the best order has no such pair: it is in **descending order**. This is called an **exchange argument**, and it is the usual way to justify a greedy order.\n\n**Counting the cost.** In that order, the element at position `i` (from 0) is part of the sum at its own removal and at each of the `i` removals before it, so it is counted `i + 1` times, and the total is the sum of `(i + 1) * value`. Equivalent: the total is the sum of the prefix sums of the list sorted from smallest to largest.\n\n**Complexity.** O(n log n) for the sort, then one pass: O(n log n) time and O(n) extra memory for the sorted copy. The answer can be about n² / 2 times the largest value, so it needs more than 32 bits: 5 × 10¹⁸ for the largest test here.\n\n**Where it is used.** The same argument orders jobs by a ratio, picks which lists to merge first (always the two smallest, as in Huffman coding) and decides in which order to pay off debts. In an interview the proof matters as much as the code: say \"swap two neighbours that are the wrong way round and it can only get better\".\n\n**Mistakes to avoid.** Removing the smallest first. Leaving out the element itself, so the cost is the sum of the rest (that counts `i` times instead of `i + 1`). Counting `n - i` times, which is the ascending order. A 32-bit integer for the total."
   },
+  "elevator-dispatch": {
+   "title": "Dispatch: Which Car Answers the Call",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/12-parking-lot-and-elevator/02-elevator-state-and-strategy/README.md",
+   "description": "Pick a car for a hall call from immutable snapshots using distance, heading and load, as a replaceable strategy function.",
+   "related": [
+    {
+     "slug": "elevator-state-machine",
+     "why": "The cars whose snapshots you read."
+    },
+    {
+     "slug": "lld-elevator-scan",
+     "why": "How a single car serves its stops."
+    }
+   ],
+   "statement": "A controller must choose a car for a hall call **without touching live cars**: it reads immutable **snapshots**, decides on plain data, and only then sends the stop to the winner. Write the decision as a function:\n\n`pick(cars, floor, direction)`\n\n- `cars` is a non-empty list of snapshots `(car_id, floor, heading, pending)`: `car_id` a string (unique), `floor` a whole number, `heading` `1` (up), `-1` (down) or `None` (idle), `pending` a whole number `>= 0` (stops it still has to serve).\n- `floor` is the floor of the call (a whole number); `direction` is `1` or `-1`.\n- Return the `car_id` with the **lowest cost**; on equal cost the car that comes **first in the list** wins.\n\n**Cost of a car**, with `distance = abs(car_floor - floor)`:\n\n- **Idle** (`heading is None`): `distance`.\n- **On the way**: the car's heading **equals** `direction` and the car has not yet passed the call, i.e. `(floor - car_floor) * heading >= 0`: `distance` (it will pass the call going the right way).\n- **Otherwise** (moving away, or going the wrong way): `distance + 2 * pending + 4` (it has to finish its run and may turn around).\n\nRaise `ValueError` for an empty or non-list `cars`, a snapshot that is not a 4-tuple of the right types (a `bool` is not a number), a duplicate id, `heading` not in `(1, -1, None)`, `pending < 0`, a non-whole `floor`, or `direction` not in `(1, -1)`.\n\n**Example**\n\n```python\ncars = [(\"A\", 7, None, 0), (\"B\", 10, -1, 0)]\npick(cars, 9, -1)      # 'B'   B is on the way down: cost 1 (A costs 2)\npick(cars, 9, 1)       # 'A'   B is going the wrong way: 1 + 0 + 4 = 5 (A costs 2)\n```",
+   "starter": "def pick(cars, floor, direction):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncars = [(\"A\", 7, None, 0), (\"B\", 10, -1, 0)]",
+    "assert pick(cars, 9, -1) == \"B\"",
+    "assert pick(cars, 9, 1) == \"A\"",
+    "assert pick([(\"A\", 5, None, 0), (\"B\", 5, None, 0)], 3, 1) == \"A\"",
+    "assert pick([(\"B\", 5, None, 0), (\"A\", 5, None, 0)], 3, 1) == \"B\"",
+    "assert pick([(\"A\", 2, None, 0), (\"B\", 6, None, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 2, 1, 3), (\"B\", 8, None, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 2, 1, 3), (\"B\", 8, None, 0)], 5, -1) == \"B\"",
+    "assert pick([(\"A\", 6, 1, 0), (\"B\", 9, None, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 6, -1, 0), (\"B\", 9, None, 0)], 5, -1) == \"A\"",
+    "assert pick([(\"A\", 4, -1, 2), (\"B\", 9, None, 0)], 5, -1) == \"B\"",
+    "assert pick([(\"A\", 4, -1, 3), (\"B\", 11, None, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 5, 1, 4)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 5, 1, 4), (\"B\", 6, None, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 5, -1, 4), (\"B\", 6, None, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 1, 1, 0), (\"B\", 9, -1, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 1, 1, 0), (\"B\", 9, -1, 0)], 5, -1) == \"B\"",
+    "assert pick([(\"A\", 0, -1, 0), (\"B\", 3, 1, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 0, -1, 0), (\"B\", 10, 1, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 3, 1, 1), (\"B\", 7, None, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 3, 1, 5), (\"B\", 7, None, 0)], 5, -1) == \"B\"",
+    "assert pick([(\"A\", 3, -1, 1), (\"B\", 5, 1, 1)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 8, -1, 0), (\"B\", 2, 1, 0)], 5, 1) == \"B\" and pick([(\"A\", 8, -1, 0), (\"B\", 2, 1, 0)], 5, -1) == \"A\"",
+    "assert pick([(\"A\", 7, -1, 6), (\"B\", 3, 1, 0), (\"C\", 5, None, 0)], 5, -1) == \"C\"",
+    "assert pick([(\"A\", 9, -1, 5), (\"B\", 1, None, 0)], 5, -1) == \"A\"",
+    "assert pick([(\"A\", 9, -1, 5), (\"B\", 1, None, 0)], 5, 1) == \"B\"",
+    "for bad in (None, [], (), \"ab\", {}):\n    assert raises(ValueError, pick, bad, 5, 1)\nfor bad in ((\"A\", 0, 2, 0), (\"A\", 0, 0, 0), (\"A\", 0, None, -1), (\"A\", 1.5, None, 0), (\"A\", True, None, 0), (\"A\", 0, None, True), (1, 0, None, 0), (\"A\", 0, None), (\"A\", 0, None, 0, 0), [\"A\", 0, None, 0], \"abcd\", None, (\"A\", 0, True, 0), (\"A\", 0, 1.0, 0)):\n    assert raises(ValueError, pick, [bad], 5, 1)",
+    "assert raises(ValueError, pick, [(\"A\", 0, None, 0), (\"A\", 4, None, 0)], 5, 1)",
+    "assert raises(ValueError, pick, ((\"A\", 0, None, 0),), 5, 1)",
+    "for bad in (0, 2, None, True, \"1\", 1.0):\n    assert raises(ValueError, pick, cars, 5, bad)\nfor bad in (1.5, True, None, \"5\"):\n    assert raises(ValueError, pick, cars, bad, 1)\nsnap = [(\"A\", 0, None, 0), (\"B\", 10, -1, 1)]\npick(snap, 9, 1)",
+    "assert snap == [(\"A\", 0, None, 0), (\"B\", 10, -1, 1)]",
+    "assert pick([(\"A\", 2, 1, 0), (\"B\", 2, 1, 0), (\"C\", 2, 1, 0)], 4, 1) == \"A\""
+   ],
+   "hints": [
+    "Validate every snapshot first; then compute a cost per car and take the minimum.",
+    "A car is \"on the way\" when `heading == direction` and `(floor - car_floor) * heading >= 0`.",
+    "`min(cars, key=cost)` already prefers the earlier car on a tie."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef pick(cars, floor, direction):\n    if type(cars) is not list or not cars:\n        raise ValueError(\"cars must be a non-empty list\")\n    if not _whole(floor):\n        raise ValueError(\"floor must be a whole number\")\n    if not _whole(direction) or direction not in (1, -1):\n        raise ValueError(\"direction must be 1 or -1\")\n    seen = set()\n    for car in cars:\n        if type(car) is not tuple or len(car) != 4:\n            raise ValueError(\"a snapshot is (car_id, floor, heading, pending)\")\n        car_id, car_floor, heading, pending = car\n        if type(car_id) is not str or not _whole(car_floor) or not _whole(pending) or pending < 0:\n            raise ValueError(\"bad snapshot\")\n        if heading is not None and (not _whole(heading) or heading not in (1, -1)):\n            raise ValueError(\"heading must be 1, -1 or None\")\n        if car_id in seen:\n            raise ValueError(\"duplicate car id\")\n        seen.add(car_id)\n\n    def cost(car):\n        _, car_floor, heading, pending = car\n        distance = abs(car_floor - floor)\n        if heading is None:\n            return distance\n        if heading == direction and (floor - car_floor) * heading >= 0:\n            return distance\n        return distance + 2 * pending + 4\n\n    return min(cars, key=cost)[0]\n",
+   "explanation": "The function reads **snapshots**: immutable tuples captured one car at a time. That is the concurrency point of the lecture: the controller never holds two car locks, because it copies each car's facts and then decides on plain data. The snapshot may be a little stale by the time the stop is queued, and that is acceptable: the dispatch is a hint, and the car's own state machine stays the authority.\n\nThe cost model has three cases. An **idle** car costs its distance. A car **on the way** (same heading as the call, and it has not passed the floor yet) also costs only its distance, because it will pass the call anyway. Everything else pays `distance + 2 * pending + 4`: it must finish its current run and may turn around. `min` returns the first of equal costs, so ties are deterministic by list order. Because the strategy is just a function from snapshots to an id, you can swap in zoned or destination dispatch without touching the cars."
+  },
+  "elevator-state-machine": {
+   "title": "Elevator Car as a State Machine",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/12-parking-lot-and-elevator/02-elevator-state-and-strategy/README.md",
+   "description": "One elevator car that is always exactly one of Idle, Moving or DoorOpen, and follows SCAN: keep going the same way, then reverse.",
+   "related": [
+    {
+     "slug": "elevator-dispatch",
+     "why": "Which car should take a hall call."
+    },
+    {
+     "slug": "lld-elevator-scan",
+     "why": "The same sweep as a one-car controller."
+    }
+   ],
+   "statement": "A car must never be \"moving\" and \"door open\" at once, so give it **one state** instead of several flags. Write a class `Car`.\n\n**Creating one:** `Car(start=0, lowest=0, highest=10)` starts `Idle` at floor `start` with no stops. `start` must be between `lowest` and `highest` (inclusive), all three whole numbers, otherwise `ValueError`.\n\n**Methods and attributes**\n\n- `add_stop(floor)` adds a floor to the set of stops. It raises `ValueError` outside `lowest..highest` or if `floor` is not a whole number (`bool` is not allowed).\n- `tick()` does one unit of work and returns the **name of the new state**: `\"Idle\"`, `\"Moving\"` or `\"DoorOpen\"`. Attributes `floor`, `stops` (a set) and `state` (the current name) can be read at any time.\n\n**Rules (one `tick`)**\n\n- **Idle**: no stops: stay `Idle`. The current floor is a stop: become `DoorOpen` (heading up). Otherwise pick the **nearest** stop (ties: the **lower** floor) and become `Moving` towards it.\n- **Moving** (heading up or down): no stops left: become `Idle`. Otherwise move **one floor** in the heading; if the new floor is a stop, become `DoorOpen` (same heading), else stay `Moving`.\n- **DoorOpen**: remove the current floor from the stops (the door closes, the stop is served). If any stop is **ahead** in the heading: `Moving` the same way. Else if any stop is **behind**: `Moving` the opposite way (reverse). Else `Idle`.\n\n**Example** (car at 4, stops 7, 3, 9, 1):\n\n```python\nc = Car(start=4)\nfor f in (7, 3, 9, 1): c.add_stop(f)\nserved = []\nwhile True:\n    name = c.tick()\n    if name == \"DoorOpen\": served.append(c.floor)\n    if name == \"Idle\": break\nserved     # [3, 1, 7, 9]\n```",
+   "starter": "class Car:\n    def __init__(self, start=0, lowest=0, highest=10):\n        ...\n\n    def add_stop(self, floor):\n        ...\n\n    def tick(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef run(car, limit=200):\n    served = []\n    for _ in range(limit):\n        name = car.tick()\n        if name == \"DoorOpen\":\n            served.append(car.floor)\n        if name == \"Idle\":\n            return served\n    raise AssertionError(\"did not settle\")\nc = Car(start=4)",
+    "assert c.state == \"Idle\" and c.floor == 4 and c.stops == set()",
+    "assert c.tick() == \"Idle\" and c.floor == 4",
+    "for f in (7, 3, 9, 1):\n    c.add_stop(f)",
+    "assert run(c) == [3, 1, 7, 9] and c.floor == 9 and c.stops == set()",
+    "c = Car(start=0)\nc.add_stop(0)",
+    "assert c.tick() == \"DoorOpen\" and c.state == \"DoorOpen\" and c.floor == 0",
+    "assert c.tick() == \"Idle\" and c.stops == set()",
+    "c = Car(start=0)\nc.add_stop(2)",
+    "assert [c.tick() for _ in range(4)] == [\"Moving\", \"Moving\", \"DoorOpen\", \"Idle\"]",
+    "assert c.floor == 2",
+    "c = Car(start=5)\nc.add_stop(7)\nc.add_stop(3)",
+    "assert c.tick() == \"Moving\" and c.floor == 5 and c.state == \"Moving\"",
+    "assert c.tick() == \"Moving\" and c.floor == 4",
+    "assert run(c) == [3, 7]",
+    "c = Car(start=5)\nc.add_stop(9)",
+    "assert c.tick() == \"Moving\"",
+    "c.stops.clear()",
+    "assert c.tick() == \"Idle\" and c.floor == 5",
+    "c = Car(start=5)\nc.add_stop(6)\nc.add_stop(4)",
+    "assert run(c) == [4, 6]",
+    "c = Car(start=5)\nfor f in (8, 9, 2):\n    c.add_stop(f)",
+    "assert run(c) == [2, 8, 9]",
+    "c = Car(start=5)\nfor f in (7, 9, 2):\n    c.add_stop(f)",
+    "assert run(c) == [7, 9, 2]",
+    "c = Car(start=5)\nfor f in (2, 1, 8):\n    c.add_stop(f)",
+    "assert run(c) == [2, 1, 8]",
+    "c = Car(start=3)\nc.add_stop(3)\nc.add_stop(6)",
+    "assert run(c) == [3, 6]",
+    "c = Car(start=3)\nc.add_stop(1)\nc.add_stop(3)\nc.add_stop(5)",
+    "assert run(c) == [3, 5, 1]",
+    "c = Car(start=3)\nc.add_stop(5)",
+    "assert [c.tick() for _ in range(4)] == [\"Moving\", \"Moving\", \"DoorOpen\", \"Idle\"]",
+    "c.add_stop(1)",
+    "assert c.tick() == \"Moving\" and c.floor == 5 and c.tick() == \"Moving\" and c.floor == 4",
+    "c = Car(start=2)\nc.add_stop(6)\nc.tick()\nc.tick()\nc.add_stop(1)",
+    "assert run(c) == [6, 1]",
+    "c = Car(start=1, lowest=1, highest=3)\nc.add_stop(1)\nc.add_stop(3)",
+    "assert c.tick() == \"DoorOpen\" and c.tick() == \"Moving\" and c.floor == 1",
+    "c.tick()",
+    "assert c.floor == 2",
+    "c = Car(start=0)\nc.add_stop(3)\nc.add_stop(3)",
+    "assert c.stops == {3} and run(c) == [3]",
+    "for bad in (-1, 11, 1.5, True, \"3\", None):\n    assert raises(ValueError, Car().add_stop, bad)\nfor bad in ((-1, 0, 10), (11, 0, 10), (5, 6, 10), (5, 0, 4), (True, 0, 10), (1.0, 0, 10), (5, \"0\", 10), (5, 0, None)):\n    assert raises(ValueError, Car, *bad)",
+    "assert Car(0, 0, 0).state == \"Idle\"",
+    "n = Car(start=4)\nn.add_stop(3)\nn.add_stop(5)",
+    "assert run(n) == [3, 5]",
+    "m = Car(start=4)\nm.add_stop(5)\nm.add_stop(3)",
+    "assert run(m) == [3, 5]"
+   ],
+   "hints": [
+    "Store `state` as a string and `_heading` as +1 or -1; branch on `state` in `tick`.",
+    "In `DoorOpen`, discard the current floor first, then test for stops ahead (`(f - floor) * heading > 0`) before behind.",
+    "Idle picks the nearest stop with `min(stops, key=lambda f: (abs(f - floor), f))`."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass Car:\n    def __init__(self, start=0, lowest=0, highest=10):\n        if not (_whole(start) and _whole(lowest) and _whole(highest)):\n            raise ValueError(\"floors must be whole numbers\")\n        if not lowest <= start <= highest:\n            raise ValueError(\"start must be between lowest and highest\")\n        self.lowest, self.highest = lowest, highest\n        self.floor = start\n        self.stops = set()\n        self.state = \"Idle\"\n        self._heading = 1\n\n    def add_stop(self, floor):\n        if not _whole(floor) or not self.lowest <= floor <= self.highest:\n            raise ValueError(\"floor out of range\")\n        self.stops.add(floor)\n\n    def tick(self):\n        if self.state == \"Idle\":\n            if not self.stops:\n                return self.state\n            if self.floor in self.stops:\n                self._heading = 1\n                self.state = \"DoorOpen\"\n            else:\n                nearest = min(self.stops, key=lambda f: (abs(f - self.floor), f))\n                self._heading = 1 if nearest > self.floor else -1\n                self.state = \"Moving\"\n        elif self.state == \"Moving\":\n            if not self.stops:\n                self.state = \"Idle\"\n            else:\n                self.floor += self._heading\n                if self.floor in self.stops:\n                    self.state = \"DoorOpen\"\n        else:\n            self.stops.discard(self.floor)\n            ahead = any((f - self.floor) * self._heading > 0 for f in self.stops)\n            behind = any((f - self.floor) * self._heading < 0 for f in self.stops)\n            if ahead:\n                self.state = \"Moving\"\n            elif behind:\n                self._heading = -self._heading\n                self.state = \"Moving\"\n            else:\n                self.state = \"Idle\"\n        return self.state\n",
+   "explanation": "The car stores **one** state name, and each state has one rule for what the next tick does. That replaces `is_moving`, `is_door_open` and `is_idle` flags that can contradict each other: there is no way to be `Moving` and `DoorOpen` at the same time because there is only one variable. Adding a state later (`Overloaded`, `OutOfService`) is a new branch, not a new flag that every existing branch must remember to check.\n\nThe SCAN behaviour lives in `DoorOpen`: after serving the floor, keep the heading while any stop is **ahead**, reverse only when nothing is ahead but something is **behind**, and go idle when nothing is left. That is why the trace `[3, 1, 7, 9]` sweeps down once and up once, where first-come first-served would cross the building four times. A stop added mid-run is picked up naturally because the rules look at the live `stops` set on every tick."
+  },
   "email-value-object": {
    "title": "Email Value Object",
    "topic": "python-fundamentals",
@@ -329846,6 +330865,139 @@
    ],
    "solution": "from collections import deque\ndef window_maxima(a, b):\n    out = []\n    dq = deque()\n    for i, v in enumerate(a):\n        while dq and a[dq[-1]] <= v:\n            dq.pop()\n        dq.append(i)\n        if dq[0] <= i - b:\n            dq.popleft()\n        if i >= b - 1:\n            out.append(a[dq[0]])\n    return out\n",
    "explanation": "**The slow way.** For every window, look at all `b` numbers and keep the largest: `(n - b + 1) * b` looks. For 3,000 numbers and windows of 1,000 that is 2,001,000 looks, and for 100,000 numbers and windows of 50,000 it is about 2.5 billion.\n\n**The observation.** When a new number `v` arrives, every number before it in the window that is **not larger than `v`** can never be the answer again: `v` is at least as big, and it stays in the window **longer**. So keep a **deque of positions**, with the values at those positions going **down** from the front to the back. A new number drops from the back every position whose value is not larger than it, and then goes in at the back. The **front** of the deque is then the largest number of the window. The only other change is at the front: when the front's position has left the window (it is `b` or more behind the new number), drop it.\n\n**Checking it.** The tests compare with looking at every window (400 random small lists), and with a different O(n) method (a prefix maximum and a suffix maximum in blocks of `b`) on 100,000 numbers with several window sizes, and on a sorted list and a reverse-sorted one, which are the two shapes that make the deque as long and as short as possible.\n\n**Complexity.** O(n) time: each position goes in once and comes out at most once, so there are at most `2n` moves, however large `b` is. O(b) memory for the deque. A mistake to avoid: keeping values in the deque and not positions, because then there is no way to see that the front has left the window."
+  },
+  "parking-level-best-fit": {
+   "title": "Parking Level: Atomic Best-Fit Reserve",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/12-parking-lot-and-elevator/01-parking-lot-thread-safe/README.md",
+   "description": "One parking level that finds the smallest free spot that fits and takes it in a single step, and ignores a double release.",
+   "related": [
+    {
+     "slug": "parking-lot-tickets",
+     "why": "The lot on top of levels: tickets, plate claims and exit."
+    },
+    {
+     "slug": "lld-parking-lot-3",
+     "why": "Another way to choose the spot, with an owner-supplied rule."
+    }
+   ],
+   "statement": "A parking **level** owns its spots, and finding a spot and taking it must be **one step** (otherwise two gates can take the same spot). Write a class `Level`.\n\n**Creating one:** `Level(number, counts)` where `number` is the level number (a whole number `>= 1`) and `counts` maps a spot size to how many spots of that size exist, for example `{1: 2, 2: 3, 3: 1}` (sizes `1` = motorcycle, `2` = compact, `3` = large). Spots are numbered in order of **ascending size**, then in the order created, and a spot's id is the string `\"<level>-<n>\"` with `n` counted from 1 and **two digits**, e.g. `\"1-01\"`, `\"1-02\"`, ...\n\nSizes must be `1`, `2` or `3`; a count must be a whole number `>= 0`; otherwise `ValueError`.\n\n**Methods**\n\n- `reserve(need)` takes the **smallest free spot whose size is at least `need`** (`need` is `1`, `2` or `3`) and returns its id. Among spots of the same size, hand out the one with the **lowest number** first. If nothing fits, return `None` and change nothing.\n- `release(spot_id)` frees a spot and returns `True`. For an id that does not exist, or a spot that is not currently taken (a **double release**), return `False` and change nothing. A released spot goes to the **back** of the queue for its size.\n- `free(size=None)` returns the number of free spots of that size, or in total when `size` is `None`.\n\n`reserve` raises `ValueError` when `need` is not `1`, `2` or `3` (a `bool` is not allowed).\n\n**Example**\n\n```python\nlv = Level(1, {1: 1, 2: 2})\nlv.reserve(1)    # '1-01'  the motorcycle spot\nlv.reserve(1)    # '1-02'  no motorcycle spot left, so a compact spot\nlv.reserve(3)    # None\nlv.release('1-01'), lv.release('1-01')   # (True, False)\n```",
+   "starter": "class Level:\n    def __init__(self, number, counts):\n        ...\n\n    def reserve(self, need):\n        ...\n\n    def release(self, spot_id):\n        ...\n\n    def free(self, size=None):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlv = Level(1, {1: 1, 2: 2})",
+    "assert lv.free() == 3 and lv.free(1) == 1 and lv.free(2) == 2 and lv.free(3) == 0",
+    "assert lv.reserve(1) == \"1-01\"",
+    "assert lv.reserve(1) == \"1-02\"",
+    "assert lv.free() == 1 and lv.free(1) == 0 and lv.free(2) == 1",
+    "assert lv.reserve(3) is None and lv.free() == 1",
+    "assert lv.reserve(2) == \"1-03\"",
+    "assert lv.reserve(1) is None and lv.free() == 0",
+    "assert lv.release(\"1-01\") is True and lv.release(\"1-01\") is False",
+    "assert lv.free() == 1 and lv.free(1) == 1",
+    "assert lv.release(\"9-99\") is False and lv.release(\"\") is False",
+    "assert lv.reserve(3) is None",
+    "assert lv.reserve(1) == \"1-01\"",
+    "lv2 = Level(12, {3: 1, 1: 1, 2: 1})",
+    "assert lv2.reserve(2) == \"12-02\" and lv2.reserve(2) == \"12-03\" and lv2.reserve(2) is None",
+    "assert lv2.reserve(1) == \"12-01\"",
+    "lv3 = Level(2, {2: 3})\na, b, c = lv3.reserve(1), lv3.reserve(2), lv3.reserve(1)",
+    "assert (a, b, c) == (\"2-01\", \"2-02\", \"2-03\") and lv3.reserve(2) is None",
+    "assert lv3.release(\"2-02\") is True and lv3.release(\"2-01\") is True",
+    "assert lv3.reserve(2) == \"2-02\" and lv3.reserve(2) == \"2-01\"",
+    "lv4 = Level(3, {3: 1})",
+    "assert lv4.reserve(3) == \"3-01\" and lv4.release(\"3-01\") is True and lv4.free(3) == 1",
+    "assert lv4.release(\"3-01\") is False and lv4.free(3) == 1",
+    "lv5 = Level(1, {1: 0, 2: 0})",
+    "assert lv5.reserve(1) is None and lv5.free() == 0",
+    "lv6 = Level(1, {})",
+    "assert lv6.free() == 0 and lv6.reserve(2) is None",
+    "lv7 = Level(1, {1: 12})\nids = [lv7.reserve(1) for _ in range(12)]",
+    "assert ids[0] == \"1-01\" and ids[9] == \"1-10\" and ids[11] == \"1-12\" and len(set(ids)) == 12",
+    "for bad in (0, 4, -1, 1.5, True, \"2\", None):\n    assert raises(ValueError, lv.reserve, bad)\nfor bad in (0, 4, True, \"1\", 2.0, None):\n    assert raises(ValueError, Level, 1, {bad: 1})\nfor bad in (-1, 1.5, True, \"1\", None):\n    assert raises(ValueError, Level, 1, {1: bad})\nfor bad in (0, -1, 1.5, True, \"1\", None):\n    assert raises(ValueError, Level, bad, {1: 1})",
+    "assert raises(ValueError, Level, 1, [(1, 1)]) and raises(ValueError, Level, 1, None)",
+    "before = lv.free()\nlv.reserve(3)",
+    "assert lv.free() == before"
+   ],
+   "hints": [
+    "Keep one list of free spot ids per size, plus a set of taken ids.",
+    "`reserve` loops over sizes 1, 2, 3 and takes the first free spot where `size >= need`.",
+    "`release` must check the spot is in the taken set before it appends it back."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass Level:\n    def __init__(self, number, counts):\n        if not _whole(number) or number < 1:\n            raise ValueError(\"level number must be a whole number >= 1\")\n        if type(counts) is not dict:\n            raise ValueError(\"counts must be a dict\")\n        for size, count in counts.items():\n            if not _whole(size) or size not in (1, 2, 3):\n                raise ValueError(\"size must be 1, 2 or 3\")\n            if not _whole(count) or count < 0:\n                raise ValueError(\"count must be a whole number >= 0\")\n        self.number = number\n        self._size = {}\n        self._free = {1: [], 2: [], 3: []}\n        self._taken = set()\n        n = 0\n        for size in sorted(counts):\n            for _ in range(counts[size]):\n                n += 1\n                spot = \"%d-%02d\" % (number, n)\n                self._size[spot] = size\n                self._free[size].append(spot)\n\n    def reserve(self, need):\n        if not _whole(need) or need not in (1, 2, 3):\n            raise ValueError(\"need must be 1, 2 or 3\")\n        for size in (1, 2, 3):\n            if size >= need and self._free[size]:\n                spot = self._free[size].pop(0)\n                self._taken.add(spot)\n                return spot\n        return None\n\n    def release(self, spot_id):\n        if spot_id not in self._taken:\n            return False\n        self._taken.discard(spot_id)\n        self._free[self._size[spot_id]].append(spot_id)\n        return True\n\n    def free(self, size=None):\n        if size is None:\n            return sum(len(q) for q in self._free.values())\n        return len(self._free[size])\n",
+   "explanation": "The point of the class is that **find and take are one operation**: `reserve` looks through the sizes from smallest to largest and removes the first free spot it finds, all in one method. If a caller could ask \"is there a free spot?\" and then separately \"take it\", two gates could both see the last spot. In real code the whole of `reserve` sits inside the level's lock; in this exercise there are no threads, but the shape is the same: one entry point, no check outside it.\n\nBest fit means trying the smallest sufficient size first, so a motorcycle takes the motorcycle spot and only overflows into a compact when none is left, which keeps large spots for large vehicles. `release` doubles as the safety net for retries: it frees a spot only if it is currently taken, so a duplicate exit cannot put a spot into the free list twice (which would later hand it to two cars). Released spots go to the back of the queue so reuse is fair."
+  },
+  "parking-lot-tickets": {
+   "title": "Parking Lot: Tickets, Plates and Level Order",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/12-parking-lot-and-elevator/01-parking-lot-thread-safe/README.md",
+   "description": "Park and exit with single-use tickets, a plate claim that rolls back when the lot is full, and a swappable rule for which level to try first.",
+   "related": [
+    {
+     "slug": "parking-level-best-fit",
+     "why": "The level that does the atomic reserve."
+    },
+    {
+     "slug": "lld-parking-lot-2",
+     "why": "Pricing pulled out of the lot as a rule."
+    }
+   ],
+   "statement": "Write a class `ParkingLot` made of levels, with tickets that can be used once.\n\n**Creating one:** `ParkingLot(layout, order=\"lowest\")`. `layout` maps a level number to its spot counts, e.g. `{1: {2: 1}, 2: {2: 2, 3: 1}}` (sizes `1` motorcycle, `2` compact, `3` large). Spots on a level are numbered in order of ascending size, then creation, as `\"<level>-<nn>\"` (two digits, from 1), e.g. `\"2-01\"`.\n\n- `park(plate, need)` finds the **smallest free spot with size `>= need`** on the first level (in `order`) that has one, and returns a **ticket id**: `1, 2, 3, ...` in the order of successful parks. A failed call does not use up a ticket id.\n  - `order=\"lowest\"` tries levels by ascending level number.\n  - `order=\"least_loaded\"` tries levels with the most free spots first (ties: lowest level number).\n  - Within a level use the smallest fitting size; among equal sizes the lowest spot number.\n  - If the plate is already parked, raise `ValueError(\"already parked\")`. If nothing fits anywhere, raise `ValueError(\"lot full\")`, and the plate must **not** stay claimed (it can try again later).\n- `spot_of(ticket_id)` returns `(level, spot_id)` for an open ticket.\n- `exit(ticket_id, hours)` closes a ticket, frees the spot and returns the fee in whole cents: the rate of the **spot's size** (`1` -> 100, `2` -> 300, `3` -> 600 cents per hour) times `max(1, hours)`. A ticket works **once**: an unknown or already used id raises `ValueError(\"bad ticket\")`, and the spot is not freed twice.\n- `free()` returns the number of free spots in the whole lot.\n\n`park` raises `ValueError(\"bad vehicle\")` when `plate` is empty or not a string or `need` is not `1`, `2` or `3`; `exit` raises `ValueError(\"bad hours\")` when `hours` is not a whole number `>= 0`. Both checks come **before** anything changes. `order` must be `\"lowest\"` or `\"least_loaded\"`, otherwise `ValueError` when creating the lot.\n\n**Example**\n\n```python\nlot = ParkingLot({1: {2: 1}, 2: {2: 1}})\nlot.park(\"A\", 2)         # 1   (spot 1-01)\nlot.park(\"B\", 2)         # 2   (level 1 is full: spot 2-01)\nlot.park(\"C\", 2)         # ValueError: lot full\nlot.exit(1, 3)           # 900\nlot.exit(1, 3)           # ValueError: bad ticket\n```",
+   "starter": "class ParkingLot:\n    def __init__(self, layout, order=\"lowest\"):\n        ...\n\n    def park(self, plate, need):\n        ...\n\n    def spot_of(self, ticket_id):\n        ...\n\n    def exit(self, ticket_id, hours):\n        ...\n\n    def free(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef msg(call, *args):\n    try:\n        call(*args)\n    except ValueError as e:\n        return str(e)\n    return None\nlot = ParkingLot({1: {2: 1}, 2: {2: 1}})",
+    "assert lot.free() == 2",
+    "assert lot.park(\"A\", 2) == 1 and lot.spot_of(1) == (1, \"1-01\")",
+    "assert lot.park(\"B\", 2) == 2 and lot.spot_of(2) == (2, \"2-01\")",
+    "assert msg(lot.park, \"C\", 2) == \"lot full\" and lot.free() == 0",
+    "assert lot.exit(1, 3) == 900 and lot.free() == 1",
+    "assert msg(lot.exit, 1, 3) == \"bad ticket\" and lot.free() == 1",
+    "assert lot.park(\"C\", 2) == 3 and lot.spot_of(3) == (1, \"1-01\")",
+    "assert msg(lot.park, \"C\", 2) == \"already parked\"",
+    "assert msg(lot.park, \"B\", 1) == \"already parked\"",
+    "assert lot.exit(2, 0) == 300",
+    "assert lot.park(\"B\", 1) == 4",
+    "assert msg(lot.exit, 99, 1) == \"bad ticket\" and msg(lot.exit, 0, 1) == \"bad ticket\"",
+    "full = ParkingLot({1: {1: 1}})",
+    "assert full.park(\"X\", 1) == 1",
+    "assert msg(full.park, \"Y\", 1) == \"lot full\"",
+    "assert full.exit(1, 1) == 100",
+    "assert full.park(\"Y\", 1) == 2",
+    "big = ParkingLot({1: {1: 1, 2: 1}, 2: {3: 1}})",
+    "assert big.park(\"m\", 1) == 1 and big.spot_of(1) == (1, \"1-01\")",
+    "assert big.park(\"m2\", 1) == 2 and big.spot_of(2) == (1, \"1-02\")",
+    "assert big.park(\"m3\", 1) == 3 and big.spot_of(3) == (2, \"2-01\")",
+    "assert msg(big.park, \"t\", 3) == \"lot full\"",
+    "assert big.exit(3, 2) == 1200 and big.exit(2, 1) == 300 and big.exit(1, 5) == 500",
+    "lo = ParkingLot({1: {2: 1}, 2: {2: 3}, 3: {2: 2}})",
+    "assert [lo.spot_of(lo.park(\"p%d\" % i, 2))[0] for i in range(4)] == [1, 2, 2, 2]",
+    "ll = ParkingLot({1: {2: 1}, 2: {2: 3}, 3: {2: 2}}, order=\"least_loaded\")",
+    "assert [ll.spot_of(ll.park(\"p%d\" % i, 2))[0] for i in range(6)] == [2, 2, 3, 1, 2, 3]",
+    "ll2 = ParkingLot({1: {2: 2}, 2: {2: 2}}, order=\"least_loaded\")",
+    "assert [ll2.spot_of(ll2.park(\"q%d\" % i, 2))[0] for i in range(4)] == [1, 2, 1, 2]",
+    "ll3 = ParkingLot({1: {2: 1}, 2: {3: 1}}, order=\"least_loaded\")",
+    "assert ll3.spot_of(ll3.park(\"a\", 3))[0] == 2",
+    "mix = ParkingLot({1: {3: 1}, 2: {2: 1}})",
+    "assert mix.spot_of(mix.park(\"a\", 2))[0] == 1",
+    "for bad in (\"\", None, 5):\n    assert msg(lot.park, bad, 2) == \"bad vehicle\"\nfor bad in (0, 4, True, 1.5, \"2\", None):\n    assert msg(lot.park, \"zz\", bad) == \"bad vehicle\"\nfree_before = lot.free()",
+    "assert msg(lot.park, \"\", 2) == \"bad vehicle\" and lot.free() == free_before",
+    "assert msg(lot.park, \"zz\", 9) == \"bad vehicle\"",
+    "for bad in (-1, 1.5, True, \"1\", None):\n    assert msg(lot.exit, 3, bad) == \"bad hours\"",
+    "assert lot.exit(3, 1) == 300",
+    "assert raises(ValueError, ParkingLot, {1: {2: 1}}, \"random\") and raises(ValueError, ParkingLot, {1: {2: 1}}, None)",
+    "t = ParkingLot({1: {1: 1}})\nt.park(\"a\", 1)\nt.exit(1, 1)",
+    "assert t.free() == 1 and msg(t.exit, 1, 1) == \"bad ticket\" and t.free() == 1",
+    "assert t.park(\"b\", 1) == 2",
+    "assert msg(t.park, \"c\", 1) == \"lot full\" and t.exit(2, 1) == 100 and t.park(\"c\", 1) == 3"
+   ],
+   "hints": [
+    "Add the plate to an `inside` set before searching, and remove it again if the search ends in an error.",
+    "`exit` should `pop` the ticket first, so a second exit finds nothing.",
+    "For `least_loaded`, sort level numbers by `(-free_count, number)`."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass ParkingLot:\n    def __init__(self, layout, order=\"lowest\"):\n        if type(order) is not str or order not in (\"lowest\", \"least_loaded\"):\n            raise ValueError(\"order must be 'lowest' or 'least_loaded'\")\n        self._order = order\n        self._levels = {}\n        self._size = {}\n        for number in sorted(layout):\n            counts = layout[number]\n            free = {1: [], 2: [], 3: []}\n            n = 0\n            for size in sorted(counts):\n                for _ in range(counts[size]):\n                    n += 1\n                    spot = \"%d-%02d\" % (number, n)\n                    self._size[spot] = size\n                    free[size].append(spot)\n            self._levels[number] = free\n        self._next = 1\n        self._tickets = {}\n        self._inside = set()\n\n    def _count(self, number):\n        return sum(len(q) for q in self._levels[number].values())\n\n    def park(self, plate, need):\n        if type(plate) is not str or not plate or not _whole(need) or need not in (1, 2, 3):\n            raise ValueError(\"bad vehicle\")\n        if plate in self._inside:\n            raise ValueError(\"already parked\")\n        numbers = sorted(self._levels)\n        if self._order == \"least_loaded\":\n            numbers.sort(key=lambda n: (-self._count(n), n))\n        self._inside.add(plate)\n        try:\n            for number in numbers:\n                free = self._levels[number]\n                for size in (1, 2, 3):\n                    if size >= need and free[size]:\n                        spot = free[size].pop(0)\n                        ticket = self._next\n                        self._next += 1\n                        self._tickets[ticket] = (plate, number, spot)\n                        return ticket\n            raise ValueError(\"lot full\")\n        except BaseException:\n            if not any(t[0] == plate for t in self._tickets.values()):\n                self._inside.discard(plate)\n            raise\n\n    def spot_of(self, ticket_id):\n        _, number, spot = self._tickets[ticket_id]\n        return (number, spot)\n\n    def exit(self, ticket_id, hours):\n        if not _whole(hours) or hours < 0:\n            raise ValueError(\"bad hours\")\n        if ticket_id not in self._tickets:\n            raise ValueError(\"bad ticket\")\n        plate, number, spot = self._tickets.pop(ticket_id)\n        self._inside.discard(plate)\n        size = self._size[spot]\n        self._levels[number][size].append(spot)\n        return {1: 100, 2: 300, 3: 600}[size] * max(1, hours)\n\n    def free(self):\n        return sum(self._count(n) for n in self._levels)\n",
+   "explanation": "Three ideas from the lecture meet here. **The plate is claimed before the search and given back if the search fails**: a full lot must not leave the plate marked \"inside\", or every turned-away car is locked out forever. The `try/except` around the search does the rollback, and the check that no ticket exists for the plate keeps the claim only on success.\n\n**The ticket is single-use**: `exit` removes the ticket from the dictionary before it frees the spot, so a second call finds nothing and raises, instead of returning the spot to the free list twice. **Order is a strategy**: `lowest` and `least_loaded` differ only in how the list of level numbers is sorted; the atomic part (take the smallest fitting spot) is the same either way. Note that `least_loaded` reads counts that could be stale in a threaded lot: it only proposes an order, and the level's reserve is what decides. Fees use integer cents and `max(1, hours)` for the one-hour minimum."
   },
   "parse-amount-to-cents": {
    "title": "Parse an Amount into Cents",

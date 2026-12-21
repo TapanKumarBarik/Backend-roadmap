@@ -1,0 +1,61 @@
+{
+  "title": "Parking Level: Atomic Best-Fit Reserve",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/12-parking-lot-and-elevator/01-parking-lot-thread-safe/README.md",
+  "description": "One parking level that finds the smallest free spot that fits and takes it in a single step, and ignores a double release.",
+  "related": [
+    {
+      "slug": "parking-lot-tickets",
+      "why": "The lot on top of levels: tickets, plate claims and exit."
+    },
+    {
+      "slug": "lld-parking-lot-3",
+      "why": "Another way to choose the spot, with an owner-supplied rule."
+    }
+  ],
+  "statement": "A parking **level** owns its spots, and finding a spot and taking it must be **one step** (otherwise two gates can take the same spot). Write a class `Level`.\n\n**Creating one:** `Level(number, counts)` where `number` is the level number (a whole number `>= 1`) and `counts` maps a spot size to how many spots of that size exist, for example `{1: 2, 2: 3, 3: 1}` (sizes `1` = motorcycle, `2` = compact, `3` = large). Spots are numbered in order of **ascending size**, then in the order created, and a spot's id is the string `\"<level>-<n>\"` with `n` counted from 1 and **two digits**, e.g. `\"1-01\"`, `\"1-02\"`, ...\n\nSizes must be `1`, `2` or `3`; a count must be a whole number `>= 0`; otherwise `ValueError`.\n\n**Methods**\n\n- `reserve(need)` takes the **smallest free spot whose size is at least `need`** (`need` is `1`, `2` or `3`) and returns its id. Among spots of the same size, hand out the one with the **lowest number** first. If nothing fits, return `None` and change nothing.\n- `release(spot_id)` frees a spot and returns `True`. For an id that does not exist, or a spot that is not currently taken (a **double release**), return `False` and change nothing. A released spot goes to the **back** of the queue for its size.\n- `free(size=None)` returns the number of free spots of that size, or in total when `size` is `None`.\n\n`reserve` raises `ValueError` when `need` is not `1`, `2` or `3` (a `bool` is not allowed).\n\n**Example**\n\n```python\nlv = Level(1, {1: 1, 2: 2})\nlv.reserve(1)    # '1-01'  the motorcycle spot\nlv.reserve(1)    # '1-02'  no motorcycle spot left, so a compact spot\nlv.reserve(3)    # None\nlv.release('1-01'), lv.release('1-01')   # (True, False)\n```",
+  "starter": "class Level:\n    def __init__(self, number, counts):\n        ...\n\n    def reserve(self, need):\n        ...\n\n    def release(self, spot_id):\n        ...\n\n    def free(self, size=None):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlv = Level(1, {1: 1, 2: 2})",
+    "assert lv.free() == 3 and lv.free(1) == 1 and lv.free(2) == 2 and lv.free(3) == 0",
+    "assert lv.reserve(1) == \"1-01\"",
+    "assert lv.reserve(1) == \"1-02\"",
+    "assert lv.free() == 1 and lv.free(1) == 0 and lv.free(2) == 1",
+    "assert lv.reserve(3) is None and lv.free() == 1",
+    "assert lv.reserve(2) == \"1-03\"",
+    "assert lv.reserve(1) is None and lv.free() == 0",
+    "assert lv.release(\"1-01\") is True and lv.release(\"1-01\") is False",
+    "assert lv.free() == 1 and lv.free(1) == 1",
+    "assert lv.release(\"9-99\") is False and lv.release(\"\") is False",
+    "assert lv.reserve(3) is None",
+    "assert lv.reserve(1) == \"1-01\"",
+    "lv2 = Level(12, {3: 1, 1: 1, 2: 1})",
+    "assert lv2.reserve(2) == \"12-02\" and lv2.reserve(2) == \"12-03\" and lv2.reserve(2) is None",
+    "assert lv2.reserve(1) == \"12-01\"",
+    "lv3 = Level(2, {2: 3})\na, b, c = lv3.reserve(1), lv3.reserve(2), lv3.reserve(1)",
+    "assert (a, b, c) == (\"2-01\", \"2-02\", \"2-03\") and lv3.reserve(2) is None",
+    "assert lv3.release(\"2-02\") is True and lv3.release(\"2-01\") is True",
+    "assert lv3.reserve(2) == \"2-02\" and lv3.reserve(2) == \"2-01\"",
+    "lv4 = Level(3, {3: 1})",
+    "assert lv4.reserve(3) == \"3-01\" and lv4.release(\"3-01\") is True and lv4.free(3) == 1",
+    "assert lv4.release(\"3-01\") is False and lv4.free(3) == 1",
+    "lv5 = Level(1, {1: 0, 2: 0})",
+    "assert lv5.reserve(1) is None and lv5.free() == 0",
+    "lv6 = Level(1, {})",
+    "assert lv6.free() == 0 and lv6.reserve(2) is None",
+    "lv7 = Level(1, {1: 12})\nids = [lv7.reserve(1) for _ in range(12)]",
+    "assert ids[0] == \"1-01\" and ids[9] == \"1-10\" and ids[11] == \"1-12\" and len(set(ids)) == 12",
+    "for bad in (0, 4, -1, 1.5, True, \"2\", None):\n    assert raises(ValueError, lv.reserve, bad)\nfor bad in (0, 4, True, \"1\", 2.0, None):\n    assert raises(ValueError, Level, 1, {bad: 1})\nfor bad in (-1, 1.5, True, \"1\", None):\n    assert raises(ValueError, Level, 1, {1: bad})\nfor bad in (0, -1, 1.5, True, \"1\", None):\n    assert raises(ValueError, Level, bad, {1: 1})",
+    "assert raises(ValueError, Level, 1, [(1, 1)]) and raises(ValueError, Level, 1, None)",
+    "before = lv.free()\nlv.reserve(3)",
+    "assert lv.free() == before"
+  ],
+  "hints": [
+    "Keep one list of free spot ids per size, plus a set of taken ids.",
+    "`reserve` loops over sizes 1, 2, 3 and takes the first free spot where `size >= need`.",
+    "`release` must check the spot is in the taken set before it appends it back."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass Level:\n    def __init__(self, number, counts):\n        if not _whole(number) or number < 1:\n            raise ValueError(\"level number must be a whole number >= 1\")\n        if type(counts) is not dict:\n            raise ValueError(\"counts must be a dict\")\n        for size, count in counts.items():\n            if not _whole(size) or size not in (1, 2, 3):\n                raise ValueError(\"size must be 1, 2 or 3\")\n            if not _whole(count) or count < 0:\n                raise ValueError(\"count must be a whole number >= 0\")\n        self.number = number\n        self._size = {}\n        self._free = {1: [], 2: [], 3: []}\n        self._taken = set()\n        n = 0\n        for size in sorted(counts):\n            for _ in range(counts[size]):\n                n += 1\n                spot = \"%d-%02d\" % (number, n)\n                self._size[spot] = size\n                self._free[size].append(spot)\n\n    def reserve(self, need):\n        if not _whole(need) or need not in (1, 2, 3):\n            raise ValueError(\"need must be 1, 2 or 3\")\n        for size in (1, 2, 3):\n            if size >= need and self._free[size]:\n                spot = self._free[size].pop(0)\n                self._taken.add(spot)\n                return spot\n        return None\n\n    def release(self, spot_id):\n        if spot_id not in self._taken:\n            return False\n        self._taken.discard(spot_id)\n        self._free[self._size[spot_id]].append(spot_id)\n        return True\n\n    def free(self, size=None):\n        if size is None:\n            return sum(len(q) for q in self._free.values())\n        return len(self._free[size])\n",
+  "explanation": "The point of the class is that **find and take are one operation**: `reserve` looks through the sizes from smallest to largest and removes the first free spot it finds, all in one method. If a caller could ask \"is there a free spot?\" and then separately \"take it\", two gates could both see the last spot. In real code the whole of `reserve` sits inside the level's lock; in this exercise there are no threads, but the shape is the same: one entry point, no check outside it.\n\nBest fit means trying the smallest sufficient size first, so a motorcycle takes the motorcycle spot and only overflows into a compact when none is left, which keeps large spots for large vehicles. `release` doubles as the safety net for retries: it frees a spot only if it is currently taken, so a duplicate exit cannot put a spot into the free list twice (which would later hand it to two cars). Released spots go to the back of the queue so reuse is fair."
+}

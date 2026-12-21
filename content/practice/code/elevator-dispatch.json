@@ -1,0 +1,60 @@
+{
+  "title": "Dispatch: Which Car Answers the Call",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/12-parking-lot-and-elevator/02-elevator-state-and-strategy/README.md",
+  "description": "Pick a car for a hall call from immutable snapshots using distance, heading and load, as a replaceable strategy function.",
+  "related": [
+    {
+      "slug": "elevator-state-machine",
+      "why": "The cars whose snapshots you read."
+    },
+    {
+      "slug": "lld-elevator-scan",
+      "why": "How a single car serves its stops."
+    }
+  ],
+  "statement": "A controller must choose a car for a hall call **without touching live cars**: it reads immutable **snapshots**, decides on plain data, and only then sends the stop to the winner. Write the decision as a function:\n\n`pick(cars, floor, direction)`\n\n- `cars` is a non-empty list of snapshots `(car_id, floor, heading, pending)`: `car_id` a string (unique), `floor` a whole number, `heading` `1` (up), `-1` (down) or `None` (idle), `pending` a whole number `>= 0` (stops it still has to serve).\n- `floor` is the floor of the call (a whole number); `direction` is `1` or `-1`.\n- Return the `car_id` with the **lowest cost**; on equal cost the car that comes **first in the list** wins.\n\n**Cost of a car**, with `distance = abs(car_floor - floor)`:\n\n- **Idle** (`heading is None`): `distance`.\n- **On the way**: the car's heading **equals** `direction` and the car has not yet passed the call, i.e. `(floor - car_floor) * heading >= 0`: `distance` (it will pass the call going the right way).\n- **Otherwise** (moving away, or going the wrong way): `distance + 2 * pending + 4` (it has to finish its run and may turn around).\n\nRaise `ValueError` for an empty or non-list `cars`, a snapshot that is not a 4-tuple of the right types (a `bool` is not a number), a duplicate id, `heading` not in `(1, -1, None)`, `pending < 0`, a non-whole `floor`, or `direction` not in `(1, -1)`.\n\n**Example**\n\n```python\ncars = [(\"A\", 7, None, 0), (\"B\", 10, -1, 0)]\npick(cars, 9, -1)      # 'B'   B is on the way down: cost 1 (A costs 2)\npick(cars, 9, 1)       # 'A'   B is going the wrong way: 1 + 0 + 4 = 5 (A costs 2)\n```",
+  "starter": "def pick(cars, floor, direction):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncars = [(\"A\", 7, None, 0), (\"B\", 10, -1, 0)]",
+    "assert pick(cars, 9, -1) == \"B\"",
+    "assert pick(cars, 9, 1) == \"A\"",
+    "assert pick([(\"A\", 5, None, 0), (\"B\", 5, None, 0)], 3, 1) == \"A\"",
+    "assert pick([(\"B\", 5, None, 0), (\"A\", 5, None, 0)], 3, 1) == \"B\"",
+    "assert pick([(\"A\", 2, None, 0), (\"B\", 6, None, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 2, 1, 3), (\"B\", 8, None, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 2, 1, 3), (\"B\", 8, None, 0)], 5, -1) == \"B\"",
+    "assert pick([(\"A\", 6, 1, 0), (\"B\", 9, None, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 6, -1, 0), (\"B\", 9, None, 0)], 5, -1) == \"A\"",
+    "assert pick([(\"A\", 4, -1, 2), (\"B\", 9, None, 0)], 5, -1) == \"B\"",
+    "assert pick([(\"A\", 4, -1, 3), (\"B\", 11, None, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 5, 1, 4)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 5, 1, 4), (\"B\", 6, None, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 5, -1, 4), (\"B\", 6, None, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 1, 1, 0), (\"B\", 9, -1, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 1, 1, 0), (\"B\", 9, -1, 0)], 5, -1) == \"B\"",
+    "assert pick([(\"A\", 0, -1, 0), (\"B\", 3, 1, 0)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 0, -1, 0), (\"B\", 10, 1, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 3, 1, 1), (\"B\", 7, None, 0)], 5, 1) == \"A\"",
+    "assert pick([(\"A\", 3, 1, 5), (\"B\", 7, None, 0)], 5, -1) == \"B\"",
+    "assert pick([(\"A\", 3, -1, 1), (\"B\", 5, 1, 1)], 5, 1) == \"B\"",
+    "assert pick([(\"A\", 8, -1, 0), (\"B\", 2, 1, 0)], 5, 1) == \"B\" and pick([(\"A\", 8, -1, 0), (\"B\", 2, 1, 0)], 5, -1) == \"A\"",
+    "assert pick([(\"A\", 7, -1, 6), (\"B\", 3, 1, 0), (\"C\", 5, None, 0)], 5, -1) == \"C\"",
+    "assert pick([(\"A\", 9, -1, 5), (\"B\", 1, None, 0)], 5, -1) == \"A\"",
+    "assert pick([(\"A\", 9, -1, 5), (\"B\", 1, None, 0)], 5, 1) == \"B\"",
+    "for bad in (None, [], (), \"ab\", {}):\n    assert raises(ValueError, pick, bad, 5, 1)\nfor bad in ((\"A\", 0, 2, 0), (\"A\", 0, 0, 0), (\"A\", 0, None, -1), (\"A\", 1.5, None, 0), (\"A\", True, None, 0), (\"A\", 0, None, True), (1, 0, None, 0), (\"A\", 0, None), (\"A\", 0, None, 0, 0), [\"A\", 0, None, 0], \"abcd\", None, (\"A\", 0, True, 0), (\"A\", 0, 1.0, 0)):\n    assert raises(ValueError, pick, [bad], 5, 1)",
+    "assert raises(ValueError, pick, [(\"A\", 0, None, 0), (\"A\", 4, None, 0)], 5, 1)",
+    "assert raises(ValueError, pick, ((\"A\", 0, None, 0),), 5, 1)",
+    "for bad in (0, 2, None, True, \"1\", 1.0):\n    assert raises(ValueError, pick, cars, 5, bad)\nfor bad in (1.5, True, None, \"5\"):\n    assert raises(ValueError, pick, cars, bad, 1)\nsnap = [(\"A\", 0, None, 0), (\"B\", 10, -1, 1)]\npick(snap, 9, 1)",
+    "assert snap == [(\"A\", 0, None, 0), (\"B\", 10, -1, 1)]",
+    "assert pick([(\"A\", 2, 1, 0), (\"B\", 2, 1, 0), (\"C\", 2, 1, 0)], 4, 1) == \"A\""
+  ],
+  "hints": [
+    "Validate every snapshot first; then compute a cost per car and take the minimum.",
+    "A car is \"on the way\" when `heading == direction` and `(floor - car_floor) * heading >= 0`.",
+    "`min(cars, key=cost)` already prefers the earlier car on a tie."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef pick(cars, floor, direction):\n    if type(cars) is not list or not cars:\n        raise ValueError(\"cars must be a non-empty list\")\n    if not _whole(floor):\n        raise ValueError(\"floor must be a whole number\")\n    if not _whole(direction) or direction not in (1, -1):\n        raise ValueError(\"direction must be 1 or -1\")\n    seen = set()\n    for car in cars:\n        if type(car) is not tuple or len(car) != 4:\n            raise ValueError(\"a snapshot is (car_id, floor, heading, pending)\")\n        car_id, car_floor, heading, pending = car\n        if type(car_id) is not str or not _whole(car_floor) or not _whole(pending) or pending < 0:\n            raise ValueError(\"bad snapshot\")\n        if heading is not None and (not _whole(heading) or heading not in (1, -1)):\n            raise ValueError(\"heading must be 1, -1 or None\")\n        if car_id in seen:\n            raise ValueError(\"duplicate car id\")\n        seen.add(car_id)\n\n    def cost(car):\n        _, car_floor, heading, pending = car\n        distance = abs(car_floor - floor)\n        if heading is None:\n            return distance\n        if heading == direction and (floor - car_floor) * heading >= 0:\n            return distance\n        return distance + 2 * pending + 4\n\n    return min(cars, key=cost)[0]\n",
+  "explanation": "The function reads **snapshots**: immutable tuples captured one car at a time. That is the concurrency point of the lecture: the controller never holds two car locks, because it copies each car's facts and then decides on plain data. The snapshot may be a little stale by the time the stop is queued, and that is acceptable: the dispatch is a hint, and the car's own state machine stays the authority.\n\nThe cost model has three cases. An **idle** car costs its distance. A car **on the way** (same heading as the call, and it has not passed the floor yet) also costs only its distance, because it will pass the call anyway. Everything else pays `distance + 2 * pending + 4`: it must finish its current run and may turn around. `min` returns the first of equal costs, so ties are deterministic by list order. Because the strategy is just a function from snapshots to an id, you can swap in zoned or destination dispatch without touching the cars."
+}

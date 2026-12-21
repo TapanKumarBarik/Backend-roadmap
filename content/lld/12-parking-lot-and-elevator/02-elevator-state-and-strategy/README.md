@@ -2,7 +2,222 @@
 
 # 12.2 · Elevator System (State + Strategy) & Interview Prep
 
-## 5. Code — elevator with State + Strategy
+<!-- hero: lld -->
+**Low-Level Design · Lecture 12.2 · 60 minutes** · Prerequisites: [12.1 · Thread-Safe Parking Lot](../01-parking-lot-thread-safe/README.md) and [08 · Behavioral Patterns I](../../08-behavioral-patterns-i/README.md) (State, Strategy).
+
+> [!sixty]
+> 1. **One state, not three flags.** `is_moving`, `is_door_open` and `is_idle` can contradict each other. A car that is exactly one of `Idle`, `Moving`, `DoorOpen` cannot.
+> 2. **State vs Strategy:** the *machine itself* moves to its next state (State); the *caller or configuration* picks an algorithm (Strategy). Car behaviour is State; dispatch is Strategy.
+> 3. **SCAN:** keep going the way you are heading while stops are ahead; reverse only when nothing is ahead; go idle when nothing is left. It sweeps the building once each way instead of zig-zagging.
+> 4. **Dispatch reads snapshots.** The controller copies each car's facts one lock at a time, decides on plain data, then touches one car. It never holds two car locks, so it cannot deadlock.
+> 5. **New behaviour is a new state.** Overload, fire mode, out of service: a new class, not another boolean that every method must remember.
+
+## Roadmap
+
+*"Now design an elevator system."* The prompt hides two classic patterns: **State** for each car and **Strategy** for the controller's choice. This lecture builds the car as a small machine you can step through by hand, compares first-come first-served with SCAN, and writes dispatch as a function over immutable snapshots. The full threaded code is in Python and C# at the end.
+
+After this lecture you will be able to:
+
+- model a car as one state with explicit transitions
+- explain SCAN and show why it beats first-come first-served
+- choose between State and Strategy and say why
+- write a dispatch cost function over snapshots
+- explain why the controller holds at most one car lock
+- name the limitations of a naive SCAN (hall-call direction, starvation) and the fixes
+
+> [!key] **A car is one state, the controller is a strategy over snapshots, and every new behaviour is a new state rather than a new flag.**
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `ElevatorController → ElevatorCar → CarState` and the `DispatchStrategy`. PDF: [Parking Lot & Elevator case study](/notes/lld-study-pack/lld-case-12-parking-lot-and-elevator.pdf). More hands-on: [Elevator Controller (SCAN)](/practice/code/lld-elevator-scan/).
+
+## A puzzle: serve 7, 3, 9 and 1
+
+A car stands at floor 4 with riders asking for 7, 3, 9 and 1, in that order. **First-come first-served** visits them in order. **SCAN** keeps one direction while it can. How many floors does each travel?
+
+```python
+def distance(start, order):
+    total, here = 0, start
+    for floor in order:
+        total += abs(floor - here)
+        here = floor
+    return total
+
+
+print(distance(4, [7, 3, 9, 1]))
+print(distance(4, [3, 1, 7, 9]))
+```
+
+Decide before you open the answer.
+
+<details>
+<summary>Answer</summary>
+
+```text
+21
+11
+```
+
+**First-come first-served travels 21 floors; SCAN travels 11.** FCFS crosses the building four times (4→7→3→9→1). SCAN goes down once (3, 1), reverses, and goes up once (7, 9). The whole lecture is about getting a car to behave like the second line.
+
+</details>
+
+## When this shows up in an interview
+
+| They say | They are checking |
+| :--- | :--- |
+| "The elevator is idle, moving, or has its door open." | State pattern, not boolean flags |
+| "Which elevator answers a hall call?" | A swappable dispatch strategy |
+| "Two elevators, rush hour." | Cost-based dispatch, load awareness |
+| "Add a fire mode." | A new state, not a new flag |
+| "A stop is added while moving." | The rules read the live stop set each tick |
+
+**The smell:** an `Elevator` with `isMoving`, `isDoorOpen`, `isIdle` booleans that can contradict each other.
+
+```mermaid
+flowchart TD
+  Hall["Hall call"] --> Ctl["ElevatorController"]
+  Ctl --> Disp["DispatchStrategy"]
+  Disp --> CarA["Car A: own lock"]
+  Disp --> CarB["Car B: own lock"]
+  CarA --> St["CarState"]
+```
+
+## Step 1: requirements and entities
+
+### By hand
+
+1. N cars, F floors. A hall call is `(floor, direction)`; a cabin call is a destination floor.
+2. Each car serves stops in its current direction first, then reverses (SCAN, what real elevators do).
+3. Car behaviour depends on whether it is idle, moving or doors-open.
+4. Dispatch policy is replaceable (nearest car, cost-based, zoned).
+5. **Out of scope:** weight sensors, fire mode, express cars, door obstruction.
+
+| Noun | Decision |
+| :--- | :--- |
+| `ElevatorCar` | Owns floor, stop set, current state and **its own lock** |
+| `CarState` | State interface: `tick(car)` returns the next state; `Idle`, `Moving`, `DoorOpen` |
+| `ElevatorController` | Receives hall calls, asks the strategy, forwards to one car |
+| `DispatchStrategy` | Picks a car from **snapshots** |
+| `CarSnapshot` | Immutable view (floor, heading, pending count) so the strategy never touches live cars |
+
+## Step 2: the car as a state machine
+
+### By hand
+
+Draw three circles and write the rules on the arrows:
+
+```text
+State       Event / condition                     Next
+----------  ------------------------------------  ----------------------------
+Idle        no stops                              Idle
+Idle        stop at current floor                 DoorOpen
+Idle        stops elsewhere                       Moving(toward nearest stop)
+Moving      arrived at a stop floor               DoorOpen(same heading)
+Moving      stops cancelled / none left           Idle
+DoorOpen    stops ahead in heading                Moving(same heading)
+DoorOpen    only stops behind                     Moving(reverse)
+DoorOpen    no stops                              Idle
+```
+
+### Step 1: step through it
+
+```python
+class Car:
+    def __init__(self, floor):
+        self.floor, self.stops, self.state, self.heading = floor, set(), "Idle", 1
+
+    def tick(self):
+        if self.state == "Idle":
+            if self.stops:
+                if self.floor in self.stops:
+                    self.state = "DoorOpen"
+                else:
+                    near = min(self.stops, key=lambda f: (abs(f - self.floor), f))
+                    self.heading = 1 if near > self.floor else -1
+                    self.state = "Moving"
+        elif self.state == "Moving":
+            self.floor += self.heading
+            if self.floor in self.stops:
+                self.state = "DoorOpen"
+        else:                                                   # DoorOpen
+            self.stops.discard(self.floor)
+            ahead = any((f - self.floor) * self.heading > 0 for f in self.stops)
+            behind = any((f - self.floor) * self.heading < 0 for f in self.stops)
+            if ahead:
+                self.state = "Moving"
+            elif behind:
+                self.heading = -self.heading
+                self.state = "Moving"
+            else:
+                self.state = "Idle"
+        return self.state
+
+
+car = Car(4)
+car.stops = {7, 3, 9, 1}
+trace = []
+while True:
+    name = car.tick()
+    trace.append((name[0], car.floor))
+    if name == "Idle":
+        break
+print(trace)
+print([floor for name, floor in trace if name == "D"])
+```
+
+```text
+[('M', 4), ('D', 3), ('M', 3), ('M', 2), ('D', 1), ('M', 1), ('M', 2), ('M', 3), ('M', 4), ('M', 5), ('M', 6), ('D', 7), ('M', 7), ('M', 8), ('D', 9), ('I', 9)]
+[3, 1, 7, 9]
+```
+
+Each pair is the state's first letter and the floor after that tick (`M` moving, `D` door open, `I` idle). The car starts moving at 4, reaches 3 and opens the door, carries on down to 1 and opens, then reverses, climbs through 7 (door), reaches 9 (door) and goes idle. The service order is `[3, 1, 7, 9]`, the SCAN order from the puzzle. There is no way for the car to be moving and have its door open, because there is only one `state` variable. You write this class in the editor below.
+
+### Step 2: a new behaviour is a new state
+
+Add **overload**: the car skips hall calls when full. With flags you would add `is_full` and touch every method. With State you add one class:
+
+```text
+class Overloaded(CarState):
+    def tick(self, car):
+        return self if car.load > car.limit else car.resume_state()
+```
+
+The existing states do not change; only the transition that enters `Overloaded` is new. That is Open/Closed applied to behaviour.
+
+## Step 3: dispatch as a strategy over snapshots
+
+### By hand
+
+A hall call at floor 9 going down arrives. Car A is idle at 7. Car B is at 10 heading down. Which one should answer? B will pass floor 9 on its way, A has to walk 2 floors. The controller needs a number for each car.
+
+### Step 1: a cost function
+
+```python
+def cost(car_floor, heading, pending, call_floor, direction):
+    distance = abs(car_floor - call_floor)
+    if heading is None:
+        return distance                                   # idle: just distance
+    if heading == direction and (call_floor - car_floor) * heading >= 0:
+        return distance                                   # on the way, going our way
+    return distance + 2 * pending + 4                     # finish its run first, maybe turn
+
+
+a = cost(7, None, 0, 9, -1)
+b = cost(10, -1, 0, 9, -1)
+c = cost(10, 1, 0, 9, -1)
+print(a, b, c)
+```
+
+```text
+2 1 5
+```
+
+Car A (idle) costs 2, car B (on the way, going down like the call) costs just 1, and a car at 10 heading **up** costs 5 because it must go up, turn, and come back. The strategy picks the minimum; ties go to the first car, so the result is deterministic. You write `pick` over snapshots in the editor below.
+
+### Step 2: snapshots, not live cars
+
+The controller takes a **snapshot** of each car (floor, heading, pending count), each taken under that car's lock and released immediately. It then runs the strategy on plain data, and calls `add_stop` on the winner (one lock). It never holds two car locks, so lock-ordering deadlock cannot happen. The snapshot can be stale, and that is fine: dispatch is a **best-effort hint**, and the car's own state machine is the source of truth.
+
+## Step 4: the full threaded code
 
 ````carousel
 ```python
@@ -288,285 +503,361 @@ public sealed class ElevatorController
 ```
 ````
 
-**State transition table (put this on the whiteboard)**
+Run the Python slide on a real machine: it prints the SCAN service order `[3, 1, 7, 9]` and which car answers a call at floor 9.
 
-```text
-State       Event / condition                     Next
-----------  ------------------------------------  ----------------------------
-Idle        no stops                              Idle
-Idle        stop at current floor                 DoorOpen
-Idle        stops elsewhere                       Moving(toward nearest stop)
-Moving      arrived at a stop floor               DoorOpen(same heading)
-Moving      stops cancelled / none left           Idle
-DoorOpen    stops ahead in heading                Moving(same heading)
-DoorOpen    only stops behind                     Moving(reverse)
-DoorOpen    no stops                              Idle
-```
-
-**SCAN trace** (car at 4, requests 7, 3, 9, 1): nearest is 3 → goes **down** serving 3, 1; nothing below → reverses; goes **up** serving 7, 9. Service order `[3, 1, 7, 9]`. Compare with FIFO (4→7→3→9→1), which crosses the building four times.
-
----
-
-## 6. Strategy comparison
+## Strategy comparison
 
 | Decision | Option | Cost | Pros | Cons |
 | :--- | :--- | :--- | :--- | :--- |
-| Level order | **Lowest floor first** | O(L) | Short walk, simple | Lower floors saturate, upper ones sit empty |
-| Level order | **Least loaded first** | O(L log L) | Even usage | Reads racy counts (hint only); longer walks |
-| Spot within level | **Smallest fitting size** | O(sizes) | Keeps big spots for big vehicles | Needs per-size free lists |
-| Spot within level | First free in a flat list | O(spots) | Trivial | Truck can't park because compacts took the large spots |
-| Pricing | **Hourly (ceil)** | O(1) | Predictable | Rigid on peak hours |
-| Pricing | Surge / time-of-day | O(1) | Revenue | Needs occupancy and clock injected |
-| Car dispatch | Nearest car | O(K) | Trivial | Picks a car heading the wrong way |
-| Car dispatch | **Cost-based (distance + direction + load)** | O(K) | Good in rush hour | Weights need tuning |
-| Car dispatch | Zoned / destination dispatch | O(K) | Best throughput | Needs destination-at-lobby hardware |
+| Level order | **Lowest floor first** | O(L) | Short walk, simple | Lower floors saturate |
+| Level order | **Least loaded first** | O(L log L) | Even usage | Racy counts (hint only) |
+| Spot in a level | **Smallest fitting size** | O(sizes) | Keeps big spots for big vehicles | Per-size free lists |
+| Pricing | **Hourly (ceil)** | O(1) | Predictable | Rigid at peak |
+| Car dispatch | Nearest car | O(K) | Trivial | May pick a car heading the wrong way |
+| Car dispatch | **Cost-based** | O(K) | Good in rush hour | Weights need tuning |
+| Car dispatch | Zoned or destination dispatch | O(K) | Best throughput | Needs lobby hardware |
 
 **Concurrency ownership**
 
 | Entity | State | Owner | Lock | If you get it wrong |
 | :--- | :--- | :--- | :--- | :--- |
-| `Spot` | Immutable identity | Nobody | — | — |
+| `Spot` | Immutable | Nobody | none | none |
 | `Level` | Free lists, occupied map | The level | `Level._lock` | Two cars, one spot |
-| `Ticket` | Immutable | Lot's ticket map | tiny book lock | Double exit frees someone else's spot |
+| `Ticket` | Immutable | The lot's ticket map | tiny book lock | Double exit frees someone else's spot |
 | `ElevatorCar` | floor, stops, state | The car | `Car._lock` | Door opens while moving |
-| `ElevatorController` | cars map (read-only after init) | Controller | none | — |
+| `ElevatorController` | Cars map (read-only after init) | Controller | none | none |
 
----
+## Edges, and when not to over-engineer
 
-## 7. Edges — and when not to over-engineer
-
-- **Spot sizes with fallback.** A motorcycle in a large spot wastes capacity; best-fit-first is the mitigation. Say what you do when only larger spots remain (allowed) vs. smaller (never).
-- **Same plate twice.** ALPR glitches and tailgating happen. The `_inside` plate claim must be atomic with parking, and rolled back if the lot is full.
-- **Spot stuck occupied.** Sensors fail. Add an admin `force_release(spot)` path, with an audit log.
-- **Clock.** Inject it (`clock=...`). Fee tests with real `sleep` are flaky.
-- **Elevator door obstruction / overload.** Add states (`Overloaded`, `OutOfService`) — exactly what State makes cheap. Do not bolt on a boolean.
-- **Stale dispatch.** The chosen car may change direction before it gets the stop. Acceptable: the call is still queued on that car; mention re-dispatch on timeout if asked.
-- **Hall-call direction is only used for dispatch.** In the code above the car serves *any* stop it reaches, so a car going UP stops for a DOWN hall call as it passes, and the rider boards a car heading the wrong way. Real controllers keep `(floor, direction)` pairs per car and skip a stop whose direction opposes the heading unless it is the last one in that direction. Say this limitation out loud; it is the first follow-up on a naive SCAN.
-- **Re-entrant plate claim.** `park()` claims the plate before searching levels and rolls the claim back on `LotFullError` (or any exception); skip the rollback and a full lot permanently locks out every car that was turned away.
+- **Hall-call direction is only used for dispatch.** In the code above the car serves *any* stop it reaches, so a car going up stops for a *down* hall call as it passes, and the rider boards a car heading the wrong way. Real controllers keep `(floor, direction)` pairs per car and skip a stop whose direction opposes the heading unless it is the last one in that direction. Say this limitation out loud: it is the first follow-up on a naive SCAN.
+- **Stale dispatch.** The chosen car may change direction before it gets the stop. Acceptable: the call is queued on that car; mention re-dispatch on timeout.
+- **Door obstruction or overload.** New states (`Overloaded`, `OutOfService`): exactly what State makes cheap.
 - **Starvation.** Pure nearest-first can starve far floors; SCAN bounds waiting time to one sweep. Aging (bump priority after N seconds) fixes the rest.
-
-**When not to use the heavy version**
+- **Clock.** Inject it. Tests with real sleeps are flaky.
 
 | Situation | Do this instead |
 | :--- | :--- |
-| Interviewer says "single-threaded, 30 minutes" | One lock-free class; **name** the lock you'd add and where |
-| One vehicle size, one level | A counter and a set — no `Level`, no strategies |
-| Elevator with only up/down/idle and no doors | An enum plus a switch is fine; State pays off at 4+ states with distinct behavior |
-| One pricing rule that never changes | A function, not a Strategy hierarchy |
+| "Single-threaded, 30 minutes" | One lock-free class; **name** the lock you would add and where |
+| Only up, down and idle, no doors | An enum and a switch is fine; State pays off at 4 or more states with distinct behaviour |
+| One dispatch rule that never changes | A function, not a `Strategy` hierarchy |
 
----
+## Which tool?
 
-## 8. War story (short)
+| You see | Do this |
+| :--- | :--- |
+| Contradictory flags | One `state`; transitions as a table |
+| "Which car answers?" | A strategy over immutable snapshots |
+| Rush hour | Cost-based dispatch with load |
+| "Add fire mode" | A new state class |
+| A stop added while moving | Rules that read the live stop set each tick |
 
-A 6-level airport garage guarded entry with **one global mutex** on `ParkingManager`. Inside the lock it also called the floor-signage hardware over RPC. During a holiday peak one signage RPC stalled for 5 s; 300 gate requests queued behind the lock, the barrier timeout (3 s) tripped, and cars backed up onto the highway for almost an hour.
+## A recipe
 
-**Fix:** reserve under a per-level lock for microseconds; publish a `SpotEvent` to a queue (what `ParkingLot.events` does above); let a separate signage worker drain it; add a fail-open mode that issues paper tickets if the engine is unresponsive.
+```mermaid
+flowchart TD
+  A["Clarify cars, floors, out of scope"] --> B["Write the transition table"]
+  B --> C["One state variable, one tick"]
+  C --> D["SCAN: ahead, else reverse, else idle"]
+  D --> E["Strategy over snapshots"]
+  E --> F["Never hold two car locks"]
+```
 
----
+## Tricks and traps
 
-## 9. What you'd say in two minutes
+| Wrong design | Why it hurts | Fix |
+| :--- | :--- | :--- |
+| Boolean flags for the car | Contradictory combinations | One `CarState` |
+| A strategy that reads live cars | Stale, and needs several locks | Snapshots |
+| A dispatcher holding every car lock | Lock-ordering deadlock | Snapshot, decide, touch one car |
+| Serving in request order | Crosses the building repeatedly | SCAN |
+| Choosing State for dispatch | The *caller* must pick the algorithm | Strategy |
+| Choosing Strategy for the car | The caller flips behaviour that must follow the car's own state | State |
+| `datetime.now()` inside rules | Untestable | Inject a clock |
 
-> "Two problems, same theme: shared physical resources under concurrency. For parking, I model `Level` as an aggregate that owns its spots and its own lock. `try_reserve` finds the best-fit free spot and marks it occupied in one critical section — that kills the check-then-act race when two gates see the same last spot. A Strategy chooses which level to try first; it only proposes an order, because the real decision has to be atomic inside the level. Pricing is another Strategy with an injected clock so I can test it. Exit removes the ticket atomically so a double exit can't free someone else's spot. Anything slow, like signage, goes through a queue, never inside a lock.
->
-> For the elevator, each car is a State machine — Idle, Moving, DoorOpen — which replaces conflicting booleans with one source of truth, and it follows SCAN: keep going in the current direction, then reverse. A controller takes snapshots of the cars and a Strategy picks one; it never holds two car locks, so no lock-ordering deadlock. If you want weight limits or fire mode, that's a new state, not a new flag."
+## Real-world examples
 
----
+- **Building controllers:** SCAN or LOOK sweeps with destination dispatch in tall towers.
+- **Disk schedulers:** the same SCAN idea orders seeks to cut head movement.
+- **Order-lifecycle engines:** the same State pattern for `Created → Paid → Shipped`.
+- **Load balancers:** a cost function over snapshots of backends.
 
-## 10. Anti-patterns
+## Practice
 
-1. **`synchronized` on the whole `ParkingLot`** — correct, but it serializes every gate. Shard by level.
-2. **`is_free()` then `occupy()`** — check-then-act. One atomic `try_reserve`.
-3. **Occupancy flag on the `Spot` object** — anyone can mutate it without the lock. Keep it inside the level.
-4. **I/O under a lock** (signage, DB, HTTP) — the airport outage. Queue it.
-5. **Boolean flags for elevator state** (`moving`, `doorOpen`, `idle`) — contradictory combinations. Use one State.
-6. **Strategy that reads live objects and picks the spot** — stale by the time you act. Strategy proposes, atomic method decides.
-7. **Floating-point money** for fees — use integer cents.
-8. **Real `sleep()` or `datetime.now()` hard-wired in pricing** — untestable. Inject a clock.
-9. **Dispatcher grabbing every car lock at once** — invites lock-ordering deadlock. Snapshot, decide, then touch one car.
+Try each item before opening the answer.
 
----
+### 1. By hand
 
-## 11. Interview questions
+A car is `DoorOpen` at floor 5 heading up with stops `{2, 8}`. What does the next tick do, and the one after?
 
 <details>
-<summary><strong>1. Why lock per level, not per lot or per spot? [BASIC]</strong></summary>
+<summary>Answer</summary>
 
-Per-lot serializes every gate. Per-spot needs lock ordering when scanning and the unlocked scan brings the race back. Per-level is the sweet spot: contention only when two cars target the same level, and the critical section is a few dictionary operations.
+The door closes (5 leaves the stops), and `8` is **ahead** in the heading, so the next state is `Moving` up. It moves 6, 7, 8, opens at 8, and then only `2` is behind, so it **reverses** and goes down to 2.
 
 </details>
 
-<details>
-<summary><strong>2. What is the check-then-act race here? [BASIC]</strong></summary>
-
-Two threads both see the last spot free, then both occupy it. Fix by making "find free spot" and "mark occupied" one method under one lock (`try_reserve`).
-
-</details>
-
-<details>
-<summary><strong>3. Where do Strategy and State appear, and why not swap them? [BASIC]</strong></summary>
-
-Strategy: allocation order, pricing, car dispatch — the *caller/config* picks the algorithm. State: the car's `Idle / Moving / DoorOpen` — the *machine itself* moves to the next state after events. Using Strategy for the car would make the caller flip behavior, which is wrong; the car's behavior must follow its own state.
-
-</details>
-
-<details>
-<summary><strong>4. Add a rule: EVs get 50% off, and an idle-charging penalty after 30 minutes. [SCENARIO]</strong></summary>
-
-New `EvPricing` that wraps the base `HourlyPricing` (Decorator over a Strategy) and needs the `ChargingSession`. `ParkingLot` doesn't change. Pass the session in via the ticket or a lookup, not by adding EV fields to `ParkingLot`.
-
-</details>
-
-<details>
-<summary><strong>5. At 5 pm elevators stop at every floor and top floors starve. Fix. [SCENARIO]</strong></summary>
-
-Add a `Full` condition: above ~80% load, the car bypasses hall calls and serves cabin calls only; the dispatcher sees the bypass in the snapshot and assigns another car. Longer term, destination dispatch (passengers pick floor at the lobby) groups riders per car.
-
-</details>
-
-<details>
-<summary><strong>6. Two gates, one spot left, same millisecond. Walk me through what happens. [SCENARIO]</strong></summary>
-
-Both threads call `try_reserve` on the same level. One acquires the lock, takes the spot, releases. The other acquires, finds no free spot, returns `None`; the lot tries the next level and, if none, raises `LotFullError`. Exactly one ticket. My concurrency test: 100 threads, 50 spots → exactly 50 tickets, 50 rejections, 50 distinct spots.
-
-</details>
-
-<details>
-<summary><strong>7. Dispatch used a stale snapshot and the car turned around. Bug? [TRICKY]</strong></summary>
-
-Not a correctness bug. The snapshot is a hint; the car's state machine is the authority and the stop is queued on the car regardless. It's a quality issue (a worse car got the call). If it matters, re-dispatch calls that are not served within a timeout, or let cars bid.
-
-</details>
-
-<details>
-<summary><strong>8. Exit is called twice with the same ticket (network retry). What stops a double release? [TRICKY]</strong></summary>
-
-Ticket removal is atomic (`pop` under the book lock / `TryRemove`), so only the first call finds the ticket. `Level.release` also checks the spot was actually occupied and returns `False` otherwise. Defense in depth: even a buggy caller can't free a spot that's been re-assigned.
-
-</details>
-
----
-
-## 12. Try it
-
-**A. Watch the race happen (runnable, 10 seconds).** Split *find* and *occupy*, exactly as 3.2 warns, then compare with a locked `try_reserve`. Save as `parking_race.py`:
+### 2. Predict the output
 
 ```python
-"""Break it on purpose: split find + occupy and watch two cars share one spot."""
-import threading
-import time
-from collections import Counter
+def distance(start, order):
+    total, here = 0, start
+    for floor in order:
+        total += abs(floor - here)
+        here = floor
+    return total
 
 
-class BrokenLevel:
-    def __init__(self, spots: int) -> None:
-        self.free = [f"S{i:02d}" for i in range(spots)]   # shared mutable state, NO lock
-        self.owner: dict[str, str] = {}
-
-    def find_free(self):                       # CHECK
-        return self.free[0] if self.free else None
-
-    def occupy(self, spot: str, plate: str) -> None:   # ACT
-        time.sleep(0.001)                      # any context switch lands here
-        if spot in self.free:
-            self.free.remove(spot)
-        self.owner[spot] = plate               # last writer silently wins
-
-
-class SafeLevel(BrokenLevel):
-    def __init__(self, spots: int) -> None:
-        super().__init__(spots)
-        self._lock = threading.Lock()
-
-    def try_reserve(self, plate: str):
-        with self._lock:                       # find + take = ONE critical section
-            if not self.free:
-                return None
-            spot = self.free.pop(0)
-            self.owner[spot] = plate
-            return spot
-
-
-def run(reserve, cars: int = 40):
-    gate, got = threading.Barrier(cars), []
-
-    def car(i: int) -> None:
-        gate.wait()
-        got.append(reserve(f"CAR-{i}"))
-
-    ts = [threading.Thread(target=car, args=(i,)) for i in range(cars)]
-    [t.start() for t in ts]
-    [t.join() for t in ts]
-    return [g for g in got if g]
-
-
-broken = BrokenLevel(5)
-
-
-def broken_reserve(plate: str):
-    spot = broken.find_free()
-    if spot is None:
-        return None
-    broken.occupy(spot, plate)
-    return spot
-
-
-tickets = run(broken_reserve)
-dupes = {s: n for s, n in Counter(tickets).items() if n > 1}
-print(f"BROKEN: {len(tickets)} tickets for 5 spots, shared spots: {dupes}")
-assert dupes, "expected double-assigned spots"
-
-safe = SafeLevel(5)
-tickets = run(safe.try_reserve)
-print(f"SAFE:   {len(tickets)} tickets for 5 spots, unique: {len(set(tickets))}")
-assert len(tickets) == 5 == len(set(tickets))
+print(distance(5, [2, 8]), distance(5, [8, 2]))
 ```
 
-Expected output (the broken count is always 40 tickets for 5 spots; which spots are shared varies by run):
+<details>
+<summary>Answer</summary>
 
 ```text
-BROKEN: 40 tickets for 5 spots, shared spots: {'S00': 40}
-SAFE:   5 tickets for 5 spots, unique: 5
+9 9
 ```
 
-**B. Stress the real lot.** In the §4 Python example change `100` threads to `1000` and spots to `2 x 250`. The invariant is unchanged: `parked + turned_away == arrivals` and every spot id is unique. Then replace `LowestFloorFirst()` with `LeastLoadedFirst()` — the assertion must still pass, because the strategy only *proposes* an order.
+Going to 2 first costs `3 + 6 = 9`; going to 8 first costs `3 + 6 = 9`. The orders tie here, which is why SCAN's tie rule (nearest first, then the lower floor) matters for deterministic behaviour.
 
-**C. Extend without editing the lot.** Write `WeekendPricing(HourlyPricing)` (double the rate if `entry_time.weekday() >= 5`). Pass a fake clock into `ParkingLot(..., clock=...)` and assert 2 hours on Saturday costs `2 * 2 * 300 == 1200` for a compact spot. Files edited outside the new class: zero.
+</details>
 
-**D. Add `OutOfService` to the elevator.** Create `class OutOfService(CarState): tick -> self`. Then answer: (1) why does `CostBasedDispatch` still pick this car? *(Because `CarSnapshot` has no availability field; add `in_service: bool` and filter in `hall_call`.)* (2) which existing states changed? *(None — only the controller's filter; that is State paying off.)*
+### 3. Find the bug
 
-**E. Fix the direction edge.** Make `add_stop` accept `(floor, direction)` and have `DoorOpen` skip a stop whose direction opposes the heading while stops ahead remain. Re-run the SCAN trace (`[3, 1, 7, 9]`) and a new one: car at 0 going up with a DOWN call at 5 and an up stop at 8 — it should serve 8 first, then 5.
+```python
+class Car:
+    def __init__(self):
+        self.moving = False
+        self.door_open = False
 
-**F. Draw it.** Model both systems in [LLD Studio](/tools/lld-studio/), mark every lock, and verify no thread path ever holds two.
 
----
+car = Car()
+car.moving = True
+car.door_open = True
+print(car.moving and car.door_open)
+```
 
-## 13. One-page cheat sheet
+What does it print, and why is this design a problem?
+
+<details>
+<summary>Answer</summary>
 
 ```text
-PARKING
-  Level      owns spots + ONE lock. try_reserve = find best fit + take, atomic.
-  Spot       immutable. Occupancy lives in Level.
-  Lot        strategy -> level ORDER; level decides; tickets popped atomically.
-  Slow stuff signage/DB/notify -> queue, AFTER the lock.
-  Test       100 threads on 50 spots -> 50 tickets, 50 rejects, 50 unique spots.
-
-ELEVATOR
-  Car        State machine: Idle -> Moving -> DoorOpen -> (Moving | Idle). One lock/car.
-  SCAN       Keep direction while stops ahead; reverse only when none.
-  Controller snapshots -> Strategy.pick -> car.add_stop. Never hold 2 car locks.
-  Dispatch   hint, not truth. Car state is the authority.
-
-Strategy = who picks the algorithm: caller.    State = who picks next behavior: machine.
-Say aloud: "Where is the lock, how small is it, and is any I/O inside it?"
+True
 ```
 
----
+Two flags allow a state that must never exist (moving with the door open), and nothing prevents it. With one `state` variable the illegal combination is **unrepresentable**.
+
+</details>
+
+### 4. State or Strategy?
+
+Pricing rules, dispatch rules, and the car's idle, moving and door-open behaviour: which pattern for each?
+
+<details>
+<summary>Answer</summary>
+
+Pricing and dispatch are **Strategy** (the caller picks the algorithm). The car's behaviour is **State**: it changes itself as events happen, and the caller does not choose it.
+
+</details>
+
+### 5. Why snapshots?
+
+Why not let the strategy loop over live `ElevatorCar` objects and read `car.floor` directly?
+
+<details>
+<summary>Answer</summary>
+
+Reading live objects safely needs each car's lock, and a strategy that holds several of them risks deadlock. A snapshot is taken one lock at a time and is then plain immutable data, so the strategy needs no locks. It may be slightly stale, which is acceptable for a hint.
+
+</details>
+
+### 6. Add fire mode
+
+What changes in the design to add "fire mode: go to the lobby and stay"?
+
+<details>
+<summary>Answer</summary>
+
+One new state class (`FireMode`) whose `tick` moves toward the lobby and then stays, plus the event that enters it. `Idle`, `Moving` and `DoorOpen` stay unchanged. With flags, every method would need another `if`.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Elevator Car as a State Machine](/practice/code/elevator-state-machine/):** one state, SCAN transitions, a trace of ticks.
+- **[Dispatch: Which Car Answers the Call](/practice/code/elevator-dispatch/):** a cost function over snapshots, with deterministic ties.
+
+More: [Elevator Controller (SCAN)](/practice/code/lld-elevator-scan/).
+
+## What you'd say in two minutes
+
+> "Two problems, same theme: shared physical resources under concurrency. For the elevator, each car is a State machine (Idle, Moving, DoorOpen), which replaces conflicting booleans with one source of truth, and it follows SCAN: keep going in the current direction while stops are ahead, then reverse. A controller takes snapshots of the cars and a Strategy picks one by cost: distance, whether the car is on the way, and its pending load. It never holds two car locks, so no lock-ordering deadlock, and a stale snapshot is only a quality issue because the car's own state machine is the authority. Overload or fire mode is a new state, not a new flag. I would also name the limitation: this naive SCAN ignores the hall call's direction when the car passes, which real controllers fix by keeping direction-tagged stops."
+
+## Mini interview Q&A
+
+<details>
+<summary><strong>1. Where do Strategy and State appear, and why not swap them? [BASIC]</strong></summary>
+
+Strategy: allocation order, pricing, car dispatch: the caller or configuration picks the algorithm. State: the car's `Idle`, `Moving`, `DoorOpen`: the machine itself moves to the next state after events. Using Strategy for the car would make the caller flip behaviour that must follow the car's own state.
+
+</details>
+
+<details>
+<summary><strong>2. What does SCAN do and why? [BASIC]</strong></summary>
+
+Keep moving in the current direction serving stops, reverse only when nothing is ahead. It bounds waiting time to one sweep and avoids zig-zagging; first-come first-served can cross the building repeatedly.
+
+</details>
+
+<details>
+<summary><strong>3. Why do snapshots avoid deadlock? [BASIC]</strong></summary>
+
+Each snapshot takes one car lock briefly and releases it, then the strategy works on plain data and only one car lock is taken to add the stop. No code path holds two car locks.
+
+</details>
+
+<details>
+<summary><strong>4. At 5 pm top floors starve. Fix. [SCENARIO]</strong></summary>
+
+Add a full-car condition: above about 80% load the car bypasses hall calls and serves cabin calls only; the snapshot shows it and the dispatcher assigns another car. Longer term, destination dispatch groups riders per car, and aging raises the priority of old calls.
+
+</details>
+
+<details>
+<summary><strong>5. Add EV discounts to the parking pricing. [SCENARIO]</strong></summary>
+
+A new `EvPricing` strategy wrapping `HourlyPricing`; `ParkingLot` does not change.
+
+</details>
+
+<details>
+<summary><strong>6. Dispatch used a stale snapshot and the car turned around. Bug? [TRICKY]</strong></summary>
+
+Not a correctness bug. The snapshot is a hint and the stop is queued on the car regardless. If it matters, re-dispatch calls not served within a timeout, or let cars bid.
+
+</details>
+
+<details>
+<summary><strong>7. A car going up stops for a down hall call. Why? [TRICKY]</strong></summary>
+
+The naive SCAN serves any stop it reaches and ignores the call's direction. Keep `(floor, direction)` pairs and skip a stop whose direction opposes the heading unless it is the last one in that direction.
+
+</details>
+
+<details>
+<summary><strong>8. Why not boolean flags if there are only three states? [TRICKY]</strong></summary>
+
+Three booleans allow eight combinations, five of them illegal, and every new behaviour multiplies the checks. One state variable makes the illegal ones unrepresentable and gives each behaviour one place.
+
+</details>
+
+## Quiz
+
+1. Why is a single `state` better than `is_moving`, `is_door_open` and `is_idle`?
+   - A) It is shorter
+   - B) Contradictory combinations cannot exist
+   - C) Booleans are slow
+   - D) Python forbids booleans
+2. Which pattern describes the car's idle, moving and door-open behaviour?
+   - A) Strategy
+   - B) Singleton
+   - C) Factory
+   - D) State
+3. Which pattern describes choosing a car for a hall call?
+   - A) Strategy
+   - B) State
+   - C) Observer
+   - D) Builder
+4. What does SCAN do when stops remain ahead?
+   - A) Reverse at once
+   - B) Go idle
+   - C) Keep moving in the same direction
+   - D) Open every door
+5. Why does the dispatcher read snapshots?
+   - A) Snapshots are faster to type
+   - B) To avoid holding several car locks and to decide on plain data
+   - C) Cars cannot be locked
+   - D) To save memory
+6. A stale snapshot made a worse car answer. How serious is it?
+   - A) A deadlock
+   - B) Data corruption
+   - C) A quality issue only, because the car's state machine is the authority
+   - D) A security hole
+7. How do you add fire mode?
+   - A) Add a boolean to every method
+   - B) Add a new state class
+   - C) Rewrite the controller
+   - D) Add a thread
+8. Why is nearest-first alone risky?
+   - A) It is slow
+   - B) It uses more memory
+   - C) It needs locks
+   - D) It can starve far floors
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **B**: the illegal combinations are unrepresentable.
+2. **D**: the machine moves itself.
+3. **A**: the caller or config picks the algorithm.
+4. **C**: keep the heading while stops are ahead.
+5. **B**: no multi-lock holding, plain data.
+6. **C**: a hint, not the authority.
+7. **B**: a new state.
+8. **D**: starvation of far floors.
+
+</details>
+
+For more practice, take the full quiz set [Elevator: State and Strategy](/practice/quiz/lld-elevator-state-and-strategy/) (16 questions).
+
+## Glossary
+
+- **State pattern:** an object delegates behaviour to its current state, which also chooses the next state.
+- **SCAN (LOOK):** serve stops in one direction, then reverse.
+- **Hall call:** a request from a floor with a direction; **cabin call** is a destination.
+- **Snapshot:** an immutable copy of a car's facts taken under its lock.
+- **Dispatch cost:** a number per car; the lowest wins.
+- **Starvation:** a request that waits unboundedly because others keep winning.
+- **Heading:** the direction a car is travelling (or none when idle).
+
+## One-page cheat sheet
+
+```text
+Car        ONE state: Idle | Moving | DoorOpen. tick() returns the next state.
+SCAN       ahead -> keep heading; nothing ahead but behind -> reverse; nothing -> Idle.
+Dispatch   Strategy over immutable SNAPSHOTS: idle=distance | on the way=distance | else distance + 2*pending + 4.
+Locks      one per car; controller never holds two; snapshot may be stale (hint only).
+New mode   new State class (Overloaded, FireMode, OutOfService), not a new flag.
+Naive SCAN ignores hall-call direction when passing: keep (floor, direction) pairs.
+
+Say aloud: "State for the machine, Strategy for the choice."
+```
+
+## Check yourself
+
+> [!check]
+> - I can model a car as one state with a transition table
+> - I can trace SCAN and explain why it beats FCFS
+> - I can tell State from Strategy
+> - I can write a dispatch cost over snapshots
+> - I can explain why the controller holds at most one car lock
+> - I can name the naive-SCAN limitation and its fix
+
+## Go deeper on the site
+
+- [12.1 · Thread-Safe Parking Lot](../01-parking-lot-thread-safe/README.md): the previous lesson
+- [Behavioral Patterns I](../../08-behavioral-patterns-i/README.md): State and Strategy in isolation
+- [Concurrency-Safe Design](../../10-concurrency-safe-design/README.md): lock ownership and deadlock
+- [13 · Library & Vending Machine](../../13-library-and-vending-machine/README.md): the next lecture, another State machine
+
+## Further reading
+
+- [Refactoring Guru: State](https://refactoring.guru/design-patterns/state)
+- [Wikipedia: Elevator algorithm (SCAN)](https://en.wikipedia.org/wiki/Elevator_algorithm)
+- [Wikipedia: Finite-state machine](https://en.wikipedia.org/wiki/Finite-state_machine)
 
 ## Next
 
-**[13 · Library & Vending Machine](../../13-library-and-vending-machine/README.md)** — enum guards vs. full State hierarchies.
-
-
----
-
-**Back to track:** [12 · Parking Lot & Elevator](../README.md)
+**[13 · Library & Vending Machine](../../13-library-and-vending-machine/README.md)**: another lifecycle machine, plus a catalog with holds and fines.
