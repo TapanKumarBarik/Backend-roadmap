@@ -1,0 +1,441 @@
+{
+  "title": "LLD: behavioral patterns II",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/09-behavioral-patterns-ii/README.md",
+  "description": "Chain of Responsibility, lazy iterators, Mediator, bounded Memento history and Visitor with double dispatch.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key difference between a Chain and a Decorator pipeline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "There is none"
+        },
+        {
+          "id": "b",
+          "text": "In a Chain any link may stop the request; in a Decorator every layer runs"
+        },
+        {
+          "id": "c",
+          "text": "Chains use interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Decorators are faster"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If a layer can say stop, it is a Chain."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must every chain link return a response on every path?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A path that neither returns nor forwards hangs the request until the timeout"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "It saves memory"
+        },
+        {
+          "id": "d",
+          "text": "To allow loops"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A rate limiter that only logged exhausted a 2,000-thread pool in four minutes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should cheap rejections such as an IP allow-list sit in a chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After the handler"
+        },
+        {
+          "id": "b",
+          "text": "At the end"
+        },
+        {
+          "id": "c",
+          "text": "Before expensive checks"
+        },
+        {
+          "id": "d",
+          "text": "Anywhere; order never matters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Order is part of the design."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A request must be logged even when auth fails. Is `Logging` a Chain link?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, always"
+        },
+        {
+          "id": "b",
+          "text": "Only in Python"
+        },
+        {
+          "id": "c",
+          "text": "Only in C#"
+        },
+        {
+          "id": "d",
+          "text": "No, it runs around everything, so it is a Decorator or outer middleware"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Chain links gatekeep; decorators wrap."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is a generator lazy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its code runs only as items are asked for"
+        },
+        {
+          "id": "b",
+          "text": "It runs on another thread"
+        },
+        {
+          "id": "c",
+          "text": "It caches everything"
+        },
+        {
+          "id": "d",
+          "text": "It skips items"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing happens when you call the generator function."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A paginated iterator has fetched page 1 and the caller took one item. When is page 2 fetched?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Immediately, to prefetch"
+        },
+        {
+          "id": "b",
+          "text": "Only after every item of page 1 has been consumed"
+        },
+        {
+          "id": "c",
+          "text": "Before the first item"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is how ten million rows stay out of memory."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should an iterator reject a cursor that does not advance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cursors must be strings"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "It would fetch the same page forever"
+        },
+        {
+          "id": "d",
+          "text": "It saves a fetch"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Turn an infinite loop into one clear error."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why prefer keyset pagination to OFFSET?",
+      "options": [
+        {
+          "id": "a",
+          "text": "OFFSET slows down as the offset grows"
+        },
+        {
+          "id": "b",
+          "text": "Keyset uses less code"
+        },
+        {
+          "id": "c",
+          "text": "OFFSET is not SQL"
+        },
+        {
+          "id": "d",
+          "text": "Keyset needs no index"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "WHERE id > last_id jumps straight to the next page."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a Mediator remove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every interface"
+        },
+        {
+          "id": "b",
+          "text": "The need for tests"
+        },
+        {
+          "id": "c",
+          "text": "Threads"
+        },
+        {
+          "id": "d",
+          "text": "Peers holding references to each other"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "N peers need up to N squared edges; a hub needs N."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the main failure mode of a Mediator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot send to one user"
+        },
+        {
+          "id": "b",
+          "text": "The hub becomes a God object holding business rules"
+        },
+        {
+          "id": "c",
+          "text": "It needs inheritance"
+        },
+        {
+          "id": "d",
+          "text": "It is slow by design"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The hub routes; domain objects decide."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a Memento protect that copying the fields does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Speed"
+        },
+        {
+          "id": "b",
+          "text": "Thread safety"
+        },
+        {
+          "id": "c",
+          "text": "Encapsulation: only the originator reads the snapshot"
+        },
+        {
+          "id": "d",
+          "text": "Disk space"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The caretaker stores it without depending on private layout."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must a memento history be bounded?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Full snapshots per edit grow memory without limit"
+        },
+        {
+          "id": "b",
+          "text": "Snapshots are slow to read"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids long lists"
+        },
+        {
+          "id": "d",
+          "text": "Undo only needs one step"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "deque(maxlen=N), or store diffs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A new edit happens after an undo. What must happen to the redo list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is kept"
+        },
+        {
+          "id": "b",
+          "text": "It is cleared"
+        },
+        {
+          "id": "c",
+          "text": "It is reversed"
+        },
+        {
+          "id": "d",
+          "text": "It is sorted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Redo would replay onto a state that no longer exists."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is Command better than Memento for undo?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the state is tiny"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "When there is no undo"
+        },
+        {
+          "id": "d",
+          "text": "When each operation is easy to invert and the state is large"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A 50 MB canvas should not be copied per edit."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does Visitor let you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add an operation over a family of types without editing the type classes"
+        },
+        {
+          "id": "b",
+          "text": "Add a type without editing visitors"
+        },
+        {
+          "id": "c",
+          "text": "Remove all interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Avoid recursion"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each new operation is one new visitor class."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the cost of Visitor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each new operation edits every item"
+        },
+        {
+          "id": "b",
+          "text": "It cannot return values"
+        },
+        {
+          "id": "c",
+          "text": "A new element type forces a change in every visitor"
+        },
+        {
+          "id": "d",
+          "text": "It needs threads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "So use it only when the types are stable."
+    }
+  ]
+}

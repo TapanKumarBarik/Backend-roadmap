@@ -1,0 +1,53 @@
+{
+  "title": "Cart Visitors",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/09-behavioral-patterns-ii/README.md",
+  "description": "Write cart item classes with accept(), then tax, weight and label visitors, so a new operation needs no change to any item class.",
+  "related": [
+    {
+      "slug": "paginated-iterator",
+      "why": "Also about walking a collection without the walker knowing its layout."
+    },
+    {
+      "slug": "bounded-undo-editor",
+      "why": "Also about operations that must not break encapsulation."
+    }
+  ],
+  "statement": "A cart holds different kinds of items. Tax, shipping weight and a printed label are three *operations* over them. Write them as **visitors**, so a fourth operation never edits an item class.\n\n- `PhysicalItem(sku, price_cents, weight_g)`, `Subscription(plan, monthly_cents)` and `Gift(card_cents)`. All fields are validated: `sku`/`plan` non-empty strings, the numbers whole numbers of at least 0 (a `bool` is not a number), otherwise `ValueError`. Each item is immutable.\n- Each item has `accept(visitor)`, which calls exactly one visitor method and returns its result: `visit_physical(item)`, `visit_subscription(item)` or `visit_gift(item)`.\n- `TaxVisitor`: physical `price_cents * 8 // 100`, subscription `monthly_cents * 2 // 100`, gift `0`.\n- `WeightVisitor`: physical `weight_g`, subscription `0`, gift `0`.\n- `LabelVisitor`: physical `\"sku:<sku>\"`, subscription `\"plan:<plan>\"`, gift `\"gift:<card_cents>\"`.\n- `run(visitor, items)` returns the list of `item.accept(visitor)` in order. `total(visitor, items)` returns their sum (only for number-returning visitors).\n\n**Examples**\n\n```python\ncart = [PhysicalItem(\"book\", 10000, 400), Subscription(\"pro\", 5000), Gift(2500)]\ntotal(TaxVisitor(), cart)        # 800 + 100 + 0 = 900\nrun(LabelVisitor(), cart)        # ['sku:book', 'plan:pro', 'gift:2500']\n```",
+  "starter": "class PhysicalItem:\n    def __init__(self, sku, price_cents, weight_g):\n        ...\n\n    def accept(self, visitor):\n        ...\n\n\nclass Subscription:\n    def __init__(self, plan, monthly_cents):\n        ...\n\n    def accept(self, visitor):\n        ...\n\n\nclass Gift:\n    def __init__(self, card_cents):\n        ...\n\n    def accept(self, visitor):\n        ...\n\n\nclass TaxVisitor:\n    ...\n\n\nclass WeightVisitor:\n    ...\n\n\nclass LabelVisitor:\n    ...\n\n\ndef run(visitor, items):\n    ...\n\n\ndef total(visitor, items):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nbook, pro, gift = PhysicalItem(\"book\", 10000, 400), Subscription(\"pro\", 5000), Gift(2500)\ncart = [book, pro, gift]",
+    "assert total(TaxVisitor(), cart) == 900",
+    "assert TaxVisitor().visit_physical(PhysicalItem(\"x\", 999, 1)) == 79",
+    "assert TaxVisitor().visit_subscription(Subscription(\"p\", 99)) == 1",
+    "assert TaxVisitor().visit_gift(gift) == 0",
+    "assert total(WeightVisitor(), cart) == 400 and total(WeightVisitor(), [book, PhysicalItem(\"y\", 1, 250)]) == 650",
+    "assert run(LabelVisitor(), cart) == [\"sku:book\", \"plan:pro\", \"gift:2500\"]",
+    "assert run(TaxVisitor(), cart) == [800, 100, 0] and run(TaxVisitor(), []) == [] and total(TaxVisitor(), []) == 0",
+    "assert run(LabelVisitor(), [gift, book]) == [\"gift:2500\", \"sku:book\"]",
+    "class Calls:\n    def __init__(self):\n        self.seen = []\n    def visit_physical(self, item):\n        self.seen.append(\"physical\")\n        return 1\n    def visit_subscription(self, item):\n        self.seen.append(\"subscription\")\n        return 2\n    def visit_gift(self, item):\n        self.seen.append(\"gift\")\n        return 3\ncalls = Calls()",
+    "assert book.accept(calls) == 1 and pro.accept(calls) == 2 and gift.accept(calls) == 3",
+    "assert calls.seen == [\"physical\", \"subscription\", \"gift\"]",
+    "assert total(calls, cart) == 6 and calls.seen[3:] == [\"physical\", \"subscription\", \"gift\"]",
+    "class Json:\n    def visit_physical(self, item):\n        return {\"type\": \"physical\", \"sku\": item.sku}\n    def visit_subscription(self, item):\n        return {\"type\": \"subscription\", \"plan\": item.plan}\n    def visit_gift(self, item):\n        return {\"type\": \"gift\"}",
+    "assert run(Json(), cart)[0] == {\"type\": \"physical\", \"sku\": \"book\"} and run(Json(), cart)[2] == {\"type\": \"gift\"}",
+    "assert book.sku == \"book\" and book.price_cents == 10000 and book.weight_g == 400",
+    "assert pro.plan == \"pro\" and pro.monthly_cents == 5000 and gift.card_cents == 2500",
+    "assert raises(AttributeError, setattr, book, \"price_cents\", 1) and raises(AttributeError, setattr, gift, \"card_cents\", 1)",
+    "assert raises(AttributeError, setattr, pro, \"plan\", \"x\")",
+    "for args in ((\"\", 1, 1), (None, 1, 1), (5, 1, 1), (\"a\", -1, 1), (\"a\", 1.5, 1), (\"a\", True, 1), (\"a\", 1, -1), (\"a\", 1, 2.5), (\"a\", 1, True)):\n    assert raises(ValueError, PhysicalItem, *args)\nfor args in ((\"\", 1), (None, 1), (\"a\", -1), (\"a\", 1.5), (\"a\", True)):\n    assert raises(ValueError, Subscription, *args)\nfor bad in (-1, 1.5, True, \"5\", None):\n    assert raises(ValueError, Gift, bad)",
+    "assert Gift(0).card_cents == 0 and PhysicalItem(\"a\", 0, 0).price_cents == 0",
+    "assert raises(AttributeError, book.accept, object())",
+    "class Partial:\n    def visit_physical(self, item):\n        return 1",
+    "assert raises(AttributeError, pro.accept, Partial()) and book.accept(Partial()) == 1",
+    "assert raises(TypeError, total, LabelVisitor(), cart)"
+  ],
+  "hints": [
+    "Each `accept` is one line: `return visitor.visit_<its own type>(self)`.",
+    "Share two small validators (`_name`, `_whole`) so the three item classes do not repeat the checks.",
+    "`run` is a list comprehension over `item.accept(visitor)`; `total` is `sum(run(...))`."
+  ],
+  "solution": "def _name(value, label):\n    if type(value) is not str or not value:\n        raise ValueError(label + \" must be a non-empty string\")\n    return value\n\n\ndef _whole(value, label):\n    if type(value) is not int or value < 0:\n        raise ValueError(label + \" must be a whole number of at least 0\")\n    return value\n\n\nclass PhysicalItem:\n    __slots__ = (\"_sku\", \"_price\", \"_weight\")\n\n    def __init__(self, sku, price_cents, weight_g):\n        object.__setattr__(self, \"_sku\", _name(sku, \"sku\"))\n        object.__setattr__(self, \"_price\", _whole(price_cents, \"price_cents\"))\n        object.__setattr__(self, \"_weight\", _whole(weight_g, \"weight_g\"))\n\n    sku = property(lambda self: self._sku)\n    price_cents = property(lambda self: self._price)\n    weight_g = property(lambda self: self._weight)\n\n    def accept(self, visitor):\n        return visitor.visit_physical(self)\n\n\nclass Subscription:\n    __slots__ = (\"_plan\", \"_monthly\")\n\n    def __init__(self, plan, monthly_cents):\n        object.__setattr__(self, \"_plan\", _name(plan, \"plan\"))\n        object.__setattr__(self, \"_monthly\", _whole(monthly_cents, \"monthly_cents\"))\n\n    plan = property(lambda self: self._plan)\n    monthly_cents = property(lambda self: self._monthly)\n\n    def accept(self, visitor):\n        return visitor.visit_subscription(self)\n\n\nclass Gift:\n    __slots__ = (\"_card\",)\n\n    def __init__(self, card_cents):\n        object.__setattr__(self, \"_card\", _whole(card_cents, \"card_cents\"))\n\n    card_cents = property(lambda self: self._card)\n\n    def accept(self, visitor):\n        return visitor.visit_gift(self)\n\n\nclass TaxVisitor:\n    def visit_physical(self, item):\n        return item.price_cents * 8 // 100\n\n    def visit_subscription(self, item):\n        return item.monthly_cents * 2 // 100\n\n    def visit_gift(self, item):\n        return 0\n\n\nclass WeightVisitor:\n    def visit_physical(self, item):\n        return item.weight_g\n\n    def visit_subscription(self, item):\n        return 0\n\n    def visit_gift(self, item):\n        return 0\n\n\nclass LabelVisitor:\n    def visit_physical(self, item):\n        return \"sku:\" + item.sku\n\n    def visit_subscription(self, item):\n        return \"plan:\" + item.plan\n\n    def visit_gift(self, item):\n        return \"gift:\" + str(item.card_cents)\n\n\ndef run(visitor, items):\n    return [item.accept(visitor) for item in items]\n\n\ndef total(visitor, items):\n    return sum(run(visitor, items))\n",
+  "explanation": "The item classes know **one thing** about operations: they call the visitor method that matches their own type (`visit_physical`, `visit_gift`, ...). That is double dispatch: the item picks the method, the visitor supplies the behaviour. So tax, weight and labels are three small classes, and a fourth (the `Json` and `Calls` visitors in the tests) needs **zero edits** to `PhysicalItem`, `Subscription` or `Gift`.\n\nThe cost is the mirror image, and worth saying in an interview: adding a new *item type* (say `Bundle`) forces a new `visit_bundle` into every visitor, and `Partial` in the tests shows the failure as an `AttributeError` for the type it forgot. Use Visitor when the types are **stable** and the operations keep growing; when types change often, plain methods on the items win. Immutable items with validated numbers keep a visitor from ever seeing a half-valid item."
+}

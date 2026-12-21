@@ -1,0 +1,65 @@
+{
+  "title": "Paginated Iterator",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/09-behavioral-patterns-ii/README.md",
+  "description": "Write a lazy generator over a paged API that fetches one page at a time, stops at a limit without an extra fetch, and refuses a cursor that does not advance.",
+  "related": [
+    {
+      "slug": "bounded-undo-editor",
+      "why": "Also about hiding how state is kept, behind a small interface."
+    },
+    {
+      "slug": "cart-visitors",
+      "why": "Also about walking over a collection without the walker knowing its layout."
+    }
+  ],
+  "statement": "A client must read 10 million rows without loading them. The API gives pages. Write `iter_items(fetch_page, limit=None)`:\n\n- `fetch_page(cursor)` returns a pair `(items, next_cursor)`: `items` is a list, `next_cursor` is `None` when this is the last page. The first call uses `cursor=None`.\n- `iter_items` returns an **iterator** that yields every item in order, across pages.\n- It is **lazy**: nothing is fetched until the first item is asked for, and the next page is fetched only after every item of the current page has been consumed.\n- `limit` is `None` (no limit) or a whole number of at least 0 (a `bool` is not one). With a limit, stop after that many items **without fetching any page you do not need**: `limit=0` never calls `fetch_page`, and a limit that ends exactly at the end of a page does not fetch the next page.\n- A page with no items but a `next_cursor` is skipped over (keep going).\n- If a page's `next_cursor` equals the cursor that was just used, raise `ValueError` (it would loop forever).\n- `fetch_page` must be callable and `limit` valid, otherwise `ValueError` is raised **immediately** (when `iter_items` is called, not on the first `next`).\n\n**Examples**\n\n```python\npages = {None: ([\"o1\", \"o2\"], \"c2\"), \"c2\": ([\"o3\"], None)}\nlist(iter_items(lambda c: pages[c]))             # ['o1', 'o2', 'o3']\nlist(iter_items(lambda c: pages[c], limit=2))    # ['o1', 'o2']   (page \"c2\" is never fetched)\n```",
+  "starter": "def iter_items(fetch_page, limit=None):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef make(pages):\n    calls = []\n    def fetch(cursor):\n        calls.append(cursor)\n        return pages[cursor]\n    return fetch, calls\npages = {None: ([\"o1\", \"o2\"], \"c2\"), \"c2\": ([\"o3\"], None)}\nfetch, calls = make(pages)\nit = iter_items(fetch)",
+    "assert calls == []",
+    "assert next(it) == \"o1\" and calls == [None]",
+    "assert next(it) == \"o2\" and calls == [None]",
+    "assert next(it) == \"o3\" and calls == [None, \"c2\"]",
+    "assert raises(StopIteration, next, it) and calls == [None, \"c2\"]",
+    "fetch, calls = make(pages)",
+    "assert list(iter_items(fetch)) == [\"o1\", \"o2\", \"o3\"] and calls == [None, \"c2\"]",
+    "fetch, calls = make(pages)",
+    "assert list(iter_items(fetch, limit=2)) == [\"o1\", \"o2\"] and calls == [None]",
+    "fetch, calls = make(pages)",
+    "assert list(iter_items(fetch, limit=3)) == [\"o1\", \"o2\", \"o3\"] and calls == [None, \"c2\"]",
+    "fetch, calls = make(pages)",
+    "assert list(iter_items(fetch, limit=1)) == [\"o1\"] and calls == [None]",
+    "fetch, calls = make(pages)",
+    "assert list(iter_items(fetch, limit=0)) == [] and calls == []",
+    "fetch, calls = make(pages)",
+    "assert list(iter_items(fetch, limit=99)) == [\"o1\", \"o2\", \"o3\"] and calls == [None, \"c2\"]",
+    "fetch, calls = make({None: ([], None)})",
+    "assert list(iter_items(fetch)) == [] and calls == [None]",
+    "fetch, calls = make({None: ([], \"a\"), \"a\": ([\"x\"], \"b\"), \"b\": ([], None)})",
+    "assert list(iter_items(fetch)) == [\"x\"] and calls == [None, \"a\", \"b\"]",
+    "fetch, calls = make({None: ([\"a\"], \"c1\"), \"c1\": ([\"b\"], \"c1\")})\nit = iter_items(fetch)",
+    "assert next(it) == \"a\" and next(it) == \"b\" and raises(ValueError, next, it)",
+    "fetch, calls = make({None: ([\"a\", \"b\"], \"c1\"), \"c1\": ([\"c\"], None)})",
+    "assert list(iter_items(fetch, limit=2)) == [\"a\", \"b\"] and calls == [None]",
+    "big = {None: (list(range(3)), 1), 1: (list(range(3, 6)), 2), 2: (list(range(6, 9)), None)}\nfetch, calls = make(big)",
+    "assert list(iter_items(fetch, limit=7)) == list(range(7)) and calls == [None, 1, 2]",
+    "fetch, calls = make(big)",
+    "assert list(iter_items(fetch, limit=6)) == list(range(6)) and calls == [None, 1]",
+    "for bad in (-1, 1.5, True, \"2\"):\n    assert raises(ValueError, iter_items, fetch, bad)",
+    "assert raises(ValueError, iter_items, None) and raises(ValueError, iter_items, \"not callable\")",
+    "assert raises(ValueError, iter_items, fetch, -5)",
+    "fetch, calls = make(pages)",
+    "assert iter(iter_items(fetch)) is not None",
+    "gen = iter_items(fetch)",
+    "assert iter(gen) is gen"
+  ],
+  "hints": [
+    "Validate in a normal function, then return a generator from a second function, so errors appear immediately.",
+    "Yield each item first, then check `limit`; check `next_cursor` only after the page is finished.",
+    "`limit=0` returns before any fetch. Compare `next_cursor` with the cursor you just used."
+  ],
+  "solution": "def iter_items(fetch_page, limit=None):\n    if not callable(fetch_page):\n        raise ValueError(\"fetch_page must be callable\")\n    if limit is not None and (type(limit) is not int or limit < 0):\n        raise ValueError(\"limit must be None or a whole number of at least 0\")\n    return _walk(fetch_page, limit)\n\n\ndef _walk(fetch_page, limit):\n    if limit == 0:\n        return\n    seen = 0\n    cursor = None\n    while True:\n        items, next_cursor = fetch_page(cursor)\n        for item in items:\n            yield item\n            seen += 1\n            if limit is not None and seen >= limit:\n                return\n        if next_cursor is None:\n            return\n        if next_cursor == cursor:\n            raise ValueError(\"the cursor did not advance\")\n        cursor = next_cursor\n",
+  "explanation": "The caller sees a plain iterator and never learns that pages exist: that is the Iterator pattern, and in Python a **generator** is the whole implementation. The work is split in two on purpose: `iter_items` is an ordinary function that validates its arguments **at call time**, then returns the generator from `_walk`. If the checks lived inside the generator, a bad argument would only fail on the first `next`, far from the mistake.\n\nLaziness is what the tests count. The generator yields an item *before* it looks at whether more pages exist, so after the last wanted item it returns immediately and the next page is never requested. That is why a `limit` that ends at a page boundary costs no extra network call. The `next_cursor == cursor` check turns an infinite loop (a buggy server returning the same cursor) into a clear error."
+}
