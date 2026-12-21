@@ -235,6 +235,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'A cache that drops the oldest entry'
   },
+  'bracket-stack': {
+    kind: 'Step through',
+    title: 'Checking brackets with a stack'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

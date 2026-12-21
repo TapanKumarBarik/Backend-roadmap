@@ -488,6 +488,30 @@ export const PLAY_SORTING = {
     done: (s) => `The keys, oldest first: ${s.order.join(', ')}. ${s.hits} hit${s.hits === 1 ? '' : 's'}, ${s.misses} miss${s.misses === 1 ? '' : 'es'}, ${s.evictions} eviction${s.evictions === 1 ? '' : 's'}.`
   },
 
+  // checking a string of brackets with a stack (lecture 56)
+  bracketStack: {
+    presets: [
+      { label: 'Balanced', text: '([]{})' },
+      { label: 'Wrong kind', text: '([)]' },
+      { label: 'Never closed', text: '(()' },
+      { label: 'Extra closer', text: '())' }
+    ],
+    choose: 'The string',
+    unit: 'Character',
+    string: 'The string, one character at a time',
+    stack: 'The stack of brackets that are still open (the top is the most recent)',
+    empty: '·',
+    meters: { pushes: 'pushes', pops: 'pops', deepest: 'deepest stack' },
+    zones: { now: 'the character, and the top of the stack', done: 'already read, or still open below the top' },
+    start: (s) => `The string is ${s.text}. The stack is empty. Read one character at a time: an opening bracket is pushed, and a closing bracket has to close the one on top.`,
+    push: (s) => `${s.ch} opens something, so push it. ${s.stack.length === 1 ? 'It is the only bracket open.' : `${s.stack.length} brackets are open now, ${s.stack.join(' ')} with the most recent last.`}`,
+    match: (s) => `${s.ch} closes the bracket on top, ${s.opener}: they are the same kind, so pop it. ${s.stack.length ? `Still open: ${s.stack.join(' ')}.` : 'Nothing is open now.'}`,
+    wrong: (s) => `${s.ch} has to close the bracket on top, which is ${s.opener}, and it is a different kind. The string is not balanced, and the rest of it need not be read.`,
+    stray: (s) => `${s.ch} closes something, but nothing is open. The string is not balanced.`,
+    balanced: (s) => `The string is read and the stack is empty: every bracket was closed by the right kind, in the right order. The stack was never deeper than ${s.deepest}.`,
+    open: (s) => `The string is read, but ${s.stack.join(' ')} ${s.stack.length === 1 ? 'is' : 'are'} still open, so it is not balanced: an empty stack is part of the answer.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

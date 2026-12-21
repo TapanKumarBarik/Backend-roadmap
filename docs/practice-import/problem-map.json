@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 258,
-    "todo": 502
+    "exists": 264,
+    "todo": 496
   },
   "problems": [
     {
@@ -8967,8 +8967,8 @@
       "companies": [],
       "description": "Check whether a string of brackets is balanced.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "valid-parentheses",
+      "status": "exists"
     },
     {
       "slug": "binary-strings",
@@ -9045,8 +9045,8 @@
       "companies": [],
       "description": "Repeatedly remove adjacent pairs of equal characters and return the final string.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "double-character-trouble",
+      "status": "exists"
     },
     {
       "slug": "evaluate-expression",
@@ -9214,8 +9214,8 @@
       "companies": [],
       "description": "Design a stack that pops the most frequent element (ties: most recently pushed).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-frequency-stack",
+      "status": "exists"
     },
     {
       "slug": "maximum-rectangle",
@@ -9370,8 +9370,8 @@
       "companies": [],
       "description": "Simulate passing a ball by player ids with forward and back passes using a stack; return who has the ball at the end.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "passing-game",
+      "status": "exists"
     },
     {
       "slug": "perfect-numbers",
@@ -9448,8 +9448,8 @@
       "companies": [],
       "description": "Simplify an absolute Unix path (handle '.', '..' and repeated slashes).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "simplify-directory-path",
+      "status": "exists"
     },
     {
       "slug": "sort-stack-using-another-stack",
@@ -9461,8 +9461,8 @@
       "companies": [],
       "description": "Sort a stack using only one additional temporary stack.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sort-stack-using-another-stack",
+      "status": "exists"
     },
     {
       "slug": "special-median",

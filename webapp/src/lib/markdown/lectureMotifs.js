@@ -21,7 +21,9 @@ export const HERO_TOPICS = {
   recursion: { label: 'Recursion', hue: 'matrices' },
   subsequence: { label: 'Subsequences', hue: 'complexity' },
   linkedlist: { label: 'Linked lists', hue: 'hld' },
-  search: { label: 'Binary search', hue: 'arrays' }
+  search: { label: 'Binary search', hue: 'arrays' },
+  stack: { label: 'Stacks', hue: 'complexity' },
+  tree: { label: 'Trees', hue: 'matrices' }
 };
 
 const W = 240;
@@ -301,6 +303,38 @@ function linkedlist() {
   'A linked list of four nodes, 10, 20, 30 and 40: the head points at the first, each node points at the next, and the last points at nothing');
 }
 
+/** A stack of four plates, 10, 20, 30 and 40 (pushed in that order): only the top one, 40, is marked, with an arrow in for a push and an arrow out for a pop. */
+function stack() {
+  const values = [10, 20, 30, 40];
+  const w = 64;
+  const h = 22;
+  const x = (W - w) / 2;
+  const base = 112;
+  const plates = values.map((v, i) => {
+    const y = base - (i + 1) * (h + 3);
+    const top = i === values.length - 1;
+    return `<rect x="${f(x)}" y="${y}" width="${w}" height="${h}" class="${top ? 'm-fill' : 'm-box'}"/><text x="${f(x + w / 2)}" y="${y + 15}" text-anchor="middle" class="${top ? 'm-ink' : 'm-text'} m-mono">${v}</text>`;
+  }).join('');
+  const topY = base - values.length * (h + 3);
+  return svg(plates
+    + arrowTo(x - 40, topY - 6, x - 6, topY + 8)
+    + `<text x="${f(x - 40)}" y="${topY - 12}" text-anchor="middle" class="m-ink2 m-mono">push</text>`
+    + arrowTo(x + w + 6, topY + 8, x + w + 40, topY - 6)
+    + `<text x="${f(x + w + 40)}" y="${topY - 12}" text-anchor="middle" class="m-ink2 m-mono">pop</text>`
+    + `<text x="${W / 2}" y="126" text-anchor="middle" class="m-soft m-mono">last in, first out</text>`,
+  'A stack of four plates, 10, 20, 30 and 40, pushed in that order: only the top plate, 40, can be taken, with an arrow for a push and an arrow for a pop');
+}
+
+/** A binary tree of seven nodes, 1 to 7: the root on top with two children, each with two children, the root marked and every line from a parent to a child. */
+function tree() {
+  const at = [[120, 24], [60, 62], [180, 62], [30, 100], [90, 100], [150, 100], [210, 100]];
+  const kids = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]];
+  const lines = kids.map(([a, b]) => `<path d="M${at[a][0]} ${at[a][1] + 11} L${at[b][0]} ${at[b][1] - 11}" class="m-line" fill="none"/>`).join('');
+  const nodes = at.map(([cx, cy], i) => `<circle cx="${cx}" cy="${cy}" r="12" class="${i === 0 ? 'm-fill' : 'm-box'}"/><text x="${cx}" y="${cy + 5}" text-anchor="middle" class="${i === 0 ? 'm-ink' : 'm-text'} m-mono">${i + 1}</text>`).join('');
+  return svg(lines + nodes + `<text x="${W / 2}" y="126" text-anchor="middle" class="m-soft m-mono">a root, and two children for each node</text>`,
+    'A binary tree of seven nodes, 1 to 7: the root 1 on top with children 2 and 3, node 2 with children 4 and 5 and node 3 with children 6 and 7');
+}
+
 /** Ten sorted items, the middle one looked at: the five before it are thrown away, and the target 23 is found in three looks. */
 function search() {
   const value = [2, 5, 8, 12, 16, 23, 38, 56, 72, 91];
@@ -322,7 +356,7 @@ function search() {
   'Ten sorted numbers, the middle one marked as the place to look and the five before it faded, because a look at the middle throws half of the list away');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search };
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, tree };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

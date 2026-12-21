@@ -1,0 +1,45 @@
+{
+  "title": "Sort stack using another stack",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/12-stacks-1/README.md",
+  "description": "Sort a stack with the help of one more stack and no other structure, by inserting each value into the second stack where it belongs, moving back the values that are in the way.",
+  "related": [
+    {
+      "slug": "queue-using-two-stacks",
+      "why": "Another job done with two stacks, moving values from one to the other."
+    },
+    {
+      "slug": "min-stack",
+      "why": "Another problem that uses only the top, push and pop of a stack."
+    },
+    {
+      "slug": "valid-parentheses",
+      "why": "A stack used the same way: only the top is ever looked at."
+    }
+  ],
+  "statement": "`Stack` is given: `push(x)`, `pop()` (removes and returns the top), `peek()` (returns the top without removing it), `is_empty()` and `size()`. Its items are hidden: you cannot index it or iterate over it.\n\nWrite `sort_stack(stack)`, which returns a stack that holds the same values with the **smallest on top**, so that popping gives the values in ascending order. You may use **one more `Stack`** and single variables, and nothing else: no list, no `sorted`, no recursion.\n\n- Values may repeat. The returned stack may be the one that was given or the other one.\n- An empty stack is returned as it is.\n- The large tests have 2,000 values, which is fine for the O(n²) method and too much for a method that takes O(n³).\n\n**Example**\n\n```python\ns = Stack()\nfor x in [3, 1, 4, 1, 5]:     # 5 is on top\n    s.push(x)\nt = sort_stack(s)\n# popping t gives 1, 1, 3, 4, 5\n```",
+  "starter": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, x):\n        self._items.append(x)\n\n    def pop(self):\n        return self._items.pop()\n\n    def peek(self):\n        return self._items[-1]\n\n    def is_empty(self):\n        return not self._items\n\n    def size(self):\n        return len(self._items)\n\n\ndef sort_stack(stack):\n    \"\"\"Return a Stack with the same values and the smallest on top, using one more Stack.\"\"\"\n    ...\n",
+  "tests": [
+    "def build(values):\n    s = Stack()\n    for v in values:\n        s.push(v)\n    return s\ndef drain(stack):\n    out = []\n    while not stack.is_empty():\n        out.append(stack.pop())\n    return out",
+    "assert drain(sort_stack(build([3, 1, 4, 1, 5]))) == [1, 1, 3, 4, 5]",
+    "assert drain(sort_stack(build([]))) == []",
+    "assert drain(sort_stack(build([7]))) == [7]",
+    "assert drain(sort_stack(build([2, 1]))) == [1, 2]",
+    "assert drain(sort_stack(build([1, 2]))) == [1, 2]",
+    "assert drain(sort_stack(build([5, 5, 5]))) == [5, 5, 5]",
+    "assert drain(sort_stack(build([-3, 10, 0, -3, 2]))) == [-3, -3, 0, 2, 10]",
+    "assert isinstance(sort_stack(build([2, 1])), Stack)",
+    "x = 9\nfor _ in range(200):\n    values = []\n    for _ in range(x % 13):\n        x = (x * 7919 + 13) % 1000003\n        values.append(x % 10)\n    x = (x * 7919 + 13) % 1000003\n    assert drain(sort_stack(build(values))) == sorted(values), values\nvalues = []\nfor _ in range(2000):\n    x = (x * 7919 + 13) % 1000003\n    values.append(x % 100000)",
+    "assert drain(sort_stack(build(values))) == sorted(values), \"wrong on 2,000 random values\"",
+    "assert drain(sort_stack(build(list(range(2000, 0, -1))))) == list(range(1, 2001))",
+    "assert drain(sort_stack(build(list(range(2000))))) == list(range(2000))"
+  ],
+  "hints": [
+    "Keep the second stack sorted all the time. What has to happen to a new value `v` before it can be pushed on it?",
+    "The values on the second stack that are smaller than `v` are in the way: put them back on the given stack, push `v`, and the loop will take them again.",
+    "Which stack is empty at the end, and which one do you return?"
+  ],
+  "solution": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, x):\n        self._items.append(x)\n\n    def pop(self):\n        return self._items.pop()\n\n    def peek(self):\n        return self._items[-1]\n\n    def is_empty(self):\n        return not self._items\n\n    def size(self):\n        return len(self._items)\n\n\ndef sort_stack(stack):\n    other = Stack()\n    while not stack.is_empty():\n        v = stack.pop()\n        while not other.is_empty() and other.peek() < v:\n            stack.push(other.pop())\n        other.push(v)\n    return other\n",
+  "explanation": "**The idea.** Keep the second stack **sorted at all times**, with the smallest on top. Take the top value `v` of the given stack. In the second stack, the values **smaller than `v` are on top** of where `v` belongs, so move them back to the given stack, push `v`, and carry on: the moved values will be taken again later, each to its own place.\n\n**The invariant.** Before every new value, the second stack holds the values taken so far, in order, with the smallest on top. The loop `while other.peek() < v` stops at the first value that is not smaller than `v`, so pushing `v` keeps the order (equal values stay together). When the given stack is empty, the second one holds everything, sorted.\n\n**Why it is O(n²).** A value can be moved back and forth for every value that is taken after it: for a stack that is already sorted the other way round the work is about n²/2 moves; for a stack that is already in order, none. The lecture's program counts 2,000 moves for a sorted stack of 1,000 values and 1,500,500 for the worst one.\n\n**Checking it.** The tests drain the answer and compare with `sorted` on 200 small random stacks (with repeated values), on 2,000 random values, on a stack in order and on one in the wrong order.\n\n**Complexity.** O(n²) time and O(n) memory for the second stack. Mistakes to avoid: using `<=` in the loop (still correct, but it moves equal values for nothing), and returning the given stack, which is empty."
+}

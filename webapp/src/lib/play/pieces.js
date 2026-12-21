@@ -68,6 +68,7 @@ export const PIECES = {
   'reverse-range': () => import('./widgets/reverseRange.js'),
   'floyd-meet': () => import('./widgets/floydMeet.js'),
   'lru-order': () => import('./widgets/lruOrder.js'),
+  'bracket-stack': () => import('./widgets/bracketStack.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

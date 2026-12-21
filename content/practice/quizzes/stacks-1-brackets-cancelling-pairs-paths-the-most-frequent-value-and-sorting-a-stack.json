@@ -1,0 +1,441 @@
+{
+  "title": "Stacks 1: brackets, cancelling pairs, paths, the most frequent value and sorting a stack",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/12-stacks-1/README.md",
+  "description": "Checking brackets with a stack, cancelling equal neighbours in one pass, simplifying a directory path, a stack of values for each count that pops the most frequent value in O(1), and sorting a stack with one more stack.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `pop` give back from a stack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The value that was pushed first"
+        },
+        {
+          "id": "b",
+          "text": "The smallest value"
+        },
+        {
+          "id": "c",
+          "text": "The value that was pushed last and not popped yet"
+        },
+        {
+          "id": "d",
+          "text": "A value from the middle"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A stack is last in, first out: only the top can be taken."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of `([{}])`, `([)]`, `((` and `())` are balanced?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`([{}])` and `([)]`"
+        },
+        {
+          "id": "b",
+          "text": "Only `([{}])`"
+        },
+        {
+          "id": "c",
+          "text": "`([{}])` and `((`"
+        },
+        {
+          "id": "d",
+          "text": "All four"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`([)]` closes the `[` with the wrong kind, `((` is never closed, and `())` has a closer with nothing open."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the bracket check, why must the stack be empty at the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bracket that was never closed is a failure too, and no closer was wrong"
+        },
+        {
+          "id": "b",
+          "text": "To free the memory"
+        },
+        {
+          "id": "c",
+          "text": "Because the string has an even length"
+        },
+        {
+          "id": "d",
+          "text": "It need not be"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`((` has no wrong closer but leaves two brackets on the stack."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the stack do when a closing bracket arrives and the stack is empty?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The closer is pushed"
+        },
+        {
+          "id": "b",
+          "text": "The closer is ignored"
+        },
+        {
+          "id": "c",
+          "text": "The stack is emptied again"
+        },
+        {
+          "id": "d",
+          "text": "The string is not balanced: there is nothing for the closer to close"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`)(` fails at the first character."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many passes does deleting `()`, `[]` and `{}` pairs take on 10,000 characters of `((((...))))` in the lecture, and how many steps does the stack take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10,000 passes against 5,001 steps"
+        },
+        {
+          "id": "b",
+          "text": "5,001 passes against 10,000 steps (one for each character)"
+        },
+        {
+          "id": "c",
+          "text": "1 pass against 10,000 steps"
+        },
+        {
+          "id": "d",
+          "text": "5,001 passes against 5,001 steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each pass deletes only the middle pair, and rereads the whole string: 25,005,000 characters in all, where the stack reads each character once."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is left of `abbaca` when equal neighbours are deleted again and again?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`aca`"
+        },
+        {
+          "id": "b",
+          "text": "`abc`"
+        },
+        {
+          "id": "c",
+          "text": "`ca`"
+        },
+        {
+          "id": "d",
+          "text": "The empty string"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The `bb` goes, so the two `a`s meet and go too."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Double Character Trouble, why is one pass with a stack enough?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A deleted pair makes the new top meet the next character, which is the case the stack looks at next"
+        },
+        {
+          "id": "b",
+          "text": "It sorts the characters first"
+        },
+        {
+          "id": "c",
+          "text": "The pairs never make new pairs"
+        },
+        {
+          "id": "d",
+          "text": "The stack deletes every pair at once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Everything between the top and the next character is already gone, so they are neighbours."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `aaa` become in Double Character Trouble?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The empty string"
+        },
+        {
+          "id": "b",
+          "text": "`aa`"
+        },
+        {
+          "id": "c",
+          "text": "`aaa`"
+        },
+        {
+          "id": "d",
+          "text": "`a`: a pair is deleted and one `a` stays"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first two cancel, and the third meets an empty stack."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the canonical form of `/a/./b/../../c/`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`/a/c`"
+        },
+        {
+          "id": "b",
+          "text": "`/c`"
+        },
+        {
+          "id": "c",
+          "text": "`/c/`"
+        },
+        {
+          "id": "d",
+          "text": "`/a/b/c`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Go into a, stay, go into b, leave b, leave a, go into c."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Simplify Directory Path, what does `..` do when the stack is empty?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It pops anyway"
+        },
+        {
+          "id": "b",
+          "text": "It adds a `..` to the answer"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: the parent of the root is the root"
+        },
+        {
+          "id": "d",
+          "text": "It stops with an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A pop on an empty stack would fail; the check `if stack` is what makes `/../` come out as `/`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is `/a/.../b` already canonical?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`...` is an ordinary name, not `.` or `..`"
+        },
+        {
+          "id": "b",
+          "text": "`...` means three directories up"
+        },
+        {
+          "id": "c",
+          "text": "`...` is ignored like `.`"
+        },
+        {
+          "id": "d",
+          "text": "Because it is short"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only a name that is exactly `.` or `..` is special."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For the Maximum Frequency stack, after pushing 5, 7, 5, 7, 4, 5, what do the first four pops give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5, 5, 5, 7"
+        },
+        {
+          "id": "b",
+          "text": "5, 7, 5, 4"
+        },
+        {
+          "id": "c",
+          "text": "4, 5, 7, 5"
+        },
+        {
+          "id": "d",
+          "text": "5, 7, 4, 5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "5 first (three times), then 7 (it ties with 5 at 2 and is closer to the top), then 5, then 4."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Maximum Frequency stack, what is kept for each count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list of the values sorted by size"
+        },
+        {
+          "id": "b",
+          "text": "The number of values with that count"
+        },
+        {
+          "id": "c",
+          "text": "A stack of the values that reached that count, in the order they reached it"
+        },
+        {
+          "id": "d",
+          "text": "A queue of the oldest values"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The top of the group with the highest count is the value to pop."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "2,000 pushes and 2,000 pops of the Maximum Frequency stack look at how many items in the lecture's two programs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4,000 either way"
+        },
+        {
+          "id": "b",
+          "text": "2,188,356 with the groups, and 4,000 by counting"
+        },
+        {
+          "id": "c",
+          "text": "About 2,000 either way"
+        },
+        {
+          "id": "d",
+          "text": "2,188,356 items by counting on every pop, and 4,000 steps with the groups"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Counting the whole stack on every pop makes the work grow with the square of the pushes; each step of the groups is O(1)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Sort stack using another stack, why are the values smaller than `v` moved back to the given stack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They belong above `v` in the second stack, so they must be out of the way while `v` is pushed"
+        },
+        {
+          "id": "b",
+          "text": "They are the largest values"
+        },
+        {
+          "id": "c",
+          "text": "To count the moves"
+        },
+        {
+          "id": "d",
+          "text": "They are deleted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The second stack is kept sorted with the smallest on top; the moved values are taken again and go to their own places."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Passing game, a forward pass to player 63 and then a pass `0`: who holds the ball?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Player 63"
+        },
+        {
+          "id": "b",
+          "text": "The player who held it before the forward pass"
+        },
+        {
+          "id": "c",
+          "text": "Player 0"
+        },
+        {
+          "id": "d",
+          "text": "The first player of the game"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A forward pass pushes the holder and a `0` pops it: the stack of holders is back to what it was."
+    }
+  ]
+}

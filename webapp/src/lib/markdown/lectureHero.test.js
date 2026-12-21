@@ -59,6 +59,8 @@ test('the drawings add up: the bits are 90 and the running totals are running to
   assert.match(motifSvg('subsequence'), /aria-label="ace is a subsequence of abcde: the letters a, c and e, at positions 0, 2 and 4, kept in the same order"/);
   assert.match(motifSvg('linkedlist'), /aria-label="A linked list of four nodes, 10, 20, 30 and 40: the head points at the first, each node points at the next, and the last points at nothing"/);
   assert.match(motifSvg('search'), /aria-label="Ten sorted numbers, the middle one marked as the place to look and the five before it faded, because a look at the middle throws half of the list away"/);
+  assert.match(motifSvg('stack'), /aria-label="A stack of four plates, 10, 20, 30 and 40, pushed in that order: only the top plate, 40, can be taken, with an arrow for a push and an arrow for a pop"/);
+  assert.match(motifSvg('tree'), /aria-label="A binary tree of seven nodes, 1 to 7: the root 1 on top with children 2 and 3, node 2 with children 4 and 5 and node 3 with children 6 and 7"/);
 });
 
 test('the introduction drawings add up: 182 lectures with one marked, five boxes for a request, three classes with two links', () => {

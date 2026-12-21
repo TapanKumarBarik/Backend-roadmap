@@ -1625,6 +1625,23 @@ test('lecture 55: c drops b, get b misses, and the cache ends with c, a; a secon
   await context.close();
 });
 
+test('lecture 56: ([]{}) is read with a stack never deeper than 2, and ([)] stops at the ) with the [ on top', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const brackets = await piece(page, 'bracket-stack');
+  assert.match(await caption(brackets), /The string is \(\[\]\{\}\)\. The stack is empty\./);
+  await next(brackets);
+  assert.match(await caption(brackets), /\( opens something, so push it\. It is the only bracket open\./);
+  assert.match(await finish(page, brackets), /The stack was never deeper than 2\./);
+  await brackets.getByRole('button', { name: 'Wrong kind' }).click();
+  assert.match(await finish(page, brackets), /\) has to close the bracket on top, which is \[, and it is a different kind\./);
+  await brackets.getByRole('button', { name: 'Never closed' }).click();
+  assert.match(await finish(page, brackets), /\( is still open, so it is not balanced/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

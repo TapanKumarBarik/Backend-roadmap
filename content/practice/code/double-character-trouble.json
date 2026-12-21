@@ -1,0 +1,46 @@
+{
+  "title": "Double Character Trouble",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/12-stacks-1/README.md",
+  "description": "Repeatedly delete two equal characters that sit next to each other until none are left, and return what remains: one pass with a stack, where a deleted pair can make two new neighbours.",
+  "related": [
+    {
+      "slug": "valid-parentheses",
+      "why": "The same stack: the top is the last character that has not been matched, and a new character is compared with it."
+    },
+    {
+      "slug": "min-stack",
+      "why": "Another use of a stack of characters or numbers where only the top matters."
+    },
+    {
+      "slug": "fix-quadratic-string-building",
+      "why": "Building the answer in a list and joining once, instead of changing the string again and again."
+    }
+  ],
+  "statement": "Write `remove_pairs(s)`, which repeatedly deletes **two equal characters that are next to each other** from the string `s`, until there are none, and returns the string that is left.\n\n- Deleting a pair can make two characters meet that were not neighbours before, so the work is not finished after one look: `\"abbaca\"` becomes `\"aaca\"` (the two `b`s are deleted), then `\"ca\"` (the two `a`s that met are deleted).\n- Three equal characters in a row lose a pair and keep one: `\"aaa\"` becomes `\"a\"`.\n- The answer is the same whichever pair you delete first. If everything is deleted, return the empty string `\"\"`.\n- The large tests have 200,000 characters. Deleting a pair and starting again from the beginning takes too long.\n\n**Examples**\n\n```python\nremove_pairs(\"abbaca\")    # \"ca\"\nremove_pairs(\"azxxzy\")    # \"ay\"\nremove_pairs(\"abba\")      # \"\"\nremove_pairs(\"abc\")       # \"abc\"\n```",
+  "starter": "def remove_pairs(s):\n    \"\"\"Return s after equal neighbouring characters are deleted, two at a time, until none are left.\"\"\"\n    ...\n",
+  "tests": [
+    "def reference(s):\n    while True:\n        t = s\n        for ch in \"abc\":\n            t = t.replace(ch + ch, \"\")\n        if t == s:\n            return s\n        s = t",
+    "assert remove_pairs(\"abbaca\") == \"ca\"",
+    "assert remove_pairs(\"azxxzy\") == \"ay\"",
+    "assert remove_pairs(\"abba\") == \"\"",
+    "assert remove_pairs(\"abc\") == \"abc\"",
+    "assert remove_pairs(\"\") == \"\"",
+    "assert remove_pairs(\"aa\") == \"\"",
+    "assert remove_pairs(\"aaa\") == \"a\"",
+    "assert remove_pairs(\"aabbcc\") == \"\"",
+    "assert remove_pairs(\"abccba\") == \"\"",
+    "x = 5\nfor _ in range(300):\n    s = \"\"\n    for _ in range(x % 15):\n        x = (x * 7919 + 13) % 1000003\n        s += \"abc\"[x % 3]\n    x = (x * 7919 + 13) % 1000003\n    assert remove_pairs(s) == reference(s), s\nhalf = \"abcdefghij\" * 10000",
+    "assert remove_pairs(half + half[::-1]) == \"\", \"too slow or wrong on 200,000 characters that need 100,000 rounds of deleting\"",
+    "assert remove_pairs(\"a\" * 200001) == \"a\"",
+    "assert remove_pairs(\"ab\" * 100000) == \"ab\" * 100000"
+  ],
+  "hints": [
+    "After a pair is deleted, two characters that were far apart become neighbours. Which structure always gives you the last character that is still there?",
+    "Keep the characters that are not deleted on a stack. If the next character equals the top, pop; otherwise push.",
+    "Return the stack joined into a string, and use a list for it, not a string that grows by `+`."
+  ],
+  "solution": "def remove_pairs(s):\n    stack = []\n    for ch in s:\n        if stack and stack[-1] == ch:\n            stack.pop()\n        else:\n            stack.append(ch)\n    return \"\".join(stack)\n",
+  "explanation": "**The slow way.** Delete the pairs you can see, then look again, and repeat until a look changes nothing. A deleted pair can make two new neighbours, so the number of rounds can be as large as half the length: for a string such as `abcd...dcba` every round deletes only the middle pair, and the work is O(n²). Checking it with `replace` in a loop is the reference in the tests.\n\n**The observation.** Read the string from left to right and keep the characters that are **not deleted yet** on a stack. The top is the last one still standing. When the next character equals the top, they are two equal neighbours (everything between them is already gone), so delete them both: pop. Otherwise push it. A deleted pair makes the new top and the next character meet, which is exactly the case the next step looks at.\n\n**Why the order does not matter.** Any pair you delete first, the same string is left, so the left-to-right order is as good as any.\n\n**Checking it.** The tests compare with the slow way on 300 random strings of up to 14 letters, and use a string of 200,000 characters that needs 100,000 rounds of deleting the slow way.\n\n**Complexity.** O(n) time and O(n) memory: each character is pushed once and popped at most once. Mistakes to avoid: building the answer with `+` on a string (use a list and join once), and comparing with the character before in the **original** string instead of the top of the stack."
+}

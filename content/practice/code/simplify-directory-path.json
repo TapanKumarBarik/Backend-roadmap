@@ -1,0 +1,49 @@
+{
+  "title": "Simplify Directory Path",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/12-stacks-1/README.md",
+  "description": "Simplify an absolute Unix path: a stack of directory names, where \"..\" pops one (and does nothing at the root), \".\" and empty names are skipped.",
+  "related": [
+    {
+      "slug": "normalize-url-path",
+      "why": "The same job on the path of a URL, with the same dots and double slashes."
+    },
+    {
+      "slug": "valid-parentheses",
+      "why": "The same stack: a name is opened by going into a directory and closed by \"..\"."
+    },
+    {
+      "slug": "double-character-trouble",
+      "why": "Another stack where a new item can undo the one on top."
+    }
+  ],
+  "statement": "Write `simplify_path(path)`, which turns an **absolute** Unix path into its simplest form, the **canonical path**.\n\n- The path starts with `/`. A name is anything between slashes. `.` means the directory itself, and `..` means the parent directory.\n- Several slashes in a row count as one, and a name that is empty or `.` changes nothing. A `..` at the root stays at the root (the parent of `/` is `/`).\n- The canonical path starts with a single `/`, has a single `/` between names, has **no** `.` or `..`, and does **not** end with `/` (unless it is just `/`).\n- A name made of three or more dots, such as `...`, is an ordinary name.\n- The large tests have 100,000 names. Removing a name and each `..` one at a time from a list, starting the search again, takes too long.\n\n**Examples**\n\n```python\nsimplify_path(\"/home//foo/./bar/../baz/\")   # \"/home/foo/baz\"\nsimplify_path(\"/../\")                       # \"/\"\nsimplify_path(\"/a/./b/../../c/\")            # \"/c\"\nsimplify_path(\"/a/.../b\")                   # \"/a/.../b\"\n```",
+  "starter": "def simplify_path(path):\n    \"\"\"Return the canonical form of an absolute Unix path.\"\"\"\n    ...\n",
+  "tests": [
+    "def reference(path):\n    parts = [p for p in path.split(\"/\") if p not in (\"\", \".\")]\n    while \"..\" in parts:\n        i = parts.index(\"..\")\n        del parts[max(i - 1, 0):i + 1]\n    return \"/\" + \"/\".join(parts)",
+    "assert simplify_path(\"/home//foo/./bar/../baz/\") == \"/home/foo/baz\"",
+    "assert simplify_path(\"/../\") == \"/\"",
+    "assert simplify_path(\"/a/./b/../../c/\") == \"/c\"",
+    "assert simplify_path(\"/a//b////c/d//././/..\") == \"/a/b/c\"",
+    "assert simplify_path(\"/\") == \"/\"",
+    "assert simplify_path(\"//\") == \"/\"",
+    "assert simplify_path(\"/a/b/c\") == \"/a/b/c\"",
+    "assert simplify_path(\"/a/b/c/\") == \"/a/b/c\"",
+    "assert simplify_path(\"/a/.../b\") == \"/a/.../b\"",
+    "assert simplify_path(\"/a/b/../..\") == \"/\"",
+    "assert simplify_path(\"/a/../../b\") == \"/b\"",
+    "assert simplify_path(\"/.hidden/..config\") == \"/.hidden/..config\"",
+    "names = [\"a\", \"b\", \"c\", \"..\", \"..\", \".\", \"\"]\nx = 7\nfor _ in range(300):\n    picks = []\n    for _ in range(x % 11):\n        x = (x * 7919 + 13) % 1000003\n        picks.append(names[x % 7])\n    x = (x * 7919 + 13) % 1000003\n    path = \"/\" + \"/\".join(picks)\n    assert simplify_path(path) == reference(path), path\nbig = \"/\" + \"a/\" * 100000 + \"../\" * 100000",
+    "assert simplify_path(big) == \"/\", \"too slow or wrong on 100,000 names and 100,000 .. in a row\"",
+    "assert simplify_path(\"/\" + \"a/\" * 100000 + \"../\" * 99999) == \"/a\"",
+    "assert simplify_path(\"/../\" * 100000 + \"z\") == \"/z\""
+  ],
+  "hints": [
+    "Split the path on `/`. Which of the pieces change nothing, and which one takes you back out of a directory?",
+    "Keep the names of the directories you are in on a stack: push a name, and pop on `..`.",
+    "What does `..` do when the stack is empty (you are at the root)? What is the answer for an empty stack?"
+  ],
+  "solution": "def simplify_path(path):\n    stack = []\n    for part in path.split(\"/\"):\n        if part == \"..\":\n            if stack:\n                stack.pop()\n        elif part != \"\" and part != \".\":\n            stack.append(part)\n    return \"/\" + \"/\".join(stack)\n",
+  "explanation": "**The slow way.** Split on `/`, drop the empty names and the `.`, then find the first `..`, delete it together with the name before it (or just itself at the root), and search again from the start. Every `..` is found by a new search from the beginning, so a path with many names and then many `..` costs O(n²): the reference in the tests, and what the big test is too big for.\n\n**The observation.** The names are a **path of directories you are in**, and a `..` takes back the last one you went into. That is a stack: go into a directory by pushing its name, and `..` pops the top (and does nothing when the stack is empty: the parent of the root is the root). `.` and empty names change nothing.\n\n**The answer.** The canonical path is a `/` in front of the names joined with `/`. An empty stack gives `/`, so the root needs no special case, and there is never a slash at the end.\n\n**Checking it.** The tests include the usual traps (`/../`, `//`, `/a/.../b`, a name that only starts with dots) and 300 random paths compared with the slow way, and two paths with 100,000 names.\n\n**Complexity.** O(n) time and memory for a path of n characters. Mistakes to avoid: popping from an empty stack at the root, treating `...` as special, and leaving a `/` at the end."
+}

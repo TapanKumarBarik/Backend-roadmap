@@ -1,0 +1,44 @@
+{
+  "title": "Passing game",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/12-stacks-1/README.md",
+  "description": "Follow a ball through forward passes to a player id and back passes (0) that return it to the player who passed it, and say who holds it at the end: a stack of the players who held it.",
+  "related": [
+    {
+      "slug": "min-stack",
+      "why": "Another use of push, pop and top, with the top as the answer."
+    },
+    {
+      "slug": "valid-parentheses",
+      "why": "Another stack where the newest thing is the one that gets undone first."
+    },
+    {
+      "slug": "double-character-trouble",
+      "why": "Another stack of what has not been undone yet."
+    }
+  ],
+  "statement": "A ball is passed between players, who are numbered with positive integers. Write `holder(start, passes)`, which returns the player who holds the ball after all the passes.\n\n- The ball starts with player `start`.\n- A pass `p > 0` sends the ball **forward** to player `p`.\n- A pass `0` sends the ball **back** to the player who passed it to the current holder, and a second `0` goes back again, to the player before that, and so on.\n- A `0` always has somewhere to go back to: the tests never take the ball back past `start`.\n- The large tests have 200,000 passes, so do not search through the whole history on every pass.\n\n**Examples**\n\n```python\nholder(23, [86, 63, 60, 0, 47, 0, 99, 9, 0, 0])    # 63\nholder(5, [])                                       # 5\nholder(5, [7, 0])                                   # 5\n```",
+  "starter": "def holder(start, passes):\n    \"\"\"Return the player who has the ball after all the passes.\"\"\"\n    ...\n",
+  "tests": [
+    "assert holder(23, [86, 63, 60, 0, 47, 0, 99, 9, 0, 0]) == 63",
+    "assert holder(5, []) == 5",
+    "assert holder(5, [7, 0]) == 5",
+    "assert holder(5, [7, 8, 0, 0]) == 5",
+    "assert holder(1, [2, 3, 0, 4, 0, 0]) == 1",
+    "assert holder(10, [20, 0, 30, 0, 40, 0]) == 10",
+    "assert holder(1, [2, 2, 2, 0]) == 2",
+    "assert holder(1, [1, 0]) == 1",
+    "assert holder(9, [3] * 100000 + [0] * 99999) == 3, \"wrong on 100,000 passes forward and 99,999 back\"",
+    "assert holder(9, [3] * 100000 + [0] * 100000) == 9",
+    "x = 1\npasses, depth, want = [], 0, [4]\nfor _ in range(200000):\n    x = (x * 7919 + 13) % 1000003\n    if depth and x % 2 == 0:\n        passes.append(0)\n        want.pop()\n        depth -= 1\n    else:\n        passes.append(x % 1000 + 1)\n        want.append(passes[-1])\n        depth += 1",
+    "assert holder(4, passes) == want[-1], \"wrong on 200,000 random passes\""
+  ],
+  "hints": [
+    "A back pass undoes the most recent forward pass. Which structure undoes the most recent thing first?",
+    "Keep the history of holders on a stack, starting with `start`. What does a forward pass do to it, and what does a back pass do?",
+    "The answer is the top of the stack after the last pass."
+  ],
+  "solution": "def holder(start, passes):\n    history = [start]\n    for p in passes:\n        if p == 0:\n            history.pop()\n        else:\n            history.append(p)\n    return history[-1]\n",
+  "explanation": "**The picture.** Each forward pass **adds** a player to the people who have held the ball, and a back pass **undoes the most recent one**. That is a stack: the top is the current holder, a forward pass pushes, a back pass pops, and the answer is the top at the end.\n\n**Why a stack and not a \"previous\" variable.** One variable remembers only the last holder, but two back passes in a row need the holder before that, and three need one more. The stack keeps all of them in order, and the most recent is the first to go.\n\n**Checking it.** The tests include no passes, a back pass right after a forward one, several in a row, passing to the same player twice (so the stack holds the same id more than once), and 200,000 random passes compared with a second list that follows the same history.\n\n**Complexity.** O(n) time and O(n) memory, one push or pop per pass. Mistakes to avoid: keeping only the last holder, and popping on a forward pass."
+}
