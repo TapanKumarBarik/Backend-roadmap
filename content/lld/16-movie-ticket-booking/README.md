@@ -1,185 +1,304 @@
-# Classic LLD: Movie Ticket Booking — Seat Holds & Optimistic Locking
+# 16 · Movie Ticket Booking: Seat Holds and Optimistic Locking
 
-> **Prerequisites:** [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md), [11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md), [12 · Parking Lot & Elevator](../12-parking-lot-and-elevator/README.md), [13 · Library & Vending Machine](../13-library-and-vending-machine/README.md)  
-> **Reading time:** ~35 minutes  
-> **Audience:** LLD / machine-coding rounds — the classic "two people click the same seat" question
+<!-- hero: lld -->
+**Low-Level Design · Lecture 16 · 70 minutes** · Prerequisites: [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md), [11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md), [12 · Parking Lot & Elevator](../12-parking-lot-and-elevator/README.md) and [13 · Library & Vending Machine](../13-library-and-vending-machine/README.md).
 
-> [!NOTE]
-> **In one line:** Seat availability belongs to the **`(Show, Seat)` pair**, not the physical seat. Selecting seats creates a **temporary hold with a TTL**; paying converts the hold to a booking. Race-safety comes from an **atomic compare-and-set on a versioned row** (optimistic locking), multi-seat requests are **all-or-nothing**, and expiry is evaluated **lazily** so correctness never depends on a background job.
+> [!sixty]
+> 1. **Availability belongs to the `(Show, Seat)` pair**, not to the physical seat. The same seat is free at 4 PM and sold at 7 PM.
+> 2. **Holds, then bookings.** Picking seats creates a temporary hold with a TTL; paying turns the hold into a booking: `AVAILABLE → HELD → BOOKED`.
+> 3. **Check and write are one atomic step.** A compare-and-set on a version number (optimistic locking) decides every transition; the loser gets a clean failure.
+> 4. **All or nothing, in sorted order.** Claim seats in sorted order, and if any one is lost release the ones this request took.
+> 5. **Expiry is read, not swept.** An expired hold counts as free the moment you read it, so correctness never depends on a background job; payment is `extend → charge(key = hold id) → commit`, with a refund if the seat was lost.
 
-> [!TIP]
-> **Golden rule:** Never "check availability, then write" as two steps. The check and the write are **one atomic operation** — a conditional `UPDATE ... WHERE version = :v` in SQL, a CAS in memory, `SET NX EX` in Redis. Everything else in this module is a consequence of that sentence.
+## Roadmap
 
-> [!TIP]
-> **Try it:** Draw `Show → ShowSeat (status, version, hold_id, expires_at) → Booking` in [LLD Studio](/tools/lld-studio/), then run the Python example and watch the 16-thread race produce exactly one winner.
+*"Design BookMyShow. Two users must never get the same seat. People abandon carts, so their seats must come back. Booking three seats must not leave someone with two."* This is the classic concurrency interview. The answer is a small state machine plus one idea: never *check then write*. This lecture builds the idea with runnable code, then the full service.
 
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Movie Ticket Booking (Python PDF)](/notes/lld-study-pack/lld-case-16-movie-ticket-booking.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+After this lecture you will be able to:
 
----
+- model `ShowSeat` and its three states
+- explain optimistic locking with a version column
+- claim many seats atomically, in sorted order, with compensation
+- decide when to retry a failed compare-and-set and when to give up
+- make expiry lazy so no sweeper is needed for correctness
+- confirm a payment safely: extend, charge once, commit or refund
 
-## 1. Interview pressure
+> [!key] **Check and write are ONE atomic step, for ALL the seats, or none.**
 
-Interviewer: *"Design BookMyShow. Users pick seats, pay, and get tickets. Two users must never get the same seat. People abandon carts — their seats must come back. Booking 3 seats must not leave someone with 2."*
+> [!tip] **Try it:** Draw `Show → ShowSeat (status, version, hold_id, expires_at) → Booking` in [LLD Studio](/tools/lld-studio/). PDF: [Movie Ticket Booking](/notes/lld-study-pack/lld-case-16-movie-ticket-booking.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+
+## A puzzle: two clicks, one seat
+
+Two users click seat `B2` at the same moment. Each does *check, then write*: read the status, and if it is free, write `booked`. Interleave the steps below as they would on two threads. Who owns `B2` at the end, and how many confirmations were sent?
+
+```python
+seat = {"status": "free", "owner": None}
+log = []
+
+alice_sees = seat["status"] == "free"        # Alice checks
+bob_sees = seat["status"] == "free"          # Bob checks before Alice writes
+if alice_sees:
+    seat.update(status="booked", owner="alice")
+    log.append("confirm alice")
+if bob_sees:
+    seat.update(status="booked", owner="bob")
+    log.append("confirm bob")
+print(seat["owner"], log)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+bob ['confirm alice', 'confirm bob']
+```
+
+Both passed the check before either wrote, so **both** were confirmed and the last writer silently took the seat. The check and the write were two steps with a gap between them. Everything in this lecture is a way of closing that gap.
+
+</details>
+
+## When this shows up in an interview
 
 **Clarify first:**
 
 | Question | Why it changes the design |
 | :--- | :--- |
-| Hold seats before payment? For how long? | Introduces a `HELD` state, TTL, extension, expiry |
-| Multi-seat booking — all or nothing? | Atomic multi-row claim, ordering, compensation |
-| Single server or many app nodes? | In-process lock vs **shared** store (DB / Redis) |
-| Expected contention (flash sale vs normal)? | Optimistic vs pessimistic vs queue |
-| Payment async or slow? | Hold must outlive the charge (grace extension) |
-| Retries from client / payment webhook? | Idempotency key = `hold_id` |
+| Hold seats before payment? For how long? | Introduces a `HELD` state, a TTL, extension and expiry |
+| Multi-seat booking, all or nothing? | An atomic multi-row claim, ordering, compensation |
+| One server or many app nodes? | An in-process lock versus a **shared** store (DB or Redis) |
+| Expected contention (flash sale or normal)? | Optimistic versus pessimistic versus a queue |
+| Payment async or slow? | The hold must outlive the charge (grace extension) |
+| Retries from the client or payment webhook? | An idempotency key: the hold id |
 
 ```mermaid
 stateDiagram-v2
   [*] --> AVAILABLE
-  AVAILABLE --> HELD: hold(user) [CAS version ok]
-  HELD --> AVAILABLE: release / TTL expired
-  HELD --> HELD: extend (payment grace)
-  HELD --> BOOKED: confirm [payment ok, hold owned]
+  AVAILABLE --> HELD: hold [CAS ok]
+  HELD --> AVAILABLE: release or TTL
+  HELD --> BOOKED: confirm [paid, owned]
   BOOKED --> AVAILABLE: cancel + refund
-  BOOKED --> [*]
 ```
 
-**Step 1: Hold Seats (Sorted CAS)**
+## Step 1: the model
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor U as User
-  participant S as BookingService
-  participant R as ShowSeat rows
+### By hand
 
-  U->>S: hold([A1, A2])
-  S->>R: sort ids, CAS A1 AVAILABLE->HELD
-  S->>R: CAS A2 AVAILABLE->HELD
-  alt any CAS loses
-    S->>R: release seats this hold took
-    S-->>U: 409 SeatUnavailable
-  else all won
-    S-->>U: Hold(id, expires_at, total)
-  end
-```
-
-**Step 2: Confirm & Charge (Idempotent by `hold_id`)**
-
-```mermaid
-sequenceDiagram
-  autonumber
-  participant S as BookingService
-  participant R as ShowSeat rows
-  participant P as PaymentGateway
-
-  Note over S: User calls confirm(hold_id)
-  S->>R: extend expiry (payment grace)
-  S->>P: charge(key = hold_id)
-  S->>R: CAS HELD->BOOKED (owned by hold)
-  Note over S: returns Booking to User
-```
-
----
-
-## 2. Comparison matrix (memorize this)
-
-### Concurrency control options
-
-| Mechanism | Where the guard lives | Behavior under contention | Best for | Watch out |
-| :--- | :--- | :--- | :--- | :--- |
-| **In-process per-show lock** | One mutex per `Show` | Serializes bookings of one show; shows are parallel | Single node, interview baseline | Does not work across app nodes |
-| **Optimistic locking (version CAS)** | `version` column per `ShowSeat` | No waiting; losers get a clean failure | Many nodes + normal/high read:write | Retry only when the version moved for a *benign* reason; a taken seat is a final answer |
-| **Pessimistic row lock** | `SELECT ... FOR UPDATE` on seat rows | Waiters block, lock order matters | Strong guarantees, moderate load | Deadlocks → **sort seat ids**; long lock = hurt throughput |
-| **Redis `SET NX EX` hold** | Key per seat with TTL | Atomic, expires automatically | Flash sales, millions of holds | Two stores (Redis + DB) must agree on `BOOKED`; multi-seat needs Lua |
-| **DB unique constraint** | `UNIQUE(show_id, seat_id)` on booked rows | Second insert fails | **Always** — last line of defense | Not a hold mechanism by itself |
-
-### Core model
+Nouns: `Seat` (row and number, immutable layout), `Show` (movie, screen, time), `ShowSeat` (the state of one seat **for one show**), `Hold`, `Booking`, `PaymentGateway`. The class that gets locked is `ShowSeat`:
 
 | Class | Responsibility | Note |
 | :--- | :--- | :--- |
-| `Screen` / `Seat` | Immutable physical layout | Never carries booking state |
-| `Show` | Movie + screen + start time + pricing | Aggregate root for its seats |
-| `ShowSeat` | `(show, seat)` state: `status`, `version`, `hold_id`, `hold_expires_at`, `price` | **This** is what gets locked/CAS'd |
-| `Hold` | `hold_id`, user, seat ids, expiry, total | Also the payment idempotency key |
-| `Booking` | Confirmed seats + amount | Created only after payment |
-| `PaymentGateway` | Port (`charge`, `refund`) | Fakeable; idempotent by key |
-
-**Domain Entities**
+| `Seat` | Physical layout | Never carries booking state |
+| `Show` | Movie, screen, start time, pricing | Owns its seats |
+| `ShowSeat` | `status`, `version`, `hold_id`, `expires_at`, `price` | **This** is what is compare-and-set |
+| `Hold` | Hold id, user, seats, expiry, total | Also the payment idempotency key |
+| `Booking` | Confirmed seats and amount | Created only after payment |
+| `PaymentGateway` | `charge(key, ...)`, `refund(key)` | A port: fakeable and idempotent |
 
 ```mermaid
 classDiagram
   class Show {
     +show_id
-    +movie
     +start_time
   }
   class ShowSeat {
-    <<immutable row>>
-    +seat_id
     +status
     +version
     +hold_id
-    +hold_expires_at
-    +price_cents
+    +expires_at
   }
   Show "1" --> "*" ShowSeat
 ```
 
-**Service & Seat Store**
+## Step 2: compare-and-set on a version
 
-```mermaid
-classDiagram
-  class ShowSeatStore {
-    +get(seat_id)
-    +compare_and_set(expected, new) bool
-  }
-  class BookingService {
-    +hold(user, seat_ids) Hold
-    +confirm(hold_id, user) Booking
-    +release(hold_id)
-    +sweep() int
-  }
-  BookingService --> ShowSeatStore
+### By hand
+
+Give every row a `version`. To change a seat you say *"set it to held, but only if the version is still the one I read."* If someone else wrote first, the version moved, your write is refused, and you know you lost. No lock is held while you think.
+
+### Step 1: one atomic write
+
+```python
+class Row:
+    def __init__(self):
+        self.status, self.version, self.holder = "free", 0, None
+
+    def cas(self, version, status, holder):
+        if self.version != version:
+            return False
+        self.status, self.holder = status, holder
+        self.version += 1
+        return True
+
+
+b2 = Row()
+seen_by_alice = b2.version
+seen_by_bob = b2.version
+print(b2.cas(seen_by_alice, "held", "alice"))
+print(b2.cas(seen_by_bob, "held", "bob"))
+print(b2.holder, b2.version)
 ```
 
-**Payment Port**
-
-```mermaid
-classDiagram
-  class BookingService {
-    +confirm(hold_id, user) Booking
-  }
-  class PaymentGateway {
-    <<interface>>
-    +charge(key, user, cents)
-    +refund(key)
-  }
-  BookingService --> PaymentGateway
+```text
+True
+False
+alice 1
 ```
 
----
+Both saw version `0`. Alice's write succeeded and moved the version to `1`; Bob's carried the stale `0`, so it was refused. **Exactly one winner**, and the loser got a clean `False`. In SQL this is `UPDATE ... WHERE version = :v` and a row count; in Redis it is `SET NX EX`.
 
-## 3. Walkthrough — holds with optimistic locking
+## Step 3: should the loser retry?
 
-**Requirements**
+### By hand
 
-1. `hold(user, seats)` — all seats or none. Returns a `Hold` with a TTL (5 minutes).
-2. Two users racing for the same seat: **exactly one** wins; the loser gets a clear `SeatUnavailable`.
-3. Overlapping requests (`[A1, A2]` vs `[A2, A3]`) never leave stray holds behind.
-4. `confirm(hold_id)` charges payment **once** (idempotent), then flips seats to `BOOKED`.
-5. Abandoned holds free themselves. **Lazily** (an expired hold counts as free) and **eagerly** (a sweeper cleans the rows).
-6. If the hold expires *while* a slow payment is running, the customer is **refunded**, never charged for seats they do not own.
+A failed compare-and-set has two causes. **Benign:** an unrelated field changed (a price tweak, a sweeper), so a re-read shows the seat is *still free*: retry is right. **Real:** someone took the seat, so a re-read shows it is *not free*: that is a final answer (`409`). Blind retry loops on a hot seat turn one lost race into a retry storm, so classify, then retry at most a few times or fail.
 
-**The algorithm in five lines**
+### Step 1: classify, then retry
 
-1. Sort the seat ids (deterministic order).
-2. For each seat: read row → if not free → fail; else `CAS(version)` to `HELD`.
-3. If any seat fails → release the seats **this hold** already took (CAS back), raise `SeatUnavailable`.
-4. `confirm`: extend expiry (payment grace) → charge with `hold_id` as the key → CAS each seat to `BOOKED`.
-5. If a seat was lost in between → **refund**.
+```python
+class Row:
+    def __init__(self):
+        self.status, self.version, self.holder = "free", 0, None
 
-> In SQL this is one statement and one transaction: `UPDATE show_seat SET status='HELD', ... WHERE show_id=:s AND seat_id IN (:ids) AND <free predicate>` and **roll back unless `rowcount == len(ids)`**. The per-seat CAS + compensation below is the same invariant expressed in a form you can code in an interview.
+    def cas(self, version, status, holder):
+        if self.version != version:
+            return False
+        self.status, self.holder = status, holder
+        self.version += 1
+        return True
+
+
+def take(row, user, tries=3):
+    for _ in range(tries):
+        status, version = row.status, row.version
+        if status != "free":
+            return "taken"                      # a real loss: a final answer
+        if row.cas(version, "held", user):
+            return "won"
+    return "gave up"
+
+
+row = Row()
+print(take(row, "alice"))
+print(take(row, "bob"))
+row2 = Row()
+row2.version = 41                                # a benign bump long ago
+print(take(row2, "cara"), row2.version)
+```
+
+```text
+won
+taken
+won 42
+```
+
+Alice wins; Bob sees `held` and stops at once instead of looping; Cara's seat had an unrelated version bump, which a re-read tolerates. Only the benign case retries. The three-attempt bound is part of the contract.
+
+## Step 4: all or nothing, in sorted order
+
+### By hand
+
+Booking `[A1, A2]` means two compare-and-sets. If the second loses, the first must be **given back**, so a family is never split. And claim in **sorted order**: otherwise Alice asking `[A1, A2]` and Bob asking `[A2, A1]` can each win one seat, then each lose the other, and **both fail** though the show was empty. With sorted order the lowest seat decides the winner.
+
+### Step 1: claim, then compensate
+
+```python
+class Row:
+    def __init__(self):
+        self.status, self.version, self.holder = "free", 0, None
+
+    def cas(self, version, status, holder):
+        if self.version != version:
+            return False
+        self.status, self.holder = status, holder
+        self.version += 1
+        return True
+
+
+def claim(rows, user, seats):
+    taken = []
+    for seat in sorted(seats):
+        row = rows[seat]
+        if row.status == "free" and row.cas(row.version, "held", user):
+            taken.append(seat)
+            continue
+        for s in taken:                          # give back only what this request took
+            rows[s].cas(rows[s].version, "free", None)
+        return None
+    return taken
+
+
+rows = {s: Row() for s in ("A1", "A2", "A3")}
+rows["A2"].cas(0, "held", "bob")
+print(claim(rows, "ann", ["A3", "A2", "A1"]))
+print({s: (r.status, r.holder) for s, r in rows.items()})
+print(claim(rows, "ann", ["A3", "A1"]))
+```
+
+```text
+None
+{'A1': ('free', None), 'A2': ('held', 'bob'), 'A3': ('free', None)}
+['A1', 'A3']
+```
+
+Ann asked for three seats, but Bob already held `A2`. She claimed `A1` first (sorted order), then `A2` lost, so `A1` was given back: nothing of Ann's remains and Bob's hold was untouched. Her second, smaller request succeeds. In SQL this is one statement and `rowcount == n`, or roll back. You write the version with bounded retries and a store in the editor below.
+
+## Step 5: expiry is read, not swept
+
+### By hand
+
+A hold carries `expires_at`. Write the rule once: a seat is free when it is `AVAILABLE`, or `HELD` **and** `expires_at <= now`. Apply that rule on **read**. Then a sweeper that never runs, runs late or runs twice cannot change a single answer; it only tidies rows.
+
+### Step 1: the rule
+
+```python
+def is_free(status, expires, now):
+    return status == "available" or (status == "held" and expires <= now)
+
+
+print(is_free("held", 100, 99), is_free("held", 100, 100), is_free("booked", None, 10**9))
+```
+
+```text
+False True False
+```
+
+At `now = 99` the hold is live; at `100` it has run out (the boundary counts as expired); a booked seat is never free. Correctness comes from this one function, not from a job. The sweeper is the third problem in the editor below.
+
+## Step 6: confirm without charging for a seat you lost
+
+### By hand
+
+Payment can take longer than the hold. So `confirm` does three things in order: **extend** the hold by a grace window, **charge** with the hold id as the idempotency key (a retry or double-click cannot charge twice), then **commit** each seat to `BOOKED` only if it is still ours. If a seat was lost in between, **refund** and release what is still ours.
+
+### Step 1: the order matters
+
+```python
+events = []
+
+
+def confirm(owned_after_charge):
+    events.append("extend")
+    events.append("charge")
+    if owned_after_charge:
+        events.append("commit")
+    else:
+        events.append("refund")
+    return events[-1]
+
+
+print(confirm(True), events)
+events.clear()
+print(confirm(False), events)
+```
+
+```text
+commit ['extend', 'charge', 'commit']
+refund ['extend', 'charge', 'refund']
+```
+
+On the happy path the money is taken and the seats committed; when the seat was lost during the charge the last event is a refund, so the customer is never left paying for seats they do not own. You write the full version with replay safety in the editor below.
+
+## Step 7: the full code
 
 ````carousel
 ```python
@@ -853,33 +972,27 @@ public static class Program
 ```
 ````
 
-**Why the loser does not retry:** a failed CAS has two causes. (a) *Benign*: an unrelated field of the same row changed (price tweak, sweeper), so re-reading shows it is still free → retry is correct. (b) *Real*: someone else now holds it → re-reading shows it is not free → fail with `409`. Blind retry loops on a hot seat turn one lost race into a retry storm against the database; classify, then retry or fail.
+**Why the loser does not retry blindly:** a failed CAS means *benign* (re-read shows free: retry) or *real* (re-read shows taken: `409`). **Why sorted order matters even with CAS:** without it, opposite-order requests can both fail; sorted order lets the lowest contested seat decide the winner.
 
-**Why sorted order matters even with CAS:** without it, `A` asks `[A1, A2]` and `B` asks `[A2, A1]`. A claims A1, B claims A2, each then loses the second seat, each releases — **both fail** though the show had free seats. Sorted order means the lowest contested seat decides the winner deterministically.
-
----
-
-## 4. Concurrency & edge cases
+## Concurrency and edge cases
 
 | # | Scenario | Risk | Mitigation |
 | :--- | :--- | :--- | :--- |
-| 1 | Two users click the same seat | Check-then-write race → double book | Versioned CAS; loser gets `409` |
-| 2 | Multi-seat request partially wins | Family split across rows | Compensate (release what this hold took); in SQL: one statement + `rowcount == n` |
-| 3 | Overlapping requests in opposite order | Both lose (or deadlock if pessimistic) | Sort seat ids before locking/claiming |
-| 4 | User abandons checkout | Seats stuck forever | TTL on the hold; lazy expiry in `is_free` + sweeper |
-| 5 | Sweeper is down | Seats look held | Correctness never depends on it — expiry is evaluated on read |
-| 6 | Payment slower than the hold | Charged but seat re-sold | Extend expiry (grace) before charging; on lost seat → **refund** |
-| 7 | Client double-clicks "Pay" / webhook retries | Charged twice | `hold_id` is the idempotency key; per-hold confirm lock; replay returns the same `Booking` |
-| 8 | Expired holder tries to confirm | Steals a seat now held by someone else | Commit CAS requires `HELD` **and** `hold_id` match |
-| 9 | Release by a stranger | Cancels someone else's hold | `release` checks owner; `_release` only touches rows with *this* `hold_id` |
-| 10 | Price changes after hold | Customer charged a different amount | Price frozen in `ShowSeat`/`Hold.total` at hold time |
-| 11 | Many app nodes | In-process mutex no longer protects | Version CAS lives in the **shared DB** (or Redis); in-memory lock is only a single-node optimization |
-| 12 | Show already started | Selling a dead show | `hold` rejects when `now >= show.start_time` |
-| 13 | Flash sale: 100k users, 400 seats | OCC conflicts hammer the DB | Admission queue/waiting room, Redis hold in front, only winners reach the DB |
-| 14 | One user hoarding seats | Denial of inventory | One active hold per user per show; max seats per hold |
-| 15 | Clock skew between nodes | Hold seen as expired on one node only | Use the **DB/Redis clock** (`now()`) for TTL decisions |
-
-**SQL shape (what the in-memory CAS stands for):**
+| 1 | Two users click the same seat | Check-then-write race: a double booking | A versioned CAS; the loser gets `409` |
+| 2 | A multi-seat request partly wins | A family split across rows | Compensate; in SQL one statement and `rowcount == n` |
+| 3 | Overlapping requests in opposite order | Both lose (or deadlock if pessimistic) | Sort the seat ids first |
+| 4 | The user abandons checkout | Seats stuck forever | A TTL on the hold; lazy expiry plus a sweeper |
+| 5 | The sweeper is down | Seats look held | Expiry is evaluated on read |
+| 6 | Payment is slower than the hold | Charged but the seat re-sold | Extend first; refund on a lost seat |
+| 7 | Double-click or webhook retry | Charged twice | `hold_id` is the idempotency key; replay returns the same booking |
+| 8 | An expired holder tries to confirm | Steals a seat now held by someone else | Commit requires `HELD` **and** a matching `hold_id` |
+| 9 | Release by a stranger | Cancels someone else's hold | Release only rows with *this* `hold_id` |
+| 10 | The price changes after the hold | A different amount charged | Price frozen at hold time |
+| 11 | Many app nodes | An in-process mutex no longer protects | The CAS lives in the shared DB or Redis |
+| 12 | The show already started | Selling a dead show | `hold` rejects when `now >= start_time` |
+| 13 | A flash sale: 100k users, 400 seats | Conflicts hammer the DB | A waiting room or Redis hold in front |
+| 14 | One user hoarding seats | Denial of inventory | One active hold per user per show; a max seat count |
+| 15 | Clock skew between nodes | A hold looks expired on one node | Use the store's clock for TTL decisions |
 
 ```sql
 -- claim one or many seats atomically; free = available OR hold expired
@@ -890,138 +1003,298 @@ UPDATE show_seat
    AND (status = 'AVAILABLE' OR (status = 'HELD' AND hold_expires_at <= now()));
 -- application: if rowcount <> :n  ->  ROLLBACK  and return 409
 
--- safety net no application bug can bypass
+-- the safety net no application bug can bypass
 ALTER TABLE booking_seat ADD CONSTRAINT uq_show_seat UNIQUE (show_id, seat_id);
 ```
 
----
+## Comparison: concurrency control options
 
-## 5. War story — the per-seat loop
+| Mechanism | Where the guard lives | Under contention | Best for | Watch out |
+| :--- | :--- | :--- | :--- | :--- |
+| **In-process per-show lock** | One mutex per show | Serialises one show; shows run in parallel | A single node, the interview baseline | Does not work across nodes |
+| **Optimistic locking** | A `version` column | No waiting; losers fail cleanly | Many nodes, normal or high read:write | Retry only benign conflicts |
+| **Pessimistic row lock** | `SELECT ... FOR UPDATE` | Waiters block | Strong guarantees, moderate load | Deadlocks: sort seat ids |
+| **Redis `SET NX EX`** | A key per seat with a TTL | Atomic, expires on its own | Flash sales | Redis and the DB must agree on `BOOKED` |
+| **DB unique constraint** | `UNIQUE(show_id, seat_id)` | The second insert fails | **Always**: the last line of defence | Not a hold mechanism alone |
 
-A launch-day booking service stored seats in a table and implemented multi-seat booking as the sketch below. **ANTI-PATTERN — not runnable:** it is a pseudocode fragment (`requested`, `is_available`, `mark_booked` are deliberately undefined). The runnable lesson code is the single Python block in section 3.
+## When not to use the heavy version
 
-```text
-# ANTI-PATTERN — sketch only (not runnable): check-then-act without a transaction
-for seat_id in requested:        # no transaction, no lock, no version
-    if is_available(seat_id):
-        mark_booked(seat_id)
-```
+| Situation | Do this instead |
+| :--- | :--- |
+| A single-node 20-minute interview | One lock per show; **name** the version CAS for the real system |
+| No payment step | Skip the hold and booking split; one `BOOKED` write |
+| A tiny hall, low traffic | A pessimistic `FOR UPDATE` on the seat rows is fine |
 
-Alice asked for `[B1, B2]`, Bob for `[B2, B3]`. Each loop interleaved with the other: Alice got B1, Bob got B3, and both passed the availability check for B2 before either wrote it. The last writer won B2, but both received confirmation emails. Thousands of requests split groups across rows or issued duplicate tickets; support spent the weekend issuing refunds.
+## Which tool?
+
+| You see | Do this |
+| :--- | :--- |
+| "Two users, one seat" | A versioned compare-and-set |
+| "Book three seats" | Sorted order, all or nothing, compensation |
+| "Abandoned carts" | A TTL and lazy expiry |
+| "Slow payment" | Extend, charge by hold id, commit or refund |
+| "Many app servers" | The CAS in the shared store |
+| "Flash sale" | A queue or Redis hold in front |
+
+## A recipe
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  actor A as Alice [B1,B2]
-  actor B as Bob [B2,B3]
-  participant DB as seat table
-
-  A->>DB: is B1 free? yes
-  A->>DB: book B1
-  B->>DB: is B2 free? yes
-  A->>DB: is B2 free? yes
-  B->>DB: book B2
-  A->>DB: book B2 (overwrites)
-  B->>DB: book B3
-  Note over A,B: B2 has two owners, both confirmed
+flowchart TD
+  A["Model ShowSeat"] --> B["CAS on version"]
+  B --> C["Sorted all-or-nothing claim"]
+  C --> D["TTL and lazy expiry"]
+  D --> E["Confirm: extend, charge, commit or refund"]
+  E --> F["Unique constraint as a backstop"]
 ```
 
-**Fix, in order of importance:**
+## Tricks and traps
 
-1. **Conditional write** — the availability test is part of the `UPDATE` (version/`status` predicate), so "free" is decided by the database at write time.
-2. **All-or-nothing** — one statement/transaction for the whole seat list; compensate on failure.
-3. **Hold state with TTL** — payment time is no longer a race window.
-4. **`UNIQUE(show_id, seat_id)`** on the bookings table — the bug that slipped through application code is stopped by storage.
-
----
-
-## 6. Anti-patterns
+> [!pitfall]
+> **The per-seat loop.** A launch-day service booked multiple seats with a loop: *is it free? then mark it booked*, with no transaction, lock or version. Alice asked for `[B1, B2]` and Bob for `[B2, B3]`; both passed the check for `B2` before either wrote it. The last writer won `B2`, and both received confirmation emails. Thousands of requests split groups or issued duplicate tickets, and support spent the weekend issuing refunds. **Fix, in order:** a conditional write (the availability test is part of the `UPDATE`), all-or-nothing for the whole list, a hold with a TTL, and `UNIQUE(show_id, seat_id)` so storage stops what application code missed.
 
 | Smell | Fix |
 | :--- | :--- |
-| `Seat.is_booked` on the physical seat | State lives on `ShowSeat` (per show) |
-| `if available: book` as two calls | One conditional/atomic write |
-| Per-seat loop with no rollback | All-or-nothing + compensation (or single SQL statement) |
-| Global lock for all shows | Per-show lock in-process; CAS rows across nodes |
-| Unbounded retry on CAS failure | Retry only benign conflicts; "taken" is a final `409` |
-| Locks acquired in request order | Sort ids first |
-| Hold without expiry | TTL + lazy expiry; sweeper is an optimization |
-| Correctness depends on the sweeper | Evaluate expiry on read (`is_free(now)`) |
-| Charge then hope the seats are still there | Extend → charge → commit; refund if commit loses |
-| Confirm not idempotent | Idempotency key = `hold_id`; per-hold lock |
-| Redis hold and DB booking can disagree | DB is the source of truth for `BOOKED`; unique constraint |
+| `Seat.is_booked` on the physical seat | State lives on `ShowSeat` |
+| `if available: book` as two calls | One conditional, atomic write |
+| A per-seat loop with no rollback | All-or-nothing and compensation |
+| A global lock for all shows | A per-show lock, or row CAS across nodes |
+| Unbounded retry on a failed CAS | Retry benign conflicts only |
+| Locks acquired in request order | Sort the ids first |
+| A hold without expiry | TTL and lazy expiry |
+| Correctness depends on the sweeper | Evaluate expiry on read |
+| Charge, then hope the seats are there | Extend, charge, commit; refund if lost |
+| Confirm that is not idempotent | Key on `hold_id`; store the booking by it |
 
----
+## Real-world examples
 
-## 7. What you'd say in two minutes
+- **BookMyShow, Ticketmaster, airlines:** seat holds with a countdown timer, then payment.
+- **Hotel and appointment booking:** the same hold, confirm and expire pattern.
+- **Stripe-style payments:** idempotency keys so a retry never charges twice.
+- **Inventory reservation in e-commerce:** reserve stock for ten minutes, release on abandon.
 
-> "Availability belongs to the **ShowSeat**, the `(show, seat)` row — the physical `Seat` is immutable. Flow is `AVAILABLE → HELD → BOOKED`, with a five-minute TTL on holds. Every transition is an **optimistic compare-and-set on a version column**: `UPDATE ... WHERE version = :v`; if the row count isn't one, I lost. A multi-seat request sorts the ids, claims each seat, and if any claim loses I release the ones this hold took — in SQL that's one statement with `rowcount == n` or rollback. Sorting prevents the opposite-order mutual failure.
->
-> Expiry is evaluated lazily — an expired hold counts as free — so correctness never depends on a sweeper; the sweeper only keeps the data tidy. For payment I extend the hold, charge with the **hold id as the idempotency key**, then CAS to `BOOKED`; if I lost the seat in between, I refund. On hot seats a failed CAS isn't retried: that's a real `409`. Under flash-sale load I'd put a queue or Redis `SET NX EX` holds in front, keep the DB as source of truth, and add `UNIQUE(show_id, seat_id)` as the last line of defense."
+## Practice
 
----
+Try each item before opening the answer.
 
-## 8. Interview questions
+### 1. By hand
+
+Alice asks for `[A2, A1]` and Bob for `[A1, A2]` at once, on an empty show. With sorted claiming, who wins and how many seats does each end up with?
 
 <details>
-<summary><strong>1. Why is availability a property of `(Show, Seat)` rather than `Seat`? [BASIC]</strong></summary>
+<summary>Answer</summary>
 
-The same physical seat is free for the 4 PM show and sold for the 7 PM show. `Seat` is immutable layout; `ShowSeat` carries `status`, `version`, `hold_id` and `price` for one show.
+Both go for `A1` first. Whoever's CAS lands first wins `A1` and then also gets `A2`; the other loses `A1` immediately and holds nothing. One user gets both seats, the other gets none, and nobody is left with half.
+
+</details>
+
+### 2. Predict the output
+
+```python
+now = 100
+holds = {"A1": 100, "A2": 101}
+print(sorted(s for s, exp in holds.items() if exp <= now))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['A1']
+```
+
+Only `A1` has run out: `100 <= 100`. `A2` is live until time `101`.
+
+</details>
+
+### 3. Find the bug
+
+```python
+def confirm(hold, gateway, seats):
+    gateway.charge(hold.id, hold.total)
+    for s in seats:
+        s.status = "BOOKED"
+```
+
+What can go wrong?
+
+<details>
+<summary>Answer</summary>
+
+The seats are committed without checking they are still **ours** after the slow charge: if the hold expired and another user took a seat, the code books it anyway, double-selling it, and the charge was never refunded. Extend the hold first, and after the charge compare-and-set each seat (`HELD` by this hold id), refunding on a loss.
+
+</details>
+
+### 4. Why a version and not a boolean?
+
+<details>
+<summary>Answer</summary>
+
+A boolean tells you the state, not whether it changed since you looked. A version moves on every write, so "write only if still the version I read" detects any interleaved change, including free-held-free cycles.
+
+</details>
+
+### 5. Redis or the database?
+
+<details>
+<summary>Answer</summary>
+
+Redis `SET NX EX` is excellent for holds under flash-sale load, but the database stays the source of truth for `BOOKED`, with `UNIQUE(show_id, seat_id)` as the backstop, so the two stores cannot both sell a seat.
+
+</details>
+
+### 6. One hold per user
+
+<details>
+<summary>Answer</summary>
+
+Without a limit a script can hold every seat and starve the show. Allow one active hold per user per show and a maximum seat count per hold.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Claim Seats: Sorted, Versioned, All or Nothing](/practice/code/all-or-nothing-seat-claim/):** compare-and-set with bounded retries and compensation.
+- **[Confirm a Hold: Grace, Charge Once, Refund if Lost](/practice/code/confirm-with-grace-and-refund/):** extend, charge by hold id, commit or refund.
+- **[Lazy Expiry: Correct Without the Sweeper](/practice/code/seat-expiry-sweeper/):** the free rule evaluated on read and a sweeper that changes no answer.
+
+More: [Movie Tickets With Expiring Holds](/practice/code/lld-movie-ticket-booking/) (the whole theater).
+
+## What you'd say in two minutes
+
+> "Availability belongs to the **ShowSeat**, the `(show, seat)` row; the physical `Seat` is immutable. The flow is `AVAILABLE → HELD → BOOKED`, with a five-minute TTL on holds. Every transition is an **optimistic compare-and-set on a version column**: `UPDATE ... WHERE version = :v`; if the row count is not one, I lost. A multi-seat request sorts the ids, claims each seat, and if any claim loses I release the ones this request took; in SQL that is one statement with `rowcount == n` or a rollback. Sorting prevents the opposite-order mutual failure.
+>
+> Expiry is evaluated lazily: an expired hold counts as free, so correctness never depends on a sweeper. For payment I extend the hold, charge with the **hold id as the idempotency key**, then CAS to `BOOKED`; if I lost the seat in between, I refund. A failed CAS on a taken seat is a real `409`, not something to retry. Under flash-sale load I would put a queue or Redis `SET NX EX` holds in front, keep the DB as the source of truth, and add `UNIQUE(show_id, seat_id)` as the last line of defence."
+
+## Mini interview Q&A
+
+<details>
+<summary><strong>1. Why is availability a property of `(Show, Seat)`? [BASIC]</strong></summary>
+
+The same physical seat is free for the 4 PM show and sold for the 7 PM show. `Seat` is layout; `ShowSeat` carries the state for one show.
 
 </details>
 
 <details>
 <summary><strong>2. How does optimistic locking prevent a double booking? [BASIC]</strong></summary>
 
-Each row has a `version`. Readers remember it; the write is `UPDATE ... WHERE version = :v`. If another writer committed first the version differs, the update affects zero rows, and the caller knows it lost — no lock held while the user thought about it.
+Each row has a `version`. The write is `UPDATE ... WHERE version = :v`; if another writer committed first the update touches zero rows and the caller knows it lost, with no lock held while the user thought about it.
 
 </details>
 
 <details>
-<summary><strong>3. Optimistic vs pessimistic for seat booking? [TRICKY]</strong></summary>
+<summary><strong>3. Optimistic or pessimistic? [TRICKY]</strong></summary>
 
-Optimistic: no waiting, great when conflicts are occasional; on a hot seat, losers just fail fast. Pessimistic (`FOR UPDATE`): conflicts wait, which holds connections and risks deadlock — sort lock order. For flash sales put a queue/Redis in front so only a few attempts reach the DB.
+Optimistic: no waiting, great when conflicts are occasional; on a hot seat losers fail fast. Pessimistic (`FOR UPDATE`): conflicts wait, which holds connections and risks deadlock, so sort lock order. For flash sales put a queue or Redis in front.
 
 </details>
 
 <details>
 <summary><strong>4. Booking 3 seats must be atomic. How? [SCENARIO]</strong></summary>
 
-In SQL: one `UPDATE ... WHERE seat_id IN (...) AND free` inside a transaction; if `rowcount != 3` roll back. In memory/Redis: claim each seat in sorted order and compensate (release those already taken) on the first failure. Never expose a partial result.
+In SQL: one `UPDATE ... WHERE seat_id IN (...) AND free` in a transaction, rolling back unless `rowcount == 3`. In memory or Redis: claim in sorted order and compensate on the first failure. Never expose a partial result.
 
 </details>
 
 <details>
-<summary><strong>5. What happens when a hold expires during payment? [SCENARIO]</strong></summary>
+<summary><strong>5. What if the hold expires during payment? [SCENARIO]</strong></summary>
 
-Before charging, extend the hold by a payment grace window. If the extension or the final `HELD → BOOKED` CAS fails (the seat was re-held), refund using the same idempotency key and return `HoldExpired`. Never keep money for seats the customer does not own.
+Extend the hold by a grace window before charging. If the final `HELD → BOOKED` CAS fails, refund with the same idempotency key and return `HoldExpired`.
 
 </details>
 
 <details>
 <summary><strong>6. How do you make `confirm` safe against retries? [SCENARIO]</strong></summary>
 
-`hold_id` is the idempotency key for the payment gateway; a per-hold lock serializes duplicates; the service stores the `Booking` by `hold_id` and returns the same object on replay. Webhooks and double-clicks cannot double-charge.
+The hold id is the gateway's idempotency key, a per-hold lock serialises duplicates, and the booking is stored by hold id so a replay returns the same object.
 
 </details>
 
 <details>
-<summary><strong>7. Why not rely on a background job to release expired holds? [TRICKY]</strong></summary>
+<summary><strong>7. Why not rely on a job to release expired holds? [TRICKY]</strong></summary>
 
-Jobs lag, crash, and skew. Treat `HELD and expires_at <= now` as free **inside the read/CAS path**, so the system is correct with zero sweepers; the sweeper just cleans rows and drives metrics.
+Jobs lag, crash and skew. Treat `HELD and expires_at <= now` as free inside the read and CAS path; the sweeper only cleans rows.
 
 </details>
 
 <details>
 <summary><strong>8. This runs on 20 app servers. What changes? [SCENARIO]</strong></summary>
 
-In-process mutexes stop protecting anything. The CAS must happen in shared storage (DB row version or Redis `SET NX EX`/Lua), TTL decisions use the store's clock, and `UNIQUE(show_id, seat_id)` backs it up. The per-show in-memory lock may remain as a node-local contention optimization only.
+In-process mutexes stop protecting anything. The CAS happens in shared storage, TTL decisions use the store's clock, and `UNIQUE(show_id, seat_id)` backs it up.
 
 </details>
 
----
+## Quiz
 
-## 9. One-page cheat sheet
+1. Why is availability a property of the `(Show, Seat)` pair?
+   - A) It is faster
+   - B) The same physical seat can be free for one show and sold for another
+   - C) Seats have no ids
+   - D) Shows are immutable
+2. What does an optimistic compare-and-set do?
+   - A) Locks the row until the user pays
+   - B) Retries forever
+   - C) Writes only if the version is still the one that was read
+   - D) Deletes the row
+3. Why claim seats in sorted order?
+   - A) Opposite-order requests could each win one seat and both fail
+   - B) It looks neat
+   - C) It is faster
+   - D) SQL requires it
+4. A multi-seat claim loses the third seat. What happens to the first two?
+   - A) They stay held
+   - B) The request releases the ones it took
+   - C) They are booked
+   - D) They are deleted
+5. A CAS failed and the re-read shows the seat is held by someone else. What now?
+   - A) Retry in a loop
+   - B) Wait and retry
+   - C) Take it anyway
+   - D) Fail with a final conflict
+6. Why evaluate expiry on read?
+   - A) A late or dead sweeper cannot cause a wrong answer
+   - B) It saves memory
+   - C) Reads are free
+   - D) Sweepers are banned
+7. What is the idempotency key for the payment charge?
+   - A) The user id
+   - B) The seat id
+   - C) The hold id
+   - D) The time
+8. The payment succeeded but a seat was lost meanwhile. What do you do?
+   - A) Book it anyway
+   - B) Refund and release what is still yours
+   - C) Ignore it
+   - D) Charge again
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **B**: per-show state.
+2. **C**: a stale version loses.
+3. **A**: sorted order lets the lowest seat decide.
+4. **B**: compensate, never leave a split.
+5. **D**: a taken seat is a final answer.
+6. **A**: correctness without a job.
+7. **C**: the hold id dedupes retries.
+8. **B**: never keep money for seats you do not own.
+
+</details>
+
+For more practice, take the full quiz set [Movie ticket booking](/practice/quiz/lld-movie-ticket-booking-holds/) (16 questions).
+
+## Glossary
+
+- **ShowSeat:** the state of one seat for one show.
+- **Hold:** a temporary reservation with a TTL.
+- **Compare-and-set (CAS):** write only if the value or version is unchanged.
+- **Optimistic locking:** detect conflicts at write time with a version.
+- **Compensation:** undo the parts of a multi-step action that already succeeded.
+- **Lazy expiry:** treat an expired hold as free when read.
+- **Idempotency key:** an id that makes a retried request harmless.
+
+## One-page cheat sheet
 
 ```text
 MODEL      Seat (immutable)  ->  ShowSeat(status, version, hold_id, expires_at, price)
@@ -1040,14 +1313,28 @@ SCALE      many nodes: CAS in DB/Redis;  flash sale: queue/waiting room in front
 Say aloud: "Check and write are ONE atomic step, for ALL the seats, or none."
 ```
 
----
+## Check yourself
+
+> [!check]
+> - I can model `ShowSeat` and its states
+> - I can explain a versioned compare-and-set
+> - I can claim many seats atomically in sorted order
+> - I can tell a benign CAS failure from a real one
+> - I can make expiry lazy
+> - I can confirm: extend, charge once, commit or refund
+
+## Go deeper on the site
+
+- [Concurrency-Safe Design](../10-concurrency-safe-design/README.md): atomic check-then-act
+- [Parking Lot & Elevator](../12-parking-lot-and-elevator/README.md): a per-lot lock and sorted resources
+- [Library & Vending Machine](../13-library-and-vending-machine/README.md): invariants and holds with expiry
 
 ## Further reading
 
-- Martin Fowler — [Optimistic Offline Lock](https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html) and [Pessimistic Offline Lock](https://martinfowler.com/eaaCatalog/pessimisticOfflineLock.html)
-- Redis — [`SET` with `NX` and `EX`](https://redis.io/docs/latest/commands/set/) and [distributed locks](https://redis.io/docs/latest/develop/use/patterns/distributed-locks/)
-- Microsoft Learn — [`ConcurrentDictionary.TryUpdate`](https://learn.microsoft.com/dotnet/api/system.collections.concurrent.concurrentdictionary-2.tryupdate)
+- Martin Fowler: [Optimistic Offline Lock](https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html) and [Pessimistic Offline Lock](https://martinfowler.com/eaaCatalog/pessimisticOfflineLock.html)
+- Redis: [`SET` with `NX` and `EX`](https://redis.io/docs/latest/commands/set/) and [distributed locks](https://redis.io/docs/latest/develop/use/patterns/distributed-locks/)
+- Microsoft Learn: [`ConcurrentDictionary.TryUpdate`](https://learn.microsoft.com/dotnet/api/system.collections.concurrent.concurrentdictionary-2.tryupdate)
 
 ## Next
 
-**[17 · Ride-Sharing](../17-ride-sharing/README.md)** — Matching and pricing strategies, location updates as an Observer, and claiming a driver atomically.
+**[17 · Ride-Sharing](../17-ride-sharing/README.md)**: matching and pricing strategies, location updates as an Observer, and claiming a driver atomically.

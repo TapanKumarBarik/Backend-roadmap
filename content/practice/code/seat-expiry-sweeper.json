@@ -1,0 +1,61 @@
+{
+  "title": "Lazy Expiry: Correct Without the Sweeper",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/16-movie-ticket-booking/README.md",
+  "description": "Decide whether a held seat is free by reading its expiry time, list the free seats, and write a sweeper that only tidies rows without changing any answer.",
+  "related": [
+    {
+      "slug": "confirm-with-grace-and-refund",
+      "why": "Uses the same expiry rule to decide who owns a held seat."
+    },
+    {
+      "slug": "lld-movie-ticket-booking",
+      "why": "The full theater with holds that expire."
+    }
+  ],
+  "statement": "A background sweeper may be late, down or crashed, so **correctness must not depend on it**: a held seat whose time has run out is simply *free* when you read it. Write three functions over `rows`, a dict from a seat name to `{\"status\": \"AVAILABLE\" | \"HELD\" | \"BOOKED\", \"version\": int, \"hold_id\": ..., \"expires\": ...}`:\n\n- `is_free(row, now)`: `True` when the status is `AVAILABLE`, or `HELD` with `expires <= now`; `False` for `BOOKED` and for a `HELD` seat that has not expired yet.\n- `available_seats(rows, now)`: the **sorted list** of seats for which `is_free` is true. It never changes `rows`.\n- `sweep(rows, now)`: for every `HELD` seat that has expired, set `status` to `AVAILABLE`, `hold_id` and `expires` to `None`, and add `1` to `version`. Return **how many seats it cleaned**. `BOOKED` seats and unexpired holds are never touched, and a second sweep at the same time returns `0`.\n\n`ValueError` for a `now` that is not a number (a `bool` is not), a `rows` that is not a dict, or a row whose status is not one of the three words.\n\n**Example**\n\n```python\nrows = {\"A1\": {\"status\": \"HELD\", \"version\": 3, \"hold_id\": \"h1\", \"expires\": 100},\n        \"A2\": {\"status\": \"BOOKED\", \"version\": 1, \"hold_id\": \"h2\", \"expires\": None}}\navailable_seats(rows, 100)   # ['A1']     (expires <= now: the hold has run out)\nsweep(rows, 100)             # 1\n```",
+  "starter": "def is_free(row, now):\n    ...\n\n\ndef available_seats(rows, now):\n    ...\n\n\ndef sweep(rows, now):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef row(status, version=1, hold_id=None, expires=None):\n    return {\"status\": status, \"version\": version, \"hold_id\": hold_id, \"expires\": expires}\ndef fresh():\n    return {\n        \"A1\": row(\"AVAILABLE\"),\n        \"A2\": row(\"HELD\", 3, \"h1\", 100),\n        \"A3\": row(\"HELD\", 4, \"h2\", 101),\n        \"A4\": row(\"BOOKED\", 7, \"h3\", None),\n        \"A5\": row(\"HELD\", 2, \"h4\", 50),\n        \"B1\": row(\"BOOKED\", 1, \"h5\", 10),\n    }",
+    "assert is_free(row(\"AVAILABLE\"), 0) is True",
+    "assert is_free(row(\"HELD\", 1, \"h\", 100), 99) is False",
+    "assert is_free(row(\"HELD\", 1, \"h\", 100), 100) is True",
+    "assert is_free(row(\"HELD\", 1, \"h\", 100), 101) is True",
+    "assert is_free(row(\"BOOKED\", 1, \"h\", 10), 999) is False",
+    "assert is_free(row(\"BOOKED\", 1, \"h\", None), 0) is False",
+    "assert is_free(row(\"HELD\", 1, \"h\", 100.5), 100.25) is False",
+    "rows = fresh()\nsnap = {k: dict(v) for k, v in rows.items()}",
+    "assert available_seats(rows, 100) == [\"A1\", \"A2\", \"A5\"]",
+    "assert rows == snap",
+    "assert available_seats(rows, 101) == [\"A1\", \"A2\", \"A3\", \"A5\"]",
+    "assert available_seats(rows, 49) == [\"A1\"]",
+    "assert available_seats({}, 0) == []",
+    "assert available_seats({\"B2\": row(\"AVAILABLE\"), \"A1\": row(\"AVAILABLE\"), \"A10\": row(\"AVAILABLE\")}, 0) == [\"A1\", \"A10\", \"B2\"]",
+    "before = available_seats(rows, 100)",
+    "assert sweep(rows, 100) == 2",
+    "assert available_seats(rows, 100) == before",
+    "assert rows[\"A2\"] == {\"status\": \"AVAILABLE\", \"version\": 4, \"hold_id\": None, \"expires\": None}",
+    "assert rows[\"A5\"] == {\"status\": \"AVAILABLE\", \"version\": 3, \"hold_id\": None, \"expires\": None}",
+    "assert rows[\"A3\"] == {\"status\": \"HELD\", \"version\": 4, \"hold_id\": \"h2\", \"expires\": 101}",
+    "assert rows[\"A4\"] == {\"status\": \"BOOKED\", \"version\": 7, \"hold_id\": \"h3\", \"expires\": None}",
+    "assert rows[\"B1\"] == {\"status\": \"BOOKED\", \"version\": 1, \"hold_id\": \"h5\", \"expires\": 10}",
+    "assert rows[\"A1\"] == {\"status\": \"AVAILABLE\", \"version\": 1, \"hold_id\": None, \"expires\": None}",
+    "assert sweep(rows, 100) == 0",
+    "assert sweep(rows, 200) == 1 and rows[\"A3\"][\"version\"] == 5",
+    "assert available_seats(rows, 200) == [\"A1\", \"A2\", \"A3\", \"A5\"]",
+    "assert sweep({}, 5) == 0",
+    "late = fresh()\nlate[\"A3\"][\"expires\"] = 100",
+    "assert sweep(late, 100) == 3",
+    "for bad in (\"100\", None, True, [1]):\n    assert raises(ValueError, available_seats, fresh(), bad)\n    assert raises(ValueError, sweep, fresh(), bad)\nfor bad in (None, [], \"rows\", [(\"A1\", row(\"AVAILABLE\"))]):\n    assert raises(ValueError, available_seats, bad, 0)\n    assert raises(ValueError, sweep, bad, 0)\nweird = {\"A1\": row(\"FREE\")}",
+    "assert raises(ValueError, available_seats, weird, 0) and raises(ValueError, sweep, weird, 0)",
+    "assert raises(ValueError, is_free, row(\"held\"), 0)",
+    "assert raises(ValueError, is_free, row(\"HELD\", 1, \"h\", 5), \"5\")"
+  ],
+  "hints": [
+    "A seat is free when it is `AVAILABLE`, or `HELD` and `expires <= now`. Write that once in `is_free` and reuse it.",
+    "`sweep` only touches `HELD` rows that have expired; remember the version bump and clearing `hold_id` and `expires`."
+  ],
+  "solution": "_STATUSES = (\"AVAILABLE\", \"HELD\", \"BOOKED\")\n\n\ndef _check_now(now):\n    if type(now) is bool or not isinstance(now, (int, float)):\n        raise ValueError(\"now must be a number\")\n\n\ndef _check_rows(rows):\n    if type(rows) is not dict:\n        raise ValueError(\"rows must be a dict\")\n    for r in rows.values():\n        if r[\"status\"] not in _STATUSES:\n            raise ValueError(\"bad status\")\n\n\ndef is_free(row, now):\n    _check_now(now)\n    if row[\"status\"] not in _STATUSES:\n        raise ValueError(\"bad status\")\n    if row[\"status\"] == \"AVAILABLE\":\n        return True\n    return row[\"status\"] == \"HELD\" and row[\"expires\"] <= now\n\n\ndef available_seats(rows, now):\n    _check_now(now)\n    _check_rows(rows)\n    return sorted(seat for seat, r in rows.items() if is_free(r, now))\n\n\ndef sweep(rows, now):\n    _check_now(now)\n    _check_rows(rows)\n    cleaned = 0\n    for r in rows.values():\n        if r[\"status\"] == \"HELD\" and r[\"expires\"] <= now:\n            r[\"status\"] = \"AVAILABLE\"\n            r[\"hold_id\"] = None\n            r[\"expires\"] = None\n            r[\"version\"] += 1\n            cleaned += 1\n    return cleaned\n",
+  "explanation": "The rule `HELD and expires <= now` is evaluated **at read time**, so `is_free` and `available_seats` give the right answer even if no sweeper has ever run. That is the whole point: a sweeper is an optimisation for tidy data and metrics, not a correctness mechanism. A crashed, lagging or clock-skewed sweeper then costs nothing but a few stale rows.\n\nThe tests pin the two things that make the sweeper safe to run any time: it **never changes an answer** (the list of free seats is the same before and after a sweep), and it is **idempotent** (a second sweep at the same time cleans nothing). It bumps the version of the rows it frees so an optimistic writer who read the old row loses its compare-and-set instead of overwriting the cleanup. The boundary `expires == now` counts as expired, the same rule `confirm` uses to decide a hold is gone."
+}

@@ -1,0 +1,441 @@
+{
+  "title": "LLD: movie ticket booking holds",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/16-movie-ticket-booking/README.md",
+  "description": "ShowSeat state, versioned compare-and-set, sorted all-or-nothing claims, lazy expiry and a safe confirm with refund.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is availability a property of `(Show, Seat)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same physical seat can be free for one show and sold for another"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "Seats have no ids"
+        },
+        {
+          "id": "d",
+          "text": "Shows are immutable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Seat` is layout; `ShowSeat` holds the state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What goes wrong with check-then-write for a seat?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is too slow"
+        },
+        {
+          "id": "b",
+          "text": "Two users both pass the check before either writes"
+        },
+        {
+          "id": "c",
+          "text": "It uses too much memory"
+        },
+        {
+          "id": "d",
+          "text": "It needs a sweeper"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The gap between the two steps is the race."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does an optimistic compare-and-set do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Locks the row until payment"
+        },
+        {
+          "id": "b",
+          "text": "Retries forever"
+        },
+        {
+          "id": "c",
+          "text": "Writes only if the version is still the one that was read"
+        },
+        {
+          "id": "d",
+          "text": "Deletes the row"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A stale version loses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Two users hold the same version of a free seat and both CAS. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly one succeeds and the other gets a clean failure"
+        },
+        {
+          "id": "b",
+          "text": "Both succeed"
+        },
+        {
+          "id": "c",
+          "text": "Both fail"
+        },
+        {
+          "id": "d",
+          "text": "The seat is split"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first write moves the version."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why claim seats in sorted order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It looks neat"
+        },
+        {
+          "id": "b",
+          "text": "Opposite-order requests could each win one seat and both fail"
+        },
+        {
+          "id": "c",
+          "text": "SQL requires it"
+        },
+        {
+          "id": "d",
+          "text": "It is faster"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lowest seat decides the winner."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A multi-seat claim loses its third seat. What happens to the first two?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They stay held"
+        },
+        {
+          "id": "b",
+          "text": "They are booked"
+        },
+        {
+          "id": "c",
+          "text": "The request releases the ones it took"
+        },
+        {
+          "id": "d",
+          "text": "They are deleted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "All or nothing: compensation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which seats may a failed claim release?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every requested seat"
+        },
+        {
+          "id": "b",
+          "text": "Every held seat"
+        },
+        {
+          "id": "c",
+          "text": "The most recent hold"
+        },
+        {
+          "id": "d",
+          "text": "Only those this request claimed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Never touch someone else's hold."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A CAS failed but a re-read shows the seat still free. What now?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retry a bounded number of times"
+        },
+        {
+          "id": "b",
+          "text": "Fail with 409 at once"
+        },
+        {
+          "id": "c",
+          "text": "Give up the show"
+        },
+        {
+          "id": "d",
+          "text": "Take a lock"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the version moved: a benign conflict."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A CAS failed and a re-read shows the seat held by another user. What now?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retry in a loop"
+        },
+        {
+          "id": "b",
+          "text": "Fail: it is a final answer"
+        },
+        {
+          "id": "c",
+          "text": "Wait and retry"
+        },
+        {
+          "id": "d",
+          "text": "Overwrite it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Retry loops on hot seats cause storms."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why evaluate expiry on read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It saves memory"
+        },
+        {
+          "id": "b",
+          "text": "Reads are free"
+        },
+        {
+          "id": "c",
+          "text": "A late or dead sweeper cannot cause a wrong answer"
+        },
+        {
+          "id": "d",
+          "text": "Sweepers are banned"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The sweeper only tidies rows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At `now = 100`, is a hold with `expires_at = 100` free?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: the boundary counts as expired"
+        },
+        {
+          "id": "b",
+          "text": "No, it lasts until 101"
+        },
+        {
+          "id": "c",
+          "text": "Only if it was paid"
+        },
+        {
+          "id": "d",
+          "text": "Only for the owner"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`expires_at <= now` means free."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the idempotency key for the payment charge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The user id"
+        },
+        {
+          "id": "b",
+          "text": "The hold id"
+        },
+        {
+          "id": "c",
+          "text": "The seat id"
+        },
+        {
+          "id": "d",
+          "text": "The time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A retry or double-click cannot charge twice."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why extend the hold before charging?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Gateways require it"
+        },
+        {
+          "id": "b",
+          "text": "To raise the price"
+        },
+        {
+          "id": "c",
+          "text": "To reduce the TTL"
+        },
+        {
+          "id": "d",
+          "text": "A slow payment must not lose the seats half-way"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Payment can outlast the hold."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Payment succeeded but a seat was lost meanwhile. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Refund and release what is still yours"
+        },
+        {
+          "id": "b",
+          "text": "Book it anyway"
+        },
+        {
+          "id": "c",
+          "text": "Charge again"
+        },
+        {
+          "id": "d",
+          "text": "Ignore it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Never keep money for seats you do not own."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With 20 app servers, where must the CAS live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In each process"
+        },
+        {
+          "id": "b",
+          "text": "In shared storage such as the database or Redis"
+        },
+        {
+          "id": "c",
+          "text": "In the client"
+        },
+        {
+          "id": "d",
+          "text": "In the load balancer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An in-process mutex protects nothing across nodes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the last line of defence against a double booking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sweeper"
+        },
+        {
+          "id": "b",
+          "text": "A longer TTL"
+        },
+        {
+          "id": "c",
+          "text": "A unique constraint on `(show_id, seat_id)` for booked seats"
+        },
+        {
+          "id": "d",
+          "text": "A retry"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Storage stops what application code missed."
+    }
+  ]
+}
