@@ -1,0 +1,43 @@
+{
+  "title": "Gateway Contract Check",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/04-solid-principles/README.md",
+  "description": "Write the contract test from the Liskov lesson: run the same probes against any gateway and report which ones broke the contract.",
+  "related": [
+    {
+      "slug": "order-processor-di",
+      "why": "Also about code that works with any object that keeps a contract."
+    },
+    {
+      "slug": "tax-by-region",
+      "why": "Also about adding implementations without editing the caller."
+    }
+  ],
+  "statement": "A **payment gateway** is any object with `charge(user_id, cents)`. Its contract: for any input it **returns a `bool`** (a decline is `False`); it never raises for an ordinary decline.\n\nWrite `violations(gateway, probes)`:\n\n- `probes` is a list of `(user_id, cents)` pairs.\n- Call `gateway.charge(user_id, cents)` for **every** probe, in order. Do not stop at the first problem.\n- A probe is a **violation** when the call raises any exception, or when the result is not exactly a `bool` (`True` or `False`; a number, text or `None` counts as a violation).\n- Return a list of `(user_id, cents, reason)` for each violation, in probe order, where `reason` is `\"raised\"` or `\"not a bool\"`. An empty list means the gateway keeps the contract.\n\n**Examples**\n\n```python\nprobes = [(\"kyc_1\", 100), (\"anon\", 100)]\nviolations(StripeGateway(), probes)      # []\nviolations(StrictCrypto(), probes)       # [('anon', 100, 'raised')]\n```",
+  "starter": "def violations(gateway, probes):\n    ...\n",
+  "tests": [
+    "class Good:\n    def charge(self, user_id, cents):\n        return 0 < cents <= 500\nclass Strict:\n    def charge(self, user_id, cents):\n        if not user_id.startswith(\"kyc_\"):\n            raise RuntimeError(\"KYC missing\")\n        return True\nclass Sloppy:\n    def charge(self, user_id, cents):\n        if cents == 0:\n            return None\n        if cents < 0:\n            return 0\n        if cents == 7:\n            return \"yes\"\n        return True\nclass Counting:\n    def __init__(self):\n        self.seen = []\n    def charge(self, user_id, cents):\n        self.seen.append((user_id, cents))\n        return len(self.seen) > 1\nprobes = [(\"kyc_1\", 100), (\"anon\", 100), (\"kyc_1\", 10**9), (\"anon\", 0)]",
+    "assert violations(Good(), probes) == []",
+    "assert violations(Strict(), probes) == [(\"anon\", 100, \"raised\"), (\"anon\", 0, \"raised\")]",
+    "assert violations(Sloppy(), [(\"u\", 5), (\"u\", 0), (\"u\", -1), (\"u\", 7), (\"u\", 9)]) == [(\"u\", 0, \"not a bool\"), (\"u\", -1, \"not a bool\"), (\"u\", 7, \"not a bool\")]",
+    "assert violations(Good(), []) == []",
+    "c = Counting()",
+    "assert violations(c, probes) == [] and c.seen == probes",
+    "class OnlyFalse:\n    def charge(self, user_id, cents):\n        return False",
+    "assert violations(OnlyFalse(), probes) == []",
+    "class Mixed:\n    def charge(self, user_id, cents):\n        if user_id == \"boom\":\n            raise ValueError(\"x\")\n        if user_id == \"num\":\n            return 1\n        return True",
+    "assert violations(Mixed(), [(\"ok\", 1), (\"boom\", 1), (\"num\", 1), (\"ok\", 2), (\"boom\", 2)]) == [(\"boom\", 1, \"raised\"), (\"num\", 1, \"not a bool\"), (\"boom\", 2, \"raised\")]",
+    "class KeyFail:\n    def charge(self, user_id, cents):\n        raise KeyError(\"missing\")",
+    "assert violations(KeyFail(), [(\"a\", 1)]) == [(\"a\", 1, \"raised\")]",
+    "res = violations(Strict(), [(\"anon\", 1)])",
+    "assert isinstance(res, list) and isinstance(res[0], tuple) and len(res[0]) == 3"
+  ],
+  "hints": [
+    "Loop over the probes. Put the `try`/`except` inside the loop, around one `charge` call.",
+    "Use `continue` after recording a raise, so you do not also check the type.",
+    "`type(result) is not bool` rejects `1`, `0` and `None`."
+  ],
+  "solution": "def violations(gateway, probes):\n    found = []\n    for user_id, cents in probes:\n        try:\n            result = gateway.charge(user_id, cents)\n        except Exception:\n            found.append((user_id, cents, \"raised\"))\n            continue\n        if type(result) is not bool:\n            found.append((user_id, cents, \"not a bool\"))\n    return found\n",
+  "explanation": "This is how Liskov substitution is **tested**: write the contract once, and run the same probes against every implementation. A subtype that raises where the base promised a return value, or returns something other than a `bool`, is not substitutable, and the list says exactly which input broke it.\n\nThe `try` is inside the loop so one raising probe does not hide the rest, and `continue` skips the type check for a call that already failed. `type(result) is not bool` is deliberate: `isinstance(1, bool)` is false but `isinstance(True, int)` is true, so comparing the exact type is the only way to reject `1` and `0` while accepting `True` and `False`."
+}

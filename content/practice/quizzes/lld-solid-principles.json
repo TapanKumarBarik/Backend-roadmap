@@ -1,0 +1,441 @@
+{
+  "title": "LLD: SOLID principles",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/04-solid-principles/README.md",
+  "description": "Single responsibility by actor, open/closed with strategies, Liskov contract tests, role interfaces, and dependency inversion with injection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Single Responsibility Principle mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class is responsible to one actor, so it has one reason to change"
+        },
+        {
+          "id": "b",
+          "text": "Each class has exactly one method"
+        },
+        {
+          "id": "c",
+          "text": "Each file holds one class"
+        },
+        {
+          "id": "d",
+          "text": "Each function is under ten lines"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Ask who would request the change: accountant, designer, DBA."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which smell does Open/Closed point at?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A growing `if kind == ...` ladder that every new kind edits"
+        },
+        {
+          "id": "b",
+          "text": "A class with a long name"
+        },
+        {
+          "id": "c",
+          "text": "A function with default arguments"
+        },
+        {
+          "id": "d",
+          "text": "A module with many imports"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Put an interface in front and add one class per kind."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does `stretch(Square(1, 1))` give 16 in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`stretch` has a bug"
+        },
+        {
+          "id": "b",
+          "text": "`Square` weakened the base promise that setting the width does not change the height"
+        },
+        {
+          "id": "c",
+          "text": "Squares have no area"
+        },
+        {
+          "id": "d",
+          "text": "Python rounds the result"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is a Liskov violation caused by the subtype."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a contract test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A test that runs only in production"
+        },
+        {
+          "id": "b",
+          "text": "A test of the interface file's size"
+        },
+        {
+          "id": "c",
+          "text": "One set of checks run against every implementation of an interface"
+        },
+        {
+          "id": "d",
+          "text": "A test that checks a legal contract"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "If a subtype needs its own special case to pass, it is not substitutable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the Interface Segregation Principle ask for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Small role interfaces, so a client depends only on what it calls"
+        },
+        {
+          "id": "b",
+          "text": "One interface for the whole program"
+        },
+        {
+          "id": "c",
+          "text": "An interface per method"
+        },
+        {
+          "id": "d",
+          "text": "No interfaces at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Split by client, not by method."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the composition root?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The base class of a hierarchy"
+        },
+        {
+          "id": "b",
+          "text": "The place, usually `main`, where the real parts are created and passed in"
+        },
+        {
+          "id": "c",
+          "text": "A database table"
+        },
+        {
+          "id": "d",
+          "text": "A file named `root.py`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Business code never creates a database client itself."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `OrderProcessor`, why must a failing `save` stop the notification?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Notifications are slow"
+        },
+        {
+          "id": "b",
+          "text": "Python forbids two calls in a row"
+        },
+        {
+          "id": "c",
+          "text": "The customer must never be told about an order that was not stored"
+        },
+        {
+          "id": "d",
+          "text": "Exceptions are always swallowed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The order of effects matters, and nothing catches the error."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is it right not to apply SOLID?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never; always apply all five"
+        },
+        {
+          "id": "b",
+          "text": "Only in Python"
+        },
+        {
+          "id": "c",
+          "text": "Only in tests"
+        },
+        {
+          "id": "d",
+          "text": "A tiny, stable design where no change is coming"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "SOLID is a cost-of-change tool, not a completeness badge."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a subtype break when it throws where the base promised a return value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Liskov substitution"
+        },
+        {
+          "id": "b",
+          "text": "Single responsibility"
+        },
+        {
+          "id": "c",
+          "text": "Interface segregation"
+        },
+        {
+          "id": "d",
+          "text": "Open/Closed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Callers relied on the base contract and were surprised."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the best fix for `class Square(Rectangle)` with mutable setters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add more setters"
+        },
+        {
+          "id": "b",
+          "text": "Immutable shapes, or a shared `Shape` type, instead of that inheritance"
+        },
+        {
+          "id": "c",
+          "text": "Make `Square` override `area`"
+        },
+        {
+          "id": "d",
+          "text": "Catch the error in `stretch`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Remove the setters that can be coupled."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which is dependency injection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Passing the repository to the service's constructor"
+        },
+        {
+          "id": "b",
+          "text": "Creating the repository inside the service"
+        },
+        {
+          "id": "c",
+          "text": "Using a global container inside domain code"
+        },
+        {
+          "id": "d",
+          "text": "Importing the repository module at the top"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The service receives what it needs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is a Service Locator inside domain code a poor design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dependencies are hidden, so it is DIP in name only"
+        },
+        {
+          "id": "b",
+          "text": "It is slower"
+        },
+        {
+          "id": "c",
+          "text": "It cannot be tested at all"
+        },
+        {
+          "id": "d",
+          "text": "It is not allowed in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Constructor injection makes dependencies visible."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does \"closed for modification\" really cover?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every possible future change"
+        },
+        {
+          "id": "b",
+          "text": "Only private methods"
+        },
+        {
+          "id": "c",
+          "text": "The anticipated axis of change; a truly new axis still needs a refactor"
+        },
+        {
+          "id": "d",
+          "text": "Only test code"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "You do not have to predict everything."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should tax strategies be stateless?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python requires it"
+        },
+        {
+          "id": "b",
+          "text": "One instance can then be shared safely across threads"
+        },
+        {
+          "id": "c",
+          "text": "It makes them faster to import"
+        },
+        {
+          "id": "d",
+          "text": "Strategies cannot have attributes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If a strategy caches, guard it or make it per request."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Can SRP allow a class with 15 public methods?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, if all of them serve the same actor"
+        },
+        {
+          "id": "b",
+          "text": "No, the limit is 7"
+        },
+        {
+          "id": "c",
+          "text": "No, each class has one method"
+        },
+        {
+          "id": "d",
+          "text": "Only if they are static"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Method count is not responsibility count."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which is a sign of over-applying ISP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A role interface used by two clients"
+        },
+        {
+          "id": "b",
+          "text": "A class implementing two roles"
+        },
+        {
+          "id": "c",
+          "text": "One-method interfaces everywhere, 40 of them, with no change pressure"
+        },
+        {
+          "id": "d",
+          "text": "A reader and a writer interface"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Split by client, not by method."
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "title": "Tax by Region",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/04-solid-principles/README.md",
+  "description": "Write a tax calculator where a new region is added by registering a rate, never by editing the calculator.",
+  "related": [
+    {
+      "slug": "order-processor-di",
+      "why": "The processor there takes a rule like this one from outside."
+    },
+    {
+      "slug": "gateway-contract-check",
+      "why": "Also about adding implementations without editing the caller."
+    }
+  ],
+  "statement": "A shop sells in several regions, each with its own tax rate in whole percent. Today the code is a ladder of `if region == \"EU\": ... elif region == \"US\": ...`. Write a `TaxCalculator` where a **new region is a call, not an edit**:\n\n- `TaxCalculator()` starts with no regions.\n- `register(region, percent)` adds a region. `region` is non-empty text and `percent` a whole number from 0 to 100, otherwise `ValueError`. Registering a region that already exists raises `ValueError` (and changes nothing).\n- `tax(region, subtotal)` returns the tax in cents for a subtotal in cents (a whole number of at least 0, otherwise `ValueError`), **rounded half up** using whole-number arithmetic: `(subtotal * percent + 50) // 100`. An unknown region raises `KeyError`.\n- `regions()` returns a **sorted tuple** of the registered region names.\n\n**Examples**\n\n```python\ncalc = TaxCalculator()\ncalc.register(\"US\", 8)\ncalc.register(\"DE\", 19)\ncalc.tax(\"US\", 10000)     # 800\ncalc.tax(\"DE\", 1050)      # 200   (199.5 rounds up)\ncalc.regions()            # ('DE', 'US')\n```",
+  "starter": "class TaxCalculator:\n    def __init__(self):\n        ...\n\n    def register(self, region, percent):\n        ...\n\n    def tax(self, region, subtotal):\n        ...\n\n    def regions(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalc = TaxCalculator()",
+    "assert calc.regions() == ()",
+    "calc.register(\"US\", 8)\ncalc.register(\"DE\", 19)",
+    "assert calc.tax(\"US\", 10000) == 800",
+    "assert calc.tax(\"DE\", 1050) == 200",
+    "assert calc.tax(\"US\", 0) == 0",
+    "assert calc.regions() == (\"DE\", \"US\") and isinstance(calc.regions(), tuple)",
+    "calc.register(\"AE\", 0)",
+    "assert calc.tax(\"AE\", 99999) == 0 and calc.regions() == (\"AE\", \"DE\", \"US\")",
+    "assert calc.tax(\"US\", 6) == 0 and calc.tax(\"US\", 7) == 1",
+    "assert calc.tax(\"US\", 62) == 5 and calc.tax(\"US\", 63) == 5",
+    "calc.register(\"FULL\", 100)",
+    "assert calc.tax(\"FULL\", 1234) == 1234",
+    "assert raises(KeyError, calc.tax, \"XX\", 100)",
+    "assert raises(ValueError, calc.register, \"US\", 9) and calc.tax(\"US\", 10000) == 800",
+    "assert raises(ValueError, calc.register, \"\", 5) and raises(ValueError, calc.register, 5, 5)",
+    "assert raises(ValueError, calc.register, \"NEW\", -1) and raises(ValueError, calc.register, \"NEW\", 101) and raises(ValueError, calc.register, \"NEW\", 7.5) and raises(ValueError, calc.register, \"NEW\", True)",
+    "assert \"NEW\" not in calc.regions()",
+    "assert raises(ValueError, calc.tax, \"US\", -1) and raises(ValueError, calc.tax, \"US\", 1.5) and raises(ValueError, calc.tax, \"US\", True)",
+    "assert raises(KeyError, calc.tax, \"NEW\", 100)",
+    "other = TaxCalculator()",
+    "assert other.regions() == ()",
+    "other.register(\"US\", 10)",
+    "assert other.tax(\"US\", 100) == 10 and calc.tax(\"US\", 100) == 8",
+    "assert calc.tax(\"DE\", 100) == 19",
+    "assert calc.tax(\"DE\", 5) == 1"
+  ],
+  "hints": [
+    "Keep a private dictionary from region to percent. `tax` is one lookup and one expression.",
+    "Check all the arguments in `register` before you store anything.",
+    "Use the exact expression `(subtotal * percent + 50) // 100`."
+  ],
+  "solution": "class TaxCalculator:\n    def __init__(self):\n        self._rates = {}\n\n    def register(self, region, percent):\n        if not isinstance(region, str) or not region:\n            raise ValueError(\"region must be non-empty text\")\n        if type(percent) is not int or not 0 <= percent <= 100:\n            raise ValueError(\"percent must be a whole number from 0 to 100\")\n        if region in self._rates:\n            raise ValueError(f\"{region} is already registered\")\n        self._rates[region] = percent\n\n    def tax(self, region, subtotal):\n        if type(subtotal) is not int or subtotal < 0:\n            raise ValueError(\"subtotal must be a whole number of cents, at least 0\")\n        percent = self._rates[region]\n        return (subtotal * percent + 50) // 100\n\n    def regions(self):\n        return tuple(sorted(self._rates))\n",
+  "explanation": "The calculator contains **no region names**. The rates live in a dictionary that callers fill with `register`, so supporting a new region is a new call at start-up and `tax` is never edited: that is the open/closed principle with the smallest possible mechanism (a data table). If a region needed a rule that is not a percentage, the next step would be a rule **object** with a `calculate` method, as in the lecture's `TaxStrategy`.\n\n`(subtotal * percent + 50) // 100` rounds half up using only whole numbers, so there is no float to drift: `1050 * 19 = 19950`, plus 50 is 20000, divided by 100 is 200. `register` checks everything before it stores, so a refused call changes nothing, and `self._rates[region]` raises `KeyError` by itself for an unknown region."
+}
