@@ -1,0 +1,441 @@
+{
+  "title": "LLD: vending machine and the State pattern",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/13-library-and-vending-machine/02-vending-machine-state-pattern/README.md",
+  "description": "Transition tables, State objects with a stateless design, flip-then-hardware ordering, jams, watchdogs and recovery after a power cut.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When is the State pattern justified?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whenever there is a status field"
+        },
+        {
+          "id": "b",
+          "text": "When the same methods behave differently per mode"
+        },
+        {
+          "id": "c",
+          "text": "Only with hardware"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A label that only gates actions is an enum."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the vending machine, who owns the balance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each state"
+        },
+        {
+          "id": "b",
+          "text": "The coin slot"
+        },
+        {
+          "id": "c",
+          "text": "The context (the machine)"
+        },
+        {
+          "id": "d",
+          "text": "The hardware"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "States stay stateless and can be shared."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the famous vending bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cancel during the motor run refunds while the item still drops"
+        },
+        {
+          "id": "b",
+          "text": "Coins counted twice"
+        },
+        {
+          "id": "c",
+          "text": "Slots renumbered"
+        },
+        {
+          "id": "d",
+          "text": "The display flickers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Item and refund."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Disable the cancel button"
+        },
+        {
+          "id": "b",
+          "text": "Flip to `Dispensing` before touching the hardware, under the lock"
+        },
+        {
+          "id": "c",
+          "text": "Delay the motor"
+        },
+        {
+          "id": "d",
+          "text": "Refund twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An ordering rule, not a cleverer cancel."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where does the slow hardware call run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside the lock"
+        },
+        {
+          "id": "b",
+          "text": "Before the state flips"
+        },
+        {
+          "id": "c",
+          "text": "Outside the lock, after the state has flipped"
+        },
+        {
+          "id": "d",
+          "text": "In a state constructor"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The machine stays responsive but cannot be re-entered."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `insert` do in the `Dispensing` state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is rejected as busy"
+        },
+        {
+          "id": "b",
+          "text": "It adds to the balance"
+        },
+        {
+          "id": "c",
+          "text": "It refunds"
+        },
+        {
+          "id": "d",
+          "text": "It cancels the sale"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The balance cannot change under the sale in progress."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A jam is reported after payment. What happens to the balance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is lost"
+        },
+        {
+          "id": "b",
+          "text": "It is kept, the slot is marked jammed, and the user can choose again or cancel"
+        },
+        {
+          "id": "c",
+          "text": "It is refunded to the card automatically"
+        },
+        {
+          "id": "d",
+          "text": "It is doubled"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A jam is not a sale."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why mark a jammed slot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To print a receipt"
+        },
+        {
+          "id": "b",
+          "text": "To speed up the motor"
+        },
+        {
+          "id": "c",
+          "text": "To lock the machine"
+        },
+        {
+          "id": "d",
+          "text": "So it is never sold again until serviced"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise the next customer pays for nothing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The drop sensor never reports. What protects the machine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A watchdog that treats silence as a jam"
+        },
+        {
+          "id": "b",
+          "text": "Waiting forever"
+        },
+        {
+          "id": "c",
+          "text": "Restarting the OS"
+        },
+        {
+          "id": "d",
+          "text": "Ignoring the sale"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The machine must not stay stuck in Dispensing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the machine recover from a power cut?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From RAM"
+        },
+        {
+          "id": "b",
+          "text": "From a durable intent record and the drop sensor"
+        },
+        {
+          "id": "c",
+          "text": "By guessing"
+        },
+        {
+          "id": "d",
+          "text": "By rebooting twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "RAM is gone after a power cut."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The intent says slot A1, price 65, balance 100, and the sensor says `dropped`. What is the outcome?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Refund 100"
+        },
+        {
+          "id": "b",
+          "text": "Retry the motor"
+        },
+        {
+          "id": "c",
+          "text": "Complete the sale and return 35 in change"
+        },
+        {
+          "id": "d",
+          "text": "Do nothing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The item was delivered."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The same intent but the sensor says `jam`. What is the outcome?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sell the item"
+        },
+        {
+          "id": "b",
+          "text": "Return 35"
+        },
+        {
+          "id": "c",
+          "text": "Retry the motor"
+        },
+        {
+          "id": "d",
+          "text": "Refund 100 and flag the slot as faulty"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Never keep money for an undelivered item."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is `SoldOut` not a machine state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An empty slot is data on the slot, not a different mode of the whole machine"
+        },
+        {
+          "id": "b",
+          "text": "States are expensive"
+        },
+        {
+          "id": "c",
+          "text": "The hardware forbids it"
+        },
+        {
+          "id": "d",
+          "text": "It needs a thread"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Add it only if the whole machine must behave differently."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When does State become an anti-pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "When most state classes only throw and differences are allowed-transition rules"
+        },
+        {
+          "id": "c",
+          "text": "With more than two states"
+        },
+        {
+          "id": "d",
+          "text": "With hardware"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use an enum and a transition table, or a workflow engine."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why store money as integer cents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Integers print faster"
+        },
+        {
+          "id": "b",
+          "text": "Cents are required by law"
+        },
+        {
+          "id": "c",
+          "text": "Floats cannot represent most decimals exactly"
+        },
+        {
+          "id": "d",
+          "text": "Floats cannot be negative"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rounding errors accumulate."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you add card payments?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A payment strategy or port that credits the same balance, or an AwaitingAuthorization state if it is asynchronous"
+        },
+        {
+          "id": "b",
+          "text": "Rewrite every state"
+        },
+        {
+          "id": "c",
+          "text": "Add a boolean to each method"
+        },
+        {
+          "id": "d",
+          "text": "Replace the lock"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Existing states do not change; one new transition from Idle."
+    }
+  ]
+}

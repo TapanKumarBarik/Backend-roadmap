@@ -176473,6 +176473,447 @@
     }
    ]
   },
+  "lld-library-management": {
+   "title": "LLD: library management",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/13-library-and-vending-machine/01-library-management-system/README.md",
+   "description": "Title versus copy, the hold queue invariant and one promote method, fines as a strategy, notifications after the lock, expiring holds.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why split `Title` from `Copy`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reservations are per title, checkouts per copy, and metadata should not be duplicated"
+      },
+      {
+       "id": "b",
+       "text": "Titles are faster"
+      },
+      {
+       "id": "c",
+       "text": "Python needs two classes"
+      },
+      {
+       "id": "d",
+       "text": "Copies have no status"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "50 copies must not repeat the ISBN and name."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why an enum with guards for a copy's status?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Enums are faster"
+      },
+      {
+       "id": "b",
+       "text": "Checkout code is the same in every status; status only decides whether it is allowed"
+      },
+      {
+       "id": "c",
+       "text": "State is deprecated"
+      },
+      {
+       "id": "d",
+       "text": "Copies have one status"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "State classes that only throw are noise."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the library's key invariant?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every copy is shelved"
+      },
+      {
+       "id": "b",
+       "text": "The queue is alphabetical"
+      },
+      {
+       "id": "c",
+       "text": "An `AVAILABLE` copy means the title's queue is empty"
+      },
+      {
+       "id": "d",
+       "text": "Fines are positive"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Otherwise a copy sits free while someone waits."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why one `_promote` method for returns, lapsed holds and new copies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every way of freeing a copy keeps the invariant in one place"
+      },
+      {
+       "id": "b",
+       "text": "It is shorter"
+      },
+      {
+       "id": "c",
+       "text": "It avoids the clock"
+      },
+      {
+       "id": "d",
+       "text": "It sends emails"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Three code paths would eventually disagree."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When must `reserve` be refused?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never"
+      },
+      {
+       "id": "b",
+       "text": "When a copy is available, or the member already waits or holds that title"
+      },
+      {
+       "id": "c",
+       "text": "On weekends"
+      },
+      {
+       "id": "d",
+       "text": "When the queue is empty"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A free copy means just borrow."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A copy comes back and Bob is first in the queue. What is its status?",
+     "options": [
+      {
+       "id": "a",
+       "text": "AVAILABLE"
+      },
+      {
+       "id": "b",
+       "text": "LOANED to Bob"
+      },
+      {
+       "id": "c",
+       "text": "ON_HOLD for Bob, with an expiry"
+      },
+      {
+       "id": "d",
+       "text": "LOST"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It is never visible as AVAILABLE."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Where are notifications sent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Inside the lock"
+      },
+      {
+       "id": "b",
+       "text": "Before the status change"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "After the lock is released"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A slow gateway must not block every checkout."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a good way to carry notifications out of the locked section?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Collect events while changing state and return them to the caller"
+      },
+      {
+       "id": "b",
+       "text": "Call the email service directly"
+      },
+      {
+       "id": "c",
+       "text": "Sleep, then send"
+      },
+      {
+       "id": "d",
+       "text": "Ignore failures"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The caller sends them after the lock."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does a `FinePolicy` strategy buy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lower fines"
+      },
+      {
+       "id": "b",
+       "text": "Rules can change without editing `Library`"
+      },
+      {
+       "id": "c",
+       "text": "No clock"
+      },
+      {
+       "id": "d",
+       "text": "Faster returns"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Student, staff and holiday rules are new policies."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why store money as integer cents?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Integers print faster"
+      },
+      {
+       "id": "b",
+       "text": "Cents are required by law"
+      },
+      {
+       "id": "c",
+       "text": "Floats cannot represent most decimals exactly"
+      },
+      {
+       "id": "d",
+       "text": "Floats cannot be negative"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Rounding errors accumulate."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A late fee uses a cap. When is the cap applied?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To the money, after grace days are forgiven"
+      },
+      {
+       "id": "b",
+       "text": "To the day count first"
+      },
+      {
+       "id": "c",
+       "text": "Before the rate"
+      },
+      {
+       "id": "d",
+       "text": "Never together with grace"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "fee = min(chargeable * rate, cap)."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why does a hold have an expiry?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To print a receipt"
+      },
+      {
+       "id": "b",
+       "text": "To save memory"
+      },
+      {
+       "id": "c",
+       "text": "Holds are optional"
+      },
+      {
+       "id": "d",
+       "text": "So an uncollected copy goes to the next waiter or back on the shelf"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Otherwise one absent member blocks the queue."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How are expired holds processed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only by a sweeper"
+      },
+      {
+       "id": "b",
+       "text": "Lazily on every command plus a periodic sweeper"
+      },
+      {
+       "id": "c",
+       "text": "Only when the member returns"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Nobody may call the library for days."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why inject the clock?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Clocks are slow"
+      },
+      {
+       "id": "b",
+       "text": "To avoid time zones"
+      },
+      {
+       "id": "c",
+       "text": "Expiry and fines are untestable with the wall clock"
+      },
+      {
+       "id": "d",
+       "text": "To make fines cheaper"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Tests control time."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Two members check out the last copy at once. What prevents a double loan?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Read, check and write happen under one lock"
+      },
+      {
+       "id": "b",
+       "text": "A bigger heap"
+      },
+      {
+       "id": "c",
+       "text": "Sorting the members"
+      },
+      {
+       "id": "d",
+       "text": "Retrying forever"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The second sees LOANED and is refused."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A member already has three loans and is first in the queue. What happens at checkout of their held copy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is allowed"
+      },
+      {
+       "id": "b",
+       "text": "It is refused until they return something"
+      },
+      {
+       "id": "c",
+       "text": "The hold is deleted"
+      },
+      {
+       "id": "d",
+       "text": "The copy is lost"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The loan limit still applies to a held copy."
+    }
+   ]
+  },
   "lld-oop-foundations-and-uml": {
    "title": "LLD: OOP foundations and UML",
    "topic": "object-oriented-design",
@@ -178675,6 +179116,447 @@
       "d"
      ],
      "explanation": "A concurrency test must have more contenders than resources."
+    }
+   ]
+  },
+  "lld-vending-machine-state": {
+   "title": "LLD: vending machine and the State pattern",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/13-library-and-vending-machine/02-vending-machine-state-pattern/README.md",
+   "description": "Transition tables, State objects with a stateless design, flip-then-hardware ordering, jams, watchdogs and recovery after a power cut.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "When is the State pattern justified?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Whenever there is a status field"
+      },
+      {
+       "id": "b",
+       "text": "When the same methods behave differently per mode"
+      },
+      {
+       "id": "c",
+       "text": "Only with hardware"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A label that only gates actions is an enum."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In the vending machine, who owns the balance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each state"
+      },
+      {
+       "id": "b",
+       "text": "The coin slot"
+      },
+      {
+       "id": "c",
+       "text": "The context (the machine)"
+      },
+      {
+       "id": "d",
+       "text": "The hardware"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "States stay stateless and can be shared."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the famous vending bug?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cancel during the motor run refunds while the item still drops"
+      },
+      {
+       "id": "b",
+       "text": "Coins counted twice"
+      },
+      {
+       "id": "c",
+       "text": "Slots renumbered"
+      },
+      {
+       "id": "d",
+       "text": "The display flickers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Item and refund."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Disable the cancel button"
+      },
+      {
+       "id": "b",
+       "text": "Flip to `Dispensing` before touching the hardware, under the lock"
+      },
+      {
+       "id": "c",
+       "text": "Delay the motor"
+      },
+      {
+       "id": "d",
+       "text": "Refund twice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An ordering rule, not a cleverer cancel."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where does the slow hardware call run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Inside the lock"
+      },
+      {
+       "id": "b",
+       "text": "Before the state flips"
+      },
+      {
+       "id": "c",
+       "text": "Outside the lock, after the state has flipped"
+      },
+      {
+       "id": "d",
+       "text": "In a state constructor"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The machine stays responsive but cannot be re-entered."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `insert` do in the `Dispensing` state?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is rejected as busy"
+      },
+      {
+       "id": "b",
+       "text": "It adds to the balance"
+      },
+      {
+       "id": "c",
+       "text": "It refunds"
+      },
+      {
+       "id": "d",
+       "text": "It cancels the sale"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The balance cannot change under the sale in progress."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A jam is reported after payment. What happens to the balance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is lost"
+      },
+      {
+       "id": "b",
+       "text": "It is kept, the slot is marked jammed, and the user can choose again or cancel"
+      },
+      {
+       "id": "c",
+       "text": "It is refunded to the card automatically"
+      },
+      {
+       "id": "d",
+       "text": "It is doubled"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A jam is not a sale."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why mark a jammed slot?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To print a receipt"
+      },
+      {
+       "id": "b",
+       "text": "To speed up the motor"
+      },
+      {
+       "id": "c",
+       "text": "To lock the machine"
+      },
+      {
+       "id": "d",
+       "text": "So it is never sold again until serviced"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Otherwise the next customer pays for nothing."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "The drop sensor never reports. What protects the machine?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A watchdog that treats silence as a jam"
+      },
+      {
+       "id": "b",
+       "text": "Waiting forever"
+      },
+      {
+       "id": "c",
+       "text": "Restarting the OS"
+      },
+      {
+       "id": "d",
+       "text": "Ignoring the sale"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The machine must not stay stuck in Dispensing."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How does the machine recover from a power cut?",
+     "options": [
+      {
+       "id": "a",
+       "text": "From RAM"
+      },
+      {
+       "id": "b",
+       "text": "From a durable intent record and the drop sensor"
+      },
+      {
+       "id": "c",
+       "text": "By guessing"
+      },
+      {
+       "id": "d",
+       "text": "By rebooting twice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "RAM is gone after a power cut."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "The intent says slot A1, price 65, balance 100, and the sensor says `dropped`. What is the outcome?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Refund 100"
+      },
+      {
+       "id": "b",
+       "text": "Retry the motor"
+      },
+      {
+       "id": "c",
+       "text": "Complete the sale and return 35 in change"
+      },
+      {
+       "id": "d",
+       "text": "Do nothing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The item was delivered."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "The same intent but the sensor says `jam`. What is the outcome?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sell the item"
+      },
+      {
+       "id": "b",
+       "text": "Return 35"
+      },
+      {
+       "id": "c",
+       "text": "Retry the motor"
+      },
+      {
+       "id": "d",
+       "text": "Refund 100 and flag the slot as faulty"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Never keep money for an undelivered item."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is `SoldOut` not a machine state?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An empty slot is data on the slot, not a different mode of the whole machine"
+      },
+      {
+       "id": "b",
+       "text": "States are expensive"
+      },
+      {
+       "id": "c",
+       "text": "The hardware forbids it"
+      },
+      {
+       "id": "d",
+       "text": "It needs a thread"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Add it only if the whole machine must behave differently."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "When does State become an anti-pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always"
+      },
+      {
+       "id": "b",
+       "text": "When most state classes only throw and differences are allowed-transition rules"
+      },
+      {
+       "id": "c",
+       "text": "With more than two states"
+      },
+      {
+       "id": "d",
+       "text": "With hardware"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use an enum and a transition table, or a workflow engine."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why store money as integer cents?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Integers print faster"
+      },
+      {
+       "id": "b",
+       "text": "Cents are required by law"
+      },
+      {
+       "id": "c",
+       "text": "Floats cannot represent most decimals exactly"
+      },
+      {
+       "id": "d",
+       "text": "Floats cannot be negative"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Rounding errors accumulate."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "How do you add card payments?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A payment strategy or port that credits the same balance, or an AwaitingAuthorization state if it is asynchronous"
+      },
+      {
+       "id": "b",
+       "text": "Rewrite every state"
+      },
+      {
+       "id": "c",
+       "text": "Add a boolean to each method"
+      },
+      {
+       "id": "d",
+       "text": "Replace the lock"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Existing states do not change; one new transition from Idle."
     }
    ]
   },
@@ -309077,6 +309959,38 @@
    "solution": "DIGITS = \"0123456789ABCDEF\"\n\n\ndef to_base(n, base):\n    if n == 0:\n        return \"0\"\n    sign = \"-\" if n < 0 else \"\"\n    n = abs(n)\n    out = []\n    while n > 0:\n        out.append(DIGITS[n % base])   # the lowest digit first\n        n //= base\n    return sign + \"\".join(reversed(out))\n",
    "explanation": "**The idea.** Repeated division. `n % base` is the lowest digit and `n // base` drops it, exactly as `n % 10` and `n // 10` peel off decimal digits. The digits come out lowest first, so reverse them.\n\n**Complexity.** One step per digit: O(log n) for base n. 10¹⁸ in base 2 is 60 steps.\n\n**Why the special cases.** The loop never runs for 0, so 0 needs its own answer. For a negative `n`, `while n > 0` never runs either, and `while n != 0` never stops: `//` rounds down, so `-1 // 2` is `-1` forever. Convert `abs(n)` and put the sign back.\n\n**The other direction** is Horner's method: start at 0 and, for each digit from the left, multiply by the base and add the digit. Python's `int(text, base)` does exactly that, which is how the tests check your answers.\n\n**Mistakes to avoid.** Not reversing. Returning `\"\"` for 0. Lowercase letters. A leading zero from a loop that runs one step too many."
   },
+  "copy-hold-lifecycle": {
+   "title": "Library Copies: Holds and the Reservation Queue",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/13-library-and-vending-machine/01-library-management-system/README.md",
+   "description": "Track each physical copy as AVAILABLE, LOANED or ON_HOLD, queue members per title, and keep one invariant: an available copy means nobody is waiting.",
+   "related": [
+    {
+     "slug": "late-fee-calendar",
+     "why": "The fine policy that runs when a copy comes back."
+    },
+    {
+     "slug": "lld-library-3",
+     "why": "The same idea with counts instead of individual copies."
+    }
+   ],
+   "statement": "Write a class `Library` that tracks **physical copies** and a **FIFO reservation queue per title**. Times are whole numbers of hours.\n\n**Creating one:** `Library(hold_hours=72)` (`hold_hours` a whole number `>= 1`, otherwise `ValueError`).\n\n**Copy status** is one of `\"AVAILABLE\"`, `\"LOANED\"`, `\"ON_HOLD\"`. The invariant: **an `AVAILABLE` copy means the title's queue is empty.** Every way a copy becomes free (a return, a lapsed hold, a new copy) goes through one rule, *promote*: if the queue is not empty, pop its first member and put the copy `ON_HOLD` for that member, expiring at `now + hold_hours`, and report an **event** `(member, isbn, expires)`; otherwise the copy is `AVAILABLE`.\n\n**Methods** (`now` is the current time in hours, `>= 0`)\n\n- `add_copy(copy_id, isbn, now)` registers a new copy and promotes it. Returns the list of events (empty or one event). A copy id used twice raises `ValueError(\"duplicate copy\")`.\n- `reserve(member, isbn, now)` adds the member to the title's queue and returns their **position** (1 = next). `ValueError(\"unknown title\")` if no copy of that title exists; `ValueError(\"copy available\")` if some copy of it is `AVAILABLE` (just borrow); `ValueError(\"already waiting\")` if the member is already in the queue or holds an `ON_HOLD` copy of that title.\n- `checkout(member, copy_id, now)` returns `True` and makes the copy `LOANED` to the member when the copy is `AVAILABLE`, or `ON_HOLD` for **this** member and **not expired** (`now < expires`). Otherwise `False`. A member may have at most **3** loans at once (`False` beyond that); a failed checkout changes nothing. Unknown copy: `ValueError(\"unknown copy\")`.\n- `return_copy(copy_id, now)` takes a `LOANED` copy back and promotes it; returns the events. A copy that is not `LOANED`: `ValueError(\"not loaned\")`.\n- `expire_holds(now)` lapses every `ON_HOLD` copy with `expires <= now` and promotes it (to the next in the queue or `AVAILABLE`). Process copies in the order they were added. Returns all events, in order.\n- `status(copy_id)` returns `(status, member)`; `member` is the borrower or the member the copy is held for, else `None`. An unknown copy raises `ValueError(\"unknown copy\")`.\n- `queue(isbn)` returns the list of waiting members, front first.\n\nAll inputs are validated before any change: `member`, `copy_id`, `isbn` must be non-empty strings and `now` a whole number `>= 0` (a `bool` is not a number), otherwise `ValueError(\"bad input\")`.\n\n**Example**\n\n```python\nlib = Library()\nlib.add_copy(\"c1\", \"isbn-1\", 0)            # []\nlib.checkout(\"ann\", \"c1\", 1)               # True\nlib.reserve(\"bob\", \"isbn-1\", 2)            # 1\nlib.return_copy(\"c1\", 10)                  # [('bob', 'isbn-1', 82)]\nlib.status(\"c1\")                           # ('ON_HOLD', 'bob')\n```",
+   "starter": "class Library:\n    def __init__(self, hold_hours=72):\n        ...\n\n    def add_copy(self, copy_id, isbn, now):\n        ...\n\n    def reserve(self, member, isbn, now):\n        ...\n\n    def checkout(self, member, copy_id, now):\n        ...\n\n    def return_copy(self, copy_id, now):\n        ...\n\n    def expire_holds(self, now):\n        ...\n\n    def status(self, copy_id):\n        ...\n\n    def queue(self, isbn):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef msg(call, *args):\n    try:\n        call(*args)\n    except ValueError as e:\n        return str(e)\n    return None\ndef part1():\n    lib = Library()\n    assert lib.add_copy(\"c1\", \"i1\", 0) == []\n    assert lib.status(\"c1\") == (\"AVAILABLE\", None)\n    assert lib.checkout(\"ann\", \"c1\", 1) is True and lib.status(\"c1\") == (\"LOANED\", \"ann\")\n    assert lib.checkout(\"bob\", \"c1\", 1) is False\n    assert lib.reserve(\"bob\", \"i1\", 2) == 1 and lib.reserve(\"cy\", \"i1\", 3) == 2\n    assert lib.queue(\"i1\") == [\"bob\", \"cy\"]\n    assert msg(lib.reserve, \"bob\", \"i1\", 4) == \"already waiting\"\n    assert lib.return_copy(\"c1\", 10) == [(\"bob\", \"i1\", 82)]\n    assert lib.status(\"c1\") == (\"ON_HOLD\", \"bob\") and lib.queue(\"i1\") == [\"cy\"]\n    assert lib.checkout(\"cy\", \"c1\", 11) is False and lib.checkout(\"ann\", \"c1\", 11) is False\n    assert lib.checkout(\"bob\", \"c1\", 82) is False\n    assert lib.checkout(\"bob\", \"c1\", 81) is True and lib.status(\"c1\") == (\"LOANED\", \"bob\")\n    assert lib.return_copy(\"c1\", 90) == [(\"cy\", \"i1\", 162)]\n    assert lib.queue(\"i1\") == [] and lib.status(\"c1\") == (\"ON_HOLD\", \"cy\")\n    assert lib.expire_holds(161) == [] and lib.status(\"c1\") == (\"ON_HOLD\", \"cy\")\n    assert lib.expire_holds(162) == [] and lib.status(\"c1\") == (\"AVAILABLE\", None)\n    assert msg(lib.return_copy, \"c1\", 163) == \"not loaned\"\n    q = Library(hold_hours=10)\n    q.add_copy(\"a\", \"t\", 0)\n    q.checkout(\"m0\", \"a\", 0)\n    for who in (\"m1\", \"m2\", \"m3\"):\n        q.reserve(who, \"t\", 1)\n    assert q.return_copy(\"a\", 5) == [(\"m1\", \"t\", 15)]\n    assert q.expire_holds(14) == [] and q.expire_holds(15) == [(\"m2\", \"t\", 25)]\n    assert q.status(\"a\") == (\"ON_HOLD\", \"m2\") and q.queue(\"t\") == [\"m3\"]\n    assert q.expire_holds(25) == [(\"m3\", \"t\", 35)] and q.queue(\"t\") == []\n    assert q.expire_holds(35) == [] and q.status(\"a\") == (\"AVAILABLE\", None)\n    return True\ndef part2():\n    a = Library()\n    a.add_copy(\"x1\", \"t\", 0)\n    a.add_copy(\"x2\", \"t\", 0)\n    assert msg(a.reserve, \"p\", \"t\", 1) == \"copy available\"\n    a.checkout(\"p\", \"x1\", 1)\n    assert msg(a.reserve, \"q\", \"t\", 1) == \"copy available\"\n    a.checkout(\"q\", \"x2\", 1)\n    assert a.reserve(\"r\", \"t\", 2) == 1 and a.reserve(\"s\", \"t\", 2) == 2\n    assert a.return_copy(\"x2\", 3) == [(\"r\", \"t\", 75)] and a.return_copy(\"x1\", 3) == [(\"s\", \"t\", 75)]\n    assert msg(a.reserve, \"r\", \"t\", 4) == \"already waiting\"\n    assert msg(a.reserve, \"z\", \"nope\", 4) == \"unknown title\"\n    b = Library()\n    b.add_copy(\"y1\", \"t\", 0)\n    b.checkout(\"m\", \"y1\", 0)\n    b.reserve(\"w\", \"t\", 1)\n    ev = b.add_copy(\"y2\", \"t\", 2)\n    assert ev == [(\"w\", \"t\", 74)] and b.status(\"y2\") == (\"ON_HOLD\", \"w\") and b.queue(\"t\") == []\n    assert msg(b.reserve, \"w\", \"t\", 3) == \"already waiting\"\n    assert b.reserve(\"v\", \"t\", 3) == 1\n    assert msg(b.add_copy, \"y2\", \"t\", 5) == \"duplicate copy\"\n    c = Library()\n    for i in range(4):\n        c.add_copy(\"k%d\" % i, \"u\", 0)\n    assert [c.checkout(\"lee\", \"k%d\" % i, 1) for i in range(4)] == [True, True, True, False]\n    assert c.status(\"k3\") == (\"AVAILABLE\", None)\n    assert c.return_copy(\"k0\", 2) == [] and c.checkout(\"lee\", \"k3\", 3) is True\n    assert msg(c.checkout, \"lee\", \"zz\", 3) == \"unknown copy\"\n    d = Library()\n    d.add_copy(\"d1\", \"t1\", 0)\n    d.add_copy(\"d2\", \"t2\", 0)\n    d.checkout(\"a\", \"d1\", 0)\n    d.checkout(\"b\", \"d2\", 0)\n    d.reserve(\"c\", \"t1\", 1)\n    d.reserve(\"c\", \"t2\", 1)\n    assert d.return_copy(\"d1\", 2) == [(\"c\", \"t1\", 74)]\n    assert msg(d.reserve, \"c\", \"t1\", 3) == \"already waiting\"\n    assert d.return_copy(\"d2\", 5) == [(\"c\", \"t2\", 77)]\n    e = Library()\n    e.add_copy(\"e1\", \"t\", 0)\n    e.checkout(\"a\", \"e1\", 0)\n    e.reserve(\"b\", \"t\", 1)\n    e.return_copy(\"e1\", 2)\n    assert msg(e.reserve, \"b\", \"t\", 3) == \"already waiting\"\n    e2 = Library()\n    e2.add_copy(\"f1\", \"t\", 0)\n    e2.add_copy(\"f2\", \"t\", 0)\n    e2.checkout(\"a\", \"f1\", 0)\n    e2.checkout(\"b\", \"f2\", 0)\n    e2.reserve(\"c\", \"t\", 1)\n    e2.return_copy(\"f1\", 2)\n    assert msg(e2.reserve, \"c\", \"t\", 3) == \"already waiting\"\n    assert msg(e2.reserve, \"d\", \"t\", 3) is None and e2.queue(\"t\") == [\"d\"]\n    return True\ndef part3():\n    h = Library()\n    for i in (1, 2, 3):\n        h.add_copy(\"u%d\" % i, \"t\", 0)\n    h.checkout(\"p\", \"u1\", 0)\n    h.checkout(\"p\", \"u2\", 0)\n    h.checkout(\"q\", \"u3\", 0)\n    h.reserve(\"p\", \"t\", 1)\n    h.return_copy(\"u3\", 2)\n    assert h.status(\"u3\") == (\"ON_HOLD\", \"p\") and h.checkout(\"p\", \"u3\", 3) is True\n    snapshot = h.queue(\"t\")\n    snapshot.append(\"intruder\")\n    assert h.queue(\"t\") == [] and h.queue(\"none\") == []\n    f = Library()\n    f.add_copy(\"g1\", \"t\", 0)\n    f.add_copy(\"g2\", \"t\", 0)\n    f.checkout(\"a\", \"g1\", 0)\n    f.checkout(\"a\", \"g2\", 0)\n    f.reserve(\"b\", \"t\", 1)\n    f.return_copy(\"g1\", 5)\n    f.return_copy(\"g2\", 6)\n    assert f.status(\"g1\") == (\"ON_HOLD\", \"b\") and f.status(\"g2\") == (\"AVAILABLE\", None)\n    f2 = Library(hold_hours=5)\n    f2.add_copy(\"h1\", \"t\", 0)\n    f2.add_copy(\"h2\", \"t\", 0)\n    f2.checkout(\"a\", \"h1\", 0)\n    f2.checkout(\"a\", \"h2\", 0)\n    f2.reserve(\"b\", \"t\", 1)\n    f2.reserve(\"c\", \"t\", 1)\n    assert f2.return_copy(\"h2\", 2) == [(\"b\", \"t\", 7)] and f2.return_copy(\"h1\", 3) == [(\"c\", \"t\", 8)]\n    assert f2.expire_holds(100) == [] and f2.status(\"h2\") == (\"AVAILABLE\", None) and f2.status(\"h1\") == (\"AVAILABLE\", None)\n    g = Library(hold_hours=5)\n    g.add_copy(\"m1\", \"t\", 0)\n    g.add_copy(\"m2\", \"t\", 0)\n    g.checkout(\"a\", \"m1\", 0)\n    g.checkout(\"a\", \"m2\", 0)\n    g.reserve(\"b\", \"t\", 1)\n    g.reserve(\"c\", \"t\", 1)\n    g.reserve(\"d\", \"t\", 1)\n    g.return_copy(\"m1\", 2)\n    g.return_copy(\"m2\", 3)\n    assert g.expire_holds(7) == [(\"d\", \"t\", 12)] and g.status(\"m1\") == (\"ON_HOLD\", \"d\") and g.status(\"m2\") == (\"ON_HOLD\", \"c\")\n    assert g.expire_holds(8) == []\n    for bad in (0, -1, 1.5, True, \"72\", None):\n        assert raises(ValueError, Library, bad)\n    t = Library()\n    for call in (lambda: t.add_copy(\"\", \"i\", 0), lambda: t.add_copy(\"c\", \"\", 0), lambda: t.add_copy(None, \"i\", 0),\n                 lambda: t.add_copy(\"c\", \"i\", -1), lambda: t.add_copy(\"c\", \"i\", 1.5), lambda: t.add_copy(\"c\", \"i\", True)):\n        try:\n            call()\n            assert False\n        except ValueError as e:\n            assert str(e) == \"bad input\"\n    t.add_copy(\"c\", \"i\", 0)\n    for call in (lambda: t.checkout(\"\", \"c\", 0), lambda: t.checkout(\"m\", \"\", 0), lambda: t.checkout(\"m\", \"c\", -1),\n                 lambda: t.reserve(\"\", \"i\", 0), lambda: t.reserve(\"m\", \"\", 0), lambda: t.return_copy(\"\", 0), lambda: t.expire_holds(-1)):\n        assert raises(ValueError, call)\n    assert t.status(\"c\") == (\"AVAILABLE\", None) and t.queue(\"i\") == [] and t.queue(\"other\") == []\n    assert msg(t.status, \"nope\") == \"unknown copy\"\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()"
+   ],
+   "hints": [
+    "Write one private `_promote(copy_id, now, events)` and call it from `add_copy`, `return_copy` and `expire_holds`.",
+    "`reserve` must refuse when any copy of the title is `AVAILABLE`, and when the member already waits or holds a copy of that title.",
+    "A hold is valid while `now < expires`; it lapses at `now >= expires`."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef _text(x):\n    return type(x) is str and x != \"\"\n\n\nclass Library:\n    def __init__(self, hold_hours=72):\n        if not _whole(hold_hours) or hold_hours < 1:\n            raise ValueError(\"hold_hours must be a whole number >= 1\")\n        self._hold = hold_hours\n        self._order = []\n        self._copy = {}\n        self._queues = {}\n\n    @staticmethod\n    def _now(now):\n        if not _whole(now) or now < 0:\n            raise ValueError(\"bad input\")\n\n    def _promote(self, copy_id, now, events):\n        copy = self._copy[copy_id]\n        queue = self._queues[copy[\"isbn\"]]\n        if queue:\n            member = queue.pop(0)\n            copy.update(status=\"ON_HOLD\", member=member, expires=now + self._hold)\n            events.append((member, copy[\"isbn\"], copy[\"expires\"]))\n        else:\n            copy.update(status=\"AVAILABLE\", member=None, expires=None)\n\n    def add_copy(self, copy_id, isbn, now):\n        if not _text(copy_id) or not _text(isbn):\n            raise ValueError(\"bad input\")\n        self._now(now)\n        if copy_id in self._copy:\n            raise ValueError(\"duplicate copy\")\n        self._copy[copy_id] = {\"isbn\": isbn, \"status\": \"AVAILABLE\", \"member\": None, \"expires\": None}\n        self._order.append(copy_id)\n        self._queues.setdefault(isbn, [])\n        events = []\n        self._promote(copy_id, now, events)\n        return events\n\n    def reserve(self, member, isbn, now):\n        if not _text(member) or not _text(isbn):\n            raise ValueError(\"bad input\")\n        self._now(now)\n        copies = [c for c in self._copy.values() if c[\"isbn\"] == isbn]\n        if not copies:\n            raise ValueError(\"unknown title\")\n        if any(c[\"status\"] == \"AVAILABLE\" for c in copies):\n            raise ValueError(\"copy available\")\n        if member in self._queues[isbn] or any(c[\"status\"] == \"ON_HOLD\" and c[\"member\"] == member for c in copies):\n            raise ValueError(\"already waiting\")\n        self._queues[isbn].append(member)\n        return len(self._queues[isbn])\n\n    def checkout(self, member, copy_id, now):\n        if not _text(member) or not _text(copy_id):\n            raise ValueError(\"bad input\")\n        self._now(now)\n        if copy_id not in self._copy:\n            raise ValueError(\"unknown copy\")\n        copy = self._copy[copy_id]\n        loans = sum(1 for c in self._copy.values() if c[\"status\"] == \"LOANED\" and c[\"member\"] == member)\n        if loans >= 3:\n            return False\n        ok = copy[\"status\"] == \"AVAILABLE\" or (copy[\"status\"] == \"ON_HOLD\" and copy[\"member\"] == member and now < copy[\"expires\"])\n        if not ok:\n            return False\n        copy.update(status=\"LOANED\", member=member, expires=None)\n        return True\n\n    def return_copy(self, copy_id, now):\n        if not _text(copy_id):\n            raise ValueError(\"bad input\")\n        self._now(now)\n        if copy_id not in self._copy or self._copy[copy_id][\"status\"] != \"LOANED\":\n            raise ValueError(\"not loaned\")\n        events = []\n        self._promote(copy_id, now, events)\n        return events\n\n    def expire_holds(self, now):\n        self._now(now)\n        events = []\n        for copy_id in self._order:\n            copy = self._copy[copy_id]\n            if copy[\"status\"] == \"ON_HOLD\" and copy[\"expires\"] <= now:\n                self._promote(copy_id, now, events)\n        return events\n\n    def status(self, copy_id):\n        if copy_id not in self._copy:\n            raise ValueError(\"unknown copy\")\n        copy = self._copy[copy_id]\n        return (copy[\"status\"], copy[\"member\"])\n\n    def queue(self, isbn):\n        return list(self._queues.get(isbn, []))\n",
+   "explanation": "The design rests on **one invariant**: an `AVAILABLE` copy means the queue for that title is empty. To keep it true there is exactly one place that frees a copy, `_promote`: if somebody is waiting, the copy goes `ON_HOLD` for the first member, otherwise it becomes `AVAILABLE`. A return, a lapsed hold and a brand-new copy all call it, so they cannot disagree. `reserve` refuses when a copy is `AVAILABLE` for the same reason: a queue behind a free copy would break the invariant.\n\nNotifications are modelled as **events returned** by each command: the library collects `(member, isbn, expires)` while it is changing state and hands them back, so the caller notifies *after* the work is done. That is the \"never notify inside the lock\" rule of the lecture, in a form you can test. Holds carry an expiry; `checkout` refuses a lapsed one (`now < expires`) and `expire_holds` passes the copy on, processing copies in insertion order so the result is deterministic."
+  },
   "copy-list-with-random-pointer": {
    "title": "Copy List (with a random pointer)",
    "topic": "linked-lists-and-trees",
@@ -318117,6 +319031,67 @@
    ],
    "solution": "def last_survivor(n, k):\n    pos = 0                          # 0-based survivor of a circle of 1\n    for size in range(2, n + 1):\n        pos = (pos + k) % size       # one more person, k places shift\n    return pos + 1\n",
    "explanation": "**The idea.** This is the Josephus problem. Number the seats 0 to size - 1. In a circle of size people the first to leave is at (k - 1) % size, and the counting restarts at the next seat, k % size. The size - 1 people left form a smaller circle of the same kind, only with its seat 0 at k % size. So if s is the survivor's seat in a circle of size - 1, the survivor's seat in a circle of size is (s + k) % size. Start from a circle of one person, s = 0, and grow it to n: n - 1 steps of one addition and one remainder each.\n\n**k = 2 has a closed form.** Write n = 2^a + L with 0 <= L < 2^a: the survivor is 2L + 1 (1-based). After L people have left, 2^a remain and the count starts at person 2L + 1, and in a circle of a power of 2 the person the count starts with always survives. In binary, the answer is n with its top bit moved to the bottom: 100 = 1100100 becomes 1001001 = 73.\n\n**Complexity.** O(n) time and O(1) memory, independent of k. A list simulation is O(n²) for small k (each removal shifts the list), and stepping k places at a time is O(n × k). A balanced tree or a Fenwick tree simulation is O(n log n), more code for the same answer.\n\n**Where it is used.** Round-robin elimination and counting-out games, which is where the puzzle comes from (the historian Flavius Josephus); circular buffers and token rings, where \"k places further, mod the size\" is the everyday step; and as a model for turning a simulation into a recurrence on the problem size.\n\n**Mistakes to avoid.** Simulating with a list for n = 10⁶. Mixing 0-based and 1-based numbering: the recurrence is 0-based, so add 1 at the end. Using `(pos + k) % n` with the final n at every step instead of the current size. Starting the loop at size 1, which shifts every answer."
+  },
+  "late-fee-calendar": {
+   "title": "Late Fee: Grace, Cap and Closed Days",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/13-library-and-vending-machine/01-library-management-system/README.md",
+   "description": "A fine policy as a pure function: count only the days the library is open, forgive a grace period, then cap the total, all in integer cents.",
+   "related": [
+    {
+     "slug": "copy-hold-lifecycle",
+     "why": "The return that triggers the fine."
+    },
+    {
+     "slug": "lld-library-2",
+     "why": "Fines inside a lending system."
+    }
+   ],
+   "statement": "Fines are a **strategy**: the library asks a policy \"what do I charge?\" and does not hard-code the rule. Write the policy as a pure function:\n\n`late_fee(due_day, return_day, per_day_cents, grace_days=0, cap_cents=None, closed_days=())`\n\n- Days are whole numbers (day 0, 1, 2, ...). A book is **late** on every day `d` with `due_day < d <= return_day`, **except** days listed in `closed_days` (holidays when the library is shut: they never count).\n- The first `grace_days` late days are free: the number of **chargeable** days is `max(0, late_days - grace_days)`.\n- The fee is `chargeable * per_day_cents`, but never more than `cap_cents` when a cap is given.\n- Returned on or before the due day: fee `0`.\n\nMoney is **integer cents**. Raise `ValueError` when `due_day`, `return_day`, `per_day_cents` or `grace_days` is not a whole number `>= 0` (a `bool` is not a number), when `cap_cents` is given but is not a whole number `>= 0`, or when `closed_days` is not a tuple, list or set of whole numbers `>= 0`. Returning before the due day is allowed and costs `0`.\n\n**Examples**\n\n```python\nlate_fee(10, 14, 25)                          # 100   four late days at 25\nlate_fee(10, 14, 25, grace_days=2)            # 50\nlate_fee(10, 14, 25, cap_cents=60)            # 60\nlate_fee(10, 14, 25, closed_days={12, 13})    # 50    two of the four days were holidays\nlate_fee(10, 8, 25)                           # 0     returned early\n```",
+   "starter": "def late_fee(due_day, return_day, per_day_cents, grace_days=0, cap_cents=None, closed_days=()):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args, **kw):\n    try:\n        call(*args, **kw)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert late_fee(10, 14, 25) == 100",
+    "assert late_fee(10, 14, 25, grace_days=2) == 50",
+    "assert late_fee(10, 14, 25, cap_cents=60) == 60",
+    "assert late_fee(10, 14, 25, closed_days={12, 13}) == 50",
+    "assert late_fee(10, 8, 25) == 0",
+    "assert late_fee(10, 10, 25) == 0",
+    "assert late_fee(10, 11, 25) == 25",
+    "assert late_fee(10, 11, 25, grace_days=1) == 0",
+    "assert late_fee(10, 11, 25, grace_days=5) == 0",
+    "assert late_fee(10, 14, 25, grace_days=4) == 0",
+    "assert late_fee(10, 14, 25, grace_days=3) == 25",
+    "assert late_fee(10, 14, 25, cap_cents=100) == 100",
+    "assert late_fee(10, 14, 25, cap_cents=101) == 100",
+    "assert late_fee(10, 14, 25, cap_cents=0) == 0",
+    "assert late_fee(10, 14, 25, cap_cents=None) == 100",
+    "assert late_fee(10, 14, 0) == 0",
+    "assert late_fee(0, 3, 10) == 30",
+    "assert late_fee(10, 14, 25, closed_days=[11, 12, 13, 14]) == 0",
+    "assert late_fee(10, 14, 25, closed_days=(10,)) == 100",
+    "assert late_fee(10, 14, 25, closed_days={10, 15, 99}) == 100",
+    "assert late_fee(10, 14, 25, closed_days={14}) == 75",
+    "assert late_fee(10, 14, 25, closed_days={11}) == 75",
+    "assert late_fee(10, 14, 25, closed_days={11, 12}, grace_days=1) == 25",
+    "assert late_fee(10, 14, 25, closed_days={11, 12}, grace_days=1, cap_cents=20) == 20",
+    "assert late_fee(10, 20, 10, grace_days=3, cap_cents=50, closed_days={12, 13}) == 50",
+    "assert late_fee(10, 20, 10, grace_days=3, closed_days={12, 13}) == 50",
+    "assert late_fee(10, 20, 10, grace_days=3, closed_days={12, 13}, cap_cents=40) == 40",
+    "assert late_fee(10, 20, 10) == 100",
+    "assert late_fee(10, 12, 7, 0, None, ()) == 14",
+    "assert late_fee(5, 365, 1) == 360",
+    "for bad in (1.5, True, None, \"10\", -1):\n    assert raises(ValueError, late_fee, bad, 14, 25) and raises(ValueError, late_fee, 10, bad, 25)\nfor bad in (1.5, True, None, \"25\", -1):\n    assert raises(ValueError, late_fee, 10, 14, bad)\nfor bad in (1.5, True, None, \"1\", -1):\n    assert raises(ValueError, late_fee, 10, 14, 25, bad)\nfor bad in (1.5, True, \"5\", -1):\n    assert raises(ValueError, late_fee, 10, 14, 25, 0, bad)\nfor bad in (\"12\", 12, None, {1.5}, [True], [\"x\"], {-1}):\n    assert raises(ValueError, late_fee, 10, 14, 25, 0, None, bad)",
+    "assert late_fee(10, 14, 25, 0, None, set()) == 100 and late_fee(10, 14, 25, 0, None, []) == 100"
+   ],
+   "hints": [
+    "Late days are the days in `range(due_day + 1, return_day + 1)` that are not closed.",
+    "Subtract the grace days from the **count** (never below zero), then multiply by the rate.",
+    "Apply the cap last, to the money: `min(fee, cap)`."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef late_fee(due_day, return_day, per_day_cents, grace_days=0, cap_cents=None, closed_days=()):\n    for value in (due_day, return_day, per_day_cents, grace_days):\n        if not _whole(value) or value < 0:\n            raise ValueError(\"days and cents must be whole numbers >= 0\")\n    if cap_cents is not None and (not _whole(cap_cents) or cap_cents < 0):\n        raise ValueError(\"cap must be a whole number >= 0\")\n    if type(closed_days) not in (tuple, list, set, frozenset) or any(not _whole(d) or d < 0 for d in closed_days):\n        raise ValueError(\"closed_days must be a collection of days\")\n    closed = set(closed_days)\n    late_days = sum(1 for d in range(due_day + 1, return_day + 1) if d not in closed)\n    fee = max(0, late_days - grace_days) * per_day_cents\n    if cap_cents is not None:\n        fee = min(fee, cap_cents)\n    return fee\n",
+   "explanation": "The fee is a **pure function** of its inputs, which is what makes it a good Strategy: no clock, no state, trivially testable. Counting runs in three steps. First count the late days, skipping closed days (a holiday is never a late day, whether or not the grace period is used up). Then forgive the grace days: `max(0, late - grace)`. Last, multiply by the daily rate and apply the cap with `min`. The order matters: the cap applies to the money, after grace, never to the day count.\n\nMoney stays in **integer cents**, so there are no rounding surprises. Swapping the rule (student versus staff, weekends free) means passing different arguments or writing a different function with the same shape; the `Library` that calls it does not change. That is Open/Closed in one line."
   },
   "latency-percentiles": {
    "title": "Latency Percentiles from Access Logs",
@@ -342555,6 +343530,120 @@
    ],
    "solution": "from typing import List\nimport math\n\n\ndef batch_cosine_similarity(\n    queries: List[List[float]],\n    corpus: List[List[float]],\n    eps: float = 1e-9\n) -> List[List[float]]:\n    def norm(v: List[float]) -> float:\n        return math.sqrt(sum(x * x for x in v))\n\n    q_norms = [norm(q) for q in queries]\n    c_norms = [norm(c) for c in corpus]\n\n    matrix = []\n    for i, q in enumerate(queries):\n        row = []\n        q_n = q_norms[i]\n        for j, c in enumerate(corpus):\n            c_n = c_norms[j]\n            dot = sum(x * y for x, y in zip(q, c))\n            denom = max(q_n * c_n, eps)\n            sim = dot / denom\n            row.append(round(sim, 4))\n        matrix.append(row)\n    return matrix\n",
    "explanation": "**Precompute norms.** In a matrix similarity search with M queries and N documents, computing vector magnitudes inside the inner loop requires M * N square root operations. Precomputing norms outside takes only M + N square root calculations, saving massive compute.\n\n**Epsilon guarding.** When a query or document is all zeros, norm(v) is 0. Dividing by 0 raises ZeroDivisionError or emits NaN. Clamping the denominator with max(norm_prod, eps) ensures numerical stability."
+  },
+  "vending-dispense-flow": {
+   "title": "Vending Machine: Flip the State Before the Hardware",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/13-library-and-vending-machine/02-vending-machine-state-pattern/README.md",
+   "description": "A vending machine with Idle, HasMoney and Dispensing states where the state changes before the slow hardware call, so a cancel during the drop is rejected and a jam keeps the balance.",
+   "related": [
+    {
+     "slug": "vending-power-recovery",
+     "why": "What to do on reboot if power failed mid-dispense."
+    },
+    {
+     "slug": "lld-vending-machine",
+     "why": "Coins, change and stock in a simpler machine."
+    }
+   ],
+   "statement": "Write a class `Machine` whose behaviour depends on its **state**: `\"Idle\"`, `\"HasMoney\"` or `\"Dispensing\"`. The slow hardware is a function passed in as a **port**, so tests can fake it.\n\n**Creating one:** `Machine(stock, drop)` where `stock` maps a slot code to `(price, quantity)` (prices and quantities whole numbers, price `>= 1`, quantity `>= 0`) and `drop(slot)` is a function that returns `True` when the item fell and `False` for a jam. The machine keeps its own copy of the stock. Start `Idle` with balance `0`.\n\n**Attributes:** `state` (the string above), `balance` (cents) and `jammed` (a set of slot codes).\n\n**Methods**\n\n- `insert(cents)` adds to the balance; `cents` must be a whole number `>= 1` (`bool` not allowed), otherwise `ValueError(\"bad coin\")`. Allowed in `Idle` (becomes `HasMoney`) and `HasMoney`. In `Dispensing`: `RuntimeError(\"busy\")`.\n- `select(slot)` is only allowed in `HasMoney` (otherwise `RuntimeError(\"insert money first\")` in `Idle`, `RuntimeError(\"busy\")` in `Dispensing`). Check, in this order: unknown slot `ValueError(\"unknown slot\")`; slot jammed or quantity `0` `ValueError(\"sold out\")`; balance below the price `ValueError(\"insufficient\")`. None of these changes anything.\n  - Otherwise the machine goes to `Dispensing` **before** it calls `drop(slot)`. Then:\n  - `drop` returned `True`: quantity decreases, the price is taken from the balance, and the machine becomes `HasMoney` if balance remains or `Idle` if it is `0`. Return `\"sold\"`.\n  - `drop` returned `False` (jam): the slot is added to `jammed`, the balance is **kept**, the machine returns to `HasMoney`. Return `\"jam\"`.\n  - If `drop` **raises**, treat it as a jam (same as `False`) and do not let the exception escape.\n- `cancel()` in `Idle` returns `0`. In `HasMoney` it refunds: returns the balance, sets it to `0` and the state to `Idle`. In `Dispensing`: `RuntimeError(\"busy\")`.\n\n**Why the order matters:** `drop` may call `cancel()` or `insert()` on the same machine (a user pressing buttons while the motor runs). Because the state is already `Dispensing`, those calls are rejected.\n\n**Example**\n\n```python\nm = Machine({\"A1\": (65, 2)}, drop=lambda slot: True)\nm.insert(100)\nm.select(\"A1\")      # 'sold'   balance 35, state HasMoney\nm.cancel()          # 35       state Idle\n```",
+   "starter": "class Machine:\n    def __init__(self, stock, drop):\n        ...\n\n    def insert(self, cents):\n        ...\n\n    def select(self, slot):\n        ...\n\n    def cancel(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef msg(error, call, *args):\n    try:\n        call(*args)\n    except error as e:\n        return str(e)\n    return None\nm = Machine({\"A1\": (65, 2), \"B2\": (100, 1)}, drop=lambda slot: True)",
+    "assert m.state == \"Idle\" and m.balance == 0 and m.jammed == set()",
+    "assert m.cancel() == 0 and m.state == \"Idle\"",
+    "assert msg(RuntimeError, m.select, \"A1\") == \"insert money first\"",
+    "m.insert(100)",
+    "assert m.state == \"HasMoney\" and m.balance == 100",
+    "m.insert(50)",
+    "assert m.balance == 150 and m.state == \"HasMoney\"",
+    "assert m.select(\"A1\") == \"sold\" and m.balance == 85 and m.state == \"HasMoney\"",
+    "assert m.select(\"A1\") == \"sold\" and m.balance == 20 and m.state == \"HasMoney\"",
+    "assert msg(ValueError, m.select, \"A1\") == \"sold out\" and m.balance == 20",
+    "assert msg(ValueError, m.select, \"B2\") == \"insufficient\" and m.balance == 20",
+    "assert msg(ValueError, m.select, \"ZZ\") == \"unknown slot\"",
+    "assert m.cancel() == 20 and m.balance == 0 and m.state == \"Idle\"",
+    "m.insert(100)",
+    "assert m.select(\"B2\") == \"sold\" and m.balance == 0 and m.state == \"Idle\"",
+    "assert msg(ValueError, (lambda: (m.insert(5), m.select(\"B2\"))[1])) == \"sold out\"",
+    "m.cancel()\nseen = []\ndef spy(slot):\n    seen.append((m2.state, m2.balance))\n    seen.append(msg(RuntimeError, m2.cancel))\n    seen.append(msg(RuntimeError, m2.insert, 25))\n    seen.append(msg(RuntimeError, m2.select, \"A1\"))\n    return True\nm2 = Machine({\"A1\": (60, 3)}, spy)\nm2.insert(100)",
+    "assert m2.select(\"A1\") == \"sold\"",
+    "assert seen == [(\"Dispensing\", 100), \"busy\", \"busy\", \"busy\"]",
+    "assert m2.balance == 40 and m2.state == \"HasMoney\"",
+    "jam_calls = []\ndef jam(slot):\n    jam_calls.append(slot)\n    return False\nm3 = Machine({\"A1\": (60, 3), \"A2\": (30, 1)}, jam)\nm3.insert(60)",
+    "assert m3.select(\"A1\") == \"jam\" and m3.state == \"HasMoney\" and m3.balance == 60 and m3.jammed == {\"A1\"}",
+    "assert msg(ValueError, m3.select, \"A1\") == \"sold out\" and jam_calls == [\"A1\"]",
+    "assert m3.select(\"A2\") == \"jam\" and m3.jammed == {\"A1\", \"A2\"} and m3.balance == 60",
+    "assert m3.cancel() == 60 and m3.state == \"Idle\"",
+    "def boom(slot):\n    raise RuntimeError(\"motor fault\")\nm4 = Machine({\"A1\": (60, 1)}, boom)\nm4.insert(70)",
+    "assert m4.select(\"A1\") == \"jam\" and m4.state == \"HasMoney\" and m4.balance == 70 and \"A1\" in m4.jammed",
+    "stock = {\"A1\": (50, 1)}\nm5 = Machine(stock, lambda s: True)\nm5.insert(50)\nm5.select(\"A1\")",
+    "assert stock == {\"A1\": (50, 1)}",
+    "m6 = Machine(stock, lambda s: True)\nm6.insert(50)",
+    "assert m6.select(\"A1\") == \"sold\"",
+    "m7 = Machine({\"A1\": (50, 0)}, lambda s: True)\nm7.insert(100)",
+    "assert msg(ValueError, m7.select, \"A1\") == \"sold out\"",
+    "m8 = Machine({\"A1\": (50, 1)}, lambda s: True)\nm8.insert(50)",
+    "assert m8.select(\"A1\") == \"sold\" and m8.state == \"Idle\" and m8.balance == 0",
+    "for bad in (0, -5, 1.5, True, \"5\", None):\n    assert msg(ValueError, Machine({\"A1\": (1, 1)}, lambda s: True).insert, bad) == \"bad coin\"\nm9 = Machine({\"A1\": (50, 1)}, lambda s: True)",
+    "assert msg(ValueError, m9.insert, 0) == \"bad coin\" and m9.state == \"Idle\"",
+    "m9.insert(10)",
+    "assert msg(ValueError, m9.select, \"A1\") == \"insufficient\" and m9.state == \"HasMoney\"",
+    "m9.insert(39)",
+    "assert m9.balance == 49 and msg(ValueError, m9.select, \"A1\") == \"insufficient\" and m9.balance == 49",
+    "order = []\ndef probe(slot):\n    order.append(m10.state)\n    return True\nm10 = Machine({\"A1\": (10, 1)}, probe)\nm10.insert(10)\nm10.select(\"A1\")",
+    "assert order == [\"Dispensing\"]",
+    "for bad_stock in ({\"A1\": (0, 1)}, {\"A1\": (5, -1)}, {\"A1\": (1.5, 1)}, {\"A1\": (True, 1)}, {\"A1\": (5,)}, {1: (5, 1)}, [(\"A1\", (5, 1))], None):\n    assert raises(ValueError, Machine, bad_stock, lambda s: True)"
+   ],
+   "hints": [
+    "Set `self.state = \"Dispensing\"` first, then call `drop(slot)` inside `try/except`.",
+    "After the drop, choose the next state from the outcome: sold with balance left is `HasMoney`, sold with zero balance is `Idle`, a jam is `HasMoney`.",
+    "Check slot, sold out and balance in that order, before changing anything."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass Machine:\n    def __init__(self, stock, drop):\n        if type(stock) is not dict:\n            raise ValueError(\"stock must be a dict\")\n        self._stock = {}\n        for slot, item in stock.items():\n            if type(slot) is not str or type(item) is not tuple or len(item) != 2:\n                raise ValueError(\"bad stock\")\n            price, qty = item\n            if not _whole(price) or price < 1 or not _whole(qty) or qty < 0:\n                raise ValueError(\"bad stock\")\n            self._stock[slot] = [price, qty]\n        self._drop = drop\n        self.state = \"Idle\"\n        self.balance = 0\n        self.jammed = set()\n\n    def insert(self, cents):\n        if not _whole(cents) or cents < 1:\n            raise ValueError(\"bad coin\")\n        if self.state == \"Dispensing\":\n            raise RuntimeError(\"busy\")\n        self.balance += cents\n        self.state = \"HasMoney\"\n\n    def select(self, slot):\n        if self.state == \"Idle\":\n            raise RuntimeError(\"insert money first\")\n        if self.state == \"Dispensing\":\n            raise RuntimeError(\"busy\")\n        if slot not in self._stock:\n            raise ValueError(\"unknown slot\")\n        price, qty = self._stock[slot]\n        if slot in self.jammed or qty == 0:\n            raise ValueError(\"sold out\")\n        if self.balance < price:\n            raise ValueError(\"insufficient\")\n        self.state = \"Dispensing\"\n        try:\n            dropped = bool(self._drop(slot))\n        except Exception:\n            dropped = False\n        if dropped:\n            self._stock[slot][1] -= 1\n            self.balance -= price\n            self.state = \"HasMoney\" if self.balance > 0 else \"Idle\"\n            return \"sold\"\n        self.jammed.add(slot)\n        self.state = \"HasMoney\"\n        return \"jam\"\n\n    def cancel(self):\n        if self.state == \"Dispensing\":\n            raise RuntimeError(\"busy\")\n        refund = self.balance\n        self.balance = 0\n        self.state = \"Idle\"\n        return refund\n",
+   "explanation": "Everything hangs on one line: `self.state = \"Dispensing\"` comes **before** `self._drop(slot)`. The hardware call is slow and may re-enter the machine (the user presses Cancel, a coin drops, the sensor fires). With the state already flipped, `cancel`, `insert` and `select` see `Dispensing` and are rejected, so there is no window in which the user can get both the item **and** a refund, which is the war story of the lecture. In a threaded machine the flip happens under the machine's lock and the `drop` call runs outside it, so the machine stays responsive but cannot be re-entered.\n\nThe rest is the State pattern's payoff: the same three methods mean different things per state, and the failure paths are explicit. A jam (or an exception from the port) keeps the customer's balance, marks the slot jammed so it is never sold again, and returns to `HasMoney`. The port is a plain function, which is why the tests can fake the motor, spy on the state during the drop, and make it fail on demand."
+  },
+  "vending-power-recovery": {
+   "title": "Vending Machine: Recover After a Power Cut",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/13-library-and-vending-machine/02-vending-machine-state-pattern/README.md",
+   "description": "Write the intent record before the motor runs, and on reboot decide what to do from that record and the drop sensor instead of guessing from memory.",
+   "related": [
+    {
+     "slug": "vending-dispense-flow",
+     "why": "The states and the dispense flow that this recovers."
+    },
+    {
+     "slug": "lld-vending-machine",
+     "why": "Change and refunds."
+    }
+   ],
+   "statement": "Before the motor starts, a machine writes an **intent record** to non-volatile storage: `(slot, price, balance)`, all in cents. If power fails mid-dispense, the machine must not guess from RAM. On reboot it reads the record and asks the **drop sensor** what happened. Write:\n\n`recover(intent, sensor)`\n\n- `intent` is `None` (nothing was in progress) or a tuple `(slot, price, balance)`: `slot` a non-empty string, `price` a whole number `>= 1`, `balance` a whole number `>= price`.\n- `sensor` is one of `\"dropped\"`, `\"not_dropped\"`, `\"jam\"`.\n- Return a tuple `(action, refund_cents, faulty_slot)`:\n  - no intent: `(\"none\", 0, None)` whatever the sensor says;\n  - `\"dropped\"`: the item was delivered, so charge the price and give back the rest: `(\"sold\", balance - price, None)`;\n  - `\"not_dropped\"`: the motor never ran: `(\"retry\", 0, None)` (the balance is still held);\n  - `\"jam\"`: the item is stuck: refund everything and mark the slot faulty: `(\"refund\", balance, slot)`.\n\nRaise `ValueError` for an intent that is not `None` or a valid 3-tuple (a `bool` is not a number; a list is not a tuple), or a `sensor` that is not one of the three strings. Validate the sensor even when there is no intent.\n\n**Examples**\n\n```python\nrecover((\"A1\", 65, 100), \"dropped\")       # ('sold', 35, None)\nrecover((\"A1\", 65, 100), \"not_dropped\")   # ('retry', 0, None)\nrecover((\"A1\", 65, 100), \"jam\")           # ('refund', 100, 'A1')\nrecover(None, \"dropped\")                  # ('none', 0, None)\n```",
+   "starter": "def recover(intent, sensor):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert recover((\"A1\", 65, 100), \"dropped\") == (\"sold\", 35, None)",
+    "assert recover((\"A1\", 65, 100), \"not_dropped\") == (\"retry\", 0, None)",
+    "assert recover((\"A1\", 65, 100), \"jam\") == (\"refund\", 100, \"A1\")",
+    "assert recover(None, \"dropped\") == (\"none\", 0, None)",
+    "assert recover(None, \"not_dropped\") == (\"none\", 0, None)",
+    "assert recover(None, \"jam\") == (\"none\", 0, None)",
+    "assert recover((\"B7\", 100, 100), \"dropped\") == (\"sold\", 0, None)",
+    "assert recover((\"B7\", 100, 100), \"jam\") == (\"refund\", 100, \"B7\")",
+    "assert recover((\"B7\", 100, 100), \"not_dropped\") == (\"retry\", 0, None)",
+    "assert recover((\"C3\", 1, 250), \"dropped\") == (\"sold\", 249, None)",
+    "assert recover((\"C3\", 1, 250), \"jam\") == (\"refund\", 250, \"C3\")",
+    "assert recover((\"x\", 5, 5), \"dropped\") == (\"sold\", 0, None)",
+    "for bad in (\"dropped \", \"DROPPED\", \"\", None, 1, True, [\"jam\"]):\n    assert raises(ValueError, recover, (\"A1\", 65, 100), bad)\n    assert raises(ValueError, recover, None, bad)\nfor bad in ((\"\", 65, 100), (1, 65, 100), (\"A1\", 0, 100), (\"A1\", -5, 100), (\"A1\", 1.5, 100), (\"A1\", True, 100),\n            (\"A1\", 65, 64), (\"A1\", 65, 1.5), (\"A1\", 65, True), (\"A1\", 1, True), (\"A1\", 65), (\"A1\", 65, 100, 1), [\"A1\", 65, 100], \"A1\", 5, {}, ()):\n    assert raises(ValueError, recover, bad, \"dropped\")"
+   ],
+   "hints": [
+    "Check the sensor value first, then handle `intent is None`.",
+    "For the three readings: dropped sells and gives change, jam refunds everything and flags the slot, not-dropped retries."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef recover(intent, sensor):\n    if type(sensor) is not str or sensor not in (\"dropped\", \"not_dropped\", \"jam\"):\n        raise ValueError(\"unknown sensor reading\")\n    if intent is None:\n        return (\"none\", 0, None)\n    if type(intent) is not tuple or len(intent) != 3:\n        raise ValueError(\"intent must be (slot, price, balance)\")\n    slot, price, balance = intent\n    if type(slot) is not str or not slot or not _whole(price) or price < 1 or not _whole(balance) or balance < price:\n        raise ValueError(\"bad intent\")\n    if sensor == \"dropped\":\n        return (\"sold\", balance - price, None)\n    if sensor == \"jam\":\n        return (\"refund\", balance, slot)\n    return (\"retry\", 0, None)\n",
+   "explanation": "The rule is **never infer from RAM**: after a power cut the in-memory state is gone, and a guess is either free product or a lost customer. The machine writes the intent (`slot`, `price`, `balance`) *before* touching the motor, and on boot the only inputs are that durable record and the physical drop sensor. The three sensor readings give the three outcomes: the item fell, so complete the sale and return the change; it never moved, so it is safe to retry once; it jammed, so refund in full and mark the slot faulty.\n\nThe function is pure on purpose: a reconciliation step on boot is exactly the thing you want to unit-test exhaustively, because it runs rarely and in the worst moment. Validating the sensor reading first (even with no intent) stops a corrupted reading from being silently ignored."
   },
   "vertical-order-traversal": {
    "title": "Vertical Order Traversal",

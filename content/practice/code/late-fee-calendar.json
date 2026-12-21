@@ -1,0 +1,61 @@
+{
+  "title": "Late Fee: Grace, Cap and Closed Days",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/13-library-and-vending-machine/01-library-management-system/README.md",
+  "description": "A fine policy as a pure function: count only the days the library is open, forgive a grace period, then cap the total, all in integer cents.",
+  "related": [
+    {
+      "slug": "copy-hold-lifecycle",
+      "why": "The return that triggers the fine."
+    },
+    {
+      "slug": "lld-library-2",
+      "why": "Fines inside a lending system."
+    }
+  ],
+  "statement": "Fines are a **strategy**: the library asks a policy \"what do I charge?\" and does not hard-code the rule. Write the policy as a pure function:\n\n`late_fee(due_day, return_day, per_day_cents, grace_days=0, cap_cents=None, closed_days=())`\n\n- Days are whole numbers (day 0, 1, 2, ...). A book is **late** on every day `d` with `due_day < d <= return_day`, **except** days listed in `closed_days` (holidays when the library is shut: they never count).\n- The first `grace_days` late days are free: the number of **chargeable** days is `max(0, late_days - grace_days)`.\n- The fee is `chargeable * per_day_cents`, but never more than `cap_cents` when a cap is given.\n- Returned on or before the due day: fee `0`.\n\nMoney is **integer cents**. Raise `ValueError` when `due_day`, `return_day`, `per_day_cents` or `grace_days` is not a whole number `>= 0` (a `bool` is not a number), when `cap_cents` is given but is not a whole number `>= 0`, or when `closed_days` is not a tuple, list or set of whole numbers `>= 0`. Returning before the due day is allowed and costs `0`.\n\n**Examples**\n\n```python\nlate_fee(10, 14, 25)                          # 100   four late days at 25\nlate_fee(10, 14, 25, grace_days=2)            # 50\nlate_fee(10, 14, 25, cap_cents=60)            # 60\nlate_fee(10, 14, 25, closed_days={12, 13})    # 50    two of the four days were holidays\nlate_fee(10, 8, 25)                           # 0     returned early\n```",
+  "starter": "def late_fee(due_day, return_day, per_day_cents, grace_days=0, cap_cents=None, closed_days=()):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args, **kw):\n    try:\n        call(*args, **kw)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert late_fee(10, 14, 25) == 100",
+    "assert late_fee(10, 14, 25, grace_days=2) == 50",
+    "assert late_fee(10, 14, 25, cap_cents=60) == 60",
+    "assert late_fee(10, 14, 25, closed_days={12, 13}) == 50",
+    "assert late_fee(10, 8, 25) == 0",
+    "assert late_fee(10, 10, 25) == 0",
+    "assert late_fee(10, 11, 25) == 25",
+    "assert late_fee(10, 11, 25, grace_days=1) == 0",
+    "assert late_fee(10, 11, 25, grace_days=5) == 0",
+    "assert late_fee(10, 14, 25, grace_days=4) == 0",
+    "assert late_fee(10, 14, 25, grace_days=3) == 25",
+    "assert late_fee(10, 14, 25, cap_cents=100) == 100",
+    "assert late_fee(10, 14, 25, cap_cents=101) == 100",
+    "assert late_fee(10, 14, 25, cap_cents=0) == 0",
+    "assert late_fee(10, 14, 25, cap_cents=None) == 100",
+    "assert late_fee(10, 14, 0) == 0",
+    "assert late_fee(0, 3, 10) == 30",
+    "assert late_fee(10, 14, 25, closed_days=[11, 12, 13, 14]) == 0",
+    "assert late_fee(10, 14, 25, closed_days=(10,)) == 100",
+    "assert late_fee(10, 14, 25, closed_days={10, 15, 99}) == 100",
+    "assert late_fee(10, 14, 25, closed_days={14}) == 75",
+    "assert late_fee(10, 14, 25, closed_days={11}) == 75",
+    "assert late_fee(10, 14, 25, closed_days={11, 12}, grace_days=1) == 25",
+    "assert late_fee(10, 14, 25, closed_days={11, 12}, grace_days=1, cap_cents=20) == 20",
+    "assert late_fee(10, 20, 10, grace_days=3, cap_cents=50, closed_days={12, 13}) == 50",
+    "assert late_fee(10, 20, 10, grace_days=3, closed_days={12, 13}) == 50",
+    "assert late_fee(10, 20, 10, grace_days=3, closed_days={12, 13}, cap_cents=40) == 40",
+    "assert late_fee(10, 20, 10) == 100",
+    "assert late_fee(10, 12, 7, 0, None, ()) == 14",
+    "assert late_fee(5, 365, 1) == 360",
+    "for bad in (1.5, True, None, \"10\", -1):\n    assert raises(ValueError, late_fee, bad, 14, 25) and raises(ValueError, late_fee, 10, bad, 25)\nfor bad in (1.5, True, None, \"25\", -1):\n    assert raises(ValueError, late_fee, 10, 14, bad)\nfor bad in (1.5, True, None, \"1\", -1):\n    assert raises(ValueError, late_fee, 10, 14, 25, bad)\nfor bad in (1.5, True, \"5\", -1):\n    assert raises(ValueError, late_fee, 10, 14, 25, 0, bad)\nfor bad in (\"12\", 12, None, {1.5}, [True], [\"x\"], {-1}):\n    assert raises(ValueError, late_fee, 10, 14, 25, 0, None, bad)",
+    "assert late_fee(10, 14, 25, 0, None, set()) == 100 and late_fee(10, 14, 25, 0, None, []) == 100"
+  ],
+  "hints": [
+    "Late days are the days in `range(due_day + 1, return_day + 1)` that are not closed.",
+    "Subtract the grace days from the **count** (never below zero), then multiply by the rate.",
+    "Apply the cap last, to the money: `min(fee, cap)`."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef late_fee(due_day, return_day, per_day_cents, grace_days=0, cap_cents=None, closed_days=()):\n    for value in (due_day, return_day, per_day_cents, grace_days):\n        if not _whole(value) or value < 0:\n            raise ValueError(\"days and cents must be whole numbers >= 0\")\n    if cap_cents is not None and (not _whole(cap_cents) or cap_cents < 0):\n        raise ValueError(\"cap must be a whole number >= 0\")\n    if type(closed_days) not in (tuple, list, set, frozenset) or any(not _whole(d) or d < 0 for d in closed_days):\n        raise ValueError(\"closed_days must be a collection of days\")\n    closed = set(closed_days)\n    late_days = sum(1 for d in range(due_day + 1, return_day + 1) if d not in closed)\n    fee = max(0, late_days - grace_days) * per_day_cents\n    if cap_cents is not None:\n        fee = min(fee, cap_cents)\n    return fee\n",
+  "explanation": "The fee is a **pure function** of its inputs, which is what makes it a good Strategy: no clock, no state, trivially testable. Counting runs in three steps. First count the late days, skipping closed days (a holiday is never a late day, whether or not the grace period is used up). Then forgive the grace days: `max(0, late - grace)`. Last, multiply by the daily rate and apply the cap with `min`. The order matters: the cap applies to the money, after grace, never to the day count.\n\nMoney stays in **integer cents**, so there are no rounding surprises. Swapping the rule (student versus staff, weekends free) means passing different arguments or writing a different function with the same shape; the `Library` that calls it does not change. That is Open/Closed in one line."
+}

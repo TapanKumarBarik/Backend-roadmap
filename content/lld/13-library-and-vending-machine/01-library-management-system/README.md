@@ -2,126 +2,191 @@
 
 # 13.1 · Library Management System
 
-## 1. Interview pressure
+<!-- hero: lld -->
+**Low-Level Design · Lecture 13.1 · 60 minutes** · Prerequisites: [11 · Requirements to Class Diagrams](../../11-requirements-to-class-diagrams/README.md), [10 · Concurrency-Safe Design](../../10-concurrency-safe-design/README.md) and [09 · Behavioral Patterns II](../../09-behavioral-patterns-ii/README.md) (Observer).
 
-Interviewer: *"Design a library system: members borrow physical copies, can reserve a title that is out, get notified when it is ready, and pay late fines. Then — design a vending machine: insert money, pick a slot, get the item and change."*
+> [!sixty]
+> 1. **A title is not a copy.** `Title` is shared metadata (50 copies must not duplicate it); `Copy` is the entity with a status. Reservations are per **title**, checkouts per **copy**.
+> 2. **Use an enum with guards, not the State pattern.** A copy's status mostly decides *whether* an action is allowed; the code for checkout is the same in every status. State classes that only throw are noise.
+> 3. **One invariant: an `AVAILABLE` copy means the title's queue is empty.** Every way a copy becomes free (return, lapsed hold, new copy) goes through one `_promote`, so the invariant has one home.
+> 4. **Policies are injected.** Fines are a Strategy, notifications an Observer fired *after* the lock is released, the clock is injected, money is integer cents.
+> 5. **Holds expire.** A hold carries an expiry; expired holds pass to the next member lazily on every command plus a periodic sweeper.
 
-Two problems, one trap. If you reach for the State pattern on the library, you create 40 classes that mostly throw. If you reach for `if status == ...` on the vending machine, every method becomes a 6-way `switch` that one engineer will eventually break.
+## Roadmap
 
-**Clarify first (ask these out loud):**
+*"Design a library: members borrow physical copies, reserve a title that is out, get notified when it is ready, and pay late fines."* There are two traps. Reach for the State pattern and you create 40 classes that mostly throw; ignore the queue invariant and a copy sits `AVAILABLE` while someone waits behind it. This lecture models the library by hand with small runnable programs, then shows the full code in Python and C#.
 
-| Question | Why it changes the design |
-| :--- | :--- |
-| Is a *title* the same as a *copy*? | Reservations are per title; checkouts are per copy |
-| Reservation expiry? Max loans? Fine cap? | Policies must be injectable, not hard-coded |
-| Do notifications block checkout? | Observer + after-lock dispatch |
-| Money in coins, bills, cards? Can it give change? | Scope of the vending machine |
-| Is dispensing hardware slow or fallible? | Drives the Dispensing state and jam handling |
+After this lecture you will be able to:
 
-**Library System (enum + guards + queue + observer)**
+- split `Title` from `Copy` and say who reserves what
+- choose an enum with guards over State and justify it
+- state the invariant and show the one method that preserves it
+- write a fine policy as a Strategy with a grace period, a cap and closed days
+- notify members after the lock, not inside it
+- handle a hold that nobody collects
 
-```mermaid
-flowchart LR
-  L["Library service"] --> T["Title (shared metadata)"]
-  L --> C["Copy (status, held_for)"]
-  L --> Q["Reservation queue per ISBN (FIFO)"]
-  L --> Ob["LibraryObserver (email / push)"]
-  L --> F["FinePolicy (strategy)"]
+> [!key] **Keep one invariant (`AVAILABLE` implies an empty queue), give it one method (`_promote`), and inject everything that varies (fines, notifications, time).**
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Library → Title → Copy` and mark the queue. PDF: [Library & Vending Machine case study](/notes/lld-study-pack/lld-case-13-library-and-vending-machine.pdf). More hands-on: [Library Lending, Step 1](/practice/code/lld-library-1/).
+
+## A puzzle: the copy that waited for nobody
+
+Ann returns the only copy of a book. Bob is first in the reservation queue. A careless implementation marks the copy `AVAILABLE` on return and *then* tries to notify Bob. In between, Cy walks up and borrows it. What happens to Bob?
+
+```python
+status = "LOANED"
+queue = ["bob"]
+
+# return_copy, version 1: free the copy first
+status = "AVAILABLE"
+cy_borrowed = status == "AVAILABLE"        # Cy arrives before Bob is told
+if cy_borrowed:
+    status = "LOANED"
+print(status, queue)
 ```
 
-**Vending Machine (State pattern)**
+Decide before you open the answer.
+
+<details>
+<summary>Answer</summary>
+
+```text
+LOANED ['bob']
+```
+
+**Cy has the book and Bob is still waiting**, even though he reserved first. The copy was `AVAILABLE` while the queue was not empty, which is exactly what the invariant forbids. The fix is to decide the copy's next status **in the same step** that frees it: if somebody is waiting, it goes `ON_HOLD` for them and is never visible as `AVAILABLE`.
+
+</details>
+
+## When this shows up in an interview
+
+| Question to ask | Why it changes the design |
+| :--- | :--- |
+| Is a *title* the same as a *copy*? | Reservations are per title; checkouts per copy |
+| Reservation expiry? Max loans? Fine cap? | Policies must be injectable |
+| Do notifications block checkout? | Observer, fired after the lock |
+| Does the clock matter? | Expiry and fines are untestable without an injected clock |
 
 ```mermaid
 flowchart TD
-  M["VendingMachine (context)"] --> S["VendingState"]
-  S -.-> Idle["Idle"]
-  S -.-> Has["HasMoney"]
-  S -.-> Disp["Dispensing"]
-  M --> H["Hardware port (drop sensor)"]
+  L["Library service"] --> T["Title: shared metadata"]
+  L --> C["Copy: status, held for"]
+  L --> Q["Queue per title: FIFO"]
+  L --> F["FinePolicy: strategy"]
+  L --> O["Observer: notify"]
 ```
 
----
+### Enum with guards, or State pattern?
 
-## 2. Comparison matrix (memorize this)
-
-### Enum + guard clauses vs State pattern
-
-| Dimension | Enum + guards (Library copy) | State pattern (Vending machine) |
+| Dimension | Enum + guards (library copy) | State pattern (vending machine) |
 | :--- | :--- | :--- |
-| **State count** | 3–5 flags (`Available`, `Loaned`, `OnHold`, `Lost`) | 3–8 modes with real behavior |
-| **Behavior per state** | Mostly *accept / reject* | Every operation does something *different* |
-| **Adding a state** | Touch a few `if`s | New class + transitions |
-| **Failure mode** | Guard forgotten in one method | State explosion of classes that only throw |
+| **State count** | 3 to 5 labels (`Available`, `Loaned`, `OnHold`, `Lost`) | 3 to 8 modes with real behaviour |
+| **Behaviour per state** | Mostly *accept or reject* | Every operation does something *different* |
+| **Adding a state** | Touch a few `if`s | A new class and transitions |
+| **Failure mode** | A guard forgotten in one method | A state explosion of classes that only throw |
 | **Rule of thumb** | A status *label* | A status that *changes what methods do* |
 
-### What lives where (library)
+**Decision test:** *do the same methods behave differently per status?* No: enum and guards. Yes: State objects ([13.2](../02-vending-machine-state-pattern/README.md)).
 
-| Concept | Class | Pattern / idea | Why |
-| :--- | :--- | :--- | :--- |
-| Book metadata (ISBN, name) | `Title` | Immutable, shared (Flyweight-ish) | 50 copies must not duplicate metadata |
-| One physical book | `Copy` | Entity with `status`, `held_for` | Checkout and hold apply per copy |
-| Waiting members | `deque` per ISBN | FIFO queue | Fairness; reservation is per **title** |
-| Late fine | `FinePolicy` | Strategy | Student vs staff vs holiday rules |
-| Notify member | `LibraryObserver` | Observer | Email, push, SMS without editing `Library` |
-| Time | `clock()` / `TimeProvider` | Injected dependency | Expiry and fines are untestable otherwise |
+## Step 1: requirements and entities
 
-### What lives where (vending)
+### By hand
 
-| Concept | Class | Pattern / idea |
-| :--- | :--- | :--- |
-| Mode of the machine | `Idle / HasMoney / Dispensing` | State (stateless singletons) |
-| Balance, slots, selected slot | `VendingMachine` | Context owns data; states own behavior |
-| Physical drop | `Hardware.drop(slot)` | Port / Adapter — fakeable in tests |
-| Mutual exclusion | One lock on the machine | Coin slot, keypad, cancel all serialize |
-
----
-
-## 3. Walkthrough A — Library
-
-**Requirements**
-
-1. A `Title` has many `Copy` objects; members borrow **copies**, reserve **titles**.
-2. Max 3 loans per member, 14-day loan. Late fine via a `FinePolicy`.
+1. A `Title` has many `Copy` objects; members borrow **copies** and reserve **titles**.
+2. At most 3 loans per member; a late fine through a `FinePolicy`.
 3. Reserving is only allowed when **no copy is available** (otherwise just borrow).
-4. On return: next member in the FIFO queue gets an `ON_HOLD` copy for 72 hours and is notified. No queue → `AVAILABLE`.
+4. On return, the next member in the FIFO queue gets an `ON_HOLD` copy for 72 hours and is notified. No queue: `AVAILABLE`.
 5. A lapsed hold passes to the next member. Notifications must **not** run while holding the library lock.
 
-**Invariant to state out loud:** *an `AVAILABLE` copy implies the title's queue is empty.* Every path that frees a copy (`return`, hold expiry, `add_copy`) goes through one `_promote` method, so the invariant has one home.
+| Concept | Class | Idea | Why |
+| :--- | :--- | :--- | :--- |
+| ISBN, name | `Title` | Immutable, shared | 50 copies must not duplicate metadata |
+| One physical book | `Copy` | Entity: `status`, `held_for`, `hold_expires` | Checkout and hold apply per copy |
+| Waiting members | a list per ISBN | FIFO queue | Fairness; reservation is per **title** |
+| Late fine | `FinePolicy` | Strategy | Student, staff, holiday rules |
+| Notify a member | `LibraryObserver` | Observer | Email, push, SMS without editing `Library` |
+| Time | `clock()` | Injected | Expiry and fines are untestable otherwise |
 
-**Step 1: Return Copy & Pop Reservation Queue**
+## Step 2: the invariant and `_promote`
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor A as Alice (returning)
-  participant Lib as Library
-  participant Q as Queue(ISBN)
+### By hand
 
-  A->>Lib: return_copy("CC-1")
-  Lib->>Lib: fine = FinePolicy.fine_cents(due, now)
-  Lib->>Q: popleft()
-  Q-->>Lib: next member (None or Bob)
-  Lib-->>A: fine in cents
+Draw the copy's life as four labels: `AVAILABLE`, `LOANED`, `ON_HOLD`. Every arrow **into** `AVAILABLE` or `ON_HOLD` is a "copy just became free" moment: a return, a lapsed hold, a new copy. If each of those has its own code, one of them will forget the queue. So give them one method.
+
+### Step 1: one method that frees a copy
+
+```python
+from collections import deque
+
+
+def promote(copy, queue, now, hold_hours=72):
+    """A copy just became free: give it to the first waiter, else mark it available."""
+    if queue:
+        member = queue.popleft()
+        copy.update(status="ON_HOLD", member=member, expires=now + hold_hours)
+        return [(member, copy["isbn"], copy["expires"])]      # an event to send AFTER the lock
+    copy.update(status="AVAILABLE", member=None, expires=None)
+    return []
+
+
+queue = deque(["bob", "cy"])
+copy = {"isbn": "i1", "status": "LOANED", "member": "ann", "expires": None}
+print(promote(copy, queue, now=10), copy["status"], list(queue))
+copy.update(status="LOANED", member="bob")
+print(promote(copy, queue, now=20), copy["status"], list(queue))
+copy.update(status="LOANED", member="cy")
+print(promote(copy, queue, now=30), copy["status"], list(queue))
 ```
 
-**Step 2: Update Copy State & Notify Next Member**
-
-```mermaid
-sequenceDiagram
-  autonumber
-  participant Lib as Library
-  participant Cp as Copy
-  participant Obs as LibraryObserver
-
-  alt queue empty
-    Lib->>Cp: status = AVAILABLE
-  else Bob is next
-    Lib->>Cp: status = ON_HOLD, held_for = Bob, expires = now + 72h
-    Note over Lib: lock released before notifying
-    Lib->>Obs: on_hold_ready(Bob, title, expires)
-    Note over Obs: notifies Bob — "Your book is ready"
-  end
+```text
+[('bob', 'i1', 82)] ON_HOLD ['cy']
+[('cy', 'i1', 92)] ON_HOLD []
+[] AVAILABLE []
 ```
+
+The first return gives the copy to Bob (held until hour 82) and tells the caller to notify him. The second goes to Cy. With the queue empty the third return makes it `AVAILABLE`. At no moment is the copy `AVAILABLE` while somebody waits. You build the whole `Library` around this method in the editor below.
+
+### Step 2: reserve only when nothing is free
+
+A reservation is a promise to give you the *next* copy. If a copy is already `AVAILABLE`, there is nothing to wait for (just borrow), and queuing behind it would break the invariant. `reserve` therefore refuses in that case, and also refuses a member who is already waiting or already holds a copy of that title.
+
+## Step 3: events after the lock
+
+The library collects the notification events **while it changes state** and returns them to the caller, who sends them after the lock is released. An email gateway that takes seconds, or throws, must never run inside the critical section: it would stall every checkout and could deadlock if an observer calls back into the library. In the sketch above `promote` returns `[(member, isbn, expires)]` for exactly this reason.
+
+## Step 4: fines are a pure strategy
+
+### By hand
+
+Count the late days (skipping days the library is closed), forgive a grace period, multiply by the rate, apply the cap. Money in integer cents.
+
+### Step 1: grace, cap and closed days
+
+```python
+def late_fee(due, returned, per_day, grace=0, cap=None, closed=()):
+    late_days = sum(1 for d in range(due + 1, returned + 1) if d not in set(closed))
+    fee = max(0, late_days - grace) * per_day
+    return fee if cap is None else min(fee, cap)
+
+
+print(late_fee(10, 14, 25))
+print(late_fee(10, 14, 25, grace=2))
+print(late_fee(10, 14, 25, cap=60))
+print(late_fee(10, 14, 25, closed={12, 13}))
+print(late_fee(10, 8, 25))
+```
+
+```text
+100
+50
+60
+50
+0
+```
+
+Four late days cost 100; with 2 grace days 50; capped at 60; with two holidays 50; returned early costs nothing. The library calls whichever policy it was given, so a student rule or a weekend rule is a different function with the same shape: Open/Closed in one line. You write this in the editor below.
+
+## Step 5: the full code
 
 ````carousel
 ```python
@@ -523,12 +588,350 @@ public static class Program
 ```
 ````
 
-**Extension points:** weekend/holiday fines → new `FinePolicy`; SMS → new `LibraryObserver`; premium members with 10 loans → inject a `LoanLimitPolicy`. `Library` is closed to all three.
+**Extension points:** weekend or holiday fines are a new `FinePolicy`; SMS is a new `LibraryObserver`; premium members with 10 loans get an injected `LoanLimitPolicy`. `Library` is closed to all three.
 
----
+## Concurrency and edge cases
+
+| # | Scenario | Risk | Mitigation |
+| :--- | :--- | :--- | :--- |
+| 1 | Two members check out the same copy | Both see `AVAILABLE` | One lock around read-check-write; the status flip is inside it |
+| 2 | Return and reserve interleave | A member queued behind an already-free copy | Invariant: `AVAILABLE` implies an empty queue; `reserve` rejects when a copy is free |
+| 3 | An observer is slow or throws | The lock is held; checkout stalls | Collect events under the lock, fire **after** release |
+| 4 | A hold lapses while nobody calls the library | A copy stuck `ON_HOLD` | Lazy expiry on every command **plus** a periodic sweeper |
+| 5 | The same member reserves twice | Double queue entry | Reject if in the queue **or** already holding a copy |
+| 6 | Fines use the wall clock | Untestable, DST bugs | Inject `clock`; store UTC |
+| 7 | Money as floats | Rounding errors | Integer cents |
+
+## When not to use the heavy version
+
+| Situation | Do this instead |
+| :--- | :--- |
+| One copy per title, no reservations | A set of borrowed ISBNs |
+| No notifications asked for | Skip the observer; mention it as an extension |
+| A fixed fine of 50 cents a day | A constant, until a second rule appears |
+| Status with real per-state behaviour | The State pattern ([13.2](../02-vending-machine-state-pattern/README.md)) |
+
+## Which tool?
+
+| You see | Do this |
+| :--- | :--- |
+| 50 copies of one book | `Title` (shared) and `Copy` (state) |
+| "Reserve a book that is out" | A FIFO queue per title |
+| A copy comes back | `_promote`: hold for the first waiter, else available |
+| "Different fines for staff" | A `FinePolicy` strategy |
+| "Notify the member" | An observer, fired after the lock |
+| "The member never comes" | A hold expiry and a sweeper |
+
+## A recipe
+
+```mermaid
+flowchart TD
+  A["Clarify copy versus title, limits"] --> B["Title shared, Copy has status"]
+  B --> C["Queue per title, FIFO"]
+  C --> D["One _promote for every free-up"]
+  D --> E["Strategies: fine, limits"]
+  E --> F["Events after the lock"]
+```
+
+## Tricks and traps
+
+| Wrong design | Why it hurts | Fix |
+| :--- | :--- | :--- |
+| State pattern for `AVAILABLE` and `LOANED` | Classes that only throw | Enum and guards |
+| A `Book` with status and ISBN per copy | Metadata duplicated, reservations unclear | Split `Title` and `Copy` |
+| `Library` calls `EmailService` directly | Cannot add channels; blocks | Observer interface |
+| Notifying inside the lock | Slow checkout, possible deadlock | Collect events, release, fire |
+| A hard-coded 0.50 per day | Rigid, floats | `FinePolicy` and integer cents |
+| `datetime.now()` everywhere | Untestable | Inject the clock |
+| Freeing a copy in several places | One path forgets the queue | One `_promote` |
+
+## Real-world examples
+
+- **Library systems:** copies, holds with a pickup window, fines with grace periods.
+- **Ticket resale and waitlists:** a freed seat goes to the first person waiting, with a time limit to confirm.
+- **Hotel overbooking:** a released room is offered to the waitlist before it becomes generally available.
+- **Restaurant tables:** a freed table seats the first party in the queue.
+
+## Practice
+
+Try each item before opening the answer.
+
+### 1. By hand
+
+Three members wait for a title in the order Bob, Cy, Dee. Ann returns the copy; Bob does not collect it within 72 hours. What happens, in order?
+
+<details>
+<summary>Answer</summary>
+
+On return the copy goes `ON_HOLD` for **Bob** with an expiry 72 hours later, and Bob is notified. When the hold lapses, `_promote` runs again: the copy goes `ON_HOLD` for **Cy** (new 72-hour window) and Cy is notified. Dee stays in the queue.
+
+</details>
+
+### 2. Predict the output
+
+```python
+def late_fee(due, returned, per_day, grace=0, cap=None, closed=()):
+    late_days = sum(1 for d in range(due + 1, returned + 1) if d not in set(closed))
+    fee = max(0, late_days - grace) * per_day
+    return fee if cap is None else min(fee, cap)
 
 
+print(late_fee(10, 20, 10, grace=3, closed={12, 13}), late_fee(10, 20, 10, grace=3, closed={12, 13}, cap=40))
+```
 
----
+<details>
+<summary>Answer</summary>
 
-**Next:** [13.2 · Vending Machine (State Pattern) & Interview Prep](../02-vending-machine-state-pattern/README.md)
+```text
+50 40
+```
+
+Days 11 to 20 are 10 days, minus 2 closed days is 8, minus 3 grace days is 5 chargeable: 50 cents; the cap of 40 reduces it to 40.
+
+</details>
+
+### 3. Find the bug
+
+```python
+queue = ["bob"]
+status = "LOANED"
+
+
+def return_copy():
+    global status
+    status = "AVAILABLE"
+    if queue:
+        status = "ON_HOLD"
+
+
+return_copy()
+print(status, queue)
+```
+
+What does it print, and what is wrong?
+
+<details>
+<summary>Answer</summary>
+
+```text
+ON_HOLD ['bob']
+```
+
+The copy is `ON_HOLD` but Bob is **still in the queue** (nobody popped him), so he will be offered the copy again, and in the meantime it was `AVAILABLE` for an instant. `_promote` must pop the member and set the status in one step.
+
+</details>
+
+### 4. Enum or State?
+
+A copy has `AVAILABLE`, `LOANED`, `ON_HOLD`. A vending machine has `Idle`, `HasMoney`, `Dispensing`. Which uses State objects, and why?
+
+<details>
+<summary>Answer</summary>
+
+The vending machine. In the library, `checkout` is the same code and the status only decides whether it is allowed (a guard). In the machine, `insert`, `select` and `cancel` do **different things** in each state. Rule: if the same methods behave differently per status, use State; if the status is a label, use an enum.
+
+</details>
+
+### 5. Where do notifications run?
+
+`return_copy` promotes the copy and Bob must be emailed. Where do you send the email, and why?
+
+<details>
+<summary>Answer</summary>
+
+After the library lock is released. Collect `(member, isbn, expires)` under the lock, return it, and send outside. A slow or failing gateway inside the lock would block every checkout, and an observer that calls back into the library could deadlock.
+
+</details>
+
+### 6. A hold nobody collects
+
+No one calls the library for two days and a hold lapsed yesterday. Is the copy usable?
+
+<details>
+<summary>Answer</summary>
+
+Only if expiry is enforced both ways: `checkout` refuses a lapsed hold (`now < expires`), every command runs a lazy expiry pass, and a scheduled sweeper promotes lapsed holds even when nobody calls. Without the sweeper the copy sits `ON_HOLD` for a member who is not coming.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Library Copies: Holds and the Reservation Queue](/practice/code/copy-hold-lifecycle/):** per-copy status, FIFO queue, one `promote`, expiring holds and events.
+- **[Late Fee: Grace, Cap and Closed Days](/practice/code/late-fee-calendar/):** a pure fine strategy in integer cents.
+
+More: [Library Lending, Step 2](/practice/code/lld-library-2/) and [Step 3](/practice/code/lld-library-3/).
+
+## What you'd say in two minutes
+
+> "I'd split the problem. A **Title** is shared metadata and a **Copy** carries status, so reservations are per title and checkouts per copy. Status has a few labels with simple accept-or-reject rules, so I'd keep an **enum with guards**: a State class per label would just be classes that throw. The invariant is *available means nobody is waiting*, and every way a copy becomes free, whether a return, a lapsed hold or a new copy, goes through one `_promote` that either holds it for the first waiter or marks it available. `reserve` refuses when a copy is free. Fines are a **Strategy** with grace, cap and closed days, in integer cents; notifications are an **Observer** fired *after* the lock; the clock is injected so expiry and fines are testable. Holds expire lazily on every command, plus a sweeper."
+
+## Mini interview Q&A
+
+<details>
+<summary><strong>1. Why separate `Title` from `Copy`? [BASIC]</strong></summary>
+
+Reservations apply to any copy of a title; checkouts and holds apply to one physical copy. Splitting avoids duplicated metadata and models who is waiting for *what*.
+
+</details>
+
+<details>
+<summary><strong>2. Why an enum for the library but State objects for the vending machine? [BASIC]</strong></summary>
+
+A copy's status gates whether an action is allowed; the code is the same. The machine's inputs mean different things per mode. State when behaviour diverges, an enum when it is a label.
+
+</details>
+
+<details>
+<summary><strong>3. What is the invariant, and how do you keep it? [BASIC]</strong></summary>
+
+An `AVAILABLE` copy implies an empty queue for that title. Every path that frees a copy goes through one `_promote`, and `reserve` rejects while a copy is available.
+
+</details>
+
+<details>
+<summary><strong>4. Where do you notify the member? [TRICKY]</strong></summary>
+
+Collect events under the lock and fire after releasing it. A slow gateway would block every checkout and could deadlock.
+
+</details>
+
+<details>
+<summary><strong>5. A member never collects their hold. [SCENARIO]</strong></summary>
+
+`hold_expires` is stored with the copy. Every command lazily expires holds, and a scheduled sweeper does it proactively. The lapsed member is dropped and `_promote` offers the copy to the next waiter or marks it available.
+
+</details>
+
+<details>
+<summary><strong>6. Add premium members with 10 loans. [SCENARIO]</strong></summary>
+
+Inject a `LoanLimitPolicy` (by member type). `Library` asks the policy; it does not change.
+
+</details>
+
+<details>
+<summary><strong>7. Why integer cents for fines? [BASIC]</strong></summary>
+
+Floats cannot represent most decimal fractions exactly; integers are exact and easy to compare and cap.
+
+</details>
+
+<details>
+<summary><strong>8. Two members check out the last copy at once. [TRICKY]</strong></summary>
+
+Read-check-write is one critical section under one lock; the status flip is inside it. The second finds it `LOANED` and is refused.
+
+</details>
+
+## Quiz
+
+1. Why split `Title` from `Copy`?
+   - A) Titles are faster
+   - B) Python needs two classes
+   - C) Reservations are per title, checkouts per copy, and metadata should not be duplicated
+   - D) Copies have no status
+2. Why an enum with guards for a copy's status?
+   - A) The code for checkout is the same; status only decides whether it is allowed
+   - B) Enums are faster
+   - C) State is deprecated
+   - D) Copies have one status
+3. What is the library's key invariant?
+   - A) Every copy is on a shelf
+   - B) The queue is sorted by name
+   - C) Fines are positive
+   - D) An `AVAILABLE` copy means the queue is empty
+4. Why one `_promote` method?
+   - A) Every way of freeing a copy keeps the invariant in one place
+   - B) It is shorter
+   - C) It avoids the clock
+   - D) It sends emails
+5. When should `reserve` be refused?
+   - A) Never
+   - B) When a copy is `AVAILABLE`, the member already waits, or already holds that title
+   - C) On weekends
+   - D) When the queue is empty
+6. Where are notifications sent?
+   - A) Inside the lock
+   - B) Before the status change
+   - C) Never
+   - D) After the lock is released
+7. What does a fine strategy buy?
+   - A) Lower fines
+   - B) Rules can change without editing `Library`
+   - C) No clock
+   - D) Faster returns
+8. Why does a hold have an expiry?
+   - A) To print a receipt
+   - B) To save memory
+   - C) So an uncollected copy returns to the next waiter or the shelf
+   - D) Holds are optional
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **C**: per-title reservations, per-copy checkouts.
+2. **A**: guards, not behaviour change.
+3. **D**: available implies nobody waits.
+4. **A**: one home for the invariant.
+5. **B**: a free copy means just borrow; no double entries.
+6. **D**: never do slow work inside a lock.
+7. **B**: Open/Closed.
+8. **C**: uncollected holds must not stall the queue.
+
+</details>
+
+For more practice, take the full quiz set [Library management](/practice/quiz/lld-library-management/) (16 questions).
+
+## Glossary
+
+- **Title / Copy:** the shared description versus one physical item.
+- **Hold:** a copy kept for one member for a limited time.
+- **Reservation queue:** a FIFO list of members waiting for a title.
+- **Invariant:** a statement that must always be true.
+- **Promote:** the single step that gives a freed copy to the first waiter or marks it available.
+- **Grace period:** late days that cost nothing.
+- **Observer:** a listener notified of events without the library knowing who it is.
+- **Sweeper:** a periodic job that lapses expired holds.
+
+## One-page cheat sheet
+
+```text
+Model       Title (shared, immutable)  vs  Copy (status, held_for, hold_expires)
+Queue       FIFO per title; reserve only if no copy is AVAILABLE; reject double entries
+Invariant   AVAILABLE  =>  queue empty;  every free-up -> _promote(copy, events)
+Enum or State?  same methods per status -> enum + guards;  methods differ per status -> State
+Locking     one lock; collect events; notify AFTER release
+Policies    FinePolicy (strategy), LoanLimitPolicy, clock injected, money in integer cents
+Holds       expire lazily on every command + a sweeper
+
+Say aloud: "Which method frees a copy, and does it look at the queue?"
+```
+
+## Check yourself
+
+> [!check]
+> - I can split `Title` from `Copy` and say who reserves what
+> - I can justify an enum over State for a copy
+> - I can state the invariant and point at `_promote`
+> - I can write a fine strategy with grace, cap and closed days
+> - I can notify after the lock and explain why
+> - I can handle a hold nobody collects
+
+## Go deeper on the site
+
+- [Requirements to Class Diagrams](../../11-requirements-to-class-diagrams/README.md): the seven steps behind the entity table
+- [Behavioral Patterns II](../../09-behavioral-patterns-ii/README.md): Observer and the others
+- [13.2 · Vending Machine](../02-vending-machine-state-pattern/README.md): the next lesson, where State is the right tool
+- [Movie Ticket Booking](../../16-movie-ticket-booking/README.md): holds with an expiry on seats
+
+## Further reading
+
+- [Refactoring Guru: Observer](https://refactoring.guru/design-patterns/observer)
+- [Refactoring Guru: Strategy](https://refactoring.guru/design-patterns/strategy)
+- [Martin Fowler: Money pattern](https://martinfowler.com/eaaCatalog/money.html)
+
+## Next
+
+**[13.2 · Vending Machine (State Pattern) & Interview Prep](../02-vending-machine-state-pattern/README.md)**: a machine whose methods change meaning per state.

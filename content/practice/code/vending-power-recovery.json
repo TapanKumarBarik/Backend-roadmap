@@ -1,0 +1,41 @@
+{
+  "title": "Vending Machine: Recover After a Power Cut",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/13-library-and-vending-machine/02-vending-machine-state-pattern/README.md",
+  "description": "Write the intent record before the motor runs, and on reboot decide what to do from that record and the drop sensor instead of guessing from memory.",
+  "related": [
+    {
+      "slug": "vending-dispense-flow",
+      "why": "The states and the dispense flow that this recovers."
+    },
+    {
+      "slug": "lld-vending-machine",
+      "why": "Change and refunds."
+    }
+  ],
+  "statement": "Before the motor starts, a machine writes an **intent record** to non-volatile storage: `(slot, price, balance)`, all in cents. If power fails mid-dispense, the machine must not guess from RAM. On reboot it reads the record and asks the **drop sensor** what happened. Write:\n\n`recover(intent, sensor)`\n\n- `intent` is `None` (nothing was in progress) or a tuple `(slot, price, balance)`: `slot` a non-empty string, `price` a whole number `>= 1`, `balance` a whole number `>= price`.\n- `sensor` is one of `\"dropped\"`, `\"not_dropped\"`, `\"jam\"`.\n- Return a tuple `(action, refund_cents, faulty_slot)`:\n  - no intent: `(\"none\", 0, None)` whatever the sensor says;\n  - `\"dropped\"`: the item was delivered, so charge the price and give back the rest: `(\"sold\", balance - price, None)`;\n  - `\"not_dropped\"`: the motor never ran: `(\"retry\", 0, None)` (the balance is still held);\n  - `\"jam\"`: the item is stuck: refund everything and mark the slot faulty: `(\"refund\", balance, slot)`.\n\nRaise `ValueError` for an intent that is not `None` or a valid 3-tuple (a `bool` is not a number; a list is not a tuple), or a `sensor` that is not one of the three strings. Validate the sensor even when there is no intent.\n\n**Examples**\n\n```python\nrecover((\"A1\", 65, 100), \"dropped\")       # ('sold', 35, None)\nrecover((\"A1\", 65, 100), \"not_dropped\")   # ('retry', 0, None)\nrecover((\"A1\", 65, 100), \"jam\")           # ('refund', 100, 'A1')\nrecover(None, \"dropped\")                  # ('none', 0, None)\n```",
+  "starter": "def recover(intent, sensor):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert recover((\"A1\", 65, 100), \"dropped\") == (\"sold\", 35, None)",
+    "assert recover((\"A1\", 65, 100), \"not_dropped\") == (\"retry\", 0, None)",
+    "assert recover((\"A1\", 65, 100), \"jam\") == (\"refund\", 100, \"A1\")",
+    "assert recover(None, \"dropped\") == (\"none\", 0, None)",
+    "assert recover(None, \"not_dropped\") == (\"none\", 0, None)",
+    "assert recover(None, \"jam\") == (\"none\", 0, None)",
+    "assert recover((\"B7\", 100, 100), \"dropped\") == (\"sold\", 0, None)",
+    "assert recover((\"B7\", 100, 100), \"jam\") == (\"refund\", 100, \"B7\")",
+    "assert recover((\"B7\", 100, 100), \"not_dropped\") == (\"retry\", 0, None)",
+    "assert recover((\"C3\", 1, 250), \"dropped\") == (\"sold\", 249, None)",
+    "assert recover((\"C3\", 1, 250), \"jam\") == (\"refund\", 250, \"C3\")",
+    "assert recover((\"x\", 5, 5), \"dropped\") == (\"sold\", 0, None)",
+    "for bad in (\"dropped \", \"DROPPED\", \"\", None, 1, True, [\"jam\"]):\n    assert raises(ValueError, recover, (\"A1\", 65, 100), bad)\n    assert raises(ValueError, recover, None, bad)\nfor bad in ((\"\", 65, 100), (1, 65, 100), (\"A1\", 0, 100), (\"A1\", -5, 100), (\"A1\", 1.5, 100), (\"A1\", True, 100),\n            (\"A1\", 65, 64), (\"A1\", 65, 1.5), (\"A1\", 65, True), (\"A1\", 1, True), (\"A1\", 65), (\"A1\", 65, 100, 1), [\"A1\", 65, 100], \"A1\", 5, {}, ()):\n    assert raises(ValueError, recover, bad, \"dropped\")"
+  ],
+  "hints": [
+    "Check the sensor value first, then handle `intent is None`.",
+    "For the three readings: dropped sells and gives change, jam refunds everything and flags the slot, not-dropped retries."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef recover(intent, sensor):\n    if type(sensor) is not str or sensor not in (\"dropped\", \"not_dropped\", \"jam\"):\n        raise ValueError(\"unknown sensor reading\")\n    if intent is None:\n        return (\"none\", 0, None)\n    if type(intent) is not tuple or len(intent) != 3:\n        raise ValueError(\"intent must be (slot, price, balance)\")\n    slot, price, balance = intent\n    if type(slot) is not str or not slot or not _whole(price) or price < 1 or not _whole(balance) or balance < price:\n        raise ValueError(\"bad intent\")\n    if sensor == \"dropped\":\n        return (\"sold\", balance - price, None)\n    if sensor == \"jam\":\n        return (\"refund\", balance, slot)\n    return (\"retry\", 0, None)\n",
+  "explanation": "The rule is **never infer from RAM**: after a power cut the in-memory state is gone, and a guess is either free product or a lost customer. The machine writes the intent (`slot`, `price`, `balance`) *before* touching the motor, and on boot the only inputs are that durable record and the physical drop sensor. The three sensor readings give the three outcomes: the item fell, so complete the sale and return the change; it never moved, so it is safe to retry once; it jammed, so refund in full and mark the slot faulty.\n\nThe function is pure on purpose: a reconciliation step on boot is exactly the thing you want to unit-test exhaustively, because it runs rarely and in the worst moment. Validating the sensor reading first (even with no intent) stops a corrupted reading from being silently ignored."
+}

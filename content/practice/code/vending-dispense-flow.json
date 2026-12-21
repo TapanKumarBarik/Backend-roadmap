@@ -1,0 +1,73 @@
+{
+  "title": "Vending Machine: Flip the State Before the Hardware",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/13-library-and-vending-machine/02-vending-machine-state-pattern/README.md",
+  "description": "A vending machine with Idle, HasMoney and Dispensing states where the state changes before the slow hardware call, so a cancel during the drop is rejected and a jam keeps the balance.",
+  "related": [
+    {
+      "slug": "vending-power-recovery",
+      "why": "What to do on reboot if power failed mid-dispense."
+    },
+    {
+      "slug": "lld-vending-machine",
+      "why": "Coins, change and stock in a simpler machine."
+    }
+  ],
+  "statement": "Write a class `Machine` whose behaviour depends on its **state**: `\"Idle\"`, `\"HasMoney\"` or `\"Dispensing\"`. The slow hardware is a function passed in as a **port**, so tests can fake it.\n\n**Creating one:** `Machine(stock, drop)` where `stock` maps a slot code to `(price, quantity)` (prices and quantities whole numbers, price `>= 1`, quantity `>= 0`) and `drop(slot)` is a function that returns `True` when the item fell and `False` for a jam. The machine keeps its own copy of the stock. Start `Idle` with balance `0`.\n\n**Attributes:** `state` (the string above), `balance` (cents) and `jammed` (a set of slot codes).\n\n**Methods**\n\n- `insert(cents)` adds to the balance; `cents` must be a whole number `>= 1` (`bool` not allowed), otherwise `ValueError(\"bad coin\")`. Allowed in `Idle` (becomes `HasMoney`) and `HasMoney`. In `Dispensing`: `RuntimeError(\"busy\")`.\n- `select(slot)` is only allowed in `HasMoney` (otherwise `RuntimeError(\"insert money first\")` in `Idle`, `RuntimeError(\"busy\")` in `Dispensing`). Check, in this order: unknown slot `ValueError(\"unknown slot\")`; slot jammed or quantity `0` `ValueError(\"sold out\")`; balance below the price `ValueError(\"insufficient\")`. None of these changes anything.\n  - Otherwise the machine goes to `Dispensing` **before** it calls `drop(slot)`. Then:\n  - `drop` returned `True`: quantity decreases, the price is taken from the balance, and the machine becomes `HasMoney` if balance remains or `Idle` if it is `0`. Return `\"sold\"`.\n  - `drop` returned `False` (jam): the slot is added to `jammed`, the balance is **kept**, the machine returns to `HasMoney`. Return `\"jam\"`.\n  - If `drop` **raises**, treat it as a jam (same as `False`) and do not let the exception escape.\n- `cancel()` in `Idle` returns `0`. In `HasMoney` it refunds: returns the balance, sets it to `0` and the state to `Idle`. In `Dispensing`: `RuntimeError(\"busy\")`.\n\n**Why the order matters:** `drop` may call `cancel()` or `insert()` on the same machine (a user pressing buttons while the motor runs). Because the state is already `Dispensing`, those calls are rejected.\n\n**Example**\n\n```python\nm = Machine({\"A1\": (65, 2)}, drop=lambda slot: True)\nm.insert(100)\nm.select(\"A1\")      # 'sold'   balance 35, state HasMoney\nm.cancel()          # 35       state Idle\n```",
+  "starter": "class Machine:\n    def __init__(self, stock, drop):\n        ...\n\n    def insert(self, cents):\n        ...\n\n    def select(self, slot):\n        ...\n\n    def cancel(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef msg(error, call, *args):\n    try:\n        call(*args)\n    except error as e:\n        return str(e)\n    return None\nm = Machine({\"A1\": (65, 2), \"B2\": (100, 1)}, drop=lambda slot: True)",
+    "assert m.state == \"Idle\" and m.balance == 0 and m.jammed == set()",
+    "assert m.cancel() == 0 and m.state == \"Idle\"",
+    "assert msg(RuntimeError, m.select, \"A1\") == \"insert money first\"",
+    "m.insert(100)",
+    "assert m.state == \"HasMoney\" and m.balance == 100",
+    "m.insert(50)",
+    "assert m.balance == 150 and m.state == \"HasMoney\"",
+    "assert m.select(\"A1\") == \"sold\" and m.balance == 85 and m.state == \"HasMoney\"",
+    "assert m.select(\"A1\") == \"sold\" and m.balance == 20 and m.state == \"HasMoney\"",
+    "assert msg(ValueError, m.select, \"A1\") == \"sold out\" and m.balance == 20",
+    "assert msg(ValueError, m.select, \"B2\") == \"insufficient\" and m.balance == 20",
+    "assert msg(ValueError, m.select, \"ZZ\") == \"unknown slot\"",
+    "assert m.cancel() == 20 and m.balance == 0 and m.state == \"Idle\"",
+    "m.insert(100)",
+    "assert m.select(\"B2\") == \"sold\" and m.balance == 0 and m.state == \"Idle\"",
+    "assert msg(ValueError, (lambda: (m.insert(5), m.select(\"B2\"))[1])) == \"sold out\"",
+    "m.cancel()\nseen = []\ndef spy(slot):\n    seen.append((m2.state, m2.balance))\n    seen.append(msg(RuntimeError, m2.cancel))\n    seen.append(msg(RuntimeError, m2.insert, 25))\n    seen.append(msg(RuntimeError, m2.select, \"A1\"))\n    return True\nm2 = Machine({\"A1\": (60, 3)}, spy)\nm2.insert(100)",
+    "assert m2.select(\"A1\") == \"sold\"",
+    "assert seen == [(\"Dispensing\", 100), \"busy\", \"busy\", \"busy\"]",
+    "assert m2.balance == 40 and m2.state == \"HasMoney\"",
+    "jam_calls = []\ndef jam(slot):\n    jam_calls.append(slot)\n    return False\nm3 = Machine({\"A1\": (60, 3), \"A2\": (30, 1)}, jam)\nm3.insert(60)",
+    "assert m3.select(\"A1\") == \"jam\" and m3.state == \"HasMoney\" and m3.balance == 60 and m3.jammed == {\"A1\"}",
+    "assert msg(ValueError, m3.select, \"A1\") == \"sold out\" and jam_calls == [\"A1\"]",
+    "assert m3.select(\"A2\") == \"jam\" and m3.jammed == {\"A1\", \"A2\"} and m3.balance == 60",
+    "assert m3.cancel() == 60 and m3.state == \"Idle\"",
+    "def boom(slot):\n    raise RuntimeError(\"motor fault\")\nm4 = Machine({\"A1\": (60, 1)}, boom)\nm4.insert(70)",
+    "assert m4.select(\"A1\") == \"jam\" and m4.state == \"HasMoney\" and m4.balance == 70 and \"A1\" in m4.jammed",
+    "stock = {\"A1\": (50, 1)}\nm5 = Machine(stock, lambda s: True)\nm5.insert(50)\nm5.select(\"A1\")",
+    "assert stock == {\"A1\": (50, 1)}",
+    "m6 = Machine(stock, lambda s: True)\nm6.insert(50)",
+    "assert m6.select(\"A1\") == \"sold\"",
+    "m7 = Machine({\"A1\": (50, 0)}, lambda s: True)\nm7.insert(100)",
+    "assert msg(ValueError, m7.select, \"A1\") == \"sold out\"",
+    "m8 = Machine({\"A1\": (50, 1)}, lambda s: True)\nm8.insert(50)",
+    "assert m8.select(\"A1\") == \"sold\" and m8.state == \"Idle\" and m8.balance == 0",
+    "for bad in (0, -5, 1.5, True, \"5\", None):\n    assert msg(ValueError, Machine({\"A1\": (1, 1)}, lambda s: True).insert, bad) == \"bad coin\"\nm9 = Machine({\"A1\": (50, 1)}, lambda s: True)",
+    "assert msg(ValueError, m9.insert, 0) == \"bad coin\" and m9.state == \"Idle\"",
+    "m9.insert(10)",
+    "assert msg(ValueError, m9.select, \"A1\") == \"insufficient\" and m9.state == \"HasMoney\"",
+    "m9.insert(39)",
+    "assert m9.balance == 49 and msg(ValueError, m9.select, \"A1\") == \"insufficient\" and m9.balance == 49",
+    "order = []\ndef probe(slot):\n    order.append(m10.state)\n    return True\nm10 = Machine({\"A1\": (10, 1)}, probe)\nm10.insert(10)\nm10.select(\"A1\")",
+    "assert order == [\"Dispensing\"]",
+    "for bad_stock in ({\"A1\": (0, 1)}, {\"A1\": (5, -1)}, {\"A1\": (1.5, 1)}, {\"A1\": (True, 1)}, {\"A1\": (5,)}, {1: (5, 1)}, [(\"A1\", (5, 1))], None):\n    assert raises(ValueError, Machine, bad_stock, lambda s: True)"
+  ],
+  "hints": [
+    "Set `self.state = \"Dispensing\"` first, then call `drop(slot)` inside `try/except`.",
+    "After the drop, choose the next state from the outcome: sold with balance left is `HasMoney`, sold with zero balance is `Idle`, a jam is `HasMoney`.",
+    "Check slot, sold out and balance in that order, before changing anything."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass Machine:\n    def __init__(self, stock, drop):\n        if type(stock) is not dict:\n            raise ValueError(\"stock must be a dict\")\n        self._stock = {}\n        for slot, item in stock.items():\n            if type(slot) is not str or type(item) is not tuple or len(item) != 2:\n                raise ValueError(\"bad stock\")\n            price, qty = item\n            if not _whole(price) or price < 1 or not _whole(qty) or qty < 0:\n                raise ValueError(\"bad stock\")\n            self._stock[slot] = [price, qty]\n        self._drop = drop\n        self.state = \"Idle\"\n        self.balance = 0\n        self.jammed = set()\n\n    def insert(self, cents):\n        if not _whole(cents) or cents < 1:\n            raise ValueError(\"bad coin\")\n        if self.state == \"Dispensing\":\n            raise RuntimeError(\"busy\")\n        self.balance += cents\n        self.state = \"HasMoney\"\n\n    def select(self, slot):\n        if self.state == \"Idle\":\n            raise RuntimeError(\"insert money first\")\n        if self.state == \"Dispensing\":\n            raise RuntimeError(\"busy\")\n        if slot not in self._stock:\n            raise ValueError(\"unknown slot\")\n        price, qty = self._stock[slot]\n        if slot in self.jammed or qty == 0:\n            raise ValueError(\"sold out\")\n        if self.balance < price:\n            raise ValueError(\"insufficient\")\n        self.state = \"Dispensing\"\n        try:\n            dropped = bool(self._drop(slot))\n        except Exception:\n            dropped = False\n        if dropped:\n            self._stock[slot][1] -= 1\n            self.balance -= price\n            self.state = \"HasMoney\" if self.balance > 0 else \"Idle\"\n            return \"sold\"\n        self.jammed.add(slot)\n        self.state = \"HasMoney\"\n        return \"jam\"\n\n    def cancel(self):\n        if self.state == \"Dispensing\":\n            raise RuntimeError(\"busy\")\n        refund = self.balance\n        self.balance = 0\n        self.state = \"Idle\"\n        return refund\n",
+  "explanation": "Everything hangs on one line: `self.state = \"Dispensing\"` comes **before** `self._drop(slot)`. The hardware call is slow and may re-enter the machine (the user presses Cancel, a coin drops, the sensor fires). With the state already flipped, `cancel`, `insert` and `select` see `Dispensing` and are rejected, so there is no window in which the user can get both the item **and** a refund, which is the war story of the lecture. In a threaded machine the flip happens under the machine's lock and the `drop` call runs outside it, so the machine stays responsive but cannot be re-entered.\n\nThe rest is the State pattern's payoff: the same three methods mean different things per state, and the failure paths are explicit. A jam (or an exception from the port) keeps the customer's balance, marks the slot jammed so it is never sold again, and returns to `HasMoney`. The port is a plain function, which is why the tests can fake the motor, spy on the state during the drop, and make it fail on demand."
+}

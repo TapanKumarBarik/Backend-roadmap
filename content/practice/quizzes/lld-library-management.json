@@ -1,0 +1,441 @@
+{
+  "title": "LLD: library management",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/13-library-and-vending-machine/01-library-management-system/README.md",
+  "description": "Title versus copy, the hold queue invariant and one promote method, fines as a strategy, notifications after the lock, expiring holds.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why split `Title` from `Copy`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reservations are per title, checkouts per copy, and metadata should not be duplicated"
+        },
+        {
+          "id": "b",
+          "text": "Titles are faster"
+        },
+        {
+          "id": "c",
+          "text": "Python needs two classes"
+        },
+        {
+          "id": "d",
+          "text": "Copies have no status"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "50 copies must not repeat the ISBN and name."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why an enum with guards for a copy's status?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Enums are faster"
+        },
+        {
+          "id": "b",
+          "text": "Checkout code is the same in every status; status only decides whether it is allowed"
+        },
+        {
+          "id": "c",
+          "text": "State is deprecated"
+        },
+        {
+          "id": "d",
+          "text": "Copies have one status"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "State classes that only throw are noise."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the library's key invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every copy is shelved"
+        },
+        {
+          "id": "b",
+          "text": "The queue is alphabetical"
+        },
+        {
+          "id": "c",
+          "text": "An `AVAILABLE` copy means the title's queue is empty"
+        },
+        {
+          "id": "d",
+          "text": "Fines are positive"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Otherwise a copy sits free while someone waits."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why one `_promote` method for returns, lapsed holds and new copies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every way of freeing a copy keeps the invariant in one place"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "It avoids the clock"
+        },
+        {
+          "id": "d",
+          "text": "It sends emails"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Three code paths would eventually disagree."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When must `reserve` be refused?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "When a copy is available, or the member already waits or holds that title"
+        },
+        {
+          "id": "c",
+          "text": "On weekends"
+        },
+        {
+          "id": "d",
+          "text": "When the queue is empty"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A free copy means just borrow."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A copy comes back and Bob is first in the queue. What is its status?",
+      "options": [
+        {
+          "id": "a",
+          "text": "AVAILABLE"
+        },
+        {
+          "id": "b",
+          "text": "LOANED to Bob"
+        },
+        {
+          "id": "c",
+          "text": "ON_HOLD for Bob, with an expiry"
+        },
+        {
+          "id": "d",
+          "text": "LOST"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is never visible as AVAILABLE."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where are notifications sent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside the lock"
+        },
+        {
+          "id": "b",
+          "text": "Before the status change"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "After the lock is released"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A slow gateway must not block every checkout."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a good way to carry notifications out of the locked section?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Collect events while changing state and return them to the caller"
+        },
+        {
+          "id": "b",
+          "text": "Call the email service directly"
+        },
+        {
+          "id": "c",
+          "text": "Sleep, then send"
+        },
+        {
+          "id": "d",
+          "text": "Ignore failures"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The caller sends them after the lock."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a `FinePolicy` strategy buy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lower fines"
+        },
+        {
+          "id": "b",
+          "text": "Rules can change without editing `Library`"
+        },
+        {
+          "id": "c",
+          "text": "No clock"
+        },
+        {
+          "id": "d",
+          "text": "Faster returns"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Student, staff and holiday rules are new policies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why store money as integer cents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Integers print faster"
+        },
+        {
+          "id": "b",
+          "text": "Cents are required by law"
+        },
+        {
+          "id": "c",
+          "text": "Floats cannot represent most decimals exactly"
+        },
+        {
+          "id": "d",
+          "text": "Floats cannot be negative"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rounding errors accumulate."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A late fee uses a cap. When is the cap applied?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To the money, after grace days are forgiven"
+        },
+        {
+          "id": "b",
+          "text": "To the day count first"
+        },
+        {
+          "id": "c",
+          "text": "Before the rate"
+        },
+        {
+          "id": "d",
+          "text": "Never together with grace"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "fee = min(chargeable * rate, cap)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does a hold have an expiry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To print a receipt"
+        },
+        {
+          "id": "b",
+          "text": "To save memory"
+        },
+        {
+          "id": "c",
+          "text": "Holds are optional"
+        },
+        {
+          "id": "d",
+          "text": "So an uncollected copy goes to the next waiter or back on the shelf"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise one absent member blocks the queue."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How are expired holds processed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only by a sweeper"
+        },
+        {
+          "id": "b",
+          "text": "Lazily on every command plus a periodic sweeper"
+        },
+        {
+          "id": "c",
+          "text": "Only when the member returns"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Nobody may call the library for days."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why inject the clock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clocks are slow"
+        },
+        {
+          "id": "b",
+          "text": "To avoid time zones"
+        },
+        {
+          "id": "c",
+          "text": "Expiry and fines are untestable with the wall clock"
+        },
+        {
+          "id": "d",
+          "text": "To make fines cheaper"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Tests control time."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Two members check out the last copy at once. What prevents a double loan?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Read, check and write happen under one lock"
+        },
+        {
+          "id": "b",
+          "text": "A bigger heap"
+        },
+        {
+          "id": "c",
+          "text": "Sorting the members"
+        },
+        {
+          "id": "d",
+          "text": "Retrying forever"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The second sees LOANED and is refused."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A member already has three loans and is first in the queue. What happens at checkout of their held copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is allowed"
+        },
+        {
+          "id": "b",
+          "text": "It is refused until they return something"
+        },
+        {
+          "id": "c",
+          "text": "The hold is deleted"
+        },
+        {
+          "id": "d",
+          "text": "The copy is lost"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The loan limit still applies to a held copy."
+    }
+  ]
+}
