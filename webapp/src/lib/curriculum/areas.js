@@ -25,7 +25,7 @@ export function areaList(areas, treeData) {
   return Object.entries(areas).map(([id, area]) => ({ id, ...area, node: byPath.get(id) || null }));
 }
 
-// An area's tracks, in the groups the config names. Inside a group the tracks keep the folder order; a track no group names (one
+// An area's tracks, in the groups the config names. Inside a group the tracks keep the order the config lists them in (a teaching order, which is not always the folder order); a track no group names (one
 // just added) goes under "More" rather than disappearing, and an area with no groups is one list with no heading.
 // `all` (optional) is the list of areas, so a track listed from another area can be found and is left out of its own area's "More".
 export function groupTracks(area, nodes, moreLabel = 'More', all = []) {
@@ -40,7 +40,6 @@ export function groupTracks(area, nodes, moreLabel = 'More', all = []) {
   for (const group of groups) {
     const members = group.tracks.map((name) => (name.includes('/') ? elsewhere.get(name) : byName.get(name))).filter(Boolean);
     members.forEach((node) => used.add(node.path));
-    members.sort((a, b) => a.name.localeCompare(b.name));
     if (members.length) sections.push({ label: group.label, nodes: members });
   }
   const rest = own.filter((node) => !used.has(node.path));

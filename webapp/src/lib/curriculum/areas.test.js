@@ -29,12 +29,18 @@ test('the areas are listed in the config order, each with its tree node when the
   assert.equal(list[1].node.path, 'lld');
 });
 
-test('tracks are grouped under the config headings, in folder order inside a group, and the ones no group names go under More', () => {
+test('tracks are grouped under the config headings, in the config order inside a group, and the ones no group names go under More', () => {
   const nodes = [track('01-http'), track('02-api'), track('03-db'), track('09-new')];
   const sections = groupTracks(AREAS.backend, nodes);
   assert.deepEqual(sections.map((s) => s.label), ['Path', 'Data', 'More']);
-  assert.deepEqual(sections[0].nodes.map((n) => n.name), ['01-http', '02-api']);
+  assert.deepEqual(sections[0].nodes.map((n) => n.name), ['02-api', '01-http']);
   assert.deepEqual(sections[2].nodes.map((n) => n.name), ['09-new']);
+});
+
+test('inside a group the tracks follow the order the config lists them in, not the folder order', () => {
+  const area = { groups: [{ label: 'G', tracks: ['28-late', '01-early', '03-mid'] }] };
+  const sections = groupTracks(area, [track('01-early'), track('03-mid'), track('28-late')]);
+  assert.deepEqual(sections[0].nodes.map((n) => n.name), ['28-late', '01-early', '03-mid']);
 });
 
 test('a group whose tracks are all missing is left out, and an area with no groups is one list with no heading', () => {
