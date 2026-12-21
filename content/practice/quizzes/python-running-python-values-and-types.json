@@ -1,0 +1,441 @@
+{
+  "title": "Python: running Python, values and types",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/00-running-python-values-and-types/README.md",
+  "description": "Names and values, types, //, % and /, float traps and money, f-strings, truthiness and None.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `age = 30` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Asks whether `age` is 30"
+        },
+        {
+          "id": "b",
+          "text": "Gives the name `age` to the value 30"
+        },
+        {
+          "id": "c",
+          "text": "Makes `age` equal to 30 for ever"
+        },
+        {
+          "id": "d",
+          "text": "Declares `age` an integer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`=` means \"let this name be that value\". A name can be pointed at something else later."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `score = score + 5` do when `score` is 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises an error: `score` cannot equal `score + 5`"
+        },
+        {
+          "id": "b",
+          "text": "Points `score` at 10 and adds 5 later"
+        },
+        {
+          "id": "c",
+          "text": "Doubles `score`"
+        },
+        {
+          "id": "d",
+          "text": "Works out 10 + 5 first, then points `score` at 15"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The right side is worked out first, then the name is pointed at the result."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is `type(7 / 7)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`float`"
+        },
+        {
+          "id": "b",
+          "text": "`int`"
+        },
+        {
+          "id": "c",
+          "text": "`bool`"
+        },
+        {
+          "id": "d",
+          "text": "`str`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`/` always gives a float, even when the answer is whole: `8 / 2` is `4.0`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is `-7 // 2`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-3"
+        },
+        {
+          "id": "b",
+          "text": "-3.5"
+        },
+        {
+          "id": "c",
+          "text": "-4"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`//` rounds down, towards minus infinity. `int(-3.5)` is -3, because `int` cuts the fraction off."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is `-7 % 2`, and which rule does it keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-1, because the sign of the first number is kept"
+        },
+        {
+          "id": "b",
+          "text": "0, because 7 is odd"
+        },
+        {
+          "id": "c",
+          "text": "3, the distance to -4"
+        },
+        {
+          "id": "d",
+          "text": "1, so that `a == (a // b) * b + a % b`: (-4) * 2 + 1 = -7"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`%` takes the sign of the right-hand number, and always fits with `//`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you turn 4000 seconds into hours, minutes and seconds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`4000 / 3600`, `4000 / 60` and `4000 / 1`"
+        },
+        {
+          "id": "b",
+          "text": "`4000 // 3600`, then `(4000 % 3600) // 60`, then `4000 % 60`: 1h 6m 40s"
+        },
+        {
+          "id": "c",
+          "text": "`4000 % 3600`, `4000 % 60` and `4000 // 1`"
+        },
+        {
+          "id": "d",
+          "text": "`int(4000 / 100)` for each of the three"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Take the biggest unit first, then work with what is left over."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is `int(4.35 * 100)`, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "434, because `4.35 * 100` is `434.99999999999994` and `int` cuts the fraction off"
+        },
+        {
+          "id": "b",
+          "text": "435, because 4.35 times 100 is 435"
+        },
+        {
+          "id": "c",
+          "text": "435, because `int` rounds"
+        },
+        {
+          "id": "d",
+          "text": "435.0, because the result is a float"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The float 4.35 is a binary approximation. `round(4.35 * 100)` is 435, but better is to keep whole cents."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should an amount of money be stored?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a `float`, rounded at the end"
+        },
+        {
+          "id": "b",
+          "text": "As a `str`, converted when needed"
+        },
+        {
+          "id": "c",
+          "text": "As whole cents in an `int`, or as a `Decimal` built from text"
+        },
+        {
+          "id": "d",
+          "text": "As a `bool` and a `float`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Floats lose cents; `Decimal(\"4.35\")` and integers are exact."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `Decimal(\"0.1\")` better than `Decimal(0.1)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first is faster"
+        },
+        {
+          "id": "b",
+          "text": "The second copies the float's error; the first is exactly 0.1"
+        },
+        {
+          "id": "c",
+          "text": "The second raises an error"
+        },
+        {
+          "id": "d",
+          "text": "They are the same"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Build a `Decimal` from a string."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the right way to compare two floats?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`a == b`"
+        },
+        {
+          "id": "b",
+          "text": "`a is b`"
+        },
+        {
+          "id": "c",
+          "text": "`a - b == 0`"
+        },
+        {
+          "id": "d",
+          "text": "`math.isclose(a, b)`, or round both first"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`0.1 + 0.2 == 0.3` is `False`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `round(2.5)` give, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3, because halves go up"
+        },
+        {
+          "id": "b",
+          "text": "2.5, because `round` needs digits"
+        },
+        {
+          "id": "c",
+          "text": "2, because exact halves go to the nearest even number"
+        },
+        {
+          "id": "d",
+          "text": "3, because 2.5 is nearer to 3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Banker's rounding stops repeated rounding from drifting upwards: `round(3.5)` is 4."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of these is `True`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`bool(\"0\")`"
+        },
+        {
+          "id": "b",
+          "text": "`bool(\"\")`"
+        },
+        {
+          "id": "c",
+          "text": "`bool(0.0)`"
+        },
+        {
+          "id": "d",
+          "text": "`bool(None)`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only empty text is false: `\"0\"` has a character in it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is `True + True`, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`True`, because both are true"
+        },
+        {
+          "id": "b",
+          "text": "An error, because you cannot add booleans"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "2, because `bool` is a kind of `int`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`isinstance(True, int)` is `True`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `f\"{19.987:.2f}\"` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`19.98`"
+        },
+        {
+          "id": "b",
+          "text": "`19.99`"
+        },
+        {
+          "id": "c",
+          "text": "`20`"
+        },
+        {
+          "id": "d",
+          "text": "`19.987`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`.2f` is two digits after the point, rounded."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the right test for \"no value\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`x == 0`"
+        },
+        {
+          "id": "b",
+          "text": "`x == \"\"`"
+        },
+        {
+          "id": "c",
+          "text": "`x is None`"
+        },
+        {
+          "id": "d",
+          "text": "`not x`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`0` and `\"\"` are false but can be real answers, and `not x` cannot tell them from `None`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens with `print(\"Total: \" + 5)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A `TypeError`: Python will not mix text and a number"
+        },
+        {
+          "id": "b",
+          "text": "It prints `Total: 5`"
+        },
+        {
+          "id": "c",
+          "text": "It prints `Total: 5.0`"
+        },
+        {
+          "id": "d",
+          "text": "It prints `Total:`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use `f\"Total: {5}\"` or `\"Total: \" + str(5)`."
+    }
+  ]
+}

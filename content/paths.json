@@ -350,6 +350,7 @@
         "Class diagrams"
       ],
       "steps": [
+        "learn/00-python-refresher",
         "lld"
       ],
       "next": "system-design-interview"

@@ -24,7 +24,8 @@ export const HERO_TOPICS = {
   search: { label: 'Binary search', hue: 'arrays' },
   stack: { label: 'Stacks', hue: 'complexity' },
   tree: { label: 'Trees', hue: 'matrices' },
-  queue: { label: 'Queues', hue: 'prefix' }
+  queue: { label: 'Queues', hue: 'prefix' },
+  python: { label: 'Python', hue: 'maths' }
 };
 
 const W = 240;
@@ -345,6 +346,19 @@ function queue() {
   'A queue of four people, 10, 20, 30 and 40, who joined in that order: only the front one, 10, is served next, with an arrow out at the front and an arrow in at the back');
 }
 
+/** Three names pointing at three values (age, name and score), the way Python holds them: a name is a tag, and the value is a separate thing it points at. */
+function python() {
+  const rows = [['age', '30'], ['name', '"Asha"'], ['score', '15']];
+  const out = rows.map(([name, value], i) => {
+    const y = 18 + i * 34;
+    return `<rect x="30" y="${y}" width="64" height="26" class="m-fill"/><text x="62" y="${y + 18}" text-anchor="middle" class="m-ink m-mono">${name}</text>`
+      + arrowTo(98, y + 13, 140, y + 13)
+      + `<rect x="144" y="${y}" width="70" height="26" class="m-box"/><text x="179" y="${y + 18}" text-anchor="middle" class="m-text m-mono">${value}</text>`;
+  }).join('');
+  return svg(out + `<text x="${W / 2}" y="126" text-anchor="middle" class="m-soft m-mono">a name points at a value</text>`,
+    'Three names, age, name and score, each with an arrow to its value: 30, the text Asha and 15');
+}
+
 /** A binary tree of seven nodes, 1 to 7: the root on top with two children, each with two children, the root marked and every line from a parent to a child. */
 function tree() {
   const at = [[120, 24], [60, 62], [180, 62], [30, 100], [90, 100], [150, 100], [210, 100]];
@@ -376,7 +390,7 @@ function search() {
   'Ten sorted numbers, the middle one marked as the place to look and the five before it faded, because a look at the middle throws half of the list away');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, tree, queue };
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, tree, queue, python };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {
