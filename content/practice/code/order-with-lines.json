@@ -1,0 +1,57 @@
+{
+  "title": "Order with Lines",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/02-oop-foundations-and-uml/README.md",
+  "description": "Write an Order that owns its lines (composition): it creates them, validates them, hands out copies only, and locks itself once confirmed.",
+  "related": [
+    {
+      "slug": "notification-dispatcher",
+      "why": "Also about a class working through a small interface."
+    },
+    {
+      "slug": "pluggable-discount",
+      "why": "Also about cents and a class that guards its state."
+    }
+  ],
+  "statement": "In the diagram `Order \"1\" *-- \"1..*\" OrderLine`, an order **owns** its lines: it creates them, and nobody outside can edit them. Write `Order` with:\n\n- `add_line(name, price, qty)`: `name` is non-empty text, `price` a whole number of cents of at least 0, `qty` a whole number of at least 1; otherwise `ValueError`. Adding a name that is already in the order raises `ValueError` too.\n- `remove_line(name)`: removes that line, or raises `KeyError` if there is no such line.\n- `lines()` returns a **tuple** of `(name, price, qty)` tuples in the order they were added (a copy; changing it never changes the order).\n- `total()` returns the sum of `price * qty`.\n- `confirm()`: raises `ValueError` if there are **no lines** (an order needs at least one). After a successful `confirm`, `is_confirmed` is `True` and `add_line` and `remove_line` raise `ValueError`.\n- `is_confirmed` is a read-only property (starts `False`). A call that raises changes nothing.\n\n**Examples**\n\n```python\norder = Order()\norder.add_line(\"pen\", 150, 4)\norder.add_line(\"book\", 1200, 1)\norder.total()       # 1800\norder.confirm()\norder.add_line(\"bag\", 900, 1)    # raises ValueError: already confirmed\n```",
+  "starter": "class Order:\n    def __init__(self):\n        ...\n\n    @property\n    def is_confirmed(self):\n        ...\n\n    def add_line(self, name, price, qty):\n        ...\n\n    def remove_line(self, name):\n        ...\n\n    def lines(self):\n        ...\n\n    def total(self):\n        ...\n\n    def confirm(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\no = Order()",
+    "assert o.lines() == () and o.total() == 0 and o.is_confirmed is False",
+    "o.add_line(\"pen\", 150, 4)\no.add_line(\"book\", 1200, 1)",
+    "assert o.lines() == ((\"pen\", 150, 4), (\"book\", 1200, 1)) and o.total() == 1800",
+    "assert raises(ValueError, o.add_line, \"pen\", 100, 1) and o.lines() == ((\"pen\", 150, 4), (\"book\", 1200, 1))",
+    "assert raises(ValueError, o.add_line, \"\", 100, 1) and raises(ValueError, o.add_line, 5, 100, 1)",
+    "assert raises(ValueError, o.add_line, \"x\", -1, 1) and raises(ValueError, o.add_line, \"x\", 1.5, 1)",
+    "assert raises(ValueError, o.add_line, \"x\", 100, 0) and raises(ValueError, o.add_line, \"x\", 100, 1.5)",
+    "assert len(o.lines()) == 2",
+    "o.add_line(\"gift\", 0, 1)",
+    "assert o.total() == 1800 and len(o.lines()) == 3",
+    "snap = o.lines()\no.remove_line(\"gift\")",
+    "assert len(snap) == 3 and len(o.lines()) == 2 and isinstance(snap, tuple)",
+    "assert raises(KeyError, o.remove_line, \"gift\") and len(o.lines()) == 2",
+    "assert raises(AttributeError, setattr, o, \"is_confirmed\", True) and o.is_confirmed is False",
+    "assert isinstance(o.lines()[0], tuple)",
+    "o.confirm()",
+    "assert o.is_confirmed is True",
+    "assert raises(ValueError, o.add_line, \"bag\", 900, 1) and raises(ValueError, o.remove_line, \"pen\")",
+    "assert o.lines() == ((\"pen\", 150, 4), (\"book\", 1200, 1)) and o.total() == 1800",
+    "empty = Order()",
+    "assert raises(ValueError, empty.confirm) and empty.is_confirmed is False",
+    "empty.add_line(\"a\", 1, 1)\nempty.confirm()",
+    "assert empty.is_confirmed is True",
+    "other = Order()",
+    "assert other.lines() == () and other.is_confirmed is False",
+    "single = Order()\nsingle.add_line(\"a\", 5, 3)\nsingle.remove_line(\"a\")",
+    "assert raises(ValueError, single.confirm)",
+    "assert single.total() == 0"
+  ],
+  "hints": [
+    "Keep the lines in a private dictionary keyed by name; a dictionary remembers insertion order.",
+    "Write one helper that raises when the order is confirmed, and call it first in `add_line`, `remove_line` and `confirm`.",
+    "`lines()` should return `tuple(...)` of the stored tuples, never the dictionary itself."
+  ],
+  "solution": "class Order:\n    def __init__(self):\n        self._lines = {}\n        self._confirmed = False\n\n    @property\n    def is_confirmed(self):\n        return self._confirmed\n\n    def _require_open(self):\n        if self._confirmed:\n            raise ValueError(\"the order is already confirmed\")\n\n    def add_line(self, name, price, qty):\n        self._require_open()\n        if not isinstance(name, str) or not name.strip():\n            raise ValueError(\"name is required\")\n        if type(price) is not int or price < 0:\n            raise ValueError(\"price is a whole number of cents, at least 0\")\n        if type(qty) is not int or qty < 1:\n            raise ValueError(\"qty is a whole number, at least 1\")\n        if name in self._lines:\n            raise ValueError(\"that line is already in the order\")\n        self._lines[name] = (name, price, qty)\n\n    def remove_line(self, name):\n        self._require_open()\n        if name not in self._lines:\n            raise KeyError(name)\n        del self._lines[name]\n\n    def lines(self):\n        return tuple(self._lines.values())\n\n    def total(self):\n        return sum(price * qty for _, price, qty in self._lines.values())\n\n    def confirm(self):\n        self._require_open()\n        if not self._lines:\n            raise ValueError(\"an order needs at least one line\")\n        self._confirmed = True\n",
+  "explanation": "The order **creates** the lines itself from plain values (`add_line(name, price, qty)`), keeps them private, and only ever hands out a tuple of tuples, so nobody outside can edit a line or sneak one in. That ownership is what the filled diamond in `Order *-- OrderLine` means.\n\nEvery rule is checked **before** the change, so a refused call leaves the order untouched, and the \"already confirmed\" rule is written once in `_require_open` and used by every mutator. A dictionary keyed by name keeps lines in insertion order and makes the duplicate check and `remove_line` one lookup each."
+}

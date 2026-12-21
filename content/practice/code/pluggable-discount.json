@@ -1,0 +1,52 @@
+{
+  "title": "Pluggable Discount",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/02-oop-foundations-and-uml/README.md",
+  "description": "Write a Cart that works with any discount object through one method, and three discounts, so a new discount never changes the Cart.",
+  "related": [
+    {
+      "slug": "notification-dispatcher",
+      "why": "Also about holding a collaborator behind a small contract."
+    },
+    {
+      "slug": "order-with-lines",
+      "why": "Also about a class that guards its own state."
+    }
+  ],
+  "statement": "Prices are whole cents. A **discount** is any object with a method `apply(total)` that takes a total in cents and returns the new total in cents. Write:\n\n- `NoDiscount`: `apply(total)` returns the total unchanged.\n- `PercentOff(percent)`: `percent` is a whole number from 0 to 100, otherwise raise `ValueError`. `apply(total)` returns `total * (100 - percent) // 100`.\n- `FlatOff(cents)`: `cents` must be a whole number of at least 0, otherwise raise `ValueError`. `apply(total)` returns `total - cents`, but never less than 0.\n- `Cart(discount=None)`: holds a discount (`NoDiscount()` when none is given). `add(price)` adds a price (a whole number of at least 0, otherwise `ValueError`). `subtotal` is a **property**: the sum of the prices. `total()` returns the discount applied to the subtotal.\n\n`Cart` must work with **any** object that has `apply`, including ones you did not write; it must not check what type the discount is.\n\n**Examples**\n\n```python\ncart = Cart(PercentOff(10))\ncart.add(1000)\ncart.add(500)\ncart.subtotal      # 1500\ncart.total()       # 1350\nCart(FlatOff(2000)).total()    # 0\n```",
+  "starter": "class NoDiscount:\n    def apply(self, total):\n        ...\n\n\nclass PercentOff:\n    def __init__(self, percent):\n        ...\n\n    def apply(self, total):\n        ...\n\n\nclass FlatOff:\n    def __init__(self, cents):\n        ...\n\n    def apply(self, total):\n        ...\n\n\nclass Cart:\n    def __init__(self, discount=None):\n        ...\n\n    def add(self, price):\n        ...\n\n    @property\n    def subtotal(self):\n        ...\n\n    def total(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert NoDiscount().apply(1234) == 1234",
+    "assert PercentOff(10).apply(1500) == 1350 and PercentOff(0).apply(999) == 999 and PercentOff(100).apply(999) == 0",
+    "assert PercentOff(33).apply(100) == 67 and PercentOff(50).apply(101) == 50",
+    "assert raises(ValueError, PercentOff, 101) and raises(ValueError, PercentOff, -1) and raises(ValueError, PercentOff, 10.5)",
+    "assert FlatOff(200).apply(1000) == 800 and FlatOff(2000).apply(1000) == 0 and FlatOff(0).apply(5) == 5",
+    "assert raises(ValueError, FlatOff, -1) and raises(ValueError, FlatOff, 2.5)",
+    "cart = Cart(PercentOff(10))\ncart.add(1000)\ncart.add(500)",
+    "assert cart.subtotal == 1500 and cart.total() == 1350",
+    "assert Cart().total() == 0 and Cart().subtotal == 0",
+    "plain = Cart()\nplain.add(250)",
+    "assert plain.total() == 250",
+    "assert Cart(FlatOff(2000)).total() == 0",
+    "fo = Cart(FlatOff(300))\nfo.add(1000)",
+    "assert fo.total() == 700 and fo.subtotal == 1000",
+    "assert raises(ValueError, plain.add, -1) and raises(ValueError, plain.add, 1.5) and plain.subtotal == 250",
+    "assert raises(AttributeError, setattr, plain, \"subtotal\", 5)",
+    "class RoundDown10:\n    def apply(self, total):\n        return total // 10 * 10\nr = Cart(RoundDown10())\nr.add(1234)",
+    "assert r.total() == 1230",
+    "class Spy:\n    def __init__(self):\n        self.seen = []\n    def apply(self, total):\n        self.seen.append(total)\n        return total\nspy = Spy()\nsc = Cart(spy)\nsc.add(10)\nsc.add(20)",
+    "assert sc.total() == 30 and spy.seen == [30]",
+    "c1, c2 = Cart(), Cart()\nc1.add(100)",
+    "assert c2.subtotal == 0 and c1.subtotal == 100",
+    "assert raises(ValueError, Cart(NoDiscount()).add, -5)"
+  ],
+  "hints": [
+    "`Cart.total` should be one line: ask the discount to apply itself to the subtotal.",
+    "Make \"no discount\" an object (`NoDiscount`) so `Cart` never needs an `if`.",
+    "For percent, use integer arithmetic exactly as written: `total * (100 - percent) // 100`."
+  ],
+  "solution": "def _whole(value, low, high=None):\n    return type(value) is int and value >= low and (high is None or value <= high)\n\n\nclass NoDiscount:\n    def apply(self, total):\n        return total\n\n\nclass PercentOff:\n    def __init__(self, percent):\n        if not _whole(percent, 0, 100):\n            raise ValueError(\"percent must be a whole number from 0 to 100\")\n        self._percent = percent\n\n    def apply(self, total):\n        return total * (100 - self._percent) // 100\n\n\nclass FlatOff:\n    def __init__(self, cents):\n        if not _whole(cents, 0):\n            raise ValueError(\"cents must be a whole number of at least 0\")\n        self._cents = cents\n\n    def apply(self, total):\n        return max(0, total - self._cents)\n\n\nclass Cart:\n    def __init__(self, discount=None):\n        self._discount = discount if discount is not None else NoDiscount()\n        self._prices = []\n\n    def add(self, price):\n        if not _whole(price, 0):\n            raise ValueError(\"a price is a whole number of cents, at least 0\")\n        self._prices.append(price)\n\n    @property\n    def subtotal(self):\n        return sum(self._prices)\n\n    def total(self):\n        return self._discount.apply(self.subtotal)\n",
+  "explanation": "`Cart` knows exactly one thing about its discount: it has `apply(total)`. It never says `isinstance(discount, PercentOff)`, so `RoundDown10` (written by someone else, later) works without touching `Cart`. That is the open/closed idea: new behaviour is a new class.\n\nThe default `NoDiscount()` is created per cart in `__init__` rather than as a default argument value, and it replaces an `if discount is None` check in `total()`: the \"no discount\" case is just another object with the same method. `type(value) is int` rejects floats (and `True`), as the statement says \"whole number\"."
+}

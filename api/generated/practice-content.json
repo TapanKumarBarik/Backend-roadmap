@@ -125882,6 +125882,447 @@
     }
    ]
   },
+  "lld-oop-foundations-and-uml": {
+   "title": "LLD: OOP foundations and UML",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/02-oop-foundations-and-uml/README.md",
+   "description": "The four pillars, inheritance versus composition, abstract class versus interface, replacing kind ladders, and the six UML relationships.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "When is inheritance the right tool?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Whenever two classes share some code"
+      },
+      {
+       "id": "b",
+       "text": "For a true is-a with the same contract, one or two levels deep"
+      },
+      {
+       "id": "c",
+       "text": "Whenever a class has more than one method"
+      },
+      {
+       "id": "d",
+       "text": "To reduce the number of files"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Shared code alone is not a reason; the subtype must be usable wherever the base is."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the main problem with an `if kind == \"email\" ... elif kind == \"sms\"` ladder?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every new kind edits, and re-risks, the existing class"
+      },
+      {
+       "id": "b",
+       "text": "It is slower than a loop"
+      },
+      {
+       "id": "c",
+       "text": "Python forbids `elif`"
+      },
+      {
+       "id": "d",
+       "text": "It cannot raise errors"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A contract plus one class per kind makes a new kind a new class."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why does `Penguin(Bird)` with a throwing `fly()` break a function that loops over birds?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The function has a typo"
+      },
+      {
+       "id": "b",
+       "text": "Lists cannot hold subclasses"
+      },
+      {
+       "id": "c",
+       "text": "The base contract promised `fly()` and a subtype did not keep the promise"
+      },
+      {
+       "id": "d",
+       "text": "Penguins are not objects"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "That is a refused bequest: it breaks substitutability."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In `Dispatcher.broadcast`, why is the `try` inside the loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So one failing channel does not stop the others"
+      },
+      {
+       "id": "b",
+       "text": "It makes the loop faster"
+      },
+      {
+       "id": "c",
+       "text": "Python requires it"
+      },
+      {
+       "id": "d",
+       "text": "So the loop runs twice"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A `try` around the whole loop would stop at the first failure."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the filled diamond `A *-- B` mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A uses B for one call"
+      },
+      {
+       "id": "b",
+       "text": "A owns B, and B does not outlive A"
+      },
+      {
+       "id": "c",
+       "text": "B implements A"
+      },
+      {
+       "id": "d",
+       "text": "B is a subclass of A"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Ask: if I delete the whole, does the part survive?"
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What happens when you create an instance of an `ABC` subclass that forgot an `@abstractmethod`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It works and the method returns `None`"
+      },
+      {
+       "id": "b",
+       "text": "A `SyntaxError` when the file loads"
+      },
+      {
+       "id": "c",
+       "text": "Nothing until the method is called"
+      },
+      {
+       "id": "d",
+       "text": "A `TypeError` at creation"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The abstract method makes the class abstract, so it cannot be created."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why is `class Stack(list)` a poor design?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It inherits `insert`, `sort` and more, which break the stack's rules"
+      },
+      {
+       "id": "b",
+       "text": "Lists are slow"
+      },
+      {
+       "id": "c",
+       "text": "Subclasses cannot add methods"
+      },
+      {
+       "id": "d",
+       "text": "It cannot be printed"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Compose instead: keep a private list and expose `push`, `pop` and `peek`."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In C#, why is the `new` modifier on a method dangerous?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It allocates memory"
+      },
+      {
+       "id": "b",
+       "text": "It hides the base method, so behaviour depends on the variable's static type"
+      },
+      {
+       "id": "c",
+       "text": "It makes the method private"
+      },
+      {
+       "id": "d",
+       "text": "It makes the method static"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Hiding is not overriding, so polymorphism breaks."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which relationship fits `Department` and `Employee` (employees outlive the department)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Composition `*--`"
+      },
+      {
+       "id": "b",
+       "text": "Realization `<|..`"
+      },
+      {
+       "id": "c",
+       "text": "Aggregation `o--`"
+      },
+      {
+       "id": "d",
+       "text": "Generalization `<|--`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The part makes sense without the whole."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which relationship says \"EmailChannel implements Channel\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dependency `..>`"
+      },
+      {
+       "id": "b",
+       "text": "Aggregation `o--`"
+      },
+      {
+       "id": "c",
+       "text": "Composition `*--`"
+      },
+      {
+       "id": "d",
+       "text": "Realization `<|..`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A dashed line with a hollow triangle."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "When should you prefer an abstract base class over an interface?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When several implementations share real code, such as a template method"
+      },
+      {
+       "id": "b",
+       "text": "When you want many unrelated types to play a role"
+      },
+      {
+       "id": "c",
+       "text": "When you need no code at all"
+      },
+      {
+       "id": "d",
+       "text": "When you want multiple inheritance in C#"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Start with an interface; add a base class only for shared implementation."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does duck typing give you in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Compile-time type checking"
+      },
+      {
+       "id": "b",
+       "text": "Polymorphism without declaring a common base type"
+      },
+      {
+       "id": "c",
+       "text": "Private attributes"
+      },
+      {
+       "id": "d",
+       "text": "Automatic interfaces for every class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "If it has the method, it can be used."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does polymorphism remove from calling code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Constructors"
+      },
+      {
+       "id": "b",
+       "text": "The need for classes"
+      },
+      {
+       "id": "c",
+       "text": "`if type == ...` ladders"
+      },
+      {
+       "id": "d",
+       "text": "Error handling"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One call, and the object's own class chooses the behaviour."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A hierarchy has `Notification > Email > UrgentEmail > UrgentHtmlEmail`. What is the likely cause?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Too few classes"
+      },
+      {
+       "id": "b",
+       "text": "Missing constructors"
+      },
+      {
+       "id": "c",
+       "text": "A missing interface file"
+      },
+      {
+       "id": "d",
+       "text": "Several axes (channel, urgency, format) welded into one chain"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Split the axes into separate collaborators."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why does `Dispatcher` copy the channel list with `tuple(channels)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So later changes to the caller's list cannot change the dispatcher"
+      },
+      {
+       "id": "b",
+       "text": "Tuples run faster than lists"
+      },
+      {
+       "id": "c",
+       "text": "Lists cannot be iterated"
+      },
+      {
+       "id": "d",
+       "text": "It sorts the channels"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A defensive copy protects the dispatcher's state."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What should you leave off a whiteboard class diagram?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Relationships"
+      },
+      {
+       "id": "b",
+       "text": "Getters, setters, constructors and helpers"
+      },
+      {
+       "id": "c",
+       "text": "Key fields that show relationships"
+      },
+      {
+       "id": "d",
+       "text": "The methods that carry the use case"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Draw what carries the use case; everything else hides the arrows you care about."
+    }
+   ]
+  },
   "load-balancing-and-reverse-proxies": {
    "title": "Load balancing and reverse proxies",
    "topic": "networking",
@@ -273597,6 +274038,52 @@
    "solution": "def normalize_path(path):\n    stack = []                                # the names accepted so far, from the root down\n    for segment in path.split(\"/\"):\n        if segment in (\"\", \".\"):\n            continue                          # a repeated slash, or \"here\"\n        if segment == \"..\":\n            if stack:\n                stack.pop()                   # at the root there is nothing above to go to\n        else:\n            stack.append(segment)\n    result = \"/\" + \"/\".join(stack)\n    if stack and path.endswith(\"/\"):\n        result += \"/\"                         # keep the trailing slash, except for the root\n    return result\n",
    "explanation": "**The idea.** Treat the path as a stack of names. Read the segments left to right: skip empty ones (repeated slashes) and `.`; for `..` pop the last name if there is one; push anything else. Joining the stack with `/` gives the clean path, and an empty stack is the root.\n\n**Why this is a security fix.** The classic path traversal attack requests `/static/../../etc/passwd`. If the server joins that onto its web root without resolving it, the file system happily climbs out of the directory. Resolving `..` against an empty stack and ignoring it means a request can never leave the root. In production, resolve the path *before* checking permissions, and compare the final real path with the root again.\n\n**The trailing slash** comes from the original string: `/docs/` names a directory and `/docs` a file, so the distinction is kept, except that the root is always just `/`.\n\n**Complexity.** O(n) time and space. Repeatedly replacing `/x/../` pairs inside the string is O(n²) on a deeply nested path.\n\n**Usual mistakes.** Popping from an empty list, treating `...` or `.hidden` as dot segments, and returning `//` for the root.\n\n**Follow-up.** Real servers also decode `%2e%2e` and `%2f` before resolving, and treat backslashes as slashes on Windows. Decoding after the safety check, or decoding twice, are famous vulnerabilities."
   },
+  "notification-dispatcher": {
+   "title": "Notification Dispatcher",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/02-oop-foundations-and-uml/README.md",
+   "description": "Write a Dispatcher that sends one message through every channel it holds, never stops at a failing channel, and reports which channels failed.",
+   "related": [
+    {
+     "slug": "pluggable-discount",
+     "why": "Also about depending on a small contract instead of a type."
+    },
+    {
+     "slug": "order-with-lines",
+     "why": "Also about a class that owns and protects its parts."
+    }
+   ],
+   "statement": "A **channel** is any object with a `name` (text) and a method `send(message)` that either delivers the message or raises an error. Write a class `Dispatcher` that **has** channels (composition), and knows nothing else about them:\n\n- `Dispatcher(channels)` takes any iterable of channels and keeps its **own copy**: adding to or removing from the list the caller passed in later must not change the dispatcher.\n- `broadcast(message)` calls `send(message)` on **every** channel, in order. A channel that raises any exception must not stop the others. It returns a **list of the names** of the channels that failed, in order (an empty list when all succeeded).\n- `channel_names()` returns a **tuple** of the channel names, in order.\n\n**Examples**\n\n```python\nd = Dispatcher([email, sms, slack])\nd.broadcast(\"shipped\")      # []                 (all delivered)\nd.broadcast(\"x\" * 200)      # ['sms']            (sms refused it; email and slack still got it)\nd.channel_names()           # ('email', 'sms', 'slack')\n```",
+   "starter": "class Dispatcher:\n    def __init__(self, channels):\n        ...\n\n    def broadcast(self, message):\n        ...\n\n    def channel_names(self):\n        ...\n",
+   "tests": [
+    "class Recorder:\n    def __init__(self, name, fail=False):\n        self.name = name\n        self.fail = fail\n        self.got = []\n\n    def send(self, message):\n        self.got.append(message)\n        if self.fail:\n            raise RuntimeError(\"down\")\na = Recorder(\"email\")\nb = Recorder(\"sms\", fail=True)\nc = Recorder(\"slack\")\nd = Dispatcher([a, b, c])",
+    "assert d.broadcast(\"hello\") == [\"sms\"]",
+    "assert a.got == [\"hello\"] and b.got == [\"hello\"] and c.got == [\"hello\"]",
+    "assert d.broadcast(\"again\") == [\"sms\"] and c.got == [\"hello\", \"again\"]",
+    "assert d.channel_names() == (\"email\", \"sms\", \"slack\") and isinstance(d.channel_names(), tuple)",
+    "ok = Dispatcher([Recorder(\"x\"), Recorder(\"y\")])",
+    "assert ok.broadcast(\"m\") == []",
+    "assert Dispatcher([]).broadcast(\"m\") == [] and Dispatcher([]).channel_names() == ()",
+    "first, second = Recorder(\"one\", fail=True), Recorder(\"two\", fail=True)",
+    "assert Dispatcher([first, second]).broadcast(\"m\") == [\"one\", \"two\"]",
+    "assert second.got == [\"m\"]",
+    "mine = [Recorder(\"p\")]\ne = Dispatcher(mine)\nmine.append(Recorder(\"q\"))\nmine.clear()",
+    "assert e.channel_names() == (\"p\",) and e.broadcast(\"m\") == []",
+    "class KeyFail:\n    name = \"odd\"\n    def send(self, message):\n        raise KeyError(\"boom\")",
+    "assert Dispatcher([KeyFail(), Recorder(\"after\")]).broadcast(\"m\") == [\"odd\"]",
+    "assert Dispatcher(r for r in [Recorder(\"gen\")]).channel_names() == (\"gen\",)",
+    "order = []\nclass Ordered:\n    def __init__(self, name):\n        self.name = name\n    def send(self, message):\n        order.append(self.name)\nDispatcher([Ordered(\"1\"), Ordered(\"2\"), Ordered(\"3\")]).broadcast(\"m\")",
+    "assert order == [\"1\", \"2\", \"3\"]"
+   ],
+   "hints": [
+    "Copy the channels into a tuple in `__init__`. That also works for a generator.",
+    "The `try`/`except` goes **inside** the `for` loop, around one `send`.",
+    "Collect `channel.name` in the `except` block and return the list at the end."
+   ],
+   "solution": "class Dispatcher:\n    def __init__(self, channels):\n        self._channels = tuple(channels)\n\n    def broadcast(self, message):\n        failed = []\n        for channel in self._channels:\n            try:\n                channel.send(message)\n            except Exception:\n                failed.append(channel.name)\n        return failed\n\n    def channel_names(self):\n        return tuple(channel.name for channel in self._channels)\n",
+   "explanation": "`Dispatcher` holds channels and calls `send` on each. It never asks what **kind** of channel it has, so a new channel is a new class and the dispatcher does not change: that is polymorphism plus composition instead of an `if kind == \"email\"` ladder.\n\n`tuple(channels)` copies the iterable once, so later changes to the caller's list (or a one-shot generator) do not matter. The `try` is **inside** the loop, so one failing channel is isolated; putting it around the whole loop would stop at the first failure. `except Exception` catches every ordinary error type, not just `RuntimeError`."
+  },
   "number-of-1-bits": {
    "title": "Number of 1 Bits",
    "topic": "math-and-bits",
@@ -274597,6 +275084,63 @@
    ],
    "solution": "class Order:\n    def __init__(self):\n        self._status = \"placed\"\n        self._history = [\"placed\"]\n\n    @property\n    def status(self):\n        return self._status\n\n    @property\n    def history(self):\n        return tuple(self._history)\n\n    def _move(self, expected, new):\n        if self._status != expected:\n            raise ValueError(f\"cannot go to {new} from {self._status}\")\n        self._status = new\n        self._history.append(new)\n\n    def ship(self):\n        self._move(\"placed\", \"shipped\")\n\n    def deliver(self):\n        self._move(\"shipped\", \"delivered\")\n\n    def cancel(self):\n        self._move(\"placed\", \"cancelled\")\n",
    "explanation": "There is no setter, so there is no way to jump from `placed` to `delivered`. Each method names one legal move, and the one helper `_move` checks the current status **before** changing anything, so an illegal call raises and leaves both `status` and `history` as they were.\n\nCancelling is allowed only from `placed`, which is the whole rule \"you cannot cancel after it ships\", written in one place. `history` returns a tuple copy, so a caller cannot rewrite the past. If the moves grow, the same idea becomes a table of legal moves or the State pattern."
+  },
+  "order-with-lines": {
+   "title": "Order with Lines",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/02-oop-foundations-and-uml/README.md",
+   "description": "Write an Order that owns its lines (composition): it creates them, validates them, hands out copies only, and locks itself once confirmed.",
+   "related": [
+    {
+     "slug": "notification-dispatcher",
+     "why": "Also about a class working through a small interface."
+    },
+    {
+     "slug": "pluggable-discount",
+     "why": "Also about cents and a class that guards its state."
+    }
+   ],
+   "statement": "In the diagram `Order \"1\" *-- \"1..*\" OrderLine`, an order **owns** its lines: it creates them, and nobody outside can edit them. Write `Order` with:\n\n- `add_line(name, price, qty)`: `name` is non-empty text, `price` a whole number of cents of at least 0, `qty` a whole number of at least 1; otherwise `ValueError`. Adding a name that is already in the order raises `ValueError` too.\n- `remove_line(name)`: removes that line, or raises `KeyError` if there is no such line.\n- `lines()` returns a **tuple** of `(name, price, qty)` tuples in the order they were added (a copy; changing it never changes the order).\n- `total()` returns the sum of `price * qty`.\n- `confirm()`: raises `ValueError` if there are **no lines** (an order needs at least one). After a successful `confirm`, `is_confirmed` is `True` and `add_line` and `remove_line` raise `ValueError`.\n- `is_confirmed` is a read-only property (starts `False`). A call that raises changes nothing.\n\n**Examples**\n\n```python\norder = Order()\norder.add_line(\"pen\", 150, 4)\norder.add_line(\"book\", 1200, 1)\norder.total()       # 1800\norder.confirm()\norder.add_line(\"bag\", 900, 1)    # raises ValueError: already confirmed\n```",
+   "starter": "class Order:\n    def __init__(self):\n        ...\n\n    @property\n    def is_confirmed(self):\n        ...\n\n    def add_line(self, name, price, qty):\n        ...\n\n    def remove_line(self, name):\n        ...\n\n    def lines(self):\n        ...\n\n    def total(self):\n        ...\n\n    def confirm(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\no = Order()",
+    "assert o.lines() == () and o.total() == 0 and o.is_confirmed is False",
+    "o.add_line(\"pen\", 150, 4)\no.add_line(\"book\", 1200, 1)",
+    "assert o.lines() == ((\"pen\", 150, 4), (\"book\", 1200, 1)) and o.total() == 1800",
+    "assert raises(ValueError, o.add_line, \"pen\", 100, 1) and o.lines() == ((\"pen\", 150, 4), (\"book\", 1200, 1))",
+    "assert raises(ValueError, o.add_line, \"\", 100, 1) and raises(ValueError, o.add_line, 5, 100, 1)",
+    "assert raises(ValueError, o.add_line, \"x\", -1, 1) and raises(ValueError, o.add_line, \"x\", 1.5, 1)",
+    "assert raises(ValueError, o.add_line, \"x\", 100, 0) and raises(ValueError, o.add_line, \"x\", 100, 1.5)",
+    "assert len(o.lines()) == 2",
+    "o.add_line(\"gift\", 0, 1)",
+    "assert o.total() == 1800 and len(o.lines()) == 3",
+    "snap = o.lines()\no.remove_line(\"gift\")",
+    "assert len(snap) == 3 and len(o.lines()) == 2 and isinstance(snap, tuple)",
+    "assert raises(KeyError, o.remove_line, \"gift\") and len(o.lines()) == 2",
+    "assert raises(AttributeError, setattr, o, \"is_confirmed\", True) and o.is_confirmed is False",
+    "assert isinstance(o.lines()[0], tuple)",
+    "o.confirm()",
+    "assert o.is_confirmed is True",
+    "assert raises(ValueError, o.add_line, \"bag\", 900, 1) and raises(ValueError, o.remove_line, \"pen\")",
+    "assert o.lines() == ((\"pen\", 150, 4), (\"book\", 1200, 1)) and o.total() == 1800",
+    "empty = Order()",
+    "assert raises(ValueError, empty.confirm) and empty.is_confirmed is False",
+    "empty.add_line(\"a\", 1, 1)\nempty.confirm()",
+    "assert empty.is_confirmed is True",
+    "other = Order()",
+    "assert other.lines() == () and other.is_confirmed is False",
+    "single = Order()\nsingle.add_line(\"a\", 5, 3)\nsingle.remove_line(\"a\")",
+    "assert raises(ValueError, single.confirm)",
+    "assert single.total() == 0"
+   ],
+   "hints": [
+    "Keep the lines in a private dictionary keyed by name; a dictionary remembers insertion order.",
+    "Write one helper that raises when the order is confirmed, and call it first in `add_line`, `remove_line` and `confirm`.",
+    "`lines()` should return `tuple(...)` of the stored tuples, never the dictionary itself."
+   ],
+   "solution": "class Order:\n    def __init__(self):\n        self._lines = {}\n        self._confirmed = False\n\n    @property\n    def is_confirmed(self):\n        return self._confirmed\n\n    def _require_open(self):\n        if self._confirmed:\n            raise ValueError(\"the order is already confirmed\")\n\n    def add_line(self, name, price, qty):\n        self._require_open()\n        if not isinstance(name, str) or not name.strip():\n            raise ValueError(\"name is required\")\n        if type(price) is not int or price < 0:\n            raise ValueError(\"price is a whole number of cents, at least 0\")\n        if type(qty) is not int or qty < 1:\n            raise ValueError(\"qty is a whole number, at least 1\")\n        if name in self._lines:\n            raise ValueError(\"that line is already in the order\")\n        self._lines[name] = (name, price, qty)\n\n    def remove_line(self, name):\n        self._require_open()\n        if name not in self._lines:\n            raise KeyError(name)\n        del self._lines[name]\n\n    def lines(self):\n        return tuple(self._lines.values())\n\n    def total(self):\n        return sum(price * qty for _, price, qty in self._lines.values())\n\n    def confirm(self):\n        self._require_open()\n        if not self._lines:\n            raise ValueError(\"an order needs at least one line\")\n        self._confirmed = True\n",
+   "explanation": "The order **creates** the lines itself from plain values (`add_line(name, price, qty)`), keeps them private, and only ever hands out a tuple of tuples, so nobody outside can edit a line or sneak one in. That ownership is what the filled diamond in `Order *-- OrderLine` means.\n\nEvery rule is checked **before** the change, so a refused call leaves the order untouched, and the \"already confirmed\" rule is written once in `_require_open` and used by every mutator. A dictionary keyed by name keeps lines in insertion order and makes the duplicate check and `remove_line` one lookup each."
   },
   "orders-in-a-month": {
    "title": "Orders in March",
@@ -276277,6 +276821,58 @@
    ],
    "solution": "def pick_from_both_sides(a, b):\n    n = len(a)\n    total = sum(a[:b])\n    best = total\n    for k in range(b - 1, -1, -1):\n        total += a[n - (b - k)] - a[k]\n        if total > best:\n            best = total\n    return best\n",
    "explanation": "**The idea.** The items taken are `k` from the front and `b - k` from the back, for some `k` from 0 to `b`, so there are only `b + 1` choices. Adding each up from scratch costs `b` items a choice. But two neighbouring choices differ by **two items**: going from `k` from the front to `k - 1` from the front lets go of the front item `a[k - 1]` and takes one more item from the back, `a[n - (b - k + 1)]`. So the total changes by `a[back] - a[front]`, and one pass of `b` moves visits every choice.\n\n**The same thing from the middle.** The items that are not taken are a block of `n - b` consecutive items in the middle, so the best choice is the total of the list minus the smallest such block; prefix sums give the sum of every block. The two views must agree, and the lecture checks that they do.\n\n**Edge cases.** `b == len(a)`: no moves are needed, the answer is the total. `b = 1`: the larger of the two ends. All values negative: the answer is negative, and `best` must start at the first total and not at 0.\n\n**Checking it.** The tests compare with the slow version on 300 random lists and run 100,000 items in five shapes whose answers are worked out by hand.\n\n**Complexity.** O(b) time after the first sum, O(1) memory. Mistakes to avoid: the back index (`n - (b - k)` when `k` are taken from the front), starting `best` at 0, and leaving out the two extremes (all from the front, all from the back)."
+  },
+  "pluggable-discount": {
+   "title": "Pluggable Discount",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/02-oop-foundations-and-uml/README.md",
+   "description": "Write a Cart that works with any discount object through one method, and three discounts, so a new discount never changes the Cart.",
+   "related": [
+    {
+     "slug": "notification-dispatcher",
+     "why": "Also about holding a collaborator behind a small contract."
+    },
+    {
+     "slug": "order-with-lines",
+     "why": "Also about a class that guards its own state."
+    }
+   ],
+   "statement": "Prices are whole cents. A **discount** is any object with a method `apply(total)` that takes a total in cents and returns the new total in cents. Write:\n\n- `NoDiscount`: `apply(total)` returns the total unchanged.\n- `PercentOff(percent)`: `percent` is a whole number from 0 to 100, otherwise raise `ValueError`. `apply(total)` returns `total * (100 - percent) // 100`.\n- `FlatOff(cents)`: `cents` must be a whole number of at least 0, otherwise raise `ValueError`. `apply(total)` returns `total - cents`, but never less than 0.\n- `Cart(discount=None)`: holds a discount (`NoDiscount()` when none is given). `add(price)` adds a price (a whole number of at least 0, otherwise `ValueError`). `subtotal` is a **property**: the sum of the prices. `total()` returns the discount applied to the subtotal.\n\n`Cart` must work with **any** object that has `apply`, including ones you did not write; it must not check what type the discount is.\n\n**Examples**\n\n```python\ncart = Cart(PercentOff(10))\ncart.add(1000)\ncart.add(500)\ncart.subtotal      # 1500\ncart.total()       # 1350\nCart(FlatOff(2000)).total()    # 0\n```",
+   "starter": "class NoDiscount:\n    def apply(self, total):\n        ...\n\n\nclass PercentOff:\n    def __init__(self, percent):\n        ...\n\n    def apply(self, total):\n        ...\n\n\nclass FlatOff:\n    def __init__(self, cents):\n        ...\n\n    def apply(self, total):\n        ...\n\n\nclass Cart:\n    def __init__(self, discount=None):\n        ...\n\n    def add(self, price):\n        ...\n\n    @property\n    def subtotal(self):\n        ...\n\n    def total(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert NoDiscount().apply(1234) == 1234",
+    "assert PercentOff(10).apply(1500) == 1350 and PercentOff(0).apply(999) == 999 and PercentOff(100).apply(999) == 0",
+    "assert PercentOff(33).apply(100) == 67 and PercentOff(50).apply(101) == 50",
+    "assert raises(ValueError, PercentOff, 101) and raises(ValueError, PercentOff, -1) and raises(ValueError, PercentOff, 10.5)",
+    "assert FlatOff(200).apply(1000) == 800 and FlatOff(2000).apply(1000) == 0 and FlatOff(0).apply(5) == 5",
+    "assert raises(ValueError, FlatOff, -1) and raises(ValueError, FlatOff, 2.5)",
+    "cart = Cart(PercentOff(10))\ncart.add(1000)\ncart.add(500)",
+    "assert cart.subtotal == 1500 and cart.total() == 1350",
+    "assert Cart().total() == 0 and Cart().subtotal == 0",
+    "plain = Cart()\nplain.add(250)",
+    "assert plain.total() == 250",
+    "assert Cart(FlatOff(2000)).total() == 0",
+    "fo = Cart(FlatOff(300))\nfo.add(1000)",
+    "assert fo.total() == 700 and fo.subtotal == 1000",
+    "assert raises(ValueError, plain.add, -1) and raises(ValueError, plain.add, 1.5) and plain.subtotal == 250",
+    "assert raises(AttributeError, setattr, plain, \"subtotal\", 5)",
+    "class RoundDown10:\n    def apply(self, total):\n        return total // 10 * 10\nr = Cart(RoundDown10())\nr.add(1234)",
+    "assert r.total() == 1230",
+    "class Spy:\n    def __init__(self):\n        self.seen = []\n    def apply(self, total):\n        self.seen.append(total)\n        return total\nspy = Spy()\nsc = Cart(spy)\nsc.add(10)\nsc.add(20)",
+    "assert sc.total() == 30 and spy.seen == [30]",
+    "c1, c2 = Cart(), Cart()\nc1.add(100)",
+    "assert c2.subtotal == 0 and c1.subtotal == 100",
+    "assert raises(ValueError, Cart(NoDiscount()).add, -5)"
+   ],
+   "hints": [
+    "`Cart.total` should be one line: ask the discount to apply itself to the subtotal.",
+    "Make \"no discount\" an object (`NoDiscount`) so `Cart` never needs an `if`.",
+    "For percent, use integer arithmetic exactly as written: `total * (100 - percent) // 100`."
+   ],
+   "solution": "def _whole(value, low, high=None):\n    return type(value) is int and value >= low and (high is None or value <= high)\n\n\nclass NoDiscount:\n    def apply(self, total):\n        return total\n\n\nclass PercentOff:\n    def __init__(self, percent):\n        if not _whole(percent, 0, 100):\n            raise ValueError(\"percent must be a whole number from 0 to 100\")\n        self._percent = percent\n\n    def apply(self, total):\n        return total * (100 - self._percent) // 100\n\n\nclass FlatOff:\n    def __init__(self, cents):\n        if not _whole(cents, 0):\n            raise ValueError(\"cents must be a whole number of at least 0\")\n        self._cents = cents\n\n    def apply(self, total):\n        return max(0, total - self._cents)\n\n\nclass Cart:\n    def __init__(self, discount=None):\n        self._discount = discount if discount is not None else NoDiscount()\n        self._prices = []\n\n    def add(self, price):\n        if not _whole(price, 0):\n            raise ValueError(\"a price is a whole number of cents, at least 0\")\n        self._prices.append(price)\n\n    @property\n    def subtotal(self):\n        return sum(self._prices)\n\n    def total(self):\n        return self._discount.apply(self.subtotal)\n",
+   "explanation": "`Cart` knows exactly one thing about its discount: it has `apply(total)`. It never says `isinstance(discount, PercentOff)`, so `RoundDown10` (written by someone else, later) works without touching `Cart`. That is the open/closed idea: new behaviour is a new class.\n\nThe default `NoDiscount()` is created per cart in `__init__` rather than as a default argument value, and it replaces an `if discount is None` check in `total()`: the \"no discount\" case is just another object with the same method. `type(value) is int` rejects floats (and `True`), as the statement says \"whole number\"."
   },
   "points-on-same-line": {
    "title": "Points on same line",

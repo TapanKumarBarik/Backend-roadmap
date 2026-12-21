@@ -1,0 +1,441 @@
+{
+  "title": "LLD: OOP foundations and UML",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/02-oop-foundations-and-uml/README.md",
+  "description": "The four pillars, inheritance versus composition, abstract class versus interface, replacing kind ladders, and the six UML relationships.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When is inheritance the right tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whenever two classes share some code"
+        },
+        {
+          "id": "b",
+          "text": "For a true is-a with the same contract, one or two levels deep"
+        },
+        {
+          "id": "c",
+          "text": "Whenever a class has more than one method"
+        },
+        {
+          "id": "d",
+          "text": "To reduce the number of files"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shared code alone is not a reason; the subtype must be usable wherever the base is."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the main problem with an `if kind == \"email\" ... elif kind == \"sms\"` ladder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every new kind edits, and re-risks, the existing class"
+        },
+        {
+          "id": "b",
+          "text": "It is slower than a loop"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids `elif`"
+        },
+        {
+          "id": "d",
+          "text": "It cannot raise errors"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A contract plus one class per kind makes a new kind a new class."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does `Penguin(Bird)` with a throwing `fly()` break a function that loops over birds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The function has a typo"
+        },
+        {
+          "id": "b",
+          "text": "Lists cannot hold subclasses"
+        },
+        {
+          "id": "c",
+          "text": "The base contract promised `fly()` and a subtype did not keep the promise"
+        },
+        {
+          "id": "d",
+          "text": "Penguins are not objects"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is a refused bequest: it breaks substitutability."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `Dispatcher.broadcast`, why is the `try` inside the loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So one failing channel does not stop the others"
+        },
+        {
+          "id": "b",
+          "text": "It makes the loop faster"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "So the loop runs twice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A `try` around the whole loop would stop at the first failure."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the filled diamond `A *-- B` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A uses B for one call"
+        },
+        {
+          "id": "b",
+          "text": "A owns B, and B does not outlive A"
+        },
+        {
+          "id": "c",
+          "text": "B implements A"
+        },
+        {
+          "id": "d",
+          "text": "B is a subclass of A"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Ask: if I delete the whole, does the part survive?"
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when you create an instance of an `ABC` subclass that forgot an `@abstractmethod`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works and the method returns `None`"
+        },
+        {
+          "id": "b",
+          "text": "A `SyntaxError` when the file loads"
+        },
+        {
+          "id": "c",
+          "text": "Nothing until the method is called"
+        },
+        {
+          "id": "d",
+          "text": "A `TypeError` at creation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The abstract method makes the class abstract, so it cannot be created."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is `class Stack(list)` a poor design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It inherits `insert`, `sort` and more, which break the stack's rules"
+        },
+        {
+          "id": "b",
+          "text": "Lists are slow"
+        },
+        {
+          "id": "c",
+          "text": "Subclasses cannot add methods"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be printed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Compose instead: keep a private list and expose `push`, `pop` and `peek`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In C#, why is the `new` modifier on a method dangerous?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It allocates memory"
+        },
+        {
+          "id": "b",
+          "text": "It hides the base method, so behaviour depends on the variable's static type"
+        },
+        {
+          "id": "c",
+          "text": "It makes the method private"
+        },
+        {
+          "id": "d",
+          "text": "It makes the method static"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hiding is not overriding, so polymorphism breaks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which relationship fits `Department` and `Employee` (employees outlive the department)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition `*--`"
+        },
+        {
+          "id": "b",
+          "text": "Realization `<|..`"
+        },
+        {
+          "id": "c",
+          "text": "Aggregation `o--`"
+        },
+        {
+          "id": "d",
+          "text": "Generalization `<|--`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The part makes sense without the whole."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which relationship says \"EmailChannel implements Channel\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dependency `..>`"
+        },
+        {
+          "id": "b",
+          "text": "Aggregation `o--`"
+        },
+        {
+          "id": "c",
+          "text": "Composition `*--`"
+        },
+        {
+          "id": "d",
+          "text": "Realization `<|..`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A dashed line with a hollow triangle."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When should you prefer an abstract base class over an interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When several implementations share real code, such as a template method"
+        },
+        {
+          "id": "b",
+          "text": "When you want many unrelated types to play a role"
+        },
+        {
+          "id": "c",
+          "text": "When you need no code at all"
+        },
+        {
+          "id": "d",
+          "text": "When you want multiple inheritance in C#"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Start with an interface; add a base class only for shared implementation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does duck typing give you in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compile-time type checking"
+        },
+        {
+          "id": "b",
+          "text": "Polymorphism without declaring a common base type"
+        },
+        {
+          "id": "c",
+          "text": "Private attributes"
+        },
+        {
+          "id": "d",
+          "text": "Automatic interfaces for every class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If it has the method, it can be used."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does polymorphism remove from calling code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Constructors"
+        },
+        {
+          "id": "b",
+          "text": "The need for classes"
+        },
+        {
+          "id": "c",
+          "text": "`if type == ...` ladders"
+        },
+        {
+          "id": "d",
+          "text": "Error handling"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One call, and the object's own class chooses the behaviour."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A hierarchy has `Notification > Email > UrgentEmail > UrgentHtmlEmail`. What is the likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Too few classes"
+        },
+        {
+          "id": "b",
+          "text": "Missing constructors"
+        },
+        {
+          "id": "c",
+          "text": "A missing interface file"
+        },
+        {
+          "id": "d",
+          "text": "Several axes (channel, urgency, format) welded into one chain"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Split the axes into separate collaborators."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does `Dispatcher` copy the channel list with `tuple(channels)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So later changes to the caller's list cannot change the dispatcher"
+        },
+        {
+          "id": "b",
+          "text": "Tuples run faster than lists"
+        },
+        {
+          "id": "c",
+          "text": "Lists cannot be iterated"
+        },
+        {
+          "id": "d",
+          "text": "It sorts the channels"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A defensive copy protects the dispatcher's state."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should you leave off a whiteboard class diagram?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Relationships"
+        },
+        {
+          "id": "b",
+          "text": "Getters, setters, constructors and helpers"
+        },
+        {
+          "id": "c",
+          "text": "Key fields that show relationships"
+        },
+        {
+          "id": "d",
+          "text": "The methods that carry the use case"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Draw what carries the use case; everything else hides the arrows you care about."
+    }
+  ]
+}
