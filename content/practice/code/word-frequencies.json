@@ -1,0 +1,40 @@
+{
+  "title": "Word Frequencies",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/03-dictionaries/README.md",
+  "description": "Count how often each word appears in a text, ignoring case and the punctuation at the ends of words, with a dictionary.",
+  "related": [
+    {
+      "slug": "group-words-by-length",
+      "why": "The sibling of counting: each key holds a list instead of a number."
+    },
+    {
+      "slug": "merge-shopping-lists",
+      "why": "Adds counts from two dictionaries into one."
+    }
+  ],
+  "statement": "Write `word_frequencies(text)` which returns a dictionary from each **word** to the number of times it appears.\n\n- Words are separated by whitespace. Ignore case (`\"The\"` and `\"the\"` are one word).\n- Remove these punctuation marks from the **start and the end** of a word: `. , ! ? ; : \" '` (but not from the middle: `don't` stays `don't`).\n- A piece that is only punctuation is not a word, and is left out.\n- The keys must come in the order the words first appear.\n\n**Examples**\n\n```python\nword_frequencies(\"To be, or not to be!\")    # {'to': 2, 'be': 2, 'or': 1, 'not': 1}\nword_frequencies(\"Don't stop. Don't!\")      # {\"don't\": 2, 'stop': 1}\nword_frequencies(\"\")                        # {}\n```",
+  "starter": "def word_frequencies(text):\n    \"\"\"Return {word: count}, ignoring case and punctuation at the ends of words.\"\"\"\n    ...\n",
+  "tests": [
+    "assert word_frequencies(\"To be, or not to be!\") == {\"to\": 2, \"be\": 2, \"or\": 1, \"not\": 1}",
+    "assert list(word_frequencies(\"To be, or not to be!\")) == [\"to\", \"be\", \"or\", \"not\"]",
+    "assert word_frequencies(\"Don't stop. Don't!\") == {\"don't\": 2, \"stop\": 1}",
+    "assert word_frequencies(\"\") == {}",
+    "assert word_frequencies(\"   \") == {}",
+    "assert word_frequencies(\"... !!! ,\") == {}",
+    "assert word_frequencies(\"a A a\") == {\"a\": 3}",
+    "assert word_frequencies('\"Hello,\" she said; \"hello!\"') == {\"hello\": 2, \"she\": 1, \"said\": 1}",
+    "assert word_frequencies(\"well-known well-known\") == {\"well-known\": 2}",
+    "assert word_frequencies(\"one\\ttwo\\nthree  one\") == {\"one\": 2, \"two\": 1, \"three\": 1}",
+    "words = [\"w\" + str(i % 500) for i in range(100000)]\ngot = word_frequencies(\" \".join(words))",
+    "assert len(got) == 500 and all(v == 200 for v in got.values()) and list(got)[:2] == [\"w0\", \"w1\"]"
+  ],
+  "hints": [
+    "Make the text lower case first, then split it on whitespace.",
+    "`piece.strip(chars)` removes any of those characters from both ends of the piece.",
+    "Use `counts.get(word, 0) + 1` so a new word starts at 0, and skip words that became empty."
+  ],
+  "solution": "def word_frequencies(text):\n    counts = {}\n    for piece in text.lower().split():\n        word = piece.strip(\".,!?;:\\\"'\")\n        if word:\n            counts[word] = counts.get(word, 0) + 1\n    return counts\n",
+  "explanation": "Counting is the classic dictionary job: the keys are the words and the values are how many. `counts.get(word, 0) + 1` reads the count so far (0 for a new word), adds one and stores it, so the code never reads a missing key. A dictionary keeps the order keys were first added in, which gives the order the problem asks for.\n\n`strip` with a set of characters removes them from **both ends only**, so `don't` keeps its apostrophe. A piece such as `\"...\"` becomes `''`, which is false, so the `if word:` leaves it out. `collections.Counter(words)` does the counting in one line."
+}

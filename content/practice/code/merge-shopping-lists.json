@@ -1,0 +1,42 @@
+{
+  "title": "Merge Shopping Lists",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/03-dictionaries/README.md",
+  "description": "Merge two shopping lists, given as dictionaries from item to quantity, so that an item on both lists has its quantities added.",
+  "related": [
+    {
+      "slug": "word-frequencies",
+      "why": "The same get-and-add step, with a count that starts at 0."
+    },
+    {
+      "slug": "group-words-by-length",
+      "why": "Another new dictionary built from data you must not change."
+    }
+  ],
+  "statement": "Write `merge_lists(first, second)` which returns a **new** dictionary from item to quantity:\n\n- an item on only one list keeps its quantity,\n- an item on both lists has the two quantities **added**,\n- the keys come in this order: first the items of `first` (in its order), then the items only `second` has (in its order).\n\nDo not change `first` or `second`.\n\n**Examples**\n\n```python\nmerge_lists({\"milk\": 1, \"eggs\": 12}, {\"eggs\": 6, \"tea\": 1})\n# {'milk': 1, 'eggs': 18, 'tea': 1}\nmerge_lists({}, {\"tea\": 2})       # {'tea': 2}\n```",
+  "starter": "def merge_lists(first, second):\n    \"\"\"Return a new dict with the quantities of both lists added.\"\"\"\n    ...\n",
+  "tests": [
+    "assert merge_lists({\"milk\": 1, \"eggs\": 12}, {\"eggs\": 6, \"tea\": 1}) == {\"milk\": 1, \"eggs\": 18, \"tea\": 1}",
+    "assert list(merge_lists({\"milk\": 1, \"eggs\": 12}, {\"eggs\": 6, \"tea\": 1})) == [\"milk\", \"eggs\", \"tea\"]",
+    "assert list(merge_lists({\"b\": 1}, {\"a\": 1, \"b\": 1})) == [\"b\", \"a\"]",
+    "assert merge_lists({}, {\"tea\": 2}) == {\"tea\": 2}",
+    "assert merge_lists({\"tea\": 2}, {}) == {\"tea\": 2}",
+    "assert merge_lists({}, {}) == {}",
+    "assert merge_lists({\"a\": 0}, {\"a\": 0}) == {\"a\": 0}",
+    "assert merge_lists({\"a\": 1.5}, {\"a\": 2}) == {\"a\": 3.5}",
+    "first = {\"x\": 1}\nsecond = {\"x\": 2, \"y\": 3}\nout = merge_lists(first, second)",
+    "assert first == {\"x\": 1} and second == {\"x\": 2, \"y\": 3}",
+    "out[\"x\"] = 99",
+    "assert first == {\"x\": 1}",
+    "big1 = {i: 1 for i in range(50000)}\nbig2 = {i: 2 for i in range(25000, 75000)}\ngot = merge_lists(big1, big2)",
+    "assert len(got) == 75000 and got[0] == 1 and got[30000] == 3 and got[74999] == 2"
+  ],
+  "hints": [
+    "Start from a copy of `first`. Why is `total = first` not enough?",
+    "Go through `second.items()`. What is the quantity so far for an item that is not in `total` yet?",
+    "`total.get(item, 0) + quantity` reads and adds in one step."
+  ],
+  "solution": "def merge_lists(first, second):\n    total = dict(first)\n    for item, quantity in second.items():\n        total[item] = total.get(item, 0) + quantity\n    return total\n",
+  "explanation": "`dict(first)` makes a **copy**, so adding to `total` does not change `first`. Then for each item of `second`, `total.get(item, 0) + quantity` is the quantity so far (0 if the item is new) plus this one. A new item is added at the end, which is the order the problem asks for.\n\nA mistake to avoid: `total = first` is not a copy, it is a second name for the same dictionary, and the loop would change `first`. The tests check that."
+}

@@ -1,0 +1,41 @@
+{
+  "title": "Group Words by Length",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/03-dictionaries/README.md",
+  "description": "Group words into a dictionary from word length to the list of words of that length, keeping the order the words came in.",
+  "related": [
+    {
+      "slug": "word-frequencies",
+      "why": "Counting is grouping where each group only needs a number."
+    },
+    {
+      "slug": "merge-shopping-lists",
+      "why": "Another dictionary built from other data without changing it."
+    }
+  ],
+  "statement": "Write `group_by_length(words)` which returns a dictionary whose **keys are lengths** and whose **values are lists** of the words with that length.\n\n- Inside each list the words keep the order they had in `words`, and repeats are kept.\n- The keys come in the order each length is first met.\n- An empty list gives an empty dictionary. Do not change `words`.\n\n**Examples**\n\n```python\ngroup_by_length([\"a\", \"to\", \"be\", \"the\", \"cat\", \"is\"])\n# {1: ['a'], 2: ['to', 'be', 'is'], 3: ['the', 'cat']}\ngroup_by_length([\"hi\", \"hi\"])    # {2: ['hi', 'hi']}\ngroup_by_length([])              # {}\n```",
+  "starter": "def group_by_length(words):\n    \"\"\"Return {length: [words of that length]}.\"\"\"\n    ...\n",
+  "tests": [
+    "assert group_by_length([\"a\", \"to\", \"be\", \"the\", \"cat\", \"is\"]) == {1: [\"a\"], 2: [\"to\", \"be\", \"is\"], 3: [\"the\", \"cat\"]}",
+    "assert list(group_by_length([\"a\", \"to\", \"be\", \"the\", \"cat\", \"is\"])) == [1, 2, 3]",
+    "assert list(group_by_length([\"ccc\", \"a\", \"bb\"])) == [3, 1, 2]",
+    "assert group_by_length([\"hi\", \"hi\"]) == {2: [\"hi\", \"hi\"]}",
+    "assert group_by_length([]) == {}",
+    "assert group_by_length([\"\"]) == {0: [\"\"]}",
+    "assert group_by_length([\"abc\", \"xyz\", \"abc\"]) == {3: [\"abc\", \"xyz\", \"abc\"]}",
+    "words = [\"w\"]\nout = group_by_length(words)\nout[1].append(\"z\")",
+    "assert words == [\"w\"]",
+    "a = group_by_length([\"x\", \"yy\"])\nb = group_by_length([\"x\", \"yy\"])\na[1].append(\"q\")",
+    "assert b[1] == [\"x\"]",
+    "big = [(\"x\" * (i % 30)) for i in range(100000)]\ngot = group_by_length(big)",
+    "assert sorted(got) == list(range(30)) and sum(len(v) for v in got.values()) == 100000 and len(got[0]) > 3000"
+  ],
+  "hints": [
+    "The key is `len(word)`, and the value is a list. What does the first word of a new length need?",
+    "Check `n not in groups` and put an empty list there, then `append`.",
+    "Make the dictionary inside the function, not outside it."
+  ],
+  "solution": "def group_by_length(words):\n    groups = {}\n    for word in words:\n        n = len(word)\n        if n not in groups:\n            groups[n] = []\n        groups[n].append(word)\n    return groups\n",
+  "explanation": "Grouping is counting's sibling: each key holds a **list**. The first time a length is met there is no list for it, so the code makes an empty one with `if n not in groups`, and then appends. Without that check, `groups[n].append(word)` raises `KeyError` on the first word of each length. `collections.defaultdict(list)` does that step for you.\n\nThe tests also check that two calls do not share their lists: a function that kept one dictionary outside itself would leak the lists from one call into the next."
+}

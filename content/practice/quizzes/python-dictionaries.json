@@ -1,0 +1,441 @@
+{
+  "title": "Python: dictionaries",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/03-dictionaries/README.md",
+  "description": "Reading with brackets and get, counting and grouping, Counter and defaultdict, records, hashable keys, and the loop, copy and fromkeys traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `{\"a\": 1}[\"b\"]` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Returns `None`"
+        },
+        {
+          "id": "b",
+          "text": "Raises `KeyError`"
+        },
+        {
+          "id": "c",
+          "text": "Returns `0`"
+        },
+        {
+          "id": "d",
+          "text": "Adds the key `\"b\"`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A missing key read with brackets is an error. `get` is the safe way to read."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `\"tea\" in {\"tea\": 2.5}` test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The values"
+        },
+        {
+          "id": "b",
+          "text": "Both the keys and the values"
+        },
+        {
+          "id": "c",
+          "text": "The keys"
+        },
+        {
+          "id": "d",
+          "text": "Only the first item"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`in` on a dictionary asks about keys. `2.5 in prices` would be `False`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you add one to a count that may not exist yet?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`counts[w] += 1`"
+        },
+        {
+          "id": "b",
+          "text": "`counts.add(w)`"
+        },
+        {
+          "id": "c",
+          "text": "`counts[w] = 1`"
+        },
+        {
+          "id": "d",
+          "text": "`counts[w] = counts.get(w, 0) + 1`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`get` supplies 0 for a new word. `counts[w] += 1` raises `KeyError` the first time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is `len({1: \"a\", 1.0: \"b\", True: \"c\"})`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`1`, `1.0` and `True` are equal and hash alike, so they are one key (and the last value wins)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of these can be a dictionary key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2]`"
+        },
+        {
+          "id": "b",
+          "text": "`(1, 2)`"
+        },
+        {
+          "id": "c",
+          "text": "`{1, 2}`"
+        },
+        {
+          "id": "d",
+          "text": "`{1: 2}`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keys must be hashable. A tuple of numbers is; a list, a set and a dictionary can change, so they are not."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After `d = dict.fromkeys([\"x\", \"y\"], [])` and `d[\"x\"].append(1)`, what is `d`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`{'x': [1], 'y': []}`"
+        },
+        {
+          "id": "b",
+          "text": "`{'x': 1, 'y': []}`"
+        },
+        {
+          "id": "c",
+          "text": "`{'x': [1], 'y': [1]}`"
+        },
+        {
+          "id": "d",
+          "text": "An error is raised"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`fromkeys` uses the one `[]` for every key, so both keys share one list."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you delete keys while looping directly over a dictionary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works normally"
+        },
+        {
+          "id": "b",
+          "text": "The loop skips one key and carries on"
+        },
+        {
+          "id": "c",
+          "text": "The dictionary is copied first"
+        },
+        {
+          "id": "d",
+          "text": "`RuntimeError: dictionary changed size during iteration`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Loop over `list(d)` or build a new dictionary instead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is `{\"a\": 1} | {\"a\": 2}`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`{'a': 2}`"
+        },
+        {
+          "id": "b",
+          "text": "`{'a': 1}`"
+        },
+        {
+          "id": "c",
+          "text": "`{'a': 3}`"
+        },
+        {
+          "id": "d",
+          "text": "`{'a': [1, 2]}`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When both have a key, the right-hand value wins."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `Counter(\"abca\")[\"z\"]` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`KeyError`"
+        },
+        {
+          "id": "b",
+          "text": "`0`"
+        },
+        {
+          "id": "c",
+          "text": "`None`"
+        },
+        {
+          "id": "d",
+          "text": "`-1`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A `Counter` returns 0 for a key it has not seen."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `defaultdict(list)` do when you read a missing key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises `KeyError`"
+        },
+        {
+          "id": "b",
+          "text": "Returns `None` and adds nothing"
+        },
+        {
+          "id": "c",
+          "text": "Makes the key with an empty list and returns it"
+        },
+        {
+          "id": "d",
+          "text": "Returns an empty list and adds nothing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Reading creates the key. That is handy for grouping, and a surprise if you only wanted to look."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "`copy = original.copy()` is made of a dictionary whose value is a list. What does `copy[\"k\"].append(1)` do to `original`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`original` sees the new item, because the list is shared"
+        },
+        {
+          "id": "b",
+          "text": "Nothing; the copy is fully separate"
+        },
+        {
+          "id": "c",
+          "text": "It raises `TypeError`"
+        },
+        {
+          "id": "d",
+          "text": "It removes the key from `original`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`.copy()` is shallow: the new dictionary holds the same inner list. Use `copy.deepcopy` for a full copy."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `list({\"x\": 1, \"y\": 2})` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2]`"
+        },
+        {
+          "id": "b",
+          "text": "`[('x', 1), ('y', 2)]`"
+        },
+        {
+          "id": "c",
+          "text": "`['x', 1, 'y', 2]`"
+        },
+        {
+          "id": "d",
+          "text": "`['x', 'y']`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Looping over a dictionary gives its keys. Use `.values()` or `.items()` for the others."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is a dictionary lookup fast?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It keeps the keys sorted and does a binary search"
+        },
+        {
+          "id": "b",
+          "text": "It works out a number (a hash) from the key and goes straight to that slot"
+        },
+        {
+          "id": "c",
+          "text": "It scans only the first few keys"
+        },
+        {
+          "id": "d",
+          "text": "It keeps the most recent keys in a cache"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No scan: the hash points to the place. That is why keys must not change."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `d.get(\"k\")` return when `\"k\"` is missing and no default is given?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`0`"
+        },
+        {
+          "id": "b",
+          "text": "`KeyError`"
+        },
+        {
+          "id": "c",
+          "text": "`None`"
+        },
+        {
+          "id": "d",
+          "text": "An empty string"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`get` never raises. The second argument sets what it returns instead of `None`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you sort a list of dictionaries `people` by their `\"age\"`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`sorted(people, key=lambda p: p[\"age\"])`"
+        },
+        {
+          "id": "b",
+          "text": "`sorted(people)`"
+        },
+        {
+          "id": "c",
+          "text": "`people.sort(\"age\")`"
+        },
+        {
+          "id": "d",
+          "text": "`sorted(people.age)`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The `key` function tells `sorted` what to compare for each dictionary."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Is `{\"a\": 1, \"b\": 2} == {\"b\": 2, \"a\": 1}`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, the order is part of equality"
+        },
+        {
+          "id": "b",
+          "text": "Only if the values are strings"
+        },
+        {
+          "id": "c",
+          "text": "It raises an error"
+        },
+        {
+          "id": "d",
+          "text": "Yes, equality ignores the order of the keys"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dictionaries remember insertion order, but two with the same pairs are equal in any order."
+    }
+  ]
+}
