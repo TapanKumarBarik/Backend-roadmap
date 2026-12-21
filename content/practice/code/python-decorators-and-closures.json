@@ -2,7 +2,7 @@
   "title": "Retry Decorator with Closures & functools.wraps",
   "topic": "python-fundamentals",
   "difficulty": "intermediate",
-  "module": "lld/28-python-basics-step-by-step/03-functions-from-scratch/README.md",
+  "module": "learn/00-python-refresher/05-functions/README.md",
   "description": "Build a parameterized @retry(max_attempts) decorator that preserves function metadata.",
   "statement": "Implement a decorator factory `retry(max_attempts)` where `max_attempts >= 1`.\n\n**Rules**\n- If `max_attempts < 1`, raise `ValueError(\"max_attempts must be >= 1\")`.\n- Call the wrapped function up to `max_attempts` times. Return the result on the first call that does not raise.\n- If all `max_attempts` attempts raise an exception, re-raise the **last** exception.\n- Preserve the wrapped function's `__name__` and `__doc__` using `functools.wraps`.\n\n**Example**\n```\n@retry(3)\ndef flaky(): ...\n```",
   "starter": "from functools import wraps\n\n\ndef retry(max_attempts):\n    \"\"\"Decorator factory that retries a failing call up to `max_attempts` times.\"\"\"\n    ...\n",

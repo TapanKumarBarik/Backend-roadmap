@@ -68,6 +68,15 @@ When a public address moves, add a row here and a line to `webapp/public/_redire
 | `/learn/04-networking-fundamentals/04-http-https-and-tls-fundamentals/` | `/backend/01-request-response-fundamentals/09-tls-ssl-and-https/` | 301 | Same topic taught twice; merged into its home (one home per topic) | 2026-11-04 |
 | `/learn/04-networking-fundamentals/11-websocket-and-grpc/` | `/backend/06-background-processing-and-realtime/07-websockets-and-server-sent-events/` | 301 | Same topic taught twice; merged into its home (one home per topic) | 2026-11-04 |
 | `/lld/00-programming-basics-python-and-csharp/` | `/learn/00-python-refresher/` | 301 | Page removed at the owner's request; the Python Refresher track replaces it | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/01-values-numbers-and-text/` | `/learn/00-python-refresher/00-running-python-values-and-types/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/02-making-decisions-and-loops/` | `/learn/00-python-refresher/04-decisions-and-loops/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/03-functions-from-scratch/` | `/learn/00-python-refresher/05-functions/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/04-lists-every-operation/` | `/learn/00-python-refresher/02-lists-tuples-and-sets/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/05-tuples-and-unpacking/` | `/learn/00-python-refresher/02-lists-tuples-and-sets/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/06-sets-every-operation/` | `/learn/00-python-refresher/02-lists-tuples-and-sets/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/07-dictionaries-every-operation/` | `/learn/00-python-refresher/03-dictionaries/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/09-errors-and-exceptions-basics/` | `/learn/00-python-refresher/07-errors-files-and-modules/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
+| `/lld/28-python-basics-step-by-step/10-files-modules-and-the-standard-library/` | `/learn/00-python-refresher/07-errors-files-and-modules/` | 301 | Same topic taught twice; merged into the Python Refresher (one home per topic) | 2026-12-21 |
 
 ## What the 2.0 audit found
 

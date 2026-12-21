@@ -2,7 +2,7 @@
   "title": "List Ops, Slicing & Stable Deduplication",
   "topic": "python-fundamentals",
   "difficulty": "beginner",
-  "module": "lld/28-python-basics-step-by-step/04-lists-every-operation/README.md",
+  "module": "learn/00-python-refresher/02-lists-tuples-and-sets/README.md",
   "description": "Use Python list slicing, stable deduplication, and multi-key sorting to clean an event log.",
   "statement": "Implement `clean_and_rank(items)` where `items` is a list of `(name, score)` tuples.\n\n**Rules**\n1. Keep only items with `score >= 0`.\n2. If the same `name` appears multiple times, keep the **first** occurrence (case-sensitive) and drop later duplicates.\n3. Return a new list sorted by **descending `score`**, breaking ties by **ascending `name`**.\n\n**Example**\n```\nclean_and_rank([(\"bob\", 10), (\"alice\", 20), (\"bob\", 99), (\"eve\", -5), (\"zoe\", 20)])\n# -> [(\"alice\", 20), (\"zoe\", 20), (\"bob\", 10)]\n```",
   "starter": "def clean_and_rank(items):\n    \"\"\"Filter negative scores, deduplicate by first occurrence of name, and sort by (-score, name).\"\"\"\n    ...\n",

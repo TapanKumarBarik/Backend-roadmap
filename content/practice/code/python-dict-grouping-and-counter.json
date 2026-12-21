@@ -2,7 +2,7 @@
   "title": "Dictionary Grouping & Frequency Aggregation",
   "topic": "python-fundamentals",
   "difficulty": "beginner",
-  "module": "lld/28-python-basics-step-by-step/07-dictionaries-every-operation/README.md",
+  "module": "learn/00-python-refresher/03-dictionaries/README.md",
   "description": "Group orders by customer and compute per-customer totals using Python dictionaries.",
   "statement": "Implement `summarize_orders(orders)` where `orders` is a list of `(customer, amount_cents)` tuples.\n\nReturn a dictionary mapping each `customer` to `{\"count\": int, \"total_cents\": int}`.\n\n**Example**\n```\nsummarize_orders([(\"ana\", 500), (\"bob\", 200), (\"ana\", 300)])\n# -> {\"ana\": {\"count\": 2, \"total_cents\": 800}, \"bob\": {\"count\": 1, \"total_cents\": 200}}\n```",
   "starter": "def summarize_orders(orders):\n    \"\"\"Aggregate order count and total_cents per customer.\"\"\"\n    ...\n",

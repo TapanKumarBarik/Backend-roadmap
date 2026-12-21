@@ -1,6 +1,6 @@
 # Comprehensions and Iteration
 
-> **Prerequisites:** [04 · Lists](../04-lists-every-operation/README.md), [05 · Tuples and unpacking](../05-tuples-and-unpacking/README.md), [06 · Sets](../06-sets-every-operation/README.md) and [07 · Dictionaries](../07-dictionaries-every-operation/README.md).  
+> **Prerequisites:** the [Python Refresher](/learn/00-python-refresher/) lessons on lists, tuples, sets and dictionaries.  
 > **Reading time:** ~30 minutes  
 > **Audience:** a complete beginner who can already write loops, functions and the four collection types
 
@@ -679,7 +679,7 @@ for letter, group in groupby(unique, key=lambda w: w[0]):
 # t ['the']
 ```
 
-Stretch goals: ignore capital letters; ignore words shorter than 3 letters; load the text from a file after you finish [module 10](../10-files-modules-and-the-standard-library/README.md).
+Stretch goals: ignore capital letters; ignore words shorter than 3 letters; load the text from a file after you finish the [Refresher lesson on files](/learn/00-python-refresher/07-errors-files-and-modules/).
 
 ---
 
@@ -756,4 +756,4 @@ Too clever? write the loop.
 
 ## Next
 
-**[09 · Errors and exceptions basics](../09-errors-and-exceptions-basics/README.md)** — what happens when something goes wrong, and how to handle it calmly.
+**[11 · Your first classes and objects](../11-your-first-classes-and-objects/README.md)** — bundle data and behaviour into one object.

@@ -2,7 +2,7 @@
   "title": "Set Operations: RBAC Permission Diff",
   "topic": "python-fundamentals",
   "difficulty": "beginner",
-  "module": "lld/28-python-basics-step-by-step/06-sets-every-operation/README.md",
+  "module": "learn/00-python-refresher/02-lists-tuples-and-sets/README.md",
   "description": "Compute missing, extra, and common permissions using Python set operations.",
   "statement": "Implement `diff_permissions(granted, required)` where `granted` and `required` are any iterables of permission strings.\n\nReturn a dictionary with **sorted lists**:\n- `\"missing\"`: permissions in `required` but not in `granted`\n- `\"extra\"`: permissions in `granted` but not in `required`\n- `\"common\"`: permissions in both `granted` and `required`\n\n**Example**\n```\ndiff_permissions([\"read\", \"export\"], [\"read\", \"write\"])\n# -> {\"missing\": [\"write\"], \"extra\": [\"export\"], \"common\": [\"read\"]}\n```",
   "starter": "def diff_permissions(granted, required):\n    \"\"\"Return sorted missing, extra, and common permission lists.\"\"\"\n    ...\n",

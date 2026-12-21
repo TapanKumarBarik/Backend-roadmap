@@ -2,7 +2,7 @@
   "title": "Context Manager for Bounded Resource Lease",
   "topic": "python-fundamentals",
   "difficulty": "intermediate",
-  "module": "lld/28-python-basics-step-by-step/10-files-modules-and-the-standard-library/README.md",
+  "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
   "description": "Implement __enter__ and __exit__ so acquired leases are always released, even on errors.",
   "statement": "Implement `LeasePool(capacity)` and its context manager `acquire()`:\n- `pool.in_use` starts at `0`.\n- Entering `with pool.acquire():` increments `in_use` by `1` (raising `RuntimeError(\"Pool exhausted\")` if `in_use >= capacity`).\n- Exiting the `with` block **always** decrements `in_use` by `1` — even if an exception is raised inside the block (and must NOT suppress the exception).\n\n**Example**\n```\npool = LeasePool(1)\nwith pool.acquire():\n    assert pool.in_use == 1\nassert pool.in_use == 0\n```",
   "starter": "class LeasePool:\n    def __init__(self, capacity):\n        self.capacity = capacity\n        self.in_use = 0\n\n    def acquire(self):\n        ...\n",

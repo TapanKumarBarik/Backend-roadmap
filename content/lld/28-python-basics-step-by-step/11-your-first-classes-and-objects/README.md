@@ -1,6 +1,6 @@
 # Your First Classes and Objects
 
-> **Prerequisites:** [03 · Functions](../03-functions-from-scratch/README.md), [07 · Dictionaries](../07-dictionaries-every-operation/README.md) and [09 · Errors and exceptions](../09-errors-and-exceptions-basics/README.md).  
+> **Prerequisites:** the [Python Refresher](/learn/00-python-refresher/) (functions, dictionaries, errors) and, ideally, its [capstone](/learn/00-python-refresher/08-capstone-expense-tracker/).  
 > **Reading time:** ~35 minutes  
 > **Audience:** a complete beginner who is about to start the object-oriented design course
 

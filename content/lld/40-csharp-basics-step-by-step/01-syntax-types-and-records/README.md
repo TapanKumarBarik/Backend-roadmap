@@ -2,7 +2,7 @@
 
 # 40.1 · Syntax, Types, `record`s & Nullability
 
-> **Prerequisites:** [28 · Python Basics Step-by-Step](../../28-python-basics-step-by-step/README.md)  
+> **Prerequisites:** the [Python Refresher](/learn/00-python-refresher/)  
 > **Reading time:** ~25 minutes
 
 > [!TIP]
