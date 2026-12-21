@@ -1,0 +1,50 @@
+{
+  "title": "Order Status Door",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",
+  "description": "Replace a status setter with ship, deliver and cancel methods that only allow the legal moves.",
+  "related": [
+    {
+      "slug": "guarded-locker",
+      "why": "Also about changing state only through checked methods."
+    },
+    {
+      "slug": "strict-percentage",
+      "why": "Also about rules that cannot be bypassed from outside."
+    }
+  ],
+  "statement": "An `Order` starts as `\"placed\"`. Write the class so the status can only change through these methods, and only along the legal moves:\n\n- `ship()`: `placed` becomes `shipped`.\n- `deliver()`: `shipped` becomes `delivered`.\n- `cancel()`: `placed` becomes `cancelled`. A shipped or delivered order **cannot** be cancelled.\n- Any other call (for example `ship()` on a shipped order, or anything on a cancelled order) raises `ValueError` and leaves the status as it was.\n- `status` is a read-only property.\n- `history` is a property returning a **tuple** of every status the order has had, starting with `\"placed\"`.\n\n**Examples**\n\n```python\norder = Order()\norder.ship()\norder.status      # 'shipped'\norder.history     # ('placed', 'shipped')\norder.cancel()    # raises ValueError: too late\n```",
+  "starter": "class Order:\n    def __init__(self):\n        ...\n\n    @property\n    def status(self):\n        ...\n\n    @property\n    def history(self):\n        ...\n\n    def ship(self):\n        ...\n\n    def deliver(self):\n        ...\n\n    def cancel(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\no = Order()",
+    "assert o.status == \"placed\" and o.history == (\"placed\",)",
+    "o.ship()",
+    "assert o.status == \"shipped\" and o.history == (\"placed\", \"shipped\")",
+    "assert raises(ValueError, o.ship) and o.status == \"shipped\"",
+    "assert raises(ValueError, o.cancel) and o.status == \"shipped\" and o.history == (\"placed\", \"shipped\")",
+    "o.deliver()",
+    "assert o.status == \"delivered\" and o.history == (\"placed\", \"shipped\", \"delivered\")",
+    "assert raises(ValueError, o.deliver) and raises(ValueError, o.ship) and raises(ValueError, o.cancel)",
+    "assert o.status == \"delivered\" and len(o.history) == 3",
+    "c = Order()\nc.cancel()",
+    "assert c.status == \"cancelled\" and c.history == (\"placed\", \"cancelled\")",
+    "assert raises(ValueError, c.ship) and raises(ValueError, c.deliver) and raises(ValueError, c.cancel)",
+    "assert c.status == \"cancelled\" and len(c.history) == 2",
+    "d = Order()",
+    "assert raises(ValueError, d.deliver) and d.status == \"placed\" and d.history == (\"placed\",)",
+    "assert raises(AttributeError, setattr, d, \"status\", \"delivered\") and d.status == \"placed\"",
+    "assert isinstance(d.history, tuple)",
+    "e = Order()\ne.ship()",
+    "assert Order().status == \"placed\" and e.status == \"shipped\"",
+    "h = e.history\ne.deliver()",
+    "assert h == (\"placed\", \"shipped\") and e.history == (\"placed\", \"shipped\", \"delivered\")"
+  ],
+  "hints": [
+    "Keep `_status` private and give it no setter.",
+    "Write one helper that checks the current status first, then changes it. All three methods can call it.",
+    "Return `tuple(self._history)` so the caller gets a copy."
+  ],
+  "solution": "class Order:\n    def __init__(self):\n        self._status = \"placed\"\n        self._history = [\"placed\"]\n\n    @property\n    def status(self):\n        return self._status\n\n    @property\n    def history(self):\n        return tuple(self._history)\n\n    def _move(self, expected, new):\n        if self._status != expected:\n            raise ValueError(f\"cannot go to {new} from {self._status}\")\n        self._status = new\n        self._history.append(new)\n\n    def ship(self):\n        self._move(\"placed\", \"shipped\")\n\n    def deliver(self):\n        self._move(\"shipped\", \"delivered\")\n\n    def cancel(self):\n        self._move(\"placed\", \"cancelled\")\n",
+  "explanation": "There is no setter, so there is no way to jump from `placed` to `delivered`. Each method names one legal move, and the one helper `_move` checks the current status **before** changing anything, so an illegal call raises and leaves both `status` and `history` as they were.\n\nCancelling is allowed only from `placed`, which is the whole rule \"you cannot cancel after it ships\", written in one place. `history` returns a tuple copy, so a caller cannot rewrite the past. If the moves grow, the same idea becomes a table of legal moves or the State pattern."
+}

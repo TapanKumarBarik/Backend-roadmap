@@ -1,0 +1,48 @@
+{
+  "title": "Strict Percentage",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",
+  "description": "Write a Percentage class that cannot be built with a value outside 0 to 100, offers a named factory, and returns a new object instead of changing itself.",
+  "related": [
+    {
+      "slug": "guarded-locker",
+      "why": "Also about checks that happen before any change."
+    },
+    {
+      "slug": "order-status-door",
+      "why": "Also about rules that live inside the class."
+    }
+  ],
+  "statement": "A `Percentage` is a number from 0 to 100. Write the class so that **an invalid one can never exist**:\n\n- `Percentage(value)` accepts an `int` or `float` from 0 to 100 inclusive and stores it as `value` (read only). Anything else raises `ValueError`: a number out of range, a `bool`, or a non-number such as a string.\n- `Percentage.from_fraction(f)` is a **class method** that builds one from a fraction between 0 and 1: `from_fraction(0.25).value == 25`. It follows the same rules (a fraction outside 0 to 1 raises `ValueError`).\n- `plus(points)` returns a **new** `Percentage` with `points` added, and **never changes** the original. If the result would pass 100 or go below 0, raise `ValueError`.\n- Two percentages with the same value are equal (`==`), and they can be put in a set.\n- `str(p)` gives `\"25%\"` for `25`, and `\"12.5%\"` for `12.5`.\n\n**Examples**\n\n```python\np = Percentage(40)\nq = p.plus(10)\np.value, q.value                # (40, 50)\nPercentage.from_fraction(0.5)   # 50%\nPercentage(40) == Percentage(40.0)   # True\n```",
+  "starter": "class Percentage:\n    def __init__(self, value):\n        ...\n\n    @property\n    def value(self):\n        ...\n\n    @classmethod\n    def from_fraction(cls, fraction):\n        ...\n\n    def plus(self, points):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\np = Percentage(40)\nq = p.plus(10)",
+    "assert p.value == 40 and q.value == 50",
+    "assert q is not p",
+    "assert Percentage(0).value == 0 and Percentage(100).value == 100",
+    "assert Percentage(12.5).value == 12.5",
+    "assert raises(ValueError, Percentage, 101) and raises(ValueError, Percentage, -1) and raises(ValueError, Percentage, 100.5)",
+    "assert raises(ValueError, Percentage, \"50\") and raises(ValueError, Percentage, None) and raises(ValueError, Percentage, True)",
+    "assert raises(AttributeError, setattr, p, \"value\", 60) and p.value == 40",
+    "assert Percentage.from_fraction(0.25).value == 25",
+    "assert Percentage.from_fraction(0).value == 0 and Percentage.from_fraction(1).value == 100",
+    "assert raises(ValueError, Percentage.from_fraction, 1.5) and raises(ValueError, Percentage.from_fraction, 2.0) and raises(ValueError, Percentage.from_fraction, -0.1)",
+    "assert isinstance(Percentage.from_fraction(0.5), Percentage)",
+    "assert Percentage(60).plus(40).value == 100 and Percentage(10).plus(-10).value == 0",
+    "assert raises(ValueError, Percentage(60).plus, 41) and raises(ValueError, Percentage(5).plus, -6)",
+    "assert Percentage(40) == Percentage(40.0) and Percentage(40) != Percentage(41)",
+    "assert len({Percentage(40), Percentage(40), Percentage(50)}) == 2",
+    "assert Percentage(40) != 40",
+    "assert str(Percentage(25)) == \"25%\" and str(Percentage(12.5)) == \"12.5%\" and str(Percentage(25.0)) == \"25%\"",
+    "assert str(Percentage.from_fraction(0.5)) == \"50%\"",
+    "assert p.value == 40"
+  ],
+  "hints": [
+    "Do every check inside `__init__`, and let `plus` and `from_fraction` build the result with the constructor.",
+    "`type(True)` is `bool`, so `type(value) in (int, float)` rejects it while `isinstance(value, int)` would not.",
+    "Defining `__eq__` removes the default hash. Add `__hash__` too, based on the value."
+  ],
+  "solution": "class Percentage:\n    def __init__(self, value):\n        if type(value) not in (int, float) or not 0 <= value <= 100:\n            raise ValueError(\"a percentage is a number from 0 to 100\")\n        self._value = value\n\n    @property\n    def value(self):\n        return self._value\n\n    @classmethod\n    def from_fraction(cls, fraction):\n        if type(fraction) not in (int, float) or not 0 <= fraction <= 1:\n            raise ValueError(\"a fraction is a number from 0 to 1\")\n        return cls(fraction * 100)\n\n    def plus(self, points):\n        return Percentage(self._value + points)\n\n    def __eq__(self, other):\n        return isinstance(other, Percentage) and self._value == other._value\n\n    def __hash__(self):\n        return hash(self._value)\n\n    def __str__(self):\n        number = int(self._value) if self._value == int(self._value) else self._value\n        return f\"{number}%\"\n",
+  "explanation": "All the checking lives in `__init__`, so there is no way to hold an invalid `Percentage`: even `plus` and `from_fraction` go through the constructor, and the constructor raises.\n\n`type(value) not in (int, float)` rejects strings, `None` and also `True`, because `type(True)` is `bool`, not `int` (`isinstance(True, int)` would let it through). The value has no setter, so it cannot change after construction; `plus` returns a new object instead, which is why the original stays at 40.\n\nEqual values must be equal objects: `__eq__` compares the value, and `__hash__` hashes the value, so two `Percentage(40)` count once in a set. `0.25 * 100` is exactly `25.0`, and `str` prints it as `25%`."
+}

@@ -1,0 +1,58 @@
+{
+  "title": "Guarded Locker",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",
+  "description": "Write a Locker class whose items can only change through put and take, whose failed calls change nothing, and whose contents are handed out as a snapshot.",
+  "related": [
+    {
+      "slug": "strict-percentage",
+      "why": "Also about an object that is valid from the first line."
+    },
+    {
+      "slug": "order-status-door",
+      "why": "Also about changing state only through methods that check the rules."
+    }
+  ],
+  "statement": "A locker room keeps a small number of items. Write a class `Locker` with these rules:\n\n- `Locker(capacity)` makes an empty locker. `capacity` must be a whole number of at least 1, otherwise raise `ValueError`.\n- `put(item)` adds an item. It raises `ValueError` if the locker is full, or if the same item is already inside.\n- `take(item)` removes the item and returns it. It raises `KeyError` if the item is not inside.\n- `count` is a **property** (read only): how many items are inside.\n- `items()` returns a **tuple** of the items in the order they were put in. It is a snapshot: changing or keeping it never affects the locker.\n- A call that raises an error **changes nothing**.\n\n**Examples**\n\n```python\nlocker = Locker(2)\nlocker.put(\"bag\")\nlocker.put(\"coat\")\nlocker.count          # 2\nlocker.items()        # ('bag', 'coat')\nlocker.take(\"bag\")    # 'bag'\nlocker.items()        # ('coat',)\n```",
+  "starter": "class Locker:\n    def __init__(self, capacity):\n        ...\n\n    @property\n    def count(self):\n        ...\n\n    def put(self, item):\n        ...\n\n    def take(self, item):\n        ...\n\n    def items(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlocker = Locker(2)",
+    "assert locker.count == 0 and locker.items() == ()",
+    "locker.put(\"bag\")\nlocker.put(\"coat\")",
+    "assert locker.count == 2 and locker.items() == (\"bag\", \"coat\")",
+    "assert raises(ValueError, locker.put, \"hat\")",
+    "assert locker.count == 2 and locker.items() == (\"bag\", \"coat\")",
+    "assert locker.take(\"bag\") == \"bag\"",
+    "assert locker.items() == (\"coat\",) and locker.count == 1",
+    "assert raises(KeyError, locker.take, \"bag\")",
+    "assert locker.items() == (\"coat\",)",
+    "assert raises(ValueError, locker.put, \"coat\")",
+    "assert locker.count == 1",
+    "locker.put(\"bag\")",
+    "assert locker.items() == (\"coat\", \"bag\")",
+    "snap = locker.items()",
+    "assert locker.take(\"coat\") == \"coat\"",
+    "assert snap == (\"coat\", \"bag\") and isinstance(snap, tuple) and locker.items() == (\"bag\",)",
+    "locker.put(\"coat\")",
+    "assert locker.count == 2",
+    "assert isinstance(locker.items(), tuple)",
+    "assert raises(AttributeError, setattr, locker, \"count\", 5)",
+    "assert locker.count == 2",
+    "assert raises(ValueError, Locker, 0) and raises(ValueError, Locker, -3) and raises(ValueError, Locker, 1.5) and raises(ValueError, Locker, \"2\")",
+    "one = Locker(1)\none.put(7)",
+    "assert raises(ValueError, one.put, 8) and one.items() == (7,)",
+    "assert one.take(7) == 7 and one.count == 0",
+    "one.put(8)",
+    "assert one.items() == (8,)",
+    "other = Locker(1)\nother.put(\"solo\")",
+    "assert one.items() == (8,) and other.items() == (\"solo\",)"
+  ],
+  "hints": [
+    "Keep the items in a list that starts with an underscore, and never return that list itself.",
+    "In `put` and `take`, do every check and `raise` before you change the list.",
+    "`@property` with no setter is read only. `tuple(self._items)` is a copy."
+  ],
+  "solution": "class Locker:\n    def __init__(self, capacity):\n        if type(capacity) is not int or capacity < 1:\n            raise ValueError(\"capacity must be a whole number of at least 1\")\n        self._capacity = capacity\n        self._items = []\n\n    @property\n    def count(self):\n        return len(self._items)\n\n    def put(self, item):\n        if len(self._items) >= self._capacity:\n            raise ValueError(\"the locker is full\")\n        if item in self._items:\n            raise ValueError(\"already inside\")\n        self._items.append(item)\n\n    def take(self, item):\n        if item not in self._items:\n            raise KeyError(item)\n        self._items.remove(item)\n        return item\n\n    def items(self):\n        return tuple(self._items)\n",
+  "explanation": "The list is private (`_items`), so the only doors are `put` and `take`, and each one **checks first and changes second**. That order is what makes a failed call leave the locker untouched: the `raise` happens before the `append` or `remove`.\n\n`count` is a read-only property: assigning to it raises `AttributeError`, so nobody can say `locker.count = 5`. `items()` returns `tuple(self._items)`, a copy, so a caller who holds the result cannot change the locker, and the locker changing later does not change what they hold. Returning `self._items` itself would let anyone append past the capacity check."
+}

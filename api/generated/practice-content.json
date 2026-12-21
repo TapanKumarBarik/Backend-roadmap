@@ -125441,6 +125441,447 @@
     }
    ]
   },
+  "lld-classes-objects-and-building-blocks": {
+   "title": "LLD: classes, objects and building blocks",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",
+   "description": "Invariants, one door per change, valid-on-construction objects, safe collections, money as Decimal, and the smells that cost points.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is an invariant?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A check that runs only in tests"
+      },
+      {
+       "id": "b",
+       "text": "A constant stored in a static field"
+      },
+      {
+       "id": "c",
+       "text": "A fact that must be true whenever no method is running"
+      },
+      {
+       "id": "d",
+       "text": "A method that cannot be overridden"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "For a bank account: the balance is never negative and always equals the sum of the ledger."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why is `account.balance = -490` a design failure and not a user mistake?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The class allowed outside code to break its own rule without calling a method"
+      },
+      {
+       "id": "b",
+       "text": "Python forbids negative numbers"
+      },
+      {
+       "id": "c",
+       "text": "Balances should be floats"
+      },
+      {
+       "id": "d",
+       "text": "It is slow"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "If a caller can reach an illegal state without going through your methods, the class is unfinished."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why must `raise` come before the change in `withdraw`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Exceptions are faster before assignments"
+      },
+      {
+       "id": "b",
+       "text": "So a failed call leaves the object exactly as it was"
+      },
+      {
+       "id": "c",
+       "text": "Python requires it"
+      },
+      {
+       "id": "d",
+       "text": "To keep the history short"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Validate first, change second."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does a `@property` with no setter give you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A private field"
+      },
+      {
+       "id": "b",
+       "text": "A faster attribute"
+      },
+      {
+       "id": "c",
+       "text": "An attribute hidden from `dir()`"
+      },
+      {
+       "id": "d",
+       "text": "Read access, and an `AttributeError` when you assign"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It is the standard way to publish read-only state."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is wrong with `return self._history` from a getter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The caller gets the inside list and can change it without your checks"
+      },
+      {
+       "id": "b",
+       "text": "It is slower than a tuple"
+      },
+      {
+       "id": "c",
+       "text": "It returns `None`"
+      },
+      {
+       "id": "d",
+       "text": "It is not allowed in a class"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Return a tuple copy, or a read-only view in C#."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is money stored as `Decimal` or whole cents, never `float`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Floats are not numbers"
+      },
+      {
+       "id": "b",
+       "text": "Decimal is shorter to type"
+      },
+      {
+       "id": "c",
+       "text": "Float drift breaks the rule that the ledger explains the balance"
+      },
+      {
+       "id": "d",
+       "text": "Python cannot add floats"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`0.1 + 0.2` is not `0.3`, but `Decimal(\"0.1\") + Decimal(\"0.2\")` is."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is temporal coupling in a constructor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two objects created at the same time"
+      },
+      {
+       "id": "b",
+       "text": "An object that is valid only after you call a second method such as `init()`"
+      },
+      {
+       "id": "c",
+       "text": "A constructor that reads the clock"
+      },
+      {
+       "id": "d",
+       "text": "A constructor with a timeout"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Make the constructor leave a valid object, or use a named factory."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "When is a `static` member fine?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A counter of all accounts"
+      },
+      {
+       "id": "b",
+       "text": "The current user"
+      },
+      {
+       "id": "c",
+       "text": "A cache keyed by nothing"
+      },
+      {
+       "id": "d",
+       "text": "Constants, pure helpers and factory methods"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Mutable static state is shared across requests and tests, and is a data race under threads."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does a leading underscore (`_balance`) mean in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By convention the name is internal; Python does not enforce it"
+      },
+      {
+       "id": "b",
+       "text": "The compiler blocks outside access"
+      },
+      {
+       "id": "c",
+       "text": "The name is encrypted"
+      },
+      {
+       "id": "d",
+       "text": "The field is read only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "C# `private` is a compiler rule; Python's is a social contract."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `__balance` (two underscores) do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Makes it truly private"
+      },
+      {
+       "id": "b",
+       "text": "Renames it to `_BankAccount__balance` to avoid subclass clashes; it is not security"
+      },
+      {
+       "id": "c",
+       "text": "Makes it a class variable"
+      },
+      {
+       "id": "d",
+       "text": "Makes it read only"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`acct._BankAccount__balance` still works."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the anemic domain model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A class with too few methods in total"
+      },
+      {
+       "id": "b",
+       "text": "A class with no constructor"
+      },
+      {
+       "id": "c",
+       "text": "Objects that only hold data while services own all the rules"
+      },
+      {
+       "id": "d",
+       "text": "A model with no database"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Put `order.cancel()` on `Order` so the rule lives with the data."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does \"tell, don't ask\" mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Tell the object what to do instead of reading its state and deciding outside"
+      },
+      {
+       "id": "b",
+       "text": "Never write getters of any kind"
+      },
+      {
+       "id": "c",
+       "text": "Ask the user before every change"
+      },
+      {
+       "id": "d",
+       "text": "Always return `None` from methods"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`account.withdraw(50)` beats `if account.balance >= 50: ...` in the caller."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A history getter is called while another thread adds entries. Which is safer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A live view of the internal list"
+      },
+      {
+       "id": "b",
+       "text": "The internal list itself"
+      },
+      {
+       "id": "c",
+       "text": "A generator over the internal list"
+      },
+      {
+       "id": "d",
+       "text": "A snapshot taken under the account's lock"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A snapshot cannot change under the reader; a live view can throw while it is enumerated."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why inject a `clock` into the account?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because Python has no clock"
+      },
+      {
+       "id": "b",
+       "text": "So tests can supply a fixed time without sleeping or patching"
+      },
+      {
+       "id": "c",
+       "text": "To make the account thread-safe"
+      },
+      {
+       "id": "d",
+       "text": "To store the time zone"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Anything a test must control (time, randomness) should come in from outside."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How are two entities usually compared, and two value objects?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both by identity"
+      },
+      {
+       "id": "b",
+       "text": "Both by all their fields"
+      },
+      {
+       "id": "c",
+       "text": "Entities by ID; value objects by all their fields"
+      },
+      {
+       "id": "d",
+       "text": "Entities by all fields; value objects by ID"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Two accounts with the same data are still two different accounts."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which is a named factory in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A function called `init()`"
+      },
+      {
+       "id": "b",
+       "text": "A `@property`"
+      },
+      {
+       "id": "c",
+       "text": "A second `__init__`"
+      },
+      {
+       "id": "d",
+       "text": "A `@classmethod` such as `Account.open_with_deposit(...)`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "In C# it is a `static` method such as `Account.Open(...)`."
+    }
+   ]
+  },
   "load-balancing-and-reverse-proxies": {
    "title": "Load balancing and reverse proxies",
    "topic": "networking",
@@ -261182,6 +261623,64 @@
    "solution": "def group_by_length(words):\n    groups = {}\n    for word in words:\n        n = len(word)\n        if n not in groups:\n            groups[n] = []\n        groups[n].append(word)\n    return groups\n",
    "explanation": "Grouping is counting's sibling: each key holds a **list**. The first time a length is met there is no list for it, so the code makes an empty one with `if n not in groups`, and then appends. Without that check, `groups[n].append(word)` raises `KeyError` on the first word of each length. `collections.defaultdict(list)` does that step for you.\n\nThe tests also check that two calls do not share their lists: a function that kept one dictionary outside itself would leak the lists from one call into the next."
   },
+  "guarded-locker": {
+   "title": "Guarded Locker",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",
+   "description": "Write a Locker class whose items can only change through put and take, whose failed calls change nothing, and whose contents are handed out as a snapshot.",
+   "related": [
+    {
+     "slug": "strict-percentage",
+     "why": "Also about an object that is valid from the first line."
+    },
+    {
+     "slug": "order-status-door",
+     "why": "Also about changing state only through methods that check the rules."
+    }
+   ],
+   "statement": "A locker room keeps a small number of items. Write a class `Locker` with these rules:\n\n- `Locker(capacity)` makes an empty locker. `capacity` must be a whole number of at least 1, otherwise raise `ValueError`.\n- `put(item)` adds an item. It raises `ValueError` if the locker is full, or if the same item is already inside.\n- `take(item)` removes the item and returns it. It raises `KeyError` if the item is not inside.\n- `count` is a **property** (read only): how many items are inside.\n- `items()` returns a **tuple** of the items in the order they were put in. It is a snapshot: changing or keeping it never affects the locker.\n- A call that raises an error **changes nothing**.\n\n**Examples**\n\n```python\nlocker = Locker(2)\nlocker.put(\"bag\")\nlocker.put(\"coat\")\nlocker.count          # 2\nlocker.items()        # ('bag', 'coat')\nlocker.take(\"bag\")    # 'bag'\nlocker.items()        # ('coat',)\n```",
+   "starter": "class Locker:\n    def __init__(self, capacity):\n        ...\n\n    @property\n    def count(self):\n        ...\n\n    def put(self, item):\n        ...\n\n    def take(self, item):\n        ...\n\n    def items(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlocker = Locker(2)",
+    "assert locker.count == 0 and locker.items() == ()",
+    "locker.put(\"bag\")\nlocker.put(\"coat\")",
+    "assert locker.count == 2 and locker.items() == (\"bag\", \"coat\")",
+    "assert raises(ValueError, locker.put, \"hat\")",
+    "assert locker.count == 2 and locker.items() == (\"bag\", \"coat\")",
+    "assert locker.take(\"bag\") == \"bag\"",
+    "assert locker.items() == (\"coat\",) and locker.count == 1",
+    "assert raises(KeyError, locker.take, \"bag\")",
+    "assert locker.items() == (\"coat\",)",
+    "assert raises(ValueError, locker.put, \"coat\")",
+    "assert locker.count == 1",
+    "locker.put(\"bag\")",
+    "assert locker.items() == (\"coat\", \"bag\")",
+    "snap = locker.items()",
+    "assert locker.take(\"coat\") == \"coat\"",
+    "assert snap == (\"coat\", \"bag\") and isinstance(snap, tuple) and locker.items() == (\"bag\",)",
+    "locker.put(\"coat\")",
+    "assert locker.count == 2",
+    "assert isinstance(locker.items(), tuple)",
+    "assert raises(AttributeError, setattr, locker, \"count\", 5)",
+    "assert locker.count == 2",
+    "assert raises(ValueError, Locker, 0) and raises(ValueError, Locker, -3) and raises(ValueError, Locker, 1.5) and raises(ValueError, Locker, \"2\")",
+    "one = Locker(1)\none.put(7)",
+    "assert raises(ValueError, one.put, 8) and one.items() == (7,)",
+    "assert one.take(7) == 7 and one.count == 0",
+    "one.put(8)",
+    "assert one.items() == (8,)",
+    "other = Locker(1)\nother.put(\"solo\")",
+    "assert one.items() == (8,) and other.items() == (\"solo\",)"
+   ],
+   "hints": [
+    "Keep the items in a list that starts with an underscore, and never return that list itself.",
+    "In `put` and `take`, do every check and `raise` before you change the list.",
+    "`@property` with no setter is read only. `tuple(self._items)` is a copy."
+   ],
+   "solution": "class Locker:\n    def __init__(self, capacity):\n        if type(capacity) is not int or capacity < 1:\n            raise ValueError(\"capacity must be a whole number of at least 1\")\n        self._capacity = capacity\n        self._items = []\n\n    @property\n    def count(self):\n        return len(self._items)\n\n    def put(self, item):\n        if len(self._items) >= self._capacity:\n            raise ValueError(\"the locker is full\")\n        if item in self._items:\n            raise ValueError(\"already inside\")\n        self._items.append(item)\n\n    def take(self, item):\n        if item not in self._items:\n            raise KeyError(item)\n        self._items.remove(item)\n        return item\n\n    def items(self):\n        return tuple(self._items)\n",
+   "explanation": "The list is private (`_items`), so the only doors are `put` and `take`, and each one **checks first and changes second**. That order is what makes a failed call leave the locker untouched: the `raise` happens before the `append` or `remove`.\n\n`count` is a read-only property: assigning to it raises `AttributeError`, so nobody can say `locker.count = 5`. `items()` returns `tuple(self._items)`, a copy, so a caller who holds the result cannot change the locker, and the locker changing later does not change what they hold. Returning `self._items` itself would let anyone append past the capacity check."
+  },
   "hashed-timing-wheel": {
    "title": "Hashed Timing Wheel Timer Scheduler",
    "topic": "distributed-systems",
@@ -274049,6 +274548,56 @@
    "solution": "def smallest_difference(a):\n    n = len(a)\n    total = sum(a)\n    sums = [0] * (1 << n)\n    best = total\n    for mask in range(1, 1 << n):\n        low = mask & -mask\n        sums[mask] = sums[mask ^ low] + a[low.bit_length() - 1]\n        best = min(best, abs(total - 2 * sums[mask]))\n    return best\n",
    "explanation": "**The idea.** One group is a subset, and the other is everything else. If a group has the sum `g` and all the numbers add up to `t`, the difference is `|t - 2g|`. So the task is to try every subset, with `n <= 16` there are at most 65,536, and keep the smallest.\n\n**Cheap sums.** A mask is a subset. The sum of a mask is the sum of the mask without its lowest 1 bit plus the number at that bit, `sums[mask ^ low] + a[...]`, so every subset costs one addition, not `n`. Those sums are already worked out because a mask without a bit is a smaller number.\n\n**The empty group.** The empty group is allowed, so the answer is never more than the total: `best` starts at `t` (the split of everything against nothing), which is also the answer for `[10]`.\n\n**Beyond 16.** A search over `2**n` groups does not scale to `n = 40`. The same question, with the sums bounded, is solved by dynamic programming over the sums that can be reached, and meet in the middle halves the exponent; in general the problem is NP-complete. The tests here were worked out with a set of reachable sums, which is that second kind of answer.\n\n**Complexity.** O(2**n) time and memory. Mistakes to avoid: forgetting the absolute value, starting `best` at 0 (which says every list can be split evenly), adding up the group from scratch for every mask, and reading `a[low.bit_length()]` where the item number is one less."
   },
+  "order-status-door": {
+   "title": "Order Status Door",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",
+   "description": "Replace a status setter with ship, deliver and cancel methods that only allow the legal moves.",
+   "related": [
+    {
+     "slug": "guarded-locker",
+     "why": "Also about changing state only through checked methods."
+    },
+    {
+     "slug": "strict-percentage",
+     "why": "Also about rules that cannot be bypassed from outside."
+    }
+   ],
+   "statement": "An `Order` starts as `\"placed\"`. Write the class so the status can only change through these methods, and only along the legal moves:\n\n- `ship()`: `placed` becomes `shipped`.\n- `deliver()`: `shipped` becomes `delivered`.\n- `cancel()`: `placed` becomes `cancelled`. A shipped or delivered order **cannot** be cancelled.\n- Any other call (for example `ship()` on a shipped order, or anything on a cancelled order) raises `ValueError` and leaves the status as it was.\n- `status` is a read-only property.\n- `history` is a property returning a **tuple** of every status the order has had, starting with `\"placed\"`.\n\n**Examples**\n\n```python\norder = Order()\norder.ship()\norder.status      # 'shipped'\norder.history     # ('placed', 'shipped')\norder.cancel()    # raises ValueError: too late\n```",
+   "starter": "class Order:\n    def __init__(self):\n        ...\n\n    @property\n    def status(self):\n        ...\n\n    @property\n    def history(self):\n        ...\n\n    def ship(self):\n        ...\n\n    def deliver(self):\n        ...\n\n    def cancel(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\no = Order()",
+    "assert o.status == \"placed\" and o.history == (\"placed\",)",
+    "o.ship()",
+    "assert o.status == \"shipped\" and o.history == (\"placed\", \"shipped\")",
+    "assert raises(ValueError, o.ship) and o.status == \"shipped\"",
+    "assert raises(ValueError, o.cancel) and o.status == \"shipped\" and o.history == (\"placed\", \"shipped\")",
+    "o.deliver()",
+    "assert o.status == \"delivered\" and o.history == (\"placed\", \"shipped\", \"delivered\")",
+    "assert raises(ValueError, o.deliver) and raises(ValueError, o.ship) and raises(ValueError, o.cancel)",
+    "assert o.status == \"delivered\" and len(o.history) == 3",
+    "c = Order()\nc.cancel()",
+    "assert c.status == \"cancelled\" and c.history == (\"placed\", \"cancelled\")",
+    "assert raises(ValueError, c.ship) and raises(ValueError, c.deliver) and raises(ValueError, c.cancel)",
+    "assert c.status == \"cancelled\" and len(c.history) == 2",
+    "d = Order()",
+    "assert raises(ValueError, d.deliver) and d.status == \"placed\" and d.history == (\"placed\",)",
+    "assert raises(AttributeError, setattr, d, \"status\", \"delivered\") and d.status == \"placed\"",
+    "assert isinstance(d.history, tuple)",
+    "e = Order()\ne.ship()",
+    "assert Order().status == \"placed\" and e.status == \"shipped\"",
+    "h = e.history\ne.deliver()",
+    "assert h == (\"placed\", \"shipped\") and e.history == (\"placed\", \"shipped\", \"delivered\")"
+   ],
+   "hints": [
+    "Keep `_status` private and give it no setter.",
+    "Write one helper that checks the current status first, then changes it. All three methods can call it.",
+    "Return `tuple(self._history)` so the caller gets a copy."
+   ],
+   "solution": "class Order:\n    def __init__(self):\n        self._status = \"placed\"\n        self._history = [\"placed\"]\n\n    @property\n    def status(self):\n        return self._status\n\n    @property\n    def history(self):\n        return tuple(self._history)\n\n    def _move(self, expected, new):\n        if self._status != expected:\n            raise ValueError(f\"cannot go to {new} from {self._status}\")\n        self._status = new\n        self._history.append(new)\n\n    def ship(self):\n        self._move(\"placed\", \"shipped\")\n\n    def deliver(self):\n        self._move(\"shipped\", \"delivered\")\n\n    def cancel(self):\n        self._move(\"placed\", \"cancelled\")\n",
+   "explanation": "There is no setter, so there is no way to jump from `placed` to `delivered`. Each method names one legal move, and the one helper `_move` checks the current status **before** changing anything, so an illegal call raises and leaves both `status` and `history` as they were.\n\nCancelling is allowed only from `placed`, which is the whole rule \"you cannot cancel after it ships\", written in one place. `history` returns a tuple copy, so a caller cannot rewrite the past. If the moves grow, the same idea becomes a table of legal moves or the State pattern."
+  },
   "orders-in-a-month": {
    "title": "Orders in March",
    "topic": "sql-querying",
@@ -282829,6 +283378,54 @@
    ],
    "solution": "def strange_equality(a):\n    length = a.bit_length()\n    x = (1 << length) - 1 ^ a\n    y = 1 << length\n    return x ^ y\n",
    "explanation": "**The idea.** `a ^ x` is `a + x` with every **carry** forgotten, and a carry is made in a bit position where **both** numbers have a 1. So `a + x == a ^ x` exactly when there is no carry: when `a` and `x` have **no 1 bit in common**, `a & x == 0`.\n\n**X below A.** Let `L` be the number of bits of `a`: its top 1 bit is bit `L - 1`. A number `x` with no bit in common can have a 1 only where `a` has a 0. The largest `x` below `a` takes **all** of those positions: `x = (2**L - 1) ^ a` (the zeros of `a` under its top bit, turned into ones). It is below `a` because it has a 0 where `a` has its top 1.\n\n**Y above A.** A number above `a` with the same `L` bits would have the top bit of `a`, a common bit. So `y` has more bits, and the smallest such number is `2**L`, a single 1 above everything in `a`. Then `x ^ y` is `x + 2**L`.\n\n**Checking it.** The tests compare with searching away from `a` (the slow way) for every `a` below 1,500 and six larger values, and use the known answers for `a = 5`, 12, 100, all ones (`1023`, where `X = 0`), powers of two and `10**9`.\n\n**Complexity.** O(1). Mistakes to avoid: using `~a` (it flips the bits above the top one too), taking `y = a + 1` or the next number with a 0, and forgetting the all-ones `a`, where `x = 0`."
+  },
+  "strict-percentage": {
+   "title": "Strict Percentage",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",
+   "description": "Write a Percentage class that cannot be built with a value outside 0 to 100, offers a named factory, and returns a new object instead of changing itself.",
+   "related": [
+    {
+     "slug": "guarded-locker",
+     "why": "Also about checks that happen before any change."
+    },
+    {
+     "slug": "order-status-door",
+     "why": "Also about rules that live inside the class."
+    }
+   ],
+   "statement": "A `Percentage` is a number from 0 to 100. Write the class so that **an invalid one can never exist**:\n\n- `Percentage(value)` accepts an `int` or `float` from 0 to 100 inclusive and stores it as `value` (read only). Anything else raises `ValueError`: a number out of range, a `bool`, or a non-number such as a string.\n- `Percentage.from_fraction(f)` is a **class method** that builds one from a fraction between 0 and 1: `from_fraction(0.25).value == 25`. It follows the same rules (a fraction outside 0 to 1 raises `ValueError`).\n- `plus(points)` returns a **new** `Percentage` with `points` added, and **never changes** the original. If the result would pass 100 or go below 0, raise `ValueError`.\n- Two percentages with the same value are equal (`==`), and they can be put in a set.\n- `str(p)` gives `\"25%\"` for `25`, and `\"12.5%\"` for `12.5`.\n\n**Examples**\n\n```python\np = Percentage(40)\nq = p.plus(10)\np.value, q.value                # (40, 50)\nPercentage.from_fraction(0.5)   # 50%\nPercentage(40) == Percentage(40.0)   # True\n```",
+   "starter": "class Percentage:\n    def __init__(self, value):\n        ...\n\n    @property\n    def value(self):\n        ...\n\n    @classmethod\n    def from_fraction(cls, fraction):\n        ...\n\n    def plus(self, points):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\np = Percentage(40)\nq = p.plus(10)",
+    "assert p.value == 40 and q.value == 50",
+    "assert q is not p",
+    "assert Percentage(0).value == 0 and Percentage(100).value == 100",
+    "assert Percentage(12.5).value == 12.5",
+    "assert raises(ValueError, Percentage, 101) and raises(ValueError, Percentage, -1) and raises(ValueError, Percentage, 100.5)",
+    "assert raises(ValueError, Percentage, \"50\") and raises(ValueError, Percentage, None) and raises(ValueError, Percentage, True)",
+    "assert raises(AttributeError, setattr, p, \"value\", 60) and p.value == 40",
+    "assert Percentage.from_fraction(0.25).value == 25",
+    "assert Percentage.from_fraction(0).value == 0 and Percentage.from_fraction(1).value == 100",
+    "assert raises(ValueError, Percentage.from_fraction, 1.5) and raises(ValueError, Percentage.from_fraction, 2.0) and raises(ValueError, Percentage.from_fraction, -0.1)",
+    "assert isinstance(Percentage.from_fraction(0.5), Percentage)",
+    "assert Percentage(60).plus(40).value == 100 and Percentage(10).plus(-10).value == 0",
+    "assert raises(ValueError, Percentage(60).plus, 41) and raises(ValueError, Percentage(5).plus, -6)",
+    "assert Percentage(40) == Percentage(40.0) and Percentage(40) != Percentage(41)",
+    "assert len({Percentage(40), Percentage(40), Percentage(50)}) == 2",
+    "assert Percentage(40) != 40",
+    "assert str(Percentage(25)) == \"25%\" and str(Percentage(12.5)) == \"12.5%\" and str(Percentage(25.0)) == \"25%\"",
+    "assert str(Percentage.from_fraction(0.5)) == \"50%\"",
+    "assert p.value == 40"
+   ],
+   "hints": [
+    "Do every check inside `__init__`, and let `plus` and `from_fraction` build the result with the constructor.",
+    "`type(True)` is `bool`, so `type(value) in (int, float)` rejects it while `isinstance(value, int)` would not.",
+    "Defining `__eq__` removes the default hash. Add `__hash__` too, based on the value."
+   ],
+   "solution": "class Percentage:\n    def __init__(self, value):\n        if type(value) not in (int, float) or not 0 <= value <= 100:\n            raise ValueError(\"a percentage is a number from 0 to 100\")\n        self._value = value\n\n    @property\n    def value(self):\n        return self._value\n\n    @classmethod\n    def from_fraction(cls, fraction):\n        if type(fraction) not in (int, float) or not 0 <= fraction <= 1:\n            raise ValueError(\"a fraction is a number from 0 to 1\")\n        return cls(fraction * 100)\n\n    def plus(self, points):\n        return Percentage(self._value + points)\n\n    def __eq__(self, other):\n        return isinstance(other, Percentage) and self._value == other._value\n\n    def __hash__(self):\n        return hash(self._value)\n\n    def __str__(self):\n        number = int(self._value) if self._value == int(self._value) else self._value\n        return f\"{number}%\"\n",
+   "explanation": "All the checking lives in `__init__`, so there is no way to hold an invalid `Percentage`: even `plus` and `from_fraction` go through the constructor, and the constructor raises.\n\n`type(value) not in (int, float)` rejects strings, `None` and also `True`, because `type(True)` is `bool`, not `int` (`isinstance(True, int)` would let it through). The value has no setter, so it cannot change after construction; `plus` returns a new object instead, which is why the original stays at 40.\n\nEqual values must be equal objects: `__eq__` compares the value, and `__hash__` hashes the value, so two `Percentage(40)` count once in a set. `0.25 * 100` is exactly `25.0`, and `str` prints it as `25%`."
   },
   "string-operations": {
    "title": "String operations",

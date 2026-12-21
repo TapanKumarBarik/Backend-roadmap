@@ -1,0 +1,441 @@
+{
+  "title": "LLD: classes, objects and building blocks",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/01-classes-objects-and-oop-building-blocks/README.md",
+  "description": "Invariants, one door per change, valid-on-construction objects, safe collections, money as Decimal, and the smells that cost points.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A check that runs only in tests"
+        },
+        {
+          "id": "b",
+          "text": "A constant stored in a static field"
+        },
+        {
+          "id": "c",
+          "text": "A fact that must be true whenever no method is running"
+        },
+        {
+          "id": "d",
+          "text": "A method that cannot be overridden"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For a bank account: the balance is never negative and always equals the sum of the ledger."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `account.balance = -490` a design failure and not a user mistake?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class allowed outside code to break its own rule without calling a method"
+        },
+        {
+          "id": "b",
+          "text": "Python forbids negative numbers"
+        },
+        {
+          "id": "c",
+          "text": "Balances should be floats"
+        },
+        {
+          "id": "d",
+          "text": "It is slow"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If a caller can reach an illegal state without going through your methods, the class is unfinished."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must `raise` come before the change in `withdraw`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exceptions are faster before assignments"
+        },
+        {
+          "id": "b",
+          "text": "So a failed call leaves the object exactly as it was"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "To keep the history short"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Validate first, change second."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a `@property` with no setter give you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A private field"
+        },
+        {
+          "id": "b",
+          "text": "A faster attribute"
+        },
+        {
+          "id": "c",
+          "text": "An attribute hidden from `dir()`"
+        },
+        {
+          "id": "d",
+          "text": "Read access, and an `AttributeError` when you assign"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It is the standard way to publish read-only state."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is wrong with `return self._history` from a getter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The caller gets the inside list and can change it without your checks"
+        },
+        {
+          "id": "b",
+          "text": "It is slower than a tuple"
+        },
+        {
+          "id": "c",
+          "text": "It returns `None`"
+        },
+        {
+          "id": "d",
+          "text": "It is not allowed in a class"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Return a tuple copy, or a read-only view in C#."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is money stored as `Decimal` or whole cents, never `float`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floats are not numbers"
+        },
+        {
+          "id": "b",
+          "text": "Decimal is shorter to type"
+        },
+        {
+          "id": "c",
+          "text": "Float drift breaks the rule that the ledger explains the balance"
+        },
+        {
+          "id": "d",
+          "text": "Python cannot add floats"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`0.1 + 0.2` is not `0.3`, but `Decimal(\"0.1\") + Decimal(\"0.2\")` is."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is temporal coupling in a constructor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two objects created at the same time"
+        },
+        {
+          "id": "b",
+          "text": "An object that is valid only after you call a second method such as `init()`"
+        },
+        {
+          "id": "c",
+          "text": "A constructor that reads the clock"
+        },
+        {
+          "id": "d",
+          "text": "A constructor with a timeout"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Make the constructor leave a valid object, or use a named factory."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is a `static` member fine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A counter of all accounts"
+        },
+        {
+          "id": "b",
+          "text": "The current user"
+        },
+        {
+          "id": "c",
+          "text": "A cache keyed by nothing"
+        },
+        {
+          "id": "d",
+          "text": "Constants, pure helpers and factory methods"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Mutable static state is shared across requests and tests, and is a data race under threads."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a leading underscore (`_balance`) mean in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By convention the name is internal; Python does not enforce it"
+        },
+        {
+          "id": "b",
+          "text": "The compiler blocks outside access"
+        },
+        {
+          "id": "c",
+          "text": "The name is encrypted"
+        },
+        {
+          "id": "d",
+          "text": "The field is read only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "C# `private` is a compiler rule; Python's is a social contract."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `__balance` (two underscores) do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Makes it truly private"
+        },
+        {
+          "id": "b",
+          "text": "Renames it to `_BankAccount__balance` to avoid subclass clashes; it is not security"
+        },
+        {
+          "id": "c",
+          "text": "Makes it a class variable"
+        },
+        {
+          "id": "d",
+          "text": "Makes it read only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`acct._BankAccount__balance` still works."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the anemic domain model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class with too few methods in total"
+        },
+        {
+          "id": "b",
+          "text": "A class with no constructor"
+        },
+        {
+          "id": "c",
+          "text": "Objects that only hold data while services own all the rules"
+        },
+        {
+          "id": "d",
+          "text": "A model with no database"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Put `order.cancel()` on `Order` so the rule lives with the data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does \"tell, don't ask\" mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tell the object what to do instead of reading its state and deciding outside"
+        },
+        {
+          "id": "b",
+          "text": "Never write getters of any kind"
+        },
+        {
+          "id": "c",
+          "text": "Ask the user before every change"
+        },
+        {
+          "id": "d",
+          "text": "Always return `None` from methods"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`account.withdraw(50)` beats `if account.balance >= 50: ...` in the caller."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A history getter is called while another thread adds entries. Which is safer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A live view of the internal list"
+        },
+        {
+          "id": "b",
+          "text": "The internal list itself"
+        },
+        {
+          "id": "c",
+          "text": "A generator over the internal list"
+        },
+        {
+          "id": "d",
+          "text": "A snapshot taken under the account's lock"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A snapshot cannot change under the reader; a live view can throw while it is enumerated."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why inject a `clock` into the account?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because Python has no clock"
+        },
+        {
+          "id": "b",
+          "text": "So tests can supply a fixed time without sleeping or patching"
+        },
+        {
+          "id": "c",
+          "text": "To make the account thread-safe"
+        },
+        {
+          "id": "d",
+          "text": "To store the time zone"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Anything a test must control (time, randomness) should come in from outside."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How are two entities usually compared, and two value objects?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both by identity"
+        },
+        {
+          "id": "b",
+          "text": "Both by all their fields"
+        },
+        {
+          "id": "c",
+          "text": "Entities by ID; value objects by all their fields"
+        },
+        {
+          "id": "d",
+          "text": "Entities by all fields; value objects by ID"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two accounts with the same data are still two different accounts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which is a named factory in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A function called `init()`"
+        },
+        {
+          "id": "b",
+          "text": "A `@property`"
+        },
+        {
+          "id": "c",
+          "text": "A second `__init__`"
+        },
+        {
+          "id": "d",
+          "text": "A `@classmethod` such as `Account.open_with_deposit(...)`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In C# it is a `static` method such as `Account.Open(...)`."
+    }
+  ]
+}
