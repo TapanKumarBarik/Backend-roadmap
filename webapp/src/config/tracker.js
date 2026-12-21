@@ -66,6 +66,7 @@ export const TRACKER = {
   ui: {
     searchPlaceholder: 'Search ids, titles, topics and your notes',
     searchLabel: 'Search',
+    navAllPhases: 'All phases', navAllSubjects: 'All subjects', nextUp: 'Next up',
     phaseAll: 'All phases', statusAny: 'Any status', priorityAny: 'Any priority', difficultyAny: 'Any difficulty', trackAll: 'All tracks', lessonAny: 'Any lesson',
     lessonHas: 'Has a lesson here', lessonNone: 'No lesson here yet', withNotes: 'With notes',
     track: (t) => `Track ${t}`,

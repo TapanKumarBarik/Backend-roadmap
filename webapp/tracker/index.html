@@ -73,8 +73,11 @@
         </div>
         <button type="button" id="tr-due" class="tool-btn tr-due" aria-pressed="false" disabled></button>
       </div>
-      <div id="tr-phases" class="tr-phases"></div>
+      <p id="tr-next" class="tr-next" hidden></p>
 
+      <div class="tr-split" id="tr-split">
+      <nav id="tr-phases" class="tr-phases"></nav>
+      <div class="tr-pane">
       <div class="tr-bar">
         <div id="tr-tools" class="tr-tools">
           <label class="tr-search"><span class="tool-sr" id="tr-search-label"></span><input id="tr-q" type="search"
@@ -95,6 +98,8 @@
 
       <ol id="tr-list" class="tr-list"></ol>
       <button type="button" id="tr-more" class="tool-btn tr-more" hidden></button>
+      </div>
+      </div>
 
       <div class="tr-backup">
         <button type="button" id="tr-export" class="tool-btn"></button>

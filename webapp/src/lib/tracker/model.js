@@ -94,6 +94,7 @@ export const haystack = (row) => [row.i || row.id, row.n, row.t, row.st, row.ids
 export function matches(tab, row, record, filters, today, config, stepCount = 0) {
   if (filters.range && !inRange(row.i, filters.range)) return false;
   if (filters.ph !== '' && String(row.ph) !== filters.ph) return false;
+  if (filters.tp && row.t !== filters.tp) return false;
   if (filters.pri && row.p !== filters.pri) return false;
   if (filters.df && row.df !== filters.df) return false;
   if (filters.tr && row.tr !== filters.tr) return false;

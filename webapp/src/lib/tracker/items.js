@@ -172,6 +172,15 @@ export function validateItems(items, allowed) {
       if (row.df && !allowed.difficulties.includes(row.df)) problems.push(`${where}: difficulty "${row.df}" is not one the page names`);
     });
   }
+  const areas = items.pa && items.pa.areas;
+  if (Array.isArray(areas)) {
+    let next = 0;
+    for (const area of areas) {
+      if (!area.n || area.from !== next || area.to < area.from) problems.push(`pa area "${area.n}": it must start at subject ${next} and not end before it starts`);
+      next = area.to + 1;
+    }
+    if (next !== items.pa.phases.length) problems.push(`pa: the areas cover ${next} of the ${items.pa.phases.length} subjects`);
+  }
   if (items.pr && (!Array.isArray(items.pr.steps) || !items.pr.steps.length)) problems.push('pr: no steps listed');
   problems.push(...validateResources(items));
   if (items.gai && Array.isArray(items.gai.tracks)) {

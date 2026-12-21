@@ -31,7 +31,7 @@ let tab = C.defaultTab;
 const filters = {};
 const limit = {};
 const open = new Set();
-for (const key of C.tabOrder) { filters[key] = { q: '', ph: '', st: '', pri: '', df: '', tr: '', lesson: '', due: false, notes: false, range: null }; limit[key] = C.pageSize; }
+for (const key of C.tabOrder) { filters[key] = { q: '', ph: '', tp: '', st: '', pri: '', df: '', tr: '', lesson: '', due: false, notes: false, range: null }; limit[key] = C.pageSize; }
 
 const stepsCount = () => (sheets && sheets.pr ? sheets.pr.steps.length : 0);
 const stepCountOf = (key) => (key === 'pr' ? stepsCount() : 0);
@@ -227,16 +227,8 @@ function paintSummary() {
   button.disabled = !s.due && !filters[tab].due;
   button.textContent = s.due ? ui.toRevise(s.due) : ui.nothingToRevise;
   button.setAttribute('aria-pressed', String(filters[tab].due));
-  const phases = sheets[tab].phases;
-  if (phases) {
-    phases.forEach((_, i) => {
-      const card = document.querySelector(`#tr-phases [data-p="${i}"]`);
-      if (!card) return;
-      const p = s.phases[i] || { total: 0, done: 0 };
-      card.querySelector('.tr-phase__count').textContent = `${p.done}/${p.total}`;
-      card.querySelector('.tr-phase__fill').style.width = `${p.total ? (p.done / p.total) * 100 : 0}%`;
-    });
-  }
+  paintNavCounts();
+  paintNext();
   document.querySelectorAll('#tr-tabs .tr-tab small').forEach((el) => {
     const key = el.dataset.k;
     el.textContent = `${rowsOf(key).filter((row) => kind(key, row.id) === 'done').length}/${rowsOf(key).length}`;
@@ -261,6 +253,119 @@ function syncRange() {
   if (range) $('tr-range-text').textContent = ui.rangeShowing(range.from, range.to);
 }
 
+/* ------------------------------------------------------------------------------------------------ the side list */
+
+// A sheet with phases has a list at its side: the phases (or, on the Python to AI sheet, its areas), each with its topics (its subjects) below it as links, and how far
+// the reader is in each. A phase or a topic held in the filters shows its rows only.
+const navOpen = new Set();
+const navKey = (g) => `${tab}:${g}`;
+
+/** @returns {Array<{ g: number, name: string, tag: string, ph: number | null, links: Array<{ name: string, tag: string, ph: number, tp: string }> }>} */
+function navGroups() {
+  const sheet = sheets[tab];
+  if (!sheet.phases) return [];
+  if (tab === 'pa') {
+    return sheet.areas.map((area, g) => ({
+      g, name: area.n, tag: '', ph: null,
+      links: sheet.phases.slice(area.from, area.to + 1).map((name, k) => ({ name: name.replace(/^S\d+:\s*/, ''), tag: (name.match(/^S\d+/) || [''])[0], ph: area.from + k, tp: '' }))
+    }));
+  }
+  return sheet.phases.map((phase, i) => {
+    const tag = (phase.match(/^(Phase \d+|G\d+)/) || [''])[0];
+    const topics = [...new Set(sheet.rows.filter((row) => row.ph === i).map((row) => row.t))].filter(Boolean);
+    return { g: i, name: phase.replace(/^(Phase \d+|G\d+):\s*/, ''), tag, ph: i, links: topics.map((t) => ({ name: t, tag: '', ph: i, tp: t })) };
+  });
+}
+
+const selectedIn = (group) => group.links.some((link) => String(link.ph) === filters[tab].ph) || String(group.ph) === filters[tab].ph;
+
+function paintNav() {
+  const nav = $('tr-phases');
+  const groups = navGroups();
+  if (!groups.length) { nav.innerHTML = ''; return; }
+  const f = filters[tab];
+  if (!groups.some((group) => navOpen.has(navKey(group.g)))) navOpen.add(navKey((groups.find(selectedIn) || groups[0]).g));
+  const counter = (key) => `<span class="tr-nav__count" data-c="${key}"></span>`;
+  const track = (key) => `<span class="tr-nav__track"><i data-f="${key}"></i></span>`;
+  const word = tab === 'pa' ? ui.navAllSubjects : ui.navAllPhases;
+  let html = `<button type="button" class="tr-nav__all" data-nav="all" aria-pressed="${f.ph === ''}"><span class="tr-nav__name">${esc(word)}</span>${counter('all')}</button>`;
+  for (const group of groups) {
+    const open = navOpen.has(navKey(group.g)) || selectedIn(group);
+    const pressed = group.ph !== null && f.ph === String(group.ph) && f.tp === '';
+    html += `<div class="tr-grp${open ? ' is-open' : ''}"><button type="button" class="tr-nav__head" data-nav="head" data-g="${group.g}" aria-expanded="${open}" aria-pressed="${pressed}" title="${esc(group.name)}">`
+      + `<span class="tr-nav__caret" aria-hidden="true"></span><span class="tr-nav__name">${group.tag ? `<b>${esc(group.tag)}</b> ` : ''}${esc(group.name)}</span>${counter(`g:${group.g}`)}</button>`;
+    if (open) {
+      html += '<ul class="tr-nav__subs">';
+      for (const link of group.links) {
+        const key = link.tp ? `t:${link.ph}|${link.tp}` : `p:${link.ph}`;
+        const on = f.ph === String(link.ph) && f.tp === link.tp;
+        html += `<li><button type="button" class="tr-nav__sub" data-nav="sub" data-g="${group.g}" data-ph="${link.ph}" data-tp="${esc(link.tp)}" aria-pressed="${on}" title="${esc(link.name)}">`
+          + `<span class="tr-nav__name">${link.tag ? `<b>${esc(link.tag)}</b> ` : ''}${esc(link.name)}</span>${counter(key)}${track(key)}</button></li>`;
+      }
+      html += '</ul>';
+    }
+    html += '</div>';
+  }
+  nav.innerHTML = html;
+  paintNavCounts();
+}
+
+function paintNavCounts() {
+  const sheet = sheets[tab];
+  if (!sheet.phases) return;
+  const total = {};
+  const done = {};
+  const add = (key, isDone) => { total[key] = (total[key] || 0) + 1; if (isDone) done[key] = (done[key] || 0) + 1; };
+  const areaOf = (ph) => (sheet.areas || []).findIndex((area) => ph >= area.from && ph <= area.to);
+  for (const row of sheet.rows) {
+    const isDone = kind(tab, row.id) === 'done';
+    add('all', isDone);
+    add(`p:${row.ph}`, isDone);
+    add(`t:${row.ph}|${row.t}`, isDone);
+    add(`g:${tab === 'pa' ? areaOf(row.ph) : row.ph}`, isDone);
+  }
+  document.querySelectorAll('#tr-phases [data-c]').forEach((el) => {
+    const d = done[el.dataset.c] || 0;
+    const t = total[el.dataset.c] || 0;
+    el.textContent = `${d}/${t}`;
+    el.parentElement.classList.toggle('is-done', t > 0 && d === t);
+  });
+  document.querySelectorAll('#tr-phases [data-f]').forEach((el) => { el.style.width = `${total[el.dataset.f] ? ((done[el.dataset.f] || 0) / total[el.dataset.f]) * 100 : 0}%`; });
+}
+
+/** The first item that is not done yet, in the order of the sheet: a button that goes to it. */
+function paintNext() {
+  const box = $('tr-next');
+  const sheet = sheets[tab];
+  const row = sheet.phases ? sheet.rows.find((r) => kind(tab, r.id) !== 'done') : null;
+  box.hidden = !row;
+  if (!row) { box.dataset.id = ''; return; }
+  if (box.dataset.id === row.id) return;
+  box.dataset.id = row.id;
+  box.innerHTML = `<span class="tr-next__label">${esc(ui.nextUp)}</span><button type="button" class="tr-next__go" data-next="${esc(row.id)}">${esc(row.n)}<span class="tr-next__path">${esc([sheet.phases[row.ph].replace(/^(Phase \d+|G\d+|S\d+):\s*/, ''), row.t].filter(Boolean).join(' › '))}</span></button>`;
+}
+
+function goToItem(id) {
+  const { tab: key, row } = byId.get(id);
+  if (key !== tab) return;
+  filters[tab].ph = String(row.ph);
+  filters[tab].tp = tab === 'pa' ? '' : (row.t || '');
+  filters[tab].q = '';
+  $('tr-q').value = '';
+  filters[tab].st = '';
+  filters[tab].due = false;
+  const rows = visibleRows(tab);
+  limit[tab] = Math.max(limit[tab], rows.findIndex((r) => r.id === id) + 1);
+  open.add(id);
+  $('tr-phase').value = filters[tab].ph;
+  navOpen.add(navKey(tab === 'pa' ? sheets.pa.areas.findIndex((a) => row.ph >= a.from && row.ph <= a.to) : row.ph));
+  if (tab === 'pa') history.replaceState(null, '', `#${hashFor('pa')}`);
+  renderList();
+  paintNav();
+  const el = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
+  if (el) el.scrollIntoView({ block: 'center' });
+}
+
 function setupTab() {
   const spec = C.tabs[tab];
   const f = filters[tab];
@@ -268,13 +373,8 @@ function setupTab() {
   $('tr-tabs').setAttribute('aria-label', ui.tabsLabel);
   const phases = sheets[tab].phases;
   $('tr-phases').setAttribute('aria-label', ui.phasesLabel);
-  $('tr-phases').innerHTML = phases
-    ? phases.map((phase, i) => {
-      const tag = phase.match(/^(Phase \d+|G\d+|S\d+)/);
-      const name = phase.replace(/^(Phase \d+|G\d+|S\d+):\s*/, '');
-      return `<button type="button" class="tr-phase" data-p="${i}" aria-pressed="${f.ph === String(i)}" title="${esc(phase)}"><span class="tr-phase__top"><span class="tr-phase__name">${esc(tag ? `${tag[1]} · ${name}` : phase)}</span><span class="tr-phase__count"></span></span><span class="tr-phase__track"><b class="tr-phase__fill"></b></span></button>`;
-    }).join('')
-    : '';
+  $('tr-split').classList.toggle('tr-split--solo', !phases);
+  paintNav();
   fillSelect('tr-phase', ui.filterLabels.phase, ui.phaseAll, (phases || []).map((p, i) => [String(i), p]), f.ph, !!phases);
   fillSelect('tr-st', ui.filterLabels.status, ui.statusAny, (tab === 'pr' ? [['done', C.practiceLabels.done], ['wip', C.practiceLabels.wip], ['none', C.practiceLabels.none]] : spec.statuses.map((s) => [s[0], s[0]])), f.st, true);
   fillSelect('tr-pri', ui.filterLabels.priority, ui.priorityAny, C.priorities.map((p) => [p, p]), f.pri, tab !== 'qa' && tab !== 'pa');
@@ -316,23 +416,37 @@ function go(key) {
 /* ------------------------------------------------------------------------------------------------ events */
 
 const rowOf = (el) => el.closest('.tr-row');
-const syncPhasePressed = () => document.querySelectorAll('#tr-phases .tr-phase').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.p === filters[tab].ph)));
+const syncPhasePressed = () => paintNav();
 
 document.addEventListener('click', (event) => {
   const target = event.target;
   const tabButton = target.closest('.tr-tab');
   if (tabButton) { go(tabButton.dataset.tab); return; }
-  const phase = target.closest('.tr-phase');
-  if (phase) {
-    filters[tab].ph = filters[tab].ph === phase.dataset.p ? '' : phase.dataset.p;
-    limit[tab] = C.pageSize;
-    $('tr-phase').value = filters[tab].ph;
-    syncPhasePressed();
-    renderList();
-    if (tab === 'pa') {
-      history.replaceState(null, '', `#${hashFor('pa')}`);
-      if (filters.pa.ph !== '') $('tr-cols').scrollIntoView({ block: 'start' });
+  const next = target.closest('[data-next]');
+  if (next) { goToItem(next.dataset.next); return; }
+  const navButton = target.closest('[data-nav]');
+  if (navButton) {
+    const f = filters[tab];
+    const how = navButton.dataset.nav;
+    if (how === 'all') { f.ph = ''; f.tp = ''; }
+    else if (how === 'head') {
+      const group = navGroups().find((g) => String(g.g) === navButton.dataset.g);
+      if (group.ph === null) {
+        if (navOpen.has(navKey(group.g))) navOpen.delete(navKey(group.g)); else navOpen.add(navKey(group.g));
+      } else if (f.ph === String(group.ph) && f.tp === '') { f.ph = ''; navOpen.delete(navKey(group.g)); }
+      else { f.ph = String(group.ph); f.tp = ''; navOpen.add(navKey(group.g)); }
+    } else {
+      const same = f.ph === navButton.dataset.ph && f.tp === navButton.dataset.tp;
+      f.ph = same ? '' : navButton.dataset.ph;
+      f.tp = same ? '' : navButton.dataset.tp;
+      navOpen.add(navKey(navButton.dataset.g));
     }
+    limit[tab] = C.pageSize;
+    $('tr-phase').value = f.ph;
+    renderList();
+    paintNav();
+    if (tab === 'pa') history.replaceState(null, '', `#${hashFor('pa')}`);
+    if (how === 'sub' && f.ph !== '') $('tr-cols').scrollIntoView({ block: 'start' });
     return;
   }
   if (target.closest('#tr-due')) { filters[tab].due = !filters[tab].due; limit[tab] = C.pageSize; renderList(); paintSummary(); return; }
@@ -356,7 +470,7 @@ document.addEventListener('click', (event) => {
     const rec = recordFor(key, id);
     edit(id, { c: rec.c === n ? 0 : n, d: rec.c === n ? rec.d : today() });
   } else if (act === 'range') {
-    filters.sd = { q: '', ph: '', st: '', pri: '', df: '', tr: '', lesson: '', due: false, notes: false, range: parseRange(item.ids) };
+    filters.sd = { q: '', ph: '', tp: '', st: '', pri: '', df: '', tr: '', lesson: '', due: false, notes: false, range: parseRange(item.ids) };
     limit.sd = C.pageSize;
     go('sd');
     window.scrollTo({ top: document.getElementById('tracker').offsetTop, behavior: 'auto' });
@@ -392,6 +506,7 @@ document.addEventListener('input', (event) => {
   }
   if (target.id in FILTER_OF) {
     filters[tab][FILTER_OF[target.id]] = target.value;
+    if (target.id === 'tr-phase') filters[tab].tp = '';
     limit[tab] = C.pageSize;
     clearTimeout(filterTimer);
     filterTimer = setTimeout(() => { renderList(); syncPhasePressed(); }, target.id === 'tr-q' ? C.searchDelayMs : 0);

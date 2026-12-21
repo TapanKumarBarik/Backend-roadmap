@@ -336,7 +336,7 @@ test('ticking, grading and writing on an item is saved in the browser and is the
   const row = '.tr-row[data-id="SD-A-001"]';
   assert.equal((await page.locator('#tr-count').innerText()).trim(), '748 items');
   assert.equal(await page.locator('#tr-list .tr-row').count(), 120, 'a page of rows at a time');
-  assert.equal(await page.locator('.tr-phase').count(), 9);
+  assert.equal(await page.locator('.tr-nav__head').count(), 9, 'a phase each in the side list');
   assert.match(await page.locator(row + ' .tr-tag--lesson').getAttribute('href'), /^\/system-design\/.+\/$/, 'an item with a lesson links to it');
 
   // Tick, grade, write.
@@ -391,9 +391,11 @@ test('ticking, grading and writing on an item is saved in the browser and is the
   await page.waitForFunction(() => document.getElementById('tr-count').textContent.startsWith('1 of'));
   assert.equal(await page.locator('#tr-list .tr-row').first().getAttribute('data-id'), 'SD-A-001', 'a search looks in what you wrote');
   await page.fill('#tr-q', '');
-  await page.locator('.tr-phase[data-p="7"]').click();
+  await page.locator('.tr-nav__head[data-g="7"]').click();
   assert.equal((await page.locator('#tr-count').innerText()).trim(), '348 of 748 items', 'Phase 8 has 348 items');
-  await page.locator('.tr-phase[data-p="7"]').click();
+  await page.locator('.tr-nav__sub').first().click();
+  assert.match(await page.locator('#tr-count').innerText(), /^\d+ of 748 items$/, 'a topic under the phase holds the list to it');
+  await page.locator('.tr-nav__all').click();
   await page.selectOption('#tr-lesson', 'has');
   const withLesson = parseInt(await page.locator('#tr-count').innerText(), 10);
   await page.selectOption('#tr-lesson', 'none');
@@ -417,20 +419,22 @@ test('ticking, grading and writing on an item is saved in the browser and is the
   await context.close();
 });
 
-test('the Python to AI sheet has a card for each of its 32 subjects, a subject has an address of its own, and ticking a task is counted on its card', async () => {
+test('the Python to AI sheet has a link for each of its 32 subjects under 8 areas, a subject has an address of its own, and ticking a task is counted on it', async () => {
   const { context, page, problems, goto } = await open(`${TRACK}#python-to-ai/numpy`, { withCsp: true });
   await goto();
   await page.waitForSelector('#tr-list .tr-row');
-  assert.equal(await page.locator('.tr-phase').count(), 32, 'a card for each subject of the workbook');
+  assert.equal(await page.locator('.tr-nav__head').count(), 8, 'eight areas');
+  assert.equal(await page.locator('#tr-phase option').count(), 33, 'and a subject for each tab of the workbook, in the filter too');
   assert.equal((await page.locator('#tr-count').innerText()).trim(), '30 of 1215 tasks', 'an address with a subject opens the sheet held to it');
-  assert.equal(await page.locator('.tr-phase[aria-pressed="true"] .tr-phase__name').innerText(), 'S11 · NumPy');
+  assert.match(await page.locator('.tr-nav__sub[aria-pressed="true"]').innerText(), /NumPy/);
   const row = '.tr-row[data-id="PA-0511"]';
   assert.match(await page.locator(row + ' .tr-head').innerText(), /Array computing/, 'a task shows its topic and concept');
   await page.locator(row + ' .tr-tick').check();
-  assert.match(await page.locator('.tr-phase[data-p="10"] .tr-phase__count').innerText(), /^1\/30$/);
-  await page.locator('.tr-phase[data-p="10"]').click();
+  assert.match(await page.locator('.tr-nav__sub[data-ph="10"] .tr-nav__count').innerText(), /^1\/30$/);
+  assert.match(await page.locator('#tr-next').innerText(), /next up/i, 'the first task not done is offered');
+  await page.locator('.tr-nav__sub[data-ph="10"]').click();
   assert.equal(await page.evaluate(() => location.hash), '#python-to-ai', 'choosing the open subject again shows every subject');
-  await page.locator('.tr-phase[data-p="13"]').click();
+  await page.locator('.tr-nav__sub[data-ph="13"]').click();
   assert.equal(await page.evaluate(() => location.hash), '#python-to-ai/feature-engineering');
   assert.equal(await page.locator('#tr-pri').isHidden(), true, 'a task has no priority to filter by');
   assert.deepEqual(real(problems), [], 'nothing is blocked by the policy or fails');

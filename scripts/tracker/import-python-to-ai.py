@@ -22,6 +22,9 @@ spec.loader.exec_module(read_xlsx)
 
 # The workbook grades each task Foundation, Applied or Advanced (a concept has one of each: step A, step B, and the practice task); the tracker's levels are these.
 LEVEL = {'Foundation': 'Beginner', 'Applied': 'Intermediate', 'Advanced': 'Advanced'}
+# The areas the 32 subjects are grouped under in the tracker's side list: (name, first subject, last subject).
+AREAS = [('Python foundations', 1, 3), ('Engineering', 4, 7), ('Maths', 8, 10), ('Data science', 11, 14), ('Machine learning', 15, 18),
+         ('Deep learning', 19, 23), ('LLMs and agents', 24, 28), ('Production and interviews', 29, 32)]
 SUBJECT = re.compile(r'^(\d{2}) (.+)$')
 
 
@@ -51,7 +54,10 @@ def main(path):
     rows.sort(key=lambda row: row['i'])
     with open(ITEMS, encoding='utf-8') as f:
         items = json.load(f)
-    items['pa'] = {'phases': phases, 'rows': rows}
+    areas = [{'n': name, 'from': first - 1, 'to': last - 1} for name, first, last in AREAS]
+    if areas[-1]['to'] != len(phases) - 1:
+        sys.exit('the areas do not cover every subject')
+    items['pa'] = {'phases': phases, 'areas': areas, 'rows': rows}
     with open(ITEMS, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(items, f, ensure_ascii=False, indent=1)
         f.write('\n')

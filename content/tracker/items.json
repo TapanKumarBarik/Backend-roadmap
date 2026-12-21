@@ -16978,6 +16978,48 @@
    "S31: Projects",
    "S32: Interviews"
   ],
+  "areas": [
+   {
+    "n": "Python foundations",
+    "from": 0,
+    "to": 2
+   },
+   {
+    "n": "Engineering",
+    "from": 3,
+    "to": 6
+   },
+   {
+    "n": "Maths",
+    "from": 7,
+    "to": 9
+   },
+   {
+    "n": "Data science",
+    "from": 10,
+    "to": 13
+   },
+   {
+    "n": "Machine learning",
+    "from": 14,
+    "to": 17
+   },
+   {
+    "n": "Deep learning",
+    "from": 18,
+    "to": 22
+   },
+   {
+    "n": "LLMs and agents",
+    "from": 23,
+    "to": 27
+   },
+   {
+    "n": "Production and interviews",
+    "from": 28,
+    "to": 31
+   }
+  ],
   "rows": [
    {
     "i": "PA-0001",
