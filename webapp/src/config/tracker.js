@@ -57,6 +57,8 @@ export const TRACKER = {
   // A design problem has a step for each of these in the data; each step is done (2), partly done (1) or not done (0), written as one digit.
   stepState: { none: '0', partly: '1', done: '2' },
   stepCycle: { 0: '2', 2: '1', 1: '0' }, // a click on a step: not done, then done, then partly done, then not done
+  // The hue (0-360) of each phase in the side list and on its rows, in order; the ninth phase and the eighth area are the last to be told apart.
+  groupHues: [212, 158, 32, 282, 350, 188, 96, 18, 255],
   priorities: ['Must Know', 'High', 'Medium', 'Low'],
   difficulties: ['Beginner', 'Intermediate', 'Advanced'],
   mustKnow: 'Must Know',

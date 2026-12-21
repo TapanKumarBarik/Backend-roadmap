@@ -100,7 +100,7 @@ function chipsHtml(key, id) {
 function tagsHtml(key, row) {
   let html = `<span class="tr-id">${esc(row.i || row.id)}</span>`;
   if (row.p) html += `<span class="tr-tag${row.p === C.mustKnow ? ' tr-tag--must' : ''}">${esc(row.p)}</span>`;
-  if (row.df) html += `<span class="tr-tag">${esc(row.df)}</span>`;
+  if (row.df) html += `<span class="tr-tag tr-tag--df tr-tag--${esc(row.df.toLowerCase())}">${esc(row.df)}</span>`;
   if (row.tr) html += `<span class="tr-tag">${esc(ui.track(row.tr))}</span>`;
   const lessons = lessonsOf(row);
   if (row.u) html += `<a class="tr-tag tr-tag--lesson" href="${esc(row.u)}">${esc(ui.openLesson)}</a>`;
@@ -143,7 +143,8 @@ function rowHtml(key, row) {
   const rec = recordFor(key, id);
   const spec = C.tabs[key];
   const isOpen = open.has(id);
-  let html = `<li class="tr-row${key === 'pr' ? ' tr-row--pr' : ''}${isOpen ? ' is-open' : ''}" data-id="${esc(id)}" data-k="${kind(key, id)}">`;
+  const hue = hueOf(key, row);
+  let html = `<li class="tr-row${key === 'pr' ? ' tr-row--pr' : ''}${isOpen ? ' is-open' : ''}${hue === null ? '' : ' tr-row--ph'}" data-id="${esc(id)}" data-k="${kind(key, id)}"${hue === null ? '' : ` style="--hue:${hue}"`}>`;
   if (key !== 'pr') {
     const word = key === 'qa' ? ui.questionWord : row.n;
     html += `<span class="tr-tickwrap"><input type="checkbox" class="tr-tick" data-act="tick" aria-label="${esc(ui.tickLabel(word, spec.done.toLowerCase()))}"${kindOf(key, rec, C) === 'done' ? ' checked' : ''}></span>`;
@@ -259,6 +260,13 @@ function syncRange() {
 // the reader is in each. A phase or a topic held in the filters shows its rows only.
 const navOpen = new Set();
 const navKey = (g) => `${tab}:${g}`;
+/** The colour of a row's phase (its area on the Python to AI sheet): a hue from the config, so a phase has the same colour in the side list and beside its rows. */
+function hueOf(key, row) {
+  const sheet = sheets[key];
+  if (!sheet || !sheet.phases || row.ph === undefined) return null;
+  const group = key === 'pa' ? sheet.areas.findIndex((area) => row.ph >= area.from && row.ph <= area.to) : row.ph;
+  return C.groupHues[group % C.groupHues.length];
+}
 
 /** @returns {Array<{ g: number, name: string, tag: string, ph: number | null, links: Array<{ name: string, tag: string, ph: number, tp: string }> }>} */
 function navGroups() {
@@ -292,7 +300,7 @@ function paintNav() {
   for (const group of groups) {
     const open = navOpen.has(navKey(group.g)) || selectedIn(group);
     const pressed = group.ph !== null && f.ph === String(group.ph) && f.tp === '';
-    html += `<div class="tr-grp${open ? ' is-open' : ''}"><button type="button" class="tr-nav__head" data-nav="head" data-g="${group.g}" aria-expanded="${open}" aria-pressed="${pressed}" title="${esc(group.name)}">`
+    html += `<div class="tr-grp${open ? ' is-open' : ''}" style="--hue:${C.groupHues[group.g % C.groupHues.length]}"><button type="button" class="tr-nav__head" data-nav="head" data-g="${group.g}" aria-expanded="${open}" aria-pressed="${pressed}" title="${esc(group.name)}">`
       + `<span class="tr-nav__caret" aria-hidden="true"></span><span class="tr-nav__name">${group.tag ? `<b>${esc(group.tag)}</b> ` : ''}${esc(group.name)}</span>${counter(`g:${group.g}`)}</button>`;
     if (open) {
       html += '<ul class="tr-nav__subs">';
@@ -342,6 +350,7 @@ function paintNext() {
   if (!row) { box.dataset.id = ''; return; }
   if (box.dataset.id === row.id) return;
   box.dataset.id = row.id;
+  box.style.setProperty('--hue', String(hueOf(tab, row)));
   box.innerHTML = `<span class="tr-next__label">${esc(ui.nextUp)}</span><button type="button" class="tr-next__go" data-next="${esc(row.id)}">${esc(row.n)}<span class="tr-next__path">${esc([sheet.phases[row.ph].replace(/^(Phase \d+|G\d+|S\d+):\s*/, ''), row.t].filter(Boolean).join(' › '))}</span></button>`;
 }
 
