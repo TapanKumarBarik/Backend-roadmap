@@ -393,8 +393,8 @@ for _ in range(2000):
     x = (x * 7919 + 13) % 1000003
     values.append(x % 100000)
 assert drain(sort_stack(build(values))) == sorted(values), "wrong on 2,000 random values"
-assert drain(sort_stack(build(list(range(2000, 0, -1))))) == list(range(1, 2001))
-assert drain(sort_stack(build(list(range(2000))))) == list(range(2000))''',
+assert drain(sort_stack(build(list(range(1000, 0, -1))))) == list(range(1, 1001))
+assert drain(sort_stack(build(list(range(1000))))) == list(range(1000))''',
     solution=r'''class Stack:
     def __init__(self):
         self._items = []

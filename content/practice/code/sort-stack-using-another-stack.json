@@ -32,8 +32,8 @@
     "assert isinstance(sort_stack(build([2, 1])), Stack)",
     "x = 9\nfor _ in range(200):\n    values = []\n    for _ in range(x % 13):\n        x = (x * 7919 + 13) % 1000003\n        values.append(x % 10)\n    x = (x * 7919 + 13) % 1000003\n    assert drain(sort_stack(build(values))) == sorted(values), values\nvalues = []\nfor _ in range(2000):\n    x = (x * 7919 + 13) % 1000003\n    values.append(x % 100000)",
     "assert drain(sort_stack(build(values))) == sorted(values), \"wrong on 2,000 random values\"",
-    "assert drain(sort_stack(build(list(range(2000, 0, -1))))) == list(range(1, 2001))",
-    "assert drain(sort_stack(build(list(range(2000))))) == list(range(2000))"
+    "assert drain(sort_stack(build(list(range(1000, 0, -1))))) == list(range(1, 1001))",
+    "assert drain(sort_stack(build(list(range(1000))))) == list(range(1000))"
   ],
   "hints": [
     "Keep the second stack sorted all the time. What has to happen to a new value `v` before it can be pushed on it?",

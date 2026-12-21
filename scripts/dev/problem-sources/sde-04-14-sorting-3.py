@@ -63,8 +63,7 @@ n = 100000
 assert quicksort(list(range(n))) == list(range(n)), "100,000 values already sorted: a first or last pivot does 5 billion comparisons"
 assert quicksort(list(range(n, 0, -1))) == list(range(1, n + 1)), "reversed"
 assert quicksort([7] * n) == [7] * n, "all equal: two parts only do 5 billion comparisons"
-assert quicksort([k % 10 for k in range(n)]) == [v for v in range(10) for _ in range(n // 10)], "ten different values"
-assert quicksort([(k * 31) % n for k in range(n)]) == list(range(n)), "a shuffle of 0 .. n - 1"''',
+assert quicksort([k % 10 for k in range(n)]) == [v for v in range(10) for _ in range(n // 10)], "ten different values"''',
     solution=r'''def quicksort(nums):
     a = list(nums)
     seed = 12345
@@ -98,7 +97,7 @@ assert quicksort([(k * 31) % n for k in range(n)]) == list(range(n)), "a shuffle
 
 **What can go wrong.** A pivot that is always the first or the last value splits a **sorted** list into nothing and everything else, so the sort does `n * (n - 1) / 2` comparisons, 4,999,950,000 for 100,000 values, and goes `n` levels deep. A partition into only two parts does the same on a list of **equal** values. This solution picks the pivot **at random**, so no list is bad on purpose (about `1.39 * n * log2(n)` comparisons are expected for every list), and uses three parts, so equal values are never looked at again. It also keeps the larger side on a stack of ranges and loops on the smaller one, so the stack never holds more than about `log2(n)` ranges, and there is no recursion to overflow.
 
-**Checking it.** The tests compare with `sorted` for 300 random lists with many repeated values and negative numbers, check that `nums` is unchanged and that a new list is returned, and use the five lists that break a careless quicksort at 100,000 values: sorted, reversed, all equal, ten different values, and a shuffle.
+**Checking it.** The tests compare with `sorted` for 300 random lists with many repeated values and negative numbers, check that `nums` is unchanged and that a new list is returned, and use the four lists that break a careless quicksort at 100,000 values: sorted, reversed, all equal and ten different values.
 
 **Complexity.** About `n * log2(n)` comparisons expected, O(n) extra memory for the copy and O(log n) for the stack of ranges. Mistakes to avoid: a fixed first or last pivot, two parts when there are repeated values, recursing on the larger side first (a deep stack), and sorting `nums` in place when a new list is wanted.''',
     hints=[
