@@ -1,0 +1,60 @@
+{
+  "title": "Retry and Logging Decorators",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/07-structural-patterns/README.md",
+  "description": "Write two decorators around the same Repository interface and see that the order you stack them in changes what is logged.",
+  "related": [
+    {
+      "slug": "payment-adapter",
+      "why": "Also about wrapping, but changing the interface instead of keeping it."
+    },
+    {
+      "slug": "file-tree-composite",
+      "why": "Also about code that treats different objects through one interface."
+    }
+  ],
+  "statement": "Add retries and logging around a repository **without editing it**. Every wrapper has the **same interface** as the thing it wraps and only ever calls **inward**.\n\n- `Repository` is an abstract base class with `get(key)`.\n- `DictRepository(data)`: `get(key)` returns `data[key]` and lets `KeyError` pass.\n- `LoggingRepository(inner, log)`: `log` is a list. `get(key)` first appends `\"get \" + key` to the log, then returns `inner.get(key)` (the entry is written even if the call fails). A `None` inner or a `log` that is not a list raises `ValueError`.\n- `RetryRepository(inner, attempts)`: `attempts` is a whole number of at least 1 (a `bool` is not a number), otherwise `ValueError`. `get(key)` calls the inner repository up to `attempts` times in total, and **only `ConnectionError` is retried**. When the last attempt also fails, that `ConnectionError` is raised. Any other exception passes through immediately, with no retry. A `None` inner raises `ValueError`.\n- Both are `Repository`s, so they can wrap each other in either order.\n\n**Examples**\n\n```python\nlog = []\nrepo = RetryRepository(LoggingRepository(flaky, log), 3)     # flaky fails twice, then works\nrepo.get(\"a\")      # log == ['get a', 'get a', 'get a']   (each attempt is logged)\n\nlog = []\nrepo = LoggingRepository(RetryRepository(flaky2, 3), log)\nrepo.get(\"a\")      # log == ['get a']                      (one call from outside)\n```",
+  "starter": "from abc import ABC, abstractmethod\n\n\nclass Repository(ABC):\n    @abstractmethod\n    def get(self, key):\n        ...\n\n\nclass DictRepository(Repository):\n    def __init__(self, data):\n        ...\n\n    def get(self, key):\n        ...\n\n\nclass LoggingRepository(Repository):\n    def __init__(self, inner, log):\n        ...\n\n    def get(self, key):\n        ...\n\n\nclass RetryRepository(Repository):\n    def __init__(self, inner, attempts):\n        ...\n\n    def get(self, key):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Flaky(Repository):\n    def __init__(self, fail_times, error=ConnectionError):\n        self.fail_times, self.error, self.calls = fail_times, error, 0\n    def get(self, key):\n        self.calls += 1\n        if self.calls <= self.fail_times:\n            raise self.error(\"down\")\n        return \"value-\" + key\ncore = DictRepository({\"a\": 1, \"b\": 2})",
+    "assert isinstance(core, Repository) and core.get(\"a\") == 1 and raises(KeyError, core.get, \"zzz\")",
+    "log = []\nlogged = LoggingRepository(core, log)",
+    "assert isinstance(logged, Repository) and logged.get(\"b\") == 2 and log == [\"get b\"]",
+    "assert raises(KeyError, logged.get, \"q\") and log == [\"get b\", \"get q\"]",
+    "assert raises(ValueError, LoggingRepository, None, []) and raises(ValueError, LoggingRepository, core, None) and raises(ValueError, LoggingRepository, core, \"log\")",
+    "assert raises(ValueError, RetryRepository, None, 3)",
+    "for bad in (0, -1, 1.5, True, \"3\", None):\n    assert raises(ValueError, RetryRepository, core, bad)\ninner = Flaky(2)\nretry = RetryRepository(inner, 3)",
+    "assert isinstance(retry, Repository) and retry.get(\"a\") == \"value-a\" and inner.calls == 3",
+    "inner = Flaky(3)",
+    "assert raises(ConnectionError, RetryRepository(inner, 3).get, \"a\") and inner.calls == 3",
+    "inner = Flaky(1)",
+    "assert raises(ConnectionError, RetryRepository(inner, 1).get, \"a\") and inner.calls == 1",
+    "inner = Flaky(0)",
+    "assert RetryRepository(inner, 5).get(\"k\") == \"value-k\" and inner.calls == 1",
+    "inner = Flaky(5, error=ValueError)",
+    "assert raises(ValueError, RetryRepository(inner, 3).get, \"a\") and inner.calls == 1",
+    "inner = Flaky(5, error=KeyError)",
+    "assert raises(KeyError, RetryRepository(inner, 3).get, \"a\") and inner.calls == 1",
+    "log = []\nstack = RetryRepository(LoggingRepository(Flaky(2), log), 3)",
+    "assert stack.get(\"a\") == \"value-a\" and log == [\"get a\", \"get a\", \"get a\"]",
+    "log = []\nstack = LoggingRepository(RetryRepository(Flaky(2), 3), log)",
+    "assert stack.get(\"a\") == \"value-a\" and log == [\"get a\"]",
+    "log = []\nstack = LoggingRepository(RetryRepository(Flaky(9), 3), log)",
+    "assert raises(ConnectionError, stack.get, \"a\") and log == [\"get a\"]",
+    "log = []\nstack = RetryRepository(LoggingRepository(Flaky(9), log), 2)",
+    "assert raises(ConnectionError, stack.get, \"a\") and log == [\"get a\", \"get a\"]",
+    "log = []\ndeep = LoggingRepository(LoggingRepository(core, log), log)",
+    "assert deep.get(\"a\") == 1 and log == [\"get a\", \"get a\"]",
+    "log1, log2 = [], []\ntwo = LoggingRepository(LoggingRepository(core, log1), log2)\ntwo.get(\"b\")",
+    "assert log1 == [\"get b\"] and log2 == [\"get b\"]",
+    "assert RetryRepository(RetryRepository(Flaky(3), 2), 2).get(\"x\") == \"value-x\""
+  ],
+  "hints": [
+    "Each wrapper stores `inner` and only ever calls `self._inner.get(key)`.",
+    "For the retry, loop `attempts` times and catch only `ConnectionError`; re-raise on the last attempt.",
+    "The logger appends before it calls the inner repository, so a failed call is still logged."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\nclass Repository(ABC):\n    @abstractmethod\n    def get(self, key):\n        ...\n\n\nclass DictRepository(Repository):\n    def __init__(self, data):\n        self._data = data\n\n    def get(self, key):\n        return self._data[key]\n\n\nclass LoggingRepository(Repository):\n    def __init__(self, inner, log):\n        if inner is None:\n            raise ValueError(\"an inner repository is required\")\n        if not isinstance(log, list):\n            raise ValueError(\"log must be a list\")\n        self._inner = inner\n        self._log = log\n\n    def get(self, key):\n        self._log.append(\"get \" + key)\n        return self._inner.get(key)\n\n\nclass RetryRepository(Repository):\n    def __init__(self, inner, attempts):\n        if inner is None:\n            raise ValueError(\"an inner repository is required\")\n        if type(attempts) is not int or attempts < 1:\n            raise ValueError(\"attempts must be a whole number of at least 1\")\n        self._inner = inner\n        self._attempts = attempts\n\n    def get(self, key):\n        for attempt in range(self._attempts):\n            try:\n                return self._inner.get(key)\n            except ConnectionError:\n                if attempt == self._attempts - 1:\n                    raise\n",
+  "explanation": "Both wrappers **are** a `Repository` and **hold** a `Repository`, so they can be stacked in any order and the caller cannot tell. Each one adds exactly one behaviour and only ever calls `self._inner`: that is what keeps a decorator chain from recursing into itself.\n\nThe order is the lesson. `Retry(Logging(core))` retries *around* the logger, so the logger sees every attempt (three log lines). `Logging(Retry(core))` logs the one call that came from outside (one line). Neither is wrong; they answer different questions (\"how many times did we hit the database?\" versus \"how many requests did we get?\"), so you choose the order on purpose. Retrying only `ConnectionError` matters too: retrying a `KeyError` or a `ValueError` would only repeat a bug that cannot fix itself."
+}

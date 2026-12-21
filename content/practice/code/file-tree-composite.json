@@ -1,0 +1,61 @@
+{
+  "title": "File Tree (Composite)",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/07-structural-patterns/README.md",
+  "description": "Write File and Directory that share one interface, so size and file counts work without checking which is which, and cycles are refused.",
+  "related": [
+    {
+      "slug": "payment-adapter",
+      "why": "Also about hiding differences behind one interface."
+    },
+    {
+      "slug": "retry-logging-decorators",
+      "why": "Also about objects that share an interface and hold each other."
+    }
+  ],
+  "statement": "A file and a directory should both answer `size()`, so the client never writes `if isinstance(node, Directory)`. Write the **composite**:\n\n- `Node` is an abstract base class with `name` (a read-only property), `size()`, `count()` (the number of files at or below the node) and `paths()` (a **sorted** list of the `/`-joined paths of every file at or below it, starting with the node's own name).\n- `File(name, size_bytes)`: `name` is a non-empty string without `/`, and `size_bytes` a whole number of at least 0 (a `bool` is not a number), otherwise `ValueError`. `size()` is `size_bytes`, `count()` is `1`, `paths()` is `[name]`.\n- `Directory(name)`: same name rule. `add(node)` returns the directory so calls chain, and raises `ValueError` when:\n  - `node` is not a `Node`,\n  - a child with the **same name** is already in this directory,\n  - adding it would create a **cycle**: `node` is this directory, or `node` contains this directory somewhere below it.\n- `Directory.size()` is the sum of its children's sizes, `count()` the sum of their counts (0 when empty), `paths()` the children's paths with the directory's own name in front, the whole list sorted.\n\n**Examples**\n\n```python\nroot = Directory(\"root\").add(File(\"a.txt\", 100)).add(Directory(\"docs\").add(File(\"b.md\", 50)))\nroot.size()      # 150\nroot.count()     # 2\nroot.paths()     # ['root/a.txt', 'root/docs/b.md']\n```",
+  "starter": "from abc import ABC, abstractmethod\n\n\nclass Node(ABC):\n    @property\n    @abstractmethod\n    def name(self):\n        ...\n\n    @abstractmethod\n    def size(self):\n        ...\n\n    @abstractmethod\n    def count(self):\n        ...\n\n    @abstractmethod\n    def paths(self):\n        ...\n\n\nclass File(Node):\n    def __init__(self, name, size_bytes):\n        ...\n\n\nclass Directory(Node):\n    def __init__(self, name):\n        ...\n\n    def add(self, node):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nf = File(\"a.txt\", 100)",
+    "assert isinstance(f, Node) and f.name == \"a.txt\" and f.size() == 100 and f.count() == 1 and f.paths() == [\"a.txt\"]",
+    "assert File(\"empty\", 0).size() == 0",
+    "assert raises(AttributeError, setattr, f, \"name\", \"x\")",
+    "for bad in (\"\", None, 5, \"a/b\"):\n    assert raises(ValueError, File, bad, 1) and raises(ValueError, Directory, bad)\nfor bad in (-1, 1.5, True, \"5\", None):\n    assert raises(ValueError, File, \"x\", bad)\nroot = Directory(\"root\")",
+    "assert isinstance(root, Node) and root.size() == 0 and root.count() == 0 and root.paths() == [] and root.name == \"root\"",
+    "docs = Directory(\"docs\").add(File(\"b.md\", 50)).add(File(\"c.md\", 25))",
+    "assert root.add(File(\"a.txt\", 100)) is root",
+    "root.add(docs)",
+    "assert root.size() == 175 and root.count() == 3",
+    "assert root.paths() == [\"root/a.txt\", \"root/docs/b.md\", \"root/docs/c.md\"]",
+    "assert docs.size() == 75 and docs.paths() == [\"docs/b.md\", \"docs/c.md\"]",
+    "deep = Directory(\"x\").add(Directory(\"y\").add(Directory(\"z\").add(File(\"f\", 7))))",
+    "assert deep.size() == 7 and deep.count() == 1 and deep.paths() == [\"x/y/z/f\"]",
+    "sorted_dir = Directory(\"d\").add(File(\"b\", 1)).add(File(\"a\", 1)).add(Directory(\"c\").add(File(\"a\", 1)))",
+    "assert sorted_dir.paths() == [\"d/a\", \"d/b\", \"d/c/a\"]",
+    "assert raises(ValueError, root.add, File(\"a.txt\", 5)) and raises(ValueError, root.add, Directory(\"docs\"))",
+    "assert root.size() == 175",
+    "assert raises(ValueError, root.add, \"not a node\") and raises(ValueError, root.add, None)",
+    "assert raises(ValueError, root.add, root)",
+    "child = Directory(\"child\")\nparent = Directory(\"parent\").add(child)",
+    "assert raises(ValueError, child.add, parent)",
+    "grand = Directory(\"grand\").add(parent)",
+    "assert raises(ValueError, child.add, grand) and raises(ValueError, child.add, parent)",
+    "assert child.size() == 0 and child.paths() == []",
+    "shared = File(\"s\", 3)\none, two = Directory(\"one\").add(shared), Directory(\"two\").add(shared)",
+    "assert one.size() == 3 and two.size() == 3",
+    "sibling = Directory(\"sib\")\nparent.add(sibling)",
+    "assert parent.count() == 0",
+    "sibling.add(File(\"z\", 1))",
+    "assert parent.count() == 1 and parent.size() == 1 and grand.size() == 1",
+    "big = Directory(\"big\")\nfor i in range(50):\n    big.add(File(\"f\" + str(i), i))",
+    "assert big.size() == sum(range(50)) and big.count() == 50 and len(big.paths()) == 50"
+  ],
+  "hints": [
+    "Give `Node` the four methods, then let `Directory` call the same method on each child; there is no `isinstance` in `size`, `count` or `paths`.",
+    "A cycle exists if the node you add is `self`, or contains `self` anywhere below it. A recursive `_contains(target)` on `Directory` answers that.",
+    "`paths()` of a directory is each child's paths with `name + \"/\"` in front, then sorted."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\ndef _check_name(name):\n    if type(name) is not str or not name or \"/\" in name:\n        raise ValueError(\"name must be a non-empty string without '/'\")\n    return name\n\n\nclass Node(ABC):\n    @property\n    @abstractmethod\n    def name(self):\n        ...\n\n    @abstractmethod\n    def size(self):\n        ...\n\n    @abstractmethod\n    def count(self):\n        ...\n\n    @abstractmethod\n    def paths(self):\n        ...\n\n\nclass File(Node):\n    def __init__(self, name, size_bytes):\n        self._name = _check_name(name)\n        if type(size_bytes) is not int or size_bytes < 0:\n            raise ValueError(\"size_bytes must be a whole number of at least 0\")\n        self._size = size_bytes\n\n    @property\n    def name(self):\n        return self._name\n\n    def size(self):\n        return self._size\n\n    def count(self):\n        return 1\n\n    def paths(self):\n        return [self._name]\n\n\nclass Directory(Node):\n    def __init__(self, name):\n        self._name = _check_name(name)\n        self._children = []\n\n    @property\n    def name(self):\n        return self._name\n\n    def _contains(self, target):\n        for child in self._children:\n            if child is target:\n                return True\n            if isinstance(child, Directory) and child._contains(target):\n                return True\n        return False\n\n    def add(self, node):\n        if not isinstance(node, Node):\n            raise ValueError(\"only a File or Directory can be added\")\n        if any(child.name == node.name for child in self._children):\n            raise ValueError(\"a child named \" + node.name + \" already exists\")\n        if node is self or (isinstance(node, Directory) and node._contains(self)):\n            raise ValueError(\"a directory cannot contain itself\")\n        self._children.append(node)\n        return self\n\n    def size(self):\n        return sum(child.size() for child in self._children)\n\n    def count(self):\n        return sum(child.count() for child in self._children)\n\n    def paths(self):\n        return sorted(self._name + \"/\" + p for child in self._children for p in child.paths())\n",
+  "explanation": "`File` and `Directory` share the `Node` interface, and `Directory` **holds `Node`s**: it never asks \"is this a file or a directory?\". `size()` on a directory is just the sum of its children's `size()`, and each child decides for itself, so the tree can be any depth with no branching in the client. That is the whole pattern: *the client recurses on the component interface*.\n\nThe edge worth saying aloud is the **cycle**. `add` refuses `node is self` and also any `node` that already contains `self` somewhere below it, because `a.add(b)` after `b.add(a)` would make `size()` recurse forever. The check walks the node being added (`node._contains(self)`), which is cheap compared with a stack overflow in production. Duplicate names are refused for the same reason `paths()` must be unambiguous: two children called `a.txt` would make a path point at two files."
+}

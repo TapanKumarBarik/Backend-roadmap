@@ -1,0 +1,51 @@
+{
+  "title": "Payment Adapter",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/07-structural-patterns/README.md",
+  "description": "Write an adapter that lets a checkout call charge(user, cents) while a vendor SDK wants a token and float dollars.",
+  "related": [
+    {
+      "slug": "retry-logging-decorators",
+      "why": "Also about wrapping, but keeping the same interface instead of changing it."
+    },
+    {
+      "slug": "file-tree-composite",
+      "why": "Also about a shared interface, for a tree of parts."
+    }
+  ],
+  "statement": "Your checkout knows one interface, `PaymentGateway.charge(user_id, amount_cents) -> bool`. The vendor SDK is not yours and looks different: `make_transaction(token, dollars) -> str`, and it raises `VendorError` when it fails. Write the **adapter**.\n\n- `PaymentGateway` is an abstract base class with `charge(user_id, amount_cents)`.\n- `PaymentError` is the error **your** code raises (a subclass of `Exception`). `VendorError` is provided in the starter: it is the vendor's, and must **not** leak out of the adapter.\n- `StripeAdapter(vendor)` is a `PaymentGateway`. `vendor` is the SDK object; `None` raises `ValueError`.\n- `charge(user_id, amount_cents)`:\n  - `user_id` must be a non-empty string and `amount_cents` a whole number greater than 0 (a `bool` is not a number here), otherwise `ValueError`, and the vendor is **not** called.\n  - Calls `vendor.make_transaction(\"tok_\" + user_id, amount_cents / 100)`.\n  - Returns `True` when the result is a string starting with `\"tx_success\"`, otherwise `False` (a declined payment is not an error).\n  - If the vendor raises `VendorError`, raise `PaymentError` whose message starts with `vendor failed`. Any other exception passes through untouched.\n\n**Examples**\n\n```python\nadapter = StripeAdapter(real_sdk)\nadapter.charge(\"42\", 1999)       # calls make_transaction(\"tok_42\", 19.99), returns True\n```",
+  "starter": "from abc import ABC, abstractmethod\n\n\nclass VendorError(Exception):\n    pass\n\n\nclass PaymentError(Exception):\n    pass\n\n\nclass PaymentGateway(ABC):\n    @abstractmethod\n    def charge(self, user_id, amount_cents):\n        ...\n\n\nclass StripeAdapter(PaymentGateway):\n    def __init__(self, vendor):\n        ...\n\n    def charge(self, user_id, amount_cents):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass FakeVendor:\n    def __init__(self, result=\"tx_success_99\", error=None):\n        self.result, self.error, self.calls = result, error, []\n    def make_transaction(self, token, dollars):\n        self.calls.append((token, dollars))\n        if self.error is not None:\n            raise self.error\n        return self.result\nvendor = FakeVendor()\nadapter = StripeAdapter(vendor)",
+    "assert isinstance(adapter, PaymentGateway)",
+    "assert issubclass(PaymentError, Exception) and not issubclass(PaymentError, VendorError)",
+    "assert adapter.charge(\"42\", 1999) is True",
+    "assert vendor.calls == [(\"tok_42\", 19.99)]",
+    "assert adapter.charge(\"a\", 5000) is True and vendor.calls[-1] == (\"tok_a\", 50.0)",
+    "assert adapter.charge(\"a\", 1) is True and vendor.calls[-1] == (\"tok_a\", 0.01)",
+    "assert adapter.charge(\"a\", 250) is True and vendor.calls[-1] == (\"tok_a\", 2.5)",
+    "assert StripeAdapter(FakeVendor(\"tx_success\")).charge(\"u\", 100) is True",
+    "assert StripeAdapter(FakeVendor(\"tx_declined\")).charge(\"u\", 100) is False",
+    "assert StripeAdapter(FakeVendor(\"\")).charge(\"u\", 100) is False",
+    "assert StripeAdapter(FakeVendor(None)).charge(\"u\", 100) is False",
+    "assert StripeAdapter(FakeVendor(200)).charge(\"u\", 100) is False",
+    "assert StripeAdapter(FakeVendor(\"ok tx_success\")).charge(\"u\", 100) is False",
+    "calls_before = len(vendor.calls)\nfor bad_user in (\"\", None, 5):\n    assert raises(ValueError, adapter.charge, bad_user, 100)\nfor bad_amount in (0, -5, 1.5, True, \"100\", None):\n    assert raises(ValueError, adapter.charge, \"u\", bad_amount)",
+    "assert len(vendor.calls) == calls_before",
+    "assert raises(ValueError, StripeAdapter, None)",
+    "broken = StripeAdapter(FakeVendor(error=VendorError(\"card network down\")))",
+    "assert raises(PaymentError, broken.charge, \"u\", 100)",
+    "try:\n    broken.charge(\"u\", 100)\nexcept PaymentError as e:\n    assert str(e).startswith(\"vendor failed\") and \"card network down\" in str(e)",
+    "assert not raises(VendorError, broken.charge, \"u\", 100)",
+    "assert raises(KeyError, StripeAdapter(FakeVendor(error=KeyError(\"x\"))).charge, \"u\", 100)",
+    "assert raises(TimeoutError, StripeAdapter(FakeVendor(error=TimeoutError())).charge, \"u\", 100)"
+  ],
+  "hints": [
+    "The adapter holds the vendor and translates three things: the arguments, the result, and the exception.",
+    "Check `user_id` and `amount_cents` first, then call `make_transaction(\"tok_\" + user_id, amount_cents / 100)`.",
+    "Catch only `VendorError` and raise `PaymentError(\"vendor failed: ...\")`; let every other exception pass."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\nclass VendorError(Exception):\n    pass\n\n\nclass PaymentError(Exception):\n    pass\n\n\nclass PaymentGateway(ABC):\n    @abstractmethod\n    def charge(self, user_id, amount_cents):\n        ...\n\n\nclass StripeAdapter(PaymentGateway):\n    def __init__(self, vendor):\n        if vendor is None:\n            raise ValueError(\"a vendor SDK is required\")\n        self._vendor = vendor\n\n    def charge(self, user_id, amount_cents):\n        if type(user_id) is not str or not user_id:\n            raise ValueError(\"user_id must be a non-empty string\")\n        if type(amount_cents) is not int or amount_cents <= 0:\n            raise ValueError(\"amount_cents must be a whole number greater than 0\")\n        try:\n            result = self._vendor.make_transaction(\"tok_\" + user_id, amount_cents / 100)\n        except VendorError as e:\n            raise PaymentError(\"vendor failed: \" + str(e)) from None\n        return isinstance(result, str) and result.startswith(\"tx_success\")\n",
+  "explanation": "The checkout depends on `PaymentGateway`, the interface **your** domain owns. The adapter is the only class that knows the vendor's shape: it builds the token (`\"tok_\" + user_id`), converts cents to dollars, reads the vendor's string result as a yes or no, and turns the vendor's exception into your own `PaymentError`. Nothing about the SDK reaches the checkout, so replacing Stripe means writing a second adapter, not editing callers (dependency inversion).\n\nTwo decisions are the ones to explain. A **decline is not an error**: the vendor answered, so `charge` returns `False`, and `PaymentError` is reserved for \"we could not ask\". And the inputs are checked **before** the vendor call, so a bad amount never costs a network request. A `bool` is rejected on purpose, because `True` is an `int` in Python and would charge one cent."
+}

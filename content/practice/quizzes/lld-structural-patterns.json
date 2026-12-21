@@ -1,0 +1,441 @@
+{
+  "title": "LLD: structural patterns",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/07-structural-patterns/README.md",
+  "description": "Adapter, Decorator order, Facade, caching Proxy and Composite with cycle checks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What tells Adapter, Decorator, Facade and Proxy apart, since they all wrap something?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Their syntax"
+        },
+        {
+          "id": "b",
+          "text": "Their intent"
+        },
+        {
+          "id": "c",
+          "text": "The language"
+        },
+        {
+          "id": "d",
+          "text": "The number of classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The shapes are alike; interviewers grade the intent."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A vendor SDK takes a token and float dollars; your code calls `charge(user, cents)`. Which pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adapter"
+        },
+        {
+          "id": "b",
+          "text": "Decorator"
+        },
+        {
+          "id": "c",
+          "text": "Composite"
+        },
+        {
+          "id": "d",
+          "text": "Flyweight"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The interface differs, so you translate it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should a vendor's exception be turned into your own?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the checkout"
+        },
+        {
+          "id": "b",
+          "text": "In the controller"
+        },
+        {
+          "id": "c",
+          "text": "Inside the adapter, at the boundary"
+        },
+        {
+          "id": "d",
+          "text": "Nowhere; let it leak"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Nothing about the SDK should reach the domain."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A payment is declined by the vendor. What should `charge` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise PaymentError"
+        },
+        {
+          "id": "b",
+          "text": "Raise VendorError"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "False; a decline is an answer, not an error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Reserve the error for 'we could not ask'."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a Decorator keep the same as the thing it wraps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class name"
+        },
+        {
+          "id": "b",
+          "text": "The interface"
+        },
+        {
+          "id": "c",
+          "text": "The constructor only"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is why decorators can be stacked and swapped."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "`Cached(Logged(db))` and `Logged(Cached(db))` are each called twice with the same key. What differs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The return value"
+        },
+        {
+          "id": "c",
+          "text": "What the log records"
+        },
+        {
+          "id": "d",
+          "text": "The number of database reads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The outer layer sees every call; the inner layer only those that reach it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must decorators call only inward?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling the outer chain can recurse forever"
+        },
+        {
+          "id": "b",
+          "text": "Python forbids otherwise"
+        },
+        {
+          "id": "c",
+          "text": "It is faster"
+        },
+        {
+          "id": "d",
+          "text": "It saves memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Retry -> Auth -> Http incident ended in a stack overflow."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You want Metrics to count every attempt, including retries. Where does it sit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Outside Retry"
+        },
+        {
+          "id": "b",
+          "text": "Inside Retry"
+        },
+        {
+          "id": "c",
+          "text": "Next to Facade"
+        },
+        {
+          "id": "d",
+          "text": "It cannot"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Retry calls the inner layer once per attempt."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is a Facade not a transaction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot call two classes"
+        },
+        {
+          "id": "b",
+          "text": "Facades are slow"
+        },
+        {
+          "id": "c",
+          "text": "It rolls back automatically"
+        },
+        {
+          "id": "d",
+          "text": "If billing succeeds and shipping fails, nothing undoes the charge unless you compensate"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Add an explicit refund or undo."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the difference between Decorator and Proxy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Decorator adds behaviour the client wants; a Proxy controls access the client need not know about"
+        },
+        {
+          "id": "b",
+          "text": "Decorators change the interface"
+        },
+        {
+          "id": "c",
+          "text": "Proxies must be singletons"
+        },
+        {
+          "id": "d",
+          "text": "There is none in any case"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same shape, different intent."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should a caching Proxy return so a caller cannot corrupt it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stored dictionary itself"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "A copy, or an immutable value"
+        },
+        {
+          "id": "d",
+          "text": "A new proxy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Otherwise one caller's edit changes what everyone reads."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why inject a clock into a TTL cache?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python needs it"
+        },
+        {
+          "id": "b",
+          "text": "So a test can move time without `sleep`"
+        },
+        {
+          "id": "c",
+          "text": "Clocks are global"
+        },
+        {
+          "id": "d",
+          "text": "It makes the cache faster"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Time becomes a parameter, so the test is instant and exact."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What makes a Composite useful?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A leaf and a group share one interface, so the client never branches on which it is"
+        },
+        {
+          "id": "b",
+          "text": "Every node is a leaf"
+        },
+        {
+          "id": "c",
+          "text": "It removes recursion"
+        },
+        {
+          "id": "d",
+          "text": "It needs a global registry"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "File and Directory both answer size()."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why must `Directory.add` refuse a directory that contains itself, directly or below?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Names would clash"
+        },
+        {
+          "id": "b",
+          "text": "Sorting would fail"
+        },
+        {
+          "id": "c",
+          "text": "Directories must be empty"
+        },
+        {
+          "id": "d",
+          "text": "A cycle makes `size()` recurse until the stack overflows"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Check by walking down from the node being added."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "An Adapter that also logs, caches and retries is a smell. What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merge it into the checkout"
+        },
+        {
+          "id": "b",
+          "text": "Adapter for shape, then Decorators or a Proxy for the rest"
+        },
+        {
+          "id": "c",
+          "text": "Make it a singleton"
+        },
+        {
+          "id": "d",
+          "text": "Add more methods to the vendor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One concern per class."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the difference between Bridge and Adapter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are the same pattern"
+        },
+        {
+          "id": "b",
+          "text": "A Bridge only works with files"
+        },
+        {
+          "id": "c",
+          "text": "A Bridge is a deliberate split from day one; an Adapter wraps an existing foreign type afterwards"
+        },
+        {
+          "id": "d",
+          "text": "An Adapter has two hierarchies"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Bridge: abstraction and implementation vary independently."
+    }
+  ]
+}
