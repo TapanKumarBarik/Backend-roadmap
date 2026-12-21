@@ -255,6 +255,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'A queue in a ring of cells'
   },
+  'monotone-deque': {
+    kind: 'Step through',
+    title: 'The maximum of every window with a deque'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

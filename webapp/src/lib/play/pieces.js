@@ -73,6 +73,7 @@ export const PIECES = {
   'traversal-stack': () => import('./widgets/traversalStack.js'),
   'level-queue': () => import('./widgets/levelQueue.js'),
   'ring-queue': () => import('./widgets/ringQueue.js'),
+  'monotone-deque': () => import('./widgets/monotoneDeque.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

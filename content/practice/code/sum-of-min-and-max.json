@@ -1,0 +1,41 @@
+{
+  "title": "Sum of Min and Max",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/02-queues-and-deques/README.md",
+  "description": "Add up the largest plus the smallest value of every window of B numbers, modulo 1,000,000,007, by keeping two deques of positions at once, one for the largest and one for the smallest.",
+  "related": [
+    {
+      "slug": "parking-ice-cream-truck",
+      "why": "The largest of every window with one deque: this problem keeps a second one for the smallest."
+    },
+    {
+      "slug": "max-and-min-of-all-subarrays",
+      "why": "The same largest and smallest of every subarray of one size, asked as one total."
+    },
+    {
+      "slug": "unique-letter",
+      "why": "Another stream where a queue drops the items from the front that have stopped being an answer."
+    }
+  ],
+  "statement": "Write `sum_min_max(a, b)`, which looks at every window of `b` consecutive values of `a` and returns the **sum, over all the windows, of the largest value plus the smallest value** of the window, **modulo 1,000,000,007**.\n\n- `1 <= b <= len(a) <= 100,000`. The values can be negative and as large as 10^9 in size. The result is in the range 0 to 1,000,000,006 (a negative total is brought into that range).\n- Finding the largest and the smallest of every window by looking at all its numbers is far too slow when `b` is large.\n\n**Examples**\n\n```python\nsum_min_max([2, 5, -1, 7, -3, -1, -2], 4)    # 18\nsum_min_max([1, 2, 3], 1)                    # 12\nsum_min_max([-5, -5], 2)                     # 999999997\n```\n\nFor the first one the four windows have (largest, smallest) = (7, -1), (7, -3), (7, -3) and (7, -3), which add up to 6 + 4 + 4 + 4 = 18. For the last one the only window gives -10, and -10 is 999,999,997 modulo 1,000,000,007.",
+  "starter": "def sum_min_max(a, b):\n    \"\"\"Return the sum of (largest + smallest) over all windows of b consecutive values, modulo 1000000007.\"\"\"\n    ...\n",
+  "tests": [
+    "assert sum_min_max([2, 5, -1, 7, -3, -1, -2], 4) == 18",
+    "assert sum_min_max([1, 2, 3], 1) == 12",
+    "assert sum_min_max([-5, -5], 2) == 999999997",
+    "assert sum_min_max([7], 1) == 14",
+    "assert sum_min_max([3, 1, 2], 3) == 4",
+    "state = [4321]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\ndef slow(a, b):\n    return sum(max(a[s:s + b]) + min(a[s:s + b]) for s in range(len(a) - b + 1)) % 1000000007\nfor _ in range(400):\n    n = 1 + rnd(14)\n    a = [rnd(9) - 4 for _ in range(n)]\n    b = 1 + rnd(n)\n    assert sum_min_max(a, b) == slow(a, b), (a, b)\nfor _ in range(100):\n    n = 1 + rnd(12)\n    a = [(rnd(2001) - 1000) * 1000000 for _ in range(n)]\n    b = 1 + rnd(n)\n    assert sum_min_max(a, b) == slow(a, b), (a, b)\ndef blocks(a, b):\n    \"\"\"A different O(n) method for the largest and the smallest: block prefix and suffix, once with max and once with min.\"\"\"\n    n = len(a)\n    total = 0\n    for f in (max, min):\n        left = [0] * n\n        right = [0] * n\n        for i in range(n):\n            left[i] = a[i] if i % b == 0 else f(left[i - 1], a[i])\n        for i in range(n - 1, -1, -1):\n            right[i] = a[i] if i == n - 1 or (i + 1) % b == 0 else f(right[i + 1], a[i])\n        total += sum(f(right[s], left[s + b - 1]) for s in range(n - b + 1))\n    return total % 1000000007\nbig = [(rnd(1000001) - 500000) * 2000 for _ in range(100000)]\nfor b in (2, 33333, 100000):\n    assert sum_min_max(big, b) == blocks(big, b), b",
+    "assert sum_min_max(sorted(big), 40000) == blocks(sorted(big), 40000)",
+    "huge = [10 ** 9 if i % 2 else -(10 ** 9) for i in range(20000)]",
+    "assert sum_min_max(huge, 3) == blocks(huge, 3)"
+  ],
+  "hints": [
+    "Solve the largest first, with the deque from the last problem. What would the deque for the smallest look like?",
+    "Keep two deques of positions at once: one with the values going down (the largest at the front) and one with the values going up (the smallest at the front). Both drop the front when it has left the window.",
+    "Once the window is full, add the front of both, and take the sum modulo 1,000,000,007 at every step."
+  ],
+  "solution": "from collections import deque\ndef sum_min_max(a, b):\n    mod = 10 ** 9 + 7\n    big, small = deque(), deque()\n    total = 0\n    for i, v in enumerate(a):\n        while big and a[big[-1]] <= v:\n            big.pop()\n        while small and a[small[-1]] >= v:\n            small.pop()\n        big.append(i)\n        small.append(i)\n        if big[0] <= i - b:\n            big.popleft()\n        if small[0] <= i - b:\n            small.popleft()\n        if i >= b - 1:\n            total = (total + a[big[0]] + a[small[0]]) % mod\n    return total\n",
+  "explanation": "**The slow way.** For every window take the `max` and the `min` of its `b` numbers: about `2b` looks per window, which is 1,821,400 looks for 2,000 numbers and windows of 700.\n\n**The observation.** It is the last problem twice. A deque of positions with the values going **down** gives the largest of the window at its front, and a second deque with the values going **up** gives the smallest at its front. Both are updated on every new number, and both drop the front when it has left the window. Once the window is full, add `a[big[0]] + a[small[0]]` to the total.\n\n**The traps.** The total is taken **modulo 1,000,000,007** at every step, so it never grows large. And the sum can be negative before the modulo: Python's `%` already returns a number from 0 up, but in a language where `%` of a negative number is negative, add the modulus and take it again.\n\n**Checking it.** The tests compare with the slow way on 400 small lists and on 100 lists of large values (up to 10^9 in size), and with a different O(n) method on 100,000 numbers with several window sizes, on a sorted list (an extreme shape of the deques), and on a list that alternates between -10^9 and 10^9.\n\n**Complexity.** O(n) time (each position goes into each deque once and leaves at most once) and O(b) memory. A mistake to avoid: popping from the wrong comparison, `<=` for the largest and `>=` for the smallest, which makes one of the two deques useless."
+}

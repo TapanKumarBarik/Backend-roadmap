@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 293,
-    "todo": 467
+    "exists": 296,
+    "todo": 464
   },
   "problems": [
     {
@@ -9357,8 +9357,8 @@
       "companies": [],
       "description": "Return the maximum of each sliding window of size B (deque).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "parking-ice-cream-truck",
+      "status": "exists"
     },
     {
       "slug": "passing-game",
@@ -9487,8 +9487,8 @@
       "companies": [],
       "description": "Return the sum of (max + min) over all windows of size B (deques).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sum-of-min-and-max",
+      "status": "exists"
     },
     {
       "slug": "task-scheduling",
@@ -9526,8 +9526,8 @@
       "companies": [],
       "description": "For each prefix of a stream of characters, return the first non-repeating character (or '#').",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "unique-letter",
+      "status": "exists"
     },
     {
       "slug": "add-binary-strings",

@@ -1,0 +1,46 @@
+{
+  "title": "Parking Ice Cream Truck",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/02-queues-and-deques/README.md",
+  "description": "Report the largest crowd in every stretch of B parking spots with a deque of positions whose crowds go down from the front to the back, so that every spot goes in once and out at most once.",
+  "related": [
+    {
+      "slug": "sum-of-min-and-max",
+      "why": "The same deque, kept twice: once for the largest and once for the smallest of every window."
+    },
+    {
+      "slug": "max-and-min-of-all-subarrays",
+      "why": "The largest and smallest of every subarray of one size, which is what the two deques give in one pass."
+    },
+    {
+      "slug": "task-scheduling",
+      "why": "Another queue where a front item is dropped or sent round when it has no use any more."
+    }
+  ],
+  "statement": "An ice cream truck drives along a street with `n` parking spots in a row. The list `a` gives, for each spot, how many people are waiting there. From any place the truck can reach the `b` spots that start there, and it always parks where the crowd is largest.\n\nWrite `window_maxima(a, b)`, which returns a list with the **largest value in every window of `b` consecutive spots**, from the first window to the last: `len(a) - b + 1` values.\n\n- `1 <= b <= len(a) <= 100,000`, and the values can be negative.\n- Looking at every spot of every window takes `b` steps per window, which is far too slow when `b` is large.\n\n**Examples**\n\n```python\nwindow_maxima([1, 3, -1, -3, 5, 3, 6, 7], 3)    # [3, 3, 5, 5, 6, 7]\nwindow_maxima([4, 2, 12, 11, -5], 2)            # [4, 12, 12, 11]\nwindow_maxima([9, 7, 5], 3)                     # [9]\n```",
+  "starter": "def window_maxima(a, b):\n    \"\"\"Return the largest value of every window of b consecutive values of a.\"\"\"\n    ...\n",
+  "tests": [
+    "assert window_maxima([1, 3, -1, -3, 5, 3, 6, 7], 3) == [3, 3, 5, 5, 6, 7]",
+    "assert window_maxima([4, 2, 12, 11, -5], 2) == [4, 12, 12, 11]",
+    "assert window_maxima([9, 7, 5], 3) == [9]",
+    "assert window_maxima([5], 1) == [5]",
+    "assert window_maxima([2, 2, 2, 2], 2) == [2, 2, 2]",
+    "assert window_maxima([1, 2, 3, 4, 5], 1) == [1, 2, 3, 4, 5]",
+    "assert window_maxima([5, 4, 3, 2, 1], 3) == [5, 4, 3]",
+    "assert window_maxima([1, 2, 3, 4, 5], 3) == [3, 4, 5]",
+    "assert window_maxima([-3, -1, -2], 2) == [-1, -1]",
+    "state = [12345]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\nfor _ in range(400):\n    n = 1 + rnd(14)\n    a = [rnd(9) - 4 for _ in range(n)]\n    b = 1 + rnd(n)\n    assert window_maxima(a, b) == [max(a[s:s + b]) for s in range(n - b + 1)], (a, b)\ndef blocks(a, b):\n    \"\"\"A different O(n) method: cut the list into blocks of b, and combine a suffix maximum with a prefix maximum.\"\"\"\n    n = len(a)\n    left = [0] * n\n    right = [0] * n\n    for i in range(n):\n        left[i] = a[i] if i % b == 0 else max(left[i - 1], a[i])\n    for i in range(n - 1, -1, -1):\n        right[i] = a[i] if i == n - 1 or (i + 1) % b == 0 else max(right[i + 1], a[i])\n    return [max(right[s], left[s + b - 1]) for s in range(n - b + 1)]",
+    "assert blocks([1, 3, -1, -3, 5, 3, 6, 7], 3) == [3, 3, 5, 5, 6, 7]",
+    "big = [(rnd(100000) - 50000) * 7919 for _ in range(100000)]\nfor b in (1, 2, 3, 99, 1000, 33333, 50000, 99999, 100000):\n    got = window_maxima(big, b)\n    assert len(got) == 100000 - b + 1, b\n    assert got == blocks(big, b), b",
+    "assert window_maxima(sorted(big), 40000) == blocks(sorted(big), 40000)",
+    "assert window_maxima(sorted(big, reverse=True), 40000) == blocks(sorted(big, reverse=True), 40000)"
+  ],
+  "hints": [
+    "When a new number arrives, which numbers already in the window can never be the largest of any later window?",
+    "Keep the positions of the numbers that still could be the largest, with the biggest value at the front. Which end do you drop from when a new, bigger number arrives, and which end when a position leaves the window?",
+    "Store positions, not values: the position tells you when the front has left the window, and `a[position]` gives the value."
+  ],
+  "solution": "from collections import deque\ndef window_maxima(a, b):\n    out = []\n    dq = deque()\n    for i, v in enumerate(a):\n        while dq and a[dq[-1]] <= v:\n            dq.pop()\n        dq.append(i)\n        if dq[0] <= i - b:\n            dq.popleft()\n        if i >= b - 1:\n            out.append(a[dq[0]])\n    return out\n",
+  "explanation": "**The slow way.** For every window, look at all `b` numbers and keep the largest: `(n - b + 1) * b` looks. For 3,000 numbers and windows of 1,000 that is 2,001,000 looks, and for 100,000 numbers and windows of 50,000 it is about 2.5 billion.\n\n**The observation.** When a new number `v` arrives, every number before it in the window that is **not larger than `v`** can never be the answer again: `v` is at least as big, and it stays in the window **longer**. So keep a **deque of positions**, with the values at those positions going **down** from the front to the back. A new number drops from the back every position whose value is not larger than it, and then goes in at the back. The **front** of the deque is then the largest number of the window. The only other change is at the front: when the front's position has left the window (it is `b` or more behind the new number), drop it.\n\n**Checking it.** The tests compare with looking at every window (400 random small lists), and with a different O(n) method (a prefix maximum and a suffix maximum in blocks of `b`) on 100,000 numbers with several window sizes, and on a sorted list and a reverse-sorted one, which are the two shapes that make the deque as long and as short as possible.\n\n**Complexity.** O(n) time: each position goes in once and comes out at most once, so there are at most `2n` moves, however large `b` is. O(b) memory for the deque. A mistake to avoid: keeping values in the deque and not positions, because then there is no way to see that the front has left the window."
+}

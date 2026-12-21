@@ -606,6 +606,29 @@ export const PLAY_SORTING = {
     done: (s) => `Done. ${s.served.length ? `Served in the order they joined: ${s.served.join(', ')}.` : 'No one was served.'} ${s.count} still waiting. Every operation took the same few steps, however full the ring was.`
   },
 
+  // the maximum of every window with a deque (lecture 61)
+  monotoneDeque: {
+    presets: [
+      { label: 'The lecture example', values: [1, 3, -1, -3, 5, 3, 6, 7], k: 3 },
+      { label: 'Falling numbers', values: [9, 7, 6, 4, 3, 1], k: 3 },
+      { label: 'Rising numbers', values: [1, 2, 3, 4, 5, 6], k: 3 }
+    ],
+    choose: 'The numbers',
+    unit: 'Step',
+    row: 'The numbers (the window is the last k up to the one that has just arrived)',
+    deque: 'The deque (values, the front has the largest)',
+    answers: 'The maximum of each window',
+    blank: '·',
+    meters: { looks: 'items moved in or out of the deque', slow: 'looks at every number of every window' },
+    zones: { window: 'the current window', now: 'the number that has just arrived', kept: 'a number in the deque' },
+    start: (s) => `${s.n} numbers and windows of ${s.k}. The deque starts empty. It will hold the numbers that could still be the maximum of a window, the largest at the front.`,
+    popBack: (s) => `${s.gone} is at the back of the deque, and it is not larger than ${s.value}, which has just arrived. While ${s.value} is in the window it can never be the maximum, because ${s.value} is as big and stays longer: drop it from the back.`,
+    push: (s) => `${s.value} goes in at the back. The deque now has ${s.size} number${s.size === 1 ? '' : 's'}, each smaller than the one before it.`,
+    expire: (s) => `${s.gone} is at the front but has left the window, which is only the last ${s.k} numbers: drop it from the front.`,
+    answer: (s) => `The window ends at ${s.value}. The front of the deque is the largest number in it: ${s.max}. Written: ${s.out.join(', ')}.`,
+    done: (s) => `Done. ${s.out.length} maxima, after ${s.looks} moves in or out of the deque. Looking at every number of every window takes ${s.slow}.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

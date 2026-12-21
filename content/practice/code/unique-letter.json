@@ -1,0 +1,44 @@
+{
+  "title": "Unique Letter",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/02-queues-and-deques/README.md",
+  "description": "For every prefix of a stream of letters, report the first letter that has not appeared again, or # if there is none, by keeping a queue of the letters seen once and dropping the front while it has repeated.",
+  "related": [
+    {
+      "slug": "first-repeating-element",
+      "why": "The mirror problem: the first element that does repeat, found with a dictionary of counts."
+    },
+    {
+      "slug": "task-scheduling",
+      "why": "Another queue where the front is dealt with before anything behind it."
+    },
+    {
+      "slug": "queue-using-two-stacks",
+      "why": "The queue that this problem uses, built out of two stacks."
+    }
+  ],
+  "statement": "Letters arrive one at a time. After each letter, you must say which letter is the **first one that has not been repeated** among the letters that have arrived so far: the first letter, in the order they arrived, that appears **exactly once** in the stream up to now. If every letter so far has appeared at least twice, the answer is `#`.\n\nWrite `first_unique(s)`, which takes a string `s` of lowercase letters and returns a string of the **same length**: character `i` is the answer after the letters `s[0]` to `s[i]` have arrived.\n\n- `1 <= len(s) <= 100,000`. Counting the letters of every prefix again from the start takes far too long for the large tests.\n\n**Examples**\n\n```python\nfirst_unique(\"abadbc\")    # \"aabbdd\"\nfirst_unique(\"aabb\")      # \"a#b#\"\nfirst_unique(\"z\")         # \"z\"\n```\n\nFor `abadbc`: after `a` the answer is a; after `ab` it is a; after `aba` the a has repeated, so it is b; after `abad` it is still b; after `abadb` both a and b have repeated, so it is d; and after `abadbc` it is still d.",
+  "starter": "def first_unique(s):\n    \"\"\"Return, for every prefix of s, the first letter that appears once in it, or # if there is none.\"\"\"\n    ...\n",
+  "tests": [
+    "assert first_unique(\"abadbc\") == \"aabbdd\"",
+    "assert first_unique(\"aabb\") == \"a#b#\"",
+    "assert first_unique(\"z\") == \"z\"",
+    "assert first_unique(\"aa\") == \"a#\"",
+    "assert first_unique(\"abcabc\") == \"aaabc#\"",
+    "assert first_unique(\"aabcc\") == \"a#bbb\"",
+    "state = [999]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\ndef slow(s):\n    out = []\n    for end in range(1, len(s) + 1):\n        p = s[:end]\n        out.append(next((c for c in p if p.count(c) == 1), \"#\"))\n    return \"\".join(out)\nfor _ in range(400):\n    s = \"\".join(\"abcd\"[rnd(4)] for _ in range(1 + rnd(14)))\n    assert first_unique(s) == slow(s), s\nfor _ in range(100):\n    s = \"\".join(\"abcdefghijklmnopqrstuvwxyz\"[rnd(26)] for _ in range(1 + rnd(60)))\n    assert first_unique(s) == slow(s), s\ndef by_heap(s):\n    \"\"\"A different method: a heap of the first positions of the letters seen, with the repeated ones dropped from the top.\"\"\"\n    import heapq\n    count = {}\n    heap = []\n    out = []\n    for i, ch in enumerate(s):\n        count[ch] = count.get(ch, 0) + 1\n        if count[ch] == 1:\n            heapq.heappush(heap, (i, ch))\n        while heap and count[heap[0][1]] > 1:\n            heapq.heappop(heap)\n        out.append(heap[0][1] if heap else \"#\")\n    return \"\".join(out)\nletters = \"abcdefghijklmnopqrstuvwxyz\"\nbig = \"\".join(letters[rnd(26)] for _ in range(100000))",
+    "assert first_unique(big) == by_heap(big)",
+    "assert first_unique(letters * 3846) == by_heap(letters * 3846)",
+    "assert first_unique(letters + letters[::-1] + \"q\" * 99000) == by_heap(letters + letters[::-1] + \"q\" * 99000)",
+    "assert first_unique(\"a\" * 100000) == \"a\" + \"#\" * 99999",
+    "assert first_unique(letters) == letters[0] * 26"
+  ],
+  "hints": [
+    "Once a letter has appeared twice, can it ever be the answer again?",
+    "Keep a count for every letter and a queue of the letters in the order they arrived. Which letters do you drop from the queue, and from which end?",
+    "After counting the new letter and putting it in the queue, drop letters from the front while the front's count is more than 1."
+  ],
+  "solution": "from collections import deque\ndef first_unique(s):\n    count = {}\n    queue = deque()\n    out = []\n    for ch in s:\n        count[ch] = count.get(ch, 0) + 1\n        queue.append(ch)\n        while queue and count[queue[0]] > 1:\n            queue.popleft()\n        out.append(queue[0] if queue else \"#\")\n    return \"\".join(out)\n",
+  "explanation": "**The slow way.** After every letter, count the letters of the prefix and look for the first one that appears once: about `2 * k` looks for a prefix of length `k`, which is 4,002,000 looks for 2,000 letters and about 10^10 for 100,000.\n\n**The observation.** Keep a **count** of every letter, and a **queue** of the letters in the order they arrived. The answer is the first letter in the queue that has still not repeated. A letter that has repeated can **never be an answer again**, because its count only grows. So after each new letter, drop letters from the **front** of the queue while the front's count is more than 1. What is left at the front, if anything, is the answer; if the queue is empty the answer is `#`. Every letter goes into the queue once and leaves at most once.\n\n**Checking it.** The tests compare with counting every prefix (400 small strings over 4 letters, 100 over 26 letters), and with a different method (a heap of the first positions of the letters, with the repeated ones dropped from the top) on 100,000 letters, on the alphabet repeated, on a string where one letter fills nearly all the stream, and on 100,000 equal letters.\n\n**Complexity.** O(n) time and O(alphabet) memory for the counts, and the queue holds at most `n` letters. A mistake to avoid: dropping only one letter from the front instead of all the repeated ones, or looking at the front's count before the new letter has been counted."
+}

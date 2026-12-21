@@ -1714,6 +1714,23 @@ test('lecture 60: the fifth person wraps round to cell 0 without anyone being mo
   await context.close();
 });
 
+test('lecture 61: a bigger number drops the smaller ones from the back, and the front leaves when the window moves on', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const deque = await piece(page, 'monotone-deque');
+  assert.match(await caption(deque), /8 numbers and windows of 3\. The deque starts empty\./);
+  await next(deque);
+  assert.match(await caption(deque), /1 goes in at the back\. The deque now has 1 number, each smaller than the one before it\./);
+  await next(deque);
+  assert.match(await caption(deque), /1 is at the back of the deque, and it is not larger than 3, which has just arrived\./);
+  assert.match(await finish(page, deque), /Done\. 6 maxima, after 15 moves in or out of the deque\. Looking at every number of every window takes 18\./);
+  await deque.getByRole('button', { name: 'Rising numbers' }).click();
+  assert.match(await finish(page, deque), /Done\. 4 maxima, after 11 moves in or out of the deque\. Looking at every number of every window takes 12\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

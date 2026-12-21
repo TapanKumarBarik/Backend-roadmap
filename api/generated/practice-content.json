@@ -151595,6 +151595,447 @@
     }
    ]
   },
+  "queues-and-deques-a-deque-from-both-ends-the-largest-of-every-window-two-deques-and-the-first-letter-not-repeated": {
+   "title": "Queues and Deques: a deque from both ends, the largest of every window, two deques and the first letter not repeated",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/02-queues-and-deques/README.md",
+   "description": "The deque and its four operations, the largest of every window with a deque of positions, two deques for the largest and the smallest, a total modulo 1,000,000,007, and the first letter of a stream that has not repeated.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What can a deque do that a queue cannot?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Look at the front"
+      },
+      {
+       "id": "b",
+       "text": "Sort its items"
+      },
+      {
+       "id": "c",
+       "text": "Add and remove at both ends, all in O(1)"
+      },
+      {
+       "id": "d",
+       "text": "Hold more items"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A queue joins at the back and leaves from the front; a deque can also join at the front and leave from the back."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A deque is empty. You push 1 at the back, 2 at the back, 3 at the front, pop the back, and push 4 at the front. What is the deque, front first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4 3 1"
+      },
+      {
+       "id": "b",
+       "text": "4 3 1 2"
+      },
+      {
+       "id": "c",
+       "text": "3 1 4"
+      },
+      {
+       "id": "d",
+       "text": "4 1 3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The pushes give 3 1 2, the pop at the back removes the 2, and the 4 goes in front of the 3."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why is `list.insert(0, x)` a poor way to push at the front in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It puts x at the back"
+      },
+      {
+       "id": "b",
+       "text": "It only works on an empty list"
+      },
+      {
+       "id": "c",
+       "text": "It shifts every item already in the list, so 3,000 front pushes move 4,498,500 items"
+      },
+      {
+       "id": "d",
+       "text": "It makes a copy of x"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The cost of one push grows with the length of the list: 0 + 1 + ... + 2,999 shifts in all."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A frame of 3 slides along `1 3 -1 -3 5 3 6 7`. What are the largest numbers in the frame at its six places?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1, 3, -1, -3, 5, 3"
+      },
+      {
+       "id": "b",
+       "text": "3, 3, 5, 5, 6, 7"
+      },
+      {
+       "id": "c",
+       "text": "3, 3, 5, 5, 6, 6"
+      },
+      {
+       "id": "d",
+       "text": "7, 6, 5, 5, 3, 3"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The frames are `1 3 -1`, `3 -1 -3`, `-1 -3 5`, `-3 5 3`, `5 3 6` and `3 6 7`."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When a new number arrives in the sliding window maximum, which positions does it drop from the back of the deque?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Those whose value is larger than the new number"
+      },
+      {
+       "id": "b",
+       "text": "All of them"
+      },
+      {
+       "id": "c",
+       "text": "None of them: only the front is ever dropped"
+      },
+      {
+       "id": "d",
+       "text": "Those whose value is not larger than the new number"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "They can never be the largest again: the new number is at least as big and stays in the window longer."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why does the deque of the sliding window maximum hold positions and not values?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The position says when the front has left the window, and the value is one lookup away"
+      },
+      {
+       "id": "b",
+       "text": "Positions are smaller numbers"
+      },
+      {
+       "id": "c",
+       "text": "Values cannot be compared"
+      },
+      {
+       "id": "d",
+       "text": "A deque cannot hold values"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With a value alone there is no way to tell where it came from, and equal values make it worse."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "For the numbers 5 1 4 2 3 and windows of 3, what are the numbers in the deque (as values, front first) after the 4 has arrived?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 1 4"
+      },
+      {
+       "id": "b",
+       "text": "5 4"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "1 4"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The 1 is not larger than the 4 and is dropped from the back, and the 5 has not left the window yet."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "For the numbers 5 1 4 2 3 and windows of 3, what are the answers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5, 4, 3"
+      },
+      {
+       "id": "b",
+       "text": "5, 5, 4"
+      },
+      {
+       "id": "c",
+       "text": "5, 4, 4"
+      },
+      {
+       "id": "d",
+       "text": "4, 4, 3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The windows are `5 1 4`, `1 4 2` and `4 2 3`."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "At most how many moves in or out of the deque does the sliding window maximum make for 100,000 numbers, whatever the width of the window?",
+     "options": [
+      {
+       "id": "a",
+       "text": "200,000, because every position goes in once and comes out at most once"
+      },
+      {
+       "id": "b",
+       "text": "100,000 times the width of the window"
+      },
+      {
+       "id": "c",
+       "text": "About 1,700,000"
+      },
+      {
+       "id": "d",
+       "text": "Exactly 100,000"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The width of the window decides when a position comes out, and not how many times."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does the deque hold, at most, for the numbers 9 7 5 3 1 and windows of 3, and how many are dropped from the back?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 number, and 4 are dropped from the back"
+      },
+      {
+       "id": "b",
+       "text": "3 numbers, and none are dropped from the back"
+      },
+      {
+       "id": "c",
+       "text": "3 numbers, and 2 are dropped from the back"
+      },
+      {
+       "id": "d",
+       "text": "5 numbers, and none are dropped"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The numbers go down, so each new one is smaller than the back and everything stays until it leaves the window."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A solution drops from the back while the back is strictly smaller than the new number, instead of not larger. Is the answer still right?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No: it drops too few numbers and the answers are wrong"
+      },
+      {
+       "id": "b",
+       "text": "No: it drops too many numbers"
+      },
+      {
+       "id": "c",
+       "text": "Only for windows of 1"
+      },
+      {
+       "id": "d",
+       "text": "Yes: equal values stay in the deque, and an equal value gives the same maximum"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The deque can be longer (for 2 2 2 2 and windows of 3 it holds 3 numbers), but the front is still the largest."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How does the deque for the smallest number of a window differ from the deque for the largest?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its values go up from the front to the back, so a new number drops every position that is not smaller"
+      },
+      {
+       "id": "b",
+       "text": "It holds values and not positions"
+      },
+      {
+       "id": "c",
+       "text": "It is dropped from the front only"
+      },
+      {
+       "id": "d",
+       "text": "It needs a heap"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It is the same deque with the comparison turned round."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "For 5 1 4 2 3 and windows of 3, what is the sum of the largest plus the smallest of every window?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15"
+      },
+      {
+       "id": "b",
+       "text": "18"
+      },
+      {
+       "id": "c",
+       "text": "17"
+      },
+      {
+       "id": "d",
+       "text": "19"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The windows give 5 + 1, 4 + 1 and 4 + 2: 6 + 5 + 6."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In JavaScript the total of Sum of Min and Max is taken modulo 1,000,000,007. Why must the modulus be added and the `%` taken again?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`%` is slow in JavaScript"
+      },
+      {
+       "id": "b",
+       "text": "A `%` of a negative number is negative, and the answer must be from 0 to 1,000,000,006"
+      },
+      {
+       "id": "c",
+       "text": "Numbers over a billion do not exist"
+      },
+      {
+       "id": "d",
+       "text": "The modulus must be added once for every window"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "In Python `-10 % 1000000007` is 999999997 already; in JavaScript it is -10."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "For the stream `abadbc`, what are the answers of Unique Letter, one after each letter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "a, a, b, b, d, d"
+      },
+      {
+       "id": "b",
+       "text": "a, b, b, d, d, d"
+      },
+      {
+       "id": "c",
+       "text": "a, a, a, b, b, b"
+      },
+      {
+       "id": "d",
+       "text": "a, b, a, d, b, c"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "After the second a, the first single letter is b. After the second b, it is d."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In Unique Letter, when is the front of the queue dropped?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When a new letter arrives"
+      },
+      {
+       "id": "b",
+       "text": "When its count is 1"
+      },
+      {
+       "id": "c",
+       "text": "While its count is more than 1, because a repeated letter can never be the answer again"
+      },
+      {
+       "id": "d",
+       "text": "Never: the queue only grows"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The counts only grow, so a letter that has repeated stays out for good."
+    }
+   ]
+  },
   "queues-operations-a-ring-two-stacks-generating-numbers-task-scheduling-and-reversing": {
    "title": "Queues: operations, a ring, two stacks, generating numbers, task scheduling and reversing",
    "topic": "algorithms",
@@ -219337,6 +219778,52 @@
    "solution": "import functools\nfrom typing import Tuple, Type\n\n\ndef retry(\n    max_retries: int = 3,\n    initial_delay: float = 0.1,\n    backoff: float = 2.0,\n    exceptions: Tuple[Type[BaseException], ...] = (Exception,),\n    sleep_fn=None\n):\n    def decorator(fn):\n        @functools.wraps(fn)\n        def wrapper(*args, **kwargs):\n            delay = initial_delay\n            for attempt in range(1, max_retries + 1):\n                try:\n                    return fn(*args, **kwargs)\n                except exceptions:\n                    if attempt >= max_retries:\n                        raise\n                    if sleep_fn is not None:\n                        sleep_fn(delay)\n                    delay *= backoff\n        return wrapper\n    return decorator\n",
    "explanation": "**Preserving introspection.** Using `functools.wraps` copies `__name__`, `__doc__`, and `__annotations__` to the wrapper function, ensuring logging, debugging, and documentation tools identify the original function.\n\n**Exponential backoff.** Rapid retry storms can overwhelm a recovering database or third-party API. Multiplying the backoff interval prevents thundering herds and gives downstream dependencies time to stabilize."
   },
+  "parking-ice-cream-truck": {
+   "title": "Parking Ice Cream Truck",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/02-queues-and-deques/README.md",
+   "description": "Report the largest crowd in every stretch of B parking spots with a deque of positions whose crowds go down from the front to the back, so that every spot goes in once and out at most once.",
+   "related": [
+    {
+     "slug": "sum-of-min-and-max",
+     "why": "The same deque, kept twice: once for the largest and once for the smallest of every window."
+    },
+    {
+     "slug": "max-and-min-of-all-subarrays",
+     "why": "The largest and smallest of every subarray of one size, which is what the two deques give in one pass."
+    },
+    {
+     "slug": "task-scheduling",
+     "why": "Another queue where a front item is dropped or sent round when it has no use any more."
+    }
+   ],
+   "statement": "An ice cream truck drives along a street with `n` parking spots in a row. The list `a` gives, for each spot, how many people are waiting there. From any place the truck can reach the `b` spots that start there, and it always parks where the crowd is largest.\n\nWrite `window_maxima(a, b)`, which returns a list with the **largest value in every window of `b` consecutive spots**, from the first window to the last: `len(a) - b + 1` values.\n\n- `1 <= b <= len(a) <= 100,000`, and the values can be negative.\n- Looking at every spot of every window takes `b` steps per window, which is far too slow when `b` is large.\n\n**Examples**\n\n```python\nwindow_maxima([1, 3, -1, -3, 5, 3, 6, 7], 3)    # [3, 3, 5, 5, 6, 7]\nwindow_maxima([4, 2, 12, 11, -5], 2)            # [4, 12, 12, 11]\nwindow_maxima([9, 7, 5], 3)                     # [9]\n```",
+   "starter": "def window_maxima(a, b):\n    \"\"\"Return the largest value of every window of b consecutive values of a.\"\"\"\n    ...\n",
+   "tests": [
+    "assert window_maxima([1, 3, -1, -3, 5, 3, 6, 7], 3) == [3, 3, 5, 5, 6, 7]",
+    "assert window_maxima([4, 2, 12, 11, -5], 2) == [4, 12, 12, 11]",
+    "assert window_maxima([9, 7, 5], 3) == [9]",
+    "assert window_maxima([5], 1) == [5]",
+    "assert window_maxima([2, 2, 2, 2], 2) == [2, 2, 2]",
+    "assert window_maxima([1, 2, 3, 4, 5], 1) == [1, 2, 3, 4, 5]",
+    "assert window_maxima([5, 4, 3, 2, 1], 3) == [5, 4, 3]",
+    "assert window_maxima([1, 2, 3, 4, 5], 3) == [3, 4, 5]",
+    "assert window_maxima([-3, -1, -2], 2) == [-1, -1]",
+    "state = [12345]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\nfor _ in range(400):\n    n = 1 + rnd(14)\n    a = [rnd(9) - 4 for _ in range(n)]\n    b = 1 + rnd(n)\n    assert window_maxima(a, b) == [max(a[s:s + b]) for s in range(n - b + 1)], (a, b)\ndef blocks(a, b):\n    \"\"\"A different O(n) method: cut the list into blocks of b, and combine a suffix maximum with a prefix maximum.\"\"\"\n    n = len(a)\n    left = [0] * n\n    right = [0] * n\n    for i in range(n):\n        left[i] = a[i] if i % b == 0 else max(left[i - 1], a[i])\n    for i in range(n - 1, -1, -1):\n        right[i] = a[i] if i == n - 1 or (i + 1) % b == 0 else max(right[i + 1], a[i])\n    return [max(right[s], left[s + b - 1]) for s in range(n - b + 1)]",
+    "assert blocks([1, 3, -1, -3, 5, 3, 6, 7], 3) == [3, 3, 5, 5, 6, 7]",
+    "big = [(rnd(100000) - 50000) * 7919 for _ in range(100000)]\nfor b in (1, 2, 3, 99, 1000, 33333, 50000, 99999, 100000):\n    got = window_maxima(big, b)\n    assert len(got) == 100000 - b + 1, b\n    assert got == blocks(big, b), b",
+    "assert window_maxima(sorted(big), 40000) == blocks(sorted(big), 40000)",
+    "assert window_maxima(sorted(big, reverse=True), 40000) == blocks(sorted(big, reverse=True), 40000)"
+   ],
+   "hints": [
+    "When a new number arrives, which numbers already in the window can never be the largest of any later window?",
+    "Keep the positions of the numbers that still could be the largest, with the biggest value at the front. Which end do you drop from when a new, bigger number arrives, and which end when a position leaves the window?",
+    "Store positions, not values: the position tells you when the front has left the window, and `a[position]` gives the value."
+   ],
+   "solution": "from collections import deque\ndef window_maxima(a, b):\n    out = []\n    dq = deque()\n    for i, v in enumerate(a):\n        while dq and a[dq[-1]] <= v:\n            dq.pop()\n        dq.append(i)\n        if dq[0] <= i - b:\n            dq.popleft()\n        if i >= b - 1:\n            out.append(a[dq[0]])\n    return out\n",
+   "explanation": "**The slow way.** For every window, look at all `b` numbers and keep the largest: `(n - b + 1) * b` looks. For 3,000 numbers and windows of 1,000 that is 2,001,000 looks, and for 100,000 numbers and windows of 50,000 it is about 2.5 billion.\n\n**The observation.** When a new number `v` arrives, every number before it in the window that is **not larger than `v`** can never be the answer again: `v` is at least as big, and it stays in the window **longer**. So keep a **deque of positions**, with the values at those positions going **down** from the front to the back. A new number drops from the back every position whose value is not larger than it, and then goes in at the back. The **front** of the deque is then the largest number of the window. The only other change is at the front: when the front's position has left the window (it is `b` or more behind the new number), drop it.\n\n**Checking it.** The tests compare with looking at every window (400 random small lists), and with a different O(n) method (a prefix maximum and a suffix maximum in blocks of `b`) on 100,000 numbers with several window sizes, and on a sorted list and a reverse-sorted one, which are the two shapes that make the deque as long and as short as possible.\n\n**Complexity.** O(n) time: each position goes in once and comes out at most once, so there are at most `2n` moves, however large `b` is. O(b) memory for the deque. A mistake to avoid: keeping values in the deque and not positions, because then there is no way to see that the front has left the window."
+  },
   "parse-cookie-header": {
    "title": "Parse a Cookie Header",
    "topic": "strings-and-parsing",
@@ -227425,6 +227912,47 @@
    "solution": "def digit_sum(n):\n    if n < 10:\n        return n\n    return n % 10 + digit_sum(n // 10)\n",
    "explanation": "**The idea.** Cutting off the last digit makes the number smaller by a factor of ten, and the sum of the digits is the digit that was cut off plus the sum for what is left. A number with one digit is its own digit sum, which is the base case.\n\n**The depth.** One call for each digit, so at most 19 calls deep for a number of 10**18. Recursion that divides its input by 10 (or by 2) at every call stays shallow even for huge inputs, which is the best case for the call stack.\n\n**Complexity.** O(d) time and O(d) memory for d digits, which is O(log n).\n\n**Where it is used.** Check digits, digital roots, and any problem that processes a number one place at a time. The loop version does the same with `while n: total += n % 10; n //= 10`.\n\n**Mistakes to avoid.** Treating 0 as a special case that needs its own call: `n < 10` already covers it. Using `n / 10`, which is a float in Python, instead of `n // 10`. Forgetting `return` on the recursive call. Adding the digits as text and calling it recursion."
   },
+  "sum-of-min-and-max": {
+   "title": "Sum of Min and Max",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/02-queues-and-deques/README.md",
+   "description": "Add up the largest plus the smallest value of every window of B numbers, modulo 1,000,000,007, by keeping two deques of positions at once, one for the largest and one for the smallest.",
+   "related": [
+    {
+     "slug": "parking-ice-cream-truck",
+     "why": "The largest of every window with one deque: this problem keeps a second one for the smallest."
+    },
+    {
+     "slug": "max-and-min-of-all-subarrays",
+     "why": "The same largest and smallest of every subarray of one size, asked as one total."
+    },
+    {
+     "slug": "unique-letter",
+     "why": "Another stream where a queue drops the items from the front that have stopped being an answer."
+    }
+   ],
+   "statement": "Write `sum_min_max(a, b)`, which looks at every window of `b` consecutive values of `a` and returns the **sum, over all the windows, of the largest value plus the smallest value** of the window, **modulo 1,000,000,007**.\n\n- `1 <= b <= len(a) <= 100,000`. The values can be negative and as large as 10^9 in size. The result is in the range 0 to 1,000,000,006 (a negative total is brought into that range).\n- Finding the largest and the smallest of every window by looking at all its numbers is far too slow when `b` is large.\n\n**Examples**\n\n```python\nsum_min_max([2, 5, -1, 7, -3, -1, -2], 4)    # 18\nsum_min_max([1, 2, 3], 1)                    # 12\nsum_min_max([-5, -5], 2)                     # 999999997\n```\n\nFor the first one the four windows have (largest, smallest) = (7, -1), (7, -3), (7, -3) and (7, -3), which add up to 6 + 4 + 4 + 4 = 18. For the last one the only window gives -10, and -10 is 999,999,997 modulo 1,000,000,007.",
+   "starter": "def sum_min_max(a, b):\n    \"\"\"Return the sum of (largest + smallest) over all windows of b consecutive values, modulo 1000000007.\"\"\"\n    ...\n",
+   "tests": [
+    "assert sum_min_max([2, 5, -1, 7, -3, -1, -2], 4) == 18",
+    "assert sum_min_max([1, 2, 3], 1) == 12",
+    "assert sum_min_max([-5, -5], 2) == 999999997",
+    "assert sum_min_max([7], 1) == 14",
+    "assert sum_min_max([3, 1, 2], 3) == 4",
+    "state = [4321]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\ndef slow(a, b):\n    return sum(max(a[s:s + b]) + min(a[s:s + b]) for s in range(len(a) - b + 1)) % 1000000007\nfor _ in range(400):\n    n = 1 + rnd(14)\n    a = [rnd(9) - 4 for _ in range(n)]\n    b = 1 + rnd(n)\n    assert sum_min_max(a, b) == slow(a, b), (a, b)\nfor _ in range(100):\n    n = 1 + rnd(12)\n    a = [(rnd(2001) - 1000) * 1000000 for _ in range(n)]\n    b = 1 + rnd(n)\n    assert sum_min_max(a, b) == slow(a, b), (a, b)\ndef blocks(a, b):\n    \"\"\"A different O(n) method for the largest and the smallest: block prefix and suffix, once with max and once with min.\"\"\"\n    n = len(a)\n    total = 0\n    for f in (max, min):\n        left = [0] * n\n        right = [0] * n\n        for i in range(n):\n            left[i] = a[i] if i % b == 0 else f(left[i - 1], a[i])\n        for i in range(n - 1, -1, -1):\n            right[i] = a[i] if i == n - 1 or (i + 1) % b == 0 else f(right[i + 1], a[i])\n        total += sum(f(right[s], left[s + b - 1]) for s in range(n - b + 1))\n    return total % 1000000007\nbig = [(rnd(1000001) - 500000) * 2000 for _ in range(100000)]\nfor b in (2, 33333, 100000):\n    assert sum_min_max(big, b) == blocks(big, b), b",
+    "assert sum_min_max(sorted(big), 40000) == blocks(sorted(big), 40000)",
+    "huge = [10 ** 9 if i % 2 else -(10 ** 9) for i in range(20000)]",
+    "assert sum_min_max(huge, 3) == blocks(huge, 3)"
+   ],
+   "hints": [
+    "Solve the largest first, with the deque from the last problem. What would the deque for the smallest look like?",
+    "Keep two deques of positions at once: one with the values going down (the largest at the front) and one with the values going up (the smallest at the front). Both drop the front when it has left the window.",
+    "Once the window is full, add the front of both, and take the sum modulo 1,000,000,007 at every step."
+   ],
+   "solution": "from collections import deque\ndef sum_min_max(a, b):\n    mod = 10 ** 9 + 7\n    big, small = deque(), deque()\n    total = 0\n    for i, v in enumerate(a):\n        while big and a[big[-1]] <= v:\n            big.pop()\n        while small and a[small[-1]] >= v:\n            small.pop()\n        big.append(i)\n        small.append(i)\n        if big[0] <= i - b:\n            big.popleft()\n        if small[0] <= i - b:\n            small.popleft()\n        if i >= b - 1:\n            total = (total + a[big[0]] + a[small[0]]) % mod\n    return total\n",
+   "explanation": "**The slow way.** For every window take the `max` and the `min` of its `b` numbers: about `2b` looks per window, which is 1,821,400 looks for 2,000 numbers and windows of 700.\n\n**The observation.** It is the last problem twice. A deque of positions with the values going **down** gives the largest of the window at its front, and a second deque with the values going **up** gives the smallest at its front. Both are updated on every new number, and both drop the front when it has left the window. Once the window is full, add `a[big[0]] + a[small[0]]` to the total.\n\n**The traps.** The total is taken **modulo 1,000,000,007** at every step, so it never grows large. And the sum can be negative before the modulo: Python's `%` already returns a number from 0 up, but in a language where `%` of a negative number is negative, add the modulus and take it again.\n\n**Checking it.** The tests compare with the slow way on 400 small lists and on 100 lists of large values (up to 10^9 in size), and with a different O(n) method on 100,000 numbers with several window sizes, on a sorted list (an extreme shape of the deques), and on a list that alternates between -10^9 and 10^9.\n\n**Complexity.** O(n) time (each position goes into each deque once and leaves at most once) and O(b) memory. A mistake to avoid: popping from the wrong comparison, `<=` for the largest and `>=` for the smallest, which makes one of the two deques useless."
+  },
   "sum-the-difference": {
    "title": "Sum the Difference",
    "topic": "arrays-and-hashing",
@@ -229147,6 +229675,50 @@
    ],
    "solution": "def unique_elements(nums):\n    moves = 0\n    last = None\n    for x in sorted(nums):\n        if last is not None and x <= last:\n            moves += last + 1 - x\n            last += 1\n        else:\n            last = x\n    return moves\n",
    "explanation": "**The idea.** After the moves the values are all different, so, written in order, each is **above** the one before it. In the sorted list, walk along and keep `last`, the value the previous item ended up with. An item that is already above `last` stays as it is. An item that is not (it is equal to or below `last`) has to be raised to `last + 1`, and the raise, `last + 1 - x`, is the number of moves it costs. Raising it as little as possible leaves the most room for the items after it, so this takes the fewest moves in all.\n\n**The slow way.** Take the items one at a time and, while the value is already taken, add 1 and count a move. It is right (the tests use it to check), but it costs as many steps as the answer: for 100,000 equal values, 4,999,950,000. The sort and one pass cost about `n * log2(n)`.\n\n**Checking it.** The tests compare with the move-at-a-time way for 300 random lists, with trying **every** set of final values for 80 tiny lists, and use three big lists whose answers are known without running anything: 100,000 equal values (they become `4, 5, ..., n + 3`, so `n * (n - 1) / 2`), the values `0, 0, 1, 1, 2, 2, ...` (they must become `0, 1, ..., n - 1`, and the answer is the sum of those minus the sum of the values: 2,500,000,000), and a shuffle of `0 .. n - 1` (already different, so 0).\n\n**Complexity.** O(n log n) time and O(n) memory for the sorted copy. Mistakes to avoid: `<` instead of `<=` (an equal value is not raised), counting `1` for each raise instead of `last + 1 - x`, forgetting to move `last` up by one after a raise, and starting `last` at 0, which raises zeros and negative values."
+  },
+  "unique-letter": {
+   "title": "Unique Letter",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/02-queues-and-deques/README.md",
+   "description": "For every prefix of a stream of letters, report the first letter that has not appeared again, or # if there is none, by keeping a queue of the letters seen once and dropping the front while it has repeated.",
+   "related": [
+    {
+     "slug": "first-repeating-element",
+     "why": "The mirror problem: the first element that does repeat, found with a dictionary of counts."
+    },
+    {
+     "slug": "task-scheduling",
+     "why": "Another queue where the front is dealt with before anything behind it."
+    },
+    {
+     "slug": "queue-using-two-stacks",
+     "why": "The queue that this problem uses, built out of two stacks."
+    }
+   ],
+   "statement": "Letters arrive one at a time. After each letter, you must say which letter is the **first one that has not been repeated** among the letters that have arrived so far: the first letter, in the order they arrived, that appears **exactly once** in the stream up to now. If every letter so far has appeared at least twice, the answer is `#`.\n\nWrite `first_unique(s)`, which takes a string `s` of lowercase letters and returns a string of the **same length**: character `i` is the answer after the letters `s[0]` to `s[i]` have arrived.\n\n- `1 <= len(s) <= 100,000`. Counting the letters of every prefix again from the start takes far too long for the large tests.\n\n**Examples**\n\n```python\nfirst_unique(\"abadbc\")    # \"aabbdd\"\nfirst_unique(\"aabb\")      # \"a#b#\"\nfirst_unique(\"z\")         # \"z\"\n```\n\nFor `abadbc`: after `a` the answer is a; after `ab` it is a; after `aba` the a has repeated, so it is b; after `abad` it is still b; after `abadb` both a and b have repeated, so it is d; and after `abadbc` it is still d.",
+   "starter": "def first_unique(s):\n    \"\"\"Return, for every prefix of s, the first letter that appears once in it, or # if there is none.\"\"\"\n    ...\n",
+   "tests": [
+    "assert first_unique(\"abadbc\") == \"aabbdd\"",
+    "assert first_unique(\"aabb\") == \"a#b#\"",
+    "assert first_unique(\"z\") == \"z\"",
+    "assert first_unique(\"aa\") == \"a#\"",
+    "assert first_unique(\"abcabc\") == \"aaabc#\"",
+    "assert first_unique(\"aabcc\") == \"a#bbb\"",
+    "state = [999]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\ndef slow(s):\n    out = []\n    for end in range(1, len(s) + 1):\n        p = s[:end]\n        out.append(next((c for c in p if p.count(c) == 1), \"#\"))\n    return \"\".join(out)\nfor _ in range(400):\n    s = \"\".join(\"abcd\"[rnd(4)] for _ in range(1 + rnd(14)))\n    assert first_unique(s) == slow(s), s\nfor _ in range(100):\n    s = \"\".join(\"abcdefghijklmnopqrstuvwxyz\"[rnd(26)] for _ in range(1 + rnd(60)))\n    assert first_unique(s) == slow(s), s\ndef by_heap(s):\n    \"\"\"A different method: a heap of the first positions of the letters seen, with the repeated ones dropped from the top.\"\"\"\n    import heapq\n    count = {}\n    heap = []\n    out = []\n    for i, ch in enumerate(s):\n        count[ch] = count.get(ch, 0) + 1\n        if count[ch] == 1:\n            heapq.heappush(heap, (i, ch))\n        while heap and count[heap[0][1]] > 1:\n            heapq.heappop(heap)\n        out.append(heap[0][1] if heap else \"#\")\n    return \"\".join(out)\nletters = \"abcdefghijklmnopqrstuvwxyz\"\nbig = \"\".join(letters[rnd(26)] for _ in range(100000))",
+    "assert first_unique(big) == by_heap(big)",
+    "assert first_unique(letters * 3846) == by_heap(letters * 3846)",
+    "assert first_unique(letters + letters[::-1] + \"q\" * 99000) == by_heap(letters + letters[::-1] + \"q\" * 99000)",
+    "assert first_unique(\"a\" * 100000) == \"a\" + \"#\" * 99999",
+    "assert first_unique(letters) == letters[0] * 26"
+   ],
+   "hints": [
+    "Once a letter has appeared twice, can it ever be the answer again?",
+    "Keep a count for every letter and a queue of the letters in the order they arrived. Which letters do you drop from the queue, and from which end?",
+    "After counting the new letter and putting it in the queue, drop letters from the front while the front's count is more than 1."
+   ],
+   "solution": "from collections import deque\ndef first_unique(s):\n    count = {}\n    queue = deque()\n    out = []\n    for ch in s:\n        count[ch] = count.get(ch, 0) + 1\n        queue.append(ch)\n        while queue and count[queue[0]] > 1:\n            queue.popleft()\n        out.append(queue[0] if queue else \"#\")\n    return \"\".join(out)\n",
+   "explanation": "**The slow way.** After every letter, count the letters of the prefix and look for the first one that appears once: about `2 * k` looks for a prefix of length `k`, which is 4,002,000 looks for 2,000 letters and about 10^10 for 100,000.\n\n**The observation.** Keep a **count** of every letter, and a **queue** of the letters in the order they arrived. The answer is the first letter in the queue that has still not repeated. A letter that has repeated can **never be an answer again**, because its count only grows. So after each new letter, drop letters from the **front** of the queue while the front's count is more than 1. What is left at the front, if anything, is the answer; if the queue is empty the answer is `#`. Every letter goes into the queue once and leaves at most once.\n\n**Checking it.** The tests compare with counting every prefix (400 small strings over 4 letters, 100 over 26 letters), and with a different method (a heap of the first positions of the letters, with the repeated ones dropped from the top) on 100,000 letters, on the alphabet repeated, on a string where one letter fills nearly all the stream, and on 100,000 equal letters.\n\n**Complexity.** O(n) time and O(alphabet) memory for the counts, and the queue holds at most `n` letters. A mistake to avoid: dropping only one letter from the front instead of all the repeated ones, or looking at the front's count before the new letter has been counted."
   },
   "unique-paths": {
    "title": "Unique Paths",
