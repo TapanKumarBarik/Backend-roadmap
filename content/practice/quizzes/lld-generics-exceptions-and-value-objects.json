@@ -1,0 +1,441 @@
+{
+  "title": "LLD: generics, exceptions and value objects",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/03-generics-exceptions-and-value-objects/README.md",
+  "description": "Value objects and entities, exception versus result, error hierarchies that carry data, and one generic repository for every entity.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `@dataclass(frozen=True)` NOT protect against?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changing a `list` stored inside a field"
+        },
+        {
+          "id": "b",
+          "text": "Rebinding a field with `obj.x = 1`"
+        },
+        {
+          "id": "c",
+          "text": "Comparing two objects with `==`"
+        },
+        {
+          "id": "d",
+          "text": "Using the object as a dictionary key (when its fields are hashable)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`frozen` stops rebinding, not mutation of a mutable object inside; use a `tuple`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is primitive obsession?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using too many classes"
+        },
+        {
+          "id": "b",
+          "text": "Using `int` for every loop"
+        },
+        {
+          "id": "c",
+          "text": "Passing raw strings and numbers where a small self-checking type belongs"
+        },
+        {
+          "id": "d",
+          "text": "Avoiding generics"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Wrap `email: str` and `price: float` in `Email` and `Money`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A form sends `\"not-an-email\"`. What is the best way to report it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`raise Exception(\"error\")`"
+        },
+        {
+          "id": "b",
+          "text": "Return a result with a reason, such as `Err(\"invalid email\")`"
+        },
+        {
+          "id": "c",
+          "text": "Return `None`"
+        },
+        {
+          "id": "d",
+          "text": "`except: pass`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Bad user input is an expected outcome, so it belongs in the return type."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Adding `Money(1, \"USD\")` to `Money(1, \"EUR\")` is a...",
+      "options": [
+        {
+          "id": "a",
+          "text": "Programmer error, so it raises a named exception"
+        },
+        {
+          "id": "b",
+          "text": "Normal outcome to return as a `Result`"
+        },
+        {
+          "id": "c",
+          "text": "Network failure"
+        },
+        {
+          "id": "d",
+          "text": "Message to show the user"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No correct caller does this; fail fast."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `raise DomainError(\"...\") from e` add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The error is hidden"
+        },
+        {
+          "id": "b",
+          "text": "The error is retried"
+        },
+        {
+          "id": "c",
+          "text": "The error becomes a warning"
+        },
+        {
+          "id": "d",
+          "text": "The original error is kept as `__cause__`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The traceback tells the whole story."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In C#, what is wrong with `catch (Exception ex) { throw ex; }`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It does not compile"
+        },
+        {
+          "id": "b",
+          "text": "It swallows the error"
+        },
+        {
+          "id": "c",
+          "text": "It resets the stack trace, hiding where the failure began"
+        },
+        {
+          "id": "d",
+          "text": "It makes the method async"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use `throw;` to rethrow, or wrap with an inner exception."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a bound such as `TypeVar(\"T\", bound=HasId)` give you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A faster repository"
+        },
+        {
+          "id": "b",
+          "text": "The checker knows every `T` has an `id`, so `entity.id` is allowed"
+        },
+        {
+          "id": "c",
+          "text": "Runtime type checking in Python"
+        },
+        {
+          "id": "d",
+          "text": "A repository that stores only strings"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It documents and checks what the type must offer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens at runtime in Python for `Box[int](\"text\")`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs; generics are erased and only a static checker would complain"
+        },
+        {
+          "id": "b",
+          "text": "A `TypeError`"
+        },
+        {
+          "id": "c",
+          "text": "A `SyntaxError`"
+        },
+        {
+          "id": "d",
+          "text": "`\"text\"` is converted to an int"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In C#, `new Box<int>(\"text\")` does not compile."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How is a value object compared?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By its ID"
+        },
+        {
+          "id": "b",
+          "text": "By its memory address"
+        },
+        {
+          "id": "c",
+          "text": "By its hash only"
+        },
+        {
+          "id": "d",
+          "text": "By all its fields"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Two `Money(5, \"USD\")` are the same value."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How is an entity compared?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By all its fields"
+        },
+        {
+          "id": "b",
+          "text": "By its ID"
+        },
+        {
+          "id": "c",
+          "text": "By its memory address only"
+        },
+        {
+          "id": "d",
+          "text": "By its class name"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A customer who changes address is still the same customer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should a value object check its rules?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In every method that uses it"
+        },
+        {
+          "id": "b",
+          "text": "In the caller, before creating it"
+        },
+        {
+          "id": "c",
+          "text": "Once, in the constructor"
+        },
+        {
+          "id": "d",
+          "text": "In a separate `validate()` after creating it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A valid `Email` can then never be invalid."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should an exception carry besides a message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The data a caller needs, such as `balance` and `requested`"
+        },
+        {
+          "id": "b",
+          "text": "A copy of the whole program state"
+        },
+        {
+          "id": "c",
+          "text": "The user's password"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; the message is enough"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The caller reads the numbers instead of parsing text."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is `except Exception: pass` a bad habit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "It hides real bugs and the caller carries on with a bad value"
+        },
+        {
+          "id": "c",
+          "text": "It only catches `ValueError`"
+        },
+        {
+          "id": "d",
+          "text": "It is a syntax error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Catch the specific error you can handle."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which is the correct reason to prefer a returned result for parsing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Results are always faster than exceptions in Python"
+        },
+        {
+          "id": "b",
+          "text": "Exceptions cannot carry data"
+        },
+        {
+          "id": "c",
+          "text": "A failure is a normal outcome, and the return type makes the caller look at it"
+        },
+        {
+          "id": "d",
+          "text": "Results work only in C#"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Exceptions are for bugs and broken infrastructure."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is `List<Dog>` not a `List<Animal>` in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dogs are not animals"
+        },
+        {
+          "id": "b",
+          "text": "Lists cannot be generic"
+        },
+        {
+          "id": "c",
+          "text": "Generics are erased"
+        },
+        {
+          "id": "d",
+          "text": "The callee could add a `Cat`, so a list of dogs would hold a cat"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A read-only `IEnumerable<out T>` is covariant, so that conversion is allowed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main benefit of one generic `Repository[T]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No copy-paste per entity and no casts, with type safety kept"
+        },
+        {
+          "id": "b",
+          "text": "It makes queries faster"
+        },
+        {
+          "id": "c",
+          "text": "It removes the need for IDs"
+        },
+        {
+          "id": "d",
+          "text": "It stores data in a file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "But do not make everything generic: one entity can use a concrete class."
+    }
+  ]
+}

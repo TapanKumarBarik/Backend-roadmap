@@ -1,0 +1,50 @@
+{
+  "title": "Money Value Object",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/03-generics-exceptions-and-value-objects/README.md",
+  "description": "Write an immutable Money in whole cents with a currency, where adding two currencies is a programmer error with its own exception type.",
+  "related": [
+    {
+      "slug": "email-value-object",
+      "why": "Also validated once, in the constructor."
+    },
+    {
+      "slug": "typed-repository",
+      "why": "Also about an error type that callers can catch precisely."
+    }
+  ],
+  "statement": "Write the class `Money` and an error class `CurrencyMismatch`:\n\n- `CurrencyMismatch` is a subclass of `ValueError`.\n- `Money(cents, currency)`: `cents` is a whole number of at least 0 and `currency` is exactly **three upper-case letters** (`\"USD\"`). Otherwise raise `ValueError`. (A `bool` is not a whole number here.)\n- `cents` and `currency` are read-only properties.\n- `add(other)` returns a **new** `Money` with the cents added. If the currencies differ it raises `CurrencyMismatch`. If `other` is not a `Money`, raise `TypeError`.\n- `times(qty)` returns a new `Money` with the cents multiplied. `qty` must be a whole number of at least 0, otherwise `ValueError`.\n- Two `Money` are equal when cents and currency are equal; they hash the same and can be put in a set.\n- `str(money)` is the amount with two decimals, a space, and the currency: `Money(1250, \"USD\")` gives `\"12.50 USD\"`.\n\n**Examples**\n\n```python\nprice = Money(1999, \"USD\")\nprice.times(3) == Money(5997, \"USD\")      # True\nstr(price.add(Money(1, \"USD\")))            # '20.00 USD'\nprice.add(Money(1, \"EUR\"))                  # raises CurrencyMismatch\n```",
+  "starter": "class CurrencyMismatch(ValueError):\n    pass\n\n\nclass Money:\n    def __init__(self, cents, currency):\n        ...\n\n    @property\n    def cents(self):\n        ...\n\n    @property\n    def currency(self):\n        ...\n\n    def add(self, other):\n        ...\n\n    def times(self, qty):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(CurrencyMismatch, ValueError)",
+    "price = Money(1999, \"USD\")",
+    "assert price.cents == 1999 and price.currency == \"USD\"",
+    "assert price.times(3) == Money(5997, \"USD\") and price.times(0) == Money(0, \"USD\")",
+    "assert price.add(Money(1, \"USD\")) == Money(2000, \"USD\")",
+    "assert price == Money(1999, \"USD\") and price != Money(1999, \"EUR\") and price != Money(2000, \"USD\")",
+    "assert price != 1999",
+    "assert str(Money(1250, \"USD\")) == \"12.50 USD\" and str(Money(5, \"EUR\")) == \"0.05 EUR\" and str(Money(0, \"GBP\")) == \"0.00 GBP\"",
+    "assert str(Money(123456, \"USD\")) == \"1234.56 USD\"",
+    "assert raises(CurrencyMismatch, price.add, Money(1, \"EUR\"))",
+    "assert raises(TypeError, price.add, 5) and raises(TypeError, price.add, None)",
+    "assert raises(ValueError, Money, -1, \"USD\") and raises(ValueError, Money, 1.5, \"USD\") and raises(ValueError, Money, True, \"USD\")",
+    "assert raises(ValueError, Money, 1, \"usd\") and raises(ValueError, Money, 1, \"US\") and raises(ValueError, Money, 1, \"USDD\")",
+    "assert raises(ValueError, Money, 1, \"U5D\") and raises(ValueError, Money, 1, None) and raises(ValueError, Money, 1, 5)",
+    "assert raises(ValueError, price.times, -1) and raises(ValueError, price.times, 1.5) and raises(ValueError, price.times, True)",
+    "assert raises(AttributeError, setattr, price, \"cents\", 1) and raises(AttributeError, setattr, price, \"currency\", \"EUR\")",
+    "assert price.cents == 1999",
+    "a = price.add(Money(1, \"USD\"))",
+    "assert a is not price and price.cents == 1999",
+    "assert len({Money(5, \"USD\"), Money(5, \"USD\"), Money(5, \"EUR\")}) == 2",
+    "assert {Money(5, \"USD\"): \"five\"}[Money(5, \"USD\")] == \"five\""
+  ],
+  "hints": [
+    "Store `cents` and `currency` in private attributes with read-only properties.",
+    "Define `__eq__` and `__hash__` together, both based on the pair `(cents, currency)`.",
+    "For the text, use `cents // 100` and `cents % 100` with `:02d`, not a float."
+  ],
+  "solution": "class CurrencyMismatch(ValueError):\n    pass\n\n\nclass Money:\n    def __init__(self, cents, currency):\n        if type(cents) is not int or cents < 0:\n            raise ValueError(\"cents must be a whole number of at least 0\")\n        if not (isinstance(currency, str) and len(currency) == 3 and currency.isascii() and currency.isalpha() and currency.isupper()):\n            raise ValueError(\"currency must be three upper-case letters\")\n        self._cents = cents\n        self._currency = currency\n\n    @property\n    def cents(self):\n        return self._cents\n\n    @property\n    def currency(self):\n        return self._currency\n\n    def add(self, other):\n        if not isinstance(other, Money):\n            raise TypeError(\"can only add Money to Money\")\n        if other._currency != self._currency:\n            raise CurrencyMismatch(f\"{self._currency} vs {other._currency}\")\n        return Money(self._cents + other._cents, self._currency)\n\n    def times(self, qty):\n        if type(qty) is not int or qty < 0:\n            raise ValueError(\"qty must be a whole number of at least 0\")\n        return Money(self._cents * qty, self._currency)\n\n    def __eq__(self, other):\n        return isinstance(other, Money) and (self._cents, self._currency) == (other._cents, other._currency)\n\n    def __hash__(self):\n        return hash((self._cents, self._currency))\n\n    def __str__(self):\n        return f\"{self._cents // 100}.{self._cents % 100:02d} {self._currency}\"\n",
+  "explanation": "Money is a **value object**: it checks itself once in the constructor, has no setters, and every \"change\" (`add`, `times`) builds a **new** object, so two places holding the same price can never disturb each other.\n\nMixing currencies is a **programmer error**, not something a correct caller should expect, so it raises, with its own subclass `CurrencyMismatch` so a caller who wants to can catch exactly that. `type(x) is not int` also rejects `True`, which `isinstance(True, int)` would let through.\n\nCents are stored as an `int`, so `str` uses integer division: `1250 // 100` is `12` and `1250 % 100` is `50`, formatted with two digits. No float is involved, so there is nothing to drift."
+}

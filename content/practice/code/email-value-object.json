@@ -1,0 +1,47 @@
+{
+  "title": "Email Value Object",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/03-generics-exceptions-and-value-objects/README.md",
+  "description": "Write an Email value object that is valid from the moment it exists, equal by value, and has a parse that reports a reason instead of raising.",
+  "related": [
+    {
+      "slug": "money-value-object",
+      "why": "Also an immutable value that checks itself in the constructor."
+    },
+    {
+      "slug": "typed-repository",
+      "why": "Also about telling a caller exactly what went wrong."
+    }
+  ],
+  "statement": "Passing a raw string around means everyone re-checks it. Write a class `Email` so that **an invalid one cannot exist**:\n\n- `Email(raw)` strips spaces from both ends and lowercases the text, then checks it. It is valid when it has **exactly one `@`**, something before the `@`, a domain after it that contains a `.` which is **neither its first nor its last character**, and **no spaces** anywhere. Otherwise raise `ValueError`. (`raw` that is not text also raises `ValueError`.)\n- `value` is a read-only property: the cleaned text.\n- Two emails with the same cleaned text are equal (`==`) and hash the same, so they work in a set. An `Email` is never equal to a plain string.\n- `str(email)` is the cleaned text.\n- `Email.parse(raw)` is a class method that **never raises**. It returns a pair `(email, error)`: on success `(Email, None)`, on failure `(None, \"invalid email\")`.\n\n**Examples**\n\n```python\nEmail(\"  Asha@Example.com \").value        # 'asha@example.com'\nEmail(\"a@b.co\") == Email(\"A@B.CO\")        # True\nEmail.parse(\"nope\")                        # (None, 'invalid email')\nEmail.parse(\"a@b.co\")[1]                   # None\n```",
+  "starter": "class Email:\n    def __init__(self, raw):\n        ...\n\n    @property\n    def value(self):\n        ...\n\n    @classmethod\n    def parse(cls, raw):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert Email(\"  Asha@Example.com \").value == \"asha@example.com\"",
+    "assert str(Email(\"A@B.CO\")) == \"a@b.co\"",
+    "assert Email(\"a@b.co\") == Email(\"A@B.CO\") and Email(\"a@b.co\") != Email(\"c@b.co\")",
+    "assert Email(\"a@b.co\") != \"a@b.co\"",
+    "assert len({Email(\"a@b.co\"), Email(\"A@b.co\"), Email(\"x@y.io\")}) == 2",
+    "assert raises(ValueError, Email, \"nope\") and raises(ValueError, Email, \"\")",
+    "assert raises(ValueError, Email, \"a@b\") and raises(ValueError, Email, \"@b.co\") and raises(ValueError, Email, \"a@\")",
+    "assert raises(ValueError, Email, \"a@@b.co\") and raises(ValueError, Email, \"a@b@c.co\")",
+    "assert raises(ValueError, Email, \"a b@c.co\") and raises(ValueError, Email, \"a@b .co\")",
+    "assert raises(ValueError, Email, \"a@.co\") and raises(ValueError, Email, \"a@b.\")",
+    "assert raises(ValueError, Email, None) and raises(ValueError, Email, 42)",
+    "assert Email(\"first.last+tag@sub.example.org\").value == \"first.last+tag@sub.example.org\"",
+    "assert raises(AttributeError, setattr, Email(\"a@b.co\"), \"value\", \"x@y.zz\")",
+    "assert Email.parse(\"A@B.CO\")[1] is None and Email.parse(\"A@B.CO\")[0] == Email(\"a@b.co\")",
+    "assert Email.parse(\"nope\") == (None, \"invalid email\")",
+    "assert Email.parse(None) == (None, \"invalid email\") and Email.parse(\"a@b\") == (None, \"invalid email\")",
+    "assert isinstance(Email.parse(\"a@b.co\")[0], Email)",
+    "assert Email.parse(\" a@b.co \")[0].value == \"a@b.co\""
+  ],
+  "hints": [
+    "Clean the text first, then check it, and keep the cleaned text in a private attribute.",
+    "`text.partition(\"@\")` gives you `(before, \"@\" or \"\", after)` in one step.",
+    "`parse` can call the constructor inside a `try` and turn a `ValueError` into `(None, \"invalid email\")`."
+  ],
+  "solution": "class Email:\n    def __init__(self, raw):\n        if not isinstance(raw, str):\n            raise ValueError(\"email must be text\")\n        text = raw.strip().lower()\n        local, at, domain = text.partition(\"@\")\n        valid = (\n            at == \"@\"\n            and local != \"\"\n            and \"@\" not in domain\n            and \" \" not in text\n            and \".\" in domain\n            and not domain.startswith(\".\")\n            and not domain.endswith(\".\")\n        )\n        if not valid:\n            raise ValueError(f\"invalid email: {raw!r}\")\n        self._value = text\n\n    @property\n    def value(self):\n        return self._value\n\n    @classmethod\n    def parse(cls, raw):\n        try:\n            return cls(raw), None\n        except ValueError:\n            return None, \"invalid email\"\n\n    def __eq__(self, other):\n        return isinstance(other, Email) and self._value == other._value\n\n    def __hash__(self):\n        return hash(self._value)\n\n    def __str__(self):\n        return self._value\n",
+  "explanation": "All the checking is in `__init__`, so the rest of a program that holds an `Email` never has to ask \"is this valid?\". The text is cleaned **first** (strip, lowercase), and then checked, so `\"  Asha@Example.com \"` and `\"asha@example.com\"` are the same value.\n\n`partition(\"@\")` splits at the first `@`; checking `\"@\" not in domain` then rules out a second one. A value object is equal **by value**, so `__eq__` compares the cleaned text and `__hash__` hashes it (defining `__eq__` removes the default hash). Comparing with `isinstance(other, Email)` is why an `Email` never equals a plain string.\n\n`parse` is the \"expected failure\" door: it catches the constructor's `ValueError` and returns a pair with a reason, so a form handler can show the message without a `try`."
+}

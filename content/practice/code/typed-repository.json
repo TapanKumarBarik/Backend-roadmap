@@ -1,0 +1,54 @@
+{
+  "title": "Typed Repository",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/03-generics-exceptions-and-value-objects/README.md",
+  "description": "Write a repository for any entity that has an id, whose two error types carry the id, and where a failed add changes nothing.",
+  "related": [
+    {
+      "slug": "email-value-object",
+      "why": "Also about reporting an expected problem precisely."
+    },
+    {
+      "slug": "money-value-object",
+      "why": "Also about error classes callers can catch on purpose."
+    }
+  ],
+  "statement": "An **entity** is any object with an `id` attribute. Write two error classes and a repository that stores any entity by its id:\n\n- `DuplicateId(Exception)` and `NotFound(Exception)`. Each takes the id and keeps it as `entity_id`. `str(error)` for either one contains the id.\n- `Repository()` starts empty.\n- `add(entity)` stores it under `entity.id`. If that id is already stored it raises `DuplicateId` and **changes nothing**.\n- `get(entity_id)` returns the stored entity, or raises `NotFound`.\n- `find(entity_id)` returns the stored entity, or `None` when there is no such id (it never raises).\n- `remove(entity_id)` removes and returns the entity, or raises `NotFound`.\n- `all()` returns a **tuple** of the entities in the order they were added (a copy).\n- `len(repo)` is the number of stored entities.\n\nThe repository must work for **any** kind of entity, and must not check what type it holds.\n\n**Examples**\n\n```python\nrepo = Repository()\nrepo.add(customer)               # customer.id == \"c1\"\nrepo.get(\"c1\") is customer       # True\nrepo.add(customer)               # raises DuplicateId (entity_id == \"c1\")\nrepo.find(\"zz\")                  # None\n```",
+  "starter": "class DuplicateId(Exception):\n    def __init__(self, entity_id):\n        ...\n\n\nclass NotFound(Exception):\n    def __init__(self, entity_id):\n        ...\n\n\nclass Repository:\n    def __init__(self):\n        ...\n\n    def add(self, entity):\n        ...\n\n    def get(self, entity_id):\n        ...\n\n    def find(self, entity_id):\n        ...\n\n    def remove(self, entity_id):\n        ...\n\n    def all(self):\n        ...\n\n    def __len__(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Customer:\n    def __init__(self, id, name):\n        self.id = id\n        self.name = name\nclass Product:\n    def __init__(self, id):\n        self.id = id\nrepo = Repository()",
+    "assert len(repo) == 0 and repo.all() == ()",
+    "c1, c2 = Customer(\"c1\", \"Asha\"), Customer(\"c2\", \"Ravi\")\nrepo.add(c1)\nrepo.add(c2)",
+    "assert len(repo) == 2 and repo.get(\"c1\") is c1 and repo.get(\"c2\") is c2",
+    "assert repo.all() == (c1, c2) and isinstance(repo.all(), tuple)",
+    "assert raises(DuplicateId, repo.add, Customer(\"c1\", \"Other\")) and repo.get(\"c1\") is c1 and len(repo) == 2",
+    "assert repo.all() == (c1, c2)",
+    "try:\n    repo.add(Customer(\"c2\", \"X\"))\nexcept DuplicateId as e:\n    assert e.entity_id == \"c2\" and \"c2\" in str(e)",
+    "assert repo.find(\"c1\") is c1 and repo.find(\"zz\") is None",
+    "assert raises(NotFound, repo.get, \"zz\")",
+    "try:\n    repo.get(\"zz\")\nexcept NotFound as e:\n    assert e.entity_id == \"zz\" and \"zz\" in str(e)",
+    "assert not issubclass(NotFound, DuplicateId) and not issubclass(DuplicateId, NotFound)",
+    "assert repo.remove(\"c1\") is c1 and len(repo) == 1 and repo.find(\"c1\") is None",
+    "assert raises(NotFound, repo.remove, \"c1\") and len(repo) == 1",
+    "assert repo.all() == (c2,)",
+    "repo.add(c1)",
+    "assert repo.all() == (c2, c1)",
+    "mixed = Repository()\nmixed.add(Product(\"p1\"))\nmixed.add(Customer(\"p2\", \"Z\"))",
+    "assert len(mixed) == 2 and mixed.get(\"p1\").id == \"p1\"",
+    "snap = mixed.all()\nmixed.add(Product(\"p3\"))",
+    "assert len(snap) == 2 and len(mixed.all()) == 3",
+    "other = Repository()",
+    "assert len(other) == 0 and len(repo) == 2",
+    "assert issubclass(DuplicateId, Exception) and issubclass(NotFound, Exception)",
+    "n = Repository()\nn.add(Product(7))",
+    "assert n.get(7).id == 7 and n.find(\"7\") is None"
+  ],
+  "hints": [
+    "Store the entities in a private dictionary keyed by `entity.id`. A dictionary also remembers insertion order.",
+    "Give each error class an `__init__` that calls `super().__init__(message)` and sets `self.entity_id`.",
+    "In `add`, raise before you store anything. `dict.get` returns `None` for a missing key, which is all `find` needs."
+  ],
+  "solution": "class DuplicateId(Exception):\n    def __init__(self, entity_id):\n        super().__init__(f\"duplicate id {entity_id}\")\n        self.entity_id = entity_id\n\n\nclass NotFound(Exception):\n    def __init__(self, entity_id):\n        super().__init__(f\"no entity with id {entity_id}\")\n        self.entity_id = entity_id\n\n\nclass Repository:\n    def __init__(self):\n        self._items = {}\n\n    def add(self, entity):\n        if entity.id in self._items:\n            raise DuplicateId(entity.id)\n        self._items[entity.id] = entity\n\n    def get(self, entity_id):\n        if entity_id not in self._items:\n            raise NotFound(entity_id)\n        return self._items[entity_id]\n\n    def find(self, entity_id):\n        return self._items.get(entity_id)\n\n    def remove(self, entity_id):\n        if entity_id not in self._items:\n            raise NotFound(entity_id)\n        return self._items.pop(entity_id)\n\n    def all(self):\n        return tuple(self._items.values())\n\n    def __len__(self):\n        return len(self._items)\n",
+  "explanation": "The repository only ever uses `entity.id`, so it works for customers, products and anything else with an `id`: one implementation, no per-entity copies. (In a typed language you would write `Repository[T]` with a bound such as `HasId`; Python's duck typing gives you the same result without declaring it.)\n\nEach error type carries the **data** (`entity_id`) as well as a message, so a caller can react to it instead of parsing text, and the two types are separate so a caller can catch exactly the one it expects. `add` checks **before** it stores, so a refused call leaves the repository untouched. `get` raises because \"not there\" is a bug when you expected it; `find` returns `None` for the callers who think absence is normal. `all()` returns a tuple copy, so nobody can edit the inside."
+}

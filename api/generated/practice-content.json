@@ -125882,6 +125882,447 @@
     }
    ]
   },
+  "lld-generics-exceptions-and-value-objects": {
+   "title": "LLD: generics, exceptions and value objects",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/03-generics-exceptions-and-value-objects/README.md",
+   "description": "Value objects and entities, exception versus result, error hierarchies that carry data, and one generic repository for every entity.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `@dataclass(frozen=True)` NOT protect against?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Changing a `list` stored inside a field"
+      },
+      {
+       "id": "b",
+       "text": "Rebinding a field with `obj.x = 1`"
+      },
+      {
+       "id": "c",
+       "text": "Comparing two objects with `==`"
+      },
+      {
+       "id": "d",
+       "text": "Using the object as a dictionary key (when its fields are hashable)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`frozen` stops rebinding, not mutation of a mutable object inside; use a `tuple`."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is primitive obsession?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Using too many classes"
+      },
+      {
+       "id": "b",
+       "text": "Using `int` for every loop"
+      },
+      {
+       "id": "c",
+       "text": "Passing raw strings and numbers where a small self-checking type belongs"
+      },
+      {
+       "id": "d",
+       "text": "Avoiding generics"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Wrap `email: str` and `price: float` in `Email` and `Money`."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A form sends `\"not-an-email\"`. What is the best way to report it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`raise Exception(\"error\")`"
+      },
+      {
+       "id": "b",
+       "text": "Return a result with a reason, such as `Err(\"invalid email\")`"
+      },
+      {
+       "id": "c",
+       "text": "Return `None`"
+      },
+      {
+       "id": "d",
+       "text": "`except: pass`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Bad user input is an expected outcome, so it belongs in the return type."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Adding `Money(1, \"USD\")` to `Money(1, \"EUR\")` is a...",
+     "options": [
+      {
+       "id": "a",
+       "text": "Programmer error, so it raises a named exception"
+      },
+      {
+       "id": "b",
+       "text": "Normal outcome to return as a `Result`"
+      },
+      {
+       "id": "c",
+       "text": "Network failure"
+      },
+      {
+       "id": "d",
+       "text": "Message to show the user"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "No correct caller does this; fail fast."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `raise DomainError(\"...\") from e` add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The error is hidden"
+      },
+      {
+       "id": "b",
+       "text": "The error is retried"
+      },
+      {
+       "id": "c",
+       "text": "The error becomes a warning"
+      },
+      {
+       "id": "d",
+       "text": "The original error is kept as `__cause__`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The traceback tells the whole story."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In C#, what is wrong with `catch (Exception ex) { throw ex; }`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It does not compile"
+      },
+      {
+       "id": "b",
+       "text": "It swallows the error"
+      },
+      {
+       "id": "c",
+       "text": "It resets the stack trace, hiding where the failure began"
+      },
+      {
+       "id": "d",
+       "text": "It makes the method async"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Use `throw;` to rethrow, or wrap with an inner exception."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does a bound such as `TypeVar(\"T\", bound=HasId)` give you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A faster repository"
+      },
+      {
+       "id": "b",
+       "text": "The checker knows every `T` has an `id`, so `entity.id` is allowed"
+      },
+      {
+       "id": "c",
+       "text": "Runtime type checking in Python"
+      },
+      {
+       "id": "d",
+       "text": "A repository that stores only strings"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It documents and checks what the type must offer."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What happens at runtime in Python for `Box[int](\"text\")`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It runs; generics are erased and only a static checker would complain"
+      },
+      {
+       "id": "b",
+       "text": "A `TypeError`"
+      },
+      {
+       "id": "c",
+       "text": "A `SyntaxError`"
+      },
+      {
+       "id": "d",
+       "text": "`\"text\"` is converted to an int"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "In C#, `new Box<int>(\"text\")` does not compile."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How is a value object compared?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By its ID"
+      },
+      {
+       "id": "b",
+       "text": "By its memory address"
+      },
+      {
+       "id": "c",
+       "text": "By its hash only"
+      },
+      {
+       "id": "d",
+       "text": "By all its fields"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Two `Money(5, \"USD\")` are the same value."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How is an entity compared?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By all its fields"
+      },
+      {
+       "id": "b",
+       "text": "By its ID"
+      },
+      {
+       "id": "c",
+       "text": "By its memory address only"
+      },
+      {
+       "id": "d",
+       "text": "By its class name"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A customer who changes address is still the same customer."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Where should a value object check its rules?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In every method that uses it"
+      },
+      {
+       "id": "b",
+       "text": "In the caller, before creating it"
+      },
+      {
+       "id": "c",
+       "text": "Once, in the constructor"
+      },
+      {
+       "id": "d",
+       "text": "In a separate `validate()` after creating it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A valid `Email` can then never be invalid."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What should an exception carry besides a message?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The data a caller needs, such as `balance` and `requested`"
+      },
+      {
+       "id": "b",
+       "text": "A copy of the whole program state"
+      },
+      {
+       "id": "c",
+       "text": "The user's password"
+      },
+      {
+       "id": "d",
+       "text": "Nothing; the message is enough"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The caller reads the numbers instead of parsing text."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is `except Exception: pass` a bad habit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slow"
+      },
+      {
+       "id": "b",
+       "text": "It hides real bugs and the caller carries on with a bad value"
+      },
+      {
+       "id": "c",
+       "text": "It only catches `ValueError`"
+      },
+      {
+       "id": "d",
+       "text": "It is a syntax error"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Catch the specific error you can handle."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which is the correct reason to prefer a returned result for parsing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Results are always faster than exceptions in Python"
+      },
+      {
+       "id": "b",
+       "text": "Exceptions cannot carry data"
+      },
+      {
+       "id": "c",
+       "text": "A failure is a normal outcome, and the return type makes the caller look at it"
+      },
+      {
+       "id": "d",
+       "text": "Results work only in C#"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Exceptions are for bugs and broken infrastructure."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why is `List<Dog>` not a `List<Animal>` in C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dogs are not animals"
+      },
+      {
+       "id": "b",
+       "text": "Lists cannot be generic"
+      },
+      {
+       "id": "c",
+       "text": "Generics are erased"
+      },
+      {
+       "id": "d",
+       "text": "The callee could add a `Cat`, so a list of dogs would hold a cat"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A read-only `IEnumerable<out T>` is covariant, so that conversion is allowed."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the main benefit of one generic `Repository[T]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No copy-paste per entity and no casts, with type safety kept"
+      },
+      {
+       "id": "b",
+       "text": "It makes queries faster"
+      },
+      {
+       "id": "c",
+       "text": "It removes the need for IDs"
+      },
+      {
+       "id": "d",
+       "text": "It stores data in a file"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "But do not make everything generic: one entity can use a concrete class."
+    }
+   ]
+  },
   "lld-oop-foundations-and-uml": {
    "title": "LLD: OOP foundations and UML",
    "topic": "object-oriented-design",
@@ -259001,6 +259442,53 @@
    "solution": "def min_removal_cost(A):\n    # Largest first. The element at position i of the sorted order is\n    # still in the list for its own removal and the i removals before it.\n    ordered = sorted(A, reverse=True)\n    return sum((i + 1) * v for i, v in enumerate(ordered))\n",
    "explanation": "**The idea.** Look at any two neighbours in the order of removals: `x` removed right before `y`, with `x < y`. Let `S` be the sum of the list just before `x` is removed. In that order the two removals cost `S + (S - x)`. Swap them and they cost `S + (S - y)`, which is smaller because `y > x`. Nothing else changes: the removals before them and after them see the same sums. So whenever a smaller value is removed right before a larger one, swapping them makes the total smaller, and the best order has no such pair: it is in **descending order**. This is called an **exchange argument**, and it is the usual way to justify a greedy order.\n\n**Counting the cost.** In that order, the element at position `i` (from 0) is part of the sum at its own removal and at each of the `i` removals before it, so it is counted `i + 1` times, and the total is the sum of `(i + 1) * value`. Equivalent: the total is the sum of the prefix sums of the list sorted from smallest to largest.\n\n**Complexity.** O(n log n) for the sort, then one pass: O(n log n) time and O(n) extra memory for the sorted copy. The answer can be about n² / 2 times the largest value, so it needs more than 32 bits: 5 × 10¹⁸ for the largest test here.\n\n**Where it is used.** The same argument orders jobs by a ratio, picks which lists to merge first (always the two smallest, as in Huffman coding) and decides in which order to pay off debts. In an interview the proof matters as much as the code: say \"swap two neighbours that are the wrong way round and it can only get better\".\n\n**Mistakes to avoid.** Removing the smallest first. Leaving out the element itself, so the cost is the sum of the rest (that counts `i` times instead of `i + 1`). Counting `n - i` times, which is the ascending order. A 32-bit integer for the total."
   },
+  "email-value-object": {
+   "title": "Email Value Object",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/03-generics-exceptions-and-value-objects/README.md",
+   "description": "Write an Email value object that is valid from the moment it exists, equal by value, and has a parse that reports a reason instead of raising.",
+   "related": [
+    {
+     "slug": "money-value-object",
+     "why": "Also an immutable value that checks itself in the constructor."
+    },
+    {
+     "slug": "typed-repository",
+     "why": "Also about telling a caller exactly what went wrong."
+    }
+   ],
+   "statement": "Passing a raw string around means everyone re-checks it. Write a class `Email` so that **an invalid one cannot exist**:\n\n- `Email(raw)` strips spaces from both ends and lowercases the text, then checks it. It is valid when it has **exactly one `@`**, something before the `@`, a domain after it that contains a `.` which is **neither its first nor its last character**, and **no spaces** anywhere. Otherwise raise `ValueError`. (`raw` that is not text also raises `ValueError`.)\n- `value` is a read-only property: the cleaned text.\n- Two emails with the same cleaned text are equal (`==`) and hash the same, so they work in a set. An `Email` is never equal to a plain string.\n- `str(email)` is the cleaned text.\n- `Email.parse(raw)` is a class method that **never raises**. It returns a pair `(email, error)`: on success `(Email, None)`, on failure `(None, \"invalid email\")`.\n\n**Examples**\n\n```python\nEmail(\"  Asha@Example.com \").value        # 'asha@example.com'\nEmail(\"a@b.co\") == Email(\"A@B.CO\")        # True\nEmail.parse(\"nope\")                        # (None, 'invalid email')\nEmail.parse(\"a@b.co\")[1]                   # None\n```",
+   "starter": "class Email:\n    def __init__(self, raw):\n        ...\n\n    @property\n    def value(self):\n        ...\n\n    @classmethod\n    def parse(cls, raw):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert Email(\"  Asha@Example.com \").value == \"asha@example.com\"",
+    "assert str(Email(\"A@B.CO\")) == \"a@b.co\"",
+    "assert Email(\"a@b.co\") == Email(\"A@B.CO\") and Email(\"a@b.co\") != Email(\"c@b.co\")",
+    "assert Email(\"a@b.co\") != \"a@b.co\"",
+    "assert len({Email(\"a@b.co\"), Email(\"A@b.co\"), Email(\"x@y.io\")}) == 2",
+    "assert raises(ValueError, Email, \"nope\") and raises(ValueError, Email, \"\")",
+    "assert raises(ValueError, Email, \"a@b\") and raises(ValueError, Email, \"@b.co\") and raises(ValueError, Email, \"a@\")",
+    "assert raises(ValueError, Email, \"a@@b.co\") and raises(ValueError, Email, \"a@b@c.co\")",
+    "assert raises(ValueError, Email, \"a b@c.co\") and raises(ValueError, Email, \"a@b .co\")",
+    "assert raises(ValueError, Email, \"a@.co\") and raises(ValueError, Email, \"a@b.\")",
+    "assert raises(ValueError, Email, None) and raises(ValueError, Email, 42)",
+    "assert Email(\"first.last+tag@sub.example.org\").value == \"first.last+tag@sub.example.org\"",
+    "assert raises(AttributeError, setattr, Email(\"a@b.co\"), \"value\", \"x@y.zz\")",
+    "assert Email.parse(\"A@B.CO\")[1] is None and Email.parse(\"A@B.CO\")[0] == Email(\"a@b.co\")",
+    "assert Email.parse(\"nope\") == (None, \"invalid email\")",
+    "assert Email.parse(None) == (None, \"invalid email\") and Email.parse(\"a@b\") == (None, \"invalid email\")",
+    "assert isinstance(Email.parse(\"a@b.co\")[0], Email)",
+    "assert Email.parse(\" a@b.co \")[0].value == \"a@b.co\""
+   ],
+   "hints": [
+    "Clean the text first, then check it, and keep the cleaned text in a private attribute.",
+    "`text.partition(\"@\")` gives you `(before, \"@\" or \"\", after)` in one step.",
+    "`parse` can call the constructor inside a `try` and turn a `ValueError` into `(None, \"invalid email\")`."
+   ],
+   "solution": "class Email:\n    def __init__(self, raw):\n        if not isinstance(raw, str):\n            raise ValueError(\"email must be text\")\n        text = raw.strip().lower()\n        local, at, domain = text.partition(\"@\")\n        valid = (\n            at == \"@\"\n            and local != \"\"\n            and \"@\" not in domain\n            and \" \" not in text\n            and \".\" in domain\n            and not domain.startswith(\".\")\n            and not domain.endswith(\".\")\n        )\n        if not valid:\n            raise ValueError(f\"invalid email: {raw!r}\")\n        self._value = text\n\n    @property\n    def value(self):\n        return self._value\n\n    @classmethod\n    def parse(cls, raw):\n        try:\n            return cls(raw), None\n        except ValueError:\n            return None, \"invalid email\"\n\n    def __eq__(self, other):\n        return isinstance(other, Email) and self._value == other._value\n\n    def __hash__(self):\n        return hash(self._value)\n\n    def __str__(self):\n        return self._value\n",
+   "explanation": "All the checking is in `__init__`, so the rest of a program that holds an `Email` never has to ask \"is this valid?\". The text is cleaned **first** (strip, lowercase), and then checked, so `\"  Asha@Example.com \"` and `\"asha@example.com\"` are the same value.\n\n`partition(\"@\")` splits at the first `@`; checking `\"@\" not in domain` then rules out a second one. A value object is equal **by value**, so `__eq__` compares the cleaned text and `__hash__` hashes it (defining `__eq__` removes the default hash). Comparing with `isinstance(other, Email)` is why an `Email` never equals a plain string.\n\n`parse` is the \"expected failure\" door: it catches the constructor's `ValueError` and returns a pair with a reason, so a form handler can show the message without a `try`."
+  },
   "employees-and-managers": {
    "title": "Employees and Their Managers",
    "topic": "sql-joins-aggregates",
@@ -273329,6 +273817,56 @@
    "solution": "def mod_string(s, b):\n    r = 0\n    for ch in s:\n        r = (r * 10 + int(ch)) % b    # (N * 10 + d) mod b, from N mod b\n    return r\n",
    "explanation": "**The idea.** Reading a decimal number left to right, each digit turns the value so far into value × 10 + digit (Horner's rule). Remainders can be taken at any point of a sum or a product without changing the final remainder: (x × 10 + d) mod b = ((x mod b) × 10 + d) mod b. So keep only the remainder `r`, which never exceeds b - 1, and update it with every digit.\n\n**Complexity.** O(n) time for n digits and O(1) extra space. Converting the whole string to a big integer is also possible in Python if you raise the limit with `sys.set_int_max_str_digits`, but the conversion itself costs much more than O(n) for 100,000 digits, and the running remainder works in every language.\n\n**Where it is used.** Check digits of long identifiers: an IBAN bank account number is valid when the number made from it, often 20 to 40 digits long and usually too long for a 64-bit integer, leaves remainder 1 when divided by 97, and that is checked exactly this way, piece by piece. Hashing strings (a polynomial rolling hash is this loop with base 31 or 131 instead of 10). Arithmetic on numbers far beyond machine words, as in cryptography.\n\n**Mistakes to avoid.** `int(s) % b` on a 100,000-digit string (a `ValueError` in recent Python, an overflow elsewhere). Taking the remainder only at the end, which keeps the full number in memory. Starting `r` at 1. Forgetting that `b` can be 1, where every answer is 0."
   },
+  "money-value-object": {
+   "title": "Money Value Object",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/03-generics-exceptions-and-value-objects/README.md",
+   "description": "Write an immutable Money in whole cents with a currency, where adding two currencies is a programmer error with its own exception type.",
+   "related": [
+    {
+     "slug": "email-value-object",
+     "why": "Also validated once, in the constructor."
+    },
+    {
+     "slug": "typed-repository",
+     "why": "Also about an error type that callers can catch precisely."
+    }
+   ],
+   "statement": "Write the class `Money` and an error class `CurrencyMismatch`:\n\n- `CurrencyMismatch` is a subclass of `ValueError`.\n- `Money(cents, currency)`: `cents` is a whole number of at least 0 and `currency` is exactly **three upper-case letters** (`\"USD\"`). Otherwise raise `ValueError`. (A `bool` is not a whole number here.)\n- `cents` and `currency` are read-only properties.\n- `add(other)` returns a **new** `Money` with the cents added. If the currencies differ it raises `CurrencyMismatch`. If `other` is not a `Money`, raise `TypeError`.\n- `times(qty)` returns a new `Money` with the cents multiplied. `qty` must be a whole number of at least 0, otherwise `ValueError`.\n- Two `Money` are equal when cents and currency are equal; they hash the same and can be put in a set.\n- `str(money)` is the amount with two decimals, a space, and the currency: `Money(1250, \"USD\")` gives `\"12.50 USD\"`.\n\n**Examples**\n\n```python\nprice = Money(1999, \"USD\")\nprice.times(3) == Money(5997, \"USD\")      # True\nstr(price.add(Money(1, \"USD\")))            # '20.00 USD'\nprice.add(Money(1, \"EUR\"))                  # raises CurrencyMismatch\n```",
+   "starter": "class CurrencyMismatch(ValueError):\n    pass\n\n\nclass Money:\n    def __init__(self, cents, currency):\n        ...\n\n    @property\n    def cents(self):\n        ...\n\n    @property\n    def currency(self):\n        ...\n\n    def add(self, other):\n        ...\n\n    def times(self, qty):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(CurrencyMismatch, ValueError)",
+    "price = Money(1999, \"USD\")",
+    "assert price.cents == 1999 and price.currency == \"USD\"",
+    "assert price.times(3) == Money(5997, \"USD\") and price.times(0) == Money(0, \"USD\")",
+    "assert price.add(Money(1, \"USD\")) == Money(2000, \"USD\")",
+    "assert price == Money(1999, \"USD\") and price != Money(1999, \"EUR\") and price != Money(2000, \"USD\")",
+    "assert price != 1999",
+    "assert str(Money(1250, \"USD\")) == \"12.50 USD\" and str(Money(5, \"EUR\")) == \"0.05 EUR\" and str(Money(0, \"GBP\")) == \"0.00 GBP\"",
+    "assert str(Money(123456, \"USD\")) == \"1234.56 USD\"",
+    "assert raises(CurrencyMismatch, price.add, Money(1, \"EUR\"))",
+    "assert raises(TypeError, price.add, 5) and raises(TypeError, price.add, None)",
+    "assert raises(ValueError, Money, -1, \"USD\") and raises(ValueError, Money, 1.5, \"USD\") and raises(ValueError, Money, True, \"USD\")",
+    "assert raises(ValueError, Money, 1, \"usd\") and raises(ValueError, Money, 1, \"US\") and raises(ValueError, Money, 1, \"USDD\")",
+    "assert raises(ValueError, Money, 1, \"U5D\") and raises(ValueError, Money, 1, None) and raises(ValueError, Money, 1, 5)",
+    "assert raises(ValueError, price.times, -1) and raises(ValueError, price.times, 1.5) and raises(ValueError, price.times, True)",
+    "assert raises(AttributeError, setattr, price, \"cents\", 1) and raises(AttributeError, setattr, price, \"currency\", \"EUR\")",
+    "assert price.cents == 1999",
+    "a = price.add(Money(1, \"USD\"))",
+    "assert a is not price and price.cents == 1999",
+    "assert len({Money(5, \"USD\"), Money(5, \"USD\"), Money(5, \"EUR\")}) == 2",
+    "assert {Money(5, \"USD\"): \"five\"}[Money(5, \"USD\")] == \"five\""
+   ],
+   "hints": [
+    "Store `cents` and `currency` in private attributes with read-only properties.",
+    "Define `__eq__` and `__hash__` together, both based on the pair `(cents, currency)`.",
+    "For the text, use `cents // 100` and `cents % 100` with `:02d`, not a float."
+   ],
+   "solution": "class CurrencyMismatch(ValueError):\n    pass\n\n\nclass Money:\n    def __init__(self, cents, currency):\n        if type(cents) is not int or cents < 0:\n            raise ValueError(\"cents must be a whole number of at least 0\")\n        if not (isinstance(currency, str) and len(currency) == 3 and currency.isascii() and currency.isalpha() and currency.isupper()):\n            raise ValueError(\"currency must be three upper-case letters\")\n        self._cents = cents\n        self._currency = currency\n\n    @property\n    def cents(self):\n        return self._cents\n\n    @property\n    def currency(self):\n        return self._currency\n\n    def add(self, other):\n        if not isinstance(other, Money):\n            raise TypeError(\"can only add Money to Money\")\n        if other._currency != self._currency:\n            raise CurrencyMismatch(f\"{self._currency} vs {other._currency}\")\n        return Money(self._cents + other._cents, self._currency)\n\n    def times(self, qty):\n        if type(qty) is not int or qty < 0:\n            raise ValueError(\"qty must be a whole number of at least 0\")\n        return Money(self._cents * qty, self._currency)\n\n    def __eq__(self, other):\n        return isinstance(other, Money) and (self._cents, self._currency) == (other._cents, other._currency)\n\n    def __hash__(self):\n        return hash((self._cents, self._currency))\n\n    def __str__(self):\n        return f\"{self._cents // 100}.{self._cents % 100:02d} {self._currency}\"\n",
+   "explanation": "Money is a **value object**: it checks itself once in the constructor, has no setters, and every \"change\" (`add`, `times`) builds a **new** object, so two places holding the same price can never disturb each other.\n\nMixing currencies is a **programmer error**, not something a correct caller should expect, so it raises, with its own subclass `CurrencyMismatch` so a caller who wants to can catch exactly that. `type(x) is not int` also rejects `True`, which `isinstance(True, int)` would let through.\n\nCents are stored as an `int`, so `str` uses integer division: `1250 // 100` is `12` and `1250 % 100` is `50`, formatted with two digits. No float is involved, so there is nothing to drift."
+  },
   "month-over-month-growth": {
    "title": "Month-over-Month Revenue Growth",
    "topic": "sql-subqueries-windows",
@@ -286276,6 +286814,60 @@
    ],
    "solution": "def two_sum(nums, target):\n    seen = {}                          # value -> index\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n    return []\n",
    "explanation": "**The idea.** For each number `x`, the partner you need is `target - x`. If you remember every number you have already passed in a dictionary (value → index), one lookup tells you whether the partner appeared earlier.\n\n**Why check before storing.** The lookup happens before `seen[x] = i`, so a number is never paired with itself, and `[3, 3]` with target `6` still works: the second `3` finds the first one.\n\n**Complexity.** O(n) time and O(n) space, against O(n²) time for trying every pair. If the list were already sorted and you had to use O(1) extra space, two pointers would do it instead."
+  },
+  "typed-repository": {
+   "title": "Typed Repository",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/03-generics-exceptions-and-value-objects/README.md",
+   "description": "Write a repository for any entity that has an id, whose two error types carry the id, and where a failed add changes nothing.",
+   "related": [
+    {
+     "slug": "email-value-object",
+     "why": "Also about reporting an expected problem precisely."
+    },
+    {
+     "slug": "money-value-object",
+     "why": "Also about error classes callers can catch on purpose."
+    }
+   ],
+   "statement": "An **entity** is any object with an `id` attribute. Write two error classes and a repository that stores any entity by its id:\n\n- `DuplicateId(Exception)` and `NotFound(Exception)`. Each takes the id and keeps it as `entity_id`. `str(error)` for either one contains the id.\n- `Repository()` starts empty.\n- `add(entity)` stores it under `entity.id`. If that id is already stored it raises `DuplicateId` and **changes nothing**.\n- `get(entity_id)` returns the stored entity, or raises `NotFound`.\n- `find(entity_id)` returns the stored entity, or `None` when there is no such id (it never raises).\n- `remove(entity_id)` removes and returns the entity, or raises `NotFound`.\n- `all()` returns a **tuple** of the entities in the order they were added (a copy).\n- `len(repo)` is the number of stored entities.\n\nThe repository must work for **any** kind of entity, and must not check what type it holds.\n\n**Examples**\n\n```python\nrepo = Repository()\nrepo.add(customer)               # customer.id == \"c1\"\nrepo.get(\"c1\") is customer       # True\nrepo.add(customer)               # raises DuplicateId (entity_id == \"c1\")\nrepo.find(\"zz\")                  # None\n```",
+   "starter": "class DuplicateId(Exception):\n    def __init__(self, entity_id):\n        ...\n\n\nclass NotFound(Exception):\n    def __init__(self, entity_id):\n        ...\n\n\nclass Repository:\n    def __init__(self):\n        ...\n\n    def add(self, entity):\n        ...\n\n    def get(self, entity_id):\n        ...\n\n    def find(self, entity_id):\n        ...\n\n    def remove(self, entity_id):\n        ...\n\n    def all(self):\n        ...\n\n    def __len__(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Customer:\n    def __init__(self, id, name):\n        self.id = id\n        self.name = name\nclass Product:\n    def __init__(self, id):\n        self.id = id\nrepo = Repository()",
+    "assert len(repo) == 0 and repo.all() == ()",
+    "c1, c2 = Customer(\"c1\", \"Asha\"), Customer(\"c2\", \"Ravi\")\nrepo.add(c1)\nrepo.add(c2)",
+    "assert len(repo) == 2 and repo.get(\"c1\") is c1 and repo.get(\"c2\") is c2",
+    "assert repo.all() == (c1, c2) and isinstance(repo.all(), tuple)",
+    "assert raises(DuplicateId, repo.add, Customer(\"c1\", \"Other\")) and repo.get(\"c1\") is c1 and len(repo) == 2",
+    "assert repo.all() == (c1, c2)",
+    "try:\n    repo.add(Customer(\"c2\", \"X\"))\nexcept DuplicateId as e:\n    assert e.entity_id == \"c2\" and \"c2\" in str(e)",
+    "assert repo.find(\"c1\") is c1 and repo.find(\"zz\") is None",
+    "assert raises(NotFound, repo.get, \"zz\")",
+    "try:\n    repo.get(\"zz\")\nexcept NotFound as e:\n    assert e.entity_id == \"zz\" and \"zz\" in str(e)",
+    "assert not issubclass(NotFound, DuplicateId) and not issubclass(DuplicateId, NotFound)",
+    "assert repo.remove(\"c1\") is c1 and len(repo) == 1 and repo.find(\"c1\") is None",
+    "assert raises(NotFound, repo.remove, \"c1\") and len(repo) == 1",
+    "assert repo.all() == (c2,)",
+    "repo.add(c1)",
+    "assert repo.all() == (c2, c1)",
+    "mixed = Repository()\nmixed.add(Product(\"p1\"))\nmixed.add(Customer(\"p2\", \"Z\"))",
+    "assert len(mixed) == 2 and mixed.get(\"p1\").id == \"p1\"",
+    "snap = mixed.all()\nmixed.add(Product(\"p3\"))",
+    "assert len(snap) == 2 and len(mixed.all()) == 3",
+    "other = Repository()",
+    "assert len(other) == 0 and len(repo) == 2",
+    "assert issubclass(DuplicateId, Exception) and issubclass(NotFound, Exception)",
+    "n = Repository()\nn.add(Product(7))",
+    "assert n.get(7).id == 7 and n.find(\"7\") is None"
+   ],
+   "hints": [
+    "Store the entities in a private dictionary keyed by `entity.id`. A dictionary also remembers insertion order.",
+    "Give each error class an `__init__` that calls `super().__init__(message)` and sets `self.entity_id`.",
+    "In `add`, raise before you store anything. `dict.get` returns `None` for a missing key, which is all `find` needs."
+   ],
+   "solution": "class DuplicateId(Exception):\n    def __init__(self, entity_id):\n        super().__init__(f\"duplicate id {entity_id}\")\n        self.entity_id = entity_id\n\n\nclass NotFound(Exception):\n    def __init__(self, entity_id):\n        super().__init__(f\"no entity with id {entity_id}\")\n        self.entity_id = entity_id\n\n\nclass Repository:\n    def __init__(self):\n        self._items = {}\n\n    def add(self, entity):\n        if entity.id in self._items:\n            raise DuplicateId(entity.id)\n        self._items[entity.id] = entity\n\n    def get(self, entity_id):\n        if entity_id not in self._items:\n            raise NotFound(entity_id)\n        return self._items[entity_id]\n\n    def find(self, entity_id):\n        return self._items.get(entity_id)\n\n    def remove(self, entity_id):\n        if entity_id not in self._items:\n            raise NotFound(entity_id)\n        return self._items.pop(entity_id)\n\n    def all(self):\n        return tuple(self._items.values())\n\n    def __len__(self):\n        return len(self._items)\n",
+   "explanation": "The repository only ever uses `entity.id`, so it works for customers, products and anything else with an `id`: one implementation, no per-entity copies. (In a typed language you would write `Repository[T]` with a bound such as `HasId`; Python's duck typing gives you the same result without declaring it.)\n\nEach error type carries the **data** (`entity_id`) as well as a message, so a caller can react to it instead of parsing text, and the two types are separate so a caller can catch exactly the one it expects. `add` checks **before** it stores, so a refused call leaves the repository untouched. `get` raises because \"not there\" is a bug when you expected it; `find` returns `None` for the callers who think absence is normal. `all()` returns a tuple copy, so nobody can edit the inside."
   },
   "uml-aggregation-team-players": {
    "title": "UML: Aggregation",
