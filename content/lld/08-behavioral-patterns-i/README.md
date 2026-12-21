@@ -70,12 +70,12 @@ once
 
 ```mermaid
 flowchart TD
-  Q["Behaviour has to vary or react"] --> W{"What is the shape?"}
-  W -->|"one of several algorithms, caller picks"| ST["Strategy"]
-  W -->|"one change, many listeners"| OB["Observer"]
-  W -->|"queue, log or undo an action"| CM["Command"]
-  W -->|"behaviour depends on a mode"| SM["State"]
-  W -->|"fixed order, varying steps"| TM["Template Method"]
+  Q["Behaviour varies"] --> W{"Shape?"}
+  W -->|"pick algorithm"| ST["Strategy"]
+  W -->|"many listeners"| OB["Observer"]
+  W -->|"undo or queue"| CM["Command"]
+  W -->|"a mode"| SM["State"]
+  W -->|"fixed order"| TM["Template"]
 ```
 
 ### Cheat view
@@ -651,15 +651,15 @@ print(job.run(), job.sink)
 
 ```mermaid
 flowchart TD
-  A["1. What varies?"] --> B{"An algorithm?"}
-  B -->|yes| C["2. Strategy: inject it"]
-  B -->|no| D{"A mode that changes with events?"}
-  D -->|yes| E["3. State: each state owns its events"]
-  D -->|no| F{"Many parties must hear it?"}
-  F -->|yes| G["4. Observer: snapshot, isolate, unsubscribe"]
-  F -->|no| H{"Must it be undone or queued?"}
-  H -->|yes| I["5. Command: execute, undo, record after success"]
-  H -->|no| J["6. Fixed order, varying steps? Template Method; else a function"]
+  A["1. What varies?"] --> B{"Algorithm?"}
+  B -->|yes| C["2. Strategy"]
+  B -->|no| D{"A mode?"}
+  D -->|yes| E["3. State"]
+  D -->|no| F{"Many listeners?"}
+  F -->|yes| G["4. Observer"]
+  F -->|no| H{"Undo or queue?"}
+  H -->|yes| I["5. Command"]
+  H -->|no| J["6. Template or function"]
 ```
 
 ## Tricks and traps

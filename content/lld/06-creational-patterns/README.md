@@ -61,18 +61,16 @@ False True
 ## When this shows up in an interview
 
 ```mermaid
-flowchart LR
-  Need["Need an object"] --> Vary{"Does the type vary at runtime?"}
-  Vary -->|yes| Fam{"A matching family?"}
-  Fam -->|yes| AF["Abstract Factory"]
-  Fam -->|no| F["Factory / registry"]
-  Vary -->|no| Many{"Many optional fields or validation?"}
+flowchart TD
+  Need["Need an object"] --> Vary{"Type varies?"}
+  Vary -->|yes| F["Factory"]
+  Vary -->|no| Many{"Many options?"}
   Many -->|yes| B["Builder"]
-  Many -->|no| Clone{"Cloning cheaper than building?"}
-  Clone -->|yes| P["Prototype (deep copy!)"]
-  Clone -->|no| One{"Exactly one per process?"}
-  One -->|yes| S["Container lifetime (singleton)"]
-  One -->|no| N["Plain constructor"]
+  Many -->|no| Clone{"Clone cheaper?"}
+  Clone -->|yes| P["Prototype"]
+  Clone -->|no| One{"Only one?"}
+  One -->|yes| S["Lifetime"]
+  One -->|no| N["Constructor"]
 ```
 
 ### Cheat view
@@ -699,16 +697,16 @@ Creational patterns earn their keep when **creation varies** or **assembly is co
 
 ```mermaid
 flowchart TD
-  A["1. Who calls new?"] --> B["2. Does the type vary?"]
-  B -->|yes| C["3. Interface + registry or factory"]
-  B -->|no| D["4. Many optional fields?"]
-  D -->|yes| E["5. Builder; checks only in build()"]
-  D -->|no| F["6. Plain constructor"]
-  C --> G["7. Needs exactly one per process?"]
+  A["1. Who calls new?"] --> B{"2. Type varies?"}
+  B -->|yes| C["3. Registry"]
+  B -->|no| D{"4. Many options?"}
+  D -->|yes| E["5. Builder"]
+  D -->|no| F["6. Constructor"]
+  C --> G{"7. Only one?"}
   E --> G
   F --> G
-  G -->|yes| H["8. Container lifetime, not a static Instance"]
-  G -->|no| I["9. Done: say what you chose NOT to build"]
+  G -->|yes| H["8. Lifetime"]
+  G -->|no| I["9. Say what you skipped"]
   H --> I
 ```
 

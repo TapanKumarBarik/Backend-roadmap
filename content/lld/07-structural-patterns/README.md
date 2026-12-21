@@ -68,12 +68,15 @@ hel!
 
 ```mermaid
 flowchart TD
-  Q["I need to wrap something"] --> W{"What changes?"}
-  W -->|"the interface (shape)"| AD["Adapter"]
-  W -->|"behaviour, same interface"| DE["Decorator"]
-  W -->|"access, same interface"| PR["Proxy"]
-  W -->|"many classes, one simple API"| FA["Facade"]
-  W -->|"a tree of parts"| CO["Composite"]
+  Q["Wrap something"] --> A{"Shape differs?"}
+  A -->|yes| AD["Adapter"]
+  A -->|no| B{"Add behaviour?"}
+  B -->|yes| DE["Decorator"]
+  B -->|no| C{"Control access?"}
+  C -->|yes| PR["Proxy"]
+  C -->|no| D{"Many to one?"}
+  D -->|yes| FA["Facade"]
+  D -->|no| CO["Composite (a tree)"]
 ```
 
 ### Cheat view
@@ -556,17 +559,16 @@ Files and directories both implement `size()`; a directory sums its children, an
 
 ```mermaid
 flowchart TD
-  A["1. Name the thing you cannot change"] --> B["2. Say what differs: shape, behaviour, access"]
-  B --> C{"Different shape?"}
-  C -->|yes| D["3. Adapter owned by YOUR port"]
-  C -->|no| E{"Extra behaviour or gate?"}
-  E -->|"client wants it"| F["4. Decorator; one concern each"]
-  E -->|"client must not know"| G["5. Proxy"]
-  D --> H["6. Many callers juggling many classes?"]
+  A["1. Fixed thing"] --> B{"2. Shape differs?"}
+  B -->|yes| D["3. Adapter"]
+  B -->|no| E{"4. Extra or gate?"}
+  E -->|"wanted"| F["5. Decorator"]
+  E -->|"hidden"| G["6. Proxy"]
+  D --> H{"7. Many classes?"}
   F --> H
   G --> H
-  H -->|yes| I["7. Facade; thin; compensate on failure"]
-  H -->|no| J["8. Done: say which order the layers are in, and why"]
+  H -->|yes| I["8. Facade"]
+  H -->|no| J["9. Say the order"]
   I --> J
 ```
 
