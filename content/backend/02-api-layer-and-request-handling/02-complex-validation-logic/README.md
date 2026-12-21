@@ -1,5 +1,28 @@
 # Module 02: Complex Validation Logic
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 3 of 11** · Prerequisites: Validation fundamentals & normalization (`00-validation-fundamentals`, `01-transformation-and-normalization`)
+
+> [!sixty]
+> 1. **Whole-model validators enforce cross-field invariants.** Checks like `end_date > start_date`, `password == confirm`, and conditional requirements (`vat_number` when `is_business == true`) require inspecting multiple fields together after individual field parsing.
+> 2. **Discriminated unions eliminate optional-field sprawl.** Partitioning polymorphic payloads (e.g., `credit_card` vs. `paypal` vs. `webhook`) on a `type` tag prevents illegal field combinations at parse time.
+> 3. **Accumulate all data-form errors in one pass.** Returning only the first failing field forces clients into "validation ping-pong"; collect every error into a single RFC 9457 `422` response.
+> 4. **Never leak Account Enumeration Oracles on auth endpoints.** Returning `"Account not found"` vs. `"Invalid password"` lets attackers harvest valid emails; always return a uniform `"Invalid email or password"` message.
+> 5. **Prevent timing side-channels with constant-time work.** Returning in 2 ms when a user is missing vs. 250 ms when `bcrypt.verify()` runs still leaks valid usernames—run a dummy hash on missing users.
+
+## Roadmap
+
+Single-field checks cannot catch reversed date ranges (`end < start`), mutually exclusive payment fields, or authentication error messages that inadvertently leak user directories.
+
+After this lecture you will be able to:
+- Implement cross-field equality, temporal range, and conditional requirement validators in Zod, Pydantic v2, and Go `validator`.
+- Replace flat optional-field models with type-safe **Discriminated Unions** for polymorphic payloads.
+- Prevent negative-duration billing arbitrage and validation ping-pong using whole-model error accumulation.
+- Eliminate Account Enumeration Oracles and `bcrypt` timing side-channels on login endpoints.
+
+> [!key]
+> Accumulate every field and cross-field error in one RFC 9457 response for data payloads, but return a uniform, constant-time error for authentication endpoints.
+
 ## Why This Matters
 
 Single-field validation (Module 00) only answers: *"Is field X valid in isolation?"*
@@ -30,6 +53,12 @@ flowchart TD
     style DTO fill:#dcfce7,stroke:#22c55e,stroke-width:2px
     style Resp fill:#fce7f3,stroke:#ec4899,stroke-width:2px
 ```
+
+> [!model]
+> Think of whole-model validation like **a flight pre-departure weight-and-balance check**: each passenger bag passes individual size screening (field validation), but the loadmaster must still verify that total cargo weight and center-of-gravity across all compartments stay within safe limits (cross-field & conditional rules) before takeoff.
+
+> [!pitfall]
+> **Flat optional-field models and "helpful" login errors.** Modeling polymorphic inputs with four optional fields lets clients mix incompatible fields, while returning `"User not found"` vs. `"Wrong password"` (or skipping `bcrypt` on missing users) creates an Account Enumeration Oracle.
 
 ---
 
@@ -369,6 +398,82 @@ When a username does **not** exist, the endpoint returns in $2\text{ms}$. When a
 By measuring response latency, an attacker can reliably deduce which usernames exist in the database. 
 
 **The Fix:** Always execute dummy hash computation on non-existent users so the response time remains constant regardless of whether the user was found.
+</details>
+
+---
+
+> [!cheatsheet] Complex Validation Logic — Master Cheat Sheet
+> ### 1. Complex Validation Patterns
+> - **Cross-Field Equality / Range:** `password == confirm`, `end_date > start_date` (`@model_validator(mode="after")`, `.refine()`, `RegisterStructValidation`).
+> - **Conditional Requirement:** Require `vat_number` only when `is_business == true`.
+> - **Discriminated Union:** Partition polymorphic payloads on a literal `type` / `channel` tag (`z.discriminatedUnion`).
+>
+> ### 2. Error Reporting & Auth Security
+> - **Data Payloads:** Accumulate **all** field + cross-field errors in one `422` RFC 9457 response.
+> - **Auth Endpoints:** Return uniform `401` (`"Invalid email or password"`) + dummy hash computation to prevent timing side-channels.
+>
+> ### 3. Production Checklist
+> - [ ] Cross-field date/numeric ranges enforced (`end > start`) to block negative-duration arbitrage
+> - [ ] Polymorphic payloads modeled as discriminated unions rather than flat optional fields
+> - [ ] Form/API validators collect all errors in a single pass instead of failing fast on field 1
+> - [ ] Login/reset endpoints return uniform messages with constant-time password verification
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why are discriminated unions better than a single flat struct/model with optional fields for polymorphic payloads?**  
+> A flat model with optional fields allows invalid combinations (e.g., `type: "credit_card"` with `paypal_email` set and `cvv` missing) to parse cleanly, pushing defensive `if/else` validation into business logic. A discriminated union keys off a literal discriminator field (`type`) and strictly enforces the exact required fields for each variant at the schema boundary.
+
+> [!interview]
+> **How can a login endpoint leak valid user emails even when it returns the exact same `"Invalid email or password"` string?**  
+> Via a **timing side-channel attack**: if the handler returns in 2 ms when `db.find_by_email()` returns `null`, but runs `bcrypt.verify()` (~250 ms) when the user exists, an attacker measuring response latency can distinguish registered emails from unregistered ones. Fix this by running a dummy hash verification when the user is not found.
+
+> [!interview]
+> **Why should data-entry endpoints accumulate all validation errors instead of returning immediately on the first invalid field?**  
+> Fail-fast validation forces clients into "validation ping-pong"—submitting a form repeatedly to discover one error per round-trip. Accumulating all field and cross-field errors in a single pass lets the client highlight every broken field at once in one `422` RFC 9457 response.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Complex Validation Logic Quiz](/practice/quiz/backend-api-complex-validation-logic/).
+
+<details>
+<summary><strong>1. How did the negative-duration booking arbitrage exploit work?</strong></summary>
+
+The API checked that `start_date` and `end_date` were valid future dates individually, but never checked `end_date > start_date`. Submitting `end_date` before `start_date` yielded a negative duration (`-5 days * $200 = -$1000`), crediting the attacker's balance.
+</details>
+
+<details>
+<summary><strong>2. What is an Account Enumeration Oracle?</strong></summary>
+
+An authentication endpoint that returns distinct errors (e.g., `404 "Account not found"` vs. `401 "Invalid password"`) or distinct response times, allowing attackers to probe which emails/usernames are registered.
+</details>
+
+<details>
+<summary><strong>3. Which Zod feature models polymorphic payloads like `credit_card` vs. `paypal` cleanly?</strong></summary>
+
+`z.discriminatedUnion('type', [...])`, which switches strict field requirements based on the literal `type` discriminator.
+</details>
+
+<details>
+<summary><strong>4. In Pydantic v2, when should you use `@model_validator(mode="after")` instead of `@field_validator`?</strong></summary>
+
+When a rule depends on multiple fields simultaneously (such as `self.end_date <= self.start_date` or `if self.is_business and not self.vat_number`).
+</details>
+
+<details>
+<summary><strong>5. How do you eliminate the 2 ms vs. 250 ms timing leak on login?</strong></summary>
+
+Execute a dummy password-hash verification (`bcrypt`/`argon2`) against a static hash even when the username/email does not exist in the database.
+</details>
+
+<details>
+<summary><strong>6. Why is fail-fast field validation considered an antipattern for APIs?</strong></summary>
+
+It forces users and client apps into multiple round-trips ("validation ping-pong") instead of returning all field errors together in one RFC 9457 response.
 </details>
 
 ---

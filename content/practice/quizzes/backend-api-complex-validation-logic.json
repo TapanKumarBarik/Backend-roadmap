@@ -1,0 +1,213 @@
+{
+  "title": "Complex Validation Logic",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/02-api-layer-and-request-handling/02-complex-validation-logic/README.md",
+  "description": "Cross-field validation, conditional requirements, discriminated unions, error accumulation, Account Enumeration Oracles, and timing side-channel defenses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which validation pattern ensures `end_date` is strictly after `start_date`?",
+      "options": [
+        { "id": "a", "text": "Single-field regex validation" },
+        { "id": "b", "text": "Cross-field (whole-model) temporal range validation" },
+        { "id": "c", "text": "Client-side HTML min attribute" },
+        { "id": "d", "text": "Unicode NFKC normalization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Comparing `end_date > start_date` requires inspecting two fields simultaneously via a whole-model / cross-field validator."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What caused the negative-duration hotel booking arbitrage exploit?",
+      "options": [
+        { "id": "a", "text": "The database used UTC timestamps" },
+        { "id": "b", "text": "Each date was valid individually, but the API failed to enforce end_date > start_date" },
+        { "id": "c", "text": "The client sent XML instead of JSON" },
+        { "id": "d", "text": "The load balancer timed out" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subtracting `start_date` (Dec 15) from `end_date` (Dec 10) produced `-5 days`, crediting the attacker's balance."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a Discriminated Union superior to a flat model with 4 optional fields for polymorphic payloads (e.g., email vs. SMS vs. webhook)?",
+      "options": [
+        { "id": "a", "text": "Flat optional models allow illegal cross-channel field combinations to parse cleanly" },
+        { "id": "b", "text": "Discriminated unions compress JSON payloads automatically" },
+        { "id": "c", "text": "Flat models cannot be serialized to PostgreSQL" },
+        { "id": "d", "text": "Discriminated unions bypass HTTP 422 status codes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A discriminated union keys on a literal `type`/`channel` tag and strictly enforces only the fields valid for that variant."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Zod, how do you define a discriminated union on the `type` field?",
+      "options": [
+        { "id": "a", "text": "z.optionalGroup('type', [...])" },
+        { "id": "b", "text": "z.discriminatedUnion('type', [...])" },
+        { "id": "c", "text": "z.switch('type', [...])" },
+        { "id": "d", "text": "z.enumUnion('type', [...])" }
+      ],
+      "answer": ["b"],
+      "explanation": "`z.discriminatedUnion('type', [...])` validates polymorphic schemas efficiently using the `type` literal."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Pydantic v2, which decorator runs after individual fields are parsed to validate cross-field invariants?",
+      "options": [
+        { "id": "a", "text": "@field_validator(mode=\"before\")" },
+        { "id": "b", "text": "@model_validator(mode=\"after\")" },
+        { "id": "c", "text": "@dataclass" },
+        { "id": "d", "text": "@property" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@model_validator(mode=\"after\")` receives the parsed model instance `self` so you can compare multiple fields like `self.end_date <= self.start_date`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is fail-fast validation (returning only the first failing field) an antipattern for data-entry APIs?",
+      "options": [
+        { "id": "a", "text": "It causes SQL injection" },
+        { "id": "b", "text": "It forces clients into 'validation ping-pong', requiring multiple round-trips to discover all errors" },
+        { "id": "c", "text": "It doubles TLS handshake latency" },
+        { "id": "d", "text": "It breaks HTTP Keep-Alive" }
+      ],
+      "answer": ["b"],
+      "explanation": "Production APIs accumulate all field and cross-field errors in a single pass and return them together in one RFC 9457 response."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is an Account Enumeration Oracle?",
+      "options": [
+        { "id": "a", "text": "A database index on user IDs" },
+        { "id": "b", "text": "An endpoint that reveals whether an email/username exists via distinct error messages or response times" },
+        { "id": "c", "text": "A tool for counting active JWT tokens" },
+        { "id": "d", "text": "A rate-limiting algorithm in Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning `404 Account not found` vs. `401 Invalid password` allows attackers to harvest valid registered accounts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which response should a login endpoint return for both an unknown email and a wrong password?",
+      "options": [
+        { "id": "a", "text": "404 Not Found for unknown email, 401 for wrong password" },
+        { "id": "b", "text": "A uniform 401 Unauthorized with a generic message like \"Invalid email address or password.\"" },
+        { "id": "c", "text": "422 Unprocessable Entity listing which character was wrong" },
+        { "id": "d", "text": "200 OK with an empty token" }
+      ],
+      "answer": ["b"],
+      "explanation": "Uniform `401` responses prevent attackers from distinguishing valid accounts from non-existent ones."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Even with identical error messages, how can an attacker still enumerate usernames on a login endpoint?",
+      "options": [
+        { "id": "a", "text": "By measuring response latency: missing users return in ~2ms while existing users trigger ~250ms bcrypt verification" },
+        { "id": "b", "text": "By reading the server's DNS TTL" },
+        { "id": "c", "text": "By inspecting CSS class names" },
+        { "id": "d", "text": "By sending HTTP OPTIONS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping password hashing when a user is not found creates a 2ms vs. 250ms timing side-channel."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you eliminate the timing side-channel on a login endpoint when a username does not exist?",
+      "options": [
+        { "id": "a", "text": "Return 404 immediately" },
+        { "id": "b", "text": "Execute a dummy hash verification (e.g., bcrypt/argon2) so response time stays constant" },
+        { "id": "c", "text": "Remove password hashing altogether" },
+        { "id": "d", "text": "Cache failed logins in localStorage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running a dummy password hash verification ensures both missing and existing accounts take similar CPU time."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Go `validator/v10`, how do you register a custom cross-field validation function for a struct?",
+      "options": [
+        { "id": "a", "text": "validate.RegisterStructValidation(fn, MyStruct{})" },
+        { "id": "b", "text": "http.HandleFunc(fn)" },
+        { "id": "c", "text": "json.NewDecoder(r.Body)" },
+        { "id": "d", "text": "strings.ToLower(s)" }
+      ],
+      "answer": ["a"],
+      "explanation": "`validate.RegisterStructValidation` lets you inspect multiple struct fields together and call `sl.ReportError(...)`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which pattern requires `vat_number` if and only if `is_business == true`?",
+      "options": [
+        { "id": "a", "text": "Tier 1 primitive check" },
+        { "id": "b", "text": "Conditional requirement validation" },
+        { "id": "c", "text": "Unicode NFKC normalization" },
+        { "id": "d", "text": "E.164 canonicalization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Conditional requirement validation checks a field's presence based on the value or state of another field."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Zod, what does the `path: ['endDate']` option inside `.refine(...)` accomplish?",
+      "options": [
+        { "id": "a", "text": "It redirects the HTTP request to /endDate" },
+        { "id": "b", "text": "It attaches the cross-field error specifically to the `endDate` field path in the error list" },
+        { "id": "c", "text": "It deletes `endDate` from the parsed output" },
+        { "id": "d", "text": "It converts `endDate` to Unix epoch seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting `path` on `.refine()` lets the client highlight the exact field responsible for the cross-field failure."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Mutually exclusive (XOR) validation ensures a payload can contain `crypto_wallet` OR `bank_account`, but never both.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. XOR / mutually exclusive cross-field rules reject payloads where both or neither exclusive option is supplied."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "On a user registration or checkout form, returning all field errors at once is worse for UX than returning only the first error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Returning all errors at once eliminates validation ping-pong and lets the UI highlight every invalid field immediately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP status code is returned in the RFC 9457 Problem Details example when cross-field reservation rules fail?",
+      "options": [
+        { "id": "a", "text": "201 Created" },
+        { "id": "b", "text": "401 Unauthorized" },
+        { "id": "c", "text": "422 Unprocessable Entity" },
+        { "id": "d", "text": "503 Service Unavailable" }
+      ],
+      "answer": ["c"],
+      "explanation": "Cross-field semantic failures on valid JSON return `422 Unprocessable Entity`."
+    }
+  ]
+}

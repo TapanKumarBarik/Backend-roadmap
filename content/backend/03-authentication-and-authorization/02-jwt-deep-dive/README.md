@@ -1,7 +1,30 @@
 # JWT Deep Dive: Cryptographic Signatures, Vulnerabilities & Token Rotation
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 3 of 9** · Prerequisites: Auth fundamentals (`00-auth-fundamentals-stateful-vs-stateless`), Sessions & cookies (`01-sessions-and-cookies`)
+
+> [!sixty]
+> 1. **A JWT is signed, not encrypted.** Header and Payload are Base64URL-encoded JSON—anyone can decode and read them, so never put secrets or PII inside standard JWS tokens.
+> 2. **Never trust the `alg` header.** Always hardcode an explicit algorithm whitelist (e.g., `["RS256"]`) in your verifier to block `alg: none` bypasses and RSA-to-HMAC key confusion attacks.
+> 3. **Prefer asymmetric signing (`RS256`/`ES256`) across services.** With `HS256`, every verifying microservice holds the minting secret; with `RS256`, only the auth server holds the private key while services verify via public JWKS.
+> 4. **Validate `iss`, `aud`, `exp`, and `nbf` on every request.** Skipping `aud` allows a token minted for Service A to be replayed against Service B.
+> 5. **Pair short-lived access tokens with rotating refresh tokens.** Keep access tokens to 5–15 minutes and use single-use refresh token families so replay immediately revokes the entire session family.
+
 > [!TIP]
 > **The Golden Rule:** A JWT is signed, **not encrypted**. Anyone can read the payload; the signature only guarantees integrity. Never trust the `alg` header supplied by an untrusted client, never use symmetric secrets across untrusted microservices (prefer asymmetric RS256/ES256), and always pair short-lived access tokens (5–15 mins) with rotating refresh tokens backed by replay detection.
+
+## Roadmap
+
+Stateless JSON Web Tokens power modern APIs and microservices, but subtle implementation mistakes—like trusting the token's `alg` header or skipping `aud` validation—turn cryptographic verification into a complete authentication bypass.
+
+After this lecture you will be able to:
+- Deconstruct a JWT (`Header.Payload.Signature`) and explain why Base64URL encoding provides zero confidentiality.
+- Choose between symmetric (`HS256`) and asymmetric (`RS256`/`ES256`) signing based on blast radius and service topology.
+- Prevent `alg: none` and RSA-to-HMAC key confusion attacks using strict algorithm allowlists and key-type assertions.
+- Implement short-lived access tokens with single-use Refresh Token Rotation and family-wide replay revocation.
+
+> [!key]
+> Cryptographic JWT security depends on pinning the expected algorithm on the server, validating `iss`/`aud`/`exp`, and keeping access tokens short-lived with single-use refresh rotation.
 
 ---
 
@@ -62,6 +85,12 @@ flowchart TD
 | **Blast Radius** | **Critical:** If one backend service leaks the secret, attackers can mint valid tokens for the entire system | **Isolated:** Verifying services only hold the public key; private key remains secured in KMS |
 | **Computational Cost** | Extremely low CPU overhead (~microseconds) | Higher CPU cost for RSA/ECDSA verification |
 | **Recommended Usage** | Monoliths where one service both creates and verifies | Distributed microservices, mobile apps, third-party consumers |
+
+> [!model]
+> Think of an **asymmetric JWT** like a wax-sealed letter from a central bank: anyone can read the letter and verify the bank's public seal (`JWKS`), but only the bank's vault holds the private signet ring that can stamp a new one.
+
+> [!pitfall]
+> **Passing a public key to a generic `jwt.verify(token, key)` call without pinning `algorithms: ['RS256']`.** An attacker can set `"alg": "HS256"` in the header and sign the forged payload using your publicly available RSA public key as the HMAC secret—turning your own public key into a master forging key.
 
 ---
 
@@ -421,6 +450,82 @@ WWW-Authenticate: Bearer error="invalid_token"
 **Scenario:** An attacker steals a refresh token from a user's mobile device. The genuine user uses their refresh token to obtain a new access token. Five minutes later, the attacker attempts to use the same refresh token. What should the authorization server do?
 
 **Correct Analysis:** The authorization server must immediately flag a **Token Family Replay Attack**. Under Refresh Token Rotation, each refresh token is strictly single-use. If an already-consumed token is presented a second time, it indicates that a token was stolen or intercepted. The server must immediately revoke the *entire* token family and all active sessions for that user, forcing a full credential re-authentication.
+</details>
+
+---
+
+> [!cheatsheet] JWT Deep Dive — Master Cheat Sheet
+> ### 1. JWT Structure & Claims
+> - **Format:** `Base64URL(Header).Base64URL(Payload).Signature` (signed, NOT encrypted).
+> - **Mandatory Claims:** `iss` (issuer), `aud` (audience), `sub` (subject), `exp` (expiration), `nbf` (not before), `jti` (unique ID for revocation).
+>
+> ### 2. Signing & Verification Rules
+> - **Pin Algorithms:** Always pass explicit allowlists (`algorithms=["RS256"]`); reject `alg: none` and `HS256` when expecting RSA.
+> - **Asymmetric (`RS256`/`ES256`):** Auth server signs with private key; microservices verify with public JWKS.
+> - **Rotation:** Access tokens = 5–15 min; Refresh tokens = single-use with family replay detection.
+>
+> ### 3. Production Checklist
+> - [ ] Hardcode `algorithms` allowlist in every JWT verification call
+> - [ ] Enforce `iss`, `aud`, `exp`, and `sub` in `require` options
+> - [ ] Never store passwords, secrets, or sensitive PII in JWT payloads
+> - [ ] Revoke the entire token family if a previously consumed refresh token `jti` is replayed
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does the JWT `HS256` / `RS256` Key Confusion attack work, and how do you prevent it?**  
+> An attacker fetches the server's public RSA key (e.g., from `/.well-known/jwks.json`), crafts a forged payload with `"alg": "HS256"` in the header, and computes an HMAC-SHA256 signature using the RSA public key bytes as the symmetric secret. Vulnerable libraries read `alg` from the untrusted header and verify the HMAC against the public key. Prevent it by explicitly pinning `algorithms: ['RS256']` and enforcing key-type checks in the verifier.
+
+> [!interview]
+> **Why should microservices prefer `RS256` or `ES256` over `HS256`?**  
+> With `HS256`, every service that verifies tokens must possess the shared symmetric secret—meaning a single compromised service can mint valid tokens for any user across the entire platform. With `RS256`/`ES256`, only the identity provider holds the private signing key, while resource services only need the public key from JWKS.
+
+> [!interview]
+> **How does Refresh Token Rotation detect token theft?**  
+> Each refresh token has a unique `jti` tied to a token family and is strictly single-use. When exchanged, the old `jti` is invalidated and a new one is issued. If an already-consumed `jti` is presented again—by either the thief or the legitimate user after the thief rotated it—the server detects a replay attack and revokes the entire token family.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question JWT Deep Dive Quiz](/practice/quiz/backend-auth-jwt-deep-dive/).
+
+<details>
+<summary><strong>1. Can a client or attacker read the claims inside a standard signed JWT (JWS)?</strong></summary>
+
+Yes. The header and payload are only Base64URL-encoded, not encrypted. Anyone who possesses the token can decode and read all claims.
+</details>
+
+<details>
+<summary><strong>2. What is the <code>alg: none</code> vulnerability?</strong></summary>
+
+Older JWT libraries that honor `"alg": "none"` in the token header skip signature verification completely, allowing anyone to forge arbitrary payloads with an empty signature.
+</details>
+
+<details>
+<summary><strong>3. Why must every resource server validate the <code>aud</code> (audience) claim?</strong></summary>
+
+To prevent cross-service token replay: without `aud` validation, a valid JWT minted for Service A could be accepted by Service B.
+</details>
+
+<details>
+<summary><strong>4. What is the blast radius if an <code>HS256</code> secret leaks from one microservice?</strong></summary>
+
+Total system compromise: because the same symmetric key verifies and signs tokens, any attacker with the secret can mint arbitrary tokens for any user or role.
+</details>
+
+<details>
+<summary><strong>5. How can a JWT-based system support immediate "Log Out Everywhere" before <code>exp</code>?</strong></summary>
+
+By pairing short-lived access tokens (5–15 min) with a Redis `jti` denylist or `revoked_before:<user_id>` timestamp checked at the gateway/auth server.
+</details>
+
+<details>
+<summary><strong>6. What should the authorization server do if a previously used refresh token is submitted a second time?</strong></summary>
+
+Immediately treat it as token theft/replay, revoke the entire refresh token family, and force the user to re-authenticate.
 </details>
 
 ---

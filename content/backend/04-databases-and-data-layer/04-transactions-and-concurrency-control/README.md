@@ -1,7 +1,32 @@
 # Transactions & Concurrency Control: Isolation Levels, MVCC & Locking
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 5 of 12** · Prerequisites: [01-acid-and-cap-theorem](../01-acid-and-cap-theorem/README.md), [03-schema-design-and-indexing](../03-schema-design-and-indexing/README.md)
+
+> [!sixty]
+> 1. **MVCC lets readers and writers run without blocking each other.** PostgreSQL writes new tuple versions tagged with `xmin`/`xmax` rather than overwriting in place, so readers inspect a consistent snapshot.
+> 2. **`REPEATABLE READ` still allows Write Skew.** Concurrent transactions reading overlapping rows and updating *disjoint* rows violate multi-row invariants unless you use `SERIALIZABLE` (SSI) or materialized conflict locking.
+> 3. **Match locking strategy to contention.** Use Optimistic Concurrency Control (`WHERE version = :v`) for low-contention edits, and Pessimistic Locking (`SELECT ... FOR UPDATE`) for high-contention inventory or balance updates.
+> 4. **`FOR UPDATE SKIP LOCKED` eliminates queue lock convoys.** Workers skip rows already locked by peers instead of piling up behind row 1.
+> 5. **Never make external network calls inside a transaction.** Long-running transactions exhaust connection pools and block `VACUUM` from reclaiming dead tuples (`xmin` horizon), causing severe table bloat.
+
 > [!TIP]
 > **The Golden Rule:** Default `READ COMMITTED` isolation does not prevent lost updates or write skew. Use **Pessimistic Locking (`SELECT ... FOR UPDATE`)** for high-contention, low-latency updates (inventory counters); use **Optimistic Concurrency Control (`WHERE version = :current_version`)** for user-facing editing flows; use **Serializable Isolation (SSI)** when business invariants cross multiple rows.
+
+## Roadmap
+
+Concurrency bugs rarely show up in local single-user tests—they surface under flash-sale traffic as double-bookings, lock convoys, and unvacuumable table bloat.
+
+After this lecture you will be able to:
+- Distinguish Dirty Reads, Non-Repeatable Reads, Phantom Reads, and Write Skew across SQL-92 isolation levels.
+- Explain how PostgreSQL MVCC (`xmin`, `xmax`) isolates readers from writers and why long transactions cause `VACUUM` bloat.
+- Implement `SERIALIZABLE` transactions with automatic `40001`/`40P01` exponential-backoff retries.
+- Choose between Optimistic Concurrency Control (CAS versioning), Pessimistic Locking (`FOR UPDATE`), and `SKIP LOCKED` job queues.
+
+> [!key]
+> PostgreSQL MVCC isolates snapshots via `xmin`/`xmax`, but multi-row invariants require `SERIALIZABLE` (with retry loops) or explicit locking, while job queues rely on `FOR UPDATE SKIP LOCKED` and short transaction lifetimes.
+
+<!-- play: db-isolation-anomalies -->
 
 ---
 
@@ -23,6 +48,12 @@ flowchart TD
     class L3 strong;
     class L4 max;
 ```
+
+> [!model]
+> Think of **PostgreSQL MVCC** like **Git commits on a document**: when a writer edits a row, they create a new version (`xmin`) and mark the old one superseded (`xmax`), so readers with an earlier snapshot keep reading cleanly without waiting for the writer to finish.
+
+> [!pitfall]
+> **Holding a database transaction open across a 3-second HTTP call or using OCC on a 100,000-buyer flash sale.** Long transactions freeze the `VACUUM` `xmin` horizon and bloat tables, while optimistic version checks under extreme contention trigger a CPU-burning retry storm.
 
 ---
 
@@ -304,7 +335,84 @@ Under heavy job volume, why do worker threads freeze and experience high CPU lat
 
 ## Download Printable Reference & Diagrams
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-E-009: Isolation Levels & Write Skew](https://backendroadmap.com/notes/system-design/SD-E-009.pdf), [SD-E-010: MVCC Explained](https://backendroadmap.com/notes/system-design/SD-E-010.pdf), [SD-E-011: Database Locks & Deadlocks](https://backendroadmap.com/notes/system-design/SD-E-011.pdf), [SD-E-012: Optimistic vs Pessimistic Locking](https://backendroadmap.com/notes/system-design/SD-E-012.pdf). Each section in one file: [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-E-009: Isolation Levels & Write Skew](/notes/system-design/SD-E-009.pdf), [SD-E-010: MVCC Explained](/notes/system-design/SD-E-010.pdf), [SD-E-011: Database Locks & Deadlocks](/notes/system-design/SD-E-011.pdf), [SD-E-012: Optimistic vs Pessimistic Locking](/notes/system-design/SD-E-012.pdf). Each section in one file: [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf).
+
+---
+
+> [!cheatsheet] Transactions & Concurrency Control — Master Cheat Sheet
+> ### 1. Isolation Levels & Anomalies (PostgreSQL)
+> - **`READ COMMITTED` (Default):** Statement-level snapshot; prevents Dirty Reads; allows Non-Repeatable Reads, Phantoms, Write Skew.
+> - **`REPEATABLE READ`:** Transaction-level MVCC snapshot (`xmin`/`xmax`); prevents Dirty, Non-Repeatable, and Phantom Reads; still allows **Write Skew**.
+> - **`SERIALIZABLE` (SSI):** `SIREAD` predicate locks prevent **Write Skew**; app must retry SQLSTATE `40001` / `40P01`.
+>
+> ### 2. Locking Pattern Selection
+> - **OCC (`WHERE version = $v`):** Low contention (document/profile edits); zero read locks.
+> - **Pessimistic (`FOR UPDATE`):** High contention (flash-sale inventory, balances); queues writers deterministically.
+> - **Queue Workers (`FOR UPDATE SKIP LOCKED`):** Concurrent job claiming without lock convoys.
+>
+> ### 3. Concurrency Checklist
+> - [ ] Wrap `SERIALIZABLE` transactions in an exponential-backoff retry loop for `40001` and `40P01`
+> - [ ] Keep external HTTP/RPC calls strictly outside `BEGIN ... COMMIT` to protect `VACUUM`
+> - [ ] Use `FOR UPDATE SKIP LOCKED` for multi-worker PostgreSQL job queues
+> - [ ] Switch high-contention counters from OCC to `FOR UPDATE` or atomic `SET stock = stock - $1 WHERE stock >= $1`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is Write Skew, and why doesn't PostgreSQL `REPEATABLE READ` prevent it?**  
+> Write Skew occurs when two concurrent transactions read an overlapping dataset, check an invariant (e.g., at least 1 doctor on call), and then update *disjoint* rows (`alice` vs `bob`) that together break the invariant. `REPEATABLE READ` only detects write-write conflicts on the same row; preventing Write Skew requires `SERIALIZABLE` (SSI) or locking a shared parent row (`FOR UPDATE`).
+
+> [!interview]
+> **Why is making an external HTTP call inside a database transaction dangerous in PostgreSQL?**  
+> Besides holding a scarce connection pool slot for seconds, an open transaction pins PostgreSQL's oldest active `xmin` horizon. `VACUUM` cannot reclaim dead row versions (`xmax`) created after that `xmin` across the database, causing severe table and index bloat.
+
+> [!interview]
+> **When should you choose Pessimistic Locking (`FOR UPDATE`) over Optimistic Concurrency Control (`version`)?**  
+> Use OCC for low-contention flows where conflicts are rare (e.g., editing a user profile). Under extreme contention—such as 100,000 buyers competing for 50 concert tickets—OCC causes a retry storm with 99.9% wasted rollbacks; pessimistic locking (`FOR UPDATE`) or atomic conditional updates queue writes cleanly.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Transactions & Concurrency Control Quiz](/practice/quiz/backend-db-transactions-and-concurrency-control/).
+
+<details>
+<summary><strong>1. How do PostgreSQL's <code>xmin</code> and <code>xmax</code> columns allow readers not to block writers?</strong></summary>
+
+Updates write a new tuple version tagged with the new `xmin` and mark the old tuple's `xmax`, allowing concurrent readers to read the older snapshot version without acquiring read locks.
+</details>
+
+<details>
+<summary><strong>2. What SQLSTATE error codes should your retry loop handle when running <code>SERIALIZABLE</code> transactions?</strong></summary>
+
+`40001` (`serialization_failure`) and `40P01` (`deadlock_detected`), using exponential backoff with jitter.
+</details>
+
+<details>
+<summary><strong>3. Why do five queue workers running <code>SELECT ... ORDER BY id LIMIT 1 FOR UPDATE</code> stall each other?</strong></summary>
+
+All five workers attempt to lock the exact same first row, creating a lock convoy. Adding `SKIP LOCKED` lets each worker skip locked rows and claim the next available job immediately.
+</details>
+
+<details>
+<summary><strong>4. Which isolation level is the minimum needed in PostgreSQL to prevent Write Skew automatically without changing table locks?</strong></summary>
+
+`SERIALIZABLE` (implemented via Serializable Snapshot Isolation / `SIREAD` predicate locks).
+</details>
+
+<details>
+<summary><strong>5. How does Optimistic Concurrency Control (OCC) detect a concurrent update without holding a row lock during the read?</strong></summary>
+
+It reads a `version` column and executes `UPDATE ... SET version = version + 1 WHERE id = $1 AND version = $2`; if `rowCount === 0`, another transaction committed first and the caller retries.
+</details>
+
+<details>
+<summary><strong>6. What happens to PostgreSQL <code>VACUUM</code> if a transaction stays open for 10 minutes waiting on a slow API?</strong></summary>
+
+`VACUUM` cannot clean up dead tuples newer than the open transaction's `xmin`, causing rapid table bloat and index degradation.
+</details>
 
 ---
 

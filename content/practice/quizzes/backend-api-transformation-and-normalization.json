@@ -1,0 +1,213 @@
+{
+  "title": "Transformation and Normalization",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/02-api-layer-and-request-handling/01-transformation-and-normalization/README.md",
+  "description": "Normalize-before-validate pipelines, case-insensitive email uniqueness, Unicode NFKC homoglyph defense, E.164 phones, integer money, and SQL parameterization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct order of operations in an API ingestion pipeline?",
+      "options": [
+        { "id": "a", "text": "Store -> Validate -> Normalize" },
+        { "id": "b", "text": "Validate -> Normalize -> Store" },
+        { "id": "c", "text": "Normalize -> Validate -> Store" },
+        { "id": "d", "text": "Log -> Store -> Normalize" }
+      ],
+      "answer": ["c"],
+      "explanation": "Always normalize first (trim, lowercase, Unicode normalize) so validation checks the exact canonical value that will be stored."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What bug occurs if you validate `min_length = 5` BEFORE calling `.trim()` on user input?",
+      "options": [
+        { "id": "a", "text": "The database switches to UTC" },
+        { "id": "b", "text": "A string of 6 spaces (\"      \") passes validation and is then trimmed to an empty string \"\"" },
+        { "id": "c", "text": "UTF-8 strings become ASCII" },
+        { "id": "d", "text": "Prepared statements stop working" }
+      ],
+      "answer": ["b"],
+      "explanation": "Validating before trimming lets whitespace-padded strings pass `min_length` and then collapse to empty strings, or causes valid inputs with trailing spaces to fail `max_length`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did PostgreSQL allow both `Sarah@example.com` and `sarah@example.com` in a standard `VARCHAR UNIQUE` column?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL ignores UNIQUE constraints on VARCHAR" },
+        { "id": "b", "text": "Standard VARCHAR UNIQUE indexes compare bytes case-sensitively ('S' != 's')" },
+        { "id": "c", "text": "iOS strips the @ symbol from emails" },
+        { "id": "d", "text": "Web browsers encrypt email strings differently" }
+      ],
+      "answer": ["b"],
+      "explanation": "Byte-for-byte `VARCHAR` comparisons treat uppercase and lowercase letters as distinct unless you normalize emails and/or use `CITEXT` or a `LOWER(email)` unique index."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which PostgreSQL index enforces case-insensitive uniqueness on an `email` column?",
+      "options": [
+        { "id": "a", "text": "CREATE INDEX idx_email ON users (email);" },
+        { "id": "b", "text": "CREATE UNIQUE INDEX idx_users_email_lower ON users (LOWER(email));" },
+        { "id": "c", "text": "CREATE UNIQUE INDEX idx_email_trim ON users (LENGTH(email));" },
+        { "id": "d", "text": "ALTER TABLE users DISABLE KEYS;" }
+      ],
+      "answer": ["b"],
+      "explanation": "A functional unique index on `LOWER(email)` (or using `CITEXT`) guarantees uniqueness regardless of casing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Unicode normalization form maps visually/compatibly equivalent characters to a canonical sequence to defend against homoglyph spoofing?",
+      "options": [
+        { "id": "a", "text": "Base64" },
+        { "id": "b", "text": "NFKC" },
+        { "id": "c", "text": "ROT13" },
+        { "id": "d", "text": "CRC32" }
+      ],
+      "answer": ["b"],
+      "explanation": "NFKC (Compatibility Decomposition followed by Canonical Composition) standardizes compatible Unicode representations before validation and comparison."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the canonical E.164 representation of the US phone number `(415) 555-0199`?",
+      "options": [
+        { "id": "a", "text": "415-555-0199" },
+        { "id": "b", "text": "+14155550199" },
+        { "id": "c", "text": "0014155550199" },
+        { "id": "d", "text": "(+1) 415 555 0199" }
+      ],
+      "answer": ["b"],
+      "explanation": "E.164 requires a leading `+`, the country code (`1`), and the subscriber digits with no punctuation or spaces."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should incoming timestamps from various client timezones be canonicalized before storage?",
+      "options": [
+        { "id": "a", "text": "Stored in the client's local timezone string" },
+        { "id": "b", "text": "Converted to UTC in ISO 8601 / RFC 3339 format (e.g., 2026-07-24T19:30:00Z)" },
+        { "id": "c", "text": "Stored as MM/DD/YYYY without time" },
+        { "id": "d", "text": "Converted to 12-hour AM/PM strings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Storing all timestamps in UTC ISO 8601 / RFC 3339 eliminates timezone ambiguity and daylight-saving bugs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `19.99 * 1.07` produce `21.389300000000002` in standard backend languages?",
+      "options": [
+        { "id": "a", "text": "JSON strips decimal digits" },
+        { "id": "b", "text": "IEEE 754 binary floating-point numbers cannot represent base-10 decimals exactingly" },
+        { "id": "c", "text": "HTTP/1.1 rounds numbers during chunked transfer" },
+        { "id": "d", "text": "UTF-8 encoding adds trailing digits" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binary floats introduce representation errors for base-10 fractions like 0.01 or 19.99."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the recommended canonical representation for monetary amounts in APIs and databases?",
+      "options": [
+        { "id": "a", "text": "64-bit IEEE 754 floats" },
+        { "id": "b", "text": "Integer minor units (cents/micros) or arbitrary-precision Decimal types" },
+        { "id": "c", "text": "Formatted currency strings with commas" },
+        { "id": "d", "text": "32-bit single-precision floats" }
+      ],
+      "answer": ["b"],
+      "explanation": "Integer cents (e.g., `1999` for `$19.99`) or `Decimal` types prevent floating-point rounding drift."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is stripping single quotes (`raw_name.replace(\"'\", \"\")`) before SQL string interpolation an antipattern?",
+      "options": [
+        { "id": "a", "text": "It corrupts legitimate names like \"O'Connor\" and can still be bypassed in numeric/encoding contexts" },
+        { "id": "b", "text": "Prepared statements cannot handle single quotes" },
+        { "id": "c", "text": "PostgreSQL requires single quotes in JSON keys" },
+        { "id": "d", "text": "It slows down TLS handshakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blacklist character stripping breaks valid names and fails to protect non-quoted SQL contexts; prepared statements are the only reliable defense."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do parameterized SQL queries (prepared statements) prevent SQL injection?",
+      "options": [
+        { "id": "a", "text": "They strip all punctuation from strings" },
+        { "id": "b", "text": "They keep SQL syntax separate from bound parameter values so input is treated strictly as literal data" },
+        { "id": "c", "text": "They encrypt the SQL string with AES-256" },
+        { "id": "d", "text": "They run queries inside the browser" }
+      ],
+      "answer": ["b"],
+      "explanation": "The database engine parses the SQL template first and binds user parameters strictly as data values, never as executable SQL."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Pydantic v2, which validator mode runs transformation logic BEFORE type and constraint checks?",
+      "options": [
+        { "id": "a", "text": "mode=\"after\"" },
+        { "id": "b", "text": "mode=\"before\"" },
+        { "id": "c", "text": "mode=\"strict\"" },
+        { "id": "d", "text": "mode=\"async\"" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@field_validator(..., mode=\"before\")` transforms raw input (such as stripping whitespace or formatting phone digits) prior to Pydantic's validation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Zod, what does `z.string().trim().toLowerCase().email()` do?",
+      "options": [
+        { "id": "a", "text": "Validates email first, then trims whitespace" },
+        { "id": "b", "text": "Trims whitespace and lowercases the string before validating email syntax" },
+        { "id": "c", "text": "Rejects any string containing uppercase letters" },
+        { "id": "d", "text": "Converts the email to E.164" }
+      ],
+      "answer": ["b"],
+      "explanation": "Zod chains transforms in order: `.trim()` and `.toLowerCase()` run before `.email()` checks the format."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should internal whitespace in a user's full name like `\"Alan    Mathison   Turing  \"` be normalized?",
+      "options": [
+        { "id": "a", "text": "Remove all spaces completely" },
+        { "id": "b", "text": "Trim edges and collapse consecutive internal whitespace (`\\s+`) to a single space" },
+        { "id": "c", "text": "Replace spaces with underscores" },
+        { "id": "d", "text": "Reject any name with more than one space" }
+      ],
+      "answer": ["b"],
+      "explanation": "Trimming outer spaces and collapsing internal `\\s+` to a single space produces `\"Alan Mathison Turing\"`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Homoglyph attacks exploit Unicode characters from different scripts (like Cyrillic 'а') that look visually identical to Latin characters.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Different Unicode code points can look identical on screen while having different byte representations."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Go, `norm.NFKC.String(...)` from `golang.org/x/text/unicode/norm` performs NFKC Unicode normalization on incoming strings.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. `norm.NFKC.String` applies Unicode Normalization Form KC."
+    }
+  ]
+}

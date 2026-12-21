@@ -1,0 +1,213 @@
+{
+  "title": "Scheduling Recurring Jobs",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/03-scheduling-recurring-jobs/README.md",
+  "description": "Distributed cron scheduling, preventing duplicate ticks with atomic Redis window locks, UTC vs. DST hazards, overrun coalesce guards, and watermark cursors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if you scale a `celery-beat` deployment from 1 replica to 2 replicas without leader election or distributed locks?",
+      "options": [
+        { "id": "a", "text": "Celery Beat automatically elects a single leader via Redis" },
+        { "id": "b", "text": "Both replicas tick independently and enqueue duplicate recurring jobs (e.g., double-billing customers)" },
+        { "id": "c", "text": "The second replica refuses to start" },
+        { "id": "d", "text": "Tasks run at half the scheduled frequency" }
+      ],
+      "answer": ["b"],
+      "explanation": "`celery-beat` has no built-in leader election; running multiple replicas causes every replica to enqueue the same periodic job on each tick."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Redis command atomically acquires a distributed window lock so only one scheduler or worker runs a periodic job per window?",
+      "options": [
+        { "id": "a", "text": "GET lock:cron:backup && SET lock:cron:backup 1" },
+        { "id": "b", "text": "SET lock:cron:backup:2026-11-09-02 \"pod-1\" NX EX 3600" },
+        { "id": "c", "text": "LPUSH lock:cron:backup 1" },
+        { "id": "d", "text": "INCR lock:cron:backup" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SET key value NX EX ttl` atomically sets the key only if it does not exist (`NX`) with an expiration (`EX`), preventing race conditions between peers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should a distributed scheduler only enqueue task references to a broker instead of executing heavy SQL backups or API calls directly?",
+      "options": [
+        { "id": "a", "text": "Cron daemons cannot open TCP sockets" },
+        { "id": "b", "text": "Executing heavy work inline blocks the scheduler clock, delaying future ticks and bypassing worker retries/DLQ" },
+        { "id": "c", "text": "Redis rejects tasks larger than 10 bytes from workers" },
+        { "id": "d", "text": "UTC timestamps only work inside worker processes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping the scheduler as a thin orchestrator ensures ticks fire on time while decoupled workers handle execution, retries, and observability."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A daily report job is scheduled for `02:30` in `America/New_York`. What happens during Daylight Saving Time transitions?",
+      "options": [
+        { "id": "a", "text": "Nothing; cron automatically adjusts to UTC" },
+        { "id": "b", "text": "It is skipped in March (spring forward 02:00->03:00) and runs twice in November (fall back)" },
+        { "id": "c", "text": "It runs at 02:30 UTC instead" },
+        { "id": "d", "text": "The OS kills the scheduler process" }
+      ],
+      "answer": ["b"],
+      "explanation": "Local wall-clock times with DST are discontinuous—02:30 either does not exist or happens twice. Always run schedulers in `UTC`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A job scheduled every 5 minutes (`*/5 * * * *`) starts taking 9 minutes to finish. Without an overrun guard, what happens over 30 minutes?",
+      "options": [
+        { "id": "a", "text": "The scheduler automatically slows down to every 10 minutes" },
+        { "id": "b", "text": "Overlapping instances pile up concurrently, saturating DB CPU and exhausting connection pools" },
+        { "id": "c", "text": "The broker merges the duplicate tasks into one" },
+        { "id": "d", "text": "Only the newest job runs and older ones are cancelled" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every 5 minutes another heavy job is enqueued while earlier ones are still running, creating an overrun avalanche unless guarded by a coalesce/active mutex."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent the job overrun avalanche?",
+      "options": [
+        { "id": "a", "text": "Use an active-run coalesce mutex (`SET lock:indexing \"active\" NX EX 900`) that skips new ticks while a run is in flight and alerts" },
+        { "id": "b", "text": "Increase `max_retries` to 20" },
+        { "id": "c", "text": "Switch the scheduler timezone to `America/Los_Angeles`" },
+        { "id": "d", "text": "Disable `acks_late`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A coalesce/overrun guard detects an in-flight execution lock, skips the overlapping tick, and emits an alert so engineers can optimize or widen the schedule."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An hourly cron job queries `SELECT * FROM events WHERE created_at >= NOW() - INTERVAL '1 hour'`. Why are some events silently missed forever?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL `NOW()` returns local time without minutes" },
+        { "id": "b", "text": "Clock skew and uncommitted transactions (e.g., created at 01:59:59, committed at 02:00:02) make rows invisible at 02:00 and too old by 03:00" },
+        { "id": "c", "text": "SQL `INTERVAL` rounds down to the nearest day" },
+        { "id": "d", "text": "Redis deletes SQL rows older than 1 hour" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rows with `created_at` before the tick that commit after the tick are invisible to that run and fall outside the 1-hour window on the next run."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What pattern replaces `NOW() - INTERVAL` queries so hourly batch syncs never miss late-committing rows?",
+      "options": [
+        { "id": "a", "text": "A Watermark / High-Water tracking table storing `last_processed_id` (`WHERE id > last_processed_id ORDER BY id ASC`)" },
+        { "id": "b", "text": "Running the cron job every 1 second" },
+        { "id": "c", "text": "Using `task_ignore_result=True`" },
+        { "id": "d", "text": "Disabling database transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking a persisted watermark (`last_processed_id`) ensures each batch resumes exactly where the previous batch stopped."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a standard 5-field UNIX cron expression, what does `0 9 * * 1` mean?",
+      "options": [
+        { "id": "a", "text": "Every day at 09:00" },
+        { "id": "b", "text": "Every Monday at 09:00" },
+        { "id": "c", "text": "On the 1st of every month at 09:00" },
+        { "id": "d", "text": "Every 9 minutes on Monday" }
+      ],
+      "answer": ["b"],
+      "explanation": "The 5 fields are Minute (`0`), Hour (`9`), Day of Month (`*`), Month (`*`), Day of Week (`1` = Monday)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which cron expression runs a token-pruning job every 10 minutes?",
+      "options": [
+        { "id": "a", "text": "`10 * * * *`" },
+        { "id": "b", "text": "`*/10 * * * *`" },
+        { "id": "c", "text": "`0 */10 * * *`" },
+        { "id": "d", "text": "`0 10 * * *`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`*/10` in the minute field triggers every 10 minutes; `10 * * * *` runs once an hour at minute 10."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Running a single OS `crontab` on one VM is ideal for production high availability because it avoids distributed locking.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A single VM `crontab` is a Single Point of Failure (SPOF)—if that VM crashes or reboots during a scheduled tick, the job never runs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In BullMQ, how do you register a repeatable cron job so multiple API servers registering it on boot don't create duplicate schedules?",
+      "options": [
+        { "id": "a", "text": "Pass `repeat: { pattern: '*/10 * * * *' }` with a deterministic `jobId` deduplication key" },
+        { "id": "b", "text": "Call `setInterval` inside every Express route" },
+        { "id": "c", "text": "Set `removeOnComplete: false`" },
+        { "id": "d", "text": "Run `celery-beat` alongside BullMQ" }
+      ],
+      "answer": ["a"],
+      "explanation": "BullMQ stores repeatable job metadata in Redis keyed by the schedule and `jobId`, natively deduplicating registrations across instances."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should a distributed window lock key include the schedule window (e.g., `lock:cron:billing:2026-11`)?",
+      "options": [
+        { "id": "a", "text": "So Redis compresses the key name" },
+        { "id": "b", "text": "So all peers contend on the exact same lock for that billing cycle, while next month's cycle gets a fresh key" },
+        { "id": "c", "text": "To bypass Redis memory limits" },
+        { "id": "d", "text": "To convert UTC into local time" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scoping the lock key to the time window (`2026-11` or `2026110902`) ensures mutual exclusion within that tick without blocking future ticks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which scheduler option handles active-passive High Availability natively via the Kubernetes control plane?",
+      "options": [
+        { "id": "a", "text": "OS Crontab" },
+        { "id": "b", "text": "Kubernetes CronJob" },
+        { "id": "c", "text": "In-memory Python `schedule` loop" },
+        { "id": "d", "text": "Single-pod `celery-beat` without persistence" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kubernetes `CronJob` is managed by the K8s controller manager (using etcd for state) and supports `concurrencyPolicy: Forbid` to prevent overruns."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Even when your scheduler uses a distributed window lock, downstream financial tasks (like monthly billing) should still attach deterministic idempotency keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Defense in depth: if a Redis failover or lock TTL expiration happens during a long run, downstream idempotency keys still prevent double-charging."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a customer in Tokyo wants their daily digest at 09:00 JST, how should you implement it?",
+      "options": [
+        { "id": "a", "text": "Change the entire backend cluster's scheduler timezone to `Asia/Tokyo`" },
+        { "id": "b", "text": "Keep the scheduler strictly in UTC and calculate each user's next UTC delivery timestamp dynamically" },
+        { "id": "c", "text": "Run 24 separate `celery-beat` clusters, one per timezone" },
+        { "id": "d", "text": "Disable cron and rely on browser polling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keep infrastructure clocks strictly in UTC and compute per-user UTC dispatch times dynamically to support global users without DST bugs."
+    }
+  ]
+}

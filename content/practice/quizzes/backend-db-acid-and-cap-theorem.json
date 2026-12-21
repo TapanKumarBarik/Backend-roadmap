@@ -1,0 +1,213 @@
+{
+  "title": "ACID Guarantees & The CAP Theorem",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/01-acid-and-cap-theorem/README.md",
+  "description": "Single-node ACID properties, WAL and fsync durability, ACID vs CAP consistency, PACELC trade-offs, TOCTOU race conditions, and deadlock prevention.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the 'C' (Consistency) in ACID guarantee?",
+      "options": [
+        { "id": "a", "text": "Every distributed read replica returns the latest write immediately" },
+        { "id": "b", "text": "Every transaction preserves schema invariants such as NOT NULL, foreign keys, and CHECK constraints" },
+        { "id": "c", "text": "The database stays online even if all disks fail" },
+        { "id": "d", "text": "All queries execute in under 1 millisecond" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACID Consistency means a transaction moves the database from one valid state to another, enforcing all declared constraints, foreign keys, and CHECK rules."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the 'C' (Consistency) in the CAP Theorem mean?",
+      "options": [
+        { "id": "a", "text": "Foreign key constraints are checked on every join" },
+        { "id": "b", "text": "Linearizability—every read receives the most recent write or an error across distributed nodes" },
+        { "id": "c", "text": "Tables are normalized to Third Normal Form" },
+        { "id": "d", "text": "Connections are pooled by PgBouncer" }
+      ],
+      "answer": ["b"],
+      "explanation": "CAP Consistency refers to linearizability across distributed replicas, which is distinct from ACID's constraint-based Consistency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a distributed database claiming to be 'CA' (Consistent and Available) impossible in practice?",
+      "options": [
+        { "id": "a", "text": "SQL does not support distributed joins" },
+        { "id": "b", "text": "Network partitions (P) are unavoidable physical failures, so a distributed system must choose CP or AP when a partition occurs" },
+        { "id": "c", "text": "Only single-threaded databases can be Consistent" },
+        { "id": "d", "text": "CAP only applies to key-value caches" }
+      ],
+      "answer": ["b"],
+      "explanation": "Packet loss, switch failures, and network splits are inevitable in distributed systems; during a partition, a system must choose either Consistency (CP) or Availability (AP)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the PACELC theorem state about normal operation when there is NO network partition?",
+      "options": [
+        { "id": "a", "text": "There are no trade-offs when the network is healthy" },
+        { "id": "b", "text": "Even without a partition (Else), a distributed system must trade off Latency (L) versus Consistency (C)" },
+        { "id": "c", "text": "All nodes automatically switch to single-leader replication" },
+        { "id": "d", "text": "Durability is disabled to save disk I/O" }
+      ],
+      "answer": ["b"],
+      "explanation": "PACELC extends CAP: if Partition (P), choose A or C; Else (E), choose Latency (L) or Consistency (C), because synchronous replication adds latency."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Phantom Overdraft war story, why were 20 concurrent requests able to withdraw $2,000 from a $100 account?",
+      "options": [
+        { "id": "a", "text": "The database had fsync turned off" },
+        { "id": "b", "text": "Each thread ran `SELECT balance` then `UPDATE` under `READ COMMITTED` without `FOR UPDATE` row locks, creating a TOCTOU race" },
+        { "id": "c", "text": "PostgreSQL rounded negative numbers to positive" },
+        { "id": "d", "text": "The load balancer cached the POST response" }
+      ],
+      "answer": ["b"],
+      "explanation": "All 20 threads read `balance = 100` before any update committed, passing the app-level check simultaneously and overdrafting the account."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which SQL pattern fixes the TOCTOU overdraft race condition at the database layer?",
+      "options": [
+        { "id": "a", "text": "Using `SELECT ... FOR UPDATE` inside a transaction or an atomic `UPDATE ... WHERE balance >= amount` paired with a `CHECK (balance >= 0)` constraint" },
+        { "id": "b", "text": "Adding a 50 ms `sleep()` in application code" },
+        { "id": "c", "text": "Switching from `POST` to `GET` requests" },
+        { "id": "d", "text": "Removing all primary keys from the `accounts` table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pessimistic row locks (`FOR UPDATE`) or atomic conditional updates combined with a `CHECK (balance >= 0)` constraint prevent concurrent double-spends."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the Go `TransferFunds` implementation prevent deadlocks when two concurrent transfers touch accounts 1 and 2 in opposite directions?",
+      "options": [
+        { "id": "a", "text": "It disables transactions completely" },
+        { "id": "b", "text": "It orders lock acquisition deterministically by ascending account ID (`firstLockID < secondLockID`)" },
+        { "id": "c", "text": "It locks the entire database with `LOCK TABLE`" },
+        { "id": "d", "text": "It retries infinitely without a context timeout" }
+      ],
+      "answer": ["b"],
+      "explanation": "Acquiring row locks in a consistent global order (ascending ID) eliminates circular wait graphs and prevents `40P01 deadlock_detected` errors."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if you set `fsync = off` in PostgreSQL to boost write throughput and the server loses power?",
+      "options": [
+        { "id": "a", "text": "Nothing; PostgreSQL stores all WAL entries in CPU L1 cache" },
+        { "id": "b", "text": "Committed transactions buffered in volatile RAM are lost and the WAL can become corrupted" },
+        { "id": "c", "text": "Read replicas automatically promote themselves without data loss" },
+        { "id": "d", "text": "Only `SELECT` queries fail" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACID Durability depends on `fsync()` flushing WAL records to non-volatile storage before acknowledging a commit."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In ACID, Atomicity guarantees that if the third statement in a multi-statement transaction fails, the first two statements are rolled back.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Atomicity is all-or-nothing execution: either every mutation in the transaction commits or the entire transaction is rolled back via the WAL."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which acronym describes distributed NoSQL systems that prioritize availability and eventual consistency over immediate linearizability?",
+      "options": [
+        { "id": "a", "text": "ACID" },
+        { "id": "b", "text": "BASE (Basically Available, Soft state, Eventual consistency)" },
+        { "id": "c", "text": "MVCC" },
+        { "id": "d", "text": "TOCTOU" }
+      ],
+      "answer": ["b"],
+      "explanation": "BASE stands for Basically Available, Soft state, Eventual consistency—common in AP-oriented distributed stores."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Python `asyncpg` example, what does `async with conn.transaction():` automatically handle?",
+      "options": [
+        { "id": "a", "text": "It creates a new PostgreSQL database on every request" },
+        { "id": "b", "text": "It issues `BEGIN` on entry, `COMMIT` on normal exit, and `ROLLBACK` if an exception is raised" },
+        { "id": "c", "text": "It bypasses all row locks" },
+        { "id": "d", "text": "It caches the HTTP response in Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "`conn.transaction()` wraps the block in an atomic transaction, rolling back automatically on any unhandled exception."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Node.js `BankingService` example, why is `client.release()` placed inside a `finally` block?",
+      "options": [
+        { "id": "a", "text": "To ensure the pooled connection is always returned to the pool even if `ROLLBACK` or an invariant check throws" },
+        { "id": "b", "text": "To delete the account row after every transfer" },
+        { "id": "c", "text": "To disable `COMMIT` on success" },
+        { "id": "d", "text": "To flush the OS page cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a connection acquired via `pool.connect()` is not released in `finally`, failed requests leak connections until the pool is exhausted."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "During a network partition, how does a CP system (like Spanner or Raft-based stores) behave?",
+      "options": [
+        { "id": "a", "text": "It accepts writes on isolated minority nodes and merges conflicts later" },
+        { "id": "b", "text": "It blocks or rejects operations on the minority side until consensus is restored, preventing stale reads" },
+        { "id": "c", "text": "It converts all tables to read-only CSV files" },
+        { "id": "d", "text": "It turns off foreign key checks" }
+      ],
+      "answer": ["b"],
+      "explanation": "CP systems sacrifice availability on partitioned/minority nodes rather than risk returning stale or divergent data."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Go's `database/sql`, calling `defer tx.Rollback()` right after `BeginTx` is safe even if `tx.Commit()` later succeeds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Once `tx.Commit()` succeeds, a subsequent `tx.Rollback()` returns `sql.ErrTxDone` as a no-op, ensuring early returns always roll back cleanly."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which PostgreSQL error occurs when Transaction A locks row 1 waiting for row 2, while Transaction B locks row 2 waiting for row 1?",
+      "options": [
+        { "id": "a", "text": "`23505 unique_violation`" },
+        { "id": "b", "text": "`40P01 deadlock_detected`" },
+        { "id": "c", "text": "`42P01 undefined_table`" },
+        { "id": "d", "text": "`502 Bad Gateway`" }
+      ],
+      "answer": ["b"],
+      "explanation": "PostgreSQL detects the circular wait graph and aborts one of the transactions with `40P01 deadlock_detected` so the other can proceed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pair of mechanisms primarily implements ACID Isolation and Durability in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "MVCC + row locks for Isolation; WAL + `fsync` for Durability" },
+        { "id": "b", "text": "DNS TTL for Isolation; HTTP Keep-Alive for Durability" },
+        { "id": "c", "text": "JSONB for Isolation; `LIMIT` for Durability" },
+        { "id": "d", "text": "Consistent hashing for Isolation; Gzip for Durability" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL uses Multi-Version Concurrency Control (MVCC) and locks for Isolation, and Write-Ahead Logging (WAL) with `fsync()` for Durability."
+    }
+  ]
+}

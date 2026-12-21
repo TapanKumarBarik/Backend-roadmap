@@ -1,7 +1,30 @@
 # API Keys & Service-to-Service Authentication: M2M Security
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 5 of 9** · Prerequisites: Auth fundamentals (`00-auth-fundamentals-stateful-vs-stateless`), JWT deep dive (`02-jwt-deep-dive`)
+
+> [!sixty]
+> 1. **Never store plaintext API keys.** Hash high-entropy keys with `SHA-256` before saving to the database, show the raw key exactly once at creation, and store only `key_hash`, `prefix`, and `last4`.
+> 2. **Prefix keys for instant leak detection.** Structured prefixes (`sk_live_...`, `ghp_...`) let secret scanners (like GitHub Secret Scanning) catch and revoke leaked keys within seconds.
+> 3. **Always compare hashes in constant time.** Standard `==` exits early on the first mismatched byte, leaking secrets via timing side channels; use `subtle.ConstantTimeCompare` or `hmac.compare_digest`.
+> 4. **Fast `SHA-256` works for API keys, never for passwords.** A 192-bit CSPRNG API key cannot be brute-forced on GPUs, whereas low-entropy human passwords require memory-hard Argon2id.
+> 5. **Choose the right M2M mechanism for the trust boundary.** Use prefixed API keys for developer APIs, OAuth Client Credentials for federated services, mTLS for zero-trust VPC meshes, and HMAC signatures for webhooks.
+
 > [!TIP]
 > **The Golden Rule:** Treat API keys like passwords: **never store plaintext keys in your database**. Structure keys with a human-readable prefix and high-entropy secret (`sk_live_...`), store only a salted cryptographic hash (`SHA-256`), verify incoming keys using **constant-time comparison** (`crypto.timingSafeEqual`), and always restrict keys with granular scopes and per-key rate limits.
+
+## Roadmap
+
+Machine-to-machine (M2M) traffic has no human clicking a login form—which means leaked keys, timing side channels, and unscoped credentials can silently drain cloud budgets or expose internal microservices in minutes.
+
+After this lecture you will be able to:
+- Design a "show-once" prefixed API key lifecycle using CSPRNG entropy, `SHA-256` storage hashing, and `last4` metadata.
+- Prevent timing side-channel attacks using constant-time byte comparisons (`timingSafeEqual`, `ConstantTimeCompare`, `compare_digest`).
+- Select between API keys, OAuth 2.0 Client Credentials, Mutual TLS (mTLS), and HMAC request signing (webhooks / AWS SigV4).
+- Enforce per-key scopes, rate limits, and header-only transport (never URL query parameters).
+
+> [!key]
+> Secure M2M authentication pairs high-entropy prefixed keys hashed with `SHA-256` and constant-time verification with strict per-key scopes, rate limits, and header-only transport.
 
 ---
 
@@ -49,6 +72,12 @@ flowchart TD
 | **OAuth 2.0 Client Credentials** | Complex enterprise integrations, federated services | Bearer JWT via `/oauth/token` | Dependent on token TTL or revocation lists | Moderate (Public/Private key signature verification) |
 | **Mutual TLS (mTLS)** | Zero-Trust internal microservices, VPC-to-VPC | X.509 client certificate in TLS handshake | Certificate Revocation Lists (CRL) / OCSP | High (Bi-directional cryptographic handshake) |
 | **HMAC Request Signatures** | Webhook delivery (Stripe/GitHub), AWS SigV4 | Header `X-Signature: sha256=...` | Secret rotation on account level | Moderate (HMAC computed over request body + timestamp) |
+
+> [!model]
+> Think of a **prefixed API key** like a **stamped safety-deposit key**: the prefix (`sk_live_`) tells scanners which bank it belongs to, the `last4` lets the user recognize which key they're looking at in the dashboard, and the bank stores only a one-way cryptographic fingerprint (`SHA-256`)—never a spare copy of the key itself.
+
+> [!pitfall]
+> **Accepting API keys in URL query strings (`?api_key=sk_live_...`) or storing keys in plaintext.** Query strings are logged in plaintext across load balancers, CDNs, browser history, and `Referer` headers, while plaintext database tables turn any leaked SQL backup into immediate account takeover.
 
 ---
 
@@ -414,9 +443,86 @@ Content-Type: application/json
 
 ---
 
+> [!cheatsheet] API Keys & M2M Security — Master Cheat Sheet
+> ### 1. Prefixed API Key Design
+> - **Format:** `<prefix>_<csprng_entropy>` (e.g., `sk_live_` + 24–32 random bytes = 192–256 bits).
+> - **Storage:** Show raw key once; persist only `SHA-256(raw_key)`, `prefix`, `last4`, `scopes`, and `tenant_id`.
+> - **Verification:** Hash incoming header (`Authorization: Bearer` or `X-API-Key`) and verify with constant-time compare.
+>
+> ### 2. M2M Protocol Selection
+> - **Public Developer APIs:** Prefixed API keys + per-key scopes + rate limits.
+> - **Internal Zero-Trust Microservices:** Mutual TLS (mTLS) or OAuth 2.0 Client Credentials.
+> - **Webhooks / Signed Requests:** HMAC-SHA256 over timestamp + body (`X-Signature`).
+>
+> ### 3. Production Checklist
+> - [ ] Never log or store plaintext API keys; persist only `SHA-256` hashes
+> - [ ] Reject API keys passed in URL query parameters (`?api_key=...`)
+> - [ ] Use `crypto.timingSafeEqual`, `subtle.ConstantTimeCompare`, or `hmac.compare_digest`
+> - [ ] Enforce granular scopes (`orders:write`) and per-key velocity rate limits
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is fast `SHA-256` acceptable for hashing API keys, whereas passwords must use slow memory-hard `Argon2id`?**  
+> Human passwords have low entropy (~20–40 bits) and follow predictable patterns, so attackers with GPUs can brute-force billions of `SHA-256` guesses per second. A machine-generated API key with 192–256 bits of CSPRNG entropy has $2^{192}$ possibilities, making brute-force mathematically infeasible even at GPU speeds—so fast `SHA-256` keeps per-request API auth latency near zero without sacrificing security.
+
+> [!interview]
+> **Why must API key verification use constant-time comparison instead of `==` or `===`?**  
+> Standard string equality short-circuits on the first mismatched byte. An attacker measuring microsecond response-time distributions over thousands of requests can infer how many leading bytes matched and recover secrets character by character. Functions like `subtle.ConstantTimeCompare` and `hmac.compare_digest` always inspect every byte in fixed time.
+
+> [!interview]
+> **When would you choose Mutual TLS (mTLS) over API keys for service-to-service communication?**  
+> Choose mTLS for internal microservice-to-microservice traffic inside a zero-trust VPC or service mesh (like Istio/Envoy), where both client and server authenticate via X.509 certificates during the TLS handshake and rotate short-lived certs automatically. Choose prefixed API keys for external developer-facing APIs where customers need self-service keys in dashboards.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Keys & M2M Security Quiz](/practice/quiz/backend-auth-api-keys-and-service-to-service-auth/).
+
+<details>
+<summary><strong>1. Why do platforms like Stripe and GitHub prepend prefixes like <code>sk_live_</code> or <code>ghp_</code> to API keys?</strong></summary>
+
+Prefixes make keys immediately recognizable to automated secret scanners (like GitHub Secret Scanning) so leaked credentials in commits or logs are detected and revoked within seconds, and help developers distinguish test vs. live keys.
+</details>
+
+<details>
+<summary><strong>2. Why should an API key only be displayed to the user once at creation time?</strong></summary>
+
+Because the server only stores the one-way `SHA-256` hash of the key, not the plaintext secret—meaning even database administrators or leaked SQL backups cannot recover the raw key.
+</details>
+
+<details>
+<summary><strong>3. Why is passing an API key in a URL query string (<code>?api_key=...</code>) forbidden?</strong></summary>
+
+Full URLs with query parameters are routinely recorded in web server access logs, load balancer/CDN logs, browser history, and outbound `Referer` headers.
+</details>
+
+<details>
+<summary><strong>4. Which standard-library function prevents timing attacks when comparing hashes in Node.js, Go, and Python?</strong></summary>
+
+`crypto.timingSafeEqual` in Node.js, `subtle.ConstantTimeCompare` in Go, and `hmac.compare_digest` in Python.
+</details>
+
+<details>
+<summary><strong>5. How do webhook providers like Stripe and GitHub verify payload authenticity without requiring a shared session?</strong></summary>
+
+Via HMAC request signatures (e.g., `X-Signature: sha256=...`) computed over the request body and timestamp using a shared webhook signing secret.
+</details>
+
+<details>
+<summary><strong>6. What happens if an API key is compromised and you lack per-key rate limits and scopes?</strong></summary>
+
+Attackers can call expensive endpoints (like GPU inference or billing exports) at unlimited velocity, causing massive cloud bills or full data exfiltration before manual intervention.
+</details>
+
+---
+
 ## Download Printable Reference & Diagrams
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-015: API Authentication](https://backendroadmap.com/notes/system-design/SD-C-015.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-015: API Authentication](/notes/system-design/SD-C-015.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

@@ -1,7 +1,30 @@
 # Caching Fundamentals: The Latency Hierarchy & Failure Modes
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 1 of 10** · Prerequisites: Database query basics (`backend/02-databases-and-storage`), HTTP request/response lifecycle (`backend/01-request-response-fundamentals`)
+
+> [!sixty]
+> 1. **A cache is an accelerator, never the source of truth.** Any cached key must be safe to evict or lose at any moment without data loss; the primary database remains authoritative.
+> 2. **Latency spans orders of magnitude.** Moving a read from a 10 ms PostgreSQL query to a 0.5 ms Redis lookup or 100 ns L1 RAM cuts read latency by 20x–100,000x.
+> 3. **Cache Stampedes (Thundering Herds) happen on hot-key expiration.** When a popular key expires, thousands of concurrent requests miss simultaneously and slam the database unless coalesced with `singleflight` or mutex locking.
+> 4. **Cache Penetration bypasses the cache completely.** Queries for non-existent IDs (`id = -9999`) never populate the cache and punch straight through to the database unless blocked by null-object caching or a Bloom filter.
+> 5. **Cache Avalanches are synchronized expiration cliffs.** Refreshing millions of keys with the exact same TTL causes them to expire together; adding random TTL jitter (`base_ttl +/- jitter`) spreads the reload smoothly.
+
 > [!TIP]
 > **The Golden Rule:** A cache is an accelerator, never the source of truth. It must be safe to evict or lose any cached key at any time without data loss. Always protect primary databases from **Cache Stampedes** using mutex locks / singleflight, protect against **Cache Penetration** using null-caching or Bloom filters, and prevent **Cache Avalanches** by adding random jitter to all TTLs.
+
+## Roadmap
+
+Every high-throughput backend eventually hits a wall where the primary database cannot keep up with read volume. Caching solves that—unless a missing key, synchronized TTL, or hot-key expiration turns your cache into a database-crushing amplifier.
+
+After this lecture you will be able to:
+- Quantify why caching works using the hardware latency hierarchy (L1 CPU, RAM, Redis LAN, NVMe SSD, PostgreSQL, cross-continent RTT).
+- Distinguish Cache Stampede, Cache Penetration, and Cache Avalanche by their root causes and failure mechanics.
+- Implement `singleflight` / in-flight promise coalescing to collapse concurrent misses on the same hot key into one database query.
+- Defend against penetration and avalanches using short-TTL null-object caching, Bloom filters, and randomized TTL jitter.
+
+> [!key]
+> A cache only protects your database when miss paths are bounded: coalesce concurrent hot-key misses with `singleflight`, cache negative lookups (or check a Bloom filter), and jitter every TTL.
 
 ---
 
@@ -40,6 +63,12 @@ flowchart TD
     class L1,L2 dist;
     class DB db;
 ```
+
+> [!model]
+> Think of a cache like **keeping your most-used reference books open on your desk instead of walking to the library vault every time**: L1 local RAM is the page open in front of you, Redis is the bookshelf in your office, and PostgreSQL is the central archive across town. If the book isn't on your desk, only one person should walk to the archive to fetch a copy for everyone waiting (`singleflight`).
+
+> [!pitfall]
+> **Uniform TTLs on batch-warmed keys and uncached 404s.** Setting `EX 86400` on millions of keys in a midnight cron job guarantees a synchronized **Cache Avalanche** 24 hours later, while skipping cache writes on `sql.ErrNoRows` lets bots or bad clients trigger **Cache Penetration** directly against your primary database.
 
 ---
 
@@ -363,6 +392,81 @@ HTTP/1.1 404 Not Found
 **Scenario:** A developer caches the user profile endpoint with key `cache:profile`. When User Alice views her profile, the server sets `cache:profile = alice_json`. When User Bob loads his profile a second later, he sees Alice's full address and credit card number. What bug occurred?
 
 **Correct Analysis:** Key Collision / Unscoped Cache Namespacing. Cache keys must always be explicitly scoped to the unique subject or tenant identifier: `user:profile:<user_id>`. Furthermore, public CDNs and shared reverse proxies must never cache HTTP responses containing private `Set-Cookie` or `Authorization` headers unless `Cache-Control: private` is strictly configured.
+</details>
+
+---
+
+> [!cheatsheet] Caching Fundamentals — Master Cheat Sheet
+> ### 1. Hardware Latency Hierarchy
+> - **L1 CPU Cache:** ~1 ns | **Main RAM:** ~100 ns | **NVMe SSD:** ~0.1 ms | **Redis (LAN):** ~0.5 ms | **PostgreSQL Query:** ~10 ms | **Cross-Continent RTT:** ~150 ms.
+>
+> ### 2. Three Classic Failure Modes & Defenses
+> - **Cache Stampede (Hot-Key Expiration):** Coalesce concurrent misses with `singleflight` / in-flight promise map or mutex lock.
+> - **Cache Penetration (Non-Existent Keys):** Cache `NULL_OBJECT` / `__NULL__` with short TTL (e.g., 60s) or front with a Bloom filter.
+> - **Cache Avalanche (Synchronized Expiry):** Add random jitter (`base_ttl + rand(-jitter, +jitter)`) to every TTL.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Scope every cache key to its subject/tenant (`user:prof:<id>`, never shared `cache:profile`)
+> - [ ] Add +/- 10–15% random jitter to all batch-populated or long-lived TTLs
+> - [ ] Coalesce concurrent misses on hot keys with `singleflight` before hitting the DB
+> - [ ] Cache negative lookups (`404` / `ErrNoRows`) with a short TTL or Bloom filter
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between a Cache Stampede, Cache Penetration, and a Cache Avalanche?**  
+> A **Cache Stampede** happens when one popular hot key expires and thousands of concurrent requests miss and hit the DB simultaneously; defend with `singleflight` / mutex locking. **Cache Penetration** happens when requests query keys that do not exist in the DB (e.g., `id = -9999`), so the cache is never populated; defend with short-TTL null-object caching or a Bloom filter. A **Cache Avalanche** happens when millions of keys expire at the exact same timestamp (or a cache cluster goes down), dropping hit rate to 0%; defend with randomized TTL jitter and high-availability replicas.
+
+> [!interview]
+> **How does Go's `singleflight.Group` (or in-flight promise coalescing in Node.js) stop a thundering herd?**  
+> When 500 concurrent requests miss Redis for `user:prof:42` within the same 50 ms window, `singleflight.Do("user:prof:42", fn)` allows only the first goroutine to execute `fn` (the SQL query + Redis `SET`). The other 499 callers block on the same in-flight call and receive the shared result once it completes, reducing 500 DB queries to 1.
+
+> [!interview]
+> **Why must you add random jitter to cache TTLs even when your cache cluster has plenty of memory?**  
+> Memory capacity does not prevent synchronized expiration. If an overnight ETL job warms 4 million keys with an identical `EX 86400`, all 4 million keys expire at the exact same second the next night, causing a sudden 100% miss storm that saturates database CPU and connection pools. Adding `rand(-10%, +10%)` to each TTL flattens the reload curve.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Caching Fundamentals Quiz](/practice/quiz/backend-cache-fundamentals/).
+
+<details>
+<summary><strong>1. Why is a cache never treated as the source of truth?</strong></summary>
+
+Because caches live in volatile memory and may evict keys under memory pressure, restart, or expire entries at any time; the primary database must always be able to reconstruct any missing key without data loss.
+</details>
+
+<details>
+<summary><strong>2. Roughly how much slower is a 10 ms PostgreSQL query than a 0.5 ms LAN Redis lookup?</strong></summary>
+
+About **20x slower** (and 100,000x slower than a 100 ns local RAM access), which is why shifting hot reads to Redis or in-process memory dramatically lowers p99 latency.
+</details>
+
+<details>
+<summary><strong>3. A hot homepage key expires at noon and 500 requests arrive in the next 50 ms. What failure mode occurs without coalescing?</strong></summary>
+
+A **Cache Stampede (Thundering Herd)**: all 500 requests see a cache miss and fire identical heavy queries at the database simultaneously.
+</details>
+
+<details>
+<summary><strong>4. How does caching a sentinel value like <code>__NULL__</code> for 60 seconds defend against Cache Penetration?</strong></summary>
+
+Repeated requests for a non-existent ID hit the cached sentinel in Redis and return `404` immediately instead of punching through to PostgreSQL on every request.
+</details>
+
+<details>
+<summary><strong>5. Why did a midnight ETL job setting <code>EX 86400</code> on 4 million keys cause an outage 24 hours later?</strong></summary>
+
+All 4 million keys expired at the exact same second (**Cache Avalanche**), dropping the cache hit ratio from >99% to 0% instantaneously and overwhelming the database.
+</details>
+
+<details>
+<summary><strong>6. What bug occurs if you cache a user's private profile under the key <code>cache:profile</code> instead of <code>user:profile:&lt;user_id&gt;</code>?</strong></summary>
+
+**Key collision / cross-tenant data leak**: subsequent users hitting the endpoint receive the first user's cached profile.
 </details>
 
 ---

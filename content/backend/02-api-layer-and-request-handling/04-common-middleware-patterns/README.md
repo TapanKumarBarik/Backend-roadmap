@@ -1,5 +1,28 @@
 # Module 04: Common Middleware Patterns
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 5 of 11** · Prerequisites: Middleware fundamentals (`03-middleware-fundamentals`)
+
+> [!sixty]
+> 1. **Rate limiting and CORS must run *before* Authentication.** Placing Rate Limiting inside Auth lets botnets hammer your database and `bcrypt` CPU cores at 100% before throttling ever triggers.
+> 2. **CORS preflight `OPTIONS` requests carry no credentials.** If Auth runs before CORS, the browser's credential-free `OPTIONS` preflight gets `401 Unauthorized` and blocks the real `POST`.
+> 3. **Use Sliding Window or Token Bucket over Fixed Window.** Fixed windows allow 2x traffic bursts across minute boundaries (e.g., 100 req at `:59` + 100 req at `:01`).
+> 4. **Bearer-token APIs are immune to classic CSRF.** Browsers auto-attach session cookies on cross-origin forms, but never auto-attach `Authorization: Bearer` headers.
+> 5. **Place response compression near the inner core.** Compression (Gzip/Brotli) must run last on egress after status codes, headers, and the serialized JSON body are finalized.
+
+## Roadmap
+
+Knowing how middleware wraps `next()` is only half the battle—misordering the six standard production middlewares causes CPU DoS outages, broken browser preflights, and inaccurate headers.
+
+After this lecture you will be able to:
+- Order Recovery, Correlation ID, CORS, Rate Limiting, Structured Logging, Auth, and Compression in a hardened production pipeline.
+- Prevent `bcrypt`/DB CPU exhaustion and CORS preflight `401` failures through strict perimeter ordering.
+- Contrast Fixed Window, Sliding Window, and Token Bucket rate limiters against boundary burst attacks.
+- Configure security headers (`helmet`, HSTS, `nosniff`, `X-Frame-Options`) across Go (`chi`), Express, and FastAPI.
+
+> [!key]
+> Put cheap perimeter defenses (Recovery, Request ID, CORS, Rate Limiting) outside expensive Authentication and database work—and run compression last on egress.
+
 ## Why This Matters
 
 Module 03 established the execution mechanism of the middleware onion. This module provides the **battle-tested production catalog**: the six core middlewares deployed in nearly every enterprise API, and—most critically—**their non-negotiable pipeline ordering**:
@@ -33,6 +56,12 @@ flowchart LR
     style Edge fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
     style App fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
+
+> [!model]
+> Think of the production middleware stack like **a nightclub security perimeter**: the bouncer checks your ID and capacity limit at the sidewalk gate (CORS + Rate Limiter) *before* you ever reach the coat check or VIP desk (Database + `bcrypt` Auth), so a crowd outside can't jam the interior staff.
+
+> [!pitfall]
+> **Putting Rate Limiting or CORS *after* Authentication.** A botnet flooding `POST /login` will trigger 250 ms `bcrypt` hashes and DB lookups on every request if Rate Limiting sits inside Auth, and browser `OPTIONS` preflights (which omit `Authorization`) will fail with `401`.
 
 ---
 
@@ -329,6 +358,81 @@ In contrast, modern SPAs and mobile apps store Bearer tokens in JavaScript memor
 **Near the inner core (executed last on egress).**
 
 On the egress (outward) journey, the response body must be fully serialized, status codes decided, and headers set **before** the compression algorithm evaluates the payload. Compressing the payload as the final step before the outer network transport ensures that the `Content-Length` matches the compressed bytes and `Content-Encoding: gzip` is accurately stamped.
+</details>
+
+---
+
+> [!cheatsheet] Common Middleware Patterns — Master Cheat Sheet
+> ### 1. Hardened Pipeline Order (Outer → Inner)
+> 1. **Panic Recovery (`500`)** → 2. **Correlation ID (`X-Request-ID`)** → 3. **CORS & Security Headers (`204` on `OPTIONS`)** → 4. **Rate Limiter (`429`)** → 5. **Structured Logger** → 6. **Auth (`401`/`403`)** → 7. **Compression (last on egress)**.
+>
+> ### 2. Security & Rate-Limiting Rules
+> - **Sliding Window / Token Bucket:** Prevents 2x boundary bursts that bypass Fixed Window limits.
+> - **Security Headers:** Always set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Strict-Transport-Security`.
+> - **CSRF vs. Bearer:** Cookie-auth requires CSRF tokens; pure `Authorization: Bearer <JWT>` does not.
+>
+> ### 3. Production Checklist
+> - [ ] `CORS` middleware handles `OPTIONS` preflight *before* `Auth` runs
+> - [ ] `RateLimiter` sits *outside* `Auth` so `bcrypt`/DB work is protected from floods
+> - [ ] `X-Request-ID` is echoed on all responses, including `429` and `401`
+> - [ ] Gzip/Brotli compression runs on serialized response bodies with `minimum_size` threshold
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must Rate Limiting be registered *before* Authentication middleware on a `/login` endpoint?**  
+> Authentication performs expensive work—database lookups plus `bcrypt`/`argon2` password hashing (~100–250 ms of CPU per request). If Rate Limiting sits inside Auth, an attacker flooding invalid credentials saturates DB connections and pegs CPU at 100% before the rate limiter ever executes. Placing Rate Limiting at the outer perimeter drops floods with `429` in microseconds.
+
+> [!interview]
+> **A single-page app (`https://app.example.com`) fails to call `POST /orders` with a CORS error in the browser, even though `curl` works fine. Looking at logs, `OPTIONS /orders` returned `401 Unauthorized`. Why?**  
+> Browsers send CORS `OPTIONS` preflight requests *without* `Authorization` headers or credentials. Because `AuthMiddleware` was registered outside `CORSMiddleware`, Auth rejected the `OPTIONS` request with `401` before CORS could return `204 No Content` with `Access-Control-Allow-Origin`. Moving `CORSMiddleware` before `AuthMiddleware` fixes it.
+
+> [!interview]
+> **Why does a 100 req/min Fixed Window rate limiter still allow 200 requests in 2 seconds?**  
+> Fixed windows reset at rigid clock boundaries (e.g., `12:00:00` and `12:01:00`). An attacker can send 100 requests at `12:00:59` and 100 more at `12:01:01`, executing 200 requests in a 2-second span. Sliding Window Counters or Token Buckets track rolling time slices to prevent boundary bursts.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Common Middleware Patterns Quiz](/practice/quiz/backend-api-common-middleware-patterns/).
+
+<details>
+<summary><strong>1. What happens if `AuthMiddleware` is registered before `CORSMiddleware`?</strong></summary>
+
+Browser `OPTIONS` preflight requests (which omit `Authorization` headers) are rejected with `401 Unauthorized` by Auth before CORS headers are ever added, breaking browser API calls.
+</details>
+
+<details>
+<summary><strong>2. Why does Fixed Window rate limiting suffer from a 2x burst vulnerability?</strong></summary>
+
+Because counters reset on hard clock boundaries, allowing a full quota at the end of window $N$ (e.g. `:59`) and another full quota at the start of window $N+1$ (e.g. `:01`).
+</details>
+
+<details>
+<summary><strong>3. Why are pure `Authorization: Bearer <JWT>` APIs immune to classic CSRF attacks?</strong></summary>
+
+Browsers automatically attach session cookies on cross-origin form submissions, but never automatically attach custom `Authorization` headers.
+</details>
+
+<details>
+<summary><strong>4. Where in the middleware stack should Gzip/Brotli response compression execute on egress?</strong></summary>
+
+Near the inner core (last on egress before network flush), after the route handler has serialized the body and finalized status codes and headers.
+</details>
+
+<details>
+<summary><strong>5. Which HTTP status code and header should a rate limiter return when throttling a client?</strong></summary>
+
+`429 Too Many Requests` along with `X-RateLimit-*` and `Retry-After` headers.
+</details>
+
+<details>
+<summary><strong>6. Name three defensive HTTP response headers injected by security middleware (`helmet` / custom headers).</strong></summary>
+
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Strict-Transport-Security` (HSTS).
 </details>
 
 ---

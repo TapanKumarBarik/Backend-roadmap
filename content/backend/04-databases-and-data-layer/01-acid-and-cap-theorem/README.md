@@ -1,7 +1,30 @@
 # ACID Guarantees & The CAP Theorem: Transactional Invariants
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 2 of 12** · Prerequisites: [00-relational-vs-non-relational](../00-relational-vs-non-relational/README.md)
+
+> [!sixty]
+> 1. **ACID protects single-node correctness; CAP governs distributed partitions.** ACID defines all-or-nothing transactions on one engine, while CAP describes the trade-off between linearizability and availability when network links split.
+> 2. **ACID "C" and CAP "C" are completely different concepts.** ACID Consistency means preserving schema invariants (`NOT NULL`, foreign keys, `CHECK` constraints); CAP Consistency means linearizability—every read sees the latest write.
+> 3. **A distributed database cannot choose "CA".** Network partitions (P) are physical failures, not optional settings—when a partition occurs, a distributed system must choose CP (reject stale reads/writes) or AP (stay available with eventual consistency).
+> 4. **Application-level check-then-update causes TOCTOU overdrafts.** Reading a balance with `SELECT` and updating it later under `READ COMMITTED` lets concurrent threads double-spend unless guarded by `SELECT ... FOR UPDATE` or atomic `WHERE balance >= amount`.
+> 5. **Consistent lock ordering prevents deadlocks.** Locking accounts in ascending ID order eliminates circular waits (`40P01 deadlock_detected`) when concurrent transfers touch the same rows.
+
 > [!TIP]
 > **The Golden Rule:** **ACID** governs transactional integrity on a single database engine; the **CAP Theorem** governs trade-offs when data is distributed across multiple network nodes. Never conflate the **ACID "C"** (preserving schema invariants, foreign keys, and business constraints) with the **CAP "C"** (linearizability—every read seeing the latest write across distributed replicas).
+
+## Roadmap
+
+Understanding the boundary between single-node ACID guarantees and distributed CAP trade-offs prevents both double-spend race conditions and impossible architectural promises.
+
+After this lecture you will be able to:
+- Distinguish each ACID property (Atomicity, Consistency, Isolation, Durability) and explain how WAL and `fsync` enforce them.
+- Separate ACID Consistency (invariant preservation) from CAP Consistency (linearizability) and BASE eventual consistency.
+- Explain why "CA" is impossible in distributed systems and apply PACELC to normal unpartitioned operation.
+- Eliminate TOCTOU race conditions and deadlocks using `SELECT ... FOR UPDATE`, deterministic lock ordering, and `CHECK` constraints.
+
+> [!key]
+> ACID guarantees single-node transactional invariants via WAL, locks, and `fsync`, whereas CAP and PACELC force distributed systems to trade linearizability against availability during partitions and latency during normal operation.
 
 ---
 
@@ -37,6 +60,12 @@ flowchart TD
     class CP,AP,P cap;
     class Choice check;
 ```
+
+> [!model]
+> Think of **ACID** as a **bank vault airlock**: either the entire transfer completes and is bolted to the floor (`WAL + fsync`), or the airlock resets so half-finished state never leaks out. **CAP** is what happens when you open **two branch vaults** connected by a phone line that can be cut: during a cut, you either freeze withdrawals until the line returns (**CP**) or keep serving customers and reconcile balances later (**AP**).
+
+> [!pitfall]
+> **Checking invariants in application code before updating without a row lock.** Running `SELECT balance` followed by `UPDATE accounts` under default `READ COMMITTED` creates a Time-Of-Check to Time-Of-Use (TOCTOU) window where 20 concurrent requests all see `$100` and overdraft the account.
 
 ---
 
@@ -374,7 +403,84 @@ Content-Type: application/json
 
 ## Download Printable Reference & Diagrams
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-E-008: ACID Explained](https://backendroadmap.com/notes/system-design/SD-E-008.pdf). Each section in one file: [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-E-008: ACID Explained](/notes/system-design/SD-E-008.pdf). Each section in one file: [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf).
+
+---
+
+> [!cheatsheet] ACID Guarantees & The CAP Theorem — Master Cheat Sheet
+> ### 1. ACID Breakdown
+> - **Atomicity:** All-or-nothing execution via Write-Ahead Log (WAL) undo/rollback.
+> - **Consistency:** Database invariants (`NOT NULL`, `FOREIGN KEY`, `CHECK`) hold before and after commit.
+> - **Isolation:** Concurrent transactions do not corrupt each other (MVCC + row locks).
+> - **Durability:** Committed writes survive crashes via WAL flushed with `fsync()`.
+>
+> ### 2. CAP & PACELC
+> - **Network Partition (P):** Unavoidable in distributed systems; choose **CP** (Spanner/Raft) or **AP** (Cassandra/Dynamo).
+> - **PACELC:** During **P**artition -> **A** or **C**; **E**lse -> **L**atency or **C**onsistency.
+>
+> ### 3. Concurrency Safety Checklist
+> - [ ] Wrap multi-step state mutations in explicit `BEGIN ... COMMIT` transactions with rollback on error
+> - [ ] Acquire `SELECT ... FOR UPDATE` or use atomic conditional `UPDATE ... WHERE balance >= $1`
+> - [ ] Sort locked row IDs deterministically (`min(id)`, `max(id)`) to prevent deadlocks
+> - [ ] Never disable `fsync = on` on transactional primary databases
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between the "C" in ACID and the "C" in CAP?**  
+> ACID Consistency means the database never violates declared schema and business invariants (`NOT NULL`, `UNIQUE`, foreign keys, `CHECK` constraints) across a transaction. CAP Consistency means linearizability across distributed replicas—every read returns the most recent completed write or an error.
+
+> [!interview]
+> **Why can't a distributed database guarantee both Consistency and Availability during a network partition?**  
+> When a network link between two nodes breaks, a write sent to Node A cannot reach Node B. Node B must either refuse requests because it cannot confirm the latest state (preserving Consistency, sacrificing Availability -> CP) or serve potentially stale data (preserving Availability, sacrificing Consistency -> AP).
+
+> [!interview]
+> **How do you prevent concurrent withdrawal requests from overdrafting an account balance?**  
+> Combine three defenses: wrap the debit in an ACID transaction, acquire a pessimistic row lock (`SELECT ... FOR UPDATE`) or perform an atomic conditional update (`UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND balance >= $1`), and enforce `CHECK (balance >= 0)` at the schema level. Lock multiple rows in ascending ID order to avoid deadlocks.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ACID & CAP Theorem Quiz](/practice/quiz/backend-db-acid-and-cap-theorem/).
+
+<details>
+<summary><strong>1. Why is turning off <code>fsync</code> in PostgreSQL dangerous even if it boosts write throughput 40x?</strong></summary>
+
+Without `fsync()`, the OS buffers WAL writes in volatile RAM instead of flushing to non-volatile disk. A power loss or kernel panic destroys buffered commits and can corrupt the Write-Ahead Log.
+</details>
+
+<details>
+<summary><strong>2. Why is claiming a distributed system is "CA" (Consistent and Available) physically flawed?</strong></summary>
+
+Network partitions (P) are physical failures—switches drop packets, cables cut, GC pauses stall nodes. Because P cannot be opted out of, a distributed system must choose either CP or AP when a partition occurs.
+</details>
+
+<details>
+<summary><strong>3. What does the PACELC theorem add beyond CAP?</strong></summary>
+
+PACELC states that **if** there is a Partition (P), choose Availability (A) or Consistency (C); **else** (E) during normal healthy operation, choose Latency (L) or Consistency (C).
+</details>
+
+<details>
+<summary><strong>4. How does a TOCTOU race condition cause an account overdraft?</strong></summary>
+
+Concurrent threads each run `SELECT balance` before any `UPDATE` commits, so all threads read the same starting balance, pass the application `balance >= amount` check, and subtract multiple times.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent deadlocks when transferring money between two accounts?</strong></summary>
+
+Enforce a deterministic global lock order—always lock the lower account ID first (`min(fromID, toID)`) and the higher ID second—so two concurrent transfers in opposite directions cannot form a circular wait.
+</details>
+
+<details>
+<summary><strong>6. What does BASE stand for in distributed NoSQL systems?</strong></summary>
+
+**B**asically **A**vailable, **S**oft state, **E**ventual consistency—prioritizing availability and low latency over immediate linearizability across replicas.
+</details>
 
 ---
 

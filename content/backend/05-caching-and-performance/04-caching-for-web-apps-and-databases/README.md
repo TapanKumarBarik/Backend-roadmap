@@ -1,7 +1,32 @@
 # Caching for Web Apps and Databases: HTTP Caching, Stampedes & Redis Data Structures
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 5 of 10** · Prerequisites: [03-multi-level-caching](../03-multi-level-caching/README.md)
+
+> [!sixty]
+> 1. **Never mark authenticated or personalized responses `Cache-Control: public`.** Shared CDNs will cache one user's HTML/JSON or `Set-Cookie` header and serve it to thousands of strangers; use `Cache-Control: private, no-cache` and `Vary: Cookie` / `Authorization`.
+> 2. **ETags + `If-None-Match` (`304 Not Modified`) cut bandwidth without stale data.** Clients validate cached payloads with a hash and receive an empty `304` when nothing changed.
+> 3. **Pick the right Redis data structure for the job.** Use `HSET` for partial object updates, `ZSET` ($O(\log N)$) for real-time leaderboards and sliding-window rate limiters, `SET` for tags, and `HyperLogLog` (12 KB fixed) for billion-scale unique DAU counts.
+> 4. **Distributed locks (`SET key token NX EX`) and XFetch stop Cache Stampedes.** A Redis mutex lets only one worker recompute an expired key (released via an atomic Lua token check), while XFetch triggers probabilistic early refresh before `TTL = 0`.
+> 5. **Synchronized key expirations starve Redis's single thread.** Redis's active expiration sweep loops until <25% of sampled keys are expired; always jitter TTLs so millions of keys don't expire together.
+
 > [!TIP]
 > **The Golden Rule:** Never mark authenticated or personalized responses as `public` in `Cache-Control`. Personal responses must be marked **`Cache-Control: private, no-cache`** to prevent shared CDN proxies from leaking sensitive customer profiles. At the data layer, defend hot keys against **Cache Stampedes** using **Distributed Mutex Locking (`SET key token NX EX 5`)** or **Probabilistic Early Recomputation (XFetch)**.
+
+## Roadmap
+
+Web and database caching span the entire stack—from browser `ETag` revalidation and Edge CDN `s-maxage` rules down to Redis data structures and distributed stampede locks.
+
+After this lecture you will be able to:
+- Configure HTTP `Cache-Control` (`public` vs `private`, `no-cache`, `s-maxage`), `Vary`, and `ETag`/`304 Not Modified` without leaking user data on CDNs.
+- Choose between Redis Strings, Hashes (`HSET`), Sorted Sets (`ZSET`), Sets (`SADD`), and HyperLogLog (`PFADD`) based on complexity and memory footprint.
+- Implement distributed mutex stampede protection (`SET NX EX` + atomic Lua release) in Go, real-time `ZSET` leaderboards in TypeScript, and `ETag` middleware in Python.
+- Explain how Probabilistic Early Expiration (XFetch) prevents stampedes without locks and why active key expiration sweeps spike Redis CPU.
+
+> [!key]
+> Protect edge privacy with `Cache-Control: private` + `Vary`, match Redis data structures to access patterns, and shield expensive recomputations with distributed locks (`SET NX EX`) or XFetch.
+
+<!-- play: cache-stampede-guard -->
 
 ---
 
@@ -26,6 +51,12 @@ flowchart TD
     class Gateway,Redis redis;
     class Postgres db;
 ```
+
+> [!model]
+> Think of **HTTP caching + Redis data structures** like **a secure building mailroom**: public brochures (`Cache-Control: public`) sit in the lobby rack for anyone, sealed personal mail (`Cache-Control: private` + `ETag`) is checked by badge number, and inside the vault (`Redis`) you pick specialized filing cabinets (`ZSET` for ranked leaderboards, `HyperLogLog` for headcount) rather than stuffing everything into one text box.
+
+> [!pitfall]
+> **Returning `Cache-Control: public` or `Set-Cookie` on CDN-cached routes, and releasing Redis locks with a plain `DEL`.** Marking authenticated pages `public` caused the Steam Christmas leak of 34,000+ user profiles, while calling `DEL` without a Lua token check lets a slow worker delete a *different* worker's newly acquired lock after TTL expiry.
 
 ---
 
@@ -295,6 +326,85 @@ As the key approaches its expiration, the probability that an incoming read init
 **Scenario:** 10,000,000 keys expire at the exact same minute. The Redis server CPU jumps to 100% and latency spikes to 500ms, even though read traffic is low. Why?
 
 **Correct Analysis:** Active Key Expiration Blocking. Redis uses two mechanisms to evict expired keys: passive (when accessed) and active (background periodic sweep). When millions of keys expire simultaneously, the active expiration loop samples keys and refuses to yield the main thread until the percentage of expired keys in the sample falls below 25%. This starves the single-threaded event loop, blocking all other client operations. Always add random jitter to TTLs.
+</details>
+
+---
+
+> [!cheatsheet] Caching for Web Apps & Databases — Master Cheat Sheet
+> ### 1. HTTP Caching & Privacy
+> - **Public static assets:** `Cache-Control: public, max-age=31536000, immutable` (hashed filenames).
+> - **Personalized / authenticated APIs:** `Cache-Control: private, no-cache, must-revalidate` + `ETag` (`304 Not Modified`).
+> - **Never** cache responses containing `Set-Cookie` or `Authorization` on a shared CDN without explicit stripping/varying.
+>
+> ### 2. Redis Data Structures Cheat Sheet
+> - **String:** Serialized payloads, distributed locks (`SET key token NX EX 5`).
+> - **Hash (`HSET`):** Object fields updated independently without full re-serialization.
+> - **Sorted Set (`ZSET`):** Leaderboards, sliding-window rate limiters ($O(\log N)$).
+> - **Set (`SADD`):** Surrogate invalidation tags, unique role membership ($O(1)$).
+> - **HyperLogLog (`PFADD`):** Billion-scale unique cardinality in **12 KB** (~0.81% error).
+>
+> ### 3. Production Checklist
+> - [ ] Audit all authenticated routes for `Cache-Control: private` and no `public` CDN override
+> - [ ] Use `SET key <random_token> NX EX <ttl>` + atomic Lua `GET == ARGV[1] -> DEL` for distributed locks
+> - [ ] Consider XFetch (`-beta * delta * ln(rand()) > expiry - now`) for lock-free hot-key refresh
+> - [ ] Jitter TTLs so Redis's active expiration sweep never hits >25% expired samples at once
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How did a single `Cache-Control: public` header cause the Steam Christmas private profile leak, and how do you prevent it?**  
+> Marking authenticated account pages `Cache-Control: public, max-age=300` told the edge CDN to store User A's personalized HTML and serve it to every subsequent visitor for 5 minutes—exposing 34,000+ users' private details. Prevent it by emitting `Cache-Control: private, no-cache, no-store, must-revalidate` on personalized endpoints, setting `Vary: Cookie, Authorization`, and stripping `Set-Cookie` from any edge-cached route.
+
+> [!interview]
+> **Why must a Redis distributed lock (`SET NX EX`) store a random unique token and release via an atomic Lua script instead of a plain `DEL`?**  
+> If Worker A acquires a 5-second lock, pauses for 6 seconds (e.g., GC pause), and the lock expires, Worker B acquires the same lock key. If Worker A wakes up and runs a plain `DEL`, it deletes **Worker B's** active lock. Checking `redis.call("get", KEYS[1]) == ARGV[1]` inside an atomic Lua script guarantees a worker can only delete its own lock.
+
+> [!interview]
+> **How do you count 100 million daily active users (DAUs) in Redis using only 12 KB of memory?**  
+> Use a **Redis HyperLogLog (`PFADD` / `PFCOUNT`)**. It is a probabilistic cardinality estimator that tracks unique elements in $O(1)$ time using a fixed **12 KB** per key with a standard error of ~0.81%, compared to hundreds of megabytes for a `SET`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Caching for Web Apps & Databases Quiz](/practice/quiz/backend-cache-web-apps-and-databases/).
+
+<details>
+<summary><strong>1. Which `Cache-Control` directive must be used for authenticated user profile endpoints?</strong></summary>
+
+`Cache-Control: private, no-cache` (never `public`), so shared CDNs and reverse proxies do not serve one user's data to another.
+</details>
+
+<details>
+<summary><strong>2. What HTTP status code does FastAPI return when a client's `If-None-Match` header matches the server's `ETag`?</strong></summary>
+
+**`304 Not Modified`** with an empty body, saving bandwidth while confirming the client's cached copy is still fresh.
+</details>
+
+<details>
+<summary><strong>3. Which Redis data structure powers real-time gaming leaderboards in $O(\log N)$ time?</strong></summary>
+
+**Sorted Set (`ZSET`)**, using `ZINCRBY` to update scores and `ZRANGE ... REV WITHSCORES` to fetch the top players.
+</details>
+
+<details>
+<summary><strong>4. Why does `StampedeShield.releaseLock` use a Lua script instead of calling `rdb.Del` directly?</strong></summary>
+
+To atomically verify that the lock still holds this worker's random `lockToken` before deleting it, preventing a slow worker from releasing another worker's lock.
+</details>
+
+<details>
+<summary><strong>5. How does Probabilistic Early Expiration (XFetch) prevent Cache Stampedes without distributed locks?</strong></summary>
+
+As a key nears expiration, incoming reads evaluate $-\beta \cdot \delta \cdot \ln(\text{rand}()) > \text{expiry} - \text{now}$; one request probabilistically recomputes and refreshes the key *before* `TTL` hits 0.
+</details>
+
+<details>
+<summary><strong>6. Why can 10,000,000 keys expiring in the same minute freeze Redis even when read traffic is low?</strong></summary>
+
+Redis's active expiration background loop samples keys and refuses to yield the single-threaded event loop until fewer than 25% of sampled keys are expired.
 </details>
 
 ---

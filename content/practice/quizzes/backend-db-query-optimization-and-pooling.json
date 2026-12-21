@@ -1,0 +1,213 @@
+{
+  "title": "Query Optimization & Connection Pooling",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/07-query-optimization-and-connection-pooling/README.md",
+  "description": "PgBouncer transaction pooling, hardware-based pool sizing, PostgreSQL process-fork memory limits, connection leak prevention, EXPLAIN (ANALYZE, BUFFERS), and keyset pagination.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended hardware formula for sizing physical database connections?",
+      "options": [
+        { "id": "a", "text": "`Connections = (CPU Cores * 100)`" },
+        { "id": "b", "text": "`Connections = (CPU Cores * 2) + Effective Spindles`" },
+        { "id": "c", "text": "`Connections = Total RAM in MB`" },
+        { "id": "d", "text": "`Connections = Number of Kubernetes Pods * 25`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Database throughput peaks when active physical connections are kept close to `(CPU Cores * 2) + Effective Spindles`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 10,000 Process Fork Outage war story, what happened when Kubernetes HPA scaled 40 pods to 450 pods (each with a 25-connection pool)?",
+      "options": [
+        { "id": "a", "text": "11,250 PostgreSQL processes forked (~112 GB RAM on a 64 GB host), causing the Linux OOM killer to SIGKILL `postmaster`" },
+        { "id": "b", "text": "PgBouncer rejected all connections" },
+        { "id": "c", "text": "The B-Tree indexes shrank to 0 bytes" },
+        { "id": "d", "text": "Throughput increased by 70%" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL forks an OS process (~10 MB RAM) per connection; 11,250 connections exceeded 64 GB RAM and triggered an OOM kill."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How did deploying PgBouncer in `transaction` pooling mode resolve the 11,250-connection outage?",
+      "options": [
+        { "id": "a", "text": "It multiplexed up to 15,000 client connections onto 48 dedicated physical PostgreSQL connections" },
+        { "id": "b", "text": "It replaced PostgreSQL with Redis" },
+        { "id": "c", "text": "It disabled Kubernetes HPA" },
+        { "id": "d", "text": "It turned off TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "PgBouncer absorbs thousands of idle/transient pod connections and multiplexes active transactions over a small, core-matched physical pool."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does raising `max_connections` from 50 to 1,000 on a 16-core database server cause throughput to plummet?",
+      "options": [
+        { "id": "a", "text": "1,000 active processes thrash the 16 cores with OS context switches, CPU cache invalidation, and lock contention" },
+        { "id": "b", "text": "PostgreSQL limits `SELECT` queries to 50 rows when `max_connections > 100`" },
+        { "id": "c", "text": "NVMe SSDs spin slower" },
+        { "id": "d", "text": "SQL syntax changes above 100 connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 16-core CPU can only run 16 threads simultaneously; 1,000 competing processes spend most cycles context-switching."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do named server-side prepared statements fail with `prepared statement does not exist` under PgBouncer `pool_mode = transaction`?",
+      "options": [
+        { "id": "a", "text": "Physical connections are reassigned to different clients after each transaction, so session-level state (`PREPARE`, `SET`) does not persist" },
+        { "id": "b", "text": "PgBouncer encrypts SQL strings" },
+        { "id": "c", "text": "PostgreSQL does not support prepared statements" },
+        { "id": "d", "text": "Transaction mode only allows `INSERT` queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "In `transaction` mode, session state is lost between transactions; use protocol-level unnamed statements (`prepare_threshold=None`) or `session` mode."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In `EXPLAIN (ANALYZE, BUFFERS)`, what does `Buffers: shared hit=4 read=0` mean?",
+      "options": [
+        { "id": "a", "text": "4 pages were read from RAM buffer cache (<0.01 ms) and 0 pages required physical disk reads" },
+        { "id": "b", "text": "The query failed 4 times" },
+        { "id": "c", "text": "4 rows were deleted" },
+        { "id": "d", "text": "The table has 4 partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "`shared hit` counts 8 KB pages served from PostgreSQL's RAM shared buffers; `read` counts pages fetched from OS/disk."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `EXPLAIN` scan node is the lowest-cost index lookup because it avoids reading heap table pages?",
+      "options": [
+        { "id": "a", "text": "`Seq Scan`" },
+        { "id": "b", "text": "`Index Only Scan`" },
+        { "id": "c", "text": "`Bitmap Heap Scan`" },
+        { "id": "d", "text": "`CROSS JOIN`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Index Only Scan` satisfies the query entirely from index leaf pages with `Heap Fetches: 0`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is `WHERE id > :last_seen_id ORDER BY id LIMIT 50` superior to `OFFSET 100000 LIMIT 50`?",
+      "options": [
+        { "id": "a", "text": "`OFFSET 100000` scans and discards 100,000 rows per request, whereas keyset pagination seeks directly in $O(\\log N)$" },
+        { "id": "b", "text": "`OFFSET` is deprecated in SQL" },
+        { "id": "c", "text": "Keyset pagination skips the B-Tree" },
+        { "id": "d", "text": "`OFFSET` only works on text columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep `OFFSET` scales linearly $O(N)$ with page depth, while keyset cursor pagination stays fast at any depth."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If a route handler checks out a connection with `pgPool.connect()` and throws an error before `client.release()` without a `finally` block, the pool will eventually starve.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Leaked connections remain checked out indefinitely until `connectionTimeoutMillis` triggers 500 errors for all new requests."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `EXPLAIN` plans, when is a `Bitmap Heap Scan` typically chosen over a plain `Index Scan`?",
+      "options": [
+        { "id": "a", "text": "When the index matches many scattered rows, so Postgres builds a memory bitmap to visit heap blocks in physical disk order" },
+        { "id": "b", "text": "When no index exists on the table" },
+        { "id": "c", "text": "When `LIMIT 1` is specified" },
+        { "id": "d", "text": "When the table is empty" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Bitmap Heap Scan` batches scattered row pointers into sequential physical page reads, reducing random disk seeks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Go's `database/sql` pool tuning, why do we set `db.SetConnMaxLifetime(30 * time.Minute)`?",
+      "options": [
+        { "id": "a", "text": "To periodically recycle connections for DNS rotation (e.g., primary failover) and prevent stale backend memory leaks" },
+        { "id": "b", "text": "To kill queries that run longer than 30 minutes" },
+        { "id": "c", "text": "To disable `MaxOpenConns`" },
+        { "id": "d", "text": "To flush Redis keys every 30 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recycling connections ensures pools pick up updated DNS endpoints and release long-lived server-side allocations."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Node.js `pgPool` config, what does `connectionTimeoutMillis: 2000` protect against?",
+      "options": [
+        { "id": "a", "text": "Requests hanging forever when all pool slots are busy—it fails fast after 2 seconds" },
+        { "id": "b", "text": "Closing idle connections after 2 seconds" },
+        { "id": "c", "text": "Slow DNS lookups" },
+        { "id": "d", "text": "SQL syntax errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "`connectionTimeoutMillis` bounds how long a caller waits to borrow a connection from a saturated pool."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does `SELECT *` on wide tables hurt query optimization?",
+      "options": [
+        { "id": "a", "text": "It forces heap table lookups and prevents fast `Index Only Scan`s" },
+        { "id": "b", "text": "It causes syntax errors in `asyncpg`" },
+        { "id": "c", "text": "It disables PgBouncer" },
+        { "id": "d", "text": "It turns `Hash Join` into `CROSS JOIN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Projecting every column forces PostgreSQL to fetch full heap rows even when a covering index has the needed fields."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In `EXPLAIN` plans, `Hash Join` builds an in-memory hash table of the smaller relation and probes it with the larger relation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`Hash Join` is efficient for joining large datasets by hashing the smaller input into memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Python `asyncpg.create_pool` config, what does `max_queries=50000` accomplish?",
+      "options": [
+        { "id": "a", "text": "It limits the entire database to 50,000 queries per day" },
+        { "id": "b", "text": "It recycles each connection after 50,000 queries to prevent long-lived memory leaks" },
+        { "id": "c", "text": "It sets `LIMIT 50000` on every `SELECT`" },
+        { "id": "d", "text": "It opens 50,000 connections on startup" }
+      ],
+      "answer": ["b"],
+      "explanation": "Recycling connections after N queries bounds per-process memory growth in long-running workers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How much RAM does each direct PostgreSQL backend OS process typically consume?",
+      "options": [
+        { "id": "a", "text": "~5–10 MB per connection" },
+        { "id": "b", "text": "~10 KB per connection" },
+        { "id": "c", "text": "~1 GB per connection" },
+        { "id": "d", "text": "0 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because PostgreSQL uses a process-per-connection model, each backend process consumes roughly 5–10 MB of RAM."
+    }
+  ]
+}

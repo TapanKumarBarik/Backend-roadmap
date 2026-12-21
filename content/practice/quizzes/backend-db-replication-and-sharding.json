@@ -1,0 +1,213 @@
+{
+  "title": "Replication and Sharding",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/08-replication-and-sharding/README.md",
+  "description": "Leader-follower replication, Read-Your-Own-Writes (RYOW) consistency, replica lag monitoring, horizontal sharding vs partitioning, shard key selection, and sync vs async failover.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the fundamental scaling difference between Read Replication and Horizontal Sharding?",
+      "options": [
+        { "id": "a", "text": "Read Replication scales reads (writes still hit 1 Primary); Sharding scales writes and total storage ($1/N$ data per shard)" },
+        { "id": "b", "text": "Read Replication scales writes; Sharding only scales reads" },
+        { "id": "c", "text": "Both require 2PC for every `SELECT`" },
+        { "id": "d", "text": "Sharding stores 100% of data on every node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replicas hold full copies and only offload reads, whereas sharding partitions data across $N$ independent primaries to scale writes and disk."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Stale Profile Bug war story, why did a user see their old bio immediately after saving a profile update?",
+      "options": [
+        { "id": "a", "text": "The `POST` wrote to Primary, and the immediate `GET` hit `replica-03` which had 1.4 seconds of async WAL replication lag" },
+        { "id": "b", "text": "The browser disabled cookies" },
+        { "id": "c", "text": "PostgreSQL rolled back the `UPDATE`" },
+        { "id": "d", "text": "The table was sharded by `bio`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unconditional `GET` routing to an asynchronous replica exposes replication lag right after a user's own write."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Read-Your-Own-Writes (RYOW) pinning fix the stale replica read problem?",
+      "options": [
+        { "id": "a", "text": "It disables all read replicas permanently" },
+        { "id": "b", "text": "It records `last_write_ts` on mutations and routes that user's reads to the Primary for 5–10 seconds" },
+        { "id": "c", "text": "It sleeps 5 seconds before returning HTTP 200 on `POST`" },
+        { "id": "d", "text": "It uses `READ UNCOMMITTED`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Short-lived Primary pinning guarantees mutating users see their own writes immediately while ~98% of read traffic still uses replicas."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `created_at` (range sharding by month) a poor shard key for write-heavy SaaS workloads?",
+      "options": [
+        { "id": "a", "text": "100% of current writes slam the newest shard at 100% CPU while older shards sit 99% idle (hotspotting)" },
+        { "id": "b", "text": "PostgreSQL cannot index timestamps" },
+        { "id": "c", "text": "It breaks TLS" },
+        { "id": "d", "text": "It forces every query to use `CROSS JOIN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic keys concentrate all active writes on one shard; hash-sharding on `tenant_id` or `customer_id` distributes load evenly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which shard key strategy distributes write traffic uniformly across $N$ shards?",
+      "options": [
+        { "id": "a", "text": "Range sharding on `created_at`" },
+        { "id": "b", "text": "Hash sharding on a high-cardinality key like `hash(tenant_id) % N`" },
+        { "id": "c", "text": "Sharding on a boolean `is_active` column" },
+        { "id": "d", "text": "Sharding on `status`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hashing a high-cardinality key spreads writes uniformly across all shards and avoids hot partitions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can 1.2 seconds of committed payments disappear when an asynchronous read replica is promoted after a primary power failure?",
+      "options": [
+        { "id": "a", "text": "Async replication confirms `COMMIT` locally before WAL segments arrive at replicas, so unshipped WAL is lost on crash" },
+        { "id": "b", "text": "Replicas delete WAL segments on promotion" },
+        { "id": "c", "text": "Primary keys reset to 0" },
+        { "id": "d", "text": "`fsync` is always off on replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero-data-loss failover requires synchronous replication (`synchronous_commit = on`) with at least one synchronous standby."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can load-balancer health checks prevent routing user traffic to a replica lagging 60 seconds behind?",
+      "options": [
+        { "id": "a", "text": "Evict replicas when `EXTRACT(EPOCH FROM now() - pg_last_xact_replay_timestamp())` exceeds a threshold (e.g., 2s)" },
+        { "id": "b", "text": "Restart the primary every 60 seconds" },
+        { "id": "c", "text": "Disable `VACUUM`" },
+        { "id": "d", "text": "Use `OFFSET 100000`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring `pg_last_xact_replay_timestamp()` lets health checks pull severely lagging replicas out of rotation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Python `audit_logs` example using `PARTITION BY RANGE (created_at)`, what does `EXPLAIN` show when querying June 2026?",
+      "options": [
+        { "id": "a", "text": "Partition Pruning: PostgreSQL scans only `audit_logs_2026` and skips other year partitions" },
+        { "id": "b", "text": "It scans every partition sequentially" },
+        { "id": "c", "text": "It forwards the query to Cassandra" },
+        { "id": "d", "text": "It requires 2PC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Declarative partitioning enables partition pruning so the planner only touches matching child partitions."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In a horizontally sharded database, normal single-node SQL foreign keys and cross-shard joins work transparently without extra complexity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cross-shard joins are disabled or require expensive scatter-gather, and distributed transactions require 2PC or Sagas; co-locate related tables by shard key."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you avoid scatter-gather `JOIN`s across shards in a multi-tenant sharded database?",
+      "options": [
+        { "id": "a", "text": "Co-locate related tables (`customers`, `orders`, `invoices`) using the same shard key (`tenant_id`)" },
+        { "id": "b", "text": "Shard each table by a different random UUID" },
+        { "id": "c", "text": "Run `CROSS JOIN` on the application server" },
+        { "id": "d", "text": "Disable indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating related tables on the same `tenant_id` shard keeps all tenant joins local to a single shard."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Go `DBCluster.GetReader(ctx)` method, when does it return `c.Primary` instead of a replica?",
+      "options": [
+        { "id": "a", "text": "When `RouterContextKey{}` is `true` in `ctx` (meaning the user wrote within the last 5 seconds) or when `len(c.Replicas) == 0`" },
+        { "id": "b", "text": "On every `GET` request" },
+        { "id": "c", "text": "Only on `404` responses" },
+        { "id": "d", "text": "Never; `GetReader` always returns a replica" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `RYOWMiddleware` sets `RouterContextKey{}` to `true` when `last_write_ts` is < 5 seconds old, pinning reads to `Primary`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the TypeScript `updateProfileHandler`, why is the `last_write` cookie configured with `httpOnly: true`?",
+      "options": [
+        { "id": "a", "text": "To prevent client-side JavaScript from tampering with or reading the routing cookie" },
+        { "id": "b", "text": "To disable HTTPS" },
+        { "id": "c", "text": "To cache the SQL result in the browser" },
+        { "id": "d", "text": "To allow `READ UNCOMMITTED`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`HttpOnly` cookies are sent automatically by the browser on subsequent requests while remaining inaccessible to client JS."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which PostgreSQL setting enforces zero-data-loss WAL replication to at least one standby for financial ledgers?",
+      "options": [
+        { "id": "a", "text": "`synchronous_commit = on` with a configured synchronous standby" },
+        { "id": "b", "text": "`fsync = off`" },
+        { "id": "c", "text": "`pool_mode = transaction`" },
+        { "id": "d", "text": "`lock_timeout = '3s'`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synchronous commit waits for the standby to confirm WAL receipt before acknowledging `COMMIT` to the client."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Read Replication alone increases the write capacity of a single-leader PostgreSQL cluster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "All writes must still funnel through the single Primary; replicas only offload read queries (and actually add minor WAL-shipping work)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In PostgreSQL declarative range partitioning, why must `PRIMARY KEY (id, created_at)` include the partition key `created_at`?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL requires any unique/primary key on a partitioned table to include all partition key columns" },
+        { "id": "b", "text": "To disable partition pruning" },
+        { "id": "c", "text": "To force a `Seq Scan`" },
+        { "id": "d", "text": "To convert `TIMESTAMPTZ` to `TEXT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because uniqueness is enforced per partition locally, the partition key must be part of the primary key."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if an automated health check evicts a lagging replica while the remaining replicas are already near 90% CPU?",
+      "options": [
+        { "id": "a", "text": "All read load shifts onto the remaining replicas, risking a cascading replica collapse" },
+        { "id": "b", "text": "Writes automatically become faster" },
+        { "id": "c", "text": "The primary turns into a replica" },
+        { "id": "d", "text": "Sharding is enabled automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evicting a lagging replica concentrates traffic onto the survivors, which is why capacity headroom and shedding/caching matter."
+    }
+  ]
+}

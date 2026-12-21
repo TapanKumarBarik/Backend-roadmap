@@ -1,0 +1,213 @@
+{
+  "title": "OLAP & Data Warehousing",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/09-olap-and-data-warehousing/README.md",
+  "description": "OLTP vs OLAP storage layouts, columnar compression and SIMD vectorization, Change Data Capture (CDC) via Debezium WAL tailing, ClickHouse batch ingestion, and DuckDB.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do columnar engines (ClickHouse, BigQuery, Parquet) reduce disk I/O by up to 95% on analytical `SUM(amount)` queries compared to PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "They store values of each column contiguously, so `SUM(amount)` reads only the compressed `amount` blocks instead of all 50 columns per row" },
+        { "id": "b", "text": "They skip 95% of the rows randomly" },
+        { "id": "c", "text": "They disable `WHERE` filters" },
+        { "id": "d", "text": "They store everything in browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Columnar storage reads only the columns referenced in the query, avoiding wasted I/O on unused columns."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the BI Dashboard Meltdown war story, how did a read-only `SELECT` query crash live `POST /checkout` traffic for 35 minutes?",
+      "options": [
+        { "id": "a", "text": "Scanning 48M rows (82 GB) evicted the hot RAM buffer pool, forcing live checkouts to hit physical NVMe disk and saturate IOPS" },
+        { "id": "b", "text": "The BI tool ran `DROP TABLE orders`" },
+        { "id": "c", "text": "Debezium deleted the WAL" },
+        { "id": "d", "text": "PostgreSQL switched to columnar mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large analytical scans on an OLTP primary thrash the shared buffer pool and disk IOPS, starving transactional queries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does columnar storage achieve ~10x better compression ratios than row-oriented storage?",
+      "options": [
+        { "id": "a", "text": "Data type homogeneity—adjacent values share the same type and domain, enabling dictionary, delta, and Run-Length Encoding (RLE)" },
+        { "id": "b", "text": "Columnar engines drop decimal places" },
+        { "id": "c", "text": "Row storage cannot use `gzip`" },
+        { "id": "d", "text": "Columnar engines only store integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Contiguous same-type values have low entropy and compress dramatically with dictionary, delta, and RLE algorithms."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when an API sends 1,000 single-row `INSERT`s per second directly into ClickHouse?",
+      "options": [
+        { "id": "a", "text": "It creates 1,000 tiny disk parts per second, overwhelming background merges (`Too many parts` crash)" },
+        { "id": "b", "text": "ClickHouse automatically converts them to B-Tree pages" },
+        { "id": "c", "text": "Query latency drops to 0.01 ms" },
+        { "id": "d", "text": "It triggers PostgreSQL `VACUUM`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Columnar warehouses require batch ingestion (e.g., 10,000+ rows/batch via Kafka) rather than single-row transactional inserts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is WAL-based Change Data Capture (Debezium `pgoutput`) superior to polling `SELECT * FROM orders WHERE updated_at >= NOW() - INTERVAL '1 hour'`?",
+      "options": [
+        { "id": "a", "text": "Polling misses hard `DELETE`s, can skip boundary transactions, and adds scan load; WAL CDC captures all inserts/updates/deletes with zero query overhead" },
+        { "id": "b", "text": "Polling cannot read `TIMESTAMPTZ` columns" },
+        { "id": "c", "text": "Debezium runs inside the browser" },
+        { "id": "d", "text": "WAL CDC disables replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tailing the WAL captures every `c`, `u`, and `d` mutation in sub-second latency without running `SELECT` scans against the primary."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which SQL guardrail immediately protects an OLTP primary from runaway BI reporting queries?",
+      "options": [
+        { "id": "a", "text": "`ALTER ROLE bi_readonly SET statement_timeout = '3000ms';`" },
+        { "id": "b", "text": "`SET fsync = off;`" },
+        { "id": "c", "text": "`SELECT * FROM orders;`" },
+        { "id": "d", "text": "`CREATE INDEX CONCURRENTLY`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding `statement_timeout` on the BI role aborts runaway scans before they evict the entire buffer pool."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is running `SELECT *` on a columnar OLAP table an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It forces the engine to read every column block from disk, negating 95% of columnar I/O savings" },
+        { "id": "b", "text": "ClickHouse forbids `*` in SQL" },
+        { "id": "c", "text": "It causes `40P01 deadlock_detected`" },
+        { "id": "d", "text": "It deletes Parquet metadata" }
+      ],
+      "answer": ["a"],
+      "explanation": "Columnar engines shine when projecting only the 2–4 columns needed for an aggregation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What hardware bottleneck primarily limits OLAP analytical engines compared to OLTP engines?",
+      "options": [
+        { "id": "a", "text": "OLAP is bounded by memory bandwidth and SIMD vectorized CPU execution, whereas OLTP is bounded by disk IOPS and lock contention" },
+        { "id": "b", "text": "OLAP is bounded by DNS TTL" },
+        { "id": "c", "text": "OLTP is bounded by SIMD instructions" },
+        { "id": "d", "text": "Both are bounded by TCP 3-way handshakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vectorized OLAP engines stream compressed column arrays through CPU SIMD registers at memory-bandwidth speeds."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "DuckDB can execute vectorized columnar aggregations directly over Parquet files from disk without loading the entire file into RAM.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "As shown in the Node.js `read_parquet(...)` example, DuckDB streams only the needed Parquet column chunks directly from disk."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a Debezium `CDCEvent` JSON payload, what do `op` values `'c'`, `'u'`, and `'d'` represent?",
+      "options": [
+        { "id": "a", "text": "Commit, Undo, Drop" },
+        { "id": "b", "text": "Create (insert), Update, Delete" },
+        { "id": "c", "text": "Column, Union, Distinct" },
+        { "id": "d", "text": "Cache, Upsert, Drain" }
+      ],
+      "answer": ["b"],
+      "explanation": "Debezium emits `op: \"c\"` for inserts, `\"u\"` for updates, and `\"d\"` for deletes along with `before` and `after` row states."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which PostgreSQL logical decoding plugin is configured in the Debezium connector example?",
+      "options": [
+        { "id": "a", "text": "`pgoutput`" },
+        { "id": "b", "text": "`pgbouncer`" },
+        { "id": "c", "text": "`jsonb_path_ops`" },
+        { "id": "d", "text": "`duckdb_wal`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pgoutput` is PostgreSQL's built-in logical replication output plugin used by Debezium."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many rows are typically touched in an OLTP point query versus an OLAP analytical query?",
+      "options": [
+        { "id": "a", "text": "OLTP: 1 to 50 rows; OLAP: 1,000,000 to 1,000,000,000 rows" },
+        { "id": "b", "text": "OLTP: 1B rows; OLAP: 1 row" },
+        { "id": "c", "text": "Both touch 100 rows" },
+        { "id": "d", "text": "OLAP only queries 1 row by primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "OLTP optimizes for fast point lookups and small transactions; OLAP optimizes for scanning millions/billions of rows across few columns."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Go `IngestToOLAP` CDC consumer, why are events buffered in a `batch []CDCEvent` before writing to ClickHouse?",
+      "options": [
+        { "id": "a", "text": "To perform bulk batch inserts rather than creating a new disk part per event" },
+        { "id": "b", "text": "Because Go cannot process single structs" },
+        { "id": "c", "text": "To trigger `VACUUM`" },
+        { "id": "d", "text": "To enforce 3NF" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching CDC events (e.g., 10,000+ rows per insert) keeps ClickHouse parts large and merges healthy."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "An OLTP engine like PostgreSQL stores all columns of a single row contiguously inside 8 KB physical pages.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Row-oriented engines store entire tuples together in 8 KB heap pages, which makes fetching all columns of one ID fast."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which pipeline architecture decouples PostgreSQL OLTP from ClickHouse OLAP in the verified fix?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL WAL -> Debezium -> Kafka -> ClickHouse" },
+        { "id": "b", "text": "ClickHouse -> PgBouncer -> PostgreSQL" },
+        { "id": "c", "text": "BI Tool -> `CROSS JOIN` -> PostgreSQL Primary" },
+        { "id": "d", "text": "Redis AOF -> DuckDB -> PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming WAL changes via Debezium and Kafka into ClickHouse gives sub-second analytical freshness with zero OLTP load."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which set of engines represents column-oriented analytical (OLAP) systems?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL, MySQL, Spanner" },
+        { "id": "b", "text": "ClickHouse, Snowflake, BigQuery, DuckDB" },
+        { "id": "c", "text": "Redis, Memcached" },
+        { "id": "d", "text": "PgBouncer, Nginx" }
+      ],
+      "answer": ["b"],
+      "explanation": "ClickHouse, Snowflake, BigQuery, and DuckDB are columnar OLAP engines built for high-speed analytical aggregations."
+    }
+  ]
+}

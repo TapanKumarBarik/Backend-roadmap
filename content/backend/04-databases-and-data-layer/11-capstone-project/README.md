@@ -1,7 +1,30 @@
 # Capstone: Production-Grade Transactional Order & Inventory Engine
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 12 of 12** · Prerequisites: [04-transactions-and-concurrency-control](../04-transactions-and-concurrency-control/README.md), [06-business-logic-layer-and-separation-of-concerns](../06-business-logic-layer-and-separation-of-concerns/README.md), [07-query-optimization-and-connection-pooling](../07-query-optimization-and-connection-pooling/README.md), [10-multi-tenancy-patterns](../10-multi-tenancy-patterns/README.md)
+
+> [!sixty]
+> 1. **Enforce inventory invariants in PostgreSQL, never in app memory.** Combine `SELECT ... FOR UPDATE` with `CHECK (stock >= 0)` (`23514`) so flash-sale concurrency can never oversell negative stock.
+> 2. **Sort multi-item lock IDs in ascending order to prevent deadlocks.** Ordering `product_id`s turns potential circular wait graphs into a strict DAG, eliminating `40P01` aborts.
+> 3. **Inject tenant isolation per transaction with `SET LOCAL app.current_tenant`.** Paired with `FORCE ROW LEVEL SECURITY`, every checkout query is kernel-scoped to the active tenant.
+> 4. **Keep external payment API calls strictly outside database transactions.** Reserve inventory in a fast 5 ms transaction, call Stripe/payment gateways outside `BEGIN ... COMMIT`, and release stock on failure.
+> 5. **Size pools via PgBouncer using `(Cores * 2) + Spindles`.** Multiplex thousands of autoscaled API pods onto a core-matched physical PostgreSQL pool so flash sales never OOM-kill `postmaster`.
+
 > [!TIP]
 > **The Golden Rule:** High-concurrency inventory reservation must be enforced at the database transaction layer, never in application memory. Combine **Pessimistic Row Locking (`SELECT ... FOR UPDATE`)** with strict database check constraints (`CHECK (stock >= 0)`) and deterministic lock ordering to guarantee zero overselling, zero race conditions, and zero deadlocks under flash-sale traffic surges.
+
+## Roadmap
+
+A limited-drop flash sale tests every layer of your database architecture at once: connection pooling, multi-tenant isolation, row locking, deadlock avoidance, and schema constraints.
+
+After this lecture you will be able to:
+- Architect an end-to-end transactional checkout engine combining PgBouncer, Clean Architecture Unit of Work, RLS, and `FOR UPDATE` row locking.
+- Prevent overselling and negative stock using pessimistic locks paired with `CHECK (stock >= 0)` defense-in-depth.
+- Eliminate multi-item cart deadlocks by sorting target `product_id`s in ascending order before locking.
+- Decouple slow external payment gateway calls from database transactions using a two-phase reservation flow.
+
+> [!key]
+> A production-grade transactional engine pairs PgBouncer pooling, `SET LOCAL` RLS, sorted-ID `FOR UPDATE` locks, `CHECK (stock >= 0)` constraints, and short transaction boundaries that keep external payment calls outside `BEGIN ... COMMIT`.
 
 ---
 
@@ -36,6 +59,12 @@ flowchart TD
     classDef db fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     class RLS,LockMgr,Storage,WAL db;
 ```
+
+> [!model]
+> Think of the **Capstone Order & Inventory Engine** as a **vaulted ticket window**: **PgBouncer** meters the crowd into 48 orderly lanes, **`SET LOCAL` RLS** ensures each tenant only sees their own vault, **sorted `FOR UPDATE` locks** prevent two customers with `[Item 10, Item 20]` and `[Item 20, Item 10]` from deadlocking, and **`CHECK (stock >= 0)`** is the physical steel stop that refuses to dispense `-1` units.
+
+> [!pitfall]
+> **Calling Stripe/payment APIs inside `BEGIN ... COMMIT` or locking cart items in unsorted order.** A 1-second payment gateway call holds row locks and pool slots across the entire flash sale, while unsorted multi-item locks trigger `40P01` deadlock storms.
 
 ---
 
@@ -432,6 +461,83 @@ Content-Type: application/json
 - [PostgreSQL Documentation: Explicit Locking & Deadlocks](https://www.postgresql.org/docs/current/explicit-locking.html)
 - [HikariCP: High-Performance Connection Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)
 - [Martin Fowler: Patterns of Enterprise Application Architecture (Unit of Work)](https://martinfowler.com/eaaCatalog/unitOfWork.html)
+
+---
+
+> [!cheatsheet] Transactional Order & Inventory Capstone — Master Cheat Sheet
+> ### 1. End-to-End Request Stack
+> - **Pooling:** PgBouncer (`pool_mode = transaction`) sized near `(Cores * 2) + Spindles`.
+> - **Tenant Isolation:** `SET LOCAL app.current_tenant = $1` + `FORCE ROW LEVEL SECURITY`.
+> - **Deadlock Defense:** Sort `items` by `product_id ASC` before acquiring `SELECT ... FOR UPDATE`.
+> - **Last Line of Defense:** `ALTER TABLE inventory ADD CONSTRAINT non_negative_stock CHECK (stock >= 0);`
+>
+> ### 2. Two-Phase Payment Pattern
+> - **Phase 1 (5 ms DB Tx):** Lock sorted rows, decrement stock, insert `PENDING` reservation, `COMMIT`.
+> - **Phase 2 (Outside Tx):** Call Stripe/payment API; mark `PAID` or release stock on failure.
+>
+> ### 3. Capstone Readiness Checklist
+> - [ ] Sort all multi-row `FOR UPDATE` targets by ascending ID before locking
+> - [ ] Enforce `CHECK (stock >= 0)` at the PostgreSQL schema level
+> - [ ] Inject `SET LOCAL app.current_tenant` inside every pooled transaction
+> - [ ] Keep all external HTTP/payment calls strictly outside `BEGIN ... COMMIT`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you prevent both overselling and deadlocks when 80,000 users buy multi-item carts during a sneaker flash sale?**  
+> Wrap the stock check and decrement in a single transaction using `SELECT ... FOR UPDATE`, enforce `CHECK (stock >= 0)` at the schema level as defense-in-depth, and sort all cart `product_id`s in ascending order before acquiring row locks so circular wait graphs are mathematically impossible.
+
+> [!interview]
+> **Why is calling Stripe inside `BEGIN; Lock stock; Call Stripe; COMMIT;` catastrophic under flash-sale load?**  
+> Stripe calls add 500–1,500 ms of external network latency. Holding a database connection and `FOR UPDATE` row locks for 1.5 seconds starves the connection pool and blocks other buyers. Instead, reserve stock in a 5 ms transaction, call Stripe outside the transaction, and either confirm `PAID` or release the reservation on failure.
+
+> [!interview]
+> **Why keep `CHECK (stock >= 0)` in PostgreSQL if your Go/TypeScript/Python code already checks `if stock < quantity`?**  
+> Defense in depth: application bugs, race conditions on new endpoints, or manual scripts can bypass app-layer checks. A database `CHECK` constraint rejects any negative inventory write with SQLSTATE `23514` (`check_violation`) and rolls back the transaction.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Order & Inventory Engine Quiz](/practice/quiz/backend-db-capstone-project/).
+
+<details>
+<summary><strong>1. Why does sorting cart <code>product_id</code>s in ascending order eliminate deadlocks?</strong></summary>
+
+Every transaction acquires row locks in the same global order (e.g., `10 -> 20`), forming a directed acyclic graph (DAG) where circular waits are impossible.
+</details>
+
+<details>
+<summary><strong>2. What SQLSTATE error does PostgreSQL raise if a bug attempts to decrement <code>stock</code> below 0 when <code>CHECK (stock &gt;= 0)</code> is enabled?</strong></summary>
+
+`23514 check_violation`, immediately aborting the transaction before negative stock can commit.
+</details>
+
+<details>
+<summary><strong>3. Why should external Stripe payment calls happen outside the inventory reservation transaction?</strong></summary>
+
+To avoid holding scarce database connection pool slots and pessimistic row locks for 500–1,500 ms of external network latency.
+</details>
+
+<details>
+<summary><strong>4. In the capstone architecture, which layer injects <code>SET LOCAL app.current_tenant</code>?</strong></summary>
+
+The transaction / Unit of Work wrapper right after `BEGIN`, ensuring PostgreSQL RLS scopes all subsequent queries in that transaction to the active tenant.
+</details>
+
+<details>
+<summary><strong>5. What happens in the Go, TypeScript, and Python capstone implementations if the second item in a 2-item cart is out of stock?</strong></summary>
+
+An error/exception is returned before `COMMIT`, triggering `ROLLBACK` so the first item's stock decrement is undone atomically.
+</details>
+
+<details>
+<summary><strong>6. Why is PgBouncer placed between the API pods and PostgreSQL in the capstone stack?</strong></summary>
+
+To multiplex thousands of autoscaled client connections onto a small, core-matched physical PostgreSQL pool (`(Cores * 2) + Spindles`), preventing process-fork OOM crashes.
+</details>
 
 ---
 

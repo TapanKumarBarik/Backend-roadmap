@@ -1,0 +1,213 @@
+{
+  "title": "Querying and Joins",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/04-databases-and-data-layer/02-querying-and-joins/README.md",
+  "description": "SQL logical query execution order, join types, ON vs WHERE in LEFT JOIN, row multiplication in 1:N joins, CTEs, window functions, LATERAL joins, and NULL traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct logical execution order of SQL clauses?",
+      "options": [
+        { "id": "a", "text": "SELECT -> FROM -> WHERE -> GROUP BY -> HAVING -> ORDER BY -> LIMIT" },
+        { "id": "b", "text": "FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> DISTINCT -> ORDER BY -> LIMIT" },
+        { "id": "c", "text": "WHERE -> FROM/JOIN -> SELECT -> GROUP BY -> ORDER BY -> LIMIT" },
+        { "id": "d", "text": "FROM/JOIN -> HAVING -> WHERE -> GROUP BY -> SELECT -> LIMIT" }
+      ],
+      "answer": ["b"],
+      "explanation": "The database engine builds the row set (`FROM`/`JOIN`), filters rows (`WHERE`), groups (`GROUP BY`), filters groups (`HAVING`), projects/windows (`SELECT`), deduplicates (`DISTINCT`), sorts (`ORDER BY`), and slices (`LIMIT`)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `SELECT category, COUNT(*) FROM products WHERE COUNT(*) > 10 GROUP BY category` fail with an error?",
+      "options": [
+        { "id": "a", "text": "`COUNT(*)` is not valid in PostgreSQL" },
+        { "id": "b", "text": "`WHERE` executes before `GROUP BY`, so `COUNT(*)` does not exist yet; aggregate filters belong in `HAVING`" },
+        { "id": "c", "text": "`GROUP BY` must come before `FROM`" },
+        { "id": "d", "text": "You must use `LEFT JOIN` with `COUNT(*)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`WHERE` filters individual rows in Step 2 before `GROUP BY` collapses them in Step 3. Aggregate predicates must be placed in `HAVING` (Step 4)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when you place a right-table filter like `WHERE o.status = 'COMPLETED'` on a `LEFT JOIN orders o`?",
+      "options": [
+        { "id": "a", "text": "Customers with zero orders are preserved with `status = 'COMPLETED'`" },
+        { "id": "b", "text": "It silently converts the `LEFT JOIN` into an `INNER JOIN`, dropping customers without completed orders" },
+        { "id": "c", "text": "It turns the query into a `CROSS JOIN`" },
+        { "id": "d", "text": "PostgreSQL throws a syntax error" }
+      ],
+      "answer": ["b"],
+      "explanation": "For customers with no matching orders, `o.status` is `NULL`, which fails `o.status = 'COMPLETED'` in `WHERE`. Keep right-table filters in the `ON` clause."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the billing disaster war story, a customer had 3 subscriptions ($100 each) and 4 support tickets. Joining both tables in one query produced what `SUM(monthly_price_cents)`?",
+      "options": [
+        { "id": "a", "text": "$300 (correct)" },
+        { "id": "b", "text": "$400" },
+        { "id": "c", "text": "$1,200 (400% overbilling due to 3 x 4 = 12 Cartesian rows)" },
+        { "id": "d", "text": "$0" }
+      ],
+      "answer": ["c"],
+      "explanation": "Joining two independent `1:N` child tables multiplied 3 subscriptions by 4 tickets into 12 rows, causing `SUM()` to count each subscription 4 times."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent row multiplication when aggregating two independent `1:N` child tables (`subscriptions` and `support_tickets`) for each customer?",
+      "options": [
+        { "id": "a", "text": "Use `RIGHT JOIN` instead of `LEFT JOIN`" },
+        { "id": "b", "text": "Pre-aggregate each child table in its own CTE (`GROUP BY customer_id`) before joining to `customers`" },
+        { "id": "c", "text": "Add `ORDER BY c.id` at the end" },
+        { "id": "d", "text": "Replace `SUM` with `COUNT(*)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pre-aggregating each child branch into a 1:1 summary per `customer_id` in separate CTEs eliminates the Cartesian product before the final `LEFT JOIN`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can `WHERE id NOT IN (SELECT customer_id FROM blacklisted_users)` return 0 rows if `blacklisted_users.customer_id` contains a single `NULL`?",
+      "options": [
+        { "id": "a", "text": "SQL three-valued logic evaluates `id != NULL` as `UNKNOWN`, making the `AND` chain `UNKNOWN` for every row" },
+        { "id": "b", "text": "`NOT IN` only works on text columns" },
+        { "id": "c", "text": "`NULL` sorts before all integers" },
+        { "id": "d", "text": "Subqueries are limited to 1 row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because any comparison with `NULL` yields `UNKNOWN`, `id NOT IN (1, 2, NULL)` never evaluates to `TRUE`. Use `NOT EXISTS` or filter `WHERE customer_id IS NOT NULL`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which SQL construct is the safest replacement for `NOT IN (subquery)` when the subquery column might contain `NULL`?",
+      "options": [
+        { "id": "a", "text": "`CROSS JOIN`" },
+        { "id": "b", "text": "`NOT EXISTS (SELECT 1 FROM ... WHERE ...)`" },
+        { "id": "c", "text": "`HAVING id != NULL`" },
+        { "id": "d", "text": "`UNION ALL`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`NOT EXISTS` checks for row existence rather than three-valued equality comparisons, so `NULL`s in unrelated rows do not break the filter."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a `CROSS JOIN` between a 50,000-row `users` table and a 200,000-row `orders` table produce?",
+      "options": [
+        { "id": "a", "text": "250,000 rows" },
+        { "id": "b", "text": "50,000 rows" },
+        { "id": "c", "text": "10,000,000,000 (10 billion) rows—an unconditional Cartesian product" },
+        { "id": "d", "text": "0 rows" }
+      ],
+      "answer": ["c"],
+      "explanation": "A `CROSS JOIN` (or an accidentally omitted `ON` condition) multiplies L x R rows, causing massive `pgsql_tmp` disk spill and potential OOM."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A `LEFT JOIN` returns all rows from the left table and `NULL`s for right-table columns when no match exists.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "By definition, `LEFT (OUTER) JOIN` preserves every row from the left table and pads unmatched right-table columns with `NULL`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which join type allows a subquery to reference columns from the outer left table to compute Top-N per group (e.g., latest order per customer)?",
+      "options": [
+        { "id": "a", "text": "`CROSS JOIN`" },
+        { "id": "b", "text": "`LATERAL JOIN`" },
+        { "id": "c", "text": "`FULL OUTER JOIN`" },
+        { "id": "d", "text": "`NATURAL JOIN`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A `LATERAL` subquery is evaluated per outer row, allowing `WHERE o.customer_id = c.id ORDER BY created_at DESC LIMIT 1`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the TypeScript `AnalyticsService` example, why can `DENSE_RANK() OVER (ORDER BY SUM(o.total_cents) DESC)` use `SUM(o.total_cents)`?",
+      "options": [
+        { "id": "a", "text": "Window functions run in Step 5 (`SELECT`), after `GROUP BY` (Step 3) has already computed `SUM(o.total_cents)`" },
+        { "id": "b", "text": "Window functions run before `FROM`" },
+        { "id": "c", "text": "TypeScript computes `DENSE_RANK` in Node.js memory" },
+        { "id": "d", "text": "`SUM` is evaluated in `LIMIT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `SELECT` executes after `GROUP BY` and `HAVING`, window functions in `SELECT` can rank the aggregated groups directly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Go `BillingRepository` example, why is `COALESCE(s.total_revenue, 0)` used?",
+      "options": [
+        { "id": "a", "text": "To convert `NULL` revenue from a `LEFT JOIN` (customers with zero subscriptions) into `0` before scanning into `int64`" },
+        { "id": "b", "text": "To delete customers with zero revenue" },
+        { "id": "c", "text": "To sort rows in descending order" },
+        { "id": "d", "text": "To prevent SQL injection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unmatched `LEFT JOIN` rows produce `NULL`; `COALESCE(..., 0)` ensures a valid `0` integer for `rows.Scan(&s.RevenueCents)`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which join returns all rows from BOTH tables, filling `NULL`s on whichever side has no match?",
+      "options": [
+        { "id": "a", "text": "`INNER JOIN`" },
+        { "id": "b", "text": "`LEFT OUTER JOIN`" },
+        { "id": "c", "text": "`FULL OUTER JOIN`" },
+        { "id": "d", "text": "`CROSS JOIN`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`FULL (OUTER) JOIN` preserves unmatched rows from both the left and right tables."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In logical SQL execution order, `DISTINCT` is evaluated before `ORDER BY` and `LIMIT`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`DISTINCT` (Step 6) deduplicates projected rows before `ORDER BY` (Step 7) sorts them and `LIMIT` (Step 8) slices the output."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why can you NOT use a column alias defined in `SELECT` inside the `WHERE` clause of the same query?",
+      "options": [
+        { "id": "a", "text": "`WHERE` is evaluated in Step 2, before `SELECT` projects aliases in Step 5" },
+        { "id": "b", "text": "Aliases are only allowed in `INSERT` statements" },
+        { "id": "c", "text": "`WHERE` only accepts numeric literals" },
+        { "id": "d", "text": "PostgreSQL ignores `SELECT` aliases completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `WHERE` runs before `SELECT`, aliases created in `SELECT` are not yet in scope during `WHERE` filtering (though they are in scope for `ORDER BY`)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Python `LEFT JOIN LATERAL (...) latest ON true` query, what does `ON true` accomplish?",
+      "options": [
+        { "id": "a", "text": "It forces an unconditional inner join" },
+        { "id": "b", "text": "Because the correlation (`o.customer_id = c.id`) is already inside the lateral subquery, `ON true` satisfies `LEFT JOIN` syntax while preserving customers with no orders" },
+        { "id": "c", "text": "It disables the `LIMIT 1` clause" },
+        { "id": "d", "text": "It caches the subquery across all customers" }
+      ],
+      "answer": ["b"],
+      "explanation": "The correlation predicate lives inside the lateral subquery, so `LEFT JOIN LATERAL (...) ON true` keeps customers even when the subquery returns 0 rows."
+    }
+  ]
+}

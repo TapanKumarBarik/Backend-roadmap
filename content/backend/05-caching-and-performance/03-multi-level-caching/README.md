@@ -1,7 +1,30 @@
 # Multi-Level Caching: L1 In-Process, L2 Redis & Coherence Protocols
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 4 of 10** · Prerequisites: [02-cache-eviction-and-invalidation](../02-cache-eviction-and-invalidation/README.md)
+
+> [!sixty]
+> 1. **Stacking L1 in-process RAM in front of L2 Redis eliminates network hops for hot keys.** L1 hits return in `<100 ns` without touching the network, while L2 Redis serves shared misses in `~1 ms`.
+> 2. **Cumulative hit ratios compound multiplicatively.** An 80% L1 hit rate plus a 90% L2 hit rate on the remaining 20% yields a 98% total hit rate, sending only 2% of traffic to PostgreSQL.
+> 3. **L1 caches introduce distributed cache coherence.** Updating L2 Redis does not purge Pod B's local RAM; mutators must broadcast invalidations via **Redis Pub/Sub** or **RESP3 Client-Side Tracking**.
+> 4. **Always bound L1 with both max capacity and a short TTL.** Unbounded in-process maps leak memory until OOM kill, and Pub/Sub is fire-and-forget—a 5–15 second L1 TTL caps staleness if a pod misses a broadcast.
+> 5. **Stale L1 on a subset of pods creates erratic A/B oscillation.** Users hitting Pod 4 see old feature flags while users hitting Pod 7 see new ones until all L1s are coherently purged.
+
 > [!TIP]
 > **The Golden Rule:** Multi-level caching (L1 In-Process + L2 Redis) delivers sub-microsecond reads, but introduces the distributed cache coherence problem. When mutating data, never update L2 alone: you must broadcast an invalidation message across all application instances using **Redis Pub/Sub** or **Redis Client-Side Caching (RESP3 Tracking)** to purge stale local L1 caches simultaneously.
+
+## Roadmap
+
+Adding an in-process L1 cache can slash p99 latency and cut Redis network bandwidth by 80%—or cause phantom feature-flag bugs where half your Kubernetes pods serve stale state for an hour.
+
+After this lecture you will be able to:
+- Design a two-tier L1 (in-process LRU) + L2 (Redis) read/write path and compute cumulative hit ratios.
+- Implement distributed L1 coherence using Redis Pub/Sub invalidation broadcasts in Go and TypeScript.
+- Bound L1 caches with `max` item limits and short safety TTLs (5–15 s) to prevent OOM kills and missed Pub/Sub messages.
+- Diagnose split-brain / oscillating responses across Kubernetes pods caused by unpurged local L1 caches.
+
+> [!key]
+> Every L1 in-process cache needs three guardrails: bounded LRU capacity, a Pub/Sub (or RESP3) invalidation bus, and a short 5–15 s safety TTL as an upper bound on staleness.
 
 ---
 
@@ -25,6 +48,12 @@ flowchart TD
     class CheckL2 l2;
     class QueryDB db;
 ```
+
+> [!model]
+> Think of **L1 + L2 caching** like **a sticky note on your monitor (L1) backed by a shared team whiteboard (L2)**: reading your sticky note takes zero walk across the room, but if a teammate updates the whiteboard and forgets to shout "wipe your sticky note!" (Pub/Sub), you'll keep acting on outdated numbers.
+
+> [!pitfall]
+> **Unbounded L1 dictionaries and long L1 TTLs without Pub/Sub.** Using a raw `dict` / `map` without a max-size LRU evicts nothing and triggers container OOM kills, while a 1-hour L1 TTL without Pub/Sub broadcasts leaves pods serving inconsistent feature flags whenever a network blip drops a message.
 
 ---
 
@@ -322,6 +351,83 @@ Only 2 out of every 100 requests ever reach PostgreSQL.
 **Scenario:** In a multi-tier cache using Redis Pub/Sub for invalidation, Pod 3 experiences a temporary 1-second network disconnect during which an invalidation message is broadcast. Does Pod 3 receive the message when it reconnects?
 
 **Correct Analysis:** No. Redis Pub/Sub is fire-and-forget; it does not buffer messages for disconnected subscribers. Pod 3 misses the invalidation and will continue serving stale data from its local L1 cache until the key's local TTL expires. This is why **all L1 in-process caches must enforce a short maximum TTL (e.g. 5–15 seconds)** to act as an automatic upper bound on staleness.
+</details>
+
+---
+
+> [!cheatsheet] Multi-Level Caching — Master Cheat Sheet
+> ### 1. Tiered Latency & Hit Math
+> - **L1 (In-Process RAM):** `<100 ns`, zero network hop, per-pod isolated.
+> - **L2 (Redis Cluster):** `~0.5–1.5 ms`, shared across all pods.
+> - **Combined DB Load:** $(1 - H_{L1}) \times (1 - H_{L2})$ *(e.g., 80% L1 + 90% L2 = 2% DB traffic)*.
+>
+> ### 2. Coherence Protocols
+> - **Redis Pub/Sub:** Mutator runs `DEL key` -> `PUBLISH channel key`; all pods delete `key` from local L1.
+> - **RESP3 Client-Side Tracking:** Redis tracks keys read by each client and pushes invalidations automatically.
+> - **Safety TTL:** Cap L1 TTL at **5–15 seconds** because Pub/Sub is fire-and-forget.
+>
+> ### 3. Production Checklist
+> - [ ] Always use a bounded LRU (`max` entries) for L1—never an unbounded global map
+> - [ ] Cap L1 TTL to 5–15s to bound staleness during transient Pub/Sub disconnects
+> - [ ] Broadcast invalidations to all pods on every L2 `DEL`
+> - [ ] Avoid L1 for per-user mutable state unless sticky routing or instant invalidation is guaranteed
+
+---
+
+## Interview questions
+
+> [!interview]
+> **An L1 cache has an 80% hit rate and L2 Redis has a 90% hit rate on L1 misses. What percentage of requests reach PostgreSQL?**  
+> **2%**. 20% of requests miss L1 ($1 - 0.80$), and 10% of those miss L2 ($0.20 \times (1 - 0.90) = 0.02$), yielding a 98% cumulative hit rate.
+
+> [!interview]
+> **Why did toggling a feature flag in PostgreSQL and deleting it from Redis still leave 1,800 users seeing the old flag?**  
+> Each Kubernetes pod held the old flag in its local in-process L1 LRU cache with a 1-hour TTL, and the admin tool did not publish an invalidation broadcast. Requests routed to un-restarted pods hit stale L1 memory while other pods fetched fresh state, causing erratic A/B oscillation.
+
+> [!interview]
+> **Since Redis Pub/Sub broadcasts invalidations, why do we still need a short 5–15 second TTL on L1 entries?**  
+> Redis Pub/Sub is fire-and-forget and does not buffer messages for temporarily disconnected subscribers. If a pod experiences a 1-second network blip during a `PUBLISH`, it misses the purge; a short 5–15s L1 TTL guarantees bounded eventual consistency.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Level Caching Quiz](/practice/quiz/backend-cache-multi-level-caching/).
+
+<details>
+<summary><strong>1. What is the main performance advantage of adding an L1 in-process cache in front of L2 Redis?</strong></summary>
+
+It eliminates the LAN network round-trip and serialization overhead for hot keys, serving L1 hits in `<100 ns` instead of `~1 ms`.
+</details>
+
+<details>
+<summary><strong>2. If L1 has a 75% hit rate and L2 has an 80% hit rate on remaining misses, what percentage of requests hit the DB?</strong></summary>
+
+**5%** ($25\% \times 20\% = 5\%$), giving a 95% total cache hit ratio.
+</details>
+
+<details>
+<summary><strong>3. What happens when Pod A updates the database and deletes a key in L2 Redis without broadcasting via Pub/Sub?</strong></summary>
+
+Other pods (Pod B, Pod C) continue serving stale values from their local L1 memory until their L1 TTL expires.
+</details>
+
+<details>
+<summary><strong>4. Why is an unbounded Python `dict` or Go `map` dangerous as an L1 cache?</strong></summary>
+
+Without a maximum entry limit and LRU eviction, the map grows indefinitely as new keys arrive until the container is OOM-killed.
+</details>
+
+<details>
+<summary><strong>5. What happens if a pod briefly disconnects from Redis Pub/Sub right when an invalidation message is published?</strong></summary>
+
+Because Redis Pub/Sub is fire-and-forget, the pod misses the message and serves stale L1 data until its local L1 TTL expires.
+</details>
+
+<details>
+<summary><strong>6. What is Redis RESP3 Client-Side Caching (Tracking)?</strong></summary>
+
+A Redis 6+ protocol feature where the Redis server remembers which keys a client read and automatically pushes invalidation messages to that client when those keys change.
 </details>
 
 ---

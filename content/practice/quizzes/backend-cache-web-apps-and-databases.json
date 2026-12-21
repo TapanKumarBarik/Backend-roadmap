@@ -1,0 +1,211 @@
+{
+  "title": "Caching for Web Apps and Databases",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/05-caching-and-performance/04-caching-for-web-apps-and-databases/README.md",
+  "description": "HTTP Cache-Control, Vary, ETags (304 Not Modified), Redis data structures (HSET, ZSET, HyperLogLog), distributed mutex locks, and XFetch.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which `Cache-Control` directive must be set on authenticated or personalized user API responses?",
+      "options": [
+        { "id": "a", "text": "Cache-Control: public, max-age=300" },
+        { "id": "b", "text": "Cache-Control: private, no-cache, must-revalidate" },
+        { "id": "c", "text": "Cache-Control: s-maxage=86400" },
+        { "id": "d", "text": "Cache-Control: immutable, public" }
+      ],
+      "answer": ["b"],
+      "explanation": "`private` prevents shared CDNs and reverse proxies from storing one user's response and serving it to other users."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What caused the 2015 Steam Christmas private profile leak?",
+      "options": [
+        { "id": "a", "text": "A SQL injection vulnerability in the cart table" },
+        { "id": "b", "text": "A reverse proxy caching rule marked authenticated account pages `Cache-Control: public, max-age=300` without varying on Cookie/Authorization" },
+        { "id": "c", "text": "Redis ran out of memory under `allkeys-lru`" },
+        { "id": "d", "text": "An expired TLS certificate" }
+      ],
+      "answer": ["b"],
+      "explanation": "The edge CDN cached one user's account HTML as a public object and served it to thousands of other shoppers for 300 seconds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if a CDN caches a response that includes a `Set-Cookie: session_id=xyz` header?",
+      "options": [
+        { "id": "a", "text": "The browser automatically ignores the cookie" },
+        { "id": "b", "text": "Every subsequent visitor receives the exact same `Set-Cookie` session ID, causing session hijacking/overwriting" },
+        { "id": "c", "text": "The CDN converts it to an ETag" },
+        { "id": "d", "text": "Redis deletes the session" }
+      ],
+      "answer": ["b"],
+      "explanation": "CDNs cache headers alongside the body; serving a cached `Set-Cookie` forces multiple users into the same session."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HTTP status code and header pair saves bandwidth by validating a cached response without resending the JSON body?",
+      "options": [
+        { "id": "a", "text": "204 No Content + Content-Length" },
+        { "id": "b", "text": "304 Not Modified + ETag / If-None-Match" },
+        { "id": "c", "text": "301 Moved Permanently + Location" },
+        { "id": "d", "text": "206 Partial Content + Range" }
+      ],
+      "answer": ["b"],
+      "explanation": "When the client sends `If-None-Match: <etag>` and it matches the server's current `ETag`, the server replies `304 Not Modified` with no body."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Redis data structure provides $O(\\log N)$ ranked inserts and top-K range queries for real-time gaming leaderboards?",
+      "options": [
+        { "id": "a", "text": "String" },
+        { "id": "b", "text": "Sorted Set (`ZSET`)" },
+        { "id": "c", "text": "HyperLogLog (`PFADD`)" },
+        { "id": "d", "text": "Hash (`HSET`)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Redis `ZSET` uses a SkipList + Hash Table to support `ZINCRBY` and `ZRANGE` top-K queries in $O(\\log N)$ time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How much memory does a Redis HyperLogLog (`PFADD`) use to count billions of unique daily active users (with ~0.81% standard error)?",
+      "options": [
+        { "id": "a", "text": "12 GB" },
+        { "id": "b", "text": "Fixed 12 KB" },
+        { "id": "c", "text": "1 MB per million users" },
+        { "id": "d", "text": "64 bytes" }
+      ],
+      "answer": ["b"],
+      "explanation": "HyperLogLog is a probabilistic cardinality structure that uses a fixed 12 KB per key regardless of how many unique items are added."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When storing a structured object (like user attributes) where individual fields are updated frequently, why is Redis `HSET` preferred over a serialized JSON String?",
+      "options": [
+        { "id": "a", "text": "`HSET` allows $O(1)$ per-field reads/updates without downloading and re-serializing the entire JSON blob" },
+        { "id": "b", "text": "`HSET` automatically encrypts fields with AES-256" },
+        { "id": "c", "text": "Strings cannot store JSON" },
+        { "id": "d", "text": "`HSET` bypasses `maxmemory`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Hashes let you read or mutate individual fields in $O(1)$ without transferring or re-encoding the full object."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `StampedeShield.FetchWithLock`, what does `rdb.SetNX(ctx, lockKey, lockToken, 5*time.Second)` guarantee?",
+      "options": [
+        { "id": "a", "text": "Every worker queries the database in parallel" },
+        { "id": "b", "text": "Only one worker atomically acquires the lock (with a 5s crash-safety TTL) while other workers wait and poll the cache" },
+        { "id": "c", "text": "The cache key never expires" },
+        { "id": "d", "text": "PostgreSQL locks the entire table" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SET NX EX` atomically sets the lock only if it doesn't exist and attaches a 5s TTL so a crashed lock holder cannot deadlock the system."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does `StampedeShield.releaseLock` execute a Lua script checking `redis.call('get', KEYS[1]) == ARGV[1]` before calling `del`?",
+      "options": [
+        { "id": "a", "text": "Because Redis `DEL` does not work from Go" },
+        { "id": "b", "text": "To ensure a slow worker whose lock already expired cannot accidentally delete a new lock held by another worker" },
+        { "id": "c", "text": "To flush all keys in Redis" },
+        { "id": "d", "text": "To convert the lock into a Sorted Set" }
+      ],
+      "answer": ["b"],
+      "explanation": "Checking the random `lockToken` atomically inside Lua prevents a stalled worker from releasing someone else's lock."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the XFetch algorithm prevent Cache Stampedes without distributed mutex locks?",
+      "options": [
+        { "id": "a", "text": "By disabling TTLs completely" },
+        { "id": "b", "text": "By probabilistically triggering an early background recomputation before `TTL` hits 0 based on remaining TTL and compute time $\\delta$" },
+        { "id": "c", "text": "By returning 503 Service Unavailable during misses" },
+        { "id": "d", "text": "By running `KEYS *` every second" }
+      ],
+      "answer": ["b"],
+      "explanation": "XFetch uses $-\\beta \\cdot \\delta \\cdot \\ln(\\text{rand}()) > \\text{expiry} - \\text{now}$ so one request refreshes the key slightly before expiration."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can 10,000,000 keys expiring in the same minute cause Redis CPU to hit 100% and spike latency to 500 ms?",
+      "options": [
+        { "id": "a", "text": "Redis's active expiration loop samples keys and refuses to yield the single-threaded event loop until expired keys in the sample drop below 25%" },
+        { "id": "b", "text": "Redis writes 10M rows to PostgreSQL" },
+        { "id": "c", "text": "The OS deletes `/tmp`" },
+        { "id": "d", "text": "Browser ETags expire simultaneously" }
+      ],
+      "answer": ["a"],
+      "explanation": "When >25% of sampled keys are expired, Redis's active expiry loop keeps sweeping on the main thread, starving client commands."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the topology `L0 Browser -> L1 Edge CDN -> API Gateway -> Redis -> PostgreSQL`, setting `s-maxage=3600` controls how long shared proxies/CDNs may cache a public response.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`s-maxage` specifically overrides `max-age` for shared caches (like CDNs and reverse proxies), while browsers follow `max-age`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Python FastAPI ETag example, how is the `ETag` header computed?",
+      "options": [
+        { "id": "a", "text": "A random UUID on every request" },
+        { "id": "b", "text": "A truncated SHA-256 hash of the serialized `settings_data` payload" },
+        { "id": "c", "text": "The current Unix timestamp" },
+        { "id": "d", "text": "The client's IP address" }
+      ],
+      "answer": ["b"],
+      "explanation": "A deterministic hash of the payload ensures the ETag only changes when the underlying settings data actually changes."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Adding `Vary: Cookie, Authorization` prevents a shared proxy from serving User A's cached response to User B even if the URL path is identical.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`Vary` tells caches to key stored responses by those request headers too (though personalized data should still use `Cache-Control: private`)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens in `StampedeShield.FetchWithLock` for the 'loser' threads that fail `SetNX`?",
+      "options": [
+        { "id": "a", "text": "They immediately query the database anyway" },
+        { "id": "b", "text": "They sleep briefly (50 ms) and poll Redis up to 10 times until the lock winner populates the cache" },
+        { "id": "c", "text": "They return 404 Not Found" },
+        { "id": "d", "text": "They delete the lock key" }
+      ],
+      "answer": ["b"],
+      "explanation": "Polling Redis with a short backoff lets waiting requests receive the computed value without hitting the database."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Redis `ZRangeWithScores(key, 0, 9, { REV: true })` returns the top 10 highest-scoring players in a leaderboard.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Indices `0` through `9` with `REV: true` fetch the 10 elements with the highest scores in descending order."
+    }
+  ]
+}

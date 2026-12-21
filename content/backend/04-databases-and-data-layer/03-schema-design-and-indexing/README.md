@@ -1,7 +1,32 @@
 # Schema Design and Indexing: B-Trees, Normalization & Covering Indexes
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 4 of 12** · Prerequisites: [02-querying-and-joins](../02-querying-and-joins/README.md)
+
+> [!sixty]
+> 1. **Normalize for write integrity (3NF), index for read speed.** Eliminating repeating groups (1NF), partial dependencies (2NF), and transitive dependencies (3NF) prevents update anomalies while indexes accelerate queries.
+> 2. **Composite B-Tree column order is equality first, range last.** Once a query applies a range filter (`>=`, `<`, `BETWEEN`) on a column, the B-Tree cannot use any trailing index columns to narrow the scan.
+> 3. **Leftmost prefix rule governs index usability.** An index on `(tenant_id, role, created_at)` is useless for a query filtering only on `role` and `created_at` without `tenant_id`.
+> 4. **Covering (`INCLUDE`) and Partial (`WHERE`) indexes cut I/O dramatically.** `INCLUDE` enables Index-Only Scans (`Heap Fetches: 0`), while Partial Indexes shrink skewed status indexes by up to 99%.
+> 5. **Every index amplifies writes.** Each `INSERT`, `UPDATE`, or `DELETE` must maintain every B-Tree on the table—drop unused indexes via `pg_stat_user_indexes`.
+
 > [!TIP]
 > **The Golden Rule:** Normalize for transactional integrity (3NF); index for query execution speed. In composite B-Tree indexes `(A, B, C)`, column order matters: **equality columns must come before range columns**. Once a range filter (`>`, `<`, `BETWEEN`) is applied to column B, the B-Tree engine cannot use subsequent index columns for filtering. Use **Partial Indexes** for skewed data and **Covering Indexes (`INCLUDE`)** to eliminate heap lookups.
+
+## Roadmap
+
+A single misordered composite index can turn a 2 ms lookup into a 12-second full-range scan that evicts the entire database buffer pool.
+
+After this lecture you will be able to:
+- Apply 1NF, 2NF, and 3NF normalization rules to eliminate repeating groups, partial dependencies, and transitive dependencies.
+- Design composite B-Tree indexes using the equality-before-range and leftmost-prefix rules.
+- Choose between B-Tree, Partial, Covering (`INCLUDE`), GIN, and Hash indexes for specific query shapes.
+- Verify Index-Only Scans (`Heap Fetches: 0`) and buffer hits using `EXPLAIN (ANALYZE, BUFFERS)`.
+
+> [!key]
+> Normalize schemas to 3NF for write integrity, order composite B-Tree columns with equality predicates before range predicates, and use Partial or Covering (`INCLUDE`) indexes to minimize heap I/O without over-indexing.
+
+<!-- play: db-btree-vs-lsm -->
 
 ---
 
@@ -31,6 +56,12 @@ flowchart TD
     classDef fast fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     class Root,Leaf,HeapFetch fast;
 ```
+
+> [!model]
+> Think of a **composite B-Tree index `(tenant_id, status, updated_at)`** like a **phone book sorted by City, then Last Name, then Age**: if you know City (`=`) and Last Name (`=`), you jump straight to the exact range of ages; if you only know Age (`>=`), you have to flip through every city in the book.
+
+> [!pitfall]
+> **Putting a range column (`updated_at >= ...`) first in a composite index or creating 14 single-column indexes.** Leading with a range column forces the planner to scan millions of leaf entries, while over-indexing causes massive write amplification on every `INSERT` and `UPDATE`.
 
 ---
 
@@ -317,7 +348,85 @@ Execution Time: 0.068 ms
 
 ## Download Printable Reference & Diagrams
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-E-002: Database Normalization](https://backendroadmap.com/notes/system-design/SD-E-002.pdf), [SD-E-003: Denormalization](https://backendroadmap.com/notes/system-design/SD-E-003.pdf), [SD-E-004: B-Tree Indexes Explained](https://backendroadmap.com/notes/system-design/SD-E-004.pdf), [SD-E-005: Composite, Covering & Partial Indexes](https://backendroadmap.com/notes/system-design/SD-E-005.pdf), [SD-E-006: LSM Trees & SSTables](https://backendroadmap.com/notes/system-design/SD-E-006.pdf). Each section in one file: [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-E-002: Database Normalization](/notes/system-design/SD-E-002.pdf), [SD-E-003: Denormalization](/notes/system-design/SD-E-003.pdf), [SD-E-004: B-Tree Indexes Explained](/notes/system-design/SD-E-004.pdf), [SD-E-005: Composite, Covering & Partial Indexes](/notes/system-design/SD-E-005.pdf), [SD-E-006: LSM Trees & SSTables](/notes/system-design/SD-E-006.pdf). Each section in one file: [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf).
+
+---
+
+> [!cheatsheet] Schema Design & Indexing — Master Cheat Sheet
+> ### 1. Normalization Ladder (1NF -> 3NF)
+> - **1NF:** Atomic cell values; no comma-separated lists.
+> - **2NF:** Every non-key column depends on the *whole* composite primary key.
+> - **3NF:** No transitive dependencies (`orders` should not store `customer_email`).
+>
+> ### 2. Index Selection & Column Order
+> - **Composite B-Tree:** Equality (`=`) columns first, `ORDER BY` / range (`>`, `<`, `BETWEEN`) column last.
+> - **Partial Index:** `CREATE INDEX ... WHERE status = 'PENDING'` for skewed tables.
+> - **Covering Index:** `CREATE INDEX ... INCLUDE (col)` for `Heap Fetches: 0` Index-Only Scans.
+> - **GIN Index:** `USING GIN (attributes jsonb_path_ops)` for JSONB `@>` and array queries.
+>
+> ### 3. Indexing Checklist
+> - [ ] Verify leading index column matches the query's equality `WHERE` predicates
+> - [ ] Use Partial Indexes for hot subsets (e.g., `PENDING` queue rows)
+> - [ ] Run `EXPLAIN (ANALYZE, BUFFERS)` to confirm `Index Only Scan` and `Heap Fetches: 0`
+> - [ ] Audit and drop unused indexes via `pg_stat_user_indexes` to curb write amplification
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did `CREATE INDEX idx ON shipments (updated_at, tenant_id, status)` perform poorly for `WHERE tenant_id = $1 AND status = 'IN_TRANSIT' AND updated_at >= $2`?**  
+> Because `updated_at` was placed first and queried with a range operator (`>=`). Once a B-Tree hits a range condition, subsequent columns (`tenant_id`, `status`) are no longer contiguous, forcing a scan of millions of rows. Reordering to `(tenant_id, status, updated_at)` puts equality columns first and narrows the scan to a tiny range.
+
+> [!interview]
+> **When would you use a Partial Index and a Covering (`INCLUDE`) Index in PostgreSQL?**  
+> Use a Partial Index (`WHERE status = 'PENDING'`) when queries target a small, skewed slice of a huge table—shrinking index RAM footprint by 99% and avoiding write overhead on completed rows. Use a Covering Index (`INCLUDE (id)`) when a query only selects a few extra columns so PostgreSQL can serve an Index-Only Scan with `Heap Fetches: 0`.
+
+> [!interview]
+> **Why shouldn't you create a separate index on every column of a write-heavy table?**  
+> Every `INSERT`, `UPDATE`, and `DELETE` must update the heap page plus every B-Tree index on the table, causing write amplification, leaf-page splits, and buffer pool eviction. Design a minimal set of composite indexes matched to real query patterns.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Schema Design & Indexing Quiz](/practice/quiz/backend-db-schema-design-and-indexing/).
+
+<details>
+<summary><strong>1. What rule determines column order in a composite B-Tree index?</strong></summary>
+
+Place **equality (`=`) columns first** (most selective or always-present filters) and **range (`>=`, `<`, `BETWEEN`) columns last**, because the B-Tree cannot use columns after a range predicate for narrowing.
+</details>
+
+<details>
+<summary><strong>2. Which normal form is violated if <code>orders</code> stores both <code>customer_id</code> and <code>customer_email</code>?</strong></summary>
+
+Third Normal Form (3NF), because `customer_email` depends transitively on `customer_id` rather than directly on the `orders` primary key.
+</details>
+
+<details>
+<summary><strong>3. Why does a query filtering on <code>role = 'admin'</code> ignore an index on <code>(tenant_id, role, created_at)</code>?</strong></summary>
+
+It violates the **Leftmost Prefix Rule**: without `tenant_id`, the B-Tree cannot jump to `role = 'admin'` because admin rows are scattered under every tenant subtree.
+</details>
+
+<details>
+<summary><strong>4. What does <code>Heap Fetches: 0</code> in <code>EXPLAIN (ANALYZE, BUFFERS)</code> prove?</strong></summary>
+
+PostgreSQL satisfied the entire query via an **Index-Only Scan** (for example using a Covering Index with `INCLUDE`) without touching the underlying heap table pages.
+</details>
+
+<details>
+<summary><strong>5. Which PostgreSQL index type accelerates JSONB containment queries (<code>attributes @&gt; '...'</code>)?</strong></summary>
+
+A **GIN (Generalized Inverted Index)**, such as `USING GIN (attributes jsonb_path_ops)`.
+</details>
+
+<details>
+<summary><strong>6. How does a Partial Index improve a job queue table with 9.99M <code>COMPLETED</code> rows and 10K <code>PENDING</code> rows?</strong></summary>
+
+Indexing `ON jobs (created_at) WHERE status = 'PENDING'` excludes the 9.99M completed rows, shrinking the index from ~250 MB to under 1 MB and eliminating index updates for completed jobs.
+</details>
 
 ---
 

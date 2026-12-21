@@ -1,7 +1,30 @@
 # Capstone: Production-Grade Resilient Identity & Access Gateway
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 9 of 9** · Prerequisites: All Track 03 modules (`00` through `07`)
+
+> [!sixty]
+> 1. **Unify heterogeneous credentials into one `Principal`.** Whether a caller arrives with an `__Host-sid` session cookie or an `Authorization: Bearer` JWT, ingress middleware must resolve both into a single immutable `Principal` (`user_id`, `tenant_id`, `roles`) before business logic runs.
+> 2. **Keep revocation symmetric across cookies and JWTs.** Deleting browser sessions on user suspension while leaving 30-day JWTs valid creates a phantom-access hole; enforce a unified Redis `revoked_before:<user_id>` check.
+> 3. **Never store JWTs in `localStorage`.** Any XSS vulnerability or compromised npm dependency can exfiltrate `localStorage` tokens; prefer `HttpOnly; Secure; SameSite=Lax` cookies for browsers.
+> 4. **Enforce BOLA defense in the data layer.** Combine RBAC/ABAC checks with tenant- and owner-scoped queries (`WHERE id = :id AND tenant_id = :tid`), returning `404 Not Found` on cross-tenant misses.
+> 5. **Compose every layer as a pipeline.** Rate limiting → dummy-hash login / MFA → unified `Principal` AuthN → deny-by-default AuthZ → scoped DB access.
+
 > [!TIP]
 > **The Golden Rule:** A production authentication and authorization gateway must provide unified identity abstraction across heterogeneous clients. Whether a request originates from a browser with `HttpOnly` session cookies or an external machine via an `Authorization: Bearer` JWT, both must resolve into a single, immutable `Principal` domain object before any business handler is reached.
+
+## Roadmap
+
+In production, authentication mechanisms do not live in isolation—a single platform often serves browsers via cookies, mobile/API clients via JWTs, and internal services via M2M credentials, and any gap between them becomes an exploit seam.
+
+After this lecture you will be able to:
+- Architect a unified ingress AuthN gateway that resolves both `__Host-sid` cookies and `Bearer` JWTs into one immutable `Principal`.
+- Eliminate dual-auth revocation desynchronization using a distributed Redis `revoked_before` timestamp check.
+- Enforce end-to-end security invariants across Argon2id, TOTP anti-replay, session rotation, JWT rotation, and BOLA-proof data access.
+- Verify dual-auth, unauthenticated `401`, and cross-tenant `404` behaviors with `curl` and operational checkpoints.
+
+> [!key]
+> A resilient identity gateway normalizes cookies and JWTs into one immutable `Principal`, shares a single Redis revocation signal (`revoked_before`), and enforces BOLA-proof tenant scoping at the data boundary.
 
 ---
 
@@ -57,6 +80,12 @@ flowchart TD
 | **Session Cookies** | `__Host-` prefix, `HttpOnly`, `Secure`, `SameSite=Lax`, 128-bit CSPRNG | Session ID rotated immediately upon authentication to eliminate session fixation |
 | **JWT Access Tokens** | Short-lived (10 mins), asymmetric RS256/ES256, explicit algorithm pinning | Refresh token rotation with immediate family invalidation on detected reuse |
 | **Authorization Layer** | Deny-by-default, object-level scoping (`WHERE id = :id AND tenant_id = :tenant_id`) | Constant `404 Not Found` returned on missing or cross-tenant objects to prevent enumeration |
+
+> [!model]
+> Think of the **Identity & Access Gateway** like an **airport security & customs hall**: passengers may arrive with a paper boarding pass (session cookie) or a mobile QR code (Bearer JWT), but once cleared at the gate, everyone receives the exact same stamped `Principal` badge—and if your badge is revoked at the central desk (`revoked_before`), every gate rejects both formats immediately.
+
+> [!pitfall]
+> **Storing JWTs in `localStorage` or forgetting to revoke API tokens when suspending a user's browser sessions.** Storing tokens in `localStorage` exposes them to any XSS script, and deleting only SQL/Redis cookie sessions on user suspension leaves active JWTs working until expiration.
 
 ---
 
@@ -456,6 +485,82 @@ WWW-Authenticate: Bearer error="unauthorized"
 **Scenario:** An authorization server implements refresh token rotation: each refresh token can only be used once. A client presents Refresh Token A and receives Refresh Token B. Ten minutes later, an attacker presents Refresh Token A again. What must the server do?
 
 **Correct Analysis:** Trigger immediate **Token Reuse / Replay Revocation**. The presentation of an already-invalidated refresh token proves that a credential leak or token theft took place. The authorization server must revoke Refresh Token B, all issued access tokens, and invalidate the entire user's session family, requiring manual re-authentication with password and MFA.
+</details>
+
+---
+
+> [!cheatsheet] Identity & Access Gateway Capstone — Master Cheat Sheet
+> ### 1. Unified Ingress Pipeline
+> - **Rate Limit:** Dual-key (`rl:ip` + `rl:user`) Redis sliding window → `429 Retry-After`.
+> - **AuthN:** Resolve `__Host-sid` cookie OR `Bearer` JWT (with `RS256` pinning + `revoked_before` check) → immutable `Principal` (or `401`).
+> - **AuthZ:** Deny-by-default RBAC/ABAC (`403`) + scoped DB query `WHERE id = :id AND tenant_id = :tid` (`404` on miss).
+>
+> ### 2. End-to-End Security Invariants
+> - **Passwords & MFA:** Argon2id (`m=65536, t=3, p=4`) + dummy hash on missing user + TOTP `SETNX` replay guard.
+> - **Sessions & Tokens:** CSPRNG rotation on login + 10-min JWTs + single-use refresh token families.
+>
+> ### 3. Production Checklist
+> - [ ] Normalize cookie and Bearer auth into a single `Principal` context object
+> - [ ] Write `revoked_before:<user_id>` in Redis on suspension/password reset and check `iat > revoked_before`
+> - [ ] Store browser tokens in `HttpOnly; Secure; SameSite=Lax` cookies, never `localStorage`
+> - [ ] Enforce tenant and owner scoping in every repository query, returning `404` on cross-tenant misses
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your SaaS supports both browser session cookies and API Bearer JWTs. When an admin suspends a user, their browser session is deleted, yet they keep calling the API with an old JWT. How do you fix this?**  
+> This is dual-auth session desynchronization. Fix it by writing a `revoked_before:<user_id> = now()` timestamp into Redis whenever a user is suspended, demoted, or changes their password, and keeping access token TTLs short (e.g., 10 minutes). The JWT gateway checks `iat > revoked_before` in Redis (or via local pub/sub cache) and rejects older tokens with `401 Unauthorized`.
+
+> [!interview]
+> **Why should a frontend SPA avoid storing JWTs in `localStorage` even if it simplifies CORS/CSRF handling?**  
+> `localStorage` is readable by any JavaScript running on the origin—so a single XSS bug or compromised third-party npm package can steal the token. Storing sessions or tokens in `HttpOnly; Secure; SameSite=Lax` cookies protects them from JavaScript exfiltration while `SameSite=Lax` (plus CSRF tokens if needed) handles CSRF.
+
+> [!interview]
+> **Walk through the full security boundary for `GET /v1/documents/{id}` in a multi-tenant B2B gateway.**  
+> First, ingress middleware authenticates either the `__Host-sid` cookie or `RS256` Bearer JWT (verifying `iss`, `aud`, `exp`, and `revoked_before`) into an immutable `Principal`, returning `401` if missing/invalid. Second, AuthZ checks the `Principal`'s role/permissions (`403` if denied). Third, the repository queries `WHERE id = :id AND tenant_id = :tenant_id` (and `owner_id` for non-admins), returning `404 Not Found` on no match to prevent cross-tenant BOLA and ID enumeration.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Identity & Access Gateway Capstone Quiz](/practice/quiz/backend-auth-capstone-project/).
+
+<details>
+<summary><strong>1. Why should both session-cookie and Bearer-JWT paths resolve into a single immutable <code>Principal</code> object before reaching route handlers?</strong></summary>
+
+So business handlers and authorization policies remain decoupled from transport details and enforce identical tenant, role, and ownership invariants regardless of client type.
+</details>
+
+<details>
+<summary><strong>2. What is "dual-auth session desynchronization" and how does <code>revoked_before</code> solve it?</strong></summary>
+
+It happens when suspending a user deletes their stateful sessions but leaves stateless JWTs active. Checking `jwt.iat > revoked_before:<user_id>` in Redis invalidates all previously minted JWTs immediately alongside session deletion.
+</details>
+
+<details>
+<summary><strong>3. Why is storing JWTs in <code>localStorage</code> riskier than using <code>HttpOnly</code> cookies for browser apps?</strong></summary>
+
+Any XSS payload or malicious third-party script can read `localStorage` directly, whereas `HttpOnly` cookies cannot be accessed by JavaScript.
+</details>
+
+<details>
+<summary><strong>4. In the capstone gateway, what status code is returned when an authenticated user requests a document belonging to another tenant?</strong></summary>
+
+`404 Not Found`, preventing attackers from enumerating whether document IDs exist in other tenants.
+</details>
+
+<details>
+<summary><strong>5. What must happen if a client presents a refresh token that was already rotated 10 minutes ago?</strong></summary>
+
+The server must detect token reuse/replay, revoke the newly issued token and the entire session family, and force full re-authentication with password and MFA.
+</details>
+
+<details>
+<summary><strong>6. Why must login endpoints return an identical <code>401 {"detail": "Invalid email or password"}</code> with dummy-hash timing for both bad passwords and missing emails?</strong></summary>
+
+To prevent account enumeration via either error-message diffing or response-latency timing oracles.
 </details>
 
 ---

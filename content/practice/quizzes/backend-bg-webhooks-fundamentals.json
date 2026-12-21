@@ -1,0 +1,213 @@
+{
+  "title": "Webhooks Fundamentals",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/05-webhooks-fundamentals/README.md",
+  "description": "Server-to-server push vs. polling, Transactional Outbox pattern, strict outbound HTTP timeouts, per-tenant queue isolation, and thin vs. versioned fat payloads.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do webhooks scale better than client-driven polling for rare state transitions?",
+      "options": [
+        { "id": "a", "text": "Polling cannot use HTTPS" },
+        { "id": "b", "text": "Over 90-98% of polling requests return unchanged state, whereas webhooks push an HTTP POST only when an event actually occurs" },
+        { "id": "c", "text": "Webhooks eliminate the need for a database" },
+        { "id": "d", "text": "Webhooks never require public URLs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Webhooks invert pull into push, eliminating empty polling traffic and delivering sub-second notifications upon state transitions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which trade-off favors client-driven polling over webhooks?",
+      "options": [
+        { "id": "a", "text": "Sub-second notification latency" },
+        { "id": "b", "text": "Simpler consumer infrastructure—no public HTTPS ingress endpoint or open firewall port is needed" },
+        { "id": "c", "text": "Zero wasted bandwidth" },
+        { "id": "d", "text": "Automatic HMAC verification" }
+      ],
+      "answer": ["b"],
+      "explanation": "Polling only needs an outbound HTTP client, whereas webhooks require consumers to host a public, TLS-terminated HTTPS endpoint."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A developer calls `webhook_service.dispatch('order.paid')` inside a database transaction before `db.commit()`. If `db.commit()` fails and rolls back, what happens?",
+      "options": [
+        { "id": "a", "text": "The HTTP POST is automatically rolled back by TCP" },
+        { "id": "b", "text": "The merchant receives a phantom `order.paid` webhook for an order that remains unpaid in the DB" },
+        { "id": "c", "text": "PostgreSQL retries the commit 3 times" },
+        { "id": "d", "text": "The consumer returns 422 Unprocessable Entity" }
+      ],
+      "answer": ["b"],
+      "explanation": "External HTTP calls cannot participate in SQL rollback; dispatching before commit leaks phantom events on transaction failure."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the Transactional Outbox pattern guarantee zero lost and zero phantom webhook events?",
+      "options": [
+        { "id": "a", "text": "By sending webhooks synchronously after `db.commit()`" },
+        { "id": "b", "text": "By writing the webhook event into an `outbox` table inside the same SQL transaction, then relaying committed rows asynchronously" },
+        { "id": "c", "text": "By disabling ACID transactions" },
+        { "id": "d", "text": "By storing events only in browser localStorage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Writing business state and the `outbox` record in one atomic transaction guarantees both commit or roll back together, and a relay worker publishes committed rows."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the war story, a merchant registered an unreachable `192.168.1.50:8000` webhook URL and caused `504 Gateway Timeout` across all 2,500 storefronts. What three mistakes combined to cause this?",
+      "options": [
+        { "id": "a", "text": "Using Redis, Go, and JSON" },
+        { "id": "b", "text": "Synchronous in-band dispatch, missing HTTP connect/read timeouts, and no SSRF/private-IP validation" },
+        { "id": "c", "text": "Using thin payloads, `evt_` IDs, and `202 Accepted`" },
+        { "id": "d", "text": "Running cron jobs in UTC" }
+      ],
+      "answer": ["b"],
+      "explanation": "Synchronous dispatch without tight timeouts allowed a hung private-IP socket to freeze all 100 API threads for 60+ seconds."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What HTTP timeout range is recommended for outbound webhook delivery workers?",
+      "options": [
+        { "id": "a", "text": "60-120 seconds (OS default)" },
+        { "id": "b", "text": "Strict 2-3 second connect and read timeouts" },
+        { "id": "c", "text": "No timeout so slow consumers always finish" },
+        { "id": "d", "text": "10 milliseconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Enforcing <= 3s timeouts prevents slow or dead consumer endpoints from starving worker concurrency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "One merchant's webhook endpoint is down for 4 hours, causing all 999 healthy merchants to stop receiving webhooks. What is this failure mode called?",
+      "options": [
+        { "id": "a", "text": "DNS TTL drift" },
+        { "id": "b", "text": "Head-of-Line Blocking in a shared FIFO queue" },
+        { "id": "c", "text": "Timing side-channel attack" },
+        { "id": "d", "text": "Chord barrier deadlock" }
+      ],
+      "answer": ["b"],
+      "explanation": "In a single shared FIFO queue, continuous retries for one broken tenant saturate all worker slots and starve healthy tenants."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent one broken subscriber from causing head-of-line blocking for other tenants?",
+      "options": [
+        { "id": "a", "text": "Partition delivery queues per tenant (or fair-share round-robin) and route retries to a secondary `retry_queue`" },
+        { "id": "b", "text": "Disable retries for all merchants" },
+        { "id": "c", "text": "Increase HTTP timeout to 120 seconds" },
+        { "id": "d", "text": "Send all webhooks synchronously from the API pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-tenant queue partitioning and separating retries from fresh first-attempt events isolate failures to the broken tenant."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should every webhook event carry an immutable `id` (e.g., `evt_1N4bC52...`) and `X-Event-ID` header?",
+      "options": [
+        { "id": "a", "text": "To encrypt the HTTP body" },
+        { "id": "b", "text": "So consumers can deduplicate retried deliveries idempotently" },
+        { "id": "c", "text": "To bypass TLS certificate checks" },
+        { "id": "d", "text": "To increase payload size above 1 KB" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because webhook delivery is at-least-once, consumers use the immutable event ID to ignore duplicate deliveries safely."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "An order transitions from `items_count: 2` to `items_count: 3`, and two 'fat' webhooks arrive out of order. How does a 'thin' webhook payload avoid stale overwrites?",
+      "options": [
+        { "id": "a", "text": "It sends only `order_id` and `type`, requiring the consumer to `GET /orders/101` for current authoritative state" },
+        { "id": "b", "text": "It sends the payload over UDP" },
+        { "id": "c", "text": "It disables HTTP keep-alive" },
+        { "id": "d", "text": "It omits the `event_id` field" }
+      ],
+      "answer": ["a"],
+      "explanation": "With thin payloads, the consumer fetches the latest state directly from the producer's API upon receiving the notification."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If you choose to send 'fat' webhook payloads containing full resource state, how can consumers safely reject out-of-order deliveries?",
+      "options": [
+        { "id": "a", "text": "Include an incrementing `version` or `updated_at` timestamp and discard events older than the currently stored version" },
+        { "id": "b", "text": "Only send webhooks on Mondays" },
+        { "id": "c", "text": "Set `validateStatus` to accept 500 errors" },
+        { "id": "d", "text": "Use `multipart/mixed` encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic `version` numbers or timestamps allow consumers to ignore stale snapshots that arrive late."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Python Celery webhook dispatcher, what should happen if a subscriber returns HTTP `400 Bad Request` or `404 Not Found`?",
+      "options": [
+        { "id": "a", "text": "Retry 5 times with exponential backoff" },
+        { "id": "b", "text": "Abort retrying (terminal 4xx failure, unlike 429) and log/alert" },
+        { "id": "c", "text": "Re-enqueue to the critical payment queue" },
+        { "id": "d", "text": "Sleep for 300 seconds and return 200 OK" }
+      ],
+      "answer": ["b"],
+      "explanation": "Non-`429` `4xx` codes indicate the consumer's URL is missing or rejects the payload format—retrying will not fix it."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a webhook architecture, the consumer dictates backpressure simply by slowing down its own polling timer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In polling, the consumer controls the pace. In webhooks, the producer pushes traffic and can overwhelm the consumer unless the producer throttles or queues deliveries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should a webhook registration API validate target URLs before saving them?",
+      "options": [
+        { "id": "a", "text": "To ensure the URL points to `localhost` for faster testing" },
+        { "id": "b", "text": "To block private RFC 1918 / link-local IPs and prevent SSRF attacks against internal infrastructure" },
+        { "id": "c", "text": "To convert POST requests into GET requests" },
+        { "id": "d", "text": "To disable TLS verification" }
+      ],
+      "answer": ["b"],
+      "explanation": "Allowing arbitrary internal IPs lets attackers probe VPC services or cloud metadata (`169.254.169.254`) via SSRF."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A webhook envelope should include `api_version` so consumers know which payload schema version they are parsing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Including `api_version` makes events self-describing and allows safe schema evolution across consumer integrations."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What HTTP header in the Go and Node.js examples helps consumers see whether a webhook is a first attempt or a retry?",
+      "options": [
+        { "id": "a", "text": "`X-Forwarded-For`" },
+        { "id": "b", "text": "`X-Delivery-Attempt`" },
+        { "id": "c", "text": "`Cache-Control`" },
+        { "id": "d", "text": "`Accept-Encoding`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`X-Delivery-Attempt` (alongside `X-Event-ID`) gives consumers visibility into retry attempts during debugging."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Schema Design and Indexing",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/03-schema-design-and-indexing/README.md",
+  "description": "Database normalization (1NF-3NF), B-Tree internals, composite index column ordering, leftmost prefix rule, Partial Indexes, Covering Indexes (INCLUDE), GIN indexes, and EXPLAIN (ANALYZE, BUFFERS).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct column ordering rule for a composite B-Tree index when a query has both equality (`=`) and range (`>=`) predicates?",
+      "options": [
+        { "id": "a", "text": "Range columns first, equality columns last" },
+        { "id": "b", "text": "Equality (`=`) columns first, range (`>=`, `<`, `BETWEEN`) columns last" },
+        { "id": "c", "text": "Alphabetical order by column name" },
+        { "id": "d", "text": "Column order has no effect on B-Tree index scans" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once a B-Tree evaluates a range filter on a column, subsequent columns are not contiguous in that range, so equality columns must always precede range columns."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Left-Prefix Range Query Trap war story, why did `(updated_at, tenant_id, status)` cause a 12.8-second latency spike?",
+      "options": [
+        { "id": "a", "text": "The query used `>=` on `updated_at` first, forcing the B-Tree to scan 14M leaf entries and heap-fetch to filter `tenant_id`" },
+        { "id": "b", "text": "PostgreSQL does not support indexing timestamp columns" },
+        { "id": "c", "text": "The index was a GIN index instead of a Hash index" },
+        { "id": "d", "text": "The table had too few rows for an index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leading with the range column `updated_at` prevented the B-Tree from jumping to `tenant_fedex`, forcing a 14M-row scan that evicted the buffer pool."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which normal form is violated when an `orders` table stores `(id, customer_id, customer_email)`?",
+      "options": [
+        { "id": "a", "text": "First Normal Form (1NF)" },
+        { "id": "b", "text": "Second Normal Form (2NF)" },
+        { "id": "c", "text": "Third Normal Form (3NF) — transitive dependency" },
+        { "id": "d", "text": "None; this is fully normalized" }
+      ],
+      "answer": ["c"],
+      "explanation": "`customer_email` depends transitively on `customer_id` rather than directly on the `orders` primary key; it belongs in `customers`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Storing a comma-separated string `tags: 'tech,news,gadgets'` in a single column violates which normal form?",
+      "options": [
+        { "id": "a", "text": "First Normal Form (1NF) — atomic values" },
+        { "id": "b", "text": "Third Normal Form (3NF)" },
+        { "id": "c", "text": "CAP Consistency" },
+        { "id": "d", "text": "MVCC isolation" }
+      ],
+      "answer": ["a"],
+      "explanation": "1NF requires atomic values with no repeating groups; tags should live in a dedicated `post_tags` join table."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A table has `CREATE INDEX idx_users ON users (tenant_id, role, created_at)`. Why does `WHERE role = 'admin' AND created_at > now() - interval '1 day'` fall back to a Sequential Scan?",
+      "options": [
+        { "id": "a", "text": "It violates the Leftmost Prefix Rule by omitting the leading column `tenant_id`" },
+        { "id": "b", "text": "`now()` cannot be used in SQL queries" },
+        { "id": "c", "text": "B-Trees only support two columns" },
+        { "id": "d", "text": "Sequential scans are always faster than index scans" }
+      ],
+      "answer": ["a"],
+      "explanation": "A composite B-Tree is sorted by `tenant_id` first; without `tenant_id`, `role = 'admin'` entries are scattered across all tenants."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the primary benefit of a Covering Index (`CREATE INDEX ... ON shipments (tenant_id, status, updated_at) INCLUDE (id)`)?",
+      "options": [
+        { "id": "a", "text": "It compresses the table by 90% on disk" },
+        { "id": "b", "text": "It enables an Index-Only Scan (`Heap Fetches: 0`), answering the query from index leaf pages without reading heap blocks" },
+        { "id": "c", "text": "It automatically creates foreign keys" },
+        { "id": "d", "text": "It eliminates the need for a Write-Ahead Log" }
+      ],
+      "answer": ["b"],
+      "explanation": "Including non-key projected columns via `INCLUDE` lets PostgreSQL satisfy `SELECT id, status, updated_at` directly from the index."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A `jobs` table has 9,990,000 `COMPLETED` rows and 10,000 `PENDING` rows. Which index design reduces index size by ~99% while speeding up worker polls?",
+      "options": [
+        { "id": "a", "text": "A Hash index on `payload`" },
+        { "id": "b", "text": "A Partial Index: `CREATE INDEX idx_jobs_pending ON jobs (created_at) WHERE status = 'PENDING'`" },
+        { "id": "c", "text": "14 separate single-column B-Tree indexes" },
+        { "id": "d", "text": "A `CROSS JOIN` view" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Partial Index only indexes rows matching `WHERE status = 'PENDING'`, shrinking RAM footprint from ~250 MB to <1 MB and avoiding updates for completed rows."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which PostgreSQL index type is optimized for JSONB containment queries (`attributes @> '{\"brand\": \"Acme\"}'`) and array containment?",
+      "options": [
+        { "id": "a", "text": "Hash Index" },
+        { "id": "b", "text": "GIN (Generalized Inverted Index)" },
+        { "id": "c", "text": "Unindexed Heap Scan" },
+        { "id": "d", "text": "BRIN on boolean columns" }
+      ],
+      "answer": ["b"],
+      "explanation": "GIN indexes map keys/elements inside JSONB or arrays to row bitmaps, enabling fast `@>` containment lookups."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Adding 14 separate single-column indexes to a table receiving 5,000 writes/sec improves write throughput.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Over-indexing causes severe write amplification and B-Tree page-split I/O because every `INSERT`/`UPDATE`/`DELETE` must update all 14 indexes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which normal form is violated when `order_items (order_id, item_id, item_name)` stores `item_name`, which depends only on `item_id` rather than the full composite key?",
+      "options": [
+        { "id": "a", "text": "1NF" },
+        { "id": "b", "text": "2NF (Second Normal Form — partial dependency)" },
+        { "id": "c", "text": "3NF" },
+        { "id": "d", "text": "CAP" }
+      ],
+      "answer": ["b"],
+      "explanation": "2NF forbids partial dependencies on a composite primary key; `item_name` belongs in an `items` table keyed by `item_id`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the time complexity of a B-Tree index lookup compared to a full sequential table scan?",
+      "options": [
+        { "id": "a", "text": "$O(N)$ for B-Tree vs $O(1)$ for Sequential Scan" },
+        { "id": "b", "text": "$O(\\log N)$ IOPS for B-Tree vs $O(N)$ IOPS for Sequential Scan" },
+        { "id": "c", "text": "$O(N^2)$ for both" },
+        { "id": "d", "text": "$O(N!)$ for B-Tree" }
+      ],
+      "answer": ["b"],
+      "explanation": "A balanced B-Tree traverses root -> branch -> leaf in $O(\\log N)$ I/Os instead of scanning all $N$ heap pages."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `EXPLAIN (ANALYZE, BUFFERS)` output, what does `Heap Fetches: 0` indicate?",
+      "options": [
+        { "id": "a", "text": "The query returned 0 rows" },
+        { "id": "b", "text": "PostgreSQL executed an Index-Only Scan without reading any heap table pages" },
+        { "id": "c", "text": "The database crashed during planning" },
+        { "id": "d", "text": "All buffers were evicted to swap" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Heap Fetches: 0` confirms the covering index contained all needed columns and visibility map bits were set, avoiding heap page reads."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why are Hash indexes rarely preferred over B-Tree indexes in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Hash indexes cannot support range queries (`<`, `>`, `BETWEEN`) or `ORDER BY` sorting" },
+        { "id": "b", "text": "Hash indexes only work on boolean columns" },
+        { "id": "c", "text": "Hash indexes require `SERIALIZABLE` isolation" },
+        { "id": "d", "text": "Hash indexes cannot be used for `=` equality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hash indexes only support `=` equality comparisons, whereas B-Trees handle equality, ranges, prefix matches, and sorted `ORDER BY`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In PostgreSQL, `pg_stat_user_indexes` can be queried to identify unused indexes that should be dropped to reduce write amplification.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`pg_stat_user_indexes` tracks `idx_scan` counts per index so teams can safely remove unused indexes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Python GIN index example, why is `jsonb_path_ops` used in `CREATE INDEX ... USING GIN (attributes jsonb_path_ops)`?",
+      "options": [
+        { "id": "a", "text": "It optimizes `@>` JSONB containment queries with a smaller, faster GIN index" },
+        { "id": "b", "text": "It converts JSONB to CSV" },
+        { "id": "c", "text": "It enforces 3NF on JSON keys" },
+        { "id": "d", "text": "It disables `LIMIT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`jsonb_path_ops` hashes full key paths for `@>` containment queries, producing a much smaller and faster GIN index than the default operator class."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Reordering `(updated_at, tenant_id, status)` to `(tenant_id, status, updated_at)` reduced disk reads in the war story from 14,000,000 rows to how many?",
+      "options": [
+        { "id": "a", "text": "7,000,000 rows" },
+        { "id": "b", "text": "240 rows (< 2 ms)" },
+        { "id": "c", "text": "1,400,000 rows" },
+        { "id": "d", "text": "0 rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Putting equality columns `(tenant_id, status)` before the range column `updated_at` narrowed the B-Tree scan from 14M rows to 240 rows in under 2 ms."
+    }
+  ]
+}

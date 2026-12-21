@@ -1,5 +1,28 @@
 # Module 07: CRUD Deep Dive
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 8 of 11** · Prerequisites: Validation & layered architecture (`00-validation-fundamentals`, `06-handlers-controllers-and-services`)
+
+> [!sixty]
+> 1. **Never expose unbounded collection endpoints.** Unpaginated `GET /orders` serializes hundreds of thousands of rows into memory and OOM-crashes pods; always enforce a hard `limit <= 100`.
+> 2. **Prefer Keyset (Cursor) Pagination over `OFFSET`.** `OFFSET 500000` forces Postgres to read and discard 500,000 rows (18+ seconds), whereas keyset `WHERE (created_at, id) < (...) LIMIT 20` seeks in $O(\log N)$ (~1.5 ms).
+> 3. **Keyset cursors eliminate page drift.** Under concurrent inserts, `OFFSET` causes duplicate items and skipped posts; opaque cursors pin results to the last seen record.
+> 4. **Empty collections return `200 OK`, not `404`.** `GET /orders?status=cancelled` with zero matches returns `200 OK` and `{"items": []}`; `404` means the resource path or single ID does not exist.
+> 5. **Distinguish omitted fields from explicit `null` in `PATCH`.** Use `exclude_unset=True` (Pydantic) or `!== undefined` checks (TypeScript) so partial updates never wipe unrelated columns.
+
+## Roadmap
+
+Toy CRUD endpoints fail in production through unbounded `GET` memory bombs, slow `OFFSET 500000` table scans, concurrent insert page drift, and destructive `PATCH` overwrites.
+
+After this lecture you will be able to:
+- Design RESTful CRUD endpoints with accurate HTTP verbs, status codes (`201` + `Location`, `200`, `204`, `404`), and empty-collection semantics.
+- Replace slow, drift-prone `OFFSET` pagination with $O(\log N)$ **Keyset (Cursor) Pagination** using opaque Base64 cursors.
+- Implement safe partial updates (`PATCH`) using `exclude_unset=True` / `!== undefined` without clobbering existing fields.
+- Handle soft-delete (`deleted_at`) visibility rules cleanly at the API boundary.
+
+> [!key]
+> Cap every collection query, use opaque Keyset cursors instead of `OFFSET` for large or live feeds, and apply `exclude_unset=True` on `PATCH` so partial updates stay partial.
+
 ## Why This Matters
 
 CRUD (Create, Read, Update, Delete) forms the bedrock of modern backend development. While superficially simple, toy implementations cause severe operational failures under real traffic:
@@ -31,6 +54,12 @@ flowchart TD
         style KEYSET fill:#dcfce7,stroke:#22c55e,stroke-width:2px
     end
 ```
+
+> [!model]
+> Think of pagination like **finding a page in a phone book**: `OFFSET 500000` counts 500,000 names one by one from page 1 every time someone turns a page, whereas **Keyset (Cursor) Pagination** places a bookmark at `"Smith, J."` and flips straight to the next 20 entries in $O(\log N)$ time.
+
+> [!pitfall]
+> **Using `OFFSET` on large/live tables, returning `404` for empty lists, or omitting `exclude_unset=True` on `PATCH`.** Deep `OFFSET` saturates DB disk I/O, `404` on empty filter results breaks UI pagination, and dumping default `None` fields in `PATCH` overwrites existing database values.
 
 ---
 
@@ -341,9 +370,87 @@ The API layer must filter out soft-deleted records and return `404 Not Found` so
 
 ---
 
+> [!cheatsheet] CRUD Deep Dive — Master Cheat Sheet
+> ### 1. HTTP Verb & Status Code Contract
+> - **`POST /items`** → `201 Created` + `Location: /items/{id}`.
+> - **`GET /items/{id}`** → `200 OK` (or `404` if missing or soft-deleted).
+> - **`GET /items?cursor=...`** → `200 OK` with `{"items": []}` even when empty (never `404`).
+> - **`PUT /items/{id}`** (full replace) vs **`PATCH /items/{id}`** (partial delta via `exclude_unset=True`).
+> - **`DELETE /items/{id}`** → `204 No Content`.
+>
+> ### 2. Pagination Rules
+> - **Hard Cap:** Always enforce `limit <= 100`.
+> - **Keyset Cursor:** `WHERE (created_at, id) < ($1, $2) ORDER BY created_at DESC, id DESC LIMIT 20` with composite index and opaque Base64 cursor.
+>
+> ### 3. Production Checklist
+> - [ ] Every collection endpoint enforces a maximum `limit` and returns `200` on empty results
+> - [ ] Large or live feeds use opaque Keyset cursors instead of `OFFSET`
+> - [ ] `PATCH` handlers distinguish omitted fields (`exclude_unset=True` / `undefined`) from explicit `null`
+> - [ ] Soft-deleted rows (`deleted_at IS NOT NULL`) are filtered out and return `404` on `GET`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `OFFSET 500000 LIMIT 20` degrade to 18+ seconds in PostgreSQL, and how does Keyset Pagination fix it?**  
+> `OFFSET N` does not jump directly to row $N$; Postgres must scan and sort $N + \text{limit}$ index entries and discard the first $N$ rows. Keyset pagination uses a `WHERE (created_at, id) < ($1, $2)` seek predicate backed by a composite B-Tree index, jumping straight to the cursor in $O(\log N)$ time (~1.5 ms) regardless of page depth.
+
+> [!interview]
+> **Why do production APIs encode pagination cursors as opaque Base64 tokens (`cursor=ZXlKa...`) instead of `?after_id=10284`?**  
+> Opaque cursors decouple clients from internal sort keys (allowing you to evolve from `id` to `(created_at, id)` without breaking SDKs), hide sequential row counts from competitors scraping catalog size, and can be HMAC-signed to prevent client tampering.
+
+> [!interview]
+> **In FastAPI/Pydantic, what happens if a `PATCH /tasks/{id}` handler calls `updates.model_dump()` without `exclude_unset=True`?**  
+> Optional fields not sent by the client default to `None` in `TaskPatch`. Calling `model_dump()` without `exclude_unset=True` includes `"title": None`, accidentally overwriting the existing task's title with `NULL` (or failing DB constraints). `exclude_unset=True` emits only the keys actually present in the JSON body.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CRUD Deep Dive Quiz](/practice/quiz/backend-api-crud-deep-dive/).
+
+<details>
+<summary><strong>1. What status code and body should `GET /orders?status=cancelled` return when zero orders match?</strong></summary>
+
+`200 OK` with `{"items": []}` (and `next_cursor: null`). `404` is for a nonexistent route or single resource ID, not an empty filter result.
+</details>
+
+<details>
+<summary><strong>2. Why does `OFFSET` pagination cause duplicate or skipped items in active feeds?</strong></summary>
+
+Concurrent inserts or deletes shift row positions between page 1 and page 2, causing `OFFSET 2` to re-read items already seen on page 1 or skip newly shifted rows.
+</details>
+
+<details>
+<summary><strong>3. What HTTP status code and header should a `POST` creation endpoint return on success?</strong></summary>
+
+`201 Created` with a `Location: /resources/{new_id}` response header.
+</details>
+
+<details>
+<summary><strong>4. In Pydantic v2, how do you distinguish an omitted field from an explicit field in a `PATCH` body?</strong></summary>
+
+Call `updates.model_dump(exclude_unset=True)` so only fields explicitly included in the request JSON are returned.
+</details>
+
+<details>
+<summary><strong>5. If a record is soft-deleted (`deleted_at = NOW()`), what should `GET /users/{id}` return afterward?</strong></summary>
+
+`404 Not Found` (or `410 Gone`), because from the public API's perspective the resource no longer exists.
+</details>
+
+<details>
+<summary><strong>6. Why should collection cursors be opaque Base64 strings rather than raw integer IDs?</strong></summary>
+
+To decouple clients from internal DB columns/sort keys, avoid leaking sequential table sizes, and allow optional signing against tampering.
+</details>
+
+---
+
 ## Free PDF Notes
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview question: [SD-C-007: API Pagination](https://backendroadmap.com/notes/system-design/SD-C-007.pdf), [SD-C-008: API Filtering, Sorting & Field Selection Without Table Scans](https://backendroadmap.com/notes/system-design/SD-C-008.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview question: [SD-C-007: API Pagination](/notes/system-design/SD-C-007.pdf), [SD-C-008: API Filtering, Sorting & Field Selection Without Table Scans](/notes/system-design/SD-C-008.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

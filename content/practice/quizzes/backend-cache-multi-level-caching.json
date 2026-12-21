@@ -1,0 +1,211 @@
+{
+  "title": "Multi-Level Caching",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/05-caching-and-performance/03-multi-level-caching/README.md",
+  "description": "L1 in-process RAM + L2 Redis architectures, cumulative hit ratio math, Redis Pub/Sub coherence, RESP3 client-side tracking, and bounded L1 TTLs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do high-throughput services place an L1 in-process cache in front of an L2 Redis cluster?",
+      "options": [
+        { "id": "a", "text": "To persist data to disk automatically" },
+        { "id": "b", "text": "To serve the hottest keys in <100 ns from local RAM without paying a ~1 ms LAN network hop to Redis" },
+        { "id": "c", "text": "Because Redis cannot store strings" },
+        { "id": "d", "text": "To replace PostgreSQL indexes" }
+      ],
+      "answer": ["b"],
+      "explanation": "L1 in-process RAM eliminates network serialization and TCP round-trips for hot keys while L2 Redis provides a shared cache across pods."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "An L1 cache has an 80% hit ratio and L2 Redis has a 90% hit ratio on L1 misses. What percentage of total requests hit PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "10%" },
+        { "id": "b", "text": "20%" },
+        { "id": "c", "text": "2%" },
+        { "id": "d", "text": "1%" }
+      ],
+      "answer": ["c"],
+      "explanation": "20% miss L1 ($1 - 0.80$), and 10% of that 20% miss L2 ($0.20 \\times 0.10 = 0.02 = 2\\%$)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the cumulative hit ratio when L1 hits 80% and L2 hits 90% of remaining misses?",
+      "options": [
+        { "id": "a", "text": "85%" },
+        { "id": "b", "text": "98%" },
+        { "id": "c", "text": "90%" },
+        { "id": "d", "text": "72%" }
+      ],
+      "answer": ["b"],
+      "explanation": "$80\\% + (20\\% \\times 90\\%) = 80\\% + 18\\% = 98\\%$ total hit ratio."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What new distributed systems problem does adding per-pod L1 caching introduce?",
+      "options": [
+        { "id": "a", "text": "SQL injection" },
+        { "id": "b", "text": "Distributed cache coherence: updating L2 Redis does not automatically purge other pods' local L1 RAM" },
+        { "id": "c", "text": "DNS TTL expiration" },
+        { "id": "d", "text": "TLS handshake failures" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each pod has isolated process memory; without an invalidation bus, pods keep serving stale L1 copies after L2 is deleted."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Phantom Pod Feature Flag war story, why did customers see erratic A/B oscillation after an engineer turned off `flags:new_checkout`?",
+      "options": [
+        { "id": "a", "text": "The admin tool deleted Redis L2 but did not broadcast Pub/Sub invalidations, so some pods still served `true` from their 1-hour L1 cache" },
+        { "id": "b", "text": "PostgreSQL rolled back the flag update" },
+        { "id": "c", "text": "The load balancer cached the HTML" },
+        { "id": "d", "text": "Redis ran out of memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pods with stale L1 entries returned `true` while restarted pods returned `false`, oscillating users across the broken checkout flow."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does `TwoTierCache` in Go keep L1 caches coherent across all running pods?",
+      "options": [
+        { "id": "a", "text": "By restarting every pod on write" },
+        { "id": "b", "text": "By deleting from Redis L2 and calling `Publish` on `cache:invalidation:bus`, which all pods subscribe to" },
+        { "id": "c", "text": "By disabling L1 completely" },
+        { "id": "d", "text": "By polling PostgreSQL every 10 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each pod runs a background goroutine subscribed to the Redis Pub/Sub channel and deletes invalidated keys from its local map immediately."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should every L1 in-process cache enforce a short safety TTL (e.g., 5–15 seconds) even when Redis Pub/Sub is enabled?",
+      "options": [
+        { "id": "a", "text": "Redis Pub/Sub is fire-and-forget and does not buffer messages if a pod briefly disconnects" },
+        { "id": "b", "text": "Go maps cannot hold keys longer than 15 seconds" },
+        { "id": "c", "text": "L2 Redis deletes keys after 15 seconds" },
+        { "id": "d", "text": "TCP Keep-Alive closes after 15 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a pod misses a Pub/Sub message during a brief network blip, a 5–15s L1 TTL acts as an automatic upper bound on staleness."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in production if you implement L1 caching using an unbounded global Python `dict` (`cache = {}`)?",
+      "options": [
+        { "id": "a", "text": "Python automatically evicts the oldest keys at 100 MB" },
+        { "id": "b", "text": "Memory grows unboundedly as new keys arrive until the OS kernel OOM-kills the process" },
+        { "id": "c", "text": "Redis stops accepting connections" },
+        { "id": "d", "text": "Hit rate drops to 0%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Language dictionaries have no `maxmemory` limit; L1 caches must always use a bounded LRU/LFU structure (e.g., `max: 5000`)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In the Node.js `MultiTierCache` example, `this.subClient = redis.duplicate()` is needed because a Redis client in Pub/Sub subscriber mode cannot run normal `GET`/`DEL` commands on the same connection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Once a Redis connection enters `SUBSCRIBE` mode, it is dedicated to listening for messages, so a separate duplicated connection is used for `GET`/`DEL`/`PUBLISH`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is Redis 6+ RESP3 Client-Side Caching (Tracking)?",
+      "options": [
+        { "id": "a", "text": "A browser cookie mechanism" },
+        { "id": "b", "text": "A server-assisted protocol where Redis tracks keys read by each client and pushes invalidation messages when those keys change" },
+        { "id": "c", "text": "A SQL query optimizer" },
+        { "id": "d", "text": "An L3 CDN purge API" }
+      ],
+      "answer": ["b"],
+      "explanation": "RESP3 Tracking offloads invalidation tracking to Redis itself, automatically notifying connected clients when tracked keys are modified."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Python `get_config` verification steps, why does the first `curl` return `L2_REDIS` and the immediate second `curl` return `L1_RAM`?",
+      "options": [
+        { "id": "a", "text": "The first request missed L1, fetched from L2 Redis, and populated `l1_cache` for 15 seconds" },
+        { "id": "b", "text": "Redis went down between the two requests" },
+        { "id": "c", "text": "The second request bypassed FastAPI" },
+        { "id": "d", "text": "L1 is always queried after L2" }
+      ],
+      "answer": ["a"],
+      "explanation": "On an L1 miss and L2 hit, the handler caches the value in `l1_cache` with a 15s TTL so the next read hits local RAM."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Go's `TwoTierCache`, using `sync.RWMutex` allows multiple goroutines to read `l1` concurrently with `RLock()` while serializing writes/deletes with `Lock()`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`RWMutex` maximizes read concurrency for L1 cache hits while keeping map mutations thread-safe."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which type of data is the BEST candidate for L1 in-process caching?",
+      "options": [
+        { "id": "a", "text": "Rapidly changing bank account balances" },
+        { "id": "b", "text": "Ultra-hot, small, read-heavy configuration, feature flags, or reference data" },
+        { "id": "c", "text": "Multi-gigabyte video blobs" },
+        { "id": "d", "text": "One-time-use password reset tokens" }
+      ],
+      "answer": ["b"],
+      "explanation": "Small, hot, read-heavy keys (configs, feature flags, top catalog items) fit easily in per-pod RAM and eliminate massive Redis network load."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In `TwoTierCache.Invalidate`, why is L2 Redis deleted (`DEL`) BEFORE publishing the invalidation message?",
+      "options": [
+        { "id": "a", "text": "So that if a pod purges L1 and immediately re-fetches L2, it won't reload the old stale value from L2" },
+        { "id": "b", "text": "Because Redis requires `DEL` before `PUBLISH` syntactically" },
+        { "id": "c", "text": "To save 1 byte of network traffic" },
+        { "id": "d", "text": "Because `PUBLISH` deletes keys automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting L2 first ensures that any pod reacting to the Pub/Sub purge and falling back to L2 will miss L2 and load fresh data from the DB."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If L1 TTL is 30 seconds and L2 TTL is 1 hour, a key evicted from L1 after 30 seconds can still be served from L2 Redis without hitting PostgreSQL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "L1 expiry only sends the next request to L2 Redis (~1 ms), which still holds the value for up to 1 hour."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the typical latency of an L1 in-process RAM hit vs. an L2 Redis hit?",
+      "options": [
+        { "id": "a", "text": "L1: ~100 ms, L2: ~500 ms" },
+        { "id": "b", "text": "L1: <100 ns, L2: ~0.5–1.5 ms" },
+        { "id": "c", "text": "L1: ~10 ms, L2: ~1 ms" },
+        { "id": "d", "text": "They have identical latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "L1 in-process memory access takes under 100 nanoseconds, whereas L2 Redis over a LAN takes roughly 0.5–1.5 milliseconds."
+    }
+  ]
+}

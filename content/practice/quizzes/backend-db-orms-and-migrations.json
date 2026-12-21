@@ -1,0 +1,213 @@
+{
+  "title": "ORMs and Migrations",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/05-orms-and-migrations/README.md",
+  "description": "Zero-downtime schema evolution with Expand-and-Contract, CREATE INDEX CONCURRENTLY, lock_timeout guards, batched backfills, and solving ORM N+1 query cascades.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the 5 phases of the Expand-and-Contract zero-downtime migration pattern in order?",
+      "options": [
+        { "id": "a", "text": "Drop old col -> Add new col -> Backfill -> Dual-Write -> Switch Reads" },
+        { "id": "b", "text": "Expand (nullable col + CONCURRENTLY) -> Dual-Write -> Backfill in batches -> Switch Reads -> Contract (drop old col)" },
+        { "id": "c", "text": "Lock table -> Rename column -> Restart all pods" },
+        { "id": "d", "text": "Backfill -> Contract -> Expand -> Switch Reads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Expand-and-Contract keeps both old and new schemas compatible across rolling deployments until all readers have migrated."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 25-Minute Exclusive Table Lock Outage war story, what caused live `INSERT INTO payments` requests to stall and exhaust 1,200 connections?",
+      "options": [
+        { "id": "a", "text": "Running `CREATE INDEX` without `CONCURRENTLY` on a 65M-row table, holding a write-blocking lock for 24 minutes" },
+        { "id": "b", "text": "Using `selectinload` in SQLAlchemy" },
+        { "id": "c", "text": "Setting `lock_timeout = '3s'`" },
+        { "id": "d", "text": "Adding a nullable column" }
+      ],
+      "answer": ["a"],
+      "explanation": "A non-concurrent `CREATE INDEX` blocked all writes for 24 minutes while sorting 65M rows, queueing live requests until the connection pool collapsed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does `CREATE INDEX CONCURRENTLY` crash if executed inside a `BEGIN ... COMMIT` transaction block?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL must perform two separate table scans and wait for concurrent writers across internal phases, requiring autocommit mode" },
+        { "id": "b", "text": "PostgreSQL does not allow indexes on `VARCHAR` columns" },
+        { "id": "c", "text": "`CONCURRENTLY` is only valid in `SELECT` queries" },
+        { "id": "d", "text": "Transactions cannot contain DDL statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Concurrent index builds coordinate multiple internal snapshots across phases and cannot run inside a single user transaction block."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should every production migration set `SET lock_timeout = '3s'` before running DDL?",
+      "options": [
+        { "id": "a", "text": "To speed up B-Tree sorting by 10x" },
+        { "id": "b", "text": "To abort the migration harmlessly if it cannot acquire a lock immediately, preventing live queries from piling up behind it" },
+        { "id": "c", "text": "To disable foreign key checks" },
+        { "id": "d", "text": "To automatically convert `ALTER TABLE` into `CONCURRENTLY`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A waiting DDL statement blocks subsequent queries in the lock queue; `lock_timeout` ensures the migration fails fast instead of causing an outage."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If an API serializer loops over 50 users and lazily accesses `u.teams` on each user, how many SQL queries are executed?",
+      "options": [
+        { "id": "a", "text": "1 query" },
+        { "id": "b", "text": "2 queries" },
+        { "id": "c", "text": "51 queries (1 for users + 50 lazy queries for teams)" },
+        { "id": "d", "text": "100 queries" }
+      ],
+      "answer": ["c"],
+      "explanation": "This is the classic N+1 query trap: 1 query for N parents plus N individual queries for each parent's children."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many SQL queries does SQLAlchemy's `selectinload(Customer.orders)` execute for 50 customers?",
+      "options": [
+        { "id": "a", "text": "51 queries" },
+        { "id": "b", "text": "Exactly 2 queries (1 for customers, 1 batched `WHERE customer_id IN (...)` for orders)" },
+        { "id": "c", "text": "50 queries" },
+        { "id": "d", "text": "0 queries" }
+      ],
+      "answer": ["b"],
+      "explanation": "`selectinload` (like Prisma's `include`) eliminates the N+1 cascade by loading all related orders in a single second `IN (...)` query."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does a single-step `ALTER TABLE t RENAME COLUMN a TO b` cause 500 errors during a rolling deployment?",
+      "options": [
+        { "id": "a", "text": "Old application instances still running during the rollout execute SQL referencing column `a`, which no longer exists" },
+        { "id": "b", "text": "PostgreSQL deletes all rows when a column is renamed" },
+        { "id": "c", "text": "Renaming a column disables all indexes" },
+        { "id": "d", "text": "ORMs cannot query columns named `b`" }
+      ],
+      "answer": ["a"],
+      "explanation": "During rolling/canary deploys, v1 and v2 pods coexist; Expand-and-Contract keeps both columns valid until v1 pods are retired."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you backfill a new column across 50 million existing rows in production?",
+      "options": [
+        { "id": "a", "text": "Run a single `UPDATE table SET new_col = old_col` statement" },
+        { "id": "b", "text": "Backfill in throttled batches of ~5,000 rows (`WHERE id BETWEEN x AND y`) with commits/sleeps between batches" },
+        { "id": "c", "text": "Lock the table with `ACCESS EXCLUSIVE` for 30 minutes" },
+        { "id": "d", "text": "Drop and recreate the table" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unbounded `UPDATE`s lock millions of rows and flood WAL/replication; batched backfills keep locks short and WAL steady."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In modern PostgreSQL (11+), adding a `NULLABLE` column without a volatile default is an instant metadata operation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Adding a nullable column (or a column with a constant default in PG 11+) updates catalog metadata without rewriting existing heap pages."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the TypeScript Prisma example, what replaces the `for (const customer of customers)` N+1 loop?",
+      "options": [
+        { "id": "a", "text": "`prisma.customer.findMany({ take: 100, include: { orders: { select: ... } } })`" },
+        { "id": "b", "text": "`prisma.$disconnect()`" },
+        { "id": "c", "text": "`SELECT * FROM customers CROSS JOIN orders`" },
+        { "id": "d", "text": "Using `setTimeout` inside the loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prisma's `include` eager-loads related `orders` in 2 optimized queries instead of 101."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What lock does a non-concurrent `CREATE INDEX` acquire that blocks live `INSERT`/`UPDATE`/`DELETE` traffic?",
+      "options": [
+        { "id": "a", "text": "A read-only `ACCESS SHARE` lock" },
+        { "id": "b", "text": "A write-blocking `SHARE` / `ACCESS EXCLUSIVE` lock for the entire duration of the index build" },
+        { "id": "c", "text": "No lock at all" },
+        { "id": "d", "text": "Only a row lock on row 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard `CREATE INDEX` blocks all writes while sorting and building the B-Tree, whereas `CREATE INDEX CONCURRENTLY` allows concurrent reads and writes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In older database engines (pre-PostgreSQL 11), why did `ALTER TABLE users ADD COLUMN phone VARCHAR(20) NOT NULL DEFAULT '000-000-0000'` lock an 80M-row table for 15 minutes?",
+      "options": [
+        { "id": "a", "text": "It triggered a full table rewrite of every 8 KB page under an `ACCESS EXCLUSIVE` lock" },
+        { "id": "b", "text": "It triggered a DNS lookup for every row" },
+        { "id": "c", "text": "It ran `VACUUM FULL` twice" },
+        { "id": "d", "text": "It encrypted every string with TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-PG 11 engines had to physically rewrite every row on disk to store the non-null default value while holding an exclusive lock."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Go `MigrationManager` example, what two timeout settings are applied before running `ALTER TABLE`?",
+      "options": [
+        { "id": "a", "text": "`keepAliveTimeout = 65s` and `headersTimeout = 66s`" },
+        { "id": "b", "text": "`SET lock_timeout = '3s'` and `SET statement_timeout = '60s'`" },
+        { "id": "c", "text": "`fsync = off` and `autocommit = false`" },
+        { "id": "d", "text": "`TTL = 300s`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting `lock_timeout` and `statement_timeout` bounds both lock acquisition wait time and total statement execution time."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "When using Alembic or Prisma to run `CREATE INDEX CONCURRENTLY`, you must configure autocommit / non-transactional execution for that migration.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Migration runners wrap scripts in `BEGIN ... COMMIT` by default, which causes `CREATE INDEX CONCURRENTLY` to fail unless autocommit is enabled."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Expand-and-Contract pattern, when is it finally safe to execute the Contract phase (dropping the old column)?",
+      "options": [
+        { "id": "a", "text": "Immediately before deploying any application code" },
+        { "id": "b", "text": "Only after all reads have switched to the new column and zero running application instances reference the old column" },
+        { "id": "c", "text": "Before running the backfill" },
+        { "id": "d", "text": "Inside the same transaction as `CREATE INDEX CONCURRENTLY`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dropping the old column too early breaks older pods or rollback targets; wait until all traffic and code paths have migrated."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which automated test practice helps catch ORM N+1 query regressions before they reach production?",
+      "options": [
+        { "id": "a", "text": "Query-count assertions in integration tests (e.g., asserting a list endpoint executes <= 2 queries regardless of row count)" },
+        { "id": "b", "text": "Disabling SQL logging in staging" },
+        { "id": "c", "text": "Testing only with 1 row in the database" },
+        { "id": "d", "text": "Using `READ UNCOMMITTED`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing with multiple parent rows and asserting a fixed SQL query count immediately catches accidental lazy-loading N+1 loops."
+    }
+  ]
+}

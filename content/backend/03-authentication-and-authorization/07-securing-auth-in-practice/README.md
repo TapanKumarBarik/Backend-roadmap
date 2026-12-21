@@ -1,7 +1,30 @@
 # Securing Auth in Practice: Timing Attacks, Enumeration & Rate Limiting
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 8 of 9** · Prerequisites: Sessions & cookies (`01-sessions-and-cookies`), MFA & password security (`05-mfa-and-password-security`)
+
+> [!sixty]
+> 1. **Attackers exploit side channels, not AES math.** Returning "User not found" vs. "Wrong password"—or returning in 4 ms vs. 340 ms—lets attackers enumerate valid accounts at 99%+ accuracy.
+> 2. **Always run a dummy Argon2id/bcrypt hash for missing users.** Executing the same ~300 ms password verification against a pre-computed dummy hash equalizes response latency and closes timing oracles.
+> 3. **Return one uniform error envelope.** Login and password-reset endpoints must return identical status codes and messages (`401 Invalid email or password`, `200 If an account exists...`) whether the email exists or not.
+> 4. **Rate-limit by both IP and target username.** Per-IP limits alone fail against residential proxy botnets spraying 50,000 IPs against one executive account; enforce dual-key sliding windows in Redis.
+> 5. **Redact credentials from all log streams.** Logging raw `req.body` leaks plaintext passwords and API keys into Datadog, Splunk, and developer consoles.
+
 > [!TIP]
 > **The Golden Rule:** Attackers rarely break cryptography; they exploit side channels and authentication seams. Always return generic error messages ("Invalid email or password"), always compute a **dummy hash** when a user does not exist to equalize response latency against timing attacks, and always combine IP-level with account-level rate limiting to stop credential stuffing.
+
+## Roadmap
+
+Even with Argon2id and TLS 1.3 in place, authentication endpoints leak user rosters and fall to distributed credential stuffing if timing paths, error messages, rate-limit keys, or error logs are asymmetric.
+
+After this lecture you will be able to:
+- Eliminate account-enumeration timing oracles on `/login` using pre-computed dummy password hashes.
+- Design uniform, non-enumerating error responses for login and password-reset flows.
+- Defeat distributed credential stuffing and password spraying using dual-key (IP + account) Redis sliding-window rate limiters.
+- Prevent credential leaks in centralized logs by redacting sensitive request fields before serialization.
+
+> [!key]
+> Hardened authentication endpoints equalize execution time with dummy hashes, emit uniform error envelopes, enforce dual-key (IP + username) rate limits, and scrub credentials from logs.
 
 ---
 
@@ -57,6 +80,12 @@ flowchart TD
 | **Cross-Site Request Forgery (CSRF)** | Forcing victim browser to send authenticated cookies | Missing `SameSite` attribute or missing CSRF tokens | `SameSite=Lax` + Cryptographic double-submit CSRF cookie |
 | **Timing Side-Channels** | Measuring string equality comparison speed | Using `==` or `===` which exits early on first non-matching byte | Constant-time comparisons (`crypto.timingSafeEqual` / `subtle.ConstantTimeCompare`) |
 | **Session Fixation** | Forcing pre-allocated session ID onto victim | Not regenerating session cookie upon privilege change | Immediate session ID rotation and invalidation of old ID upon login |
+
+> [!model]
+> Think of a **dummy hash** like a **soundproof waiting room**: whether the receptionist found your file or not, they wait the exact same 300 ms behind a closed door before handing back a polite, identical envelope—so an eavesdropper outside with a stopwatch learns nothing.
+
+> [!pitfall]
+> **Rate-limiting only by client IP, or skipping password verification when `user == nil`.** Residential proxy botnets rotate IPs on every attempt to bypass per-IP limits, while early-return `if !exists { return 401 }` creates a 4 ms vs. 340 ms timing oracle that exposes every valid email in your database.
 
 ---
 
@@ -367,6 +396,83 @@ Content-Type: application/json
 **Scenario:** A backend developer configures an unhandled error logger that prints `logger.error("Request failed", { body: req.body })`. What security compliance catastrophe occurs?
 
 **Correct Analysis:** Plaintext password and credential harvesting in log files. When a user mistypes their username into the password field or enters their real password, it is written in plaintext to application logs, centralized aggregators (Datadog, Splunk), and developer consoles. Logging filters must explicitly sanitize and redact sensitive fields (`password`, `token`, `secret`, `api_key`) before flushing log streams.
+</details>
+
+---
+
+> [!cheatsheet] Securing Auth in Practice — Master Cheat Sheet
+> ### 1. Anti-Enumeration & Timing Defenses
+> - **Login Timing Equalization:** Run Argon2id/bcrypt against a startup `DUMMY_PASSWORD_HASH` when email is not found.
+> - **Uniform Login Error:** Always return `401 Unauthorized` + `{"detail": "Invalid email or password"}`.
+> - **Blind Password Reset:** Always return `200 OK` ("If an account exists, instructions were sent").
+>
+> ### 2. Rate Limiting & Log Hygiene
+> - **Dual-Key Sliding Window:** Limit both `rl:ip:<ip>` AND `rl:user:<email>` in Redis; return `429` + `Retry-After`.
+> - **Constant-Time Equality:** Use `timingSafeEqual` / `ConstantTimeCompare` / `compare_digest` for secret tokens.
+> - **Log Redaction:** Strip `password`, `token`, `secret`, and `api_key` before writing structured logs.
+>
+> ### 3. Production Checklist
+> - [ ] Execute dummy Argon2id/bcrypt verification when a login email does not exist
+> - [ ] Enforce both per-IP and per-account rate limiting on `/login`, `/mfa/verify`, and `/reset-password`
+> - [ ] Return identical status codes and messages for missing emails and wrong passwords
+> - [ ] Configure log middleware to redact sensitive body and header fields
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your login endpoint already returns the generic message `"Invalid email or password"` for both unknown emails and wrong passwords. How can an attacker still enumerate valid user accounts?**  
+> Through a **timing oracle**. If the handler returns in 4 ms when the email is missing from Postgres, but takes ~340 ms to run Argon2id/bcrypt when the email exists, an attacker can measure response latency across thousands of candidate emails and identify valid accounts with near-100% accuracy. The fix is computing a dummy Argon2id/bcrypt hash whenever the user record is missing.
+
+> [!interview]
+> **Why does a per-IP rate limiter (e.g., 5 failed logins per IP per minute) fail against modern credential stuffing?**  
+> Attackers use residential proxy botnets with tens of thousands of unique IP addresses, sending only 1–2 login attempts per IP so no single IP ever hits the threshold. You must combine IP-based limits with **account-based** rate limiting (`rl:user:<email>`) so distributed sprays against a single target account still trigger `429 Too Many Requests` or step-up challenges.
+
+> [!interview]
+> **How should a "Forgot Password" endpoint behave when given an unregistered email address?**  
+> It must return `200 OK` with the exact same generic message (e.g., `"If an account exists with this email, we have sent reset instructions"`) and comparable response timing—never `404 Not Found`—so attackers cannot harvest registered user emails.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Securing Auth in Practice Quiz](/practice/quiz/backend-auth-securing-auth-in-practice/).
+
+<details>
+<summary><strong>1. Why does a login handler compute a dummy Argon2id hash when an email is not found in the database?</strong></summary>
+
+To equalize response latency (~300 ms) between nonexistent and existing accounts, closing the timing oracle that would otherwise reveal valid user emails.
+</details>
+
+<details>
+<summary><strong>2. What HTTP status code and header should a rate-limited login endpoint return?</strong></summary>
+
+`429 Too Many Requests` along with a `Retry-After` header indicating how many seconds to wait.
+</details>
+
+<details>
+<summary><strong>3. Why is IP-only rate limiting insufficient against credential stuffing botnets?</strong></summary>
+
+Botnets distribute attempts across thousands of residential proxy IPs (1–2 requests per IP), staying under per-IP thresholds unless you also rate-limit by target username/email.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent account enumeration on a "Forgot Password" endpoint?</strong></summary>
+
+Use a blind reset flow that always returns `200 OK` with a generic message regardless of whether the email exists.
+</details>
+
+<details>
+<summary><strong>5. What critical mistake occurs if an unhandled-error middleware logs <code>req.body</code> on <code>POST /login</code>?</strong></summary>
+
+Plaintext user passwords and credentials are written into application log files and centralized log aggregators (Datadog, Splunk).
+</details>
+
+<details>
+<summary><strong>6. Why should <code>email</code> be normalized with <code>trim().toLowerCase()</code> before rate-limit key construction and DB lookup?</strong></summary>
+
+To prevent attackers from bypassing per-account rate limits with trivial casing variations like `Alice@example.com` vs `alice@example.com`.
 </details>
 
 ---

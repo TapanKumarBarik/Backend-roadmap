@@ -1,7 +1,30 @@
 # Sessions and Cookies: High-Security Stateful Authentication
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 2 of 9** · Prerequisites: Auth fundamentals (`00-auth-fundamentals-stateful-vs-stateless`), HTTP headers & cookies (`01-request-response-fundamentals/01-http-protocol-basics`)
+
+> [!sixty]
+> 1. **Session cookies must be opaque CSPRNG pointers.** Generate session IDs with at least 128 bits (prefer 256 bits) of cryptographic randomness and store user state server-side in Redis, never inside the cookie itself.
+> 2. **Always rotate the session ID on authentication.** Reusing a pre-login guest session ID enables **session fixation**, allowing an attacker to hijack the victim's freshly authenticated session.
+> 3. **Four cookie flags are non-negotiable.** Pair `HttpOnly` (blocks JS/XSS theft), `Secure` (HTTPS-only), `SameSite=Lax` (blocks cross-site CSRF), and `Max-Age` with the `__Host-` prefix.
+> 4. **Always set a deterministic Redis TTL.** Writing session keys with `SET` instead of `SETEX` leaks abandoned sessions until Redis hits OOM and crashes login for everyone.
+> 5. **`SameSite=None` re-opens CSRF.** If cross-site iframes force `SameSite=None; Secure`, you must add explicit anti-CSRF tokens on all state-changing endpoints.
+
 > [!TIP]
 > **The Golden Rule:** A session cookie is an opaque pointer, never a data container. Always generate session identifiers using a cryptographically secure pseudorandom number generator (CSPRNG $\ge 128$ bits of entropy), always regenerate the session ID immediately upon authentication to eliminate **session fixation**, and always enforce `HttpOnly; Secure; SameSite=Lax`.
+
+## Roadmap
+
+Browser-based web applications rely on cookies for automatic credential transport, which makes misconfigured cookie flags and unrotated session IDs one of the fastest paths to account takeover.
+
+After this lecture you will be able to:
+- Design a Redis-backed stateful session lifecycle across login, authenticated requests, and logout.
+- Configure `HttpOnly`, `Secure`, `SameSite`, `Path`, `Domain`, `Max-Age`, and the `__Host-` prefix to block XSS, MitM, and CSRF attacks.
+- Prevent session fixation attacks by deleting pre-auth session records and rotating session IDs on privilege changes.
+- Prevent Redis memory exhaustion using deterministic `SETEX` TTLs and safe eviction policies.
+
+> [!key]
+> A secure browser session is an opaque CSPRNG pointer stored in an `HttpOnly; Secure; SameSite=Lax` `__Host-` cookie, rotated on every login, and backed by a TTL-bounded server-side store.
 
 ---
 
@@ -61,6 +84,12 @@ Set-Cookie: __Host-session_id=s_9f3a8b27c1d4e5f6; Path=/; Secure; HttpOnly; Same
 ```
 > [!NOTE]
 > The `__Host-` cookie prefix enforces that the cookie is `Secure`, sent only from HTTPS origins, and cannot be modified or overridden by subdomains.
+
+> [!model]
+> Think of a **session cookie** like a hotel keycard with only a random room token on the magnetic stripe: the front desk (Redis) knows your name, suite, and checkout time, and can deactivate the card in one click—while the card itself reveals nothing if dropped.
+
+> [!pitfall]
+> **Reusing pre-auth guest session IDs or omitting Redis TTLs.** Keeping the same `sid` across login lets an attacker who planted a guest cookie ride the victim's authenticated session (session fixation). Likewise, storing sessions with `SET` instead of `SETEX` causes unbounded Redis memory growth until OOM takes down all logins.
 
 ---
 
@@ -479,6 +508,84 @@ HTTP/1.1 401 Unauthorized
 **Scenario:** A developer attempts to reduce database load by serializing the user's role and account balance directly into an encrypted cookie payload. Why is this an anti-pattern compared to server-side session references?
 
 **Correct Analysis:** First, encrypted client cookies cannot be revoked instantly from the server side. If a user is banned, their cookie remains valid until its internal timestamp expires. Second, if the user spends money in Tab A, the cookie in Tab B retains the stale higher balance unless synchronized. Third, it increases bandwidth overhead by transmitting full user metadata on every HTTP request. Cookies should remain opaque reference pointers.
+</details>
+
+---
+
+> [!cheatsheet] Sessions and Cookies — Master Cheat Sheet
+> ### 1. Mandatory Cookie Directives
+> - **`__Host-` prefix:** Requires `Secure`, `Path=/`, and omits `Domain` (blocks subdomain cookie tossing).
+> - **`HttpOnly`:** Blocks `document.cookie` access (mitigates XSS token exfiltration).
+> - **`Secure`:** Transmits cookie only over HTTPS (blocks plaintext Wi-Fi sniffing).
+> - **`SameSite=Lax`:** Blocks cross-site `POST`/AJAX cookie attachment (mitigates CSRF while keeping top-level links working).
+>
+> ### 2. Lifecycle & Store Rules
+> - **ID Entropy:** CSPRNG $\ge 128$ bits (e.g., 32 random bytes base64url/hex).
+> - **Rotation:** Delete old `sid` + issue new `sid` on login, MFA step-up, or password reset.
+> - **TTL:** Always write to Redis with `SETEX` / `EX` and configure `volatile-lru` eviction.
+>
+> ### 3. Production Checklist
+> - [ ] Generate session IDs exclusively via CSPRNG (`crypto/rand`, `secrets.token_urlsafe`, `crypto.randomBytes`)
+> - [ ] Rotate session ID immediately upon authentication to eliminate session fixation
+> - [ ] Set `HttpOnly; Secure; SameSite=Lax; Path=/` (and `__Host-` prefix in production HTTPS)
+> - [ ] Pair `SameSite=None` with explicit CSRF tokens if cross-site embeds are required
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is a Session Fixation attack, and how do you prevent it?**  
+> In session fixation, an attacker obtains a valid pre-authentication session ID from the app, tricks the victim into using that ID (e.g., via a link or cookie injection), and waits for the victim to log in. If the server binds the victim's user ID to the existing session ID instead of rotating it, the attacker is now logged in as the victim. You prevent it by deleting any pre-auth session and generating a brand-new CSPRNG session ID on every login or privilege change.
+
+> [!interview]
+> **Explain what `HttpOnly`, `Secure`, `SameSite=Lax`, and the `__Host-` prefix each protect against.**  
+> `HttpOnly` prevents JavaScript (`document.cookie`) from reading the cookie, mitigating XSS theft. `Secure` restricts transmission to HTTPS, preventing plaintext MitM sniffing. `SameSite=Lax` stops browsers from sending the cookie on cross-site `POST` requests and subresource loads, mitigating CSRF. The `__Host-` prefix guarantees `Secure`, `Path=/`, and no `Domain` attribute, preventing compromised subdomains from overwriting the cookie.
+
+> [!interview]
+> **Why shouldn't you serialize the user's roles or account balance into an encrypted cookie instead of keeping a Redis session?**  
+> Encrypted client-side cookies cannot be revoked instantaneously if an account is banned, can hold stale state across concurrent tabs (e.g., an old balance in Tab B after a purchase in Tab A), and bloat every HTTP request with serialized payload bytes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Sessions and Cookies Quiz](/practice/quiz/backend-auth-sessions-and-cookies/).
+
+<details>
+<summary><strong>1. Which cookie flag prevents malicious JavaScript from stealing a session ID via <code>document.cookie</code>?</strong></summary>
+
+`HttpOnly`. It instructs the browser to attach the cookie to HTTP requests while hiding it from client-side scripts.
+</details>
+
+<details>
+<summary><strong>2. What does <code>SameSite=Lax</code> allow vs. block?</strong></summary>
+
+It allows the cookie on safe top-level navigations (like clicking a link to your site), but blocks it on cross-site `POST` forms, `fetch()`/`XHR` calls, and `<iframe>`/`<img>` subrequests—defending against CSRF.
+</details>
+
+<details>
+<summary><strong>3. What two rules does the <code>__Host-</code> cookie prefix enforce?</strong></summary>
+
+It forces `Secure` and `Path=/`, and forbids a `Domain` attribute—locking the cookie strictly to the exact HTTPS origin host.
+</details>
+
+<details>
+<summary><strong>4. Why must a server delete the old session ID and issue a new one during login?</strong></summary>
+
+To prevent **session fixation**, where an attacker pre-sets a known guest session ID in the victim's browser before the victim authenticates.
+</details>
+
+<details>
+<summary><strong>5. What happens in Redis if sessions are written with <code>SET</code> instead of <code>SETEX</code>?</strong></summary>
+
+Abandoned guest and expired user sessions never expire, consuming RAM until Redis hits OOM and rejects new logins.
+</details>
+
+<details>
+<summary><strong>6. What must you add if a partner integration forces you to set <code>SameSite=None; Secure</code>?</strong></summary>
+
+Explicit anti-CSRF defenses—such as Synchronizer Tokens or cryptographic double-submit cookies—on all state-mutating endpoints.
 </details>
 
 ---

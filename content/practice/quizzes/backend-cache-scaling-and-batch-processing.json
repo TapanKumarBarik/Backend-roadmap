@@ -1,0 +1,211 @@
+{
+  "title": "Scaling Strategies and Batch Processing",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/05-caching-and-performance/06-scaling-strategies-and-batch-processing/README.md",
+  "description": "Chunked bulk SQL inserts, Redis pipelining, asynchronous background task offloading (202 Accepted), and bounded queue backpressure.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When inserting 10,000 rows into PostgreSQL, what happens when you switch from a single-item loop to chunked batching (20 batches of 500)?",
+      "options": [
+        { "id": "a", "text": "Network roundtrips drop 500x, 9,980 individual fsync commits are eliminated, and wall-clock time drops ~123x" },
+        { "id": "b", "text": "Memory usage grows 10,000x" },
+        { "id": "c", "text": "PostgreSQL disables transactions" },
+        { "id": "d", "text": "Wall-clock time increases 10x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching collapses 10,000 roundtrips and 10,000 WAL `fsync` commits into 20, cutting wall-clock time from ~14.8s to ~0.12s."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 50,000 Single-Row Webhook Crash war story, why did the webhook endpoint start returning `504 Gateway Timeout`?",
+      "options": [
+        { "id": "a", "text": "Shopify sent invalid JSON" },
+        { "id": "b", "text": "Each handler ran 50,000 sequential `INSERT` + `COMMIT` calls (~75s), starving the DB connection pool and saturating WAL disk I/O" },
+        { "id": "c", "text": "Redis evicted the webhook keys" },
+        { "id": "d", "text": "DNS TTL expired" }
+      ],
+      "answer": ["b"],
+      "explanation": "50,000 individual `COMMIT`s at ~1.5 ms each blocked for 75 seconds per batch, exhausting connections and WAL throughput."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How fast did the 50,000-row webhook ingestion run after switching to chunked bulk inserts of 1,000 rows?",
+      "options": [
+        { "id": "a", "text": "75 seconds" },
+        { "id": "b", "text": "1.1 seconds (~68x speedup)" },
+        { "id": "c", "text": "30 seconds" },
+        { "id": "d", "text": "4 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "Grouping rows into chunks of 1,000 cut total execution time from 75 seconds to 1.1 seconds with zero pool contention."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should non-critical operations like sending receipt emails or rendering PDFs be moved off the synchronous HTTP request path?",
+      "options": [
+        { "id": "a", "text": "So the HTTP handler can commit critical DB state and return `202 Accepted` in `<20 ms` without being blocked by slow third-party APIs" },
+        { "id": "b", "text": "Because HTTP/1.1 forbids sending emails" },
+        { "id": "c", "text": "Because FastAPI cannot call external APIs" },
+        { "id": "d", "text": "To increase `p99` latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offloading slow side effects to background workers keeps checkout latency fast and isolates the API from external SES/webhook slowdowns."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when an asynchronous worker uses an unbounded queue (`new Queue()`) and arrival rate ($\\lambda$) exceeds service rate ($\\mu$) during a traffic spike?",
+      "options": [
+        { "id": "a", "text": "The queue automatically drops old items safely" },
+        { "id": "b", "text": "The queue grows indefinitely in RAM until the OS OOM-kills the worker process" },
+        { "id": "c", "text": "PostgreSQL speeds up to match $\\lambda$" },
+        { "id": "d", "text": "The load balancer switches to HTTP/2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unbounded queues accumulate memory without limit when $\\lambda > \\mu$, leading to an Out-of-Memory crash."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a **bounded** queue/channel protect a service during a traffic spike?",
+      "options": [
+        { "id": "a", "text": "It applies backpressure—blocking the producer or shedding excess requests (`429`) before RAM is exhausted" },
+        { "id": "b", "text": "It doubles server RAM automatically" },
+        { "id": "c", "text": "It bypasses PostgreSQL" },
+        { "id": "d", "text": "It disables garbage collection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded buffers cap memory usage and force explicit backpressure or graceful load shedding when saturated."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the recommended chunk size range for production database bulk inserts?",
+      "options": [
+        { "id": "a", "text": "1 row per transaction" },
+        { "id": "b", "text": "1,000 to 5,000 rows per chunk" },
+        { "id": "c", "text": "1,000,000 rows in one SQL string" },
+        { "id": "d", "text": "5 rows per chunk" }
+      ],
+      "answer": ["b"],
+      "explanation": "1,000–5,000 rows captures massive batching speedups without exceeding `max_allowed_packet` or holding long table locks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can inserting 1,000,000 rows in a single `INSERT INTO ... VALUES (...)` SQL query fail or stall production?",
+      "options": [
+        { "id": "a", "text": "It generates a 100+ MB SQL string exceeding query parser/`max_allowed_packet` limits and holds exclusive locks too long" },
+        { "id": "b", "text": "SQL only allows 10 rows per `INSERT`" },
+        { "id": "c", "text": "Redis rejects SQL strings" },
+        { "id": "d", "text": "TCP cannot send more than 1 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Huge single-statement inserts hit packet/memory limits and lock tables/indexes for the full duration, starving concurrent queries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How much faster is writing 5,000 keys to Redis with Pipelining compared to 5,000 sequential `redis.set()` calls?",
+      "options": [
+        { "id": "a", "text": "About 2x faster" },
+        { "id": "b", "text": "About 600x faster (~4 ms vs ~2.5 seconds) by eliminating 4,999 network roundtrips" },
+        { "id": "c", "text": "Slightly slower due to buffering" },
+        { "id": "d", "text": "Identical speed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pipelining buffers all 5,000 commands into 1–2 TCP packets and receives responses in one batch, avoiding 5,000 × 0.5 ms RTTs."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Go's `BatchProcessor.Enqueue`, `select { case bp.eventChan <- event: return true; default: return false }` drops/sheds events immediately instead of blocking when the buffer is full.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The `default` case in a Go `select` makes the channel send non-blocking, implementing graceful load shedding under backpressure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does Go's `BatchProcessor.startWorker` use BOTH `len(batch) >= bp.batchSize` and a `ticker.C` (`flushWait`)?",
+      "options": [
+        { "id": "a", "text": "Size flushes maximize throughput under burst load, while the timer ensures partial batches don't sit un-flushed during quiet periods" },
+        { "id": "b", "text": "To double the number of SQL queries" },
+        { "id": "c", "text": "Because Go channels require a ticker to compile" },
+        { "id": "d", "text": "To clear Redis every 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining a batch-size threshold with a max-wait timer guarantees both high throughput and bounded flush latency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which HTTP status code is most appropriate when an endpoint commits a pending record and delegates remaining work to a background queue?",
+      "options": [
+        { "id": "a", "text": "202 Accepted" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "304 Not Modified" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "`202 Accepted` signals to the client that the request was validated and accepted for asynchronous processing."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In the TypeScript `BatchCacheWarmService`, `this.redis.multi()` queues all `setEx` calls locally and executes them in a single network roundtrip on `await pipeline.exec()`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Queueing commands on the pipeline/multi object and calling `exec()` sends them together in one TCP burst."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In `BatchProcessor.flush`, why is `defer tx.Rollback()` placed right after `bp.db.BeginTx`?",
+      "options": [
+        { "id": "a", "text": "So that if any `stmt.ExecContext` returns early on error, the uncommitted transaction is automatically rolled back instead of leaking locks" },
+        { "id": "b", "text": "To undo `tx.Commit()` after it succeeds" },
+        { "id": "c", "text": "To delete the `orders` table" },
+        { "id": "d", "text": "To flush Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "`defer tx.Rollback()` is a standard Go pattern: it's a safe no-op after `tx.Commit()` succeeds, and cleans up on any early error return."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Adding more application replicas always fixes an $O(N)$ per-row database `INSERT` loop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Scaling out replicas with unbatched single-row `COMMIT` loops only multiplies connection pool contention and WAL disk saturation on the primary DB."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the asynchronous batch processing pipeline diagram, which downstream tasks are offloaded from the checkout API?",
+      "options": [
+        { "id": "a", "text": "Only DNS lookup" },
+        { "id": "b", "text": "Payment Gateway, Email (SES), and Analytics Warehouse (ClickHouse)" },
+        { "id": "c", "text": "TLS handshake and TCP SYN" },
+        { "id": "d", "text": "Only `INSERT PENDING`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The API handler only inserts `PENDING` and enqueues the job, while the worker pool chunks and dispatches Payment, Email, and Analytics."
+    }
+  ]
+}

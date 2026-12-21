@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Tenancy Patterns",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/10-multi-tenancy-patterns/README.md",
+  "description": "Shared Table + PostgreSQL Row-Level Security (RLS), FORCE ROW LEVEL SECURITY, SET LOCAL behind PgBouncer, Schema-per-Tenant catalog bloat, Database-per-Tenant, and noisy-neighbor isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which multi-tenancy architecture scales cleanly to 100,000+ tenants with a single schema, single migration, and single connection pool?",
+      "options": [
+        { "id": "a", "text": "Database-per-Tenant" },
+        { "id": "b", "text": "Schema-per-Tenant" },
+        { "id": "c", "text": "Shared Table + PostgreSQL Row-Level Security (RLS)" },
+        { "id": "d", "text": "Separate Kubernetes cluster per user" }
+      ],
+      "answer": ["c"],
+      "explanation": "Shared Table + RLS enforces tenant isolation in the Postgres kernel while keeping operational overhead constant regardless of tenant count."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Missing WHERE Clause Enterprise Leak war story, how did Hospital A view malpractice records from 250 competing hospitals?",
+      "options": [
+        { "id": "a", "text": "A developer omitted `AND tenant_id = :current_tenant` in a query, and there was no RLS policy in PostgreSQL to block the cross-tenant read" },
+        { "id": "b", "text": "PgBouncer ran in session mode" },
+        { "id": "c", "text": "`FORCE ROW LEVEL SECURITY` leaked the rows" },
+        { "id": "d", "text": "DuckDB exported the table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relying purely on developers remembering `WHERE tenant_id = ?` leaves zero defense-in-depth when one query omits the filter."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `ALTER TABLE orders ENABLE ROW LEVEL SECURITY` alone NOT enough if your app connects as the table owner or `postgres` superuser?",
+      "options": [
+        { "id": "a", "text": "Table owners and superusers bypass RLS policies by default; you must run `FORCE ROW LEVEL SECURITY` and connect as a non-superuser role (`app_user`)" },
+        { "id": "b", "text": "RLS only works on `DELETE` statements" },
+        { "id": "c", "text": "PostgreSQL ignores RLS on indexed tables" },
+        { "id": "d", "text": "You must restart the OS after `ENABLE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`FORCE ROW LEVEL SECURITY` applies policies even to the table owner, and production apps should connect as a non-superuser `app_user`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must you execute `SET LOCAL app.current_tenant = $1` instead of `SET app.current_tenant = $1` when using PgBouncer in `transaction` pooling mode?",
+      "options": [
+        { "id": "a", "text": "`SET` persists on the pooled physical connection after `COMMIT` and leaks Tenant A's identity to Tenant B; `SET LOCAL` resets at transaction end" },
+        { "id": "b", "text": "`SET` is a syntax error in PostgreSQL" },
+        { "id": "c", "text": "`SET LOCAL` disables indexes" },
+        { "id": "d", "text": "`SET` only works for integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SET LOCAL` scopes the session setting strictly to the current `BEGIN ... COMMIT` transaction, preventing cross-tenant leakage in PgBouncer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does Schema-per-Tenant degrade severely past ~1,000–3,000 tenants in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL bloats `pg_class` and `pg_attribute` system catalogs (e.g., 150,000 tables), connection RAM spikes, and migrations take hours" },
+        { "id": "b", "text": "PostgreSQL only allows 10 schemas per server" },
+        { "id": "c", "text": "Schemas cannot have foreign keys" },
+        { "id": "d", "text": "Schemas disable WAL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiplying tables by thousands of schemas explodes catalog metadata, cache contention, and migration DDL duration."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a shared-table RLS schema, which column MUST be placed first in composite indexes like `(tenant_id, status, created_at)`?",
+      "options": [
+        { "id": "a", "text": "`created_at`" },
+        { "id": "b", "text": "`tenant_id`" },
+        { "id": "c", "text": "`status`" },
+        { "id": "d", "text": "Column order does not matter with RLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Leading with `tenant_id` lets the B-Tree jump directly to the active tenant's subtree instead of scanning all tenants before RLS filters."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you mitigate a 'noisy-neighbor' tenant running an unindexed reporting query that saturates 95% CPU on a shared database?",
+      "options": [
+        { "id": "a", "text": "Enforce `SET LOCAL statement_timeout = '3000ms'`, apply per-tenant rate limits, and move huge whale tenants to Database-per-Tenant" },
+        { "id": "b", "text": "Disable RLS for that tenant" },
+        { "id": "c", "text": "Turn off `fsync`" },
+        { "id": "d", "text": "Remove all indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Statement timeouts cap blast radius on shared clusters, while hybrid Database-per-Tenant isolates high-volume enterprise whales."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a PostgreSQL `CREATE POLICY` statement, what is the difference between `USING (...)` and `WITH CHECK (...)`?",
+      "options": [
+        { "id": "a", "text": "`USING` filters existing rows on reads/updates/deletes; `WITH CHECK` validates newly inserted or updated rows" },
+        { "id": "b", "text": "`USING` is for `INSERT` only; `WITH CHECK` is for `SELECT` only" },
+        { "id": "c", "text": "They are identical aliases" },
+        { "id": "d", "text": "`WITH CHECK` disables `NOT NULL`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`USING` controls row visibility, while `WITH CHECK` prevents a tenant from inserting or updating a row with someone else's `tenant_id`."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Database-per-Tenant provides the strongest physical isolation (ideal for 50–500 HIPAA/FinTech enterprise tenants) at the cost of the highest operational overhead.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Separate databases eliminate cross-tenant data access completely, but require managing $N$ connection pools, backups, and migrations."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `current_setting('app.current_tenant', true)`, what does the second argument `true` (`missing_ok`) do?",
+      "options": [
+        { "id": "a", "text": "Returns `NULL` instead of throwing an error if `app.current_tenant` has not been set yet, causing the RLS comparison to fail closed (0 rows)" },
+        { "id": "b", "text": "Grants superuser access" },
+        { "id": "c", "text": "Caches the setting in Redis" },
+        { "id": "d", "text": "Converts the tenant ID to an integer" }
+      ],
+      "answer": ["a"],
+      "explanation": "With `missing_ok = true`, an unset variable yields `NULL` and `tenant_id = NULL` evaluates to `UNKNOWN`, returning 0 rows safely."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the TypeScript `listIncidentsHandler` example, the SQL query is `SELECT id, title, status FROM incidents WHERE status = $1` with no `tenant_id` filter. Why does it only return the caller's rows?",
+      "options": [
+        { "id": "a", "text": "`withTenantContext` sets `SET LOCAL app.current_tenant = $1` inside the transaction, so PostgreSQL RLS injects the tenant filter automatically" },
+        { "id": "b", "text": "Express filters the JSON array afterward" },
+        { "id": "c", "text": "Each tenant has a separate PostgreSQL server" },
+        { "id": "d", "text": "TypeScript rewrites the SQL string at compile time" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL evaluates the RLS policy predicate in the engine kernel on every query inside that transaction."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Python FastAPI RLS example, where is `tenant_id` extracted and injected?",
+      "options": [
+        { "id": "a", "text": "Extracted via `Depends(get_tenant_id)` from `X-Tenant-ID` (or JWT in production) and injected via `SET LOCAL app.current_tenant = $1` inside `conn.transaction()`" },
+        { "id": "b", "text": "Hardcoded to `'tenant_alpha'`" },
+        { "id": "c", "text": "Passed in the URL query string `?rls=off`" },
+        { "id": "d", "text": "Stored in a global Python variable outside the request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each request acquires a connection, opens a transaction, sets `SET LOCAL app.current_tenant`, and executes queries safely."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens in the Go `WithTenantTransaction` helper if `fn(tx)` returns an error?",
+      "options": [
+        { "id": "a", "text": "`defer tx.Rollback()` rolls back the transaction and clears the `SET LOCAL` tenant context" },
+        { "id": "b", "text": "It commits the partial work" },
+        { "id": "c", "text": "It leaks `app.current_tenant` to the next caller" },
+        { "id": "d", "text": "It disables RLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling back ends the transaction and automatically discards `SET LOCAL` state."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Using `Shared Table + RLS` requires running database schema migrations separately once per tenant.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Shared Table + RLS uses a single shared schema, so a migration runs once for all 100,000+ tenants."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When does `Database-per-Tenant` make the most sense despite its operational cost?",
+      "options": [
+        { "id": "a", "text": "For 50–500 high-value enterprise/HIPAA/FinTech customers requiring absolute physical isolation or custom backup/residency guarantees" },
+        { "id": "b", "text": "For a freemium B2C app with 500,000 free workspaces" },
+        { "id": "c", "text": "When you want zero connection pools" },
+        { "id": "d", "text": "When you want cross-tenant `JOIN`s in every query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enterprise whale tenants often justify dedicated databases for compliance, data residency, and physical blast-radius isolation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the verification matrix, sending `X-Tenant-ID: tenant_alpha` vs `X-Tenant-ID: tenant_beta` to `GET /v1/incidents` proves what?",
+      "options": [
+        { "id": "a", "text": "Both hit the same table without a `WHERE tenant_id` clause in the SQL, yet Postgres RLS returns only each tenant's own rows" },
+        { "id": "b", "text": "Tenant Beta can read Tenant Alpha's incidents" },
+        { "id": "c", "text": "PostgreSQL caches both responses in one key" },
+        { "id": "d", "text": "The endpoint uses `CROSS JOIN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kernel-enforced RLS isolates each tenant's rows transparently on the shared `incidents` table."
+    }
+  ]
+}

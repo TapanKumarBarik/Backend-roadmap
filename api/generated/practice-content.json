@@ -36997,6 +36997,431 @@
     }
    ]
   },
+  "backend-api-capstone-project": {
+   "title": "Track 02 Capstone: Resilient API Engine",
+   "topic": "backend",
+   "difficulty": "advanced",
+   "module": "backend/02-api-layer-and-request-handling/10-capstone-project/README.md",
+   "description": "End-to-end synthesis of Track 02: onion middleware ordering, 3-tier boundaries, RFC 9457 Problem Details, context cancellation, keyset pagination, and idempotency.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In the Black Friday flash-sale war story, what caused all 1,200 Postgres connections to saturate in 4 minutes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The frontend sent GET instead of POST"
+      },
+      {
+       "id": "b",
+       "text": "Handlers did not propagate request context to DB drivers, so timed-out client retries spawned overlapping 38s zombie queries"
+      },
+      {
+       "id": "c",
+       "text": "OpenAPI 3.1 rejected integer cents"
+      },
+      {
+       "id": "d",
+       "text": "Gzip compression locked the database"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without context cancellation (`r.Context()`, `AbortSignal`), disconnected clients left 38-second lock-heavy queries running while retries piled on."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the correct outer-to-inner middleware order in the Capstone API Engine?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Auth -> Rate Limit -> Recovery -> Request ID"
+      },
+      {
+       "id": "b",
+       "text": "Recovery Shield -> Request ID & Trace -> Rate Limit (Pre-Auth) -> Auth & RBAC -> Context Timeout"
+      },
+      {
+       "id": "c",
+       "text": "Context Timeout -> Auth -> Recovery"
+      },
+      {
+       "id": "d",
+       "text": "Handler -> Repository -> Recovery"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Recovery wraps everything, Request ID traces all requests, Rate Limit protects Auth CPU, and Context Timeout bounds handler execution."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why did placing JWT verification (`RS256` / `Ed25519`) BEFORE rate limiting cause 100% CPU during a 100k req/s DDoS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Asymmetric signature verification is CPU-intensive, so verifying 100k bogus JWTs/sec saturated CPU before rate limiting ran"
+      },
+      {
+       "id": "b",
+       "text": "RS256 requires a DNS lookup per token"
+      },
+      {
+       "id": "c",
+       "text": "Rate limiters cannot read HTTP headers"
+      },
+      {
+       "id": "d",
+       "text": "Ed25519 disables TCP Keep-Alive"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rate limiting must sit outside Authentication so volumetric floods are dropped with `429` before cryptographic verification runs."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the Capstone's Layered Application Boundary, which layer is strictly prohibited from importing `fastapi`, `express`, or `net/http`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Outer Middlewares"
+      },
+      {
+       "id": "b",
+       "text": "HTTP Handlers / Controllers"
+      },
+      {
+       "id": "c",
+       "text": "Domain Services"
+      },
+      {
+       "id": "d",
+       "text": "API Gateway"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Domain Services must remain 100% HTTP-ignorant and raise typed domain exceptions (`OrderNotFoundError`, `ErrInvalidOrderData`)."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In the Go Capstone implementation, how does `MemoryOrderRepo.Create` respect request timeouts and client disconnects?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It ignores `ctx` and sleeps 10ms"
+      },
+      {
+       "id": "b",
+       "text": "It selects on `<-ctx.Done()` and returns `ctx.Err()` immediately if canceled or timed out"
+      },
+      {
+       "id": "c",
+       "text": "It restarts the HTTP server"
+      },
+      {
+       "id": "d",
+       "text": "It calls `context.Background()`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Checking `<-ctx.Done()` aborts repository work when `TimeoutMiddleware` or client disconnection cancels the context."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which RFC 9457 `Content-Type` header and fields are returned when a domain or validation error occurs in the Capstone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "text/plain with `{error}`"
+      },
+      {
+       "id": "b",
+       "text": "application/problem+json with `type`, `title`, `status`, `detail`, and `instance`"
+      },
+      {
+       "id": "c",
+       "text": "application/octet-stream with a stack trace"
+      },
+      {
+       "id": "d",
+       "text": "text/html with 200 OK"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "RFC 9457 Problem Details standardizes `application/problem+json` with `type`, `title`, `status`, `detail`, and `instance`."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the TypeScript Express Capstone, how is client disconnect propagated to `OrderService`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Via `AbortController` listening to `req.on('close', ...)` and passing `ac.signal` to the service"
+      },
+      {
+       "id": "b",
+       "text": "Via a global `CURRENT_SIGNAL` variable"
+      },
+      {
+       "id": "c",
+       "text": "Via `setTimeout(..., 0)`"
+      },
+      {
+       "id": "d",
+       "text": "Via `res.status(304)`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Creating a per-request `AbortController` and aborting on premature `req.on('close')` lets services check `signal?.aborted`."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why does the Capstone represent order amounts as `amount_cents` (`int64` / `int`) instead of floats?",
+     "options": [
+      {
+       "id": "a",
+       "text": "JSON does not support decimals"
+      },
+      {
+       "id": "b",
+       "text": "Integer minor units prevent IEEE 754 floating-point rounding drift in financial arithmetic"
+      },
+      {
+       "id": "c",
+       "text": "SQL `WHERE` clauses cannot compare floats"
+      },
+      {
+       "id": "d",
+       "text": "Base64 cursors only encode integers"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Storing currency in integer cents avoids precision errors like `19.99 * 1.07 = 21.389300000000002`."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How does the Capstone prevent duplicate orders when mobile users tap 'Checkout' repeatedly after a timeout?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By returning `404` on all POST requests"
+      },
+      {
+       "id": "b",
+       "text": "By deduplicating submissions using an `Idempotency-Key` header stored in Redis"
+      },
+      {
+       "id": "c",
+       "text": "By disabling retries in TLS"
+      },
+      {
+       "id": "d",
+       "text": "By using `OFFSET 500000`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Idempotency fingerprinting with an `Idempotency-Key` header ensures retried requests return the original result without double-charging."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the Go Capstone `HandleCreate`, what HTTP status code is mapped when `h.service.CreateOrder` returns `context.DeadlineExceeded`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "400 Bad Request"
+      },
+      {
+       "id": "b",
+       "text": "422 Unprocessable Entity"
+      },
+      {
+       "id": "c",
+       "text": "504 Gateway Timeout"
+      },
+      {
+       "id": "d",
+       "text": "201 Created"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`context.DeadlineExceeded` maps to `504 Gateway Timeout` (`http.StatusGatewayTimeout`)."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the FastAPI Capstone, what does `domain_exception_handler` do when `OrderService.get_order` raises `OrderNotFoundError`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Returns `404` with `Content-Type: application/problem+json` and RFC 9457 JSON fields"
+      },
+      {
+       "id": "b",
+       "text": "Crashes the Uvicorn worker"
+      },
+      {
+       "id": "c",
+       "text": "Returns `200 OK` with `null`"
+      },
+      {
+       "id": "d",
+       "text": "Retries the query 3 times"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Centralized exception mapping translates `OrderNotFoundError` (`status_code=404`) into a clean RFC 9457 response."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What response should `GET /v1/orders/{id}` return when the client sends `If-None-Match` matching the current `ETag`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "200 OK with full JSON"
+      },
+      {
+       "id": "b",
+       "text": "304 Not Modified with the `ETag` header"
+      },
+      {
+       "id": "c",
+       "text": "409 Conflict"
+      },
+      {
+       "id": "d",
+       "text": "422 Unprocessable Entity"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Conditional revalidation returns `304 Not Modified` without re-transmitting the unchanged body."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why does `POST /v1/orders` return a `Location: /v1/orders/{id}` header alongside `201 Created`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To tell the client the canonical URI of the newly created resource"
+      },
+      {
+       "id": "b",
+       "text": "To redirect the browser to a login page"
+      },
+      {
+       "id": "c",
+       "text": "To enable Gzip compression"
+      },
+      {
+       "id": "d",
+       "text": "To set a CORS origin"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`201 Created` + `Location` gives clients the exact address to fetch or update the new order."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "In the Go Capstone, `PanicRecoveryMiddleware` must wrap `TimeoutMiddleware` (outermost) so panics inside handlers or timeout middleware are caught cleanly.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "True. `PanicRecoveryMiddleware` is placed outermost so any panic in inner layers returns a `500` RFC 9457 payload instead of crashing the server."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "Storing `current_user` in a module-level global variable is safe in async Node.js because Node is single-threaded.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "False. Concurrent async I/O (`await`) interleaves multiple requests on the event loop, causing Request B to overwrite Request A's global variable; use `AsyncLocalStorage`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What happens in Step 2 of the Hands-On Verification Matrix when `{\"customer\": \"Acme Corp\", \"amount_cents\": -500}` is POSTed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "201 Created with -500 cents credited"
+      },
+      {
+       "id": "b",
+       "text": "422 Unprocessable Entity in `application/problem+json` RFC 9457 format"
+      },
+      {
+       "id": "c",
+       "text": "502 Bad Gateway"
+      },
+      {
+       "id": "d",
+       "text": "304 Not Modified"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Semantic validation rejects negative `amount_cents` with `422 Unprocessable Entity` and an RFC 9457 Problem Details body."
+    }
+   ]
+  },
   "backend-api-common-middleware-patterns": {
    "title": "Common Middleware Patterns",
    "topic": "backend",
@@ -39122,6 +39547,431 @@
     }
    ]
   },
+  "backend-api-openapi-standards": {
+   "title": "OpenAPI Standards",
+   "topic": "backend",
+   "difficulty": "intermediate",
+   "module": "backend/02-api-layer-and-request-handling/09-openapi-standards/README.md",
+   "description": "OpenAPI 3.1 contracts, JSON Schema 2020-12 alignment, Spec-First vs Code-First, Prism mock servers, oapi-codegen, and CI breaking-change detection with oasdiff.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What caused the $2.4M enterprise B2B billing outage in the OpenAPI war story?",
+     "options": [
+      {
+       "id": "a",
+       "text": "TLS 1.3 certificates expired"
+      },
+      {
+       "id": "b",
+       "text": "A backend engineer renamed `customer_id` to `account_id` without CI OpenAPI diff checks, breaking the partner's typed SDK"
+      },
+      {
+       "id": "c",
+       "text": "PostgreSQL ran out of disk space"
+      },
+      {
+       "id": "d",
+       "text": "The frontend sent XML instead of JSON"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without automated contract diffing in CI, silent field renames ship to production and crash statically typed client SDKs."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which CI command detects and blocks breaking OpenAPI schema changes before a pull request merges?",
+     "options": [
+      {
+       "id": "a",
+       "text": "oasdiff -base openapi-main.yaml -revision openapi-pr.yaml -fail-on-breaking"
+      },
+      {
+       "id": "b",
+       "text": "curl -I openapi.yaml"
+      },
+      {
+       "id": "c",
+       "text": "git push --force"
+      },
+      {
+       "id": "d",
+       "text": "npm run lint"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`oasdiff -fail-on-breaking` compares base and PR specs and exits non-zero if a breaking change (field removal/rename, tighter constraint) is found."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How does OpenAPI 3.1 model a nullable string compared to OpenAPI 3.0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "OpenAPI 3.1 keeps `nullable: true`"
+      },
+      {
+       "id": "b",
+       "text": "OpenAPI 3.1 uses JSON Schema 2020-12 type arrays: `type: [\"string\", \"null\"]`"
+      },
+      {
+       "id": "c",
+       "text": "OpenAPI 3.1 forbids null values"
+      },
+      {
+       "id": "d",
+       "text": "OpenAPI 3.1 uses `optional: null`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "OpenAPI 3.1 aligns fully with JSON Schema 2020-12, replacing the custom `nullable: true` keyword with `type: [\"string\", \"null\"]`."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How does a Spec-First workflow unblock frontend and mobile teams on Day 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By running a mock server like Prism (`prism mock openapi.yaml`) directly from the agreed contract"
+      },
+      {
+       "id": "b",
+       "text": "By giving frontend engineers direct root SSH access to Postgres"
+      },
+      {
+       "id": "c",
+       "text": "By skipping API documentation altogether"
+      },
+      {
+       "id": "d",
+       "text": "By hardcoding dummy data in production"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Prism serves schema-compliant mock HTTP responses from `openapi.yaml` so frontend and backend teams can build in parallel."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When is a **Spec-First** approach preferred over a **Code-First** approach?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When multiple independent teams (Web, iOS, Android, Backend) or external partners must coordinate upfront"
+      },
+      {
+       "id": "b",
+       "text": "When a single developer is building an internal prototype in 2 hours"
+      },
+      {
+       "id": "c",
+       "text": "When the API has no HTTP endpoints"
+      },
+      {
+       "id": "d",
+       "text": "Never; Code-First is always mandatory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Spec-First enables parallel multi-team delivery and upfront architectural/legal review for public or cross-team APIs."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "When is a **Code-First** approach (e.g., FastAPI/Pydantic or `zod-to-openapi`) typically preferred?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rapid iteration in small, co-located teams using typed frameworks where code is the single source of truth"
+      },
+      {
+       "id": "b",
+       "text": "When you want to avoid generating OpenAPI specs entirely"
+      },
+      {
+       "id": "c",
+       "text": "When building non-HTTP UDP protocols"
+      },
+      {
+       "id": "d",
+       "text": "When writing static HTML pages"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Code-First eliminates YAML sync overhead in fast-moving co-located teams because the runtime models generate the OpenAPI contract."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In Go, what does `oapi-codegen` generate from an `openapi.yaml` contract?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Strongly-typed Go structs and a `ServerInterface` that enforces compile-time contract compliance"
+      },
+      {
+       "id": "b",
+       "text": "Dockerfiles and Kubernetes manifests"
+      },
+      {
+       "id": "c",
+       "text": "PostgreSQL B-Tree indexes"
+      },
+      {
+       "id": "d",
+       "text": "TLS certificates"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`oapi-codegen` generates Go DTOs and `ServerInterface` so the Go compiler rejects handlers that drift from the OpenAPI spec."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which CLI tool generates typed TypeScript, Swift, Kotlin, or Go client SDKs directly from an OpenAPI spec?",
+     "options": [
+      {
+       "id": "a",
+       "text": "@openapitools/openapi-generator-cli"
+      },
+      {
+       "id": "b",
+       "text": "dig +trace"
+      },
+      {
+       "id": "c",
+       "text": "bcrypt"
+      },
+      {
+       "id": "d",
+       "text": "helmet"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`openapi-generator-cli` compiles OpenAPI specs into strongly-typed client SDKs across dozens of languages."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In an OpenAPI 3.1 document, under which top-level section are reusable DTO schemas and `securitySchemes` defined?",
+     "options": [
+      {
+       "id": "a",
+       "text": "servers"
+      },
+      {
+       "id": "b",
+       "text": "components"
+      },
+      {
+       "id": "c",
+       "text": "info"
+      },
+      {
+       "id": "d",
+       "text": "tags"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`components.schemas` and `components.securitySchemes` hold reusable definitions referenced via `$ref`."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the TypeScript example, which library extends Zod schemas with `.openapi(...)` metadata to emit an OpenAPI 3.1 document?",
+     "options": [
+      {
+       "id": "a",
+       "text": "@asteasolutions/zod-to-openapi"
+      },
+      {
+       "id": "b",
+       "text": "express-rate-limit"
+      },
+      {
+       "id": "c",
+       "text": "compression"
+      },
+      {
+       "id": "d",
+       "text": "node:async_hooks"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`@asteasolutions/zod-to-openapi` (`OpenAPIRegistry` + `OpenApiGeneratorV31`) builds OAS 3.1 specs directly from Zod schemas."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In FastAPI, what are the default interactive documentation UIs served from the generated OpenAPI spec?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Swagger UI (`/docs`) and Redoc (`/redoc`)"
+      },
+      {
+       "id": "b",
+       "text": "PgAdmin and Grafana"
+      },
+      {
+       "id": "c",
+       "text": "Kibana and Prometheus"
+      },
+      {
+       "id": "d",
+       "text": "Postman and Burp Suite"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "FastAPI compiles its OpenAPI schema into interactive Swagger UI (`/docs`) and Redoc (`/redoc`) pages automatically."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which of the following is a BREAKING change caught by `oasdiff`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Adding a new optional field to a response object"
+      },
+      {
+       "id": "b",
+       "text": "Renaming a response field, deleting an enum value, or making an optional request field required"
+      },
+      {
+       "id": "c",
+       "text": "Updating the `info.description` prose"
+      },
+      {
+       "id": "d",
+       "text": "Adding a brand-new `GET /v1/health` endpoint"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Removing/renaming response fields, removing enum values, or adding required inputs breaks existing clients."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In an OpenAPI 3.1 document, how do you reference a reusable schema named `OrderResponse`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "$ref: '#/components/schemas/OrderResponse'"
+      },
+      {
+       "id": "b",
+       "text": "import: 'OrderResponse'"
+      },
+      {
+       "id": "c",
+       "text": "link: '/OrderResponse'"
+      },
+      {
+       "id": "d",
+       "text": "include: 'schemas.OrderResponse'"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "JSON Reference syntax (`$ref: '#/components/schemas/OrderResponse'`) links paths to shared component schemas."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "OpenAPI 3.1 replaced single `example` strings with `examples` arrays and aligned with JSON Schema 2020-12.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "True. OAS 3.1 supports `examples: [...]`, `prefixItems`, and full JSON Schema 2020-12 keywords."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "Hand-written Notion/wiki API docs are generally more reliable than OpenAPI specs because they never drift from code.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "False. Manual wiki docs drift within weeks; machine-readable OpenAPI specs stay synchronized via code generation or CI checks."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "How is JWT Bearer authentication declared in an OpenAPI `components.securitySchemes` block?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`type: http`, `scheme: bearer`, `bearerFormat: JWT`"
+      },
+      {
+       "id": "b",
+       "text": "`type: cookie`, `scheme: basic`"
+      },
+      {
+       "id": "c",
+       "text": "`type: sql`, `scheme: postgres`"
+      },
+      {
+       "id": "d",
+       "text": "`type: tcp`, `scheme: tls`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Standard JWT auth is declared under `securitySchemes` with `type: http`, `scheme: bearer`, and `bearerFormat: JWT`."
+    }
+   ]
+  },
   "backend-api-request-context": {
    "title": "Request Context",
    "topic": "backend",
@@ -39544,6 +40394,431 @@
       "c"
      ],
      "explanation": "`http.StatusGatewayTimeout` (`504`) signals that the upstream database/service operation timed out."
+    }
+   ]
+  },
+  "backend-api-restful-architecture-and-best-practices": {
+   "title": "RESTful Architecture and Best Practices",
+   "topic": "backend",
+   "difficulty": "intermediate",
+   "module": "backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices/README.md",
+   "description": "Richardson Maturity Model (Levels 0-3), plural resource nouns, avoiding POST Soup, Shallow Nesting Rule, sub-resource transitions, and HATEOAS _links.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In the Richardson Maturity Model, what characterizes Level 0 (POX)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Plural nouns with GET, POST, PUT, DELETE"
+      },
+      {
+       "id": "b",
+       "text": "A single URI endpoint (e.g. POST /api) used for every action"
+      },
+      {
+       "id": "c",
+       "text": "Dynamic _links hypermedia controls"
+      },
+      {
+       "id": "d",
+       "text": "OpenAPI 3.1 contracts"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Level 0 uses HTTP merely as a tunnel with one URI and one verb (`POST`) for all RPC operations."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which Richardson Maturity Model level introduces standard HTTP verbs (`GET`, `POST`, `PUT`, `DELETE`) and semantic status codes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Level 0"
+      },
+      {
+       "id": "b",
+       "text": "Level 1"
+      },
+      {
+       "id": "c",
+       "text": "Level 2"
+      },
+      {
+       "id": "d",
+       "text": "Level 3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Level 2 combines distinct resource URIs with standard HTTP verbs and status codes."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why did the RPC 'POST Soup' API (`POST /api/getUserData`, `POST /api/getCatalogItems`) crash the primary database even with 5 idle read-replicas?",
+     "options": [
+      {
+       "id": "a",
+       "text": "POST requests are unsafe/non-idempotent, so load balancers and poolers cannot route them to read-replicas"
+      },
+      {
+       "id": "b",
+       "text": "Read-replicas only accept XML"
+      },
+      {
+       "id": "c",
+       "text": "GET requests bypass TCP handshakes"
+      },
+      {
+       "id": "d",
+       "text": "POST bodies are encrypted by the browser"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "HTTP specifies `POST` as state-mutating, preventing ALBs, CDNs, and PgBouncer from caching or routing reads to replicas."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How much did primary database load drop after refactoring read endpoints from `POST` to RESTful `GET`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5%"
+      },
+      {
+       "id": "b",
+       "text": "20%"
+      },
+      {
+       "id": "c",
+       "text": "82%"
+      },
+      {
+       "id": "d",
+       "text": "0%"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Routing `GET` requests to the 5 read-replicas dropped primary database load by 82%."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which URL follows the Shallow Nesting Rule (max 1 level deep) when fetching a specific task whose ID (`102`) is already known?",
+     "options": [
+      {
+       "id": "a",
+       "text": "GET /orgs/1/departments/4/teams/12/projects/99/tasks/102"
+      },
+      {
+       "id": "b",
+       "text": "GET /tasks/102"
+      },
+      {
+       "id": "c",
+       "text": "POST /getTask?id=102"
+      },
+      {
+       "id": "d",
+       "text": "GET /projects/99/teams/12/tasks/102"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use 1-level nesting (`GET /projects/99/tasks`) for scoped collections, and access individual items directly by unique ID (`GET /tasks/102`)."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is `/orgs/10/departments/4/teams/12/users/99/roles/2` an architectural antipattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It couples URLs to internal DB foreign keys, complicates regex routing, and breaks if a user moves teams"
+      },
+      {
+       "id": "b",
+       "text": "HTTP URLs cannot contain more than 3 slashes"
+      },
+      {
+       "id": "c",
+       "text": "TLS 1.3 rejects paths longer than 20 characters"
+      },
+      {
+       "id": "d",
+       "text": "JSON cannot serialize nested IDs"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deep nesting creates brittle 120-character URLs tied to mutable organizational hierarchies."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How should a non-CRUD action like 'cancel order 42' be modeled in a RESTful API?",
+     "options": [
+      {
+       "id": "a",
+       "text": "POST /v1/orders/cancelOrder?id=42"
+      },
+      {
+       "id": "b",
+       "text": "POST /v1/orders/42/cancellations (or PATCH /v1/orders/42 with {\"status\": \"cancelled\"})"
+      },
+      {
+       "id": "c",
+       "text": "GET /v1/orders/42/cancel"
+      },
+      {
+       "id": "d",
+       "text": "PUT /v1/cancel"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Modeling state transitions as sub-resource creation (`POST .../cancellations`) or controlled `PATCH` keeps URLs noun-based."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why do REST APIs standardize on plural nouns (`/v1/users/42`) instead of singular nouns (`/v1/user/42`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singular nouns are invalid in OpenAPI 3.1"
+      },
+      {
+       "id": "b",
+       "text": "Plural nouns provide unambiguous grammar across collection endpoints (`GET /users`) and single items (`GET /users/42`)"
+      },
+      {
+       "id": "c",
+       "text": "Databases require plural table names"
+      },
+      {
+       "id": "d",
+       "text": "Browsers lowercase plural nouns automatically"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`/users` naturally represents the collection set, while `/users/42` addresses a member of that collection."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the primary architectural benefit of HATEOAS (Richardson Level 3 `_links`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Clients don't have to hardcode business state-machine rules because the backend returns valid next actions dynamically"
+      },
+      {
+       "id": "b",
+       "text": "It eliminates the need for HTTPS"
+      },
+      {
+       "id": "c",
+       "text": "It compresses JSON by 90%"
+      },
+      {
+       "id": "d",
+       "text": "It replaces SQL databases"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With `_links`, the frontend checks `if (order._links.cancel)` instead of duplicating backend permission and status rules."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which `Content-Type` header is used in the Go example for a response containing HAL hypermedia `_links`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "application/hal+json"
+      },
+      {
+       "id": "b",
+       "text": "text/csv"
+      },
+      {
+       "id": "c",
+       "text": "application/xml"
+      },
+      {
+       "id": "d",
+       "text": "multipart/form-data"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "HAL (Hypertext Application Language) responses use `Content-Type: application/hal+json`."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which RESTful endpoint replaces the RPC antipattern `POST /transferMoneyBetweenAccounts`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "GET /v1/transferMoney"
+      },
+      {
+       "id": "b",
+       "text": "POST /v1/transfers"
+      },
+      {
+       "id": "c",
+       "text": "DELETE /v1/accounts/money"
+      },
+      {
+       "id": "d",
+       "text": "POST /v1/doTransfer"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Modeling a transfer as a noun resource (`POST /v1/transfers`) creates an auditable transfer resource."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In the RESTful card-freeze scenario, what status code should `POST /v1/cards/491/freezes` return on success?",
+     "options": [
+      {
+       "id": "a",
+       "text": "200 OK"
+      },
+      {
+       "id": "b",
+       "text": "201 Created"
+      },
+      {
+       "id": "c",
+       "text": "304 Not Modified"
+      },
+      {
+       "id": "d",
+       "text": "405 Method Not Allowed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Creating a new `freeze` sub-resource returns `201 Created` with the created freeze record."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In the Richardson Maturity Model, what distinguishes Level 1 from Level 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Level 1 introduces distinct resource URIs, even though it still uses POST for everything"
+      },
+      {
+       "id": "b",
+       "text": "Level 1 uses GraphQL"
+      },
+      {
+       "id": "c",
+       "text": "Level 1 adds HATEOAS `_links`"
+      },
+      {
+       "id": "d",
+       "text": "Level 1 removes JSON"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Level 1 breaks the single `/api` endpoint into individual resource URIs, while Level 2 adds proper HTTP verbs."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "REST is a specific Python/Go library rather than an architectural style.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "False. REST (Representational State Transfer) is an architectural style defined by Roy Fielding."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "Using `GET` for state-mutating operations like deleting a user (`GET /users/42/delete`) violates HTTP safety semantics.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "True. `GET` must be safe and read-only; crawlers, pre-fetchers, and caches assume `GET` never mutates state."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In the HATEOAS Go example, which `_links` are returned when an order's status is `pending_payment`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only tracking"
+      },
+      {
+       "id": "b",
+       "text": "self, payment, and cancel"
+      },
+      {
+       "id": "c",
+       "text": "Only delete"
+      },
+      {
+       "id": "d",
+       "text": "An empty object"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "While `pending_payment`, the backend exposes `self`, `payment` (`POST .../payments`), and `cancel` (`POST .../cancellations`)."
     }
    ]
   },
@@ -47590,6 +48865,423 @@
     }
    ]
   },
+  "backend-cache-capstone-project": {
+   "title": "Capstone: High-Throughput Performance Engine",
+   "topic": "backend",
+   "difficulty": "advanced",
+   "module": "backend/05-caching-and-performance/09-capstone-project/README.md",
+   "description": "End-to-end synthesis: L1+L2 caching, singleflight, eager SQL JOINs, PgBouncer pooling modes, async DB drivers, and flash-sale resilience.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In the Capstone Before vs. After Benchmark Matrix, how much did throughput and `p99` latency improve after applying L1+L2, Singleflight, eager SQL, and PgBouncer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Throughput rose 2x; p99 dropped to 500 ms"
+      },
+      {
+       "id": "b",
+       "text": "Throughput rose 75x (85 -> 6,400 RPS) and p99 dropped from 4,200 ms timeouts to 14.2 ms"
+      },
+      {
+       "id": "c",
+       "text": "Throughput rose 10x; p99 stayed at 145 ms"
+      },
+      {
+       "id": "d",
+       "text": "Only p50 improved"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Combining all Track 05 optimizations yielded a 75x throughput increase (6,400 RPS), 0.8 ms p50, and 14.2 ms p99 with zero 504 timeouts."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In the Triple Bottleneck Flash Sale war story, which three bugs combined to collapse the ticketing platform for 2.5 hours?",
+     "options": [
+      {
+       "id": "a",
+       "text": "N+1 SQL queries (41/req), synchronous `bcrypt.compareSync` blocking the event loop (300 ms), and uncached/unpooled DB connections"
+      },
+      {
+       "id": "b",
+       "text": "DNS TTL, TLS 1.2, and `ETag` mismatch"
+      },
+      {
+       "id": "c",
+       "text": "Write-Behind Kafka lag and HyperLogLog error"
+      },
+      {
+       "id": "d",
+       "text": "cProfile overhead and `volatile-ttl`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "41 queries per request without pooling exhausted all 1,200 DB slots while sync `bcrypt` froze `/healthz` probes, causing pod crash loops."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How did the Go, Node.js, and Python capstone implementations eliminate the 41-query N+1 loop on `/v1/events/:id/dashboard`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By caching each of the 41 queries separately"
+      },
+      {
+       "id": "b",
+       "text": "By replacing the loops with a single eager SQL `LEFT JOIN` + `GROUP BY` query"
+      },
+      {
+       "id": "c",
+       "text": "By moving seats into `localStorage`"
+      },
+      {
+       "id": "d",
+       "text": "By disabling foreign keys"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A single `LEFT JOIN` + `GROUP BY` computes the event dashboard in 1 database roundtrip instead of 41–52."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A hot key `home:data` (taking 200 ms to recompute) expires at 14:00:00 under 10,000 req/s without `singleflight`. How many concurrent DB queries hit PostgreSQL?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 query"
+      },
+      {
+       "id": "b",
+       "text": "200 queries"
+      },
+      {
+       "id": "c",
+       "text": "2,000 concurrent queries ($10,000 \\times 0.2\\text{s}$)"
+      },
+      {
+       "id": "d",
+       "text": "10 queries"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "During the 200 ms recomputation window before Redis is repopulated, $10,000 \\times 0.2 = 2,000$ misses slam PostgreSQL simultaneously."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does installing `psycopg2` inside a FastAPI `async def` endpoint cause latency to degrade to seconds under 100 concurrent requests?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`psycopg2` is synchronous/blocking, so it stalls the single `asyncio` event-loop thread and serializes all concurrent requests"
+      },
+      {
+       "id": "b",
+       "text": "`psycopg2` does not support SQL `JOIN`s"
+      },
+      {
+       "id": "c",
+       "text": "FastAPI limits `psycopg2` to 1 row"
+      },
+      {
+       "id": "d",
+       "text": "`psycopg2` disables Redis"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Async frameworks require non-blocking drivers (`asyncpg`, `pg`); blocking drivers freeze the event loop during every network I/O wait."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is PostgreSQL's session-level `pg_advisory_lock()` dangerous when PgBouncer is configured in `transaction` pooling mode?",
+     "options": [
+      {
+       "id": "a",
+       "text": "PgBouncer reclaims the physical connection after `COMMIT`, leaving the session lock held on a connection reassigned to another tenant/request"
+      },
+      {
+       "id": "b",
+       "text": "`pg_advisory_lock()` deletes rows on commit"
+      },
+      {
+       "id": "c",
+       "text": "PgBouncer blocks all `SELECT` queries"
+      },
+      {
+       "id": "d",
+       "text": "Transaction pooling disables `BEGIN`/`COMMIT`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "In `transaction` pooling mode, physical connections rotate across clients per transaction, so session-bound locks leak across tenants; use `pg_advisory_xact_lock()`."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the Go `HighPerformanceEngine.GetDashboard`, what is the exact lookup order across tiers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "L2 Redis -> L1 RAM -> Singleflight DB"
+      },
+      {
+       "id": "b",
+       "text": "L1 In-Process RAM (<100ns) -> L2 Redis (<1ms) -> Singleflight DB JOIN (populates L2 with jittered TTL + L1)"
+      },
+      {
+       "id": "c",
+       "text": "Postgres -> L1 RAM -> L2 Redis"
+      },
+      {
+       "id": "d",
+       "text": "Singleflight -> L1 RAM -> L2 Redis"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Checking fastest-to-slowest (L1 -> L2 -> Singleflight DB) minimizes latency and protects PostgreSQL on misses."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In the Node.js capstone code, what is `new Pool({ max: 25, idleTimeoutMillis: 30000 })` aligned with?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bounding physical/pooled PostgreSQL connections so traffic spikes cannot fork-crash the DB"
+      },
+      {
+       "id": "b",
+       "text": "Allowing 25,000 simultaneous raw connections"
+      },
+      {
+       "id": "c",
+       "text": "Disabling SQL transactions"
+      },
+      {
+       "id": "d",
+       "text": "Limiting L1 LRU size to 25 keys"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Capping the pool size (`max: 25`) prevents connection exhaustion on PostgreSQL during traffic bursts."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "In the Python `asyncpg.create_pool` configuration, setting `command_timeout=3.0` prevents slow runaway SQL queries from holding pool connections indefinitely.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Bounded query timeouts fail fast instead of letting stalled queries exhaust all 30 pool slots."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why do both the Go and Node.js capstone implementations add random jitter to the L2 Redis TTL (`3600 +/- 300s` or `1800 +/- 100s`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To prevent a Cache Avalanche where all event dashboards expire at the exact same second"
+      },
+      {
+       "id": "b",
+       "text": "To make L1 RAM faster"
+      },
+      {
+       "id": "c",
+       "text": "To bypass `singleflight`"
+      },
+      {
+       "id": "d",
+       "text": "Because Redis rejects even TTL numbers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "TTL jitter staggers cache expirations smoothly over time so the DB never faces a synchronized reload cliff."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the Node.js capstone handler, what does `res.setHeader('X-Cache-Tier', ...)` help operators verify in production?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Whether a specific HTTP response was served from `L1_RAM`, `L2_REDIS`, or `DB_MISS`"
+      },
+      {
+       "id": "b",
+       "text": "The user's password hash"
+      },
+      {
+       "id": "c",
+       "text": "The PostgreSQL table size"
+      },
+      {
+       "id": "d",
+       "text": "The DNS TTL"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Observability headers like `X-Cache-Tier` / `X-Cache-Status` make cache hit/miss behavior immediately visible in `curl` and APM traces."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "In the Go `HighPerformanceEngine`, L1 cache entries expire after 15 seconds while L2 Redis entries live for ~1 hour, bounding local pod staleness.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Short 15s L1 TTLs keep local memory fresh while L2 Redis absorbs the vast majority of L1 expirations."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What happened to database CPU utilization in the Benchmark Matrix after capping connections to 25 (PgBouncer) and adding L1+L2 caching?",
+     "options": [
+      {
+       "id": "a",
+       "text": "DB CPU rose to 100%"
+      },
+      {
+       "id": "b",
+       "text": "DB CPU stabilized at 12% with 98% fewer queries"
+      },
+      {
+       "id": "c",
+       "text": "DB CPU dropped to 0% with zero misses"
+      },
+      {
+       "id": "d",
+       "text": "DB connections became unbounded"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Eliminating N+1 queries and serving 98%+ of reads from L1/L2 stabilized PostgreSQL at 12% CPU."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "If you need distributed advisory locks while running PgBouncer in `transaction` pooling mode, which PostgreSQL function should you use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "pg_advisory_lock()"
+      },
+      {
+       "id": "b",
+       "text": "pg_advisory_xact_lock()"
+      },
+      {
+       "id": "c",
+       "text": "LOCK TABLE IN ACCESS EXCLUSIVE MODE"
+      },
+      {
+       "id": "d",
+       "text": "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`pg_advisory_xact_lock()` automatically releases when the transaction commits or rolls back, matching `transaction` pooling semantics."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "In the Node.js capstone handler, `inFlightRequests.delete(key)` runs inside `finally` so failed DB queries don't permanently poison future requests.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Cleaning up the in-flight map in `finally` guarantees subsequent requests can retry cleanly after a transient failure."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which combination best summarizes Track 05's defense-in-depth performance methodology?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Guess the bottleneck -> add Redis -> increase `maxmemory`"
+      },
+      {
+       "id": "b",
+       "text": "Profile (`pprof`/Flame Graphs) & measure `p95`/`p99` -> fix N+1/indexes -> bound pools & offload CPU -> add jittered L1+L2 + `singleflight` -> validate with `k6`"
+      },
+      {
+       "id": "c",
+       "text": "Use `cProfile` in production -> run `KEYS *` -> use unbounded queues"
+      },
+      {
+       "id": "d",
+       "text": "Mark all routes `Cache-Control: public`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Systematic profiling, fixing root SQL/CPU bottlenecks, bounded pooling, resilient multi-tier caching, and `k6` verification form the complete discipline."
+    }
+   ]
+  },
   "backend-cache-concurrency-and-parallelism": {
    "title": "Concurrency and Parallelism",
    "topic": "backend",
@@ -49672,6 +51364,423 @@
       "true"
      ],
      "explanation": "Fixing missing indexes and $O(N)$ bottlenecks solves the root cause for both cache hits and misses without adding invalidation complexity."
+    }
+   ]
+  },
+  "backend-cache-profiling-and-perf-testing": {
+   "title": "Profiling and Performance Testing",
+   "topic": "backend",
+   "difficulty": "intermediate",
+   "module": "backend/05-caching-and-performance/08-profiling-and-performance-testing/README.md",
+   "description": "Flame graphs, sampling vs. tracing profilers (pprof, py-spy, cProfile), Observer Effect, inuse_space vs. alloc_space, pprof security, and k6 load testing.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "On a CPU Flame Graph, what do the **width** of a box and the **height** of the stack represent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Width = percentage of total CPU time spent in that function; Height = call stack depth"
+      },
+      {
+       "id": "b",
+       "text": "Width = memory usage in MB; Height = number of HTTP errors"
+      },
+      {
+       "id": "c",
+       "text": "Width = chronological time; Height = CPU temperature"
+      },
+      {
+       "id": "d",
+       "text": "Width = number of threads; Height = disk IOPS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Wide flat plateaus on a Flame Graph indicate functions consuming the largest share of CPU time, while vertical height shows call stack nesting."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why should you use a **sampling profiler** (`pprof`, `py-spy`, `perf`) rather than a **tracing profiler** (`cProfile`) in live production?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sampling profilers add <2% overhead via periodic 100 Hz stack snapshots, whereas tracing profilers hook every call (2–5x overhead, Observer Effect)"
+      },
+      {
+       "id": "b",
+       "text": "Tracing profilers only work on Windows"
+      },
+      {
+       "id": "c",
+       "text": "Sampling profilers automatically fix SQL indexes"
+      },
+      {
+       "id": "d",
+       "text": "Tracing profilers cannot measure Python code"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tracing every function entry/exit distorts tight loops with millions of tiny calls (the Observer Effect), making production latency worse and skewing results."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In the Hidden Regex Re-compilation war story, what did `py-spy` reveal was consuming **84.6%** of all CPU time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "PostgreSQL SQL joins"
+      },
+      {
+       "id": "b",
+       "text": "`re.compile()` called inside a loop on every request"
+      },
+      {
+       "id": "c",
+       "text": "JSON serialization"
+      },
+      {
+       "id": "d",
+       "text": "Redis network latency"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Re-compiling the regex AST and state machine 500 times per request burned 84.6% of CPU; hoisting `re.compile()` to module startup yielded a 75x speedup."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "After hoisting `re.compile()` to module startup, how did the ticketing API's latency and throughput change?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Latency stayed at 240 ms"
+      },
+      {
+       "id": "b",
+       "text": "Latency dropped from 240 ms to 3.2 ms (75x speedup) and throughput jumped from 120 RPS to 2,800 RPS per container"
+      },
+      {
+       "id": "c",
+       "text": "CPU stayed at 100%"
+      },
+      {
+       "id": "d",
+       "text": "Throughput dropped by half"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Compiling the regex once at startup eliminated 84.6% of wasted CPU cycles, dropping CPU from 100% to 6%."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When hunting an active memory leak in Go with `go tool pprof .../heap`, which mode should you inspect?",
+     "options": [
+      {
+       "id": "a",
+       "text": "alloc_space"
+      },
+      {
+       "id": "b",
+       "text": "inuse_space (or inuse_objects)"
+      },
+      {
+       "id": "c",
+       "text": "goroutine_count"
+      },
+      {
+       "id": "d",
+       "text": "cpu_profile"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`alloc_space` includes memory already reclaimed by GC; `inuse_space` shows live allocations that remain un-freed."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is importing `_ \"net/http/pprof\"` on your public HTTP port (`:8080`) a critical security vulnerability?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Attackers can download raw heap dumps (containing secrets, keys, session tokens) and trigger 30s CPU profiles to DoS the server"
+      },
+      {
+       "id": "b",
+       "text": "It disables HTTPS"
+      },
+      {
+       "id": "c",
+       "text": "It deletes Redis keys"
+      },
+      {
+       "id": "d",
+       "text": "It forces Go to use 1 CPU core"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`/debug/pprof/` exposes live process memory and heavy CPU profiling endpoints; always bind it to `localhost:6060` or an internal admin port."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In `k6` load testing, what does a **Stress Test** (ramping 0 -> 3,000 VUs) aim to discover?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Whether the k6 script compiles"
+      },
+      {
+       "id": "b",
+       "text": "The maximum throughput ceiling ('knee of the curve') and how gracefully the system degrades at the 5xx tipping point"
+      },
+      {
+       "id": "c",
+       "text": "Slow memory leaks over 24 hours"
+      },
+      {
+       "id": "d",
+       "text": "DNS TTL values"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Stress tests push traffic past expected peak load until latency cliffs or 5xx errors appear, revealing capacity limits."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which `k6` test type runs at moderate load (e.g., 200 VUs) for 4 to 24 hours to catch memory leaks, connection leaks, and disk filling?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Smoke Test"
+      },
+      {
+       "id": "b",
+       "text": "Spike Test"
+      },
+      {
+       "id": "c",
+       "text": "Soak Test"
+      },
+      {
+       "id": "d",
+       "text": "Unit Test"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A Soak Test sustains steady load for hours to surface gradual resource leaks via steady-state heap slope."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does a **Spike Test** (0 -> 5,000 VUs instantly for 2 minutes) validate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Autoscaler reaction speed, circuit breaker stability, and recovery time after a sudden burst"
+      },
+      {
+       "id": "b",
+       "text": "24-hour disk rotation"
+      },
+      {
+       "id": "c",
+       "text": "SQL schema migrations"
+      },
+      {
+       "id": "d",
+       "text": "1-VU script syntax"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Spike tests simulate sudden flash-sale or viral traffic bursts to verify autoscaling and recovery."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the `k6` `loadtest.js` configuration, what does `thresholds: { http_req_duration: ['p(95)<30', 'p(99)<50'], http_req_failed: ['rate<0.001'] }` enforce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "CI/CD pass/fail SLO gates: 95% < 30 ms, 99% < 50 ms, and < 0.1% failed requests"
+      },
+      {
+       "id": "b",
+       "text": "A 50-second timeout on every request"
+      },
+      {
+       "id": "c",
+       "text": "Exactly 30 virtual users"
+      },
+      {
+       "id": "d",
+       "text": "Automatic Redis flushing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`k6` thresholds fail the test run with a non-zero exit code if SLOs are violated, making them ideal for CI/CD performance gates."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "In the Go `pprof` example, `http.ListenAndServe(\"localhost:6060\", nil)` uses `DefaultServeMux`, which is where `_ \"net/http/pprof\"` registers `/debug/pprof/*`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Using a dedicated `appMux` on `:8080` keeps `/debug/pprof/*` off the public port while `DefaultServeMux` (`nil`) serves it on `localhost:6060`."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does the 'knee of the curve' represent on a Latency vs. Throughput (RPS) graph?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Zero throughput"
+      },
+      {
+       "id": "b",
+       "text": "The transition point where queueing delay begins rising steeply just before the saturation crash cliff"
+      },
+      {
+       "id": "c",
+       "text": "The minimum possible latency"
+      },
+      {
+       "id": "d",
+       "text": "The point where CPU utilization is 0%"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Operating below the knee keeps latency flat and healthy; pushing past the knee sends queueing delay toward the crash cliff."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "A **Smoke Test** in `k6` uses 1–5 Virtual Users (VUs) simply to verify that the test script and target endpoints work without errors before scaling up.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Smoke tests catch broken URLs, auth tokens, or script bugs with minimal load before running expensive load or stress tests."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the FastAPI `profile_request_middleware` example, why is `cProfile` gated behind `?profile=true` for development/testing only?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because `cProfile` is a deterministic tracing profiler whose 2–5x overhead would degrade live production traffic"
+      },
+      {
+       "id": "b",
+       "text": "Because `cProfile` only works on GET requests"
+      },
+      {
+       "id": "c",
+       "text": "Because FastAPI forbids middleware on POST"
+      },
+      {
+       "id": "d",
+       "text": "Because `pstats` deletes database rows"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Gating `cProfile` behind a dev flag avoids paying deterministic tracing overhead on every production request."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which `py-spy` command records a 60-second production Flame Graph SVG on PID 1042 without restarting the process?",
+     "options": [
+      {
+       "id": "a",
+       "text": "py-spy record -o flame.svg --pid 1042"
+      },
+      {
+       "id": "b",
+       "text": "python -m cProfile --pid 1042"
+      },
+      {
+       "id": "c",
+       "text": "k6 run --pid 1042"
+      },
+      {
+       "id": "d",
+       "text": "go tool pprof --pid 1042"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`py-spy record -o flame.svg --pid 1042` attaches externally to a running Python process and outputs an interactive SVG Flame Graph."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "Comparing two `inuse_space` heap snapshots taken 1 hour apart helps isolate functions whose retained memory allocations grow steadily over time.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Diffing `inuse_space` over time highlights active allocations that are never released, pinpointing memory leaks."
     }
    ]
   },
@@ -51773,6 +53882,1281 @@
       "a"
      ],
      "explanation": "Because `OrderService` depends only on the `OrderRepository` interface, unit tests can swap in an in-memory implementation in microseconds."
+    }
+   ]
+  },
+  "backend-db-capstone-project": {
+   "title": "Capstone: Transactional Order & Inventory Engine",
+   "topic": "backend",
+   "difficulty": "advanced",
+   "module": "backend/04-databases-and-data-layer/11-capstone-project/README.md",
+   "description": "End-to-end production data layer combining PgBouncer pooling, Clean Architecture Unit of Work, sorted-ID FOR UPDATE deadlock prevention, CHECK (stock >= 0), RLS, and two-phase payment reservation.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In the Flash Sale Overselling war story, why were 420 orders charged when only 50 pairs of shoes existed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Concurrent threads ran `SELECT stock` without `FOR UPDATE`, all saw `stock = 50`, and decremented without a `CHECK (stock >= 0)` constraint"
+      },
+      {
+       "id": "b",
+       "text": "PgBouncer ran in transaction mode"
+      },
+      {
+       "id": "c",
+       "text": "RLS blocked the `UPDATE`"
+      },
+      {
+       "id": "d",
+       "text": "The app sorted product IDs in ascending order"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Unprotected read-modify-write under concurrent load allowed hundreds of threads to pass the `stock >= requested_qty` check simultaneously."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does sorting cart `product_id`s in ascending order before executing `SELECT ... FOR UPDATE` mathematically eliminate deadlocks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All transactions acquire locks in the same global order, turning lock dependencies into a directed acyclic graph (DAG) with no circular waits"
+      },
+      {
+       "id": "b",
+       "text": "Sorting disables row locks"
+      },
+      {
+       "id": "c",
+       "text": "PostgreSQL only locks odd-numbered IDs"
+      },
+      {
+       "id": "d",
+       "text": "It switches isolation to `READ UNCOMMITTED`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "If every transaction locks `[10, 20]` in ascending order, Transaction 2 cannot hold `20` while waiting for `10`, making `40P01` deadlocks impossible."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What role does `ALTER TABLE inventory ADD CONSTRAINT non_negative_stock CHECK (stock >= 0);` play when application code already checks `if currentStock < item.Quantity`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Defense-in-depth at the storage engine: any app bug or script attempting negative stock fails with `23514 check_violation` and rolls back"
+      },
+      {
+       "id": "b",
+       "text": "It speeds up `SELECT` queries by 10x"
+      },
+      {
+       "id": "c",
+       "text": "It replaces PgBouncer"
+      },
+      {
+       "id": "d",
+       "text": "It disables `FOR UPDATE`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Database constraints act as the unbypassable last line of defense against code bugs and race conditions."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why is `BEGIN; Lock stock; Call Stripe Charge API; Record Order; COMMIT;` an anti-pattern during a flash sale?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stripe calls take 500–1,500 ms, holding row locks and connection pool slots open across external network I/O until the pool exhausts"
+      },
+      {
+       "id": "b",
+       "text": "Stripe forbids HTTPS inside SQL"
+      },
+      {
+       "id": "c",
+       "text": "PostgreSQL cannot store `total_cents`"
+      },
+      {
+       "id": "d",
+       "text": "`COMMIT` cannot run after HTTP calls"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use a two-phase reservation: reserve inventory in a fast ~5 ms DB transaction, call Stripe outside the transaction, and confirm or release stock afterward."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In the capstone architecture diagram, what is the correct order of layers from client to disk?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Client -> PgBouncer -> HTTP Handler -> Order Service -> Unit of Work -> Repositories -> RLS (`SET LOCAL`) -> `FOR UPDATE` Lock -> B-Tree/Heap -> WAL + `fsync`"
+      },
+      {
+       "id": "b",
+       "text": "Client -> WAL -> HTTP Handler -> PgBouncer -> Service"
+      },
+      {
+       "id": "c",
+       "text": "Client -> DuckDB -> RLS -> Stripe"
+      },
+      {
+       "id": "d",
+       "text": "Unit of Work -> Client -> PgBouncer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Traffic flows through PgBouncer into the Clean Architecture layers (Handler -> Service -> UoW -> Repo) and down through Postgres RLS, row locks, B-Tree/heap, and WAL."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In the Go, TypeScript, and Python capstone implementations, what happens if item 1 succeeds in decrementing stock and item 2 is out of stock?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Item 1 stays decremented and item 2 is skipped"
+      },
+      {
+       "id": "b",
+       "text": "The transaction rolls back atomically, restoring item 1's stock and creating no order"
+      },
+      {
+       "id": "c",
+       "text": "The order is created with `total_cents = 0`"
+      },
+      {
+       "id": "d",
+       "text": "A deadlock error is thrown"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "All stock decrements and order inserts share one ACID transaction, so returning an error/exception rolls back every change."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which SQL statement inside the capstone transaction enforces multi-tenant isolation at the PostgreSQL kernel level?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`SET LOCAL app.current_tenant = $1` (paired with `FORCE ROW LEVEL SECURITY`)"
+      },
+      {
+       "id": "b",
+       "text": "`SET fsync = off`"
+      },
+      {
+       "id": "c",
+       "text": "`CREATE INDEX CONCURRENTLY`"
+      },
+      {
+       "id": "d",
+       "text": "`ORDER BY product_id`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`SET LOCAL app.current_tenant` scopes the RLS policy to the active tenant for the duration of the transaction."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why does the capstone use Pessimistic Locking (`SELECT ... FOR UPDATE`) instead of Optimistic Concurrency Control (`version`) for a limited sneaker drop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Under extreme flash-sale contention (80,000 users on 50 items), OCC causes a 99.9% failure retry storm, whereas `FOR UPDATE` queues buyers deterministically"
+      },
+      {
+       "id": "b",
+       "text": "OCC does not work in PostgreSQL"
+      },
+      {
+       "id": "c",
+       "text": "`FOR UPDATE` disables ACID Atomicity"
+      },
+      {
+       "id": "d",
+       "text": "OCC requires Redis"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "High-contention hot rows favor pessimistic locking or atomic conditional updates over optimistic retries."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "In the TypeScript `OrderEngine.checkout` method, `[...lines].sort((a, b) => a.productId - b.productId)` mutates the caller's original `lines` array.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Spreading `[...lines]` creates a shallow copy before sorting, keeping the input array untouched while guaranteeing deterministic lock order."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How should the physical PostgreSQL connection pool behind PgBouncer be sized in this capstone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`(CPU Cores * 2) + Effective Spindles`"
+      },
+      {
+       "id": "b",
+       "text": "`Number of Flash Sale Users * 2`"
+      },
+      {
+       "id": "c",
+       "text": "`10,000` connections minimum"
+      },
+      {
+       "id": "d",
+       "text": "`1` connection total"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Matching physical Postgres connections to `(Cores * 2) + Spindles` via PgBouncer prevents process-fork OOM kills during autoscaling."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the Python `CheckoutRequest` DTO, what does `quantity: int = Field(..., gt=0)` enforce at the presentation boundary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rejects zero or negative order quantities with HTTP 422 before the database transaction even starts"
+      },
+      {
+       "id": "b",
+       "text": "Acquires a `FOR UPDATE` lock"
+      },
+      {
+       "id": "c",
+       "text": "Sets `app.current_tenant`"
+      },
+      {
+       "id": "d",
+       "text": "Creates a B-Tree index"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pydantic input validation rejects invalid negative/zero quantities at the API edge (if `quantity = -5` slipped through, `stock - (-5)` would falsely add stock!)."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What HTTP status code and response does Step 2 of the capstone verification matrix expect when requesting `quantity: 999999`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`201 Created`"
+      },
+      {
+       "id": "b",
+       "text": "`400 Bad Request` with `{\"detail\":\"Product 101 is out of stock (available: 18)\"}`"
+      },
+      {
+       "id": "c",
+       "text": "`502 Bad Gateway`"
+      },
+      {
+       "id": "d",
+       "text": "`200 OK`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Insufficient stock raises a `400 Bad Request` and rolls back the transaction cleanly."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which PostgreSQL mechanism ensures that once `COMMIT` returns `201 Created`, the order survives a server power loss?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Write-Ahead Log (WAL) flushed to non-volatile disk with `fsync`"
+      },
+      {
+       "id": "b",
+       "text": "Redis `appendfsync everysec`"
+      },
+      {
+       "id": "c",
+       "text": "PgBouncer `server_idle_timeout`"
+      },
+      {
+       "id": "d",
+       "text": "`READ COMMITTED` snapshot"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "WAL + `fsync` guarantees ACID Durability for committed transactions."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "In the Go `CheckoutService`, `defer tx.Rollback()` is called right after `BeginTx` so any early error return automatically releases locks and aborts the transaction.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "`defer tx.Rollback()` guarantees cleanup on every error path and is a safe no-op after `tx.Commit()` succeeds."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "In the two-phase payment reservation pattern, what should happen if the external Stripe charge fails after inventory was reserved?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Leave the inventory locked forever"
+      },
+      {
+       "id": "b",
+       "text": "Execute a compensating transaction to release the reserved inventory back to `stock`"
+      },
+      {
+       "id": "c",
+       "text": "Rollback the already-committed reservation via `ROLLBACK`"
+      },
+      {
+       "id": "d",
+       "text": "Disable `CHECK (stock >= 0)`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Because Phase 1 already committed, failure in Phase 2 (Stripe) triggers a compensating update to release the reserved stock."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which PostgreSQL error code indicates a deadlock if two transactions ever manage to lock rows in opposite orders?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`40P01` (`deadlock_detected`)"
+      },
+      {
+       "id": "b",
+       "text": "`23514` (`check_violation`)"
+      },
+      {
+       "id": "c",
+       "text": "`42P01` (`undefined_table`)"
+      },
+      {
+       "id": "d",
+       "text": "`08006` (`connection_failure`)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`40P01` is PostgreSQL's deadlock error, which deterministic ascending ID sorting prevents in multi-item checkouts."
+    }
+   ]
+  },
+  "backend-db-multi-tenancy-patterns": {
+   "title": "Multi-Tenancy Patterns",
+   "topic": "backend",
+   "difficulty": "intermediate",
+   "module": "backend/04-databases-and-data-layer/10-multi-tenancy-patterns/README.md",
+   "description": "Shared Table + PostgreSQL Row-Level Security (RLS), FORCE ROW LEVEL SECURITY, SET LOCAL behind PgBouncer, Schema-per-Tenant catalog bloat, Database-per-Tenant, and noisy-neighbor isolation.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which multi-tenancy architecture scales cleanly to 100,000+ tenants with a single schema, single migration, and single connection pool?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Database-per-Tenant"
+      },
+      {
+       "id": "b",
+       "text": "Schema-per-Tenant"
+      },
+      {
+       "id": "c",
+       "text": "Shared Table + PostgreSQL Row-Level Security (RLS)"
+      },
+      {
+       "id": "d",
+       "text": "Separate Kubernetes cluster per user"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Shared Table + RLS enforces tenant isolation in the Postgres kernel while keeping operational overhead constant regardless of tenant count."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In the Missing WHERE Clause Enterprise Leak war story, how did Hospital A view malpractice records from 250 competing hospitals?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A developer omitted `AND tenant_id = :current_tenant` in a query, and there was no RLS policy in PostgreSQL to block the cross-tenant read"
+      },
+      {
+       "id": "b",
+       "text": "PgBouncer ran in session mode"
+      },
+      {
+       "id": "c",
+       "text": "`FORCE ROW LEVEL SECURITY` leaked the rows"
+      },
+      {
+       "id": "d",
+       "text": "DuckDB exported the table"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Relying purely on developers remembering `WHERE tenant_id = ?` leaves zero defense-in-depth when one query omits the filter."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why is `ALTER TABLE orders ENABLE ROW LEVEL SECURITY` alone NOT enough if your app connects as the table owner or `postgres` superuser?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Table owners and superusers bypass RLS policies by default; you must run `FORCE ROW LEVEL SECURITY` and connect as a non-superuser role (`app_user`)"
+      },
+      {
+       "id": "b",
+       "text": "RLS only works on `DELETE` statements"
+      },
+      {
+       "id": "c",
+       "text": "PostgreSQL ignores RLS on indexed tables"
+      },
+      {
+       "id": "d",
+       "text": "You must restart the OS after `ENABLE`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`FORCE ROW LEVEL SECURITY` applies policies even to the table owner, and production apps should connect as a non-superuser `app_user`."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why must you execute `SET LOCAL app.current_tenant = $1` instead of `SET app.current_tenant = $1` when using PgBouncer in `transaction` pooling mode?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`SET` persists on the pooled physical connection after `COMMIT` and leaks Tenant A's identity to Tenant B; `SET LOCAL` resets at transaction end"
+      },
+      {
+       "id": "b",
+       "text": "`SET` is a syntax error in PostgreSQL"
+      },
+      {
+       "id": "c",
+       "text": "`SET LOCAL` disables indexes"
+      },
+      {
+       "id": "d",
+       "text": "`SET` only works for integers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`SET LOCAL` scopes the session setting strictly to the current `BEGIN ... COMMIT` transaction, preventing cross-tenant leakage in PgBouncer."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does Schema-per-Tenant degrade severely past ~1,000–3,000 tenants in PostgreSQL?",
+     "options": [
+      {
+       "id": "a",
+       "text": "PostgreSQL bloats `pg_class` and `pg_attribute` system catalogs (e.g., 150,000 tables), connection RAM spikes, and migrations take hours"
+      },
+      {
+       "id": "b",
+       "text": "PostgreSQL only allows 10 schemas per server"
+      },
+      {
+       "id": "c",
+       "text": "Schemas cannot have foreign keys"
+      },
+      {
+       "id": "d",
+       "text": "Schemas disable WAL"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Multiplying tables by thousands of schemas explodes catalog metadata, cache contention, and migration DDL duration."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In a shared-table RLS schema, which column MUST be placed first in composite indexes like `(tenant_id, status, created_at)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`created_at`"
+      },
+      {
+       "id": "b",
+       "text": "`tenant_id`"
+      },
+      {
+       "id": "c",
+       "text": "`status`"
+      },
+      {
+       "id": "d",
+       "text": "Column order does not matter with RLS"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Leading with `tenant_id` lets the B-Tree jump directly to the active tenant's subtree instead of scanning all tenants before RLS filters."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How do you mitigate a 'noisy-neighbor' tenant running an unindexed reporting query that saturates 95% CPU on a shared database?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Enforce `SET LOCAL statement_timeout = '3000ms'`, apply per-tenant rate limits, and move huge whale tenants to Database-per-Tenant"
+      },
+      {
+       "id": "b",
+       "text": "Disable RLS for that tenant"
+      },
+      {
+       "id": "c",
+       "text": "Turn off `fsync`"
+      },
+      {
+       "id": "d",
+       "text": "Remove all indexes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Statement timeouts cap blast radius on shared clusters, while hybrid Database-per-Tenant isolates high-volume enterprise whales."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In a PostgreSQL `CREATE POLICY` statement, what is the difference between `USING (...)` and `WITH CHECK (...)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`USING` filters existing rows on reads/updates/deletes; `WITH CHECK` validates newly inserted or updated rows"
+      },
+      {
+       "id": "b",
+       "text": "`USING` is for `INSERT` only; `WITH CHECK` is for `SELECT` only"
+      },
+      {
+       "id": "c",
+       "text": "They are identical aliases"
+      },
+      {
+       "id": "d",
+       "text": "`WITH CHECK` disables `NOT NULL`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`USING` controls row visibility, while `WITH CHECK` prevents a tenant from inserting or updating a row with someone else's `tenant_id`."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "Database-per-Tenant provides the strongest physical isolation (ideal for 50–500 HIPAA/FinTech enterprise tenants) at the cost of the highest operational overhead.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Separate databases eliminate cross-tenant data access completely, but require managing $N$ connection pools, backups, and migrations."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In `current_setting('app.current_tenant', true)`, what does the second argument `true` (`missing_ok`) do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Returns `NULL` instead of throwing an error if `app.current_tenant` has not been set yet, causing the RLS comparison to fail closed (0 rows)"
+      },
+      {
+       "id": "b",
+       "text": "Grants superuser access"
+      },
+      {
+       "id": "c",
+       "text": "Caches the setting in Redis"
+      },
+      {
+       "id": "d",
+       "text": "Converts the tenant ID to an integer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With `missing_ok = true`, an unset variable yields `NULL` and `tenant_id = NULL` evaluates to `UNKNOWN`, returning 0 rows safely."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the TypeScript `listIncidentsHandler` example, the SQL query is `SELECT id, title, status FROM incidents WHERE status = $1` with no `tenant_id` filter. Why does it only return the caller's rows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`withTenantContext` sets `SET LOCAL app.current_tenant = $1` inside the transaction, so PostgreSQL RLS injects the tenant filter automatically"
+      },
+      {
+       "id": "b",
+       "text": "Express filters the JSON array afterward"
+      },
+      {
+       "id": "c",
+       "text": "Each tenant has a separate PostgreSQL server"
+      },
+      {
+       "id": "d",
+       "text": "TypeScript rewrites the SQL string at compile time"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "PostgreSQL evaluates the RLS policy predicate in the engine kernel on every query inside that transaction."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In the Python FastAPI RLS example, where is `tenant_id` extracted and injected?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Extracted via `Depends(get_tenant_id)` from `X-Tenant-ID` (or JWT in production) and injected via `SET LOCAL app.current_tenant = $1` inside `conn.transaction()`"
+      },
+      {
+       "id": "b",
+       "text": "Hardcoded to `'tenant_alpha'`"
+      },
+      {
+       "id": "c",
+       "text": "Passed in the URL query string `?rls=off`"
+      },
+      {
+       "id": "d",
+       "text": "Stored in a global Python variable outside the request"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each request acquires a connection, opens a transaction, sets `SET LOCAL app.current_tenant`, and executes queries safely."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What happens in the Go `WithTenantTransaction` helper if `fn(tx)` returns an error?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`defer tx.Rollback()` rolls back the transaction and clears the `SET LOCAL` tenant context"
+      },
+      {
+       "id": "b",
+       "text": "It commits the partial work"
+      },
+      {
+       "id": "c",
+       "text": "It leaks `app.current_tenant` to the next caller"
+      },
+      {
+       "id": "d",
+       "text": "It disables RLS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rolling back ends the transaction and automatically discards `SET LOCAL` state."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "Using `Shared Table + RLS` requires running database schema migrations separately once per tenant.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Shared Table + RLS uses a single shared schema, so a migration runs once for all 100,000+ tenants."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When does `Database-per-Tenant` make the most sense despite its operational cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For 50–500 high-value enterprise/HIPAA/FinTech customers requiring absolute physical isolation or custom backup/residency guarantees"
+      },
+      {
+       "id": "b",
+       "text": "For a freemium B2C app with 500,000 free workspaces"
+      },
+      {
+       "id": "c",
+       "text": "When you want zero connection pools"
+      },
+      {
+       "id": "d",
+       "text": "When you want cross-tenant `JOIN`s in every query"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Enterprise whale tenants often justify dedicated databases for compliance, data residency, and physical blast-radius isolation."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In the verification matrix, sending `X-Tenant-ID: tenant_alpha` vs `X-Tenant-ID: tenant_beta` to `GET /v1/incidents` proves what?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both hit the same table without a `WHERE tenant_id` clause in the SQL, yet Postgres RLS returns only each tenant's own rows"
+      },
+      {
+       "id": "b",
+       "text": "Tenant Beta can read Tenant Alpha's incidents"
+      },
+      {
+       "id": "c",
+       "text": "PostgreSQL caches both responses in one key"
+      },
+      {
+       "id": "d",
+       "text": "The endpoint uses `CROSS JOIN`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Kernel-enforced RLS isolates each tenant's rows transparently on the shared `incidents` table."
+    }
+   ]
+  },
+  "backend-db-olap-and-data-warehousing": {
+   "title": "OLAP & Data Warehousing",
+   "topic": "backend",
+   "difficulty": "intermediate",
+   "module": "backend/04-databases-and-data-layer/09-olap-and-data-warehousing/README.md",
+   "description": "OLTP vs OLAP storage layouts, columnar compression and SIMD vectorization, Change Data Capture (CDC) via Debezium WAL tailing, ClickHouse batch ingestion, and DuckDB.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why do columnar engines (ClickHouse, BigQuery, Parquet) reduce disk I/O by up to 95% on analytical `SUM(amount)` queries compared to PostgreSQL?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They store values of each column contiguously, so `SUM(amount)` reads only the compressed `amount` blocks instead of all 50 columns per row"
+      },
+      {
+       "id": "b",
+       "text": "They skip 95% of the rows randomly"
+      },
+      {
+       "id": "c",
+       "text": "They disable `WHERE` filters"
+      },
+      {
+       "id": "d",
+       "text": "They store everything in browser cookies"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Columnar storage reads only the columns referenced in the query, avoiding wasted I/O on unused columns."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In the BI Dashboard Meltdown war story, how did a read-only `SELECT` query crash live `POST /checkout` traffic for 35 minutes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Scanning 48M rows (82 GB) evicted the hot RAM buffer pool, forcing live checkouts to hit physical NVMe disk and saturate IOPS"
+      },
+      {
+       "id": "b",
+       "text": "The BI tool ran `DROP TABLE orders`"
+      },
+      {
+       "id": "c",
+       "text": "Debezium deleted the WAL"
+      },
+      {
+       "id": "d",
+       "text": "PostgreSQL switched to columnar mode"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Large analytical scans on an OLTP primary thrash the shared buffer pool and disk IOPS, starving transactional queries."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why does columnar storage achieve ~10x better compression ratios than row-oriented storage?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Data type homogeneity—adjacent values share the same type and domain, enabling dictionary, delta, and Run-Length Encoding (RLE)"
+      },
+      {
+       "id": "b",
+       "text": "Columnar engines drop decimal places"
+      },
+      {
+       "id": "c",
+       "text": "Row storage cannot use `gzip`"
+      },
+      {
+       "id": "d",
+       "text": "Columnar engines only store integers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Contiguous same-type values have low entropy and compress dramatically with dictionary, delta, and RLE algorithms."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What happens when an API sends 1,000 single-row `INSERT`s per second directly into ClickHouse?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It creates 1,000 tiny disk parts per second, overwhelming background merges (`Too many parts` crash)"
+      },
+      {
+       "id": "b",
+       "text": "ClickHouse automatically converts them to B-Tree pages"
+      },
+      {
+       "id": "c",
+       "text": "Query latency drops to 0.01 ms"
+      },
+      {
+       "id": "d",
+       "text": "It triggers PostgreSQL `VACUUM`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Columnar warehouses require batch ingestion (e.g., 10,000+ rows/batch via Kafka) rather than single-row transactional inserts."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why is WAL-based Change Data Capture (Debezium `pgoutput`) superior to polling `SELECT * FROM orders WHERE updated_at >= NOW() - INTERVAL '1 hour'`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Polling misses hard `DELETE`s, can skip boundary transactions, and adds scan load; WAL CDC captures all inserts/updates/deletes with zero query overhead"
+      },
+      {
+       "id": "b",
+       "text": "Polling cannot read `TIMESTAMPTZ` columns"
+      },
+      {
+       "id": "c",
+       "text": "Debezium runs inside the browser"
+      },
+      {
+       "id": "d",
+       "text": "WAL CDC disables replication"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tailing the WAL captures every `c`, `u`, and `d` mutation in sub-second latency without running `SELECT` scans against the primary."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which SQL guardrail immediately protects an OLTP primary from runaway BI reporting queries?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`ALTER ROLE bi_readonly SET statement_timeout = '3000ms';`"
+      },
+      {
+       "id": "b",
+       "text": "`SET fsync = off;`"
+      },
+      {
+       "id": "c",
+       "text": "`SELECT * FROM orders;`"
+      },
+      {
+       "id": "d",
+       "text": "`CREATE INDEX CONCURRENTLY`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Bounding `statement_timeout` on the BI role aborts runaway scans before they evict the entire buffer pool."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why is running `SELECT *` on a columnar OLAP table an anti-pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It forces the engine to read every column block from disk, negating 95% of columnar I/O savings"
+      },
+      {
+       "id": "b",
+       "text": "ClickHouse forbids `*` in SQL"
+      },
+      {
+       "id": "c",
+       "text": "It causes `40P01 deadlock_detected`"
+      },
+      {
+       "id": "d",
+       "text": "It deletes Parquet metadata"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Columnar engines shine when projecting only the 2–4 columns needed for an aggregation."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What hardware bottleneck primarily limits OLAP analytical engines compared to OLTP engines?",
+     "options": [
+      {
+       "id": "a",
+       "text": "OLAP is bounded by memory bandwidth and SIMD vectorized CPU execution, whereas OLTP is bounded by disk IOPS and lock contention"
+      },
+      {
+       "id": "b",
+       "text": "OLAP is bounded by DNS TTL"
+      },
+      {
+       "id": "c",
+       "text": "OLTP is bounded by SIMD instructions"
+      },
+      {
+       "id": "d",
+       "text": "Both are bounded by TCP 3-way handshakes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Vectorized OLAP engines stream compressed column arrays through CPU SIMD registers at memory-bandwidth speeds."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "DuckDB can execute vectorized columnar aggregations directly over Parquet files from disk without loading the entire file into RAM.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "As shown in the Node.js `read_parquet(...)` example, DuckDB streams only the needed Parquet column chunks directly from disk."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In a Debezium `CDCEvent` JSON payload, what do `op` values `'c'`, `'u'`, and `'d'` represent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Commit, Undo, Drop"
+      },
+      {
+       "id": "b",
+       "text": "Create (insert), Update, Delete"
+      },
+      {
+       "id": "c",
+       "text": "Column, Union, Distinct"
+      },
+      {
+       "id": "d",
+       "text": "Cache, Upsert, Drain"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Debezium emits `op: \"c\"` for inserts, `\"u\"` for updates, and `\"d\"` for deletes along with `before` and `after` row states."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which PostgreSQL logical decoding plugin is configured in the Debezium connector example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`pgoutput`"
+      },
+      {
+       "id": "b",
+       "text": "`pgbouncer`"
+      },
+      {
+       "id": "c",
+       "text": "`jsonb_path_ops`"
+      },
+      {
+       "id": "d",
+       "text": "`duckdb_wal`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`pgoutput` is PostgreSQL's built-in logical replication output plugin used by Debezium."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many rows are typically touched in an OLTP point query versus an OLAP analytical query?",
+     "options": [
+      {
+       "id": "a",
+       "text": "OLTP: 1 to 50 rows; OLAP: 1,000,000 to 1,000,000,000 rows"
+      },
+      {
+       "id": "b",
+       "text": "OLTP: 1B rows; OLAP: 1 row"
+      },
+      {
+       "id": "c",
+       "text": "Both touch 100 rows"
+      },
+      {
+       "id": "d",
+       "text": "OLAP only queries 1 row by primary key"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "OLTP optimizes for fast point lookups and small transactions; OLAP optimizes for scanning millions/billions of rows across few columns."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In the Go `IngestToOLAP` CDC consumer, why are events buffered in a `batch []CDCEvent` before writing to ClickHouse?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To perform bulk batch inserts rather than creating a new disk part per event"
+      },
+      {
+       "id": "b",
+       "text": "Because Go cannot process single structs"
+      },
+      {
+       "id": "c",
+       "text": "To trigger `VACUUM`"
+      },
+      {
+       "id": "d",
+       "text": "To enforce 3NF"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Batching CDC events (e.g., 10,000+ rows per insert) keeps ClickHouse parts large and merges healthy."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "An OLTP engine like PostgreSQL stores all columns of a single row contiguously inside 8 KB physical pages.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Row-oriented engines store entire tuples together in 8 KB heap pages, which makes fetching all columns of one ID fast."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which pipeline architecture decouples PostgreSQL OLTP from ClickHouse OLAP in the verified fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "PostgreSQL WAL -> Debezium -> Kafka -> ClickHouse"
+      },
+      {
+       "id": "b",
+       "text": "ClickHouse -> PgBouncer -> PostgreSQL"
+      },
+      {
+       "id": "c",
+       "text": "BI Tool -> `CROSS JOIN` -> PostgreSQL Primary"
+      },
+      {
+       "id": "d",
+       "text": "Redis AOF -> DuckDB -> PostgreSQL"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Streaming WAL changes via Debezium and Kafka into ClickHouse gives sub-second analytical freshness with zero OLTP load."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which set of engines represents column-oriented analytical (OLAP) systems?",
+     "options": [
+      {
+       "id": "a",
+       "text": "PostgreSQL, MySQL, Spanner"
+      },
+      {
+       "id": "b",
+       "text": "ClickHouse, Snowflake, BigQuery, DuckDB"
+      },
+      {
+       "id": "c",
+       "text": "Redis, Memcached"
+      },
+      {
+       "id": "d",
+       "text": "PgBouncer, Nginx"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "ClickHouse, Snowflake, BigQuery, and DuckDB are columnar OLAP engines built for high-speed analytical aggregations."
     }
    ]
   },

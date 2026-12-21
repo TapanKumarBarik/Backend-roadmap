@@ -1,7 +1,30 @@
 # Concurrency and Parallelism: Event Loops, Goroutines & Thread Safety
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 8 of 10** · Prerequisites: [06-scaling-strategies-and-batch-processing](../06-scaling-strategies-and-batch-processing/README.md)
+
+> [!sixty]
+> 1. **Concurrency is structure; parallelism is simultaneous execution.** An async event loop handles 20,000 concurrent I/O sockets on 1 core by interleaving waits, while multi-core parallelism runs CPU math simultaneously across $N$ cores.
+> 2. **Never run CPU-heavy work on a single-threaded event loop.** Calling `bcrypt.compareSync` (350 ms CPU) inside Node.js or sync compute in Python `asyncio` freezes all sockets and `/healthz` probes, triggering container crash loops.
+> 3. **Offload CPU-bound work to worker pools or processes.** Use `worker_threads` in Node.js, `asyncio.to_thread` (for C-releasing extensions) or `ProcessPoolExecutor` (to bypass CPython's GIL), and goroutines across `GOMAXPROCS` in Go.
+> 4. **`counter++` is not atomic—protect shared state.** Concurrent read-modify-write operations lose updates unless guarded by `sync.Mutex` or `atomic.AddInt64`.
+> 5. **Always pass `context.Context` or cancellation bounds to goroutines.** Launching a goroutine that writes to an unbuffered channel with no receiver leaks its 2 KB stack and heap references until OOM.
+
 > [!TIP]
 > **The Golden Rule:** **Concurrency** is about *structure* (dealing with multiple I/O waits simultaneously on one or more cores); **Parallelism** is about *execution* (doing multiple CPU computations simultaneously on multiple hardware cores). Never run CPU-heavy operations (cryptography, image processing) directly inside an asynchronous event loop—it will block the main thread and freeze thousands of concurrent I/O connections.
+
+## Roadmap
+
+Async frameworks can juggle tens of thousands of concurrent connections on a single thread—right up until one synchronous password hash or un-cancelled goroutine freezes the event loop or leaks gigabytes of RAM.
+
+After this lecture you will be able to:
+- Distinguish I/O-bound **concurrency** (event loops, epoll, `async/await`) from CPU-bound **parallelism** (multi-core worker threads/processes).
+- Compare Go's $M:N$ goroutine scheduler, Node.js's `libuv` event loop, and Python's `asyncio` + GIL model.
+- Offload CPU-intensive tasks safely using Go fan-out/fan-in worker pools, Node.js `worker_threads`, and FastAPI `asyncio.to_thread`.
+- Prevent shared-state race conditions (`sync.Mutex` / atomics), CPython GIL bottlenecks (`ProcessPoolExecutor`), and unbuffered-channel goroutine leaks.
+
+> [!key]
+> Keep event loops strictly non-blocking for I/O, offload CPU-bound math to worker threads or multi-process pools, and guard every shared counter and goroutine lifecycle.
 
 ---
 
@@ -46,6 +69,12 @@ flowchart LR
     classDef cpu fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     class T1,T2,T3,T4,C1,C2,C3,C4 cpu;
 ```
+
+> [!model]
+> Think of **Concurrency vs. Parallelism** like **one chef juggling four simmering pots (concurrency)** versus **four chefs each chopping vegetables at their own station (parallelism)**: if that single chef stops to hand-grind spices for 350 ms (`bcrypt.compareSync`), all four pots boil over and the kitchen's `/healthz` bell goes unanswered.
+
+> [!pitfall]
+> **Running synchronous CPU work on an event loop, using Python `threading` for CPU math, or leaking goroutines on unbuffered channels.** Sync hashing freezes Node/FastAPI health checks, CPython's GIL serializes threads onto 1 core (12.5% on an 8-core box), and abandoned unbuffered channel sends leak goroutines forever.
 
 ---
 
@@ -286,6 +315,83 @@ Content-Type: application/json
 **Scenario:** A Go handler launches a goroutine: `go func() { ch <- compute() }()`. If the caller times out or abandons the unbuffered channel `ch`, what happens to that goroutine?
 
 **Correct Analysis:** A Goroutine Leak. Because `ch` is unbuffered and has no active receiver, the goroutine blocks forever trying to write to `ch`. The goroutine's 2 KB stack and associated heap objects remain permanently allocated in memory. Over millions of requests, leaked goroutines consume gigabytes of RAM until the server crashes. Goroutines must always be passed a `context.Context` to handle cancellation and avoid unbuffered channel blocks.
+</details>
+
+---
+
+> [!cheatsheet] Concurrency & Parallelism — Master Cheat Sheet
+> ### 1. Runtime Models
+> - **Go:** $M:N$ goroutines across `GOMAXPROCS` OS threads; channels + `sync.Mutex` / `atomic`.
+> - **Node.js:** Single-threaded `libuv` event loop for I/O; `worker_threads` for CPU-bound work.
+> - **Python:** Single-threaded `asyncio` for I/O; `ProcessPoolExecutor` / `multiprocessing` to bypass GIL for CPU math.
+>
+> ### 2. Classic Concurrency Traps
+> - **Event Loop Freeze:** Sync CPU work (`bcrypt.compareSync`) blocks all requests + `/healthz`.
+> - **Race Condition:** `counter++` is 3 non-atomic steps (read, add, write) $\rightarrow$ use `Mutex` or `atomic`.
+> - **Goroutine Leak:** Unbuffered `ch <- val` with no receiver blocks forever $\rightarrow$ use `context.Context` + `select`.
+>
+> ### 3. Production Checklist
+> - [ ] Never call sync CPU functions (`compareSync`, heavy JSON/regex/crypto) on Node/asyncio event loops
+> - [ ] Use `ProcessPoolExecutor` (not `threading.Thread`) for CPU-bound Python workloads
+> - [ ] Protect shared mutable state with `sync.Mutex` or `atomic` operations
+> - [ ] Always pass `context.Context` to background goroutines so abandoned sends can cancel
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did calling `bcrypt.compareSync()` inside a Node.js `/login` route cause Kubernetes/ALB health check crash loops?**  
+> Node.js runs JavaScript on a single event-loop thread. Each `bcrypt.compareSync()` call monopolized the thread for 350 ms of 100% CPU, preventing the server from accepting sockets or answering `GET /healthz`. 500 concurrent logins queued 175 seconds of CPU work, causing the ALB to mark pods unhealthy and restart them in a loop.
+
+> [!interview]
+> **Why does spawning 8 `threading.Thread` workers in Python on an 8-core machine still max out at ~12.5% total CPU for matrix math?**  
+> CPython's **Global Interpreter Lock (GIL)** allows only one native OS thread to execute Python bytecode at a time. Threads help with I/O waits, but CPU-bound Python code is serialized onto 1 core. Use `multiprocessing` or `ProcessPoolExecutor` so each worker runs in its own OS process with its own GIL.
+
+> [!interview]
+> **What causes a goroutine leak on `go func() { ch <- compute() }()`, and how do you prevent it?**  
+> If `ch` is unbuffered and the caller returns early on a timeout, nobody ever reads from `ch`, so the goroutine blocks forever holding its stack and heap objects. Prevent it by buffering `ch` (`make(chan T, 1)`) or selecting on `ctx.Done()`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Concurrency & Parallelism Quiz](/practice/quiz/backend-cache-concurrency-and-parallelism/).
+
+<details>
+<summary><strong>1. What is the core distinction between concurrency and parallelism?</strong></summary>
+
+**Concurrency** is structuring a program to interleave multiple tasks (e.g., 20k I/O waits on one event loop), while **parallelism** is executing multiple CPU computations simultaneously across multiple cores.
+</details>
+
+<details>
+<summary><strong>2. How should you run a 200 ms CPU-heavy calculation in a Node.js Express API without blocking `/healthz`?</strong></summary>
+
+Offload it to a **`worker_threads` Worker** (or async C++ addon pool like `bcrypt.compare`), keeping the main event loop free to answer `/healthz` in `<1 ms`.
+</details>
+
+<details>
+<summary><strong>3. Why is `counter++` unsafe across two concurrent threads without synchronization?</strong></summary>
+
+It compiles to three non-atomic steps (load, increment, store); two threads can both read `0` and both write `1`, losing an increment. Use a Mutex or `atomic.AddInt64`.
+</details>
+
+<details>
+<summary><strong>4. Why does `threading.Thread` fail to parallelize CPU-bound Python code across 8 cores?</strong></summary>
+
+CPython's **Global Interpreter Lock (GIL)** serializes Python bytecode execution to one thread at a time; use `ProcessPoolExecutor` / `multiprocessing` instead.
+</details>
+
+<details>
+<summary><strong>5. In Go's `WorkerPool`, why must `close(jobsChan)` be called after feeding all jobs?</strong></summary>
+
+So each worker's `for job := range jobsChan` loop terminates cleanly after draining all jobs, allowing `wg.Wait()` to unblock.
+</details>
+
+<details>
+<summary><strong>6. What happens if a goroutine tries to send to an unbuffered channel after the HTTP handler timed out and exited?</strong></summary>
+
+It blocks forever (**goroutine leak**), retaining its stack and referenced memory until the process restarts or OOMs.
 </details>
 
 ---

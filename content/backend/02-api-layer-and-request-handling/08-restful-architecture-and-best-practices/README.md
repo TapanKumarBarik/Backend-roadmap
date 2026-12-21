@@ -1,5 +1,28 @@
 # Module 08: RESTful Architecture and Best Practices
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 9 of 11** · Prerequisites: CRUD deep dive & HTTP semantics (`07-crud-deep-dive`)
+
+> [!sixty]
+> 1. **Model resources as plural nouns, not RPC verbs.** Use `GET /v1/users/42` and `DELETE /v1/users/42` instead of `POST /getUser?id=42`; standard HTTP verbs unlock caching, retries, and read-replica routing.
+> 2. **"POST Soup" RPC APIs overload primary databases.** Because `POST` is unsafe/non-idempotent, load balancers and poolers cannot route `POST /getUser` to read-replicas—converting reads to `GET` cuts primary DB load dramatically.
+> 3. **Keep resource nesting shallow (max 1 level).** Use `GET /projects/99/tasks` to list or create scoped items, but access single items directly via `GET /tasks/102` instead of 5-level URLs.
+> 4. **Model non-CRUD transitions as sub-resources or `PATCH`.** Represent cancellations, refunds, or freezes as `POST /v1/orders/42/cancellations` (`201`) or `PATCH /v1/orders/42` (`{"status": "cancelled"}`).
+> 5. **HATEOAS (`_links`) decouples client state machines.** Returning permissible action links dynamically lets backends evolve workflow rules without forcing frontend releases.
+
+## Roadmap
+
+When every endpoint is a `POST /doAction` RPC call or a 5-level nested path, load balancers cannot offload reads to replicas and clients break whenever internal relationships change.
+
+After this lecture you will be able to:
+- Classify APIs on the **Richardson Maturity Model** (Levels 0–3) and convert RPC antipatterns into RESTful plural-noun resources.
+- Offload read traffic to database replicas by using safe `GET` semantics instead of "POST Soup."
+- Apply the **Shallow Nesting Rule** (max 1 level) and model non-CRUD state transitions as sub-resources.
+- Implement Level 3 HATEOAS `_links` in Go, Express, and FastAPI so clients discover valid transitions dynamically.
+
+> [!key]
+> Treat URLs as plural nouns, let HTTP verbs (`GET`, `POST`, `PATCH`, `DELETE`) carry the action semantics, and keep nesting shallow so proxies, caches, and clients stay decoupled.
+
 ## Why This Matters
 
 REST (Representational State Transfer) is not a protocol, framework, or library—it is an **architectural style** established by Roy Fielding to maximize the scalability, predictability, and longevity of distributed web systems.
@@ -36,6 +59,12 @@ flowchart LR
     style L2 fill:#dcfce7,stroke:#22c55e,stroke-width:2px
     style L3 fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
 ```
+
+> [!model]
+> Think of REST like **the postal system's standardized envelopes**: every resource has a clean street address (`/v1/orders/42`), and the HTTP verb on the outside (`GET`, `POST`, `PATCH`, `DELETE`) tells every intermediary—caches, load balancers, and read-replicas—whether it's safe to cache, retry, or route to a replica without opening the envelope.
+
+> [!pitfall]
+> **RPC "POST Soup" and 5-level URL nesting.** Putting every read behind `POST /getUser` forces load balancers to send 100% of traffic to the primary DB (starving read-replicas), while `/orgs/1/teams/2/users/3/roles/4` breaks clients whenever an entity moves teams.
 
 ---
 
@@ -329,9 +358,87 @@ If business rules change to allow cancellation under new conditions, the backend
 
 ---
 
+> [!cheatsheet] RESTful Architecture & Best Practices — Master Cheat Sheet
+> ### 1. Richardson Maturity Model
+> - **Level 0 (POX):** Single `POST /api` endpoint for everything.
+> - **Level 1 (Resources):** Distinct resource URIs, still all `POST`.
+> - **Level 2 (HTTP Verbs):** Plural nouns + `GET`/`POST`/`PATCH`/`DELETE` + accurate status codes (`200`, `201`, `204`, `404`).
+> - **Level 3 (HATEOAS):** Responses include `_links` declaring valid next actions dynamically.
+>
+> ### 2. URI & Transition Rules
+> - **Plural Nouns:** `/v1/users`, `/v1/orders/42` (never `/getUser` or `/user/42`).
+> - **Shallow Nesting (Max 1 Level):** `GET /projects/99/tasks` for scoped collections, `GET /tasks/102` for direct items.
+> - **State Transitions:** `POST /v1/orders/42/cancellations` (`201`) or `PATCH /v1/orders/42` (`{"status":"cancelled"}`).
+>
+> ### 3. Production Checklist
+> - [ ] Zero read endpoints use `POST` (unlocking CDN caching & read-replica routing)
+> - [ ] Collection URIs use plural nouns and nesting never exceeds 1 parent-child level
+> - [ ] Non-CRUD actions (refunds, freezes, cancellations) are modeled as sub-resources or `PATCH`
+> - [ ] Critical state-machine responses expose `_links` for discoverable next actions
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did converting `POST /api/getUserData` and `POST /api/getCatalogItems` to `GET` drop primary database load by 82%?**  
+> HTTP defines `POST` as unsafe and non-idempotent, so API gateways, load balancers, and connection poolers (like PgBouncer) cannot safely cache `POST` or route it to read-replicas. Switching reads to `GET /users/{id}` and `GET /catalog` allowed infrastructure to route read traffic automatically to the 5 idle read-replicas.
+
+> [!interview]
+> **How do you model a non-CRUD action like "cancel order" or "freeze credit card" in a strict REST API?**  
+> Either as **sub-resource creation** (`POST /v1/orders/42/cancellations` or `POST /v1/cards/491/freezes` returning `201 Created` with an audit record) or as a **controlled partial update** (`PATCH /v1/cards/491` with `{"status": "frozen"}` returning `200 OK`). Both keep URLs noun-based and preserve standard HTTP verb semantics.
+
+> [!interview]
+> **What is the Shallow Nesting Rule, and why is `/orgs/1/teams/2/users/3/roles/4` an antipattern?**  
+> Keep nesting to at most 1 level (`GET /teams/12/users` for listing/creating scoped resources), and access individual resources directly by ID (`GET /users/99`, `GET /roles/2`). Deeply nested URLs mirror internal DB foreign keys, require complex regex routing, force clients to carry 4+ parent IDs, and break if an entity moves parents.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question RESTful Architecture & Best Practices Quiz](/practice/quiz/backend-api-restful-architecture-and-best-practices/).
+
+<details>
+<summary><strong>1. Which Richardson Maturity Model level introduces standard HTTP verbs (`GET`, `POST`, `PUT`, `DELETE`) and status codes?</strong></summary>
+
+Level 2. (Level 0 is single-URI POX, Level 1 introduces resource URIs, Level 2 adds HTTP verbs/statuses, and Level 3 adds HATEOAS `_links`.)
+</details>
+
+<details>
+<summary><strong>2. Why is `POST /getUser?id=42` harmful at infrastructure scale?</strong></summary>
+
+Because `POST` is unsafe/non-idempotent, reverse proxies, CDNs, and DB poolers cannot cache it or route it to read-replicas, overloading the primary database.
+</details>
+
+<details>
+<summary><strong>3. How should `GET /orgs/1/departments/4/teams/12/projects/99/tasks/102` be simplified under the Shallow Nesting Rule?</strong></summary>
+
+Use `GET /projects/99/tasks` to list tasks in project 99, and `GET /tasks/102` to access task 102 directly by its unique ID.
+</details>
+
+<details>
+<summary><strong>4. Why does REST standardize on plural nouns (`/v1/users`) instead of singular (`/v1/user`)?</strong></summary>
+
+`/users` unambiguously represents the collection (`GET /users`), addition (`POST /users`), and single item (`GET /users/42`) with one consistent grammar.
+</details>
+
+<details>
+<summary><strong>5. Name two RESTful ways to model freezing a credit card without putting `freezeCreditCard` in the URL.</strong></summary>
+
+`POST /v1/cards/491/freezes` (sub-resource creation, `201 Created`) or `PATCH /v1/cards/491` with `{"status": "frozen"}` (`200 OK`).
+</details>
+
+<details>
+<summary><strong>6. What problem does HATEOAS (`_links`) solve for frontend and mobile clients?</strong></summary>
+
+Clients don't have to duplicate backend state-machine/permission logic; they simply check whether a link like `_links.cancel` is present in the response.
+</details>
+
+---
+
 ## Free PDF Notes
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview question: [SD-C-001: REST Principles](https://backendroadmap.com/notes/system-design/SD-C-001.pdf), [SD-C-005: API Resource Modeling & URI Design](https://backendroadmap.com/notes/system-design/SD-C-005.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview question: [SD-C-001: REST Principles](/notes/system-design/SD-C-001.pdf), [SD-C-005: API Resource Modeling & URI Design](/notes/system-design/SD-C-005.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

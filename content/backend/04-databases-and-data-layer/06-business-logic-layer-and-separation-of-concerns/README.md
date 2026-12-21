@@ -1,7 +1,30 @@
 # Business Logic Layer & Separation of Concerns: Clean Architecture & Unit of Work
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 7 of 12** · Prerequisites: [04-transactions-and-concurrency-control](../04-transactions-and-concurrency-control/README.md), [05-orms-and-migrations](../05-orms-and-migrations/README.md)
+
+> [!sixty]
+> 1. **Dependencies point strictly inward toward the domain.** Presentation handlers depend on domain services; domain services depend on abstract repository interfaces—never on SQL drivers or web frameworks.
+> 2. **Never leak live ORM sessions across HTTP handlers or external API calls.** Holding an active session open during a 4-second third-party refund call lets concurrent requests overwrite state and corrupt invariants.
+> 3. **Use the Unit of Work (UoW) pattern for multi-repository atomicity.** A UoW wraps multiple repository calls inside one `BEGIN ... COMMIT` transaction boundary so partial crashes never leave inconsistent ledgers.
+> 4. **Domain services emit typed domain errors, not HTTP status codes.** Raising `ErrInsufficientBalance` or `DomainError` keeps business logic reusable across REST, gRPC, Kafka workers, and CLIs.
+> 5. **Map domain entities to explicit DTOs at the presentation boundary.** Returning raw ORM models directly to JSON responses leaks internal fields (`password_hash`) and triggers hidden lazy-load queries.
+
 > [!TIP]
 > **The Golden Rule:** Never let database ORM models or database sessions leak into your domain or presentation layers. Domain services must depend on **abstract repository interfaces** (Dependency Inversion Principle), raise typed **domain exceptions** (never HTTP or SQL exceptions), and manage cross-entity transactions using the **Unit of Work** pattern.
+
+## Roadmap
+
+When SQL queries, ORM sessions, and HTTP exceptions live inside the same route handler, business rules become untestable and external API latency turns into database race conditions.
+
+After this lecture you will be able to:
+- Separate Presentation (handlers/DTOs), Domain (entities/services), and Data Access (repositories/Unit of Work) using Dependency Inversion.
+- Eliminate leaked ORM session race conditions by keeping external network calls strictly outside database transaction boundaries.
+- Coordinate multi-repository writes atomically using the Unit of Work pattern.
+- Translate typed domain exceptions into HTTP status codes at the presentation boundary and prevent secret leakage via explicit DTOs.
+
+> [!key]
+> Keep domain logic pure and framework-agnostic behind repository interfaces and a Unit of Work transaction boundary, translating domain errors and mapping DTOs only at the presentation edge.
 
 ---
 
@@ -26,6 +49,12 @@ flowchart TD
     class Service,RepoInterface,Entity dom;
     class RepoImpl,UoW,DB data;
 ```
+
+> [!model]
+> Think of **Clean Architecture with Unit of Work** like a **hospital operating room**: the **Presentation Handler** is the triage desk translating patient paperwork (HTTP/JSON), the **Domain Service** is the surgeon following medical rules (domain invariants) without caring which brand of scalpel is used, and the **Unit of Work + Repository** is the surgical tray that commits all changes together or rolls them back cleanly.
+
+> [!pitfall]
+> **Injecting raw ORM `Session` objects into route handlers and calling external payment APIs mid-session.** A 4-second external API spike leaves the ORM entity attached and uncommitted while concurrent requests modify the same row, causing silent last-write-wins corruption.
 
 ---
 
@@ -344,6 +373,83 @@ Content-Type: application/json
 - [Martin Fowler: Patterns of Enterprise Application Architecture (Repository & Unit of Work)](https://martinfowler.com/eaaCatalog/)
 - [Robert C. Martin: Clean Architecture: A Craftsman's Guide to Software Structure](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html)
 - [Cosmic Python: Architecture Patterns with Python](https://www.cosmicpython.com/)
+
+---
+
+> [!cheatsheet] Business Logic Layer & Separation of Concerns — Master Cheat Sheet
+> ### 1. Layer Boundaries (Dependency Inversion)
+> - **Presentation:** Parses HTTP/DTOs, maps typed domain errors -> HTTP `4xx`/`5xx`. No SQL or business rules.
+> - **Domain:** Pure entities + services + `Repository` interfaces. Zero imports of FastAPI/Express/Gin or SQL drivers.
+> - **Data Access:** Implements `Repository` interfaces + `Unit of Work` (`BEGIN`/`COMMIT`/`ROLLBACK`).
+>
+> ### 2. Transaction & Boundary Rules
+> - **Unit of Work:** Wraps multi-repo mutations in one atomic `tx` (`SqlUnitOfWork.Execute`).
+> - **External Calls:** Always execute third-party HTTP/payment calls outside database transactions.
+> - **DTO Mapping:** Never return raw ORM models directly in API responses.
+>
+> ### 3. Architecture Review Checklist
+> - [ ] Verify domain services have zero imports from web frameworks or database drivers
+> - [ ] Wrap multi-step repository writes in a single Unit of Work transaction
+> - [ ] Keep all external HTTP/RPC calls outside `BEGIN ... COMMIT`
+> - [ ] Map domain entities to explicit response DTOs so internal fields never leak
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why shouldn't a domain service import `HTTPException` from FastAPI or `sql.DB` directly?**  
+> Importing HTTP transport types couples business rules to REST, making them unusable from Kafka consumers, gRPC handlers, or CLI jobs. Depending on abstract repository interfaces (Dependency Inversion) lets you unit-test domain invariants in memory and swap database or transport layers independently.
+
+> [!interview]
+> **How does the Unit of Work pattern prevent partial updates across multiple repositories?**  
+> If `accountRepo.update(A)` and `accountRepo.update(B)` each open and commit their own transactions, a crash between them loses money. A Unit of Work opens one shared `sql.Tx` / transaction, passes it to all participating repositories, and commits only if every step succeeds.
+
+> [!interview]
+> **What risks arise when a route handler returns a raw SQLAlchemy ORM model directly?**  
+> Two major risks: sensitive internal columns (`password_hash`, `stripe_customer_id`) can be serialized into client JSON, and accessing lazy-loaded relationships during JSON serialization triggers hidden N+1 queries. Always map to explicit DTOs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Business Logic Layer Quiz](/practice/quiz/backend-db-business-logic-layer/).
+
+<details>
+<summary><strong>1. In Clean Architecture, which direction do source-code dependencies point?</strong></summary>
+
+Strictly inward toward the Domain layer: Presentation and Data Access depend on Domain interfaces, while Domain depends on nothing external.
+</details>
+
+<details>
+<summary><strong>2. What caused the $450 double-bug in the Leaked ORM Session war story?</strong></summary>
+
+The cancel handler kept an ORM entity attached to an open session during a 4-second external refund API call, allowing a concurrent pay handler to commit `PAID` before the cancel handler's `db.commit()` overwrote it back to `CANCELLED`.
+</details>
+
+<details>
+<summary><strong>3. What should a Domain Service raise when a business rule fails (e.g., cancelling a completed order)?</strong></summary>
+
+A typed **domain error/exception** (like `ErrInvalidOrderAction` or `DomainError`), which the Presentation handler then translates to an HTTP `400`/`409`/`422`.
+</details>
+
+<details>
+<summary><strong>4. Why does `SqlOrderRepository.GetByID` in the Go example use `FOR UPDATE` inside `SqlUnitOfWork.Execute`?</strong></summary>
+
+To lock the order row for the duration of the Unit of Work transaction so concurrent requests cannot modify the order between `GetByID` and `Update`.
+</details>
+
+<details>
+<summary><strong>5. What is the risk of calling `repoA.save()` and `repoB.save()` without a Unit of Work?</strong></summary>
+
+Each repository call commits independently; a crash or error after `repoA.save()` leaves the system in a half-updated, inconsistent state.
+</details>
+
+<details>
+<summary><strong>6. Why should you map domain entities to DTOs (like Pydantic `BaseModel`) before returning HTTP responses?</strong></summary>
+
+Explicit DTOs decouple the public API contract from internal table schemas, prevent accidental exposure of sensitive columns, and avoid lazy-loading triggers during serialization.
+</details>
 
 ---
 

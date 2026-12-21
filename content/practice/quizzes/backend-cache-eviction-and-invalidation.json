@@ -1,0 +1,211 @@
+{
+  "title": "Cache Eviction and Invalidation",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/05-caching-and-performance/02-cache-eviction-and-invalidation/README.md",
+  "description": "Eviction vs. invalidation, O(1) LRU implementation, LFU scan resistance, Redis maxmemory policies, and surrogate tag invalidation without KEYS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key conceptual difference between cache eviction and cache invalidation?",
+      "options": [
+        { "id": "a", "text": "Eviction is triggered by capacity limits (RAM full); invalidation is triggered by data mutations (freshness/correctness)" },
+        { "id": "b", "text": "Eviction deletes rows from PostgreSQL; invalidation deletes keys from Redis" },
+        { "id": "c", "text": "Eviction only happens on L1 caches; invalidation only happens on CDNs" },
+        { "id": "d", "text": "They are identical synonyms in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eviction frees memory when `maxmemory` is reached, whereas invalidation removes stale entries because the source of truth changed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which pair of data structures gives an in-memory LRU cache $O(1)$ time complexity for both `Get` and `Put`?",
+      "options": [
+        { "id": "a", "text": "Binary Search Tree + Array" },
+        { "id": "b", "text": "Hash Map + Doubly-Linked List" },
+        { "id": "c", "text": "Min-Heap + Stack" },
+        { "id": "d", "text": "Bloom Filter + Ring Buffer" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Hash Map provides $O(1)$ lookup by key, and the Doubly-Linked List provides $O(1)$ move-to-front and tail eviction."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Go `LRUCache` implementation, which element is evicted when `c.evictList.Len() >= c.capacity`?",
+      "options": [
+        { "id": "a", "text": "The `Front()` element (HEAD)" },
+        { "id": "b", "text": "The `Back()` element (TAIL)" },
+        { "id": "c", "text": "A random element from `items`" },
+        { "id": "d", "text": "The element with the shortest key string" }
+      ],
+      "answer": ["b"],
+      "explanation": "Accessed and newly inserted items are placed at the `Front()` (MRU), so the `Back()` (TAIL) holds the Least Recently Used item."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Redis `maxmemory-policy` returns an OOM error on writes instead of silently dropping keys?",
+      "options": [
+        { "id": "a", "text": "allkeys-lru" },
+        { "id": "b", "text": "volatile-ttl" },
+        { "id": "c", "text": "noeviction" },
+        { "id": "d", "text": "allkeys-lfu" }
+      ],
+      "answer": ["c"],
+      "explanation": "`noeviction` refuses write commands with an OOM error when `maxmemory` is reached, protecting stateful data like sessions or queues."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did the Black Friday `allkeys-lru` outage log out 400,000 shoppers mid-checkout?",
+      "options": [
+        { "id": "a", "text": "Product catalog JSON filled the 32 GB Redis cluster, and `allkeys-lru` evicted active user session keys that lacked TTLs" },
+        { "id": "b", "text": "The TLS certificate expired at midnight" },
+        { "id": "c", "text": "PostgreSQL ran `TRUNCATE sessions`" },
+        { "id": "d", "text": "The CDN cached 401 responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating persistent sessions with volatile product caches under `allkeys-lru` allowed catalog growth to evict active session tokens."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If you must temporarily share one Redis instance for both sessions (no TTL) and query caches (with TTL), which policy prevents session eviction?",
+      "options": [
+        { "id": "a", "text": "allkeys-lru" },
+        { "id": "b", "text": "allkeys-lfu" },
+        { "id": "c", "text": "volatile-lru" },
+        { "id": "d", "text": "allkeys-random" }
+      ],
+      "answer": ["c"],
+      "explanation": "`volatile-lru` only evicts keys that have an explicit TTL set, leaving non-expiring session keys untouched (though physical cluster isolation is still preferred)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A nightly audit script scans 10 million cold user records once through an LRU cache, causing morning API latency to spike 500%. What happened?",
+      "options": [
+        { "id": "a", "text": "Cache Penetration" },
+        { "id": "b", "text": "LRU Cache Pollution (scan resistance failure), where cold one-off reads displaced hot profiles" },
+        { "id": "c", "text": "DNS TTL expiration" },
+        { "id": "d", "text": "TCP Keep-Alive race" }
+      ],
+      "answer": ["b"],
+      "explanation": "LRU ranks purely by recency, so a massive one-off scan flushes frequently accessed hot keys out of RAM; LFU resists this by tracking access frequency."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Redis eviction policy prioritizes dropping keys with the shortest remaining Time-To-Live?",
+      "options": [
+        { "id": "a", "text": "allkeys-lfu" },
+        { "id": "b", "text": "volatile-ttl" },
+        { "id": "c", "text": "noeviction" },
+        { "id": "d", "text": "volatile-random" }
+      ],
+      "answer": ["b"],
+      "explanation": "`volatile-ttl` inspects keys with an explicit TTL and evicts those closest to natural expiration first."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you never run `redis.keys('tenant_12:*')` to invalidate keys in a 20-million-key production Redis?",
+      "options": [
+        { "id": "a", "text": "`KEYS` only deletes keys on replica nodes" },
+        { "id": "b", "text": "`KEYS` performs a blocking O(N) scan of the entire keyspace on Redis's single-threaded event loop, freezing all traffic" },
+        { "id": "c", "text": "`KEYS` corrupts RDB snapshots" },
+        { "id": "d", "text": "`KEYS` is limited to 10 results" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because Redis executes commands on a single main thread, an $O(N)$ `KEYS` scan across millions of keys stalls every concurrent client for seconds."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the non-blocking cursor-based alternative to `KEYS` in Redis?",
+      "options": [
+        { "id": "a", "text": "FLUSHDB" },
+        { "id": "b", "text": "SCAN" },
+        { "id": "c", "text": "DUMP" },
+        { "id": "d", "text": "MONITOR" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SCAN` iterates incrementally with a cursor, returning small batches per call so Redis's event loop stays responsive."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Tag-Based Invalidation (Surrogate Keys) invalidate all category/search caches containing Product #42?",
+      "options": [
+        { "id": "a", "text": "By running `KEYS *42*`" },
+        { "id": "b", "text": "By storing linked cache keys in a Redis Set `tag:prod:42`, then reading `SMEMBERS` and deleting them in one `DEL`" },
+        { "id": "c", "text": "By restarting the Redis server" },
+        { "id": "d", "text": "By setting `maxmemory 0`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Surrogate tag sets maintain an explicit reverse index from entity tag to cache keys, enabling fast targeted invalidation."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In `TaggedCacheManager.setWithTags`, setting an expiration on `tag:${tag}` (`ttlSeconds * 2`) prevents abandoned tag sets from leaking memory forever.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without an expiration on the tag Set itself, keys that naturally expire via TTL would leave orphaned references in the tag Set indefinitely."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Python FastAPI `update_product` example, why does it call `redis_client.publish('cache:invalidation:channel', ...)` after `redis_client.delete`?",
+      "options": [
+        { "id": "a", "text": "To notify all application pods to purge their local in-process L1 caches" },
+        { "id": "b", "text": "To back up the database to S3" },
+        { "id": "c", "text": "To trigger `allkeys-lru` eviction" },
+        { "id": "d", "text": "To increment the product's price" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting from Redis L2 does not clear each pod's local RAM; Pub/Sub broadcasts the purge event to all running pods."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Redis `allkeys-lru` is the recommended default `maxmemory-policy` for a dedicated, general-purpose application query cache.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For a dedicated volatile cache cluster, `allkeys-lru` automatically evicts least-recently-used entries when memory fills up."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens in the Go `LRUCache.Get` method when a key is found?",
+      "options": [
+        { "id": "a", "text": "The node is moved to the back of `evictList`" },
+        { "id": "b", "text": "The node is moved to the front (`MoveToFront`) of `evictList` as Most Recently Used" },
+        { "id": "c", "text": "The node is deleted and re-inserted" },
+        { "id": "d", "text": "The capacity is doubled" }
+      ],
+      "answer": ["b"],
+      "explanation": "`MoveToFront` marks the accessed entry as Most Recently Used in $O(1)$ time while keeping the mutex lock held."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "LFU (Least Frequently Used) tracks how often a key is accessed rather than only how recently it was accessed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "LFU uses access-frequency counters (with decay in Redis) so heavily used keys survive occasional cold scans."
+    }
+  ]
+}

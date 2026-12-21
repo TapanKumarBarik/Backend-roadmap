@@ -1,5 +1,28 @@
 # Capstone: Production-Grade Resilient API Gateway & Service Engine
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 11 of 11** · Prerequisites: All Track 02 modules (`00-validation-fundamentals` through `09-openapi-standards`)
+
+> [!sixty]
+> 1. **Order the middleware onion from cheap perimeter to expensive core.** Recovery → Request ID → Pre-Auth Rate Limit → Auth & RBAC → Context Timeout (`3s`) protects CPU and DB pools from floods.
+> 2. **Keep Domain Services 100% HTTP-ignorant.** Services accept primitives and `context.Context` and raise typed domain errors (`OrderNotFoundError`), which Handlers map centrally to RFC 9457 status codes.
+> 3. **Propagate context deadlines and `AbortSignal` into every DB call.** Passing `r.Context()` / `AbortSignal` ensures disconnected clients immediately cancel Postgres queries instead of leaking zombie locks.
+> 4. **Normalize and validate at the boundary using allowlists and integer cents.** Store `amount_cents` as positive integers and trim/normalize strings before domain logic executes.
+> 5. **Enforce keyset pagination and idempotency on production endpoints.** Pair `WHERE id < :cursor LIMIT N` ($O(\log N)$) with `Idempotency-Key` deduplication to survive retries and scale cleanly.
+
+## Roadmap
+
+In this capstone, you synthesize all 10 Track 02 modules into a single resilient, production-grade Order API Engine in Go, TypeScript/Express, and Python/FastAPI.
+
+After this lecture you will be able to:
+- Wire a complete onion middleware pipeline with Panic Recovery, Request ID, Rate Limiting, Auth, and Context Timeouts.
+- Enforce strict 3-tier boundaries (Handler → Service → Repository) with centralized RFC 9457 (`application/problem+json`) error mapping.
+- Propagate request cancellation (`ctx.Done()`, `AbortController`) and keyset pagination through repositories to prevent connection-pool exhaustion.
+- Verify `201 Created` + `Location`, `422` RFC 9457 validation errors, and `304 Not Modified` ETag revalidation end-to-end with `curl`.
+
+> [!key]
+> A production API layer converts chaotic network bytes into deterministic, context-bounded, RFC 9457-compliant domain operations without leaking HTTP into business logic.
+
 > [!TIP]
 > **The Golden Rule:** A production API layer is an invariant-enforcement engine. Never let HTTP transport details bleed into domain logic, never let database queries bypass context deadlines, and never emit unstructured errors. Every layer exists to convert chaos from the network into deterministic, typed, and observable business operations.
 
@@ -36,6 +59,12 @@ flowchart TD
     class Handler,Service,Repo app;
     class DB storage;
 ```
+
+> [!model]
+> Think of the complete API Engine like **a submarine with watertight bulkheads**: the outer hull (Middleware Onion) absorbs storms, rate-limits floods, and stamps a trace ID; the bulkheads (Handler → Service → Repository) isolate HTTP from business rules; and the emergency blow valve (`context.WithTimeout` / `AbortSignal`) immediately vents abandoned work if the client drops.
+
+> [!pitfall]
+> **Placing Auth before Rate Limiting or ignoring `ctx.Done()` in Repositories.** Verifying `RS256`/`Ed25519` JWTs before rate limiting lets DDoS traffic peg CPU at 100%, while ignoring request context lets repeated mobile retries pile up 1,200 locked Postgres connections (`504` outage).
 
 ### Architectural Layer Contracts
 
@@ -645,6 +674,82 @@ ETag: "w/etag-ord-12345"
 **Scenario:** A developer stores the authenticated `current_user` in a package-level global variable inside an asynchronous Node.js or concurrent Go web server so handlers can access it without passing it down the parameter tree. What severe bug occurs immediately in production?
 
 **Correct Analysis:** Concurrency race conditions. Multiple simultaneous requests executing on the server will overwrite the shared global variable. Request A's user will silently bleed into Request B's processing flow, allowing a low-privilege user to execute administrative orders belonging to another tenant. Request context must always be scoped to the specific execution context (`context.Context` in Go, `AsyncLocalStorage` in Node.js, or Dependency Injection in FastAPI).
+</details>
+
+---
+
+> [!cheatsheet] Track 02 Capstone API Engine — Master Cheat Sheet
+> ### 1. End-to-End Request Architecture
+> - **Middleware Onion:** `Recovery (500)` → `Request ID` → `CORS` → `Rate Limit (429)` → `Auth (401/403)` → `Context Timeout (3s)`.
+> - **App Boundaries:** `Handler` (DTO + RFC 9457) → `Service` (HTTP-ignorant invariants + Unit of Work) → `Repository` (Keyset SQL + `ctx`).
+>
+> ### 2. Resilience & Contract Standards
+> - **RFC 9457 Errors:** `application/problem+json` with `type`, `title`, `status`, `detail`, `instance`.
+> - **Context Cancellation:** Pass `r.Context()` / `AbortSignal` to every DB query; pair with `Idempotency-Key` for safe retries.
+> - **CRUD & Pagination:** `201 Created` + `Location`, integer `amount_cents`, `O(log N)` keyset cursors.
+>
+> ### 3. Capstone Production Checklist
+> - [ ] `PanicRecoveryMiddleware` wraps the entire pipeline outermost
+> - [ ] `TimeoutMiddleware` (`3s`) and client-disconnect `AbortController` propagate to repositories
+> - [ ] Domain errors map centrally to `application/problem+json` (`404`, `422`, `504`)
+> - [ ] Endpoints verified with `curl` for `201` + `Location`, `422` RFC 9457, and `304` ETag
+
+---
+
+## Interview questions
+
+> [!interview]
+> **During a flash sale, clients time out at 5s and retry repeatedly, exhausting all 1,200 Postgres connections. Walk through the full architectural fix.**  
+> First, propagate `r.Context()` / `AbortSignal` from the HTTP handler through the service layer directly into `db.QueryContext(ctx)` so disconnected clients trigger an immediate `ROLLBACK` instead of zombie 38s queries. Second, wrap the handler pipeline in a strict `TimeoutMiddleware` (e.g., 3s). Third, require an `Idempotency-Key` header on `POST /v1/orders` backed by Redis so client retries don't create duplicate orders.
+
+> [!interview]
+> **Why must `RateLimitMiddleware` sit *outside* `AuthMiddleware` when verifying `RS256` or `Ed25519` JWTs?**  
+> Asymmetric signature verification (`RS256`/`Ed25519`) is CPU-intensive. If an attacker floods 100,000 invalid JWTs per second and Auth runs before Rate Limiting, the server burns 100% CPU verifying bogus signatures before throttling ever triggers. Rate limiting at the outer perimeter drops floods with `429` in microseconds.
+
+> [!interview]
+> **How do you structure error handling across a 3-tier Go, TypeScript, or FastAPI service so business logic stays HTTP-ignorant?**  
+> The Service layer raises or returns typed domain errors (`ErrInvalidOrderData`, `OrderNotFoundError`) with zero HTTP imports. A centralized error mapper in the HTTP layer (Express error middleware, FastAPI `@app.exception_handler`, or Go `WriteRFC9457` switch) translates each domain error into the appropriate HTTP status code and `application/problem+json` payload.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone API Engine Quiz](/practice/quiz/backend-api-capstone-project/).
+
+<details>
+<summary><strong>1. In the Capstone Go engine, what happens if `MemoryOrderRepo.Create` receives a canceled `ctx`?</strong></summary>
+
+`select { case <-ctx.Done(): return ctx.Err() }` immediately aborts the operation and returns `context.Canceled` or `context.DeadlineExceeded` (`504 Gateway Timeout`).
+</details>
+
+<details>
+<summary><strong>2. Why does the Capstone model order totals as `amount_cents` (`int64` / `int`) instead of floats?</strong></summary>
+
+To eliminate IEEE 754 binary floating-point rounding drift in financial calculations.
+</details>
+
+<details>
+<summary><strong>3. Which middleware in the Capstone Express app aborts downstream work when a client drops the TCP connection early?</strong></summary>
+
+The `AbortController` middleware listening to `req.on('close', ...)` and calling `ac.abort()` if `!res.writableEnded`.
+</details>
+
+<details>
+<summary><strong>4. What five fields appear in the Capstone's RFC 9457 `Problem Details` error response?</strong></summary>
+
+`type`, `title`, `status`, `detail`, and `instance` (served with `Content-Type: application/problem+json`).
+</details>
+
+<details>
+<summary><strong>5. Why does `OrderService` in all three languages avoid importing `net/http`, `express`, or `fastapi`?</strong></summary>
+
+To keep domain invariants 100% transport-agnostic so the exact same service can be invoked by HTTP handlers, background workers, or message consumers.
+</details>
+
+<details>
+<summary><strong>6. Which HTTP status code and header confirm that `GET /v1/orders/{id}` matched the client's `If-None-Match` ETag?</strong></summary>
+
+`304 Not Modified` with the matching `ETag` header and an empty response body.
 </details>
 
 ---

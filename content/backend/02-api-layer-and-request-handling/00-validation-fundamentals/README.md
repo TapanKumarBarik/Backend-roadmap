@@ -1,5 +1,28 @@
 # Module 00: Validation Fundamentals
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 1 of 11** · Prerequisites: HTTP protocol basics, JSON request/response structure (`01-request-response-fundamentals`)
+
+> [!sixty]
+> 1. **Validation is a security boundary, not a UX feature.** Client-side HTML/JS checks are trivially bypassed with `curl` or proxy tools, so every API endpoint must enforce strict server-side validation.
+> 2. **Enforce three distinct validation tiers.** Check primitive **Type** (400/422), **Syntactic** format like RFC 5322 email (422), and **Semantic** business rules like positive quantities or past birth dates (422).
+> 3. **Always use strict allowlists (whitelisting).** Define exact permitted fields, types, and bounds, stripping or rejecting unknown keys rather than trying to blacklist known bad patterns.
+> 4. **Cap payload and string sizes at the edge.** Enforce body limits (e.g., `100kb`) and `.max()` string lengths before `JSON.parse()` to prevent memory-bomb OOM crashes (`Exit 137`).
+> 5. **Return structured RFC 9457 field-level errors.** Provide `type`, `title`, `status`, and an `errors` array with exact `field` and `reason` entries instead of vague `"Validation error"` strings.
+
+## Roadmap
+
+Every production API sits directly on the untrusted internet where malformed JSON, negative quantities, and oversized payloads arrive constantly.
+
+After this lecture you will be able to:
+- Separate client-side UX feedback from mandatory server-side security boundaries.
+- Classify and implement Type, Syntactic, Semantic, and Cross-Field validation tiers using Zod, Pydantic v2, or Go `validator`.
+- Prevent negative-quantity billing exploits and `JSON.parse()` OOM crashes with numeric bounds and payload size limits.
+- Return machine-readable RFC 9457 (`application/problem+json`) field-level validation error responses.
+
+> [!key]
+> Never trust client-side checks—treat every incoming HTTP body as untrusted bytes and enforce strict allowlist, bound, and size limits at the API boundary.
+
 ## Why This Matters
 
 Every request arriving at your server is untrusted bytes sent by strangers over the internet. Before a single line of business logic executes or a single database transaction begins, your application must answer: **is this data safe, well-formed, and structurally valid?**
@@ -37,6 +60,12 @@ flowchart LR
     style T3 fill:#e0e7ff,stroke:#6366f1,stroke-width:2px
     style Safe fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
+
+> [!model]
+> Think of API validation like **airport security screening**: Tier 1 (Type) checks that you actually brought a valid boarding pass and not a grocery receipt, Tier 2 (Syntactic) verifies the barcode and date format, and Tier 3 (Semantic) confirms the flight hasn't already departed and you're at the right terminal.
+
+> [!pitfall]
+> **Relying on client-side form constraints or denylists.** HTML attributes like `min="1"` and regex blacklists for `<script>` are bypassed in seconds via `curl` or casing tricks—always enforce positive bounds, strict allowlists, and body size caps on the server.
 
 ---
 
@@ -335,9 +364,86 @@ However, they violate the **semantic business rule** that `check_out` must be st
 
 ---
 
+> [!cheatsheet] Validation Fundamentals — Master Cheat Sheet
+> ### 1. The 3 Validation Tiers
+> - **Tier 1 (Type):** Expected primitive/JSON structure → `400 Bad Request` (malformed JSON) or `422`.
+> - **Tier 2 (Syntactic):** Format/regex/enum constraints (email, UUID, ISO date) → `422 Unprocessable Entity`.
+> - **Tier 3 (Semantic & Cross-Field):** Real-world logic (`qty > 0`, `check_out > check_in`, `birth_date < today`) → `422`.
+>
+> ### 2. Security & Stability Rules
+> - **Allowlist over Denylist:** Explicitly declare permitted fields and reject/strip unknown keys.
+> - **Memory & Numeric Bounds:** Cap request body size at proxy/middleware (`100kb`) and enforce `.max()` on strings/arrays and `.positive()` on quantities.
+> - **RFC 9457 Errors:** Return `application/problem+json` with `errors: [{ field, reason }]`.
+>
+> ### 3. Production Checklist
+> - [ ] Body size limit configured before JSON parsing (`express.json({ limit: '100kb' })`)
+> - [ ] Strict schema allowlist rejects or strips extra fields
+> - [ ] Numeric quantities and prices enforce explicit lower and upper bounds
+> - [ ] Malformed JSON returns `400` and schema failures return `422` with field paths
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is client-side validation insufficient even if your React/TypeScript frontend shares the exact same Zod schema as your backend?**  
+> Because the browser environment is controlled by the user. Anyone can bypass the UI completely using `curl`, Postman, or a Python script, or intercept and tamper with requests via a proxy like Burp Suite. Client-side validation improves UX with instant feedback, while server-side validation is the mandatory security and data-integrity boundary.
+
+> [!interview]
+> **How do you decide between returning `400 Bad Request` and `422 Unprocessable Entity` for invalid input?**  
+> Return `400 Bad Request` when the request is syntactically unreadable at the transport/parser level (e.g., truncated or malformed JSON, wrong `Content-Type`). Return `422 Unprocessable Entity` when the JSON parses cleanly into valid syntax, but the payload fails schema, format, or semantic business rules (e.g., `quantity: -2` or invalid email).
+
+> [!interview]
+> **An attacker sends a 100 MB JSON string in a comment field and crashes your Node.js/Python pods with `Exit 137` (OOMKilled). How do you prevent this?**  
+> Enforce defense in depth at two layers: first, configure a strict body size limit at the reverse proxy and HTTP framework middleware (e.g., `100kb` max body) so oversized streams are rejected before `JSON.parse()` allocates heap memory; second, enforce `.max()` length bounds on every string and array field in the validation schema.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Validation Fundamentals Quiz](/practice/quiz/backend-api-validation-fundamentals/).
+
+<details>
+<summary><strong>1. Why did the negative-quantity shopping cart exploit succeed even though the HTML form had <code>min="1"</code>?</strong></summary>
+
+Because HTML attributes only constrain the browser UI; the attacker sent `quantity: -2` directly via `curl`/Python, and the backend multiplied `price * quantity` without enforcing `quantity > 0`.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between Tier 2 (Syntactic) and Tier 3 (Semantic) validation?</strong></summary>
+
+Tier 2 checks format/structure (e.g., `"2099-01-01"` is a valid `YYYY-MM-DD` date), while Tier 3 checks real-world business logic in context (e.g., `birth_date` must be in the past, or `check_out > check_in`).
+</details>
+
+<details>
+<summary><strong>3. Why is whitelisting (allowlisting) preferred over blacklisting (denylisting) for API input?</strong></summary>
+
+Blacklists only block known bad strings and are easily bypassed with encoding or casing tricks, whereas allowlists strictly define permitted fields, types, and ranges and reject everything else by default.
+</details>
+
+<details>
+<summary><strong>4. Which HTTP status code should be returned for truncated/malformed JSON vs. a valid JSON payload with an invalid email?</strong></summary>
+
+`400 Bad Request` for malformed JSON that fails parsing, and `422 Unprocessable Entity` for syntactically valid JSON that fails schema or semantic validation.
+</details>
+
+<details>
+<summary><strong>5. Why should you configure body size limits in middleware before schema validation runs?</strong></summary>
+
+Because `JSON.parse()` / JSON decoding buffers and parses the entire payload into memory before your schema validator inspects field lengths, allowing a 100 MB payload to OOM-kill the process first.
+</details>
+
+<details>
+<summary><strong>6. What standard format should APIs use when returning field-level validation errors?</strong></summary>
+
+RFC 9457 (`application/problem+json`) with `type`, `title`, `status`, `detail`, and an `errors` array identifying each failing `field` and `reason`.
+</details>
+
+---
+
 ## Free PDF Notes
 
-Download these notes as a printable PDF, with every diagram and interview question: [SD-C-010: API Request Validation](https://backendroadmap.com/notes/system-design/SD-C-010.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview question: [SD-C-010: API Request Validation](/notes/system-design/SD-C-010.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

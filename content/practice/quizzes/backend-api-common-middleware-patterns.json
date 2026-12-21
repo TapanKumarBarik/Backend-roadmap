@@ -1,0 +1,213 @@
+{
+  "title": "Common Middleware Patterns",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/02-api-layer-and-request-handling/04-common-middleware-patterns/README.md",
+  "description": "Production middleware ordering, perimeter rate limiting before auth, CORS preflight handling, sliding window vs fixed window, CSRF vs Bearer, and compression placement.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must Rate Limiting be placed BEFORE Authentication middleware in a production pipeline?",
+      "options": [
+        { "id": "a", "text": "Rate limiters need the decoded JWT payload to count IPs" },
+        { "id": "b", "text": "So volumetric attacks are dropped with 429 at the perimeter before triggering expensive DB lookups and bcrypt hashing" },
+        { "id": "c", "text": "Authentication middleware strips X-RateLimit headers" },
+        { "id": "d", "text": "Browsers reject 429 responses unless Auth runs after" }
+      ],
+      "answer": ["b"],
+      "explanation": "Putting Rate Limiting inside Auth lets attackers burn 100% CPU on `bcrypt` and DB queries before being throttled."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when `AuthMiddleware` is registered BEFORE `CORSMiddleware`?",
+      "options": [
+        { "id": "a", "text": "Browser OPTIONS preflight requests (which lack Authorization headers) fail with 401 and block the real request" },
+        { "id": "b", "text": "Gzip compression stops working" },
+        { "id": "c", "text": "The server returns 204 No Content for every POST" },
+        { "id": "d", "text": "X-Request-ID is duplicated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Browsers omit credentials on `OPTIONS` preflight requests, so Auth rejects them with `401` before CORS can respond with `204` and `Access-Control-Allow-*`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which HTTP status code should CORS middleware return when handling a valid `OPTIONS` preflight request?",
+      "options": [
+        { "id": "a", "text": "204 No Content" },
+        { "id": "b", "text": "401 Unauthorized" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["a"],
+      "explanation": "CORS preflight responses return `204 No Content` (or `200`) with `Access-Control-Allow-*` headers without invoking deeper app handlers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the burst-boundary vulnerability in Fixed Window rate limiting (e.g., 100 req/min)?",
+      "options": [
+        { "id": "a", "text": "It blocks legitimate users at midnight" },
+        { "id": "b", "text": "An attacker can send 100 requests at 12:00:59 and 100 more at 12:01:01—achieving 200 requests in 2 seconds" },
+        { "id": "c", "text": "It leaks JWT secrets in headers" },
+        { "id": "d", "text": "It only works over HTTP/1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because counters reset at rigid clock boundaries, traffic straddling the boundary can double the intended rate."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which rate-limiting algorithms eliminate the 2x boundary burst problem of Fixed Windows?",
+      "options": [
+        { "id": "a", "text": "Sliding Window Counter or Token Bucket" },
+        { "id": "b", "text": "Round-Robin DNS" },
+        { "id": "c", "text": "NFKC Unicode Normalization" },
+        { "id": "d", "text": "Gzip Level 5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sliding Window and Token Bucket algorithms enforce limits over rolling time slices rather than rigid clock resets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why are APIs authenticated purely via `Authorization: Bearer <JWT>` immune to classic CSRF attacks?",
+      "options": [
+        { "id": "a", "text": "JWTs are encrypted with TLS 1.3" },
+        { "id": "b", "text": "Browsers automatically attach session cookies on cross-origin forms, but never auto-attach Authorization headers" },
+        { "id": "c", "text": "Bearer tokens expire every 100ms" },
+        { "id": "d", "text": "CORS disables POST requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "CSRF relies on browsers automatically sending cookies to a target origin; explicit `Authorization` headers are never sent automatically by forms."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where should response compression middleware (Gzip/Brotli) sit in the onion pipeline?",
+      "options": [
+        { "id": "a", "text": "Outermost, before Panic Recovery" },
+        { "id": "b", "text": "Near the inner core (executed last on egress after the body is serialized and headers/status are set)" },
+        { "id": "c", "text": "Inside the database driver" },
+        { "id": "d", "text": "Before CORS preflight" }
+      ],
+      "answer": ["b"],
+      "explanation": "Compression needs the finalized response body on egress so it can compress bytes and set `Content-Encoding` and `Content-Length`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which security response header prevents browsers from MIME-sniffing a response away from its declared `Content-Type`?",
+      "options": [
+        { "id": "a", "text": "X-Frame-Options: DENY" },
+        { "id": "b", "text": "X-Content-Type-Options: nosniff" },
+        { "id": "c", "text": "X-Request-ID" },
+        { "id": "d", "text": "Retry-After" }
+      ],
+      "answer": ["b"],
+      "explanation": "`X-Content-Type-Options: nosniff` instructs browsers to strictly honor the declared `Content-Type`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which header enforces HTTPS-only connections for a domain over a specified `max-age`?",
+      "options": [
+        { "id": "a", "text": "Strict-Transport-Security" },
+        { "id": "b", "text": "Access-Control-Allow-Origin" },
+        { "id": "c", "text": "X-RateLimit-Remaining" },
+        { "id": "d", "text": "Content-Encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Strict-Transport-Security` (HSTS) tells browsers to only connect via HTTPS for `max-age` seconds."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Express.js, which popular middleware package sets HSTS, `nosniff`, `X-Frame-Options`, and CSP headers in one call?",
+      "options": [
+        { "id": "a", "text": "compression" },
+        { "id": "b", "text": "helmet" },
+        { "id": "c", "text": "zod" },
+        { "id": "d", "text": "cookie-parser" }
+      ],
+      "answer": ["b"],
+      "explanation": "`helmet()` configures standard HTTP security headers for Express applications."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which header should a rate limiter include on `429 Too Many Requests` to tell well-behaved clients how long to wait before retrying?",
+      "options": [
+        { "id": "a", "text": "X-Frame-Options" },
+        { "id": "b", "text": "Retry-After" },
+        { "id": "c", "text": "WWW-Authenticate" },
+        { "id": "d", "text": "Content-Disposition" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Retry-After` communicates the backoff duration in seconds (or HTTP date) when returning `429`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Go `chi` example, what is the purpose of `middleware.RealIP` before `middleware.Logger` and rate limiting?",
+      "options": [
+        { "id": "a", "text": "It assigns a random IPv6 address to every request" },
+        { "id": "b", "text": "It extracts the client IP from proxy headers like X-Forwarded-For / X-Real-IP" },
+        { "id": "c", "text": "It performs DNS reverse lookups on every request" },
+        { "id": "d", "text": "It disables Keep-Alive" }
+      ],
+      "answer": ["b"],
+      "explanation": "`middleware.RealIP` resolves the originating client IP from trusted proxy headers so logging and IP-based rate limiting work behind load balancers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In FastAPI, what does `GZipMiddleware(minimum_size=1000)` do?",
+      "options": [
+        { "id": "a", "text": "Rejects requests larger than 1000 bytes" },
+        { "id": "b", "text": "Compresses responses with Gzip only when the body is at least 1000 bytes" },
+        { "id": "c", "text": "Decompresses incoming SQL queries" },
+        { "id": "d", "text": "Limits rate limiting windows to 1000ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Compressing tiny payloads wastes CPU and can even increase size; `minimum_size=1000` skips Gzip for small responses."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Correlation ID (`X-Request-ID`) middleware should run near the outer edge so even `429` and `401` rejections include a trace ID.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Placing Correlation ID outside CORS, Rate Limiting, and Auth ensures every response and log entry is traceable."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "`X-Frame-Options: DENY` helps prevent clickjacking by forbidding browsers from embedding your API/page in an `<iframe>`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. `DENY` blocks all framing of the response."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the canonical 6-middleware order, which middleware sits innermost right before the route handler?",
+      "options": [
+        { "id": "a", "text": "Panic Recovery" },
+        { "id": "b", "text": "CORS Preflight" },
+        { "id": "c", "text": "Rate Limiter" },
+        { "id": "d", "text": "Authentication" }
+      ],
+      "answer": ["d"],
+      "explanation": "Authentication sits innermost among the 6 core security/observability layers so Recovery, Request ID, CORS, Rate Limiting, and Logging all wrap it."
+    }
+  ]
+}

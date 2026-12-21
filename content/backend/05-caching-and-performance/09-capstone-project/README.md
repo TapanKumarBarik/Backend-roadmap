@@ -1,7 +1,30 @@
 # Capstone: High-Throughput Resilient Performance & Caching Engine
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 10 of 10** · Prerequisites: [00-caching-fundamentals](../00-caching-fundamentals/README.md) through [08-profiling-and-performance-testing](../08-profiling-and-performance-testing/README.md)
+
+> [!sixty]
+> 1. **High-scale performance is defense-in-depth, not one magic cache.** Combine L1 in-process LRU (`<100 ns`), L2 Redis with jittered TTLs (`~1 ms`), `singleflight` coalescing, eager SQL `JOIN`s, and bounded PgBouncer pools.
+> 2. **Eliminate N+1 queries before caching.** Replacing 52 N+1 queries with 1 `LEFT JOIN` + `GROUP BY` protects cold misses and cuts DB load by 98%.
+> 3. **Never mix synchronous drivers into `async def` or Node.js routes.** Calling `psycopg2` or `bcrypt.compareSync` inside an async handler blocks the single event-loop thread and stalls all concurrent sockets.
+> 4. **Match PgBouncer pool mode to PostgreSQL lock scope.** In `transaction` pooling mode, session-level `pg_advisory_lock()` leaks across tenants; use `pg_advisory_xact_lock()` or `session` mode.
+> 5. **Validate the full stack with benchmarks.** Combining these patterns lifts throughput from 85 RPS to 6,400 RPS ($75\times$) and drops `p99` from 4,200 ms timeouts to 14.2 ms.
+
 > [!TIP]
 > **The Golden Rule:** High-scale backend performance is an engineering discipline, not an accident. Diagnose bottlenecks using sampling profilers (**Flame Graphs**) and percentiles (**p95/p99**), eliminate N+1 database roundtrips using eager joins, protect databases with **Two-Tier Caching (L1 + L2)** and **Singleflight Stampede Protection**, and never execute blocking CPU work inside an asynchronous event loop.
+
+## Roadmap
+
+This capstone synthesizes every pattern from Track 05 into a production-grade event dashboard engine capable of surviving flash-sale traffic bursts without connection-pool collapse or stampedes.
+
+After this lecture you will be able to:
+- Architect a complete defense-in-depth read path: L1 LRU $\rightarrow$ L2 Redis (jittered TTL) $\rightarrow$ `singleflight` $\rightarrow$ PgBouncer $\rightarrow$ eager SQL `JOIN`.
+- Diagnose and fix compound production outages involving N+1 queries, sync event-loop blocking, and unbounded DB connections.
+- Implement the full Go, TypeScript, and Python/FastAPI resilient engine with `X-Cache-Tier` / `X-Cache-Status` observability headers.
+- Avoid subtle production traps like synchronous DB drivers in `async` endpoints and session-scoped advisory locks under PgBouncer `transaction` pooling.
+
+> [!key]
+> Resilient performance requires fixing every layer together: eager single-query SQL, bounded PgBouncer pools, non-blocking async I/O, and jittered L1+L2 caching guarded by `singleflight`.
 
 ---
 
@@ -25,6 +48,12 @@ flowchart TD
     class L2 l2;
     class PG db;
 ```
+
+> [!model]
+> Think of the **Capstone Performance Engine** like **a stadium entry gate with three checkpoints**: 90% of fans breeze through the fast-pass lane (L1 RAM), the rest clear the ticket scanner in 1 ms (L2 Redis), and if a VIP bus arrives simultaneously (`singleflight`), one usher verifies the manifest via a single consolidated call (eager SQL `JOIN` through PgBouncer) instead of 10,000 fans rushing the box office.
+
+> [!pitfall]
+> **Putting `psycopg2` inside `async def` or using `pg_advisory_lock()` under PgBouncer `transaction` pooling.** Sync DB drivers serialize an entire `asyncio` event loop into single-threaded execution, and session-scoped advisory locks stay pinned on a recycled PgBouncer backend connection after commit, causing phantom cross-tenant lockouts.
 
 ---
 
@@ -411,6 +440,84 @@ X-Cache-Status: HIT
 **Scenario:** An application switches PgBouncer to `transaction` pooling mode. The application uses PostgreSQL session-level advisory locks (`pg_advisory_lock()`). Strange locking conflicts appear in production. Why?
 
 **Correct Analysis:** Advisory Lock Disassociation. In `transaction` pooling mode, PgBouncer reclaims the physical database connection as soon as a transaction commits. Because `pg_advisory_lock()` is bound to the *session* (the physical connection) rather than the transaction, the lock remains held on a connection that has now been reassigned to a completely different tenant or request! In `transaction` pooling mode, applications must use transaction-level locks (`pg_advisory_xact_lock()`) or switch PgBouncer to `session` pooling mode.
+</details>
+
+---
+
+> [!cheatsheet] Track 05 Capstone — Master Cheat Sheet
+> ### 1. End-to-End Defense-in-Depth Stack
+> - **L1 In-Process LRU (`<100 ns`):** Bounded `max` size, 15s safety TTL, Pub/Sub purge.
+> - **L2 Distributed Redis (`~1 ms`):** Jittered TTL (`base +/- rand`), scoped keys (`event:dash:<id>`).
+> - **Miss Guard:** `singleflight` / in-flight Promise coalescing.
+> - **Data Layer:** Single `JOIN` (zero N+1), bounded PgBouncer / `asyncpg` pool (`max: 25–30`).
+>
+> ### 2. Critical Production Traps
+> - **Sync Driver in Async Route:** `psycopg2` in `async def` blocks the whole event loop $\rightarrow$ use `asyncpg`.
+> - **PgBouncer `transaction` Mode + Session Locks:** `pg_advisory_lock()` leaks across requests $\rightarrow$ use `pg_advisory_xact_lock()`.
+> - **Unbounded Connections:** 10k req/s without pooling crashes Postgres (`1,200` slots exhausted).
+>
+> ### 3. Capstone Readiness Checklist
+> - [ ] Replace all N+1 loops with eager `JOIN` / `GROUP BY` queries
+> - [ ] Enforce bounded DB connection pools (`max: 25–30`) and `command_timeout`
+> - [ ] Verify L1 + L2 + `singleflight` + TTL jitter on every hot read endpoint
+> - [ ] Confirm 100% non-blocking async drivers & offloaded crypto/CPU work
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk through how you would rescue an endpoint that collapses at 10,000 req/s with 41 N+1 queries, sync `bcrypt`, and no connection pool.**  
+> Fix all three layers systematically: (1) collapse the 41 N+1 queries into one eager SQL `JOIN` + `GROUP BY`, (2) offload `bcrypt` to a worker thread pool so the event loop stays non-blocking for `/healthz` and I/O, (3) cap DB connections via PgBouncer (`max: 25–32`), and (4) add L1 (15s TTL) + L2 Redis (jittered TTL) with `singleflight` coalescing.
+
+> [!interview]
+> **Why does installing `psycopg2` inside a FastAPI `async def` route destroy concurrency under 100 simultaneous requests?**  
+> `psycopg2` performs synchronous blocking network I/O on the OS thread. Calling it inside `async def` prevents the `asyncio` event loop from yielding to other coroutines, turning the entire server into a sequential single-threaded queue. Use a native async driver like `asyncpg`.
+
+> [!interview]
+> **Your team enabled PgBouncer in `transaction` pooling mode and started seeing mysterious cross-tenant deadlocks with `pg_advisory_lock()`. Why?**  
+> `pg_advisory_lock()` is **session-scoped**, while `transaction` pooling returns the physical PostgreSQL connection to the pool as soon as a transaction commits. The lock remains held on that physical connection when PgBouncer hands it to another tenant. Switch to transaction-scoped `pg_advisory_xact_lock()` or use `session` pooling mode.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Track 05 Capstone Quiz](/practice/quiz/backend-cache-capstone-project/).
+
+<details>
+<summary><strong>1. In the Capstone Benchmark Matrix, what happened to `p99` latency and throughput after applying L1+L2, Singleflight, and eager SQL?</strong></summary>
+
+Throughput jumped **$75\times$** (85 RPS $\rightarrow$ 6,400 RPS) and `p99` latency dropped from **4,200 ms timeouts** to **14.2 ms**.
+</details>
+
+<details>
+<summary><strong>2. How did the Go and TypeScript implementations eliminate the 41-query N+1 bug on `/v1/events/:id/dashboard`?</strong></summary>
+
+By replacing the nested loops with a single `LEFT JOIN` + `GROUP BY` SQL query.
+</details>
+
+<details>
+<summary><strong>3. If a hot key with a 200 ms DB query expires under 10,000 req/s without `singleflight`, how many concurrent DB queries fire?</strong></summary>
+
+$10,000 \times 0.2\text{s} = \mathbf{2,000}$ simultaneous queries, saturating the DB connection pool and CPU.
+</details>
+
+<details>
+<summary><strong>4. Why does `psycopg2` inside a FastAPI `async def` route degrade latency to seconds under concurrent load?</strong></summary>
+
+It blocks the single `asyncio` event-loop thread during socket I/O instead of yielding; native async drivers like `asyncpg` must be used.
+</details>
+
+<details>
+<summary><strong>5. Why is `pg_advisory_lock()` unsafe under PgBouncer `transaction` pooling mode?</strong></summary>
+
+`pg_advisory_lock()` is bound to the physical session, which PgBouncer reassigns to other requests after commit; use `pg_advisory_xact_lock()` instead.
+</details>
+
+<details>
+<summary><strong>6. In the Node.js capstone code, why is `inFlightRequests.delete(key)` placed inside a `finally` block?</strong></summary>
+
+To guarantee the in-flight promise is removed whether the DB query succeeds or throws, preventing future requests from awaiting a failed or stale promise.
 </details>
 
 ---

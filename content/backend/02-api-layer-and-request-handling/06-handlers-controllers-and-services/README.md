@@ -1,5 +1,28 @@
 # Module 06: Handlers, Controllers, and Services
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 7 of 11** · Prerequisites: Middleware & request context (`03-middleware-fundamentals`, `05-request-context`)
+
+> [!sixty]
+> 1. **Avoid "Fat Controllers."** Cramming HTTP parsing, SQL queries, and discount rules into one 300-line handler makes business logic impossible to reuse from Kafka consumers or cron jobs.
+> 2. **Split into Handler → Service → Repository.** Handlers translate HTTP into domain calls, Services enforce business invariants and transactions, and Repositories map DB rows to domain entities.
+> 3. **Keep the Service Layer 100% HTTP-ignorant.** Services must never import `Request`, `Response`, or `HTTPException`; they raise domain errors (`InsufficientStockError`) that handlers map to `422`.
+> 4. **The Service Layer owns transaction boundaries.** Multi-repository operations (order + inventory + payment) must share one `BEGIN`/`COMMIT` unit of work orchestrated by the Service.
+> 5. **Mock Repositories cut CI test time from 45 minutes to seconds.** Interface-driven repositories let you unit-test 100% of domain rules in memory without booting Docker Postgres per test.
+
+## Roadmap
+
+When HTTP transport, business invariants, and raw SQL live in the same function, copying an endpoint for mobile or background workers leads to security drift and 45-minute test suites.
+
+After this lecture you will be able to:
+- Separate responsibilities cleanly across HTTP Handlers/Controllers, Domain Services, and Repositories.
+- Prevent duplicated-controller exploits by centralizing business invariants in HTTP-agnostic Services.
+- Map pure domain exceptions (`InsufficientStockError`) centrally to RFC 9457 HTTP status codes.
+- Decide where `BEGIN`/`COMMIT` transaction boundaries belong and when a passthrough Service is unnecessary.
+
+> [!key]
+> Keep Handlers thin, Repositories focused on persistence, and Services 100% HTTP-ignorant so domain invariants and unit tests run anywhere.
+
 ## Why This Matters
 
 In naive codebases, route handlers do everything: parse the HTTP request, validate JSON, execute raw SQL queries, perform domain calculations, and format responses—all crammed into a single 300-line function.
@@ -34,6 +57,12 @@ flowchart LR
     style Transport fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
     style Data fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
+
+> [!model]
+> Think of 3-tier layering like **a restaurant**: the **Handler** is the waiter translating table orders into kitchen tickets, the **Service** is the head chef enforcing recipes and inventory rules without caring whether the order came from dine-in or delivery, and the **Repository** is the pantry runner fetching raw ingredients from cold storage.
+
+> [!pitfall]
+> **Raising `HTTPException` inside a Service or duplicating logic across controllers.** Importing web framework errors into Services locks business rules to HTTP (blocking Kafka/cron reuse), while copy-pasting promo checks between `/web/checkout` and `/mobile/quick-buy` causes `$50k` discount exploits.
 
 ---
 
@@ -350,6 +379,82 @@ The Service layer defines the **Unit of Work**, orchestrating the single atomic 
 If an endpoint merely queries a single database table by primary key (`GET /tags/{id}`) and returns the result with no authorization filtering, invariants, or transformations, introducing a passthrough Service layer that does nothing except call `repo.findById()` is redundant boilerplate ("an anemic service"). 
 
 However, as soon as domain logic, multi-table coordination, or permission checks emerge, it must be promoted to a Service layer.
+</details>
+
+---
+
+> [!cheatsheet] Handlers, Controllers & Services — Master Cheat Sheet
+> ### 1. The 3-Tier Responsibility Split
+> - **Handler / Controller (HTTP Adapter):** Parses HTTP/JSON, calls Service, maps domain errors to HTTP status codes (`201`, `422`). No SQL or business math.
+> - **Service Layer (Domain Engine):** 100% HTTP-ignorant. Enforces business invariants, owns `BEGIN`/`COMMIT` transaction boundaries, raises domain errors.
+> - **Repository Layer (Persistence Gate):** SQL drivers (`pgx`, SQLAlchemy, Prisma), queries, row-to-entity mapping behind an interface.
+>
+> ### 2. Testing & Pragmatism
+> - **Interface-Driven Mocking:** Swap real Postgres repos for in-memory mocks to test domain rules in milliseconds.
+> - **Skip Anemic Services:** Simple read-only `GET /tags/{id}` lookups with zero business rules can call the Repository directly.
+>
+> ### 3. Production Checklist
+> - [ ] Zero `Request`, `Response`, or `HTTPException` imports inside `service/` modules
+> - [ ] All entrypoints (Web, Mobile, Kafka, Cron) call the same authoritative Service method
+> - [ ] Multi-repo writes share a single Service-managed transaction (Unit of Work)
+> - [ ] Repositories sit behind interfaces so Service unit tests run in memory without Docker DB
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is raising `HTTPException(status_code=422)` inside a Service class considered an architectural violation?**  
+> It couples domain logic directly to the HTTP transport layer. If a Kafka consumer, cron job, or gRPC worker later needs the same business rule, it shouldn't have to import FastAPI/Express HTTP primitives. Instead, the Service raises a pure domain exception (`InsufficientStockError`), and the HTTP handler or centralized exception handler maps it to `422`.
+
+> [!interview]
+> **Which layer should own database transaction boundaries (`BEGIN` / `COMMIT` / `ROLLBACK`), and why?**  
+> The **Service Layer**. A single business action often spans multiple repositories (e.g., `orderRepo.create()`, `inventoryRepo.decrement()`, `paymentRepo.charge()`). If each repository committed its own transaction, a payment failure would leave orphaned orders and decremented stock. The Service coordinates the atomic Unit of Work across all repositories.
+
+> [!interview]
+> **When is a Service Layer unnecessary over-engineering?**  
+> For simple, read-only CRUD lookups with zero business invariants, multi-table coordination, or authorization filtering (e.g., `GET /tags/{id}`). Creating a passthrough "anemic service" that only calls `repo.findById()` adds boilerplate without value—promote it to a Service once domain rules emerge.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Handlers, Controllers & Services Quiz](/practice/quiz/backend-api-handlers-controllers-and-services/).
+
+<details>
+<summary><strong>1. What are the three layers in a clean backend architecture and their primary roles?</strong></summary>
+
+Handler/Controller (HTTP transport adapter), Service (HTTP-agnostic business rules & transactions), and Repository (SQL/database persistence).
+</details>
+
+<details>
+<summary><strong>2. Why did the copy-pasted `/mobile/quick-buy` endpoint allow $50,000 in free orders?</strong></summary>
+
+Because the one-time promo code validation lived inside the web checkout controller rather than a shared `OrderService`, and the mobile copy omitted that check.
+</details>
+
+<details>
+<summary><strong>3. What should a Service method do when business inventory is insufficient?</strong></summary>
+
+Return or raise a pure domain error (`ErrInsufficientStock` / `InsufficientStockError`), letting the HTTP handler map it to `422 Unprocessable Entity`.
+</details>
+
+<details>
+<summary><strong>4. How do interface-driven Repositories speed up CI test suites from 45 minutes to ~3 seconds?</strong></summary>
+
+By allowing Service unit tests to inject fast in-memory mock repositories instead of booting real Postgres containers and running migrations for every business-logic test.
+</details>
+
+<details>
+<summary><strong>5. Which layer manages `BEGIN` and `COMMIT` when an operation updates both `orders` and `inventory`?</strong></summary>
+
+The Service Layer (acting as the Unit of Work coordinator across multiple repositories).
+</details>
+
+<details>
+<summary><strong>6. When is it acceptable for a Controller to call a Repository directly without a Service?</strong></summary>
+
+For trivial, read-only lookups (`GET /tags/{id}`) with zero business rules, transformations, or multi-step workflows.
 </details>
 
 ---

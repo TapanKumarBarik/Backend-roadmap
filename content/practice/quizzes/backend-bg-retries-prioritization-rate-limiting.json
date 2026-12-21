@@ -1,0 +1,211 @@
+{
+  "title": "Retries, Prioritization, and Rate Limiting in Queues",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/02-retries-prioritization-and-rate-limiting-in-queues/README.md",
+  "description": "Jittered exponential backoff, transient vs. permanent error classification, idempotency keys, priority queue isolation, distributed token buckets, and Dead-Letter Queues.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "500 background workers all receive HTTP 503 at the exact same second and use fixed 1-second retries (no jitter). What happens 1 second later?",
+      "options": [
+        { "id": "a", "text": "The downstream service recovers smoothly" },
+        { "id": "b", "text": "All 500 workers slam the dependency simultaneously in a thundering herd retry storm" },
+        { "id": "c", "text": "Redis automatically converts the retries into a Chord" },
+        { "id": "d", "text": "The workers switch to HTTP/3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unjittered retries synchronize failed workers so they hit the recovering dependency in lockstep waves, prolonging the outage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which formula represents Full Jitter exponential backoff?",
+      "options": [
+        { "id": "a", "text": "min(cap, base * 2^attempt)" },
+        { "id": "b", "text": "random(0, min(cap, base * 2^attempt))" },
+        { "id": "c", "text": "base * attempt" },
+        { "id": "d", "text": "cap / (attempt + 1)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Full jitter picks a uniform random delay between 0 and the capped exponential ceiling, maximizing spread across workers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Your payment worker receives HTTP `422 Unprocessable Entity` from a payment gateway. What should the worker do?",
+      "options": [
+        { "id": "a", "text": "Retry 10 times with exponential backoff" },
+        { "id": "b", "text": "Do not retry; route directly to the Dead-Letter Queue (DLQ) and emit an alert" },
+        { "id": "c", "text": "Swallow the exception with `except Exception: pass`" },
+        { "id": "d", "text": "Sleep for 60 seconds and re-enqueue to the critical queue" }
+      ],
+      "answer": ["b"],
+      "explanation": "`422` is a permanent semantic/validation error—retrying the exact same invalid payload will never succeed and wastes worker capacity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HTTP status code in the `4xx` range SHOULD be retried with backoff?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "401 Unauthorized" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "429 Too Many Requests" }
+      ],
+      "answer": ["d"],
+      "explanation": "`429 Too Many Requests` indicates temporary rate-limit overload and should be retried after honoring `Retry-After` or applying jittered backoff."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A billing worker calls Stripe without an `Idempotency-Key`, hits a 10-second socket read timeout, and retries twice. Why did customers get triple-charged?",
+      "options": [
+        { "id": "a", "text": "Stripe's API is eventually consistent for 24 hours" },
+        { "id": "b", "text": "A read timeout means the request may have succeeded on Stripe's side even though the response was lost, so retries created new charges" },
+        { "id": "c", "text": "JSON serialization multiplied the amount by 3" },
+        { "id": "d", "text": "Redis duplicated the message 3 times before delivery" }
+      ],
+      "answer": ["b"],
+      "explanation": "Network timeouts leave the server outcome ambiguous. Without a deterministic `Idempotency-Key`, each retry is treated as a brand-new payment."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You configure Celery with `@app.task(rate_limit=\"10/s\")` and scale to 10 worker pods. Why does the external vendor ban your IP for sending ~100 req/s?",
+      "options": [
+        { "id": "a", "text": "Celery ignores `rate_limit` when using Redis" },
+        { "id": "b", "text": "Celery's `rate_limit` is enforced per worker process, not globally across all pods" },
+        { "id": "c", "text": "10/s means 10 requests per 100 milliseconds" },
+        { "id": "d", "text": "Kubernetes doubles network packets across pods" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per-worker rate limits scale linearly with pod count (`10 pods * 10/s = 100/s`). Global quotas require a shared Redis token bucket or sliding window."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you enforce a strict global 10 req/s limit across 10 horizontally scaled worker pods?",
+      "options": [
+        { "id": "a", "text": "Use a centralized Redis token bucket (with atomic Lua scripts) queried by every worker" },
+        { "id": "b", "text": "Set `concurrency=1` on each pod" },
+        { "id": "c", "text": "Use `except Exception: pass` on 429 responses" },
+        { "id": "d", "text": "Disable `acks_late` on the broker" }
+      ],
+      "answer": ["a"],
+      "explanation": "A centralized Redis token bucket using atomic Lua scripts coordinates global request quotas across all worker pods."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should checkout payment tasks and bulk newsletter tasks be placed in separate priority queues?",
+      "options": [
+        { "id": "a", "text": "Redis lists cannot store two different JSON schemas" },
+        { "id": "b", "text": "To prevent a burst of bulk emails from causing head-of-line blocking that delays latency-critical payments" },
+        { "id": "c", "text": "Because newsletter tasks cannot use exponential backoff" },
+        { "id": "d", "text": "To double the visibility timeout of payment tasks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating queues with weighted worker allocation (`critical: 6, default: 3, low: 1`) ensures high-volume batch jobs never starve urgent user-facing work."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Wrapping a webhook delivery call in `try ... except Exception: pass` prevents silent data loss because the worker keeps running.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Swallowing exceptions causes the worker to `ACK` the failed task as if it succeeded, bypassing retries, DLQ routing, and failure metrics."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A worker decrements SQL inventory (`stock = stock - 1`) and crashes before sending `ACK` to RabbitMQ. When the task is re-delivered, how do you prevent double-decrementing?",
+      "options": [
+        { "id": "a", "text": "Set `max_retries=0`" },
+        { "id": "b", "text": "Record the `task_id` in a processed-tasks ledger / conditional UPDATE inside the same DB transaction" },
+        { "id": "c", "text": "Use `rate_limit=\"1/s\"`" },
+        { "id": "d", "text": "Switch from RabbitMQ to HTTP polling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Persisting `task_id` atomically with the state change ensures duplicate deliveries detect the prior execution and skip the decrement."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In BullMQ, what does `removeOnFail: false` accomplish?",
+      "options": [
+        { "id": "a", "text": "It retries failed jobs infinitely" },
+        { "id": "b", "text": "It retains exhausted failed jobs in Redis so engineers can inspect and replay them like a DLQ" },
+        { "id": "c", "text": "It disables exponential backoff" },
+        { "id": "d", "text": "It deletes completed jobs immediately" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping failed jobs (`removeOnFail: false`) preserves error stacks and payloads for Dead-Letter Queue inspection and manual replay."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Celery, which combination of task decorator options enables exponential backoff with full jitter?",
+      "options": [
+        { "id": "a", "text": "`retry_backoff=True, retry_jitter=True`" },
+        { "id": "b", "text": "`task_ignore_result=True, acks_late=False`" },
+        { "id": "c", "text": "`rate_limit='10/s', countdown=1`" },
+        { "id": "d", "text": "`max_retries=0, soft_time_limit=5`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `retry_backoff=True` and `retry_jitter=True` (with `retry_backoff_max` cap) configures Celery's built-in jittered exponential backoff."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "HTTP `401 Unauthorized` and `403 Forbidden` responses from a downstream API should generally be retried 5 times with exponential backoff.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`401`/`403` indicate expired keys or missing permissions—retrying won't fix configuration errors and should immediately escalate an alert."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is Decorrelated Jitter?",
+      "options": [
+        { "id": "a", "text": "A fixed 5-second sleep between retries" },
+        { "id": "b", "text": "Computing the next delay as `min(cap, random(base, prev_delay * 3))` to balance queue draining" },
+        { "id": "c", "text": "Dropping every third retry randomly" },
+        { "id": "d", "text": "Running all retries on a single dedicated thread" }
+      ],
+      "answer": ["b"],
+      "explanation": "Decorrelated jitter bounds each retry between `base` and `3 * prev_delay` (capped at `cap`), providing smooth queue draining without extreme stalls."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Go `hibiken/asynq` priority configuration `Queues: {\"critical\": 6, \"default\": 3, \"low\": 1}`, what happens if `critical` is empty?",
+      "options": [
+        { "id": "a", "text": "Workers sit idle 60% of the time" },
+        { "id": "b", "text": "Workers immediately consume from `default` and `low` without wasting capacity" },
+        { "id": "c", "text": "Asynq moves `low` tasks into `critical`" },
+        { "id": "d", "text": "The worker process exits with code 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Weighted priority queues only arbitrate contention when multiple queues have pending jobs; when `critical` is empty, workers drain `default` and `low` at full speed."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When a downstream API returns `429 Too Many Requests` with a `Retry-After: 30` header, the worker should honor that delay rather than retrying in 1 second.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Honoring `Retry-After` prevents wasted requests during the vendor's cooldown window and avoids escalating rate-limit penalties."
+    }
+  ]
+}

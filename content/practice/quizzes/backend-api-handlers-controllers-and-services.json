@@ -1,0 +1,213 @@
+{
+  "title": "Handlers, Controllers, and Services",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/02-api-layer-and-request-handling/06-handlers-controllers-and-services/README.md",
+  "description": "3-tier separation of concerns (Handler -> Service -> Repository), HTTP-ignorant services, domain exceptions, Unit of Work transaction boundaries, and mockable repositories.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct dependency flow in a 3-tier layered backend architecture?",
+      "options": [
+        { "id": "a", "text": "Repository -> Handler -> Service" },
+        { "id": "b", "text": "Handler (HTTP Transport) -> Service (Business Rules) -> Repository (Persistence)" },
+        { "id": "c", "text": "Service -> Handler -> Database" },
+        { "id": "d", "text": "Database -> Controller -> Middleware" }
+      ],
+      "answer": ["b"],
+      "explanation": "The HTTP Handler adapts wire requests into Service calls, and the Service orchestrates business rules using Repository interfaces."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is raising `HTTPException(status_code=422)` inside a Service layer an architectural violation?",
+      "options": [
+        { "id": "a", "text": "422 is not a valid HTTP status code" },
+        { "id": "b", "text": "It couples domain business logic to HTTP, preventing reuse by Kafka consumers, cron jobs, or gRPC workers" },
+        { "id": "c", "text": "Python cannot catch exceptions across modules" },
+        { "id": "d", "text": "Repositories only accept HTTPException" }
+      ],
+      "answer": ["b"],
+      "explanation": "Services should be 100% HTTP-ignorant and raise domain errors (`InsufficientStockError`), which the API layer maps to HTTP status codes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the copy-pasted checkout discount exploit, how did an attacker get $50,000 of free electronics?",
+      "options": [
+        { "id": "a", "text": "They cracked TLS 1.3" },
+        { "id": "b", "text": "Promo validation lived in the web controller and was omitted when the mobile `/quick-buy` controller was copy-pasted" },
+        { "id": "c", "text": "The database dropped the orders table" },
+        { "id": "d", "text": "The rate limiter returned 200 OK" }
+      ],
+      "answer": ["b"],
+      "explanation": "Centralizing pricing and coupon invariants in an authoritative `OrderService` ensures web, mobile, and background callers enforce identical rules."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which layer should own database transaction boundaries (`BEGIN`, `COMMIT`, `ROLLBACK`)?",
+      "options": [
+        { "id": "a", "text": "The HTTP Handler" },
+        { "id": "b", "text": "The Service Layer (Unit of Work)" },
+        { "id": "c", "text": "Individual Repository methods committing independently" },
+        { "id": "d", "text": "The CORS Middleware" }
+      ],
+      "answer": ["b"],
+      "explanation": "A single business operation often spans multiple repositories (order + inventory + payment), so the Service must coordinate one atomic transaction."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do interface-driven Repositories reduce a 45-minute CI test suite down to ~3 seconds?",
+      "options": [
+        { "id": "a", "text": "By skipping all tests in CI" },
+        { "id": "b", "text": "By allowing Service unit tests to run against fast in-memory mock repositories without booting Postgres" },
+        { "id": "c", "text": "By disabling SQL transactions in production" },
+        { "id": "d", "text": "By running tests inside the browser" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mocking the Repository interface lets you test 100% of business rules and edge cases in memory with zero disk I/O."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which of the following is STRICTLY FORBIDDEN inside the Handler / Controller layer?",
+      "options": [
+        { "id": "a", "text": "Reading request headers and cookies" },
+        { "id": "b", "text": "Returning HTTP status codes like 201 or 422" },
+        { "id": "c", "text": "Writing raw SQL queries or embedding business calculations" },
+        { "id": "d", "text": "Formatting JSON response DTOs" }
+      ],
+      "answer": ["c"],
+      "explanation": "Handlers are thin HTTP adapters; SQL belongs in Repositories and business rules belong in Services."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which of the following is STRICTLY FORBIDDEN inside the Repository layer?",
+      "options": [
+        { "id": "a", "text": "SQL drivers like pgx, SQLAlchemy, or Prisma" },
+        { "id": "b", "text": "Mapping database rows to domain entities" },
+        { "id": "c", "text": "HTTP concepts, user session cookies, and business invariants" },
+        { "id": "d", "text": "Connection pools" }
+      ],
+      "answer": ["c"],
+      "explanation": "Repositories are pure persistence gates and must stay decoupled from HTTP and business rules."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is it acceptable to bypass the Service Layer and let a Controller call a Repository directly?",
+      "options": [
+        { "id": "a", "text": "For multi-table payment and inventory mutations" },
+        { "id": "b", "text": "For simple, read-only CRUD lookups (`GET /tags/{id}`) with zero business logic or invariants" },
+        { "id": "c", "text": "Whenever you want to skip validation" },
+        { "id": "d", "text": "Never, even for static health checks" }
+      ],
+      "answer": ["b"],
+      "explanation": "A passthrough Service that only calls `repo.findById()` is an 'anemic service'—promote to a Service only when business rules or coordination exist."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Go example, how does `OrderHandler.CreateOrder` handle `ErrInsufficientStock` returned by `OrderService.PlaceOrder`?",
+      "options": [
+        { "id": "a", "text": "It crashes with panic()" },
+        { "id": "b", "text": "It checks `errors.Is(err, ErrInsufficientStock)` and maps it to HTTP 422 `application/problem+json`" },
+        { "id": "c", "text": "It returns 200 OK with negative stock" },
+        { "id": "d", "text": "It retries the SQL query 10 times" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Handler translates the domain error (`ErrInsufficientStock`) into an HTTP `422 Unprocessable Entity` Problem Details response."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In FastAPI, what feature maps a pure domain exception (`InsufficientStockException`) to HTTP 422 across all routes without cluttering handlers?",
+      "options": [
+        { "id": "a", "text": "@app.exception_handler(InsufficientStockException)" },
+        { "id": "b", "text": "@app.on_event('startup')" },
+        { "id": "c", "text": "GZipMiddleware" },
+        { "id": "d", "text": "BaseModel.model_dump()" }
+      ],
+      "answer": ["a"],
+      "explanation": "A centralized `@app.exception_handler` translates domain exceptions into uniform HTTP responses."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do 'Fat Controllers' hurt reusability when your system adds a Kafka consumer?",
+      "options": [
+        { "id": "a", "text": "Kafka consumers cannot call functions tightly bound to HTTP Request/Response objects" },
+        { "id": "b", "text": "Kafka only supports XML" },
+        { "id": "c", "text": "Controllers cannot import JSON libraries" },
+        { "id": "d", "text": "Services cannot be called from FastAPI" }
+      ],
+      "answer": ["a"],
+      "explanation": "When business logic is coupled to HTTP `Request`/`Response` parameters, non-HTTP workers cannot invoke it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the TypeScript example, how is `OrderService` decoupled from a concrete database implementation?",
+      "options": [
+        { "id": "a", "text": "It imports Express `Response` directly" },
+        { "id": "b", "text": "It accepts a `ProductRepository` interface in its constructor (Dependency Injection)" },
+        { "id": "c", "text": "It uses global variables" },
+        { "id": "d", "text": "It executes `curl` subprocesses" }
+      ],
+      "answer": ["b"],
+      "explanation": "Injecting the `ProductRepository` interface lets production code pass Postgres while tests pass an in-memory mock."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the main risk of modifying a database column name in a 'Fat Controller' codebase?",
+      "options": [
+        { "id": "a", "text": "It can silently break your public HTTP API contract because DB models and HTTP DTOs are mixed together" },
+        { "id": "b", "text": "It disables HTTPS" },
+        { "id": "c", "text": "It triggers CORS preflight errors" },
+        { "id": "d", "text": "It clears browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaky abstractions couple internal database schemas directly to external API JSON contracts."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "The Service Layer is allowed to import `FastAPI`, `Express`, or `net/http` `Request` objects as long as it doesn't write SQL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. The Service Layer must remain 100% HTTP-ignorant and free of web framework transport types."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If `orderRepo.createOrder()` succeeds and `paymentRepo.recordCharge()` fails, a Service-managed transaction allows rolling back both cleanly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Managing the transaction at the Service (Unit of Work) level ensures atomicity across multiple repositories."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP status code does `OrderHandler.CreateOrder` return when `PlaceOrder` succeeds?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "201 Created" },
+        { "id": "c", "text": "204 No Content" },
+        { "id": "d", "text": "422 Unprocessable Entity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Creating a new order resource returns `201 Created` (`http.StatusCreated`)."
+    }
+  ]
+}

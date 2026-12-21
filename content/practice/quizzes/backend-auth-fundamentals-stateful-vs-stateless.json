@@ -1,0 +1,213 @@
+{
+  "title": "Auth Fundamentals: Stateful vs Stateless Authentication",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/03-authentication-and-authorization/00-auth-fundamentals-stateful-vs-stateless/README.md",
+  "description": "Authentication vs authorization boundaries (401 vs 403), stateful Redis sessions vs stateless JWTs, revocation trade-offs, and hybrid token architectures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which HTTP status code should an API return when a request lacks valid authentication credentials?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "401 Unauthorized" },
+        { "id": "c", "text": "403 Forbidden" },
+        { "id": "d", "text": "404 Not Found" }
+      ],
+      "answer": ["b"],
+      "explanation": "Authentication (AuthN) failures return `401 Unauthorized` (typically with a `WWW-Authenticate` header) to indicate missing, invalid, or expired credentials."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "An authenticated regular user attempts to call `GET /v1/admin/dashboard`, which requires the `admin` role. Which status code should the backend return?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "405 Method Not Allowed" },
+        { "id": "d", "text": "429 Too Many Requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "The caller's identity is already established (AuthN passed), but they lack the required role (AuthZ failed), so `403 Forbidden` is the correct response."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does returning `401 Unauthorized` instead of `403 Forbidden` for a permission denial break client applications?",
+      "options": [
+        { "id": "a", "text": "Browsers automatically clear all localStorage keys on 401" },
+        { "id": "b", "text": "Client SDKs interpret 401 as an expired credential and trigger infinite refresh or login-redirect loops" },
+        { "id": "c", "text": "Load balancers cache 401 responses for 24 hours" },
+        { "id": "d", "text": "HTTP/2 forbids 401 responses on GET endpoints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Client interceptors treat `401` as 're-authenticate or refresh token'. Returning `401` when the user is already authenticated but lacks permission causes endless refresh/login loops."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the primary operational advantage of stateful session authentication over pure stateless JWTs?",
+      "options": [
+        { "id": "a", "text": "Zero network or database I/O per request" },
+        { "id": "b", "text": "Instantaneous server-side revocation by deleting the session key from Redis or the database" },
+        { "id": "c", "text": "Eliminates the need for HTTPS in production" },
+        { "id": "d", "text": "Avoids the need for any shared infrastructure when scaling horizontally" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stateful sessions store identity server-side, so deleting the session key immediately invalidates the user's access across all backend nodes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does pure stateless JWT verification achieve zero database I/O on incoming API requests?",
+      "options": [
+        { "id": "a", "text": "The API server verifies the cryptographic signature locally using a shared secret or public key" },
+        { "id": "b", "text": "The browser sends the user's database row inside an HTTP trailer" },
+        { "id": "c", "text": "JWTs are cached automatically in DNS TXT records" },
+        { "id": "d", "text": "JWTs bypass TLS termination at the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless tokens embed signed claims inside the token itself, allowing any API node with the verification key to validate authenticity in memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the 'Phantom Admin Token Breach' war story, why could the terminated employee still export 2.4 million records for 19 days?",
+      "options": [
+        { "id": "a", "text": "The PostgreSQL database failed to commit the `ACTIVE=FALSE` update" },
+        { "id": "b", "text": "The API gateway only checked the 30-day JWT's signature and `exp` without consulting any revocation state" },
+        { "id": "c", "text": "The attacker guessed the HMAC-SHA256 secret via brute force" },
+        { "id": "d", "text": "The load balancer cached the `/admin/export` response" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the 30-day stateless JWT remained cryptographically valid and unexpired, the gateway never checked the user's deactivated status in PostgreSQL."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do the wire payload sizes of an opaque session ID and a self-contained JWT typically compare?",
+      "options": [
+        { "id": "a", "text": "Both are fixed at exactly 64 bytes" },
+        { "id": "b", "text": "An opaque session ID is ~40 bytes, whereas a JWT is typically 500–2,000 bytes" },
+        { "id": "c", "text": "An opaque session ID is larger because it includes the Redis connection string" },
+        { "id": "d", "text": "A JWT is always smaller because it uses binary protobuf encoding" }
+      ],
+      "answer": ["b"],
+      "explanation": "An opaque session ID is a short random reference (~32–40 bytes), while a JWT carries the encoded header, JSON claims, and cryptographic signature on every request."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when a stateful backend scales to 150 instances and performs a Redis session lookup on every request including `/static/*` and `/health`?",
+      "options": [
+        { "id": "a", "text": "Redis CPU can saturate during traffic spikes from unnecessary session lookups" },
+        { "id": "b", "text": "Cookies automatically convert into stateless JWTs" },
+        { "id": "c", "text": "DNS TTL drops to zero" },
+        { "id": "d", "text": "TCP Keep-Alive timeouts double" }
+      ],
+      "answer": ["a"],
+      "explanation": "Static assets and public health checks should bypass session middleware completely so they do not amplify load on the central Redis session store."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If an admin user is demoted to a regular member, any already-issued 24-hour stateless JWT containing `\"roles\": [\"admin\"]` will continue granting admin access until it expires unless revocation or versioning is checked.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Embedded authorization claims in stateless tokens go stale until expiration unless paired with short TTLs and a `token_version` or denylist check."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the recommended hybrid architecture to solve both horizontal scaling and revocation lag in token-based systems?",
+      "options": [
+        { "id": "a", "text": "Issue 90-day stateless access tokens with no refresh tokens" },
+        { "id": "b", "text": "Issue short-lived access tokens (5–15 minutes) paired with stateful, revocable refresh tokens" },
+        { "id": "c", "text": "Store the user's password hash inside every JWT" },
+        { "id": "d", "text": "Disable signature verification on read-only GET endpoints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Short-lived access tokens limit the exposure window to minutes, while stateful refresh tokens let the auth server revoke sessions and re-evaluate permissions on renewal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which HTTP response header should accompany a `401 Unauthorized` response on a Bearer-authenticated API?",
+      "options": [
+        { "id": "a", "text": "X-Powered-By" },
+        { "id": "b", "text": "WWW-Authenticate" },
+        { "id": "c", "text": "Content-Disposition" },
+        { "id": "d", "text": "Retry-After" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC 9110 requires `401 Unauthorized` responses to include a `WWW-Authenticate` header (e.g., `Bearer error=\"invalid_token\"`) indicating the authentication scheme."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the purpose of storing a `token_version` or `role_version` counter per user in Redis when using stateless JWTs?",
+      "options": [
+        { "id": "a", "text": "To compress the JWT header below 10 bytes" },
+        { "id": "b", "text": "To immediately reject previously issued tokens whose embedded version no longer matches the user's current version" },
+        { "id": "c", "text": "To replace TLS encryption between the browser and load balancer" },
+        { "id": "d", "text": "To allow clients to self-sign their own role upgrades" }
+      ],
+      "answer": ["b"],
+      "explanation": "Incrementing `token_version` on role change, password reset, or suspension lets gateways reject stale tokens in O(1) cache lookup time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a clean middleware pipeline, in what order must AuthN and AuthZ execute?",
+      "options": [
+        { "id": "a", "text": "AuthZ runs first, then AuthN" },
+        { "id": "b", "text": "AuthN resolves and injects the Principal first, then AuthZ checks permissions against that Principal" },
+        { "id": "c", "text": "Both run only after the database transaction commits" },
+        { "id": "d", "text": "AuthN is optional if AuthZ returns 200 OK" }
+      ],
+      "answer": ["b"],
+      "explanation": "Authorization cannot evaluate permissions without knowing who the caller is; AuthN must establish the Principal before AuthZ runs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Horizontal scaling of stateful session authentication requires a shared central session store such as Redis or Memcached so any backend instance can validate a user's session ID.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If sessions were stored only in local process memory, a request routed to a different backend instance by the load balancer would fail authentication."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which use case is generally the strongest fit for stateful `HttpOnly` session cookies over stateless Bearer JWTs?",
+      "options": [
+        { "id": "a", "text": "Decentralized third-party APIs where edge nodes cannot reach a central store" },
+        { "id": "b", "text": "Traditional server-rendered web apps, admin consoles, and banking portals requiring instant logout" },
+        { "id": "c", "text": "Offline-first IoT devices with no network connectivity to an auth server" },
+        { "id": "d", "text": "Webhook signature verification from external SaaS providers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Browser-based web apps and high-security consoles benefit from instant revocation, small cookie size, and `HttpOnly` XSS protection."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `jti` represent in a JWT when implementing a distributed revocation list?",
+      "options": [
+        { "id": "a", "text": "JSON Transport Index—the TCP port of the auth server" },
+        { "id": "b", "text": "JWT ID—a unique identifier for the specific token that can be added to a denylist" },
+        { "id": "c", "text": "JavaScript Token Issuer—the browser origin URL" },
+        { "id": "d", "text": "Join Table Identifier—the PostgreSQL foreign key" }
+      ],
+      "answer": ["b"],
+      "explanation": "`jti` is the standard RFC 7519 unique identifier claim for a JWT, enabling targeted revocation of individual tokens in a Redis denylist or bloom filter."
+    }
+  ]
+}

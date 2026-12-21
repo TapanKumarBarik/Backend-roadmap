@@ -1,0 +1,211 @@
+{
+  "title": "Concurrency and Parallelism",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/05-caching-and-performance/07-concurrency-and-parallelism/README.md",
+  "description": "Concurrency vs. parallelism, event loops (Node.js/asyncio), CPython GIL, Go M:N goroutines, CPU offloading, mutexes/atomics, and goroutine leaks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which statement accurately distinguishes concurrency from parallelism?",
+      "options": [
+        { "id": "a", "text": "Concurrency is structure (interleaving multiple I/O waits); parallelism is execution (running multiple CPU computations simultaneously across cores)" },
+        { "id": "b", "text": "Concurrency requires 8 CPU cores; parallelism runs on 1 core" },
+        { "id": "c", "text": "Concurrency is only for Python; parallelism is only for Go" },
+        { "id": "d", "text": "They are identical terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single-core event loop is concurrent (juggling 20k I/O sockets), whereas multi-core workers are parallel (executing instructions simultaneously)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the CPU-Bound Hash Event Loop Freeze war story, why did 500 logins crash the entire Node.js service for 40 minutes?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL ran out of disk" },
+        { "id": "b", "text": "`bcrypt.compareSync` blocked the single event-loop thread for 350 ms per login, starving `/healthz` checks and causing ALB crash loops" },
+        { "id": "c", "text": "Redis evicted user sessions" },
+        { "id": "d", "text": "The TLS certificate expired" }
+      ],
+      "answer": ["b"],
+      "explanation": "Synchronous CPU-bound hashing froze the single event-loop thread for 175s total, timing out load balancer health checks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should you run a CPU-heavy calculation inside a Node.js Express server without blocking `/healthz`?",
+      "options": [
+        { "id": "a", "text": "Wrap it in `async/await` on the main thread" },
+        { "id": "b", "text": "Offload it to `worker_threads` or an async thread-pooled API (e.g., `bcrypt.compare`)" },
+        { "id": "c", "text": "Increase `keepAliveTimeout`" },
+        { "id": "d", "text": "Run `for` loops inside `Promise.resolve()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`async/await` on the main thread still blocks if the work is synchronous CPU; `worker_threads` or libuv's background pool keeps the event loop free."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A developer spawns 8 `threading.Thread` workers in CPython on an 8-core server for matrix math, and total CPU stays at 12.5% (1 core). Why?",
+      "options": [
+        { "id": "a", "text": "The Global Interpreter Lock (GIL) prevents multiple OS threads from executing Python bytecode simultaneously" },
+        { "id": "b", "text": "Linux limits Python to 12.5% CPU" },
+        { "id": "c", "text": "Matrix math is I/O-bound" },
+        { "id": "d", "text": "Threads only run on even-numbered cores" }
+      ],
+      "answer": ["a"],
+      "explanation": "CPython's GIL serializes bytecode execution across threads; true multi-core Python CPU parallelism requires `multiprocessing` or `ProcessPoolExecutor`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Python construct achieves true multi-core CPU parallelism across 8 cores by giving each worker its own OS process and GIL?",
+      "options": [
+        { "id": "a", "text": "threading.Thread" },
+        { "id": "b", "text": "ProcessPoolExecutor / multiprocessing" },
+        { "id": "c", "text": "asyncio.gather on pure Python loops" },
+        { "id": "d", "text": "time.sleep()" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ProcessPoolExecutor` spawns separate OS processes, each with its own memory space and GIL, utilizing all CPU cores."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is Go's concurrency scheduling model?",
+      "options": [
+        { "id": "a", "text": "Single-threaded cooperative event loop with a GIL" },
+        { "id": "b", "text": "$M:N$ green-thread scheduler multiplexing lightweight goroutines across `GOMAXPROCS` OS threads" },
+        { "id": "c", "text": "One OS process per HTTP request" },
+        { "id": "d", "text": "1:1 kernel thread per goroutine" }
+      ],
+      "answer": ["b"],
+      "explanation": "Go's runtime multiplexes $M$ goroutines onto $N$ OS threads (`GOMAXPROCS`), combining non-blocking network I/O with multi-core parallelism."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Two threads concurrently run `counter++` when `counter = 0`. What can `counter` equal afterward?",
+      "options": [
+        { "id": "a", "text": "Always 2" },
+        { "id": "b", "text": "1 or 2, because `counter++` is three non-atomic steps (load, increment, store)" },
+        { "id": "c", "text": "Always 0" },
+        { "id": "d", "text": "3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without synchronization (`sync.Mutex` or `atomic.AddInt64`), both threads can read `0`, increment to `1`, and overwrite each other."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you make `counter++` safe across concurrent goroutines in Go?",
+      "options": [
+        { "id": "a", "text": "Use `sync.Mutex` or `atomic.AddInt64`" },
+        { "id": "b", "text": "Set `GOMAXPROCS(1)` in production" },
+        { "id": "c", "text": "Use `counter = counter + 1` instead of `counter++`" },
+        { "id": "d", "text": "Store `counter` in a `fmt.Sprintf`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Either a mutex lock or hardware atomic instructions serialize the read-modify-write safely."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A Go handler launches `go func() { ch <- compute() }()` on an unbuffered channel `ch`, and the caller times out and returns. What happens?",
+      "options": [
+        { "id": "a", "text": "Go garbage-collects the blocked goroutine immediately" },
+        { "id": "b", "text": "A goroutine leak: the goroutine blocks forever waiting for a receiver, retaining its stack and heap memory" },
+        { "id": "c", "text": "The channel auto-expands to buffer size 100" },
+        { "id": "d", "text": "The OS kills the process immediately" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blocked goroutines are never garbage collected; use buffered channels or `select` with `ctx.Done()` so abandoned sends can exit."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In FastAPI, `await asyncio.to_thread(blocking_fn, arg)` runs `blocking_fn` on a background thread pool so the `asyncio` event loop remains free to serve `/healthz`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`asyncio.to_thread` offloads blocking I/O or GIL-releasing C work (like `bcrypt`/`argon2` C extensions or `time.sleep`) off the event loop."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Go `WorkerPool` implementation, why is `close(jobsChan)` called before `wg.Wait()`?",
+      "options": [
+        { "id": "a", "text": "So workers exit their `for job := range jobsChan` loops once all jobs are consumed, allowing `wg.Wait()` to return" },
+        { "id": "b", "text": "To delete all pending jobs" },
+        { "id": "c", "text": "To reset `wg` to zero" },
+        { "id": "d", "text": "To close `resultsChan` automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "`range` over a channel only terminates when the channel is closed; closing `jobsChan` signals workers that no more jobs will arrive."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An asynchronous single-threaded event loop (like Node.js `libuv` or Python `asyncio`) is well-suited for juggling 20,000 concurrent I/O-bound network sockets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because I/O-bound sockets spend >99% of their time waiting on the network, non-blocking `epoll`/`kqueue` event loops scale to tens of thousands of sockets on one thread."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Node.js `worker_threads` example, what does `isMainThread` control?",
+      "options": [
+        { "id": "a", "text": "Whether Express listens on port 3000 (main thread) or executes the CPU loop and posts the result back via `parentPort` (worker thread)" },
+        { "id": "b", "text": "Whether TLS is enabled" },
+        { "id": "c", "text": "Whether Redis uses LFU or LRU" },
+        { "id": "d", "text": "Whether TypeScript compiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running the same file in `worker_threads` uses `isMainThread` to separate the HTTP server entrypoint from the isolated CPU worker logic."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of the following is a **CPU-bound** workload that should NOT run synchronously on an event loop?",
+      "options": [
+        { "id": "a", "text": "Awaiting a Redis `GET` over TCP" },
+        { "id": "b", "text": "Argon2id password hashing, image resizing, Brotli compression, or PDF rendering" },
+        { "id": "c", "text": "Awaiting a PostgreSQL `SELECT` query" },
+        { "id": "d", "text": "Returning a static JSON `{\"status\": \"healthy\"}` response" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cryptography, image/PDF rendering, and compression burn CPU cycles continuously and must be offloaded to worker threads/processes."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Go, every leaked goroutine consumes roughly 2 KB of initial stack memory plus any heap objects it references.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "While 2 KB per goroutine is tiny, millions of leaked goroutines accumulate gigabytes of un-reclaimable memory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does Rob Pike's metaphor say '1 cook juggling 4 dishes' vs '4 cooks cooking 4 dishes at once'?",
+      "options": [
+        { "id": "a", "text": "1 cook juggling 4 dishes is concurrency (interleaving waits); 4 cooks at once is parallelism (simultaneous execution)" },
+        { "id": "b", "text": "4 cooks is concurrency; 1 cook is parallelism" },
+        { "id": "c", "text": "Both describe database sharding" },
+        { "id": "d", "text": "Both describe Cache-Aside" }
+      ],
+      "answer": ["a"],
+      "explanation": "One cook interleaves tasks while water boils (concurrency); four cooks execute four tasks at the exact same instant (parallelism)."
+    }
+  ]
+}

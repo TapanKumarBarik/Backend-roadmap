@@ -1,5 +1,28 @@
 # Module 06: Webhooks Security and Reliability
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 7 of 16** · Prerequisites: [05-webhooks-fundamentals](../05-webhooks-fundamentals/README.md)
+
+> [!sixty]
+> 1. **Verify HMAC-SHA256 over the exact raw request bytes.** Never parse JSON and re-serialize it (`JSON.stringify(req.body)`), because key-order or whitespace differences alter the hash and break verification.
+> 2. **Always use constant-time signature comparisons.** Standard `==` exits early on the first mismatched byte, leaking timing side-channels; use `hmac.compare_digest`, `crypto.timingSafeEqual`, or `subtle.ConstantTimeCompare`.
+> 3. **Enforce a strict timestamp freshness window (≤ 300s).** Signing `t={timestamp}.{raw_body}` and rejecting stale timestamps defeats replay attacks from leaked logs or network captures.
+> 4. **Acknowledge fast (`200 OK`) and process asynchronously.** Record the verified `event_id` in an idempotent store and return `200 OK` in < 25 ms before handing heavy work to a background worker.
+> 5. **Return `200 OK` on duplicate event deliveries.** Returning `500` or `409` on an already-processed `event_id` triggers endless sender retries; return `200 OK` and skip execution.
+
+## Roadmap
+
+A public webhook receiver is an unauthenticated endpoint that triggers privileged actions—crediting balances, unlocking subscriptions, or shipping orders. Hardening it requires verifying cryptographic authenticity, blocking replays, and decoupling slow business logic from the inbound HTTP response.
+
+After this lecture you will be able to:
+- Implement raw-body HMAC-SHA256 verification across Go, Node.js, and Python without JSON re-serialization bugs.
+- Defend against timing side-channels using constant-time comparison primitives and against replay attacks using signed timestamp windows.
+- Apply the **Ack-Fast, Process-Later** pattern with idempotent `event_id` deduplication to prevent sender timeouts and retry storms.
+- Return appropriate HTTP status codes (`401`, `400`, `200`) for forged, expired, and duplicate webhook deliveries.
+
+> [!key]
+> A production webhook receiver validates **raw-body HMAC-SHA256** in **constant time**, enforces a **≤ 300s timestamp window**, deduplicates **`event_id`**, and returns **`200 OK` immediately** before async processing.
+
 Exposing a public webhook ingestion endpoint means deploying an unauthenticated, publicly reachable URL that performs privileged business actions: crediting customer balances, provisioning cloud resources, or updating order fulfillment states. Because webhook URLs are easily exposed through logs, browser history, or developer portals, treating any incoming HTTP `POST` as trusted is an invitation to catastrophic fraud. To build a hardened ingestion endpoint, you must master cryptographic **HMAC signature verification**, **anti-replay timestamp validation**, **constant-time comparisons**, and the **Ack-Fast, Process-Later** pattern.
 
 > [!TIP]
@@ -31,6 +54,12 @@ sequenceDiagram
 ```
 
 ### The "Ack-Fast, Process-Later" Architecture
+
+> [!model]
+> Think of a hardened webhook endpoint like **an armored bank night-drop**: the guard checks the tamper-evident seal (`HMAC` on raw bytes) and date stamp (`|now - t| <= 300s`), logs the envelope serial number (`event_id` deduplication) to ignore duplicates, hands back a stamped receipt (`200 OK` in < 25 ms), and drops the bag into the vault for tellers (background workers) to process later.
+
+> [!pitfall]
+> **Re-serializing parsed JSON (`JSON.stringify(req.body)`), using `==` for signatures, or returning `409` on duplicates.** Re-serializing alters whitespace/key order and breaks valid HMACs; `==` leaks timing side-channels; and returning `409`/`500` on a retried `event_id` causes the sender to keep retrying instead of stopping.
 
 Never execute heavy business logic, PDF generation, or third-party API calls inside the inbound webhook HTTP handler. Acknowledge within milliseconds to prevent sender timeouts and retry cascades:
 
@@ -434,9 +463,86 @@ Returning `500 Internal Server Error` or `409 Conflict` signals to the sender th
 
 ---
 
+> [!cheatsheet] Webhooks Security & Reliability — Master Cheat Sheet
+> ### 1. Cryptographic Verification Pipeline
+> - **Raw Bytes Only:** Read `request.body` / `req.rawBody` buffer before JSON parsing—never re-serialize.
+> - **Signed Payload:** Match provider format (e.g., Stripe `t={timestamp}.{raw_body}`).
+> - **Constant-Time Compare:** `hmac.compare_digest` (Python), `crypto.timingSafeEqual` (Node), `subtle.ConstantTimeCompare` (Go).
+>
+> ### 2. Anti-Replay, Idempotency & Ack-Fast
+> - **Freshness Window:** Reject `|now - timestamp| > 300s` with `400 Bad Request`.
+> - **Idempotency:** `INSERT INTO processed_events (id) ON CONFLICT DO NOTHING`; return `200 OK` on duplicates.
+> - **Ack-Fast:** Persist & enqueue in < 25 ms, return `200 OK`, then run heavy work in background workers.
+>
+> ### 3. Production Checklist
+> - [ ] Preserve raw body bytes in Express/FastAPI middleware before JSON decoding
+> - [ ] Never ship `DEBUG` or `X-Bypass-Signature` backdoors in webhook handlers
+> - [ ] Return `401` for bad/missing HMAC, `400` for expired timestamps, and `200` for duplicate `event_id`s
+> - [ ] Test signature verification and replay rejection locally with `openssl dgst` + `curl`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do 30% of valid Stripe webhooks fail HMAC verification when a developer computes the hash over `JSON.stringify(req.body)`?**  
+> JSON objects have no canonical key ordering or whitespace rules across runtimes. Parsing the body into a dictionary/object and re-serializing it can reorder keys or change spacing, which completely changes the SHA-256 HMAC digest. You must preserve and hash the exact raw byte buffer received from the HTTP request stream.
+
+> [!interview]
+> **Why does a security audit require `hmac.compare_digest` or `crypto.timingSafeEqual` instead of `==` when checking webhook signatures?**  
+> Standard string equality (`==`) short-circuits on the first mismatched character. An attacker can send thousands of forged signatures and measure sub-microsecond response-time differences to deduce matching prefix bytes one by one (**timing side-channel attack**). Constant-time comparisons always inspect every byte in fixed time.
+
+> [!interview]
+> **Your webhook receiver sees an `event_id` it already processed 5 minutes ago. Should it return `409 Conflict`, `500`, or `200 OK`?**  
+> Return **`200 OK`** (or `202 Accepted`) and skip re-processing. Senders treat `4xx`/`5xx` responses as failed deliveries and continue retrying with backoff; returning `200 OK` confirms receipt and stops the retry loop.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Webhooks Security & Reliability Quiz](/practice/quiz/backend-bg-webhooks-security-and-reliability/).
+
+<details>
+<summary><strong>1. Why must HMAC-SHA256 be computed over raw request bytes rather than `json.dumps(await request.json())`?</strong></summary>
+
+Re-serializing parsed JSON can change whitespace, float formatting, or key order, producing a different byte sequence and invalidating the sender's HMAC signature.
+</details>
+
+<details>
+<summary><strong>2. What does checking `abs(time.time() - timestamp) <= 300` protect against?</strong></summary>
+
+Replay attacks—where an attacker captures a previously valid signed webhook from logs or network traffic and re-sends it hours later.
+</details>
+
+<details>
+<summary><strong>3. What vulnerability does `crypto.timingSafeEqual` prevent?</strong></summary>
+
+Timing side-channel attacks, where an attacker measures early-exit string comparison (`==`) latency to guess a valid HMAC signature byte by byte.
+</details>
+
+<details>
+<summary><strong>4. In the Ack-Fast, Process-Later pattern, what happens inside the inbound HTTP handler before returning `200 OK`?</strong></summary>
+
+Verify the timestamp and HMAC signature, atomically record the `event_id` (deduplicating repeats), enqueue the job to a background worker, and return `200 OK` within milliseconds.
+</details>
+
+<details>
+<summary><strong>5. What HTTP status code should you return when an already-processed `event_id` arrives again?</strong></summary>
+
+`200 OK` (while skipping duplicate business side effects), so the sender marks delivery complete and stops retrying.
+</details>
+
+<details>
+<summary><strong>6. In Express.js, why do we pass a `verify: (req, _res, buf) => { req.rawBody = buf; }` hook to `express.json()`?</strong></summary>
+
+Because `express.json()` otherwise consumes the request stream and discards the original raw `Buffer`, making accurate HMAC verification impossible.
+</details>
+
+---
+
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-020: Webhooks](https://backendroadmap.com/notes/system-design/SD-C-020.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-020: Webhooks](/notes/system-design/SD-C-020.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ## Next
 

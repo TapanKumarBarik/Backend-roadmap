@@ -1,7 +1,30 @@
 # Caching Strategies: Cache-Aside, Write-Through & Write-Behind
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 2 of 10** · Prerequisites: [00-caching-fundamentals](../00-caching-fundamentals/README.md)
+
+> [!sixty]
+> 1. **Cache-Aside (Lazy Loading) is the default for 95% of web apps.** The app checks the cache first, queries the DB on a miss, populates the cache, and leaves the DB as the authoritative source of truth.
+> 2. **Invalidate (`DEL`) on write, never update (`SET`).** Writing computed values directly to the cache under concurrent load causes out-of-order race conditions where a delayed worker overwrites fresh data with stale state.
+> 3. **Write-Through keeps the cache warm and consistent.** Writes go through the cache synchronously to the DB, eliminating cold read misses at the cost of higher write latency.
+> 4. **Write-Behind (Write-Back) trades durability for write speed.** Writes acknowledge in `<1 ms` in RAM and flush asynchronously in batches to the DB, risking data loss if the cache crashes before flushing.
+> 5. **Write-Around prevents cache pollution on write-heavy, read-rare workloads.** Audit logs and bulk ingestions write directly to the DB and bypass the cache so hot keys are not evicted.
+
 > [!TIP]
 > **The Golden Rule:** On data updates, **always invalidate (delete) the cache key rather than updating it** (`db.commit() -> redis.del(key)`). Updating cache values directly under concurrent load causes race conditions where stale data overwrites fresh data. Use **Cache-Aside** as the default; use **Write-Through** when reads must never see cold misses; use **Write-Behind** only when write throughput is prioritized over absolute durability.
+
+## Roadmap
+
+Choosing the wrong caching strategy either leaves stale data in production for weeks, blows up Redis RAM with write-once logs, or silently drops financial transactions during a power outage.
+
+After this lecture you will be able to:
+- Compare Cache-Aside, Read-Through, Write-Through, Write-Behind (Write-Back), and Write-Around across read/write paths, consistency, and crash durability.
+- Explain why `UPDATE DB -> DEL cache` eliminates the concurrent write race condition that plagues `UPDATE DB -> SET cache`.
+- Implement Cache-Aside invalidation in Go/TypeScript and async Write-Behind ingestion with Redis Streams in Python.
+- Match each caching strategy to its ideal workload and spot anti-patterns like Write-Through on audit logs or Write-Behind on financial balances.
+
+> [!key]
+> Default to Cache-Aside with `DEL`-on-write invalidation; reach for Write-Through, Write-Behind, or Write-Around only when your read/write ratio and durability budget explicitly demand it.
 
 ---
 
@@ -42,6 +65,12 @@ flowchart LR
     classDef async fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff;
     class WB_App,WB_Cache,WB_DB async;
 ```
+
+> [!model]
+> Think of **Cache-Aside with `DEL` invalidation** like erasing a whiteboard when the official ledger changes: you don't try to race another clerk to rewrite the whiteboard with your own copy—you wipe it clean so the next person who needs it copies the single latest number from the ledger.
+
+> [!pitfall]
+> **Updating the cache (`SET`) instead of invalidating (`DEL`) on writes, or using Write-Behind without a durable log.** Concurrent writers updating the DB in order $W_1 \rightarrow W_2$ can land in Redis as $W_2 \rightarrow W_1$, permanently poisoning the cache; meanwhile, Write-Behind without Kafka or Redis Streams AOF persistence loses uncommitted writes on crash.
 
 ---
 
@@ -299,6 +328,83 @@ Content-Type: application/json
 **Scenario:** A system logs 50,000 document upload events per minute. The developer uses Write-Through caching, writing each log event to both Redis and the database. Redis memory usage explodes within hours. How should this be designed?
 
 **Correct Analysis:** Use the **Write-Around** Strategy. Document audit logs are write-heavy and read-rarely (typically queried only during compliance audits). Writing every event into fast RAM cache pollutes memory with cold entries that will likely never be read before eviction. Under Write-Around, writes go directly to PostgreSQL (or cold storage), bypassing Redis completely. The cache is reserved strictly for hot, frequently-read keys.
+</details>
+
+---
+
+> [!cheatsheet] Caching Strategies — Master Cheat Sheet
+> ### 1. Strategy Selection Matrix
+> - **Cache-Aside (Lazy):** Read cache -> miss -> DB -> set cache; Write DB -> `DEL` cache. *(Default)*
+> - **Read-Through:** Cache provider itself fetches from DB on miss.
+> - **Write-Through:** Write cache -> synchronously write DB. *(Warm reads, slower writes)*
+> - **Write-Behind (Write-Back):** Write cache -> ack `<1 ms` -> async batch flush to DB. *(High write throughput, crash risk)*
+> - **Write-Around:** Write directly to DB, bypass cache. *(Write-heavy, read-rare logs)*
+>
+> ### 2. Safe Invalidation Rule
+> - **Always:** `DB commit -> cache.DEL(key)` (never `cache.SET(key, new_val)` on concurrent writes).
+>
+> ### 3. Production Checklist
+> - [ ] Use Cache-Aside + `DEL` on write as the baseline pattern
+> - [ ] Never use Write-Behind for financial or zero-data-loss workloads without a durable log (Kafka / AOF)
+> - [ ] Use Write-Around for append-only audit logs so cold writes don't evict hot keys
+> - [ ] Log and alert (or retry) if `cache.DEL` fails after a DB commit
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `DB update -> cache.DEL(key)` safer than `DB update -> cache.SET(key, value)`?**  
+> Under concurrent requests, Worker A can commit to the database before Worker B (`DB: A -> B`), but network scheduling can delay Worker A's cache write so it arrives after Worker B (`Cache: B -> A`). That leaves Worker A's stale value in Redis until TTL expires. Deleting the key forces the next read to fetch the latest committed state from the database.
+
+> [!interview]
+> **When would you choose Write-Behind (Write-Back) over Write-Through, and what is the catch?**  
+> Choose Write-Behind for ultra-high-frequency write workloads where sub-millisecond ingestion matters more than immediate DB durability—such as IoT sensor telemetry, clickstreams, or gaming leaderboards—because writes are batched asynchronously to the DB. The catch is that a cache node crash before the async flush permanently loses buffered writes unless backed by a durable append-only log like Kafka.
+
+> [!interview]
+> **Why is Write-Through an anti-pattern for high-volume audit logs?**  
+> Audit logs are written constantly and read rarely. Write-Through forces every log entry into fast cache RAM, evicting genuinely hot read keys (cache pollution) while paying extra cache write latency for data nobody reads. Write-Around bypasses the cache on write and keeps RAM reserved for hot keys.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Caching Strategies Quiz](/practice/quiz/backend-cache-strategies/).
+
+<details>
+<summary><strong>1. In Cache-Aside, what happens on a cache miss?</strong></summary>
+
+The application queries the primary database, writes the fetched result into the cache with a TTL, and returns the data to the caller.
+</details>
+
+<details>
+<summary><strong>2. Why does updating the cache directly (`SET`) on write cause stale data bugs?</strong></summary>
+
+Concurrent writes can commit to the database in order $A \rightarrow B$ but arrive at the cache in order $B \rightarrow A$, overwriting the newer value with stale data.
+</details>
+
+<details>
+<summary><strong>3. Which strategy guarantees the cache is always warm on reads at the cost of slower writes?</strong></summary>
+
+**Write-Through**, because every write updates the cache and synchronously commits to the database before acknowledging.
+</details>
+
+<details>
+<summary><strong>4. What is the primary risk of Write-Behind (Write-Back) caching?</strong></summary>
+
+**Data loss on crash**: if the cache node fails before the asynchronous background worker flushes buffered writes to the database, those writes are lost.
+</details>
+
+<details>
+<summary><strong>5. Which strategy should you use for 50,000/min document upload audit logs that are rarely read?</strong></summary>
+
+**Write-Around**: write directly to the database/storage and bypass the cache so cold writes do not pollute RAM and evict hot keys.
+</details>
+
+<details>
+<summary><strong>6. In the Python FastAPI Write-Behind example, why is `redis_client.xadd("stream:sensor_metrics", ...)` used alongside `set`?</strong></summary>
+
+It appends the write event to a Redis Stream so a separate background worker can consume and batch-flush the metrics to PostgreSQL asynchronously.
 </details>
 
 ---

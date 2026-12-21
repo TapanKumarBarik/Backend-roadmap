@@ -1,0 +1,211 @@
+{
+  "title": "Performance Bottlenecks and Identifying Them",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/05-caching-and-performance/05-performance-bottlenecks-and-identifying-them/README.md",
+  "description": "Tail latency percentiles (p50/p95/p99), fan-out probability, Amdahl's Law, Kingman's queueing cliff, USE and RED methods, and profiling before caching.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is arithmetic mean (average) latency misleading for diagnosing backend performance?",
+      "options": [
+        { "id": "a", "text": "Averages cannot be computed in Go or Python" },
+        { "id": "b", "text": "Fast requests mask slow tail outliers—e.g., 95% at 5 ms and 5% at 4,000 ms averages ~205 ms while 1 in 20 users waits 4 seconds" },
+        { "id": "c", "text": "Averages always equal p99" },
+        { "id": "d", "text": "Averages exclude HTTP 500 errors" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mean latency hides bimodal tail disasters; percentiles like `p95`, `p99`, and `p99.9` expose what the slowest users actually experience."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If a single user request fans out to 100 independent sub-requests, each with a 1% chance of hitting `p99` latency, what is the probability the user hits `p99`?",
+      "options": [
+        { "id": "a", "text": "1.0%" },
+        { "id": "b", "text": "9.6%" },
+        { "id": "c", "text": "39.5%" },
+        { "id": "d", "text": "63.4%" }
+      ],
+      "answer": ["d"],
+      "explanation": "$1 - 0.99^{100} \\approx 0.634$, meaning more than 6 in 10 users experience the `p99` tail latency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the **RED** method measure, and what is it designed for?",
+      "options": [
+        { "id": "a", "text": "Rate, Errors, Duration — for services and APIs" },
+        { "id": "b", "text": "Retries, Evictions, Disk — for Redis clusters" },
+        { "id": "c", "text": "Read, Execute, Delete — for file permissions" },
+        { "id": "d", "text": "Routing, Encryption, DNS — for load balancers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tom Wilkie's RED method tracks Request Rate, Error rate, and Duration (latency percentiles) for request-driven services."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Brendan Gregg's **USE** method measure, and what is it designed for?",
+      "options": [
+        { "id": "a", "text": "Users, Sessions, Endpoints — for frontend analytics" },
+        { "id": "b", "text": "Utilization, Saturation, Errors — for hardware/OS resources (CPU, RAM, disk, network)" },
+        { "id": "c", "text": "Updates, Selects, Explanations — for PostgreSQL" },
+        { "id": "d", "text": "Uptime, Speed, Efficiency — for CDNs" }
+      ],
+      "answer": ["b"],
+      "explanation": "The USE method checks Utilization (% busy), Saturation (queue depth), and Errors for every hardware or OS resource."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "According to Amdahl's Law ($S = \\frac{1}{(1 - p) + p/s}$), if a database query takes 80% of request time ($p = 0.80$) and you speed it up $10\\times$ ($s = 10$), what is the overall speedup?",
+      "options": [
+        { "id": "a", "text": "10x faster" },
+        { "id": "b", "text": "3.57x faster" },
+        { "id": "c", "text": "1.05x faster" },
+        { "id": "d", "text": "8.0x faster" }
+      ],
+      "answer": ["b"],
+      "explanation": "$1 / ((1 - 0.80) + 0.80 / 10) = 1 / (0.20 + 0.08) = 1 / 0.28 \\approx 3.57\\times$."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If JSON serialization accounts for 5% of endpoint time ($p = 0.05$), what is the theoretical maximum speedup even if you make serialization infinitely fast ($s = \\infty$)?",
+      "options": [
+        { "id": "a", "text": "5x faster" },
+        { "id": "b", "text": "1.05x faster (5% total gain)" },
+        { "id": "c", "text": "2x faster" },
+        { "id": "d", "text": "20x faster" }
+      ],
+      "answer": ["b"],
+      "explanation": "By Amdahl's Law, $1 / (1 - 0.05) = 1 / 0.95 \\approx 1.0526\\times$. You cannot get more than a 5% speedup by optimizing a 5% component."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A service's CPU utilization rises from 70% to 92%, and `p99` latency jumps 1,400% from 15 ms to 220 ms. Why?",
+      "options": [
+        { "id": "a", "text": "Kingman's queueing delay ($\\propto U / (1 - U)$) grows asymptotically as utilization approaches 100%, creating ~5x more queue backlog" },
+        { "id": "b", "text": "CPU clock speed drops by 90% above 80% utilization" },
+        { "id": "c", "text": "Redis switches from LFU to LRU" },
+        { "id": "d", "text": "DNS TTL expires" }
+      ],
+      "answer": ["a"],
+      "explanation": "$0.70/0.30 \\approx 2.33$ vs. $0.92/0.08 = 11.5$. Near saturation, requests spend most of their time waiting in queues rather than executing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On a 4-core Linux server, `uptime` reports `load average: 14.5, 12.1, 8.4`. What does this mean?",
+      "options": [
+        { "id": "a", "text": "The server is 14.5% utilized and mostly idle" },
+        { "id": "b", "text": "4 processes are running on cores while ~10.5 processes are queued for CPU (`R`) or blocked on uninterruptible disk I/O (`D`)" },
+        { "id": "c", "text": "14.5 GB of RAM is free" },
+        { "id": "d", "text": "The server has 14.5% packet loss" }
+      ],
+      "answer": ["b"],
+      "explanation": "Linux load average counts runnable (`R`) and uninterruptible-sleep (`D`) threads; exceeding the core count (4.0) indicates severe CPU or I/O saturation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Billing Summary war story, why was adding a complex Redis cache-aside layer the wrong first move?",
+      "options": [
+        { "id": "a", "text": "The root cause was a missing composite B-Tree index on `(tenant_id, status)` causing a 22M-row sequential scan; adding the index cut latency from 6,800 ms to 1.8 ms" },
+        { "id": "b", "text": "Redis cannot cache JSON objects" },
+        { "id": "c", "text": "PostgreSQL does not support indexes on `tenant_id`" },
+        { "id": "d", "text": "Kafka deleted the billing table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Profiling with `EXPLAIN (ANALYZE, BUFFERS)` first fixes the $O(N)$ root cause without introducing distributed cache invalidation complexity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which PostgreSQL command reveals actual execution time, row counts, sequential scans, and buffer hits/reads for a slow query?",
+      "options": [
+        { "id": "a", "text": "SHOW TABLES" },
+        { "id": "b", "text": "EXPLAIN (ANALYZE, BUFFERS)" },
+        { "id": "c", "text": "VACUUM FULL" },
+        { "id": "d", "text": "PG_DUMP" }
+      ],
+      "answer": ["b"],
+      "explanation": "`EXPLAIN (ANALYZE, BUFFERS)` executes the query and reports actual per-node timings, scan types, and disk vs. shared-buffer I/O."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In the Go `REDMiddleware` example, `statusCapturingResponseWriter` wraps `http.ResponseWriter` so the middleware can record whether the downstream handler returned a `>= 500` error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Standard `http.ResponseWriter` doesn't expose the written status code, so wrapping `WriteHeader` is required to capture 5xx errors for RED metrics."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does the Node.js `redMetricsMiddleware` use `process.hrtime.bigint()` instead of `Date.now()`?",
+      "options": [
+        { "id": "a", "text": "`hrtime.bigint()` provides monotonic nanosecond precision unaffected by wall-clock NTP adjustments" },
+        { "id": "b", "text": "`Date.now()` only works in browsers" },
+        { "id": "c", "text": "`hrtime.bigint()` automatically exports to Prometheus" },
+        { "id": "d", "text": "`Date.now()` returns strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic high-resolution clocks (`hrtime.bigint()` in Node, `time.perf_counter()` in Python) measure sub-millisecond durations accurately."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In `ServiceMetricsTracker.getMetrics()`, `sorted[Math.floor(n * 0.99)]` computes the 99th percentile latency from the rolling window.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sorting the latency samples and indexing at 99% gives the `p99` latency threshold."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `CREATE INDEX` variant builds an index in PostgreSQL without blocking concurrent `INSERT`/`UPDATE`/`DELETE` writes?",
+      "options": [
+        { "id": "a", "text": "CREATE INDEX FAST" },
+        { "id": "b", "text": "CREATE INDEX CONCURRENTLY" },
+        { "id": "c", "text": "CREATE INDEX NOLOCK" },
+        { "id": "d", "text": "ALTER TABLE ADD INDEX" }
+      ],
+      "answer": ["b"],
+      "explanation": "`CREATE INDEX CONCURRENTLY` avoids holding a write-blocking lock across the table during index construction in production."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For 10 parallel sub-requests where each has a 1% chance of hitting `p99`, roughly what percentage of parent requests hit at least one `p99`?",
+      "options": [
+        { "id": "a", "text": "1.0%" },
+        { "id": "b", "text": "9.6%" },
+        { "id": "c", "text": "50.0%" },
+        { "id": "d", "text": "99.0%" }
+      ],
+      "answer": ["b"],
+      "explanation": "$1 - 0.99^{10} \\approx 0.0956 = 9.6\\%$."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Before building a distributed cache, you should fix $O(N)$ sequential database scans and algorithmic inefficiencies revealed by profiling.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fixing missing indexes and $O(N)$ bottlenecks solves the root cause for both cache hits and misses without adding invalidation complexity."
+    }
+  ]
+}

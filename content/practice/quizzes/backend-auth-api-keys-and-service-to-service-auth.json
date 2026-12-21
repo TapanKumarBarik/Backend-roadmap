@@ -1,0 +1,213 @@
+{
+  "title": "API Keys & Service-to-Service Authentication",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/03-authentication-and-authorization/04-api-keys-and-service-to-service-auth/README.md",
+  "description": "Prefixed API key generation, SHA-256 storage hashing, constant-time comparison against timing attacks, M2M protocols (mTLS, Client Credentials, HMAC), and scope enforcement.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How should a backend store customer API keys in its database?",
+      "options": [
+        { "id": "a", "text": "In plaintext so support engineers can read them back to customers" },
+        { "id": "b", "text": "Show the raw key once at creation, and store only a cryptographic hash (`SHA-256`) plus `prefix` and `last4` metadata" },
+        { "id": "c", "text": "Base64-encoded in a public S3 bucket" },
+        { "id": "d", "text": "Inside an unindexed `VARCHAR` column encrypted with ROT13" }
+      ],
+      "answer": ["b"],
+      "explanation": "Storing only `SHA-256(raw_key)` ensures a leaked database dump or SQL backup does not expose usable API keys."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do platforms like Stripe and GitHub use structured key prefixes such as `sk_live_` or `ghp_`?",
+      "options": [
+        { "id": "a", "text": "To make the key shorter than 8 bytes" },
+        { "id": "b", "text": "To enable automated secret scanners to detect and revoke leaked keys in repositories and logs immediately" },
+        { "id": "c", "text": "To allow keys to bypass TLS encryption" },
+        { "id": "d", "text": "To embed the user's plaintext password inside the key" }
+      ],
+      "answer": ["b"],
+      "explanation": "Distinct prefixes let secret-scanning partners (such as GitHub Secret Scanning) identify leaked credentials in seconds and trigger automated revocation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is fast `SHA-256` acceptable for hashing machine-generated API keys, whereas passwords require slow memory-hard `Argon2id`?",
+      "options": [
+        { "id": "a", "text": "SHA-256 is slower than Argon2id on modern CPUs" },
+        { "id": "b", "text": "Machine-generated API keys have >=192 bits of CSPRNG entropy ($2^{192}$ space), making GPU brute-force infeasible, unlike low-entropy human passwords" },
+        { "id": "c", "text": "API keys are never sent over the network" },
+        { "id": "d", "text": "Argon2id cannot hash strings containing underscores" }
+      ],
+      "answer": ["b"],
+      "explanation": "Human passwords have low entropy (~20–40 bits) and fall to GPU dictionary attacks; 192+ bit random API keys cannot be brute-forced, so fast `SHA-256` keeps API auth overhead minimal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What vulnerability is introduced by comparing a presented API key hash against a stored hash using standard `==` or `===`?",
+      "options": [
+        { "id": "a", "text": "Session fixation" },
+        { "id": "b", "text": "Timing side-channel attacks, because `==` exits early on the first mismatched byte" },
+        { "id": "c", "text": "SQL injection" },
+        { "id": "d", "text": "DNS cache poisoning" }
+      ],
+      "answer": ["b"],
+      "explanation": "Early-exit string comparison leaks byte-match length via microsecond latency differences; constant-time comparison inspects every byte in fixed time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which standard-library functions perform constant-time comparison in Go, Node.js, and Python?",
+      "options": [
+        { "id": "a", "text": "`strings.EqualFold`, `===`, `str.__eq__`" },
+        { "id": "b", "text": "`subtle.ConstantTimeCompare` (Go), `crypto.timingSafeEqual` (Node.js), `hmac.compare_digest` (Python)" },
+        { "id": "c", "text": "`json.Marshal`, `JSON.stringify`, `json.dumps`" },
+        { "id": "d", "text": "`rand.Read`, `Math.random`, `random.randint`" }
+      ],
+      "answer": ["b"],
+      "explanation": "All three languages provide dedicated constant-time comparison primitives in their crypto/hmac standard libraries."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must API keys NEVER be passed in URL query parameters (`GET /v1/data?api_key=sk_live_...`)?",
+      "options": [
+        { "id": "a", "text": "Query parameters are limited to 4 characters" },
+        { "id": "b", "text": "Full URLs are logged in plaintext in web server, load balancer, and CDN access logs, browser history, and `Referer` headers" },
+        { "id": "c", "text": "HTTP/1.1 forbids query strings on GET requests" },
+        { "id": "d", "text": "TLS does not encrypt URL query strings" }
+      ],
+      "answer": ["b"],
+      "explanation": "While TLS encrypts URLs on the wire, servers, proxies, CDNs, and browsers routinely log full URLs and leak them via `Referer` headers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 'Plaintext Key Leak & Cloud Resource Hijacking' war story, what three failures turned a staging DB dump into a $186,000 GPU bill?",
+      "options": [
+        { "id": "a", "text": "Plaintext key storage, missing per-key rate limits, and missing recognizable secret-scanner prefixes" },
+        { "id": "b", "text": "Using Argon2id, setting `SameSite=Lax`, and enabling mTLS" },
+        { "id": "c", "text": "Short 5-minute JWT TTLs and Redis `SETEX`" },
+        { "id": "d", "text": "Using `RS256` instead of `HS256`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because keys were plaintext without prefixes or per-key rate limits, scrapers extracted 1,400 valid keys and hammered GPU endpoints for 14 hours."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which M2M authentication mechanism is best suited for zero-trust internal microservice-to-microservice traffic inside a private VPC?",
+      "options": [
+        { "id": "a", "text": "Mutual TLS (mTLS) with X.509 client certificates" },
+        { "id": "b", "text": "Query-string API keys" },
+        { "id": "c", "text": "Browser `__Host-` session cookies" },
+        { "id": "d", "text": "HTTP Basic Auth over plaintext HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "mTLS provides bi-directional cryptographic identity verification via X.509 certificates during the TLS handshake, ideal for zero-trust service meshes."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In `crypto.timingSafeEqual(bufA, bufB)` in Node.js, you should check `bufA.length === bufB.length` first because `timingSafeEqual` throws a `RangeError` if buffer lengths differ.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`crypto.timingSafeEqual` requires both buffers to have identical byte lengths (which is always true for fixed-length SHA-256 digests, and good practice to guard explicitly)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do webhook receivers verify that an incoming `POST /webhook` request genuinely came from Stripe or GitHub?",
+      "options": [
+        { "id": "a", "text": "By checking the `User-Agent` header" },
+        { "id": "b", "text": "By computing an HMAC signature over the request body and timestamp using the shared webhook secret and comparing it to `X-Signature`" },
+        { "id": "c", "text": "By redirecting the webhook to `/oauth/authorize`" },
+        { "id": "d", "text": "By trusting `X-Forwarded-For[0]`" }
+      ],
+      "answer": ["b"],
+      "explanation": "HMAC request signing over timestamp + raw payload proves both payload integrity and sender authenticity while preventing replay attacks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "An API key authenticates validly (`SHA-256` hash matches), and its scopes are `[\"analytics:read\"]`. It sends `POST /v1/orders` which requires `orders:write`. What status code should be returned?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "200 OK" },
+        { "id": "d", "text": "302 Found" }
+      ],
+      "answer": ["b"],
+      "explanation": "The API key is authentic (AuthN passed), but lacks the required `orders:write` scope (AuthZ failed), so return `403 Forbidden`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do API key dashboards store and display `last4` alongside the key's name and prefix?",
+      "options": [
+        { "id": "a", "text": "To let users identify which key to rotate or revoke without storing the full raw key" },
+        { "id": "b", "text": "To reconstruct the full 256-bit key on demand" },
+        { "id": "c", "text": "To act as the SHA-256 salt" },
+        { "id": "d", "text": "To bypass rate limiting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing `prefix` + `last4` (e.g., `sk_live_...9a2f`) lets users distinguish keys in the UI while keeping the secret hashed and unrecoverable."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which HTTP headers are standard for transporting an API key?",
+      "options": [
+        { "id": "a", "text": "`Authorization: Bearer <key>` or a dedicated header such as `X-API-Key: <key>`" },
+        { "id": "b", "text": "`Referer` or `Origin`" },
+        { "id": "c", "text": "`Accept-Encoding`" },
+        { "id": "d", "text": "`Content-Length`" }
+      ],
+      "answer": ["a"],
+      "explanation": "API keys belong in `Authorization: Bearer` or a dedicated request header like `X-API-Key`, never in URLs or cookies."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Prefixed API keys can be revoked instantaneously by deleting the key's row/hash from the database or Redis cache.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because API keys are opaque references verified against a server-side hash store, deleting or marking the record revoked takes effect immediately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main trade-off of Mutual TLS (mTLS) compared to simple prefixed API keys?",
+      "options": [
+        { "id": "a", "text": "mTLS cannot authenticate services" },
+        { "id": "b", "text": "mTLS has higher operational and cryptographic overhead (X.509 PKI, certificate rotation, CRL/OCSP, bi-directional handshake)" },
+        { "id": "c", "text": "mTLS transmits secrets in plaintext" },
+        { "id": "d", "text": "mTLS only works over UDP" }
+      ],
+      "answer": ["b"],
+      "explanation": "mTLS provides strong zero-trust identity at the transport layer but requires managing a PKI, certificate rotation, and revocation infrastructure."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many bits of entropy does `crypto.randomBytes(24)` (or `secrets.token_hex(24)`) provide for an API key secret?",
+      "options": [
+        { "id": "a", "text": "48 bits" },
+        { "id": "b", "text": "96 bits" },
+        { "id": "c", "text": "192 bits" },
+        { "id": "d", "text": "24 bits" }
+      ],
+      "answer": ["c"],
+      "explanation": "24 bytes × 8 bits/byte = 192 bits of cryptographic entropy."
+    }
+  ]
+}

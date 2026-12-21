@@ -1,0 +1,213 @@
+{
+  "title": "Middleware Fundamentals",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/02-api-layer-and-request-handling/03-middleware-fundamentals/README.md",
+  "description": "Onion-layered middleware pipelines, ingress vs. egress execution, panic recovery ordering, body stream restoration, and request context propagation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In an onion middleware chain `Recovery(Tracing(Auth(Handler)))`, which middleware executes FIRST when a request arrives?",
+      "options": [
+        { "id": "a", "text": "Handler" },
+        { "id": "b", "text": "Auth" },
+        { "id": "c", "text": "Tracing" },
+        { "id": "d", "text": "Recovery" }
+      ],
+      "answer": ["d"],
+      "explanation": "Outermost middleware (`Recovery`) runs first on ingress and last on egress."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the chain `Recovery(Tracing(Auth(Handler)))`, which middleware's egress (post-response) phase runs LAST before sending bytes to the client?",
+      "options": [
+        { "id": "a", "text": "Handler" },
+        { "id": "b", "text": "Auth" },
+        { "id": "c", "text": "Tracing" },
+        { "id": "d", "text": "Recovery" }
+      ],
+      "answer": ["d"],
+      "explanation": "Egress unwinds in reverse order (`Handler -> Auth -> Tracing -> Recovery`), so the outermost layer finishes last."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must Panic Recovery middleware always be registered as the outermost (#1) layer?",
+      "options": [
+        { "id": "a", "text": "So it can compress JSON responses" },
+        { "id": "b", "text": "So it catches panics from ALL inner layers (including Auth and Logging) instead of letting the process crash" },
+        { "id": "c", "text": "So it skips TLS termination" },
+        { "id": "d", "text": "So it runs after the database query commits" }
+      ],
+      "answer": ["b"],
+      "explanation": "If Recovery is placed inside Auth, a panic in Auth escapes unhandled and crashes the container (`CrashLoopBackOff`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A team registers `AuthMiddleware` outside `LoggingMiddleware`. When a botnet sends 100,000 unauthenticated requests, why are 0 logs recorded?",
+      "options": [
+        { "id": "a", "text": "AuthMiddleware short-circuits with 401 without calling next(), so inner LoggingMiddleware never runs" },
+        { "id": "b", "text": "Datadog drops 401 responses automatically" },
+        { "id": "c", "text": "HTTP/1.1 hides headers on 401 responses" },
+        { "id": "d", "text": "LoggingMiddleware only logs POST requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Placing Logging and Correlation IDs outside Auth ensures rejected `401` and `429` requests are still audited."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if an audit logging middleware reads `r.Body` in Go or Node.js without restoring it?",
+      "options": [
+        { "id": "a", "text": "The body is cached in Redis" },
+        { "id": "b", "text": "The one-time stream hits EOF, causing downstream JSON handlers to fail with 400 Malformed JSON" },
+        { "id": "c", "text": "The response turns into XML" },
+        { "id": "d", "text": "The TCP socket upgrades to WebSocket" }
+      ],
+      "answer": ["b"],
+      "explanation": "Request bodies are one-time readable streams; you must buffer the bytes and restore `r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Where should authenticated user identity (e.g., `user_id = 9021`) be stored by AuthMiddleware for downstream handlers?",
+      "options": [
+        { "id": "a", "text": "A module-level global variable" },
+        { "id": "b", "text": "The request-scoped context (`r.Context()`, `request.state`, or `req.user`)" },
+        { "id": "c", "text": "An environment variable" },
+        { "id": "d", "text": "A hardcoded constant" }
+      ],
+      "answer": ["b"],
+      "explanation": "Global variables cause race conditions across concurrent requests; request context isolates state to a single request lifecycle."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a client closes their laptop mid-request during a 30-second SQL report, and your middleware does NOT propagate `request.Context()` to the DB driver?",
+      "options": [
+        { "id": "a", "text": "The database automatically rolls back in 1ms" },
+        { "id": "b", "text": "The backend and database keep running the expensive 30-second query to completion, wasting CPU and pool slots" },
+        { "id": "c", "text": "The browser retries via DNS" },
+        { "id": "d", "text": "The load balancer caches the partial SQL rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Propagating `ctx` to `db.QueryContext(ctx)` lets the driver abort the query immediately when the client disconnects."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Express.js, how many parameters must an error-handling middleware function declare to be recognized as an error catcher?",
+      "options": [
+        { "id": "a", "text": "2 (`req, res`)" },
+        { "id": "b", "text": "3 (`req, res, next`)" },
+        { "id": "c", "text": "4 (`err, req, res, next`)" },
+        { "id": "d", "text": "1 (`ctx`)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Express identifies error-handling middleware specifically by its 4-argument signature: `(err, req, res, next)`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the primary purpose of Correlation ID middleware (`X-Request-ID`)?",
+      "options": [
+        { "id": "a", "text": "To encrypt passwords with bcrypt" },
+        { "id": "b", "text": "To attach a unique trace ID to both logs and response headers for end-to-end debugging across services" },
+        { "id": "c", "text": "To replace TCP sequence numbers" },
+        { "id": "d", "text": "To compress static assets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Injecting or propagating `X-Request-ID` lets engineers correlate every log line and microservice hop for a single request."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the standard middleware pipeline order, where should Rate Limiting sit relative to Authentication and Database queries?",
+      "options": [
+        { "id": "a", "text": "Inside the database transaction" },
+        { "id": "b", "text": "Outside heavy handlers (and often before or alongside Auth) so throttled traffic is rejected with 429 early" },
+        { "id": "c", "text": "After the response body is serialized" },
+        { "id": "d", "text": "Outside Panic Recovery" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rate limiting short-circuits abusive traffic with `429` before expensive downstream work or DB queries execute."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In FastAPI / Starlette, which base class is used to write custom async HTTP middleware with `dispatch(self, request, call_next)`?",
+      "options": [
+        { "id": "a", "text": "BaseModel" },
+        { "id": "b", "text": "BaseHTTPMiddleware" },
+        { "id": "c", "text": "APIRouter" },
+        { "id": "d", "text": "HTTPException" }
+      ],
+      "answer": ["b"],
+      "explanation": "`starlette.middleware.base.BaseHTTPMiddleware` wraps `await call_next(request)` with ingress logic before and egress logic after."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Go, why should context keys be defined as an unexported custom type (`type contextKey string`) instead of raw strings?",
+      "options": [
+        { "id": "a", "text": "Raw strings are not allowed in Go maps" },
+        { "id": "b", "text": "It prevents key collisions between different packages using `context.WithValue`" },
+        { "id": "c", "text": "It makes JSON serialization faster" },
+        { "id": "d", "text": "It automatically logs the key to stdout" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using a dedicated `contextKey` type guarantees uniqueness across package boundaries in `context.WithValue`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When Express middleware wants to measure true end-to-end latency including response writing, which event does it listen to?",
+      "options": [
+        { "id": "a", "text": "req.on('open')" },
+        { "id": "b", "text": "res.on('finish')" },
+        { "id": "c", "text": "process.on('exit')" },
+        { "id": "d", "text": "app.on('mount')" }
+      ],
+      "answer": ["b"],
+      "explanation": "`res.on('finish', ...)` fires after the response status and body have been handed off to the OS."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Short-circuiting in middleware means returning an HTTP response (like `401` or `429`) without calling `next()`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Short-circuiting stops inward propagation so downstream handlers never execute."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Go, `defer recover()` inside `RecoveryMiddleware` must be registered before calling `next.ServeHTTP(w, r)`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. `defer` must be scheduled before `next.ServeHTTP` runs so it executes if a panic unwinds the stack."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP status code and header does `RecoveryMiddleware` return when an inner handler panics?",
+      "options": [
+        { "id": "a", "text": "200 OK with text/plain" },
+        { "id": "b", "text": "404 Not Found with text/html" },
+        { "id": "c", "text": "500 Internal Server Error with application/problem+json" },
+        { "id": "d", "text": "422 Unprocessable Entity" }
+      ],
+      "answer": ["c"],
+      "explanation": "Recovery catches the panic and returns a clean `500` RFC 9457 (`application/problem+json`) response without crashing the server."
+    }
+  ]
+}

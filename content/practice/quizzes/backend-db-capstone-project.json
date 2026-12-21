@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: Transactional Order & Inventory Engine",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/04-databases-and-data-layer/11-capstone-project/README.md",
+  "description": "End-to-end production data layer combining PgBouncer pooling, Clean Architecture Unit of Work, sorted-ID FOR UPDATE deadlock prevention, CHECK (stock >= 0), RLS, and two-phase payment reservation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Flash Sale Overselling war story, why were 420 orders charged when only 50 pairs of shoes existed?",
+      "options": [
+        { "id": "a", "text": "Concurrent threads ran `SELECT stock` without `FOR UPDATE`, all saw `stock = 50`, and decremented without a `CHECK (stock >= 0)` constraint" },
+        { "id": "b", "text": "PgBouncer ran in transaction mode" },
+        { "id": "c", "text": "RLS blocked the `UPDATE`" },
+        { "id": "d", "text": "The app sorted product IDs in ascending order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unprotected read-modify-write under concurrent load allowed hundreds of threads to pass the `stock >= requested_qty` check simultaneously."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does sorting cart `product_id`s in ascending order before executing `SELECT ... FOR UPDATE` mathematically eliminate deadlocks?",
+      "options": [
+        { "id": "a", "text": "All transactions acquire locks in the same global order, turning lock dependencies into a directed acyclic graph (DAG) with no circular waits" },
+        { "id": "b", "text": "Sorting disables row locks" },
+        { "id": "c", "text": "PostgreSQL only locks odd-numbered IDs" },
+        { "id": "d", "text": "It switches isolation to `READ UNCOMMITTED`" }
+      ],
+      "answer": ["a"],
+      "explanation": "If every transaction locks `[10, 20]` in ascending order, Transaction 2 cannot hold `20` while waiting for `10`, making `40P01` deadlocks impossible."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What role does `ALTER TABLE inventory ADD CONSTRAINT non_negative_stock CHECK (stock >= 0);` play when application code already checks `if currentStock < item.Quantity`?",
+      "options": [
+        { "id": "a", "text": "Defense-in-depth at the storage engine: any app bug or script attempting negative stock fails with `23514 check_violation` and rolls back" },
+        { "id": "b", "text": "It speeds up `SELECT` queries by 10x" },
+        { "id": "c", "text": "It replaces PgBouncer" },
+        { "id": "d", "text": "It disables `FOR UPDATE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Database constraints act as the unbypassable last line of defense against code bugs and race conditions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `BEGIN; Lock stock; Call Stripe Charge API; Record Order; COMMIT;` an anti-pattern during a flash sale?",
+      "options": [
+        { "id": "a", "text": "Stripe calls take 500–1,500 ms, holding row locks and connection pool slots open across external network I/O until the pool exhausts" },
+        { "id": "b", "text": "Stripe forbids HTTPS inside SQL" },
+        { "id": "c", "text": "PostgreSQL cannot store `total_cents`" },
+        { "id": "d", "text": "`COMMIT` cannot run after HTTP calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use a two-phase reservation: reserve inventory in a fast ~5 ms DB transaction, call Stripe outside the transaction, and confirm or release stock afterward."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the capstone architecture diagram, what is the correct order of layers from client to disk?",
+      "options": [
+        { "id": "a", "text": "Client -> PgBouncer -> HTTP Handler -> Order Service -> Unit of Work -> Repositories -> RLS (`SET LOCAL`) -> `FOR UPDATE` Lock -> B-Tree/Heap -> WAL + `fsync`" },
+        { "id": "b", "text": "Client -> WAL -> HTTP Handler -> PgBouncer -> Service" },
+        { "id": "c", "text": "Client -> DuckDB -> RLS -> Stripe" },
+        { "id": "d", "text": "Unit of Work -> Client -> PgBouncer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traffic flows through PgBouncer into the Clean Architecture layers (Handler -> Service -> UoW -> Repo) and down through Postgres RLS, row locks, B-Tree/heap, and WAL."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Go, TypeScript, and Python capstone implementations, what happens if item 1 succeeds in decrementing stock and item 2 is out of stock?",
+      "options": [
+        { "id": "a", "text": "Item 1 stays decremented and item 2 is skipped" },
+        { "id": "b", "text": "The transaction rolls back atomically, restoring item 1's stock and creating no order" },
+        { "id": "c", "text": "The order is created with `total_cents = 0`" },
+        { "id": "d", "text": "A deadlock error is thrown" }
+      ],
+      "answer": ["b"],
+      "explanation": "All stock decrements and order inserts share one ACID transaction, so returning an error/exception rolls back every change."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which SQL statement inside the capstone transaction enforces multi-tenant isolation at the PostgreSQL kernel level?",
+      "options": [
+        { "id": "a", "text": "`SET LOCAL app.current_tenant = $1` (paired with `FORCE ROW LEVEL SECURITY`)" },
+        { "id": "b", "text": "`SET fsync = off`" },
+        { "id": "c", "text": "`CREATE INDEX CONCURRENTLY`" },
+        { "id": "d", "text": "`ORDER BY product_id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SET LOCAL app.current_tenant` scopes the RLS policy to the active tenant for the duration of the transaction."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the capstone use Pessimistic Locking (`SELECT ... FOR UPDATE`) instead of Optimistic Concurrency Control (`version`) for a limited sneaker drop?",
+      "options": [
+        { "id": "a", "text": "Under extreme flash-sale contention (80,000 users on 50 items), OCC causes a 99.9% failure retry storm, whereas `FOR UPDATE` queues buyers deterministically" },
+        { "id": "b", "text": "OCC does not work in PostgreSQL" },
+        { "id": "c", "text": "`FOR UPDATE` disables ACID Atomicity" },
+        { "id": "d", "text": "OCC requires Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-contention hot rows favor pessimistic locking or atomic conditional updates over optimistic retries."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In the TypeScript `OrderEngine.checkout` method, `[...lines].sort((a, b) => a.productId - b.productId)` mutates the caller's original `lines` array.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Spreading `[...lines]` creates a shallow copy before sorting, keeping the input array untouched while guaranteeing deterministic lock order."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should the physical PostgreSQL connection pool behind PgBouncer be sized in this capstone?",
+      "options": [
+        { "id": "a", "text": "`(CPU Cores * 2) + Effective Spindles`" },
+        { "id": "b", "text": "`Number of Flash Sale Users * 2`" },
+        { "id": "c", "text": "`10,000` connections minimum" },
+        { "id": "d", "text": "`1` connection total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching physical Postgres connections to `(Cores * 2) + Spindles` via PgBouncer prevents process-fork OOM kills during autoscaling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Python `CheckoutRequest` DTO, what does `quantity: int = Field(..., gt=0)` enforce at the presentation boundary?",
+      "options": [
+        { "id": "a", "text": "Rejects zero or negative order quantities with HTTP 422 before the database transaction even starts" },
+        { "id": "b", "text": "Acquires a `FOR UPDATE` lock" },
+        { "id": "c", "text": "Sets `app.current_tenant`" },
+        { "id": "d", "text": "Creates a B-Tree index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pydantic input validation rejects invalid negative/zero quantities at the API edge (if `quantity = -5` slipped through, `stock - (-5)` would falsely add stock!)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What HTTP status code and response does Step 2 of the capstone verification matrix expect when requesting `quantity: 999999`?",
+      "options": [
+        { "id": "a", "text": "`201 Created`" },
+        { "id": "b", "text": "`400 Bad Request` with `{\"detail\":\"Product 101 is out of stock (available: 18)\"}`" },
+        { "id": "c", "text": "`502 Bad Gateway`" },
+        { "id": "d", "text": "`200 OK`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Insufficient stock raises a `400 Bad Request` and rolls back the transaction cleanly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which PostgreSQL mechanism ensures that once `COMMIT` returns `201 Created`, the order survives a server power loss?",
+      "options": [
+        { "id": "a", "text": "Write-Ahead Log (WAL) flushed to non-volatile disk with `fsync`" },
+        { "id": "b", "text": "Redis `appendfsync everysec`" },
+        { "id": "c", "text": "PgBouncer `server_idle_timeout`" },
+        { "id": "d", "text": "`READ COMMITTED` snapshot" }
+      ],
+      "answer": ["a"],
+      "explanation": "WAL + `fsync` guarantees ACID Durability for committed transactions."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In the Go `CheckoutService`, `defer tx.Rollback()` is called right after `BeginTx` so any early error return automatically releases locks and aborts the transaction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`defer tx.Rollback()` guarantees cleanup on every error path and is a safe no-op after `tx.Commit()` succeeds."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the two-phase payment reservation pattern, what should happen if the external Stripe charge fails after inventory was reserved?",
+      "options": [
+        { "id": "a", "text": "Leave the inventory locked forever" },
+        { "id": "b", "text": "Execute a compensating transaction to release the reserved inventory back to `stock`" },
+        { "id": "c", "text": "Rollback the already-committed reservation via `ROLLBACK`" },
+        { "id": "d", "text": "Disable `CHECK (stock >= 0)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because Phase 1 already committed, failure in Phase 2 (Stripe) triggers a compensating update to release the reserved stock."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which PostgreSQL error code indicates a deadlock if two transactions ever manage to lock rows in opposite orders?",
+      "options": [
+        { "id": "a", "text": "`40P01` (`deadlock_detected`)" },
+        { "id": "b", "text": "`23514` (`check_violation`)" },
+        { "id": "c", "text": "`42P01` (`undefined_table`)" },
+        { "id": "d", "text": "`08006` (`connection_failure`)" }
+      ],
+      "answer": ["a"],
+      "explanation": "`40P01` is PostgreSQL's deadlock error, which deterministic ascending ID sorting prevents in multi-item checkouts."
+    }
+  ]
+}

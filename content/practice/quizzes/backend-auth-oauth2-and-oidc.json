@@ -1,0 +1,213 @@
+{
+  "title": "OAuth 2.0 and OpenID Connect (OIDC)",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/03-authentication-and-authorization/03-oauth2-and-oidc/README.md",
+  "description": "OAuth 2.0 authorization vs OIDC authentication, Authorization Code Flow with PKCE (S256), state CSRF defense, redirect_uri validation, and Client Credentials.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the fundamental distinction between OAuth 2.0 and OpenID Connect (OIDC)?",
+      "options": [
+        { "id": "a", "text": "OAuth 2.0 is for authentication; OIDC is for SQL database encryption" },
+        { "id": "b", "text": "OAuth 2.0 is an authorization framework (delegated API access); OIDC is an identity authentication layer on top of OAuth 2.0" },
+        { "id": "c", "text": "OAuth 2.0 only works for mobile apps; OIDC only works for backend daemons" },
+        { "id": "d", "text": "OIDC replaces HTTPS with symmetric HMAC tokens" }
+      ],
+      "answer": ["b"],
+      "explanation": "OAuth 2.0 delegates authorization via `access_token`s, whereas OIDC adds an `id_token` (signed JWT) to authenticate the user's identity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which token in an OIDC Authorization Code flow should your application validate to prove who the user is?",
+      "options": [
+        { "id": "a", "text": "The `access_token` without checking audience" },
+        { "id": "b", "text": "The `id_token` (signed JWT), verifying its signature, `iss`, `exp`, and `aud == your_client_id`" },
+        { "id": "c", "text": "The raw authorization `code` from the query string" },
+        { "id": "d", "text": "The `code_verifier` string" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `id_token` is specifically issued for the client application (`aud == client_id`). Accepting an unverified third-party `access_token` as login proof enables confused-deputy attacks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In PKCE (RFC 7636), how is `code_challenge` derived from `code_verifier` when using `code_challenge_method=S256`?",
+      "options": [
+        { "id": "a", "text": "AES-256-CBC(code_verifier, client_secret)" },
+        { "id": "b", "text": "BASE64URL-ENCODE(SHA256(code_verifier))" },
+        { "id": "c", "text": "MD5(code_verifier + state)" },
+        { "id": "d", "text": "Plaintext copy of `client_id`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The client sends `BASE64URL(SHA256(code_verifier))` in `/authorize`, and later proves possession by sending the raw `code_verifier` in the `/token` POST."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is PKCE required even for confidential server-rendered web apps that already use a `client_secret`?",
+      "options": [
+        { "id": "a", "text": "Because `client_secret` only authenticates the app, whereas PKCE binds the browser redirect to the `/token` exchange to stop Authorization Code Injection" },
+        { "id": "b", "text": "Because OAuth 2.0 forbids `client_secret` over HTTPS" },
+        { "id": "c", "text": "Because PKCE compresses the `id_token` by 50%" },
+        { "id": "d", "text": "Because PKCE replaces the `state` parameter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without PKCE, an intercepted authorization code can be injected into another session; PKCE cryptographically ties the initial `/authorize` request to the `/token` exchange."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the 'Missing State CSRF Account Hijack' war story, how did the attacker compromise victim accounts?",
+      "options": [
+        { "id": "a", "text": "By brute-forcing the victim's Google password" },
+        { "id": "b", "text": "By halting their own OAuth callback and embedding `?code=ATTACKER_CODE` in an `<img>` tag so victims linked the attacker's Google ID to their accounts" },
+        { "id": "c", "text": "By stealing the IdP's private RSA key from JWKS" },
+        { "id": "d", "text": "By downgrading TLS 1.3 to SSLv3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a session-bound `state` check on `/oauth/callback`, victims' browsers automatically executed the attacker's callback URL and linked the attacker's Google identity."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should the OAuth callback handler validate the `state` parameter?",
+      "options": [
+        { "id": "a", "text": "Check that `state` is non-empty" },
+        { "id": "b", "text": "Compare the returned `state` against the random nonce stored in the user's `HttpOnly` session, delete it (single-use), and return 400 on mismatch" },
+        { "id": "c", "text": "Decode `state` as a JWT and trust its `sub` claim" },
+        { "id": "d", "text": "Forward `state` to the Resource Server in an `X-State` header" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binding a single-use cryptographic `state` nonce to the user's session ensures the callback belongs to the exact browser session that started the flow."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should IdPs reject wildcard `redirect_uri` configurations such as `https://*.company.com/*`?",
+      "options": [
+        { "id": "a", "text": "Wildcards slow down DNS resolution" },
+        { "id": "b", "text": "An open redirector on any forgotten staging or legacy subdomain can bounce authorization codes to an attacker's domain" },
+        { "id": "c", "text": "HTTP/2 does not support subdomains in `Location` headers" },
+        { "id": "d", "text": "Wildcards disable `code_challenge_method=S256`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Redirect URIs must be exact string matches; any open redirect on a wildcard-matched subdomain lets attackers exfiltrate authorization codes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which OAuth 2.0 grant types are deprecated and prohibited by modern OAuth 2.0 Security Best Current Practice?",
+      "options": [
+        { "id": "a", "text": "Authorization Code + PKCE and Client Credentials" },
+        { "id": "b", "text": "Implicit Grant and Resource Owner Password Credentials (ROPC) Grant" },
+        { "id": "c", "text": "Refresh Token Grant and Authorization Code" },
+        { "id": "d", "text": "PKCE S256 and mTLS Client Authentication" }
+      ],
+      "answer": ["b"],
+      "explanation": "Implicit leaks tokens in URL fragments, and Password (ROPC) forces apps to collect raw user passwords. Both are deprecated in favor of Auth Code + PKCE."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In the OAuth 2.0 Client Credentials grant (`grant_type=client_credentials`), a human user logs in via a browser consent screen.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Client Credentials is strictly for machine-to-machine (M2M) authentication where a confidential service exchanges its own `client_id` and `client_secret` (or mTLS) directly at `/token`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the intended audience (`aud`) of an OAuth 2.0 `access_token` vs an OIDC `id_token`?",
+      "options": [
+        { "id": "a", "text": "`access_token` targets the Resource Server API; `id_token` targets the Client Application (`client_id`)" },
+        { "id": "b", "text": "Both always target `https://browser.local`" },
+        { "id": "c", "text": "`access_token` targets the Client App; `id_token` targets the SQL database" },
+        { "id": "d", "text": "Neither token carries an audience concept" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resource servers consume `access_token`s to authorize API calls, while client applications consume `id_token`s to verify who logged in."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do M2M services cache a Client Credentials access token in memory until ~60 seconds before `expires_in`?",
+      "options": [
+        { "id": "a", "text": "To avoid hitting the IdP `/token` endpoint on every outbound microservice request while refreshing before expiry" },
+        { "id": "b", "text": "Because `/token` endpoints only allow one request per day" },
+        { "id": "c", "text": "To convert `access_token` into an `id_token`" },
+        { "id": "d", "text": "To bypass TLS certificate validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching the M2M token with a safety margin (e.g., 60s before expiry) eliminates unnecessary `/token` round-trips and prevents using an expired token mid-flight."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which HTTP response headers should an OAuth `/token` endpoint include when issuing tokens?",
+      "options": [
+        { "id": "a", "text": "`Cache-Control: public, max-age=86400`" },
+        { "id": "b", "text": "`Cache-Control: no-store` and `Pragma: no-cache`" },
+        { "id": "c", "text": "`Access-Control-Allow-Origin: *` with credentials" },
+        { "id": "d", "text": "`X-Frame-Options: ALLOWALL`" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC 6749 requires token responses to include `Cache-Control: no-store` and `Pragma: no-cache` so intermediaries never cache issued credentials."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What role does the `scope` parameter (e.g., `openid profile email`) play in an OIDC `/authorize` request?",
+      "options": [
+        { "id": "a", "text": "It specifies the RSA key length used by TLS" },
+        { "id": "b", "text": "It requests OIDC authentication (`openid`) and specific user attributes/permissions consented to by the user" },
+        { "id": "c", "text": "It sets the browser cookie `Max-Age`" },
+        { "id": "d", "text": "It disables PKCE verification" }
+      ],
+      "answer": ["b"],
+      "explanation": "`openid` signals an OIDC authentication request (issuing an `id_token`), and additional scopes request consented claims or API permissions."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "During `/token` exchange in Authorization Code + PKCE, the client sends the original plaintext `code_verifier` over HTTPS POST so the IdP can hash it and match it against the stored `code_challenge`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The IdP computes `BASE64URL(SHA256(code_verifier))` and verifies it equals the `code_challenge` received during `/authorize`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if an attacker intercepts an OAuth authorization `code` in transit, but does NOT have the client's `code_verifier`?",
+      "options": [
+        { "id": "a", "text": "They can exchange the code at `/token` without the verifier" },
+        { "id": "b", "text": "The `/token` endpoint rejects the exchange because the attacker cannot supply the matching `code_verifier`" },
+        { "id": "c", "text": "The IdP automatically issues a refresh token instead" },
+        { "id": "d", "text": "The attacker can derive `code_verifier` by reversing SHA-256" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because SHA-256 is one-way, an attacker who steals only the authorization `code` cannot compute `code_verifier` and fails the `/token` exchange."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In an OAuth 2.0 flow, which entity hosts the `/authorize` and `/token` endpoints and authenticates the user?",
+      "options": [
+        { "id": "a", "text": "The Resource Server" },
+        { "id": "b", "text": "The Authorization Server / Identity Provider (IdP)" },
+        { "id": "c", "text": "The DNS Resolver" },
+        { "id": "d", "text": "The CDN edge cache" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Authorization Server (IdP) authenticates the user, obtains consent at `/authorize`, and mints tokens at `/token`."
+    }
+  ]
+}

@@ -1,7 +1,30 @@
 # ORMs and Migrations: Zero-Downtime Schema Evolution & The N+1 Trap
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 6 of 12** · Prerequisites: [03-schema-design-and-indexing](../03-schema-design-and-indexing/README.md), [04-transactions-and-concurrency-control](../04-transactions-and-concurrency-control/README.md)
+
+> [!sixty]
+> 1. **Never run blocking DDL on live high-traffic tables.** Standard `CREATE INDEX` acquires a write-blocking lock; always use `CREATE INDEX CONCURRENTLY` outside a transaction block.
+> 2. **Set `lock_timeout` before every production migration.** A 3-second `lock_timeout` aborts a blocked migration cleanly instead of queueing thousands of live `INSERT`/`SELECT` requests behind it.
+> 3. **Evolve breaking schemas with Expand-and-Contract.** Add the new nullable column, dual-write, backfill in 5,000-row batches, switch reads, and only then drop the old column so rolling deploys never crash.
+> 4. **ORM lazy loading in loops causes the N+1 query trap.** Fetching 100 parents and iterating over child relations fires 101 SQL queries; enforce `selectinload` (SQLAlchemy) or `include` (Prisma) to collapse them to 2 queries.
+> 5. **Batch backfills to protect WAL and replication.** Updating millions of rows in one statement locks rows and floods WAL; chunk updates by primary-key range (`WHERE id BETWEEN x AND y`).
+
 > [!TIP]
 > **The Golden Rule:** Never run non-concurrent DDL on production tables with live traffic. Always create indexes with **`CREATE INDEX CONCURRENTLY`**, and evolve schemas using the **Expand-and-Contract (Parallel Run)** pattern. Inside application code, treat ORM lazy loading as an anti-pattern: always specify eager loading (`selectinload` / `joinedload`) to prevent catastrophic **N+1 query cascades**.
+
+## Roadmap
+
+Schema migrations and ORM serializers are two of the most common sources of self-inflicted production outages during routine deployments.
+
+After this lecture you will be able to:
+- Execute zero-downtime schema changes using the 5-step Expand-and-Contract pattern.
+- Guard production DDL with `CREATE INDEX CONCURRENTLY`, `lock_timeout`, `statement_timeout`, and batched backfills.
+- Identify and eliminate ORM N+1 query cascades using eager loading (`selectinload`, Prisma `include`, or SQL joins).
+- Explain why `CREATE INDEX CONCURRENTLY` cannot execute inside a `BEGIN ... COMMIT` transaction block.
+
+> [!key]
+> Keep production deployments zero-downtime by pairing Expand-and-Contract migrations (`CONCURRENTLY`, `lock_timeout`, batched backfills) with explicit ORM eager loading (`selectinload` / `include`).
 
 ---
 
@@ -22,6 +45,12 @@ flowchart TD
     class Phase1,Phase2,Phase3,Phase4 stage;
     class Phase5 final;
 ```
+
+> [!model]
+> Think of **Expand-and-Contract** like **replacing a highway bridge without closing traffic**: you build the new lane alongside the old one (Expand), route cars onto both (Dual-Write & Backfill), verify every driver uses the new lane (Switch Reads), and only then demolish the old lane (Contract).
+
+> [!pitfall]
+> **Running `CREATE INDEX` without `CONCURRENTLY` or wrapping `CONCURRENTLY` inside a transaction.** Omitting `CONCURRENTLY` blocks live writes behind an exclusive lock for minutes, while wrapping `CONCURRENTLY` in `BEGIN...COMMIT` fails immediately with `cannot run inside a transaction block`.
 
 ---
 
@@ -317,6 +346,85 @@ Content-Type: application/json
 - [PostgreSQL Documentation: Building Indexes Concurrently](https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY)
 - [SQLAlchemy 2.0: Relationship Loading Techniques](https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html)
 - [Braintree: Safe Database Migrations in High-Traffic Production Environments](https://medium.com/braintree-product-technology/safe-database-migrations-in-rails-449e3cf75837)
+
+---
+
+> [!cheatsheet] ORMs & Migrations — Master Cheat Sheet
+> ### 1. Expand-and-Contract (5 Steps)
+> - **1. Expand:** Add nullable column + `CREATE INDEX CONCURRENTLY`.
+> - **2. Dual-Write:** App writes both old and new columns.
+> - **3. Backfill:** Copy historical rows in throttled 5,000-row batches.
+> - **4. Switch Reads:** Read from the new column; verify parity.
+> - **5. Contract:** Stop writing old column and drop it safely.
+>
+> ### 2. Safe DDL & ORM Rules
+> - **Lock Guard:** `SET lock_timeout = '3s'; SET statement_timeout = '60s';`
+> - **Autocommit:** `CREATE INDEX CONCURRENTLY` must run outside `BEGIN ... COMMIT`.
+> - **ORM Loading:** Use `selectinload` (SQLAlchemy) or `include` (Prisma) to turn $N+1$ queries into 2 queries.
+>
+> ### 3. Migration & ORM Checklist
+> - [ ] Set `lock_timeout = '3s'` on every production DDL migration
+> - [ ] Use `CREATE INDEX CONCURRENTLY` with autocommit enabled
+> - [ ] Never rename or drop a column in a single deploy while old pods still run
+> - [ ] Assert query counts in API tests to catch lazy-loading N+1 regressions
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you rename a column on a 65-million-row table with zero downtime while old and new app pods run simultaneously?**  
+> Use Expand-and-Contract: (1) Add the new nullable column, (2) deploy app code that dual-writes both columns while reading the old one, (3) backfill historical rows in throttled 5,000-row batches, (4) switch reads to the new column, and (5) drop the old column only after all old pods are gone.
+
+> [!interview]
+> **Why did `CREATE INDEX idx_payments_fraud ON payments (fraud_score)` take down production for 25 minutes, and what two safeguards prevent it?**  
+> Without `CONCURRENTLY`, PostgreSQL held a write-blocking lock for the 24-minute sort of 65M rows, queueing every `INSERT` and exhausting all 1,200 app connections. Prevent it by using `CREATE INDEX CONCURRENTLY` (outside a transaction) and setting `SET lock_timeout = '3s'` so blocked DDL aborts harmlessly instead of queueing live traffic.
+
+> [!interview]
+> **What is the N+1 query problem in ORMs, and how do `selectinload` or Prisma `include` solve it?**  
+> Fetching 100 parents in 1 query and lazily accessing `parent.orders` inside a loop fires 100 extra `SELECT` queries (101 total). Eager loading (`selectinload` / `include`) collects the parent IDs and executes 1 batched `WHERE customer_id IN (...)` query—2 queries total.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ORMs & Migrations Quiz](/practice/quiz/backend-db-orms-and-migrations/).
+
+<details>
+<summary><strong>1. Why must <code>CREATE INDEX CONCURRENTLY</code> run outside a <code>BEGIN ... COMMIT</code> transaction block?</strong></summary>
+
+PostgreSQL builds concurrent indexes using two separate table scans and waits for concurrent writers across internal phases, which cannot execute inside a single user transaction envelope.
+</details>
+
+<details>
+<summary><strong>2. What is the purpose of setting <code>SET lock_timeout = '3s'</code> at the start of a migration?</strong></summary>
+
+If the DDL cannot acquire the required lock within 3 seconds, it aborts immediately instead of blocking in the lock queue and piling up live application traffic behind it.
+</details>
+
+<details>
+<summary><strong>3. In Expand-and-Contract, why do we backfill historical rows in 5,000-row batches instead of one <code>UPDATE</code>?</strong></summary>
+
+A single unbounded `UPDATE` across millions of rows locks all rows, generates massive WAL spikes, and can stall replication or exhaust disk I/O.
+</details>
+
+<details>
+<summary><strong>4. If a serializer loops over 50 users and lazily accesses <code>u.teams</code>, how many SQL queries run?</strong></summary>
+
+51 queries (1 query for the 50 users + 50 individual queries for each user's teams).
+</details>
+
+<details>
+<summary><strong>5. How many SQL queries does SQLAlchemy's <code>selectinload(Customer.orders)</code> fire for 50 customers?</strong></summary>
+
+Exactly 2 queries: one `SELECT` for the 50 customers, and one `SELECT ... WHERE customer_id IN (...)` for all their orders.
+</details>
+
+<details>
+<summary><strong>6. Why does a single-step <code>ALTER TABLE t RENAME COLUMN a TO b</code> break rolling deployments?</strong></summary>
+
+Old application pods still running during the rolling deploy execute queries referencing column `a` and immediately fail with `column does not exist` 500 errors.
+</details>
 
 ---
 

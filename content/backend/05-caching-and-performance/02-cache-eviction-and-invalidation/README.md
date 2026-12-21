@@ -1,7 +1,32 @@
 # Cache Eviction and Invalidation: LRU, LFU & Tagged Invalidation
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 3 of 10** · Prerequisites: [01-caching-strategies](../01-caching-strategies/README.md)
+
+> [!sixty]
+> 1. **Eviction is about capacity; invalidation is about correctness.** Eviction drops keys when RAM is full; invalidation deletes keys because the underlying source of truth changed.
+> 2. **An $O(1)$ LRU cache pairs a Hash Map with a Doubly-Linked List.** The hash map locates any key in constant time while the doubly-linked list promotes accessed items to `HEAD` and evicts from `TAIL`.
+> 3. **Never mix persistent sessions and volatile caches under `allkeys-lru`.** Under memory pressure, `allkeys-lru` will evict active user sessions to make room for product HTML, logging out customers mid-checkout.
+> 4. **LFU beats LRU against one-off full table scans.** LRU's recency bias lets a nightly batch scan flush hot keys out of RAM; LFU tracks access frequency and resists scan pollution.
+> 5. **Never run `KEYS *` in production—use `SCAN` or Surrogate Tags.** `KEYS` blocks Redis's single-threaded event loop for seconds on millions of keys; tag sets (`tag:prod:42`) invalidate entire collections in $O(k)$.
+
 > [!TIP]
 > **The Golden Rule:** **Eviction** is a *capacity* decision (cache is full: drop least-valuable keys to free RAM); **Invalidation** is a *freshness* decision (data has changed: delete stale entries to preserve correctness). Never mix volatile query caches and persistent stateful sessions in the same Redis instance under `allkeys-lru`—memory pressure will silently evict active user sessions, logging out your entire user base.
+
+## Roadmap
+
+Running out of Redis memory or invalidating complex filtered collections in production can silently log out hundreds of thousands of users or freeze your single-threaded Redis event loop.
+
+After this lecture you will be able to:
+- Separate capacity-driven **eviction** (`maxmemory-policy`) from correctness-driven **invalidation** (TTL, `DEL`, Pub/Sub, surrogate tags).
+- Choose between `noeviction`, `allkeys-lru`, `allkeys-lfu`, `volatile-lru`, and `volatile-ttl` based on workload isolation.
+- Implement an $O(1)$ thread-safe LRU cache in Go and surrogate-tag invalidation in TypeScript without blocking Redis with `KEYS`.
+- Diagnose LRU scan pollution from batch jobs and prevent session-eviction outages by isolating stateful Redis clusters.
+
+> [!key]
+> Isolate persistent state (`noeviction`) from volatile caches (`allkeys-lru`/`allkeys-lfu`), and replace $O(N)$ `KEYS` scans with cursor-based `SCAN` or surrogate tag sets.
+
+<!-- play: cache-eviction-lab -->
 
 ---
 
@@ -22,6 +47,12 @@ flowchart TD
     class A,B,C lru;
     class Evict,Insert action;
 ```
+
+> [!model]
+> Think of an **LRU cache** like a **stack of recently used folders on a small desk**: looking up a folder in the index (Hash Map) takes $O(1)$, and pulling it to the top of the stack (Doubly-Linked List `HEAD`) takes $O(1)$; when a new folder arrives and the desk is full, the dusty folder at the bottom (`TAIL`) falls off.
+
+> [!pitfall]
+> **Using `allkeys-lru` on a shared session + cache Redis, or running `KEYS prefix:*` to invalidate.** Co-located `allkeys-lru` lets catalog JSON evict active `session:*` keys, and `KEYS` freezes Redis's single-threaded event loop across millions of keys; isolate session clusters (`noeviction`) and use `SCAN` or surrogate tag sets.
 
 ---
 
@@ -280,6 +311,83 @@ Content-Type: application/json
 **Scenario:** A developer attempts to invalidate all tenant cache keys using: `redis.keys("tenant_12:*")` followed by `redis.del()`. In production with 20,000,000 keys, the entire backend freezes for 6 seconds. Why?
 
 **Correct Analysis:** Redis Single-Threaded Event Loop Blocking. The `KEYS` command performs a blocking $O(N)$ scan of the entire internal dictionary. Because Redis is single-threaded, running `KEYS` on millions of entries blocks all other incoming GET, SET, and authentication commands across all servers for seconds. In production, never use `KEYS`; use **`SCAN`** (cursor-based non-blocking traversal) or Tag-Based Sets.
+</details>
+
+---
+
+> [!cheatsheet] Cache Eviction & Invalidation — Master Cheat Sheet
+> ### 1. Eviction vs. Invalidation
+> - **Eviction (Capacity):** Cache hits `maxmemory` -> drop keys via `LRU` (recency), `LFU` (frequency), or `TTL`.
+> - **Invalidation (Freshness):** Source data mutated -> `DEL` key, broadcast Pub/Sub, or purge surrogate tag set.
+>
+> ### 2. Redis `maxmemory-policy` Quick Guide
+> - **`noeviction`:** Errors on OOM writes *(Sessions, queues, stateful stores)*.
+> - **`allkeys-lru`:** Evicts least recently used across all keys *(General app cache default)*.
+> - **`allkeys-lfu`:** Evicts least frequently used *(Scan-resistant hot-key workloads)*.
+> - **`volatile-lru` / `volatile-ttl`:** Evicts only keys with an explicit TTL.
+>
+> ### 3. Production Checklist
+> - [ ] Isolate stateful sessions (`noeviction`) from volatile query caches (`allkeys-lru`)
+> - [ ] Never run `KEYS` in production; use `SCAN` or surrogate tag sets (`tag:<entity>`)
+> - [ ] Use `allkeys-lfu` if batch scans or crawlers pollute an LRU cache
+> - [ ] Set an expiration (`EXPIRE`) on surrogate tag sets so metadata doesn't leak RAM
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you implement an $O(1)$ `Get` and `Put` LRU cache from scratch?**  
+> Combine a **Hash Map** (`key -> *list.Element`) with a **Doubly-Linked List**. On `Get`, look up the node in $O(1)$ via the map and move it to the `HEAD` (MRU) in $O(1)$. On `Put`, if the cache is at capacity, remove the `TAIL` (LRU) node from both the list and the map in $O(1)$, then insert the new node at `HEAD`.
+
+> [!interview]
+> **Why did storing user sessions and product caches in the same `allkeys-lru` Redis instance cause a massive logout outage?**  
+> Under `allkeys-lru`, Redis considers *all* keys—even persistent `session:*` keys without a TTL—eligible for eviction when `maxmemory` is reached. A traffic spike in product catalog caching filled the 32 GB ceiling and evicted 640,000 active sessions, forcing users to re-login and triggering a cascading eviction storm.
+
+> [!interview]
+> **How do you invalidate all cached search/category pages containing Product #42 without using `redis.keys("*")`?**  
+> Use **Surrogate Keys (Tag-Based Invalidation)**: when caching a collection page, also add its cache key to a Redis Set `tag:prod:42` (`SADD`). When Product #42 is updated, read `SMEMBERS tag:prod:42`, delete all linked cache keys plus the tag set in one `DEL` call, and avoid blocking Redis with an $O(N)$ `KEYS` scan.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Eviction & Invalidation Quiz](/practice/quiz/backend-cache-eviction-and-invalidation/).
+
+<details>
+<summary><strong>1. What is the difference between cache eviction and cache invalidation?</strong></summary>
+
+**Eviction** drops keys to free RAM when the cache hits capacity; **invalidation** deletes keys because the underlying database state changed and the cached copy is stale.
+</details>
+
+<details>
+<summary><strong>2. Which two data structures give an LRU cache $O(1)$ `Get` and `Put` complexity?</strong></summary>
+
+A **Hash Map** (for $O(1)$ key lookup) and a **Doubly-Linked List** (for $O(1)$ head promotion and tail removal).
+</details>
+
+<details>
+<summary><strong>3. Which Redis `maxmemory-policy` should you use on a dedicated Redis instance storing user authentication sessions?</strong></summary>
+
+**`noeviction`** (paired with memory alerts and capacity headroom), so Redis never silently logs out active users under memory pressure.
+</details>
+
+<details>
+<summary><strong>4. Why does LFU outperform LRU when a nightly batch job scans 10 million cold records?</strong></summary>
+
+LRU only tracks *recency*, so the one-off scan evicts hot keys; **LFU** tracks *access frequency*, keeping frequently requested hot keys in RAM.
+</details>
+
+<details>
+<summary><strong>5. Why is `redis.keys("tenant_12:*")` dangerous in production with 20 million keys?</strong></summary>
+
+`KEYS` performs a blocking $O(N)$ scan on Redis's single-threaded event loop, freezing all other `GET`/`SET` traffic for seconds; use `SCAN` or tag sets instead.
+</details>
+
+<details>
+<summary><strong>6. How does tag-based (surrogate key) invalidation work in Redis?</strong></summary>
+
+Each cached page is registered in a Redis Set per entity tag (e.g., `tag:prod:42`); when Product 42 changes, `SMEMBERS` + `DEL` purges every affected page without regex key scanning.
 </details>
 
 ---

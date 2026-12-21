@@ -1,5 +1,28 @@
 # Module 04: Transactional Emails
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 5 of 16** · Prerequisites: [03-scheduling-recurring-jobs](../03-scheduling-recurring-jobs/README.md)
+
+> [!sixty]
+> 1. **Dispatch transactional emails asynchronously and idempotently.** Never block HTTP request threads on SMTP handshakes; enqueue an event-recipient tuple so retries never send duplicate receipts.
+> 2. **Authenticate every domain with SPF, DKIM, and DMARC.** SPF authorizes sending IPs, DKIM cryptographically signs headers/body, and DMARC (`p=reject`) enforces alignment so mail lands in the inbox instead of spam.
+> 3. **Isolate transactional and marketing subdomains.** Send receipts from `transact.company.com` and campaigns from `promo.company.com` so marketing spam complaints never poison password resets.
+> 4. **Always autoescape dynamic template variables.** Raw string interpolation (`f"<h1>{name}</h1>"`) enables HTML/XSS injection that triggers instant Gmail phishing filters and blacklists your domain.
+> 5. **Use `multipart/alternative` for text + HTML, and suppress hard bounces.** `multipart/mixed` turns HTML into an attachment; retrying `550 5.1.1` hard bounces flags your IP as a spam harvester.
+
+## Roadmap
+
+Transactional emails—password resets, receipts, and security alerts—are high-priority 1-to-1 messages where both latency and inbox placement are critical. Sending them reliably requires decoupling SMTP I/O into background workers while hardening DNS authentication, MIME framing, and bounce handling.
+
+After this lecture you will be able to:
+- Design an idempotent asynchronous email worker pipeline that prevents duplicate sends on task retries.
+- Configure SPF, DKIM, and DMARC alignment on isolated transactional subdomains to protect sender reputation.
+- Build RFC 5322 `multipart/alternative` MIME payloads with strict HTML autoescaping (`html/template`, Jinja2).
+- Classify `5xx` SMTP hard bounces into a suppression list instead of retrying them into a domain blacklist.
+
+> [!key]
+> Inbox delivery is won by **decoupling SMTP I/O**, **isolating transactional subdomains**, **enforcing SPF/DKIM/DMARC alignment**, **autoescaping every template input**, and **suppressing hard bounces**.
+
 Every production application relies on transactional emails: account verification links, password resets, payment receipts, shipment tracking updates, and security alert notifications. Unlike marketing blasts, transactional emails are high-priority, 1-to-1 communications triggered by discrete user actions. Because delivering an email involves complex third-party SMTP handshakes, network latency, and deliverability filtering, treating email dispatch as an in-band request handler task degrades system availability. Furthermore, sending an email does not guarantee inbox arrival; strict cryptographic DNS authentication (SPF, DKIM, DMARC) dictates whether receiving mail servers place your message in the primary inbox or the spam folder.
 
 > [!TIP]
@@ -28,6 +51,12 @@ sequenceDiagram
 ```
 
 ### Asynchronous Multi-Part Email Worker Architecture
+
+> [!model]
+> Think of **SPF, DKIM, and DMARC** like a **passport, wax seal, and embassy policy**: SPF checks whether the courier's IP is on your approved list; DKIM verifies the wax seal wasn't tampered with in transit; and DMARC tells the receiving post office whether to quarantine or reject any letter whose seal or courier fails alignment.
+
+> [!pitfall]
+> **Sharing the root domain with marketing blasts or retrying `550` hard bounces.** A single cold-outreach spam spike on `company.com` destroys inbox placement for password resets. Likewise, retrying `550 5.1.1 User unknown` hard bounces flags your IP as a spam harvester—suppress permanent `5xx` bounces immediately.
 
 The web application delegates email dispatch to a background worker, ensuring instantaneous HTTP response times while the worker manages templating, MIME formatting, and idempotency:
 
@@ -406,6 +435,82 @@ Continuous retries against invalid addresses or non-existent domains flag your s
 *Explanation:*
 Spam filters calculate sender reputation at the domain level. A surge in spam complaints from marketing emails destroys the reputation of the root domain `company.com`, directly impacting mission-critical transactional emails.
 **The Rule:** Strictly isolate sending domains. Route marketing broadcasts through `promo.company.com` and mission-critical transactional notifications through `auth.company.com` or `transact.company.com`, backed by dedicated, warmed-up IP pools.
+</details>
+
+---
+
+> [!cheatsheet] Transactional Emails — Master Cheat Sheet
+> ### 1. Deliverability & DNS Authentication
+> - **SPF (`TXT` on root/subdomain):** Lists authorized sending IP ranges (`v=spf1 include:sendgrid.net -all`).
+> - **DKIM (`selector._domainkey`):** Cryptographic signature verifying message integrity.
+> - **DMARC (`_dmarc`):** Enforces SPF/DKIM alignment (`p=none` → `p=quarantine` → `p=reject`).
+>
+> ### 2. MIME & Template Security
+> - **`multipart/alternative`:** Wraps `text/plain` + `text/html` (nest inside `multipart/mixed` only if attaching files).
+> - **Autoescaping:** Always use `html/template` (Go) or Jinja2 `select_autoescape(['html', 'xml'])`—never raw string interpolation.
+>
+> ### 3. Production Checklist
+> - [ ] Isolate transactional mail (`transact.company.com`) from marketing (`news.company.com`)
+> - [ ] Enforce per-event-recipient idempotency (`X-Entity-Ref-ID` / sent-email log)
+> - [ ] Stop retries on `550` hard bounces and add the address to a suppression list
+> - [ ] Inspect multipart boundaries and headers locally with MailHog before shipping
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Explain the difference between SPF, DKIM, and DMARC, and why you need all three for transactional emails.**  
+> **SPF** specifies which IP addresses are authorized to send mail for your domain, **DKIM** attaches a cryptographic signature proving the headers and body were not altered in transit, and **DMARC** requires alignment between the `From` domain and SPF/DKIM while instructing receivers (`p=quarantine` or `p=reject`) how to handle failures. Without all three aligned, spoofing or forwarding breaks trust and routes receipts to spam.
+
+> [!interview]
+> **Marketing sends a cold campaign from `company.com` and suddenly password reset emails stop reaching Gmail inboxes. What happened and how do you prevent it?**  
+> Mail providers score sender reputation at the domain and IP level. High spam complaints on marketing blasts poisoned the root domain `company.com`. Prevent this by isolating streams onto separate subdomains (`promo.company.com` for marketing vs. `auth.company.com` / `transact.company.com` for transactional mail) with separate DKIM keys and IP pools.
+
+> [!interview]
+> **Why must your email worker treat SMTP `550 5.1.1 User unknown` differently from a `421` temporary failure or network timeout?**  
+> `421` and socket timeouts are transient and safe to retry with backoff. `550 5.1.1` is a permanent **Hard Bounce**—retrying invalid addresses repeatedly signals spam-harvesting behavior to ISPs and damages IP reputation. Immediately cancel retries, mark the address invalid, and add it to a suppression list.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Transactional Emails Quiz](/practice/quiz/backend-bg-transactional-emails/).
+
+<details>
+<summary><strong>1. Which MIME content type should wrap a plain-text body and an HTML body when there are no file attachments?</strong></summary>
+
+`multipart/alternative` — it tells the mail client both parts represent the same content and to render the best supported format (using `multipart/mixed` causes HTML to appear as an attachment).
+</details>
+
+<details>
+<summary><strong>2. Why is using Python f-strings to build HTML email bodies dangerous?</strong></summary>
+
+Unescaped user input (like a company name containing `<script>` tags) creates HTML/XSS injection, triggering phishing filters at Gmail/Outlook and tanking domain reputation.
+</details>
+
+<details>
+<summary><strong>3. What DNS record tells receiving mail servers to drop unaligned/spoofed emails (`p=reject`)?</strong></summary>
+
+DMARC (`TXT` record on `_dmarc.example.com`).
+</details>
+
+<details>
+<summary><strong>4. Why should transactional emails use a dedicated subdomain like `transact.example.com` instead of the root domain?</strong></summary>
+
+To isolate sender reputation so marketing spam complaints or list bounces never cause password resets and receipts to land in spam.
+</details>
+
+<details>
+<summary><strong>5. How should a worker respond to an SMTP `550 5.1.1` hard bounce?</strong></summary>
+
+Stop retrying immediately, mark the address invalid in the database, and record it on a suppression list so future tasks do not keep emailing it.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between `X-Entity-Ref-ID` / idempotency logs and `List-Unsubscribe` headers?</strong></summary>
+
+Idempotency keys prevent duplicate transactional emails during worker retries; `List-Unsubscribe` is mandatory for marketing broadcasts (and omitted on receipts/password resets).
 </details>
 
 ---

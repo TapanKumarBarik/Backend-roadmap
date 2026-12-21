@@ -1,0 +1,213 @@
+{
+  "title": "JWT Deep Dive: Cryptographic Signatures, Vulnerabilities & Token Rotation",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/03-authentication-and-authorization/02-jwt-deep-dive/README.md",
+  "description": "JWT anatomy (Header.Payload.Signature), symmetric HS256 vs asymmetric RS256/ES256 signing, alg:none and key confusion defenses, and refresh token rotation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What security property does a standard signed JWT (JWS) provide for its payload claims?",
+      "options": [
+        { "id": "a", "text": "Confidentiality—only the server can read the payload" },
+        { "id": "b", "text": "Integrity and authenticity—anyone can decode the Base64URL payload, but tampering invalidates the signature" },
+        { "id": "c", "text": "Automatic server-side revocation on logout" },
+        { "id": "d", "text": "Zero-latency encryption using AES-256-GCM" }
+      ],
+      "answer": ["b"],
+      "explanation": "A standard JWS is Base64URL-encoded, not encrypted. Its cryptographic signature proves the claims were not altered, not that they are secret."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does an attacker execute an `RS256` to `HS256` Key Confusion attack?",
+      "options": [
+        { "id": "a", "text": "By sending a token with `alg: HS256` signed with the server's publicly available RSA public key as the HMAC secret" },
+        { "id": "b", "text": "By factoring a 2048-bit RSA modulus in real time" },
+        { "id": "c", "text": "By stripping the `exp` claim while keeping the original RSA signature" },
+        { "id": "d", "text": "By sending the JWT inside a URL query parameter" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a verifier trusts the token's `alg` header and passes the RSA public key into a generic `verify(token, key)` function, `alg: HS256` causes the library to treat the public key as a symmetric HMAC secret."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the primary defense against both `alg: none` and RSA-to-HMAC Key Confusion attacks?",
+      "options": [
+        { "id": "a", "text": "Base64-encoding the payload twice" },
+        { "id": "b", "text": "Hardcoding an explicit algorithm whitelist (e.g., `algorithms=['RS256']`) and key-type check in the verifier" },
+        { "id": "c", "text": "Increasing the JWT expiration to 30 days" },
+        { "id": "d", "text": "Storing the JWT in `localStorage`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Never let the untrusted JWT header choose the verification algorithm; pin the expected algorithm list in server-side verification options."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is asymmetric signing (`RS256` or `ES256`) preferred over symmetric `HS256` in a distributed microservices architecture?",
+      "options": [
+        { "id": "a", "text": "Asymmetric signatures are faster to compute than HMAC" },
+        { "id": "b", "text": "Verifying services only need the public key (via JWKS), isolating the private minting key to the auth server" },
+        { "id": "c", "text": "HS256 tokens cannot carry an `exp` claim" },
+        { "id": "d", "text": "RS256 encrypts the payload automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "With `HS256`, every verifying service holds the shared secret and can mint tokens if compromised. With `RS256`/`ES256`, only the auth server can sign tokens."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which standard JWT claim identifies the intended recipient service so a token minted for one API cannot be replayed against another?",
+      "options": [
+        { "id": "a", "text": "sub" },
+        { "id": "b", "text": "aud" },
+        { "id": "c", "text": "nbf" },
+        { "id": "d", "text": "typ" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `aud` (Audience) claim specifies which resource server(s) the token is intended for, and every service must verify its own identifier is present."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the `nbf` claim specify in a JWT payload?",
+      "options": [
+        { "id": "a", "text": "The timestamp before which the token must NOT be accepted for processing" },
+        { "id": "b", "text": "The number of failed login attempts allowed" },
+        { "id": "c", "text": "The network buffer size for JWKS fetching" },
+        { "id": "d", "text": "The algorithm family used for signing" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nbf` (Not Before) defines the earliest Unix timestamp at which the token becomes valid."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Under Refresh Token Rotation, what should the authorization server do if an already-consumed refresh token `jti` is presented again?",
+      "options": [
+        { "id": "a", "text": "Return the same access token cached from the previous exchange" },
+        { "id": "b", "text": "Flag a replay/token-theft event and immediately revoke the entire refresh token family" },
+        { "id": "c", "text": "Issue a new refresh token with a shorter TTL" },
+        { "id": "d", "text": "Downgrade the token from RS256 to HS256" }
+      ],
+      "answer": ["b"],
+      "explanation": "Refresh tokens are strictly single-use. Replaying a consumed `jti` proves either the attacker or victim reused a stolen token, requiring family-wide revocation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How can a JWT-based system enforce immediate 'Log Out Everywhere' before a 1-hour access token expires?",
+      "options": [
+        { "id": "a", "text": "Ask the client browser to delete the token from memory and hope no copy exists" },
+        { "id": "b", "text": "Store revoked `jti` IDs or a per-user `revoked_before` timestamp in Redis with TTL matching the remaining token lifetime" },
+        { "id": "c", "text": "Change the JWT `iss` string in the client's request" },
+        { "id": "d", "text": "It is mathematically impossible to revoke any token early even with Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "A distributed Redis denylist (`jti`) or `revoked_before` timestamp check lets gateways reject revoked tokens in O(1) time until their natural `exp`."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In `github.com/golang-jwt/jwt/v5`, passing `jwt.WithValidMethods([]string{\"RS256\"})` plus checking `t.Method.(*jwt.SigningMethodRSA)` inside the keyfunc prevents `alg: none` and HMAC key confusion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Combining `jwt.WithValidMethods([\"RS256\"])` with an explicit `*jwt.SigningMethodRSA` type assertion enforces strict algorithm pinning."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a JWKS (JSON Web Key Set) endpoint (e.g., `/.well-known/jwks.json`) used for?",
+      "options": [
+        { "id": "a", "text": "Publishing the auth server's public verification keys so resource services can validate RS256/ES256 tokens and rotate keys" },
+        { "id": "b", "text": "Distributing symmetric HS256 secrets to browser clients" },
+        { "id": "c", "text": "Storing user passwords hashed with Argon2id" },
+        { "id": "d", "text": "Generating PKCE code verifiers" }
+      ],
+      "answer": ["a"],
+      "explanation": "JWKS exposes the identity provider's public keys (keyed by `kid`) so downstream microservices can fetch and cache public keys for signature verification."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the recommended lifetime for a stateless JWT access token in production?",
+      "options": [
+        { "id": "a", "text": "5 to 15 minutes, paired with rotating refresh tokens" },
+        { "id": "b", "text": "30 days without refresh tokens" },
+        { "id": "c", "text": "1 year" },
+        { "id": "d", "text": "Infinite (omit the `exp` claim)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short-lived access tokens (5–15 minutes) minimize the blast radius of token theft or stale claims while refresh tokens maintain user session continuity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In PyJWT (`jwt.decode`), what does passing `options={\"require\": [\"exp\", \"iss\", \"aud\", \"sub\"]}` guarantee?",
+      "options": [
+        { "id": "a", "text": "The token is encrypted with AES-GCM" },
+        { "id": "b", "text": "Any token missing `exp`, `iss`, `aud`, or `sub` is rejected even if its signature is valid" },
+        { "id": "c", "text": "The library automatically accepts `alg: none`" },
+        { "id": "d", "text": "Expired tokens are accepted if `sub` is present" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requiring mandatory claims ensures malformed or minimal tokens missing expiration, issuer, audience, or subject are rejected."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an attacker modifies `\"sub\": \"usr_42\"` to `\"sub\": \"usr_01\"` in a signed `RS256` JWT without possessing the private key?",
+      "options": [
+        { "id": "a", "text": "The server accepts `usr_01` because Base64URL decoding succeeds" },
+        { "id": "b", "text": "Signature verification fails and the server rejects the request with `401 Unauthorized`" },
+        { "id": "c", "text": "The server returns `403 Forbidden` with the updated user profile" },
+        { "id": "d", "text": "The server automatically re-signs the token" }
+      ],
+      "answer": ["b"],
+      "explanation": "The signature is computed over `Header.Payload`; altering any byte in the payload invalidates the signature."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "It is safe to store a user's SSN or internal database credentials inside a standard `RS256` JWT payload because the token is cryptographically signed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Signing provides integrity, not confidentiality. Anyone with the token can Base64URL-decode the payload in seconds."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which three dot-separated segments make up a compact JWT?",
+      "options": [
+        { "id": "a", "text": "Nonce.Salt.Hash" },
+        { "id": "b", "text": "Header.Payload.Signature" },
+        { "id": "c", "text": "Issuer.Audience.Subject" },
+        { "id": "d", "text": "Key.IV.Ciphertext" }
+      ],
+      "answer": ["b"],
+      "explanation": "A compact JWS consists of `Base64URL(Header).Base64URL(Payload).Base64URL(Signature)`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why did the RFC 7519 `\"alg\": \"none\"` option cause critical authentication bypasses in early JWT libraries?",
+      "options": [
+        { "id": "a", "text": "It allowed unsigned tokens with an empty signature to pass verification as valid" },
+        { "id": "b", "text": "It forced all tokens to use 512-bit RSA keys" },
+        { "id": "c", "text": "It disabled HTTPS on the token endpoint" },
+        { "id": "d", "text": "It doubled the size of the `jti` claim" }
+      ],
+      "answer": ["a"],
+      "explanation": "Libraries that honored `\"alg\": \"none\"` skipped signature verification entirely, letting attackers forge any payload with an empty signature."
+    }
+  ]
+}

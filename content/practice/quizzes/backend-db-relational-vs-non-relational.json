@@ -1,0 +1,213 @@
+{
+  "title": "Relational vs Non-Relational Databases",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/04-databases-and-data-layer/00-relational-vs-non-relational/README.md",
+  "description": "Storage engine selection across PostgreSQL, Redis, MongoDB, and Cassandra, schema-on-write vs schema-on-read, B-Tree vs LSM-Tree, and polyglot persistence.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which database paradigm should be your default choice for transactional business data requiring foreign keys and multi-entity invariants?",
+      "options": [
+        { "id": "a", "text": "Key-Value Store (Redis)" },
+        { "id": "b", "text": "Relational Database (PostgreSQL)" },
+        { "id": "c", "text": "Wide-Column Store (Cassandra)" },
+        { "id": "d", "text": "Graph Database (Neo4j)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Relational databases like PostgreSQL enforce schema-on-write, foreign keys, and multi-table ACID transactions, making them the safest default for core transactional business data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does 'polyglot persistence' mean in backend architecture?",
+      "options": [
+        { "id": "a", "text": "Writing database migrations in multiple programming languages" },
+        { "id": "b", "text": "Replicating every table to at least three cloud regions" },
+        { "id": "c", "text": "Using different storage engines for different access patterns (e.g., PostgreSQL for transactions and Redis for caching)" },
+        { "id": "d", "text": "Storing JSON strings inside every relational column" }
+      ],
+      "answer": ["c"],
+      "explanation": "Polyglot persistence pairs specialized engines—such as PostgreSQL for ACID truth and Redis for sub-millisecond cache-aside lookups—rather than forcing every workload into one engine."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the key difference between schema-on-write and schema-on-read?",
+      "options": [
+        { "id": "a", "text": "Schema-on-write validates types and constraints in the database engine before disk write; schema-on-read shifts validation to application code when reading" },
+        { "id": "b", "text": "Schema-on-write only works in memory; schema-on-read only works on SSDs" },
+        { "id": "c", "text": "Schema-on-read automatically creates foreign key constraints" },
+        { "id": "d", "text": "Schema-on-write disables indexes to speed up inserts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relational engines enforce schema-on-write at insert/update time, whereas schemaless document stores rely on schema-on-read, requiring defensive parsing in application handlers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Document Store Join Cascade war story, why did checkout p99 latency spike to 18.4 seconds under flash-sale load?",
+      "options": [
+        { "id": "a", "text": "MongoDB does not support TLS encryption" },
+        { "id": "b", "text": "Splitting orders, customers, products, and discounts across collections forced 54 sequential network roundtrips per cart in app code" },
+        { "id": "c", "text": "PostgreSQL deleted the foreign keys during replication" },
+        { "id": "d", "text": "Redis evicted the product catalog every 10 milliseconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Emulating multi-table relational joins in application code caused 54 sequential roundtrips per request—540,000/sec at 10,000 concurrent shoppers—exhausting the connection pool."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does Apache Cassandra outperform standard PostgreSQL B-Trees on a 250,000 writes/sec IoT telemetry workload?",
+      "options": [
+        { "id": "a", "text": "Cassandra stores all data purely in browser local storage" },
+        { "id": "b", "text": "Cassandra uses an LSM-Tree that appends writes sequentially to a MemTable and commit log before flushing immutable SSTables" },
+        { "id": "c", "text": "Cassandra compiles SQL queries into C++ binaries" },
+        { "id": "d", "text": "PostgreSQL cannot store numeric timestamps" }
+      ],
+      "answer": ["b"],
+      "explanation": "B-Trees update 8 KB pages in place (random write I/O), whereas LSM-Trees convert writes into sequential appends to a commit log and MemTable, flushing sorted SSTables sequentially."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which storage engine architecture does PostgreSQL primarily use for table indexes and pages?",
+      "options": [
+        { "id": "a", "text": "In-memory hash rings only" },
+        { "id": "b", "text": "B-Tree pages with Write-Ahead Logging (WAL)" },
+        { "id": "c", "text": "Immutable SSTables without WAL" },
+        { "id": "d", "text": "Columnar Parquet files" }
+      ],
+      "answer": ["b"],
+      "explanation": "PostgreSQL organizes heap/index data into 8 KB B-Tree pages backed by a Write-Ahead Log (WAL) for crash recovery and durability."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is it risky to use Redis with `appendfsync everysec` as your sole primary database for financial account balances?",
+      "options": [
+        { "id": "a", "text": "Redis cannot store integers" },
+        { "id": "b", "text": "Up to 1 second of committed transactions can be lost on abrupt power loss, and Redis lacks relational foreign keys and PITR" },
+        { "id": "c", "text": "Redis forces 100 ms latency on every key lookup" },
+        { "id": "d", "text": "Redis does not support TTL expiration" }
+      ],
+      "answer": ["b"],
+      "explanation": "With `appendfsync everysec`, up to 1 second of writes sits un-flushed in OS buffers and vanishes on power loss; moreover, Redis lacks multi-entity relational constraints."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Cache-Aside pattern shown in the Go, TypeScript, and Python examples, what is the correct read sequence on a cache miss?",
+      "options": [
+        { "id": "a", "text": "Write to Redis -> Query PostgreSQL -> Return error" },
+        { "id": "b", "text": "Check Redis -> On miss, query PostgreSQL -> Store result in Redis with a TTL -> Return data" },
+        { "id": "c", "text": "Query PostgreSQL -> Delete key from Redis -> Return data" },
+        { "id": "d", "text": "Check Cassandra -> Check MongoDB -> Check Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cache-aside checks Redis first; on a miss, it fetches from PostgreSQL, populates Redis with an explicit TTL (e.g., `SETEX`), and returns the payload."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Document databases like MongoDB natively optimize multi-collection relational joins as efficiently as PostgreSQL foreign-key joins.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Document stores are optimized for self-contained documents and embedded sub-documents, not normalized multi-collection relational joins."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which non-relational database family is best suited for deeply connected social network or fraud-ring traversal queries?",
+      "options": [
+        { "id": "a", "text": "Key-Value (Redis)" },
+        { "id": "b", "text": "Wide-Column (Cassandra)" },
+        { "id": "c", "text": "Graph Database (Neo4j)" },
+        { "id": "d", "text": "In-memory Memcached" }
+      ],
+      "answer": ["c"],
+      "explanation": "Graph databases such as Neo4j store nodes and edges as first-class structures, making multi-hop relationship traversals fast."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When three mobile client versions write `phone`, `phoneNumber`, and `telephone_number` into an unvalidated document collection, what problem emerges?",
+      "options": [
+        { "id": "a", "text": "B-Tree page splitting" },
+        { "id": "b", "text": "Application code rot from defensive schema-on-read parsing across every service and worker" },
+        { "id": "c", "text": "WAL checkpoint starvation" },
+        { "id": "d", "text": "TCP Keep-Alive exhaustion" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without schema-on-write enforcement, every consumer must defensively handle every historical field name variant."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does Cassandra's scaling model differ from a traditional single-primary relational database?",
+      "options": [
+        { "id": "a", "text": "Cassandra uses a decentralized peer-to-peer ring for horizontal writes; traditional RDBMS scales vertically plus read replicas" },
+        { "id": "b", "text": "Cassandra only runs on a single CPU core" },
+        { "id": "c", "text": "PostgreSQL cannot use read replicas" },
+        { "id": "d", "text": "Cassandra requires a central lock manager for every insert" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cassandra uses a masterless peer-to-peer Dynamo-style ring with tunable quorum, whereas classic RDBMS scales vertically with read replicas (or sharded extensions like Citus)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Node.js `OrderService` example, how many SQL queries are executed to gather customer name, order total, and item count on a cache miss?",
+      "options": [
+        { "id": "a", "text": "One single SQL query joining `orders`, `customers`, and `order_items`" },
+        { "id": "b", "text": "Three sequential queries, one per table" },
+        { "id": "c", "text": "One query per order item plus one for the customer" },
+        { "id": "d", "text": "Zero queries; it fails closed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relational SQL `JOIN`s combine `orders`, `customers`, and `order_items` in a single database roundtrip."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Redis, `MULTI`/`EXEC` provides multi-command atomic execution in memory, while Cassandra defaults to tunable eventual consistency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Redis supports atomic command queuing via `MULTI`/`EXEC`, whereas Cassandra uses tunable quorum and eventual consistency."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a Document database (MongoDB) a strong architectural fit?",
+      "options": [
+        { "id": "a", "text": "When entities are polymorphic, self-contained JSON/BSON payloads fetched by key without cross-collection joins" },
+        { "id": "b", "text": "When enforcing strict multi-table foreign key constraints for double-entry accounting" },
+        { "id": "c", "text": "When you need sub-millisecond in-memory sorted sets for a live leaderboard" },
+        { "id": "d", "text": "When storing 100% normalized financial ledger tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Document stores shine when aggregates are polymorphic and self-contained, avoiding cross-collection joins."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the verification matrix, what response header distinguishes a Redis hit from a PostgreSQL fallback?",
+      "options": [
+        { "id": "a", "text": "`X-Forwarded-For: HIT` vs `MISS`" },
+        { "id": "b", "text": "`X-Cache-Lookup: HIT` vs `MISS`" },
+        { "id": "c", "text": "`Content-Encoding: gzip`" },
+        { "id": "d", "text": "`X-Acid-Level: SERIALIZABLE`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The verification step inspects `X-Cache-Lookup: MISS` on the initial PostgreSQL join and `X-Cache-Lookup: HIT` on the subsequent Redis-served request."
+    }
+  ]
+}

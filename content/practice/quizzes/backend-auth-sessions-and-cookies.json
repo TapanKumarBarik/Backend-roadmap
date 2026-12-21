@@ -1,0 +1,213 @@
+{
+  "title": "Sessions and Cookies: High-Security Stateful Authentication",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/03-authentication-and-authorization/01-sessions-and-cookies/README.md",
+  "description": "CSPRNG session ID generation, session fixation defenses, mandatory cookie security flags (HttpOnly, Secure, SameSite, __Host-), and Redis TTL management.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which `Set-Cookie` attribute prevents client-side JavaScript (`document.cookie`) from reading a session cookie?",
+      "options": [
+        { "id": "a", "text": "Secure" },
+        { "id": "b", "text": "HttpOnly" },
+        { "id": "c", "text": "SameSite=Strict" },
+        { "id": "d", "text": "Path=/" }
+      ],
+      "answer": ["b"],
+      "explanation": "`HttpOnly` hides the cookie from JavaScript's `document.cookie` API, mitigating session theft via Cross-Site Scripting (XSS)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What threat does the `Secure` cookie directive mitigate?",
+      "options": [
+        { "id": "a", "text": "Cross-Site Request Forgery (CSRF)" },
+        { "id": "b", "text": "Plaintext interception over unencrypted HTTP (Man-in-the-Middle sniffing)" },
+        { "id": "c", "text": "Redis out-of-memory crashes" },
+        { "id": "d", "text": "SQL injection in login forms" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Secure` instructs the browser to transmit the cookie only over encrypted HTTPS connections, never over plaintext HTTP."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does an attacker exploit a missing session rotation on login (Session Fixation)?",
+      "options": [
+        { "id": "a", "text": "By brute-forcing a 256-bit CSPRNG token in under a second" },
+        { "id": "b", "text": "By planting a known pre-auth session ID on the victim and reusing that same ID after the victim logs in" },
+        { "id": "c", "text": "By reading `HttpOnly` cookies via `document.cookie`" },
+        { "id": "d", "text": "By sending `Max-Age=-1` in a GET request" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the server keeps the pre-login session ID and attaches the victim's authenticated user record to it, the attacker holding that ID gains the victim's privileges."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the mandatory defense against Session Fixation during login or privilege escalation?",
+      "options": [
+        { "id": "a", "text": "Extend the existing session ID's TTL by 24 hours" },
+        { "id": "b", "text": "Delete the old pre-auth session record, generate a brand-new CSPRNG session ID, and emit a new `Set-Cookie` header" },
+        { "id": "c", "text": "Encode the user's password into the cookie value" },
+        { "id": "d", "text": "Remove the `Path=/` attribute from the cookie" }
+      ],
+      "answer": ["b"],
+      "explanation": "Session rotation invalidates the pre-authentication session ID and issues a fresh CSPRNG identifier, severing any attacker-controlled session."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What minimum cryptographic entropy is recommended when generating stateful session identifiers?",
+      "options": [
+        { "id": "a", "text": "32 bits (4 bytes)" },
+        { "id": "b", "text": "64 bits (8 bytes)" },
+        { "id": "c", "text": "At least 128 bits (16+ bytes, commonly 256 bits) from a CSPRNG" },
+        { "id": "d", "text": "Sequential auto-incrementing integers" }
+      ],
+      "answer": ["c"],
+      "explanation": "Using a CSPRNG with at least 128 bits (or 256 bits, e.g., `secrets.token_urlsafe(32)`) makes guessing active session IDs computationally infeasible."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What guarantees does the `__Host-` cookie prefix enforce in modern browsers?",
+      "options": [
+        { "id": "a", "text": "The cookie is shared across all subdomains via `Domain=.example.com`" },
+        { "id": "b", "text": "The cookie must have `Secure`, `Path=/`, and must NOT specify a `Domain` attribute" },
+        { "id": "c", "text": "The cookie is stored in `sessionStorage` instead of the cookie jar" },
+        { "id": "d", "text": "The cookie never expires even after browser restart" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `__Host-` prefix locks the cookie to the exact HTTPS origin host, preventing compromised subdomains from reading or overwriting it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `SameSite` setting blocks cross-site `POST` form submissions and `fetch()` calls from attaching the session cookie while still allowing normal top-level link navigations?",
+      "options": [
+        { "id": "a", "text": "SameSite=None" },
+        { "id": "b", "text": "SameSite=Lax" },
+        { "id": "c", "text": "SameSite=Public" },
+        { "id": "d", "text": "SameSite=Wildcard" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SameSite=Lax` is the balanced default: it prevents CSRF on cross-site `POST` and subresource requests while preserving cookies when users click external links into your site."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A team sets `SameSite=None; Secure` so an embedded partner iframe can make authenticated requests. What additional defense becomes mandatory?",
+      "options": [
+        { "id": "a", "text": "Removing `HttpOnly` from the cookie" },
+        { "id": "b", "text": "Adding explicit anti-CSRF tokens (Synchronizer Token or cryptographic double-submit cookie) on state-changing routes" },
+        { "id": "c", "text": "Switching from Redis `SETEX` to `SET`" },
+        { "id": "d", "text": "Setting `Max-Age=-1` on login" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SameSite=None` sends cookies on all cross-site requests, re-exposing the app to CSRF unless explicit anti-CSRF tokens are validated."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Setting `Domain=example.com` on a session cookie prevents a compromised `staging.example.com` subdomain from reading or tampering with that cookie.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Setting `Domain=example.com` scopes the cookie across all subdomains. Omit `Domain` and use the `__Host-` prefix to isolate the cookie to the exact host."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What production outage occurs when sessions are stored in Redis using `SET session:<id> <json>` without an expiration TTL?",
+      "options": [
+        { "id": "a", "text": "Browsers reject the `Set-Cookie` header" },
+        { "id": "b", "text": "Abandoned guest and expired sessions accumulate indefinitely until Redis runs out of memory (OOM) and blocks writes" },
+        { "id": "c", "text": "Redis automatically converts keys into JWTs" },
+        { "id": "d", "text": "Session IDs lose cryptographic entropy over time" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `SETEX` or `EX` TTLs, stale session records never expire, eventually exhausting Redis memory and breaking new logins."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "During logout, what two actions should the backend perform to fully terminate a stateful session?",
+      "options": [
+        { "id": "a", "text": "Only clear the cookie on the client; keep the Redis key for auditing" },
+        { "id": "b", "text": "Delete the session key from Redis AND instruct the browser to clear the cookie (`Max-Age=-1` or `0`)" },
+        { "id": "c", "text": "Redirect to `/login` without touching Redis or `Set-Cookie`" },
+        { "id": "d", "text": "Rotate the session ID to a new 256-bit value" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deleting the Redis key ensures any copied cookie value is immediately useless, while `Max-Age=-1` removes the cookie from the browser's jar."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is serializing a user's role and account balance inside an encrypted client-side cookie an anti-pattern compared to an opaque Redis reference?",
+      "options": [
+        { "id": "a", "text": "Encrypted cookies cannot be sent over HTTPS" },
+        { "id": "b", "text": "They cannot be revoked instantly, go stale across concurrent tabs, and bloat every request's headers" },
+        { "id": "c", "text": "Browsers strip encrypted cookies on `SameSite=Lax`" },
+        { "id": "d", "text": "Redis does not support storing JSON strings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Client-stored state suffers from delayed revocation, multi-tab state drift, and higher per-request bandwidth overhead."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `curl.exe -i -c cookies.txt -X POST http://localhost:8080/v1/auth/login`, what does the `-c cookies.txt` flag do?",
+      "options": [
+        { "id": "a", "text": "Compresses the request body with gzip" },
+        { "id": "b", "text": "Saves cookies received from `Set-Cookie` headers into `cookies.txt` for subsequent requests" },
+        { "id": "c", "text": "Checks TLS certificate revocation" },
+        { "id": "d", "text": "Clears all existing browser cookies" }
+      ],
+      "answer": ["b"],
+      "explanation": "`-c` (`--cookie-jar`) writes received `Set-Cookie` values to a file, and `-b` sends them back on later `curl` calls."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Go's `net/http`, setting `MaxAge: -1` on `http.Cookie` instructs the browser to delete the cookie immediately.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In Go `http.Cookie`, `MaxAge < 0` emits `Max-Age=0` (or expired date), instructing the browser to delete the cookie immediately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Redis eviction policy is designed to evict only keys that have an explicit expiration TTL set?",
+      "options": [
+        { "id": "a", "text": "noeviction" },
+        { "id": "b", "text": "volatile-lru" },
+        { "id": "c", "text": "allkeys-random" },
+        { "id": "d", "text": "appendonly" }
+      ],
+      "answer": ["b"],
+      "explanation": "`volatile-lru` evicts least-recently-used keys among those with a TTL (`EX`/`SETEX`), protecting persistent non-TTL keys."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which of the following is NOT one of the four core security directives for a standard browser session cookie?",
+      "options": [
+        { "id": "a", "text": "HttpOnly" },
+        { "id": "b", "text": "Secure" },
+        { "id": "c", "text": "SameSite" },
+        { "id": "d", "text": "Cache-Control: public" }
+      ],
+      "answer": ["d"],
+      "explanation": "The core cookie security directives are `HttpOnly`, `Secure`, `SameSite`, and `Path`/`Domain`/`Max-Age`. `Cache-Control: public` is an HTTP caching header that should never be used on auth responses."
+    }
+  ]
+}

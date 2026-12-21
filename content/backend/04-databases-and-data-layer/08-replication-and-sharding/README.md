@@ -1,7 +1,30 @@
 # Replication and Sharding: Read Replicas & Horizontal Partitioning
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 9 of 12** · Prerequisites: [01-acid-and-cap-theorem](../01-acid-and-cap-theorem/README.md), [07-query-optimization-and-connection-pooling](../07-query-optimization-and-connection-pooling/README.md)
+
+> [!sixty]
+> 1. **Read replicas scale reads; sharding scales writes and storage.** Replicas still funnel 100% of writes through one primary, whereas sharding splits data and write load across $N$ independent primaries.
+> 2. **Async replication lag breaks immediate post-write reads.** Without Read-Your-Own-Writes (RYOW) pinning, a user who updates their profile on Primary and refreshes onto a lagging replica sees old data.
+> 3. **Pin mutating users to Primary for 5–10 seconds.** Recording `last_write_ts` in an `HttpOnly` cookie or Redis lets 98% of reads use replicas while writers always see their own updates.
+> 4. **Never shard on monotonic keys like `created_at`.** Range sharding on timestamps sends 100% of new writes to the newest shard; use high-cardinality uniform keys like `hash(tenant_id) % N`.
+> 5. **Async failover loses uncommitted WAL; declarative partitioning prunes local tables.** Financial ledgers need `synchronous_commit = on`, while large single-node tables benefit from `PARTITION BY RANGE` pruning.
+
 > [!TIP]
 > **The Golden Rule:** Replicas scale **reads**; sharding scales **writes and storage**. In asynchronous leader-follower replication, replicas always experience replication lag. To guarantee a user never sees stale data after an update, enforce **Read-Your-Own-Writes (RYOW)** consistency: route reads to the primary database for 5–10 seconds after any write operation.
+
+## Roadmap
+
+Adding read replicas without lag-aware routing causes phantom "my save didn't work" bugs, while picking the wrong shard key creates a single hot shard that melts under load.
+
+After this lecture you will be able to:
+- Decide when to use Read Replication, Declarative Table Partitioning, or Horizontal Sharding.
+- Implement Read-Your-Own-Writes (RYOW) session pinning to eliminate stale reads under async replication lag.
+- Choose high-cardinality shard keys (`hash(tenant_id)`) that avoid monotonic hotspotting and scatter-gather joins.
+- Contrast asynchronous vs. synchronous replication (`synchronous_commit = on`) for zero-data-loss failover.
+
+> [!key]
+> Scale reads with lag-monitored replicas and RYOW primary pinning, scale single-node tables with declarative partitioning, and scale writes with uniform-hash sharding—using synchronous standbys where zero data loss is mandatory.
 
 ---
 
@@ -39,6 +62,12 @@ flowchart TD
     class Replicas replica;
     class Check,LB check;
 ```
+
+> [!model]
+> Think of **Read Replication** like **printing extra copies of a live newspaper**: more readers can read at once, but there is a delivery delay (replication lag) after each breaking edit. **Sharding** is **splitting an encyclopedia across 10 separate libraries** by key—each library handles its own edits, but cross-library lookups are expensive.
+
+> [!pitfall]
+> **Sharding on `created_at` or routing all `GET` requests blindly to replicas.** Monotonic shard keys funnel 100% of current writes onto one hot shard, while unpinned `GET` routing after a `POST` shows users stale pre-update data during replication lag.
 
 ---
 
@@ -317,7 +346,84 @@ Append  (cost=0.00..25.88 rows=12 width=48)
 
 ## Download Printable Reference & Diagrams
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-E-019: Leader-Follower Replication](https://backendroadmap.com/notes/system-design/SD-E-019.pdf), [SD-E-020: Read Replicas & Replication Lag](https://backendroadmap.com/notes/system-design/SD-E-020.pdf), [SD-E-021: Multi-Leader & Leaderless Replication](https://backendroadmap.com/notes/system-design/SD-E-021.pdf), [SD-E-022: Database Sharding Fundamentals](https://backendroadmap.com/notes/system-design/SD-E-022.pdf), [SD-E-023: Range vs Hash Partitioning](https://backendroadmap.com/notes/system-design/SD-E-023.pdf), [SD-E-024: Rebalancing & Hot Partitions](https://backendroadmap.com/notes/system-design/SD-E-024.pdf), [SD-E-025: Secondary Indexes in Partitioned Data](https://backendroadmap.com/notes/system-design/SD-E-025.pdf), [SD-E-026: Postgres Table Partitioning](https://backendroadmap.com/notes/system-design/SD-E-026.pdf), [SD-E-027: Distributed ID Generation](https://backendroadmap.com/notes/system-design/SD-E-027.pdf), [SD-E-032: Distributed SQL Explained](https://backendroadmap.com/notes/system-design/SD-E-032.pdf). Each section in one file: [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-E-019: Leader-Follower Replication](/notes/system-design/SD-E-019.pdf), [SD-E-020: Read Replicas & Replication Lag](/notes/system-design/SD-E-020.pdf), [SD-E-021: Multi-Leader & Leaderless Replication](/notes/system-design/SD-E-021.pdf), [SD-E-022: Database Sharding Fundamentals](/notes/system-design/SD-E-022.pdf), [SD-E-023: Range vs Hash Partitioning](/notes/system-design/SD-E-023.pdf), [SD-E-024: Rebalancing & Hot Partitions](/notes/system-design/SD-E-024.pdf), [SD-E-025: Secondary Indexes in Partitioned Data](/notes/system-design/SD-E-025.pdf), [SD-E-026: Postgres Table Partitioning](/notes/system-design/SD-E-026.pdf), [SD-E-027: Distributed ID Generation](/notes/system-design/SD-E-027.pdf), [SD-E-032: Distributed SQL Explained](/notes/system-design/SD-E-032.pdf). Each section in one file: [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf).
+
+---
+
+> [!cheatsheet] Replication & Sharding — Master Cheat Sheet
+> ### 1. Scaling Axis
+> - **Read Replicas:** Scales read QPS; 100% of writes still hit Primary; normal SQL joins work.
+> - **Declarative Partitioning (`PARTITION BY RANGE`):** Single-node table pruning (`EXPLAIN` shows only matching child partitions).
+> - **Horizontal Sharding:** Scales write QPS & storage ($1/N$ data per shard); co-locate related tables by shard key.
+>
+> ### 2. Consistency & Lag Controls
+> - **RYOW Pinning:** Set `last_write_ts` cookie/Redis key on write; route that user's `GET`s to Primary for 5–10s.
+> - **Lag Eviction:** Remove replicas from LB when `pg_last_xact_replay_timestamp()` lag > 2s.
+> - **Zero Data Loss:** Use `synchronous_commit = on` with at least one sync standby for financial ledgers.
+>
+> ### 3. Scaling Checklist
+> - [ ] Pin mutating users to Primary for 5–10s (RYOW) after `POST`/`PUT`/`DELETE`
+> - [ ] Monitor `pg_last_xact_replay_timestamp()` lag and evict severely lagging replicas
+> - [ ] Shard on uniform high-cardinality keys (`hash(tenant_id)`), never monotonic `created_at`
+> - [ ] Exhaust read replicas, PgBouncer, and declarative partitioning before sharding
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A user updates their profile and immediately refreshes the page, only to see their old bio. Why does this happen and how do you fix it?**  
+> The `POST` updated the Primary, but the immediate `GET` was routed to an asynchronous read replica lagging by e.g. 1.4 seconds. Fix it with Read-Your-Own-Writes (RYOW) pinning: record a `last_write_ts` cookie or Redis timestamp on any mutation and route that user's reads to the Primary for 5–10 seconds.
+
+> [!interview]
+> **Why is sharding an e-commerce database by `created_at` (month) a bad idea?**  
+> Monotonic timestamps create a hot partition: 100% of new inserts and recent-order reads hit the single current-month shard at 100% CPU while older shards sit idle. Hash-sharding on `tenant_id` or `customer_id` spreads writes evenly across all shards.
+
+> [!interview]
+> **When you promote an asynchronous read replica after a primary power failure, why can 1.2 seconds of committed payments vanish?**  
+> In async replication, the primary confirms `COMMIT` to clients after writing its local WAL, before WAL segments finish shipping over the network to replicas. Preventing data loss on failover requires synchronous replication (`synchronous_commit = on`) to at least one standby.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Replication & Sharding Quiz](/practice/quiz/backend-db-replication-and-sharding/).
+
+<details>
+<summary><strong>1. What is the fundamental difference between what Read Replicas scale vs what Sharding scales?</strong></summary>
+
+Read Replicas scale **read throughput** (every node holds 100% of the data, and all writes still hit one Primary). Sharding scales **write throughput and storage** (each shard holds $1/N$ of the data and handles writes independently).
+</details>
+
+<details>
+<summary><strong>2. How does Read-Your-Own-Writes (RYOW) routing prevent stale profile reads?</strong></summary>
+
+After a user executes a write (`POST`/`PUT`/`DELETE`), the router pins that user's read requests to the **Primary** for 5–10 seconds via an `HttpOnly` cookie or Redis timestamp, then resumes routing to replicas.
+</details>
+
+<details>
+<summary><strong>3. Why should load-balancer health checks inspect <code>pg_last_xact_replay_timestamp()</code>?</strong></summary>
+
+To detect replicas that have fallen behind (e.g., > 2 seconds lag) and evict them from the read pool before users see severely stale state.
+</details>
+
+<details>
+<summary><strong>4. What happens in PostgreSQL when you query a <code>PARTITION BY RANGE (created_at)</code> table with a June 2026 date filter?</strong></summary>
+
+PostgreSQL performs **Partition Pruning**: `EXPLAIN` shows it scans only `audit_logs_2026` and skips all other year partitions completely.
+</details>
+
+<details>
+<summary><strong>5. Why are cross-shard SQL <code>JOIN</code>s avoided in sharded architectures?</strong></summary>
+
+Cross-shard joins require scatter-gather network fan-out across all $N$ shards, multiplying tail latency and breaking single-node ACID guarantees. Co-locate related tables by the same shard key (`tenant_id`).
+</details>
+
+<details>
+<summary><strong>6. What setting is required in PostgreSQL to guarantee zero data loss during an unexpected primary crash and replica failover?</strong></summary>
+
+Synchronous replication (`synchronous_commit = on`) with at least one synchronous standby replica confirming WAL receipt before `COMMIT` returns.
+</details>
 
 ---
 

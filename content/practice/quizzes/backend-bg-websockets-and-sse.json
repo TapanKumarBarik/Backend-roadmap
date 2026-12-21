@@ -1,0 +1,213 @@
+{
+  "title": "WebSockets and Server-Sent Events",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/07-websockets-and-server-sent-events/README.md",
+  "description": "Choosing between polling, SSE, and WebSockets; RFC 6455 handshakes; Ping/Pong heartbeats; preventing EMFILE descriptor leaks and ALB 60s timeouts; and multi-pod Pub/Sub backplanes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You are building a dashboard notification feed and LLM token streamer where updates only flow from server to browser. Which transport is the best default?",
+      "options": [
+        { "id": "a", "text": "WebSockets" },
+        { "id": "b", "text": "Server-Sent Events (SSE)" },
+        { "id": "c", "text": "1-second short polling" },
+        { "id": "d", "text": "SMTP webhooks" }
+      ],
+      "answer": ["b"],
+      "explanation": "SSE is purpose-built for unidirectional server-to-client streams, runs over standard HTTP/2, traverses proxies cleanly, and includes native browser auto-reconnect."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When are WebSockets strictly preferred over Server-Sent Events (SSE)?",
+      "options": [
+        { "id": "a", "text": "When you only push stock prices from server to client" },
+        { "id": "b", "text": "When you need low-latency, full-duplex bidirectional communication (e.g., multiplayer games, collaborative editing, real-time chat)" },
+        { "id": "c", "text": "When you want standard CDN caching of static responses" },
+        { "id": "d", "text": "When clients cannot run JavaScript" }
+      ],
+      "answer": ["b"],
+      "explanation": "WebSockets provide full-duplex text/binary framing over a single persistent socket, ideal when both client and server send high-frequency messages."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What HTTP status code and header indicate a successful WebSocket handshake?",
+      "options": [
+        { "id": "a", "text": "200 OK with `Content-Type: text/event-stream`" },
+        { "id": "b", "text": "101 Switching Protocols with `Upgrade: websocket`" },
+        { "id": "c", "text": "202 Accepted with `Connection: close`" },
+        { "id": "d", "text": "301 Moved Permanently" }
+      ],
+      "answer": ["b"],
+      "explanation": "A WebSocket connection starts as an HTTP `GET` with `Upgrade: websocket` and transitions to RFC 6455 framing via `101 Switching Protocols`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the war story, why did the WebSocket cluster crash every 48 hours with `socket: too many open files (EMFILE)`?",
+      "options": [
+        { "id": "a", "text": "SSE streams cannot be closed" },
+        { "id": "b", "text": "Unclean mobile disconnects (no TCP FIN) without Ping/Pong heartbeats or error eviction leaked ghost sockets until `ulimit -n` (65,535) was exhausted" },
+        { "id": "c", "text": "Redis ran out of disk space" },
+        { "id": "d", "text": "TLS certificates expired every 48 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `Ping/Pong` liveness sweeps and `finally` cleanup, half-open TCP sockets remain `ESTABLISHED` in the kernel until file descriptors run out."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Clients behind an AWS Application Load Balancer (ALB) report their WebSocket drops with code `1006` after exactly 60 seconds of inactivity. Why?",
+      "options": [
+        { "id": "a", "text": "WebSockets expire every 60 seconds by RFC 6455" },
+        { "id": "b", "text": "AWS ALB enforces a default 60-second idle timeout when zero TCP bytes cross the socket" },
+        { "id": "c", "text": "Browsers close idle WebSockets at 60 seconds" },
+        { "id": "d", "text": "FastAPI limits connections to 60 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cloud load balancers terminate idle connections after their idle timeout (60s default on AWS ALB). Sending `Ping/Pong` frames every 25-30s keeps the socket alive."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Alice connects to Pod 1 and Bob connects to Pod 2 behind a load balancer. Alice sends a chat message, but Bob never receives it. What is the root cause?",
+      "options": [
+        { "id": "a", "text": "SSE only works on Pod 1" },
+        { "id": "b", "text": "`ConnectionManager` stores `active_connections` in Pod 1's local RAM, so Pod 1 cannot reach sockets on Pod 2" },
+        { "id": "c", "text": "WebSocket frames cannot carry UTF-8 text" },
+        { "id": "d", "text": "Kubernetes blocks TCP port 443 between pods" }
+      ],
+      "answer": ["b"],
+      "explanation": "In-memory connection registries are process-local. Multi-pod WebSocket/SSE fan-out requires a shared Pub/Sub backplane such as Redis Pub/Sub or NATS."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `Content-Type` header is required for a Server-Sent Events (SSE) HTTP response?",
+      "options": [
+        { "id": "a", "text": "`application/json`" },
+        { "id": "b", "text": "`text/event-stream`" },
+        { "id": "c", "text": "`multipart/alternative`" },
+        { "id": "d", "text": "`application/octet-stream`" }
+      ],
+      "answer": ["b"],
+      "explanation": "SSE streams use `Content-Type: text/event-stream`, `Cache-Control: no-cache`, and `id:` / `event:` / `data:` text frames terminated by `\\n\\n`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does FastAPI's `ConnectionManager` iterate over `list(self.active_connections)` during `broadcast()`?",
+      "options": [
+        { "id": "a", "text": "To sort connections alphabetically" },
+        { "id": "b", "text": "To iterate over a snapshot copy so calling `self.disconnect()` on a dead socket doesn't mutate the list mid-iteration" },
+        { "id": "c", "text": "To convert WebSockets into SSE streams" },
+        { "id": "d", "text": "To bypass `try ... finally`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Removing items from a list while iterating over it skips elements; iterating over a shallow copy (`list(...)`) makes error-path eviction safe."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should `manager.disconnect(websocket)` always be placed inside a `finally:` block in an async WebSocket handler?",
+      "options": [
+        { "id": "a", "text": "So it runs only when no errors occur" },
+        { "id": "b", "text": "So the socket is guaranteed to be evicted on normal close, `WebSocketDisconnect`, or any unexpected exception" },
+        { "id": "c", "text": "To send a 200 OK HTTP response" },
+        { "id": "d", "text": "To double the ping interval" }
+      ],
+      "answer": ["b"],
+      "explanation": "Defensive `finally` eviction ensures failed or abruptly aborted connections never remain leaked in `active_connections`."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "With Server-Sent Events (SSE), the browser's `EventSource` API natively handles automatic reconnection and tracks event IDs without custom retry loops.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`EventSource` automatically reconnects on drop and sends the `Last-Event-ID` header so the server can resume missed events."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Node.js `ws` heartbeat loop, what happens when a client fails to reply with a `pong` before the next 30-second sweep (`ws.isAlive === false`)?",
+      "options": [
+        { "id": "a", "text": "The server waits 24 hours" },
+        { "id": "b", "text": "The server calls `ws.terminate()` to forcefully close the unresponsive zombie socket and free its file descriptor" },
+        { "id": "c", "text": "The server switches the client to short polling" },
+        { "id": "d", "text": "The server restarts the Node.js process" }
+      ],
+      "answer": ["b"],
+      "explanation": "Calling `ws.terminate()` destroys the half-open TCP socket immediately instead of waiting for a TCP `FIN` that will never arrive."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In an SSE stream, what is a line starting with a colon like `: keepalive heartbeat comment\\n\\n`?",
+      "options": [
+        { "id": "a", "text": "A syntax error that closes the stream" },
+        { "id": "b", "text": "An SSE comment frame ignored by `EventSource` listeners, used to keep intermediate proxies from timing out idle streams" },
+        { "id": "c", "text": "A binary WebSocket frame" },
+        { "id": "d", "text": "A JSON payload with null data" }
+      ],
+      "answer": ["b"],
+      "explanation": "SSE lines beginning with `:` are comments; browsers ignore them while proxies see active bytes and keep the connection open."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `curl` flag disables output buffering so you can watch live SSE event frames stream in real time?",
+      "options": [
+        { "id": "a", "text": "`-N` (`--no-buffer`)" },
+        { "id": "b", "text": "`-I` (`--head`)" },
+        { "id": "c", "text": "`-u`" },
+        { "id": "d", "text": "`--max-time 0.1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`curl -N` disables buffering so `text/event-stream` chunks print immediately as the server flushes them."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "WebSockets work transparently over standard HTTP/2 caching CDNs without any special `Upgrade` or reverse-proxy configuration.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "WebSockets require `Upgrade: websocket` / `101 Switching Protocols` proxy support and can be blocked by strict enterprise proxies, unlike standard HTTP/2 SSE."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Go WebSocket Hub, why does `readPump` call `c.conn.SetReadDeadline(time.Now().Add(pongWait))` inside `SetPongHandler`?",
+      "options": [
+        { "id": "a", "text": "To limit each message to 60 bytes" },
+        { "id": "b", "text": "To extend the read deadline each time a `Pong` arrives, causing `ReadMessage()` to error and clean up if the client stops responding" },
+        { "id": "c", "text": "To disable `writePump`" },
+        { "id": "d", "text": "To compress outbound JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "Resetting the read deadline on every `Pong` guarantees dead peers time out predictably and trigger `defer` unregistration."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `ulimit` setting in Docker/Linux was raised from 65,535 to 1,048,576 in the war story to support high-concurrency persistent connections?",
+      "options": [
+        { "id": "a", "text": "`ulimit -u` (max user processes)" },
+        { "id": "b", "text": "`ulimit -n` (`nofile`, max open file descriptors)" },
+        { "id": "c", "text": "`ulimit -s` (stack size)" },
+        { "id": "d", "text": "`ulimit -c` (core file size)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every open TCP socket consumes a file descriptor; raising `nofile` (`ulimit -n`) alongside heartbeat eviction prevents `EMFILE` crashes under high connection counts."
+    }
+  ]
+}

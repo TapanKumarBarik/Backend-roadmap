@@ -1,5 +1,28 @@
 # Module 05: Request Context
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 6 of 11** · Prerequisites: Middleware fundamentals (`03-middleware-fundamentals`)
+
+> [!sixty]
+> 1. **Never store per-request state in global variables.** Under concurrency, Request B overwrites `CURRENT_USER`, leaking private data and charging the wrong customer's account.
+> 2. **Scope state to the request lifecycle.** Use `context.Context` (Go), `AsyncLocalStorage` (Node.js), or `yield` Dependency Injection (FastAPI) so trace IDs, users, and transactions stay isolated.
+> 3. **Always pass `r.Context()` into DB and RPC calls.** Using `context.Background()` inside an HTTP handler severs cancellation; if the user closes their laptop, zombie 30-second queries keep running and saturate Postgres.
+> 4. **Use unexported custom types for Go context keys.** Defining `type contextKey string` prevents third-party packages from colliding on raw string keys like `"user"`.
+> 5. **Guarantee resource teardown on exceptions.** `defer cancel()` in Go and `try ... finally` around `yield` in FastAPI ensure timeouts and DB sessions are always cleaned up.
+
+## Roadmap
+
+Every concurrent HTTP request needs isolated identity, tracing, deadlines, and cancellation propagation—without threading 12 extra parameters through every function or leaking connections when clients disconnect.
+
+After this lecture you will be able to:
+- Eliminate cross-tenant race conditions by replacing global state with request-scoped context (`context.Context`, `AsyncLocalStorage`, FastAPI `Depends`).
+- Propagate request deadlines and client-disconnect cancellations into SQL drivers (`db.QueryContext(ctx)`) to prevent zombie query meltdowns.
+- Distinguish what belongs in request context (trace ID, auth identity, deadline, DB tx) from what does not (global config, arbitrary optional args).
+- Guarantee context and session cleanup using `defer cancel()` and `yield`/`finally` teardown blocks.
+
+> [!key]
+> Scope every per-request value to the request context, never use `context.Background()` inside a request handler, and always defer cleanup.
+
 ## Why This Matters
 
 Every incoming HTTP request represents an ephemeral, isolated world. It possesses **its own authenticated user**, **its own distributed trace ID**, **its own database transaction**, and **its own deadline timeout**. 
@@ -31,6 +54,12 @@ flowchart TD
     style Cancel fill:#fee2e2,stroke:#ef4444,stroke-width:2px
     style Rollback fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
+
+> [!model]
+> Think of request context like **a sealed, time-stamped courier pouch** created at the front door for one customer's order: every department reads the customer ID and deadline from that pouch without mixing it with anyone else's order, and if the customer cancels at the counter, a radio signal immediately halts work in the kitchen (`ctx.Done()`).
+
+> [!pitfall]
+> **Using global variables for `current_user` or `context.Background()` inside handlers.** Global variables cause cross-account data leaks under concurrent requests, while `context.Background()` ignores client disconnects and lets abandoned 30-second SQL queries exhaust your database connection pool.
 
 ---
 
@@ -336,9 +365,85 @@ When a handler raises an uncaught exception, Python unwinds the execution stack 
 
 ---
 
+> [!cheatsheet] Request Context — Master Cheat Sheet
+> ### 1. What Belongs vs. What Doesn't
+> - **Put in Context:** `X-Request-ID` / Trace ID, Authenticated User/Tenant ID, Request Deadline (`WithTimeout`), Scoped DB Transaction.
+> - **Keep Out of Context:** Global app config/secrets (use singletons) and optional function parameters (keep signatures explicit).
+>
+> ### 2. Language Idioms
+> - **Go:** `ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second); defer cancel()`, unexported `type contextKey string`, pass `ctx` to `db.QueryRowContext(ctx, ...)`.
+> - **Node.js:** `asyncLocalStorage.run(context, () => next())` + `asyncLocalStorage.getStore()`.
+> - **FastAPI:** Generator `Depends()` with `try: yield session finally: session.close()`.
+>
+> ### 3. Production Checklist
+> - [ ] Zero module-level/global mutable variables for per-request user or tenant state
+> - [ ] Handlers pass `r.Context()` (never `context.Background()`) to all DB/HTTP calls
+> - [ ] `defer cancel()` called immediately after `context.WithTimeout` / `WithCancel`
+> - [ ] DB/resource dependencies use `finally` or `defer` teardown to prevent pool leaks
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is passing `context.Background()` to `db.QueryContext()` inside an HTTP handler dangerous in production?**  
+> `context.Background()` creates a root context that is never canceled and has no deadline. If the client closes their browser or hits an API gateway timeout, the HTTP server cancels `r.Context()`, but the database driver never hears about it. Repeated user refreshes spawn zombie queries that keep running to completion, saturating DB connection pools and CPU.
+
+> [!interview]
+> **How does Node.js `AsyncLocalStorage` pass `requestId` and `userId` to deep service functions without race conditions?**  
+> `AsyncLocalStorage.run(context, ...)` binds an isolated store to the current asynchronous execution chain (including all `await` continuations and callbacks spawned within it). Each concurrent request gets its own store via `getStore()`, eliminating both global-variable race conditions and manual parameter drilling.
+
+> [!interview]
+> **In Go, why should context keys use an unexported custom type (`type contextKey string`) instead of plain strings?**  
+> Because `context.WithValue` compares keys by both type and value. If two packages both use the plain string `"user"`, one silently overwrites the other. An unexported custom type is unique to its defining package, preventing cross-package key collisions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Request Context Quiz](/practice/quiz/backend-api-request-context/).
+
+<details>
+<summary><strong>1. What bug happens when `CURRENT_USER` is stored in a module-level global variable?</strong></summary>
+
+Under concurrent requests, Thread 2 overwrites `CURRENT_USER` with Bob while Thread 1 is awaiting I/O for Alice, causing Alice's request to save data under Bob's account.
+</details>
+
+<details>
+<summary><strong>2. What happens when a client disconnects mid-request and `r.Context()` is passed to `db.QueryRowContext(ctx, ...)`?</strong></summary>
+
+`ctx.Done()` fires (`context.Canceled`), signaling the database driver to abort the in-flight SQL query and free the connection pool slot immediately.
+</details>
+
+<details>
+<summary><strong>3. Which two categories of data do NOT belong in Request Context?</strong></summary>
+
+Global application configuration/secrets (use singletons) and arbitrary optional function arguments (keep function signatures explicit).
+</details>
+
+<details>
+<summary><strong>4. Why must `defer cancel()` always follow `ctx, cancel := context.WithTimeout(...)` in Go?</strong></summary>
+
+To release the internal timer and context resources as soon as the handler finishes, preventing memory/goroutine leaks if the handler completes before the timeout expires.
+</details>
+
+<details>
+<summary><strong>5. How does FastAPI's `yield` dependency guarantee DB session cleanup when a route raises an exception?</strong></summary>
+
+Code after `yield` inside a `try ... finally:` block is guaranteed to execute during stack unwinding, ensuring `session.close()` or rollback runs even on unhandled errors.
+</details>
+
+<details>
+<summary><strong>6. In Node.js, which `node:async_hooks` API provides per-request async-safe context storage?</strong></summary>
+
+`AsyncLocalStorage` (`asyncLocalStorage.run(store, fn)` and `asyncLocalStorage.getStore()`).
+</details>
+
+---
+
 ## Free PDF Notes
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview question: [SD-B-020: Network Timeouts](https://backendroadmap.com/notes/system-design/SD-B-020.pdf), [SD-C-019: API Timeouts & Deadline Propagation](https://backendroadmap.com/notes/system-design/SD-C-019.pdf). Each section in one file: [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf) and [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview question: [SD-B-020: Network Timeouts](/notes/system-design/SD-B-020.pdf), [SD-C-019: API Timeouts & Deadline Propagation](/notes/system-design/SD-C-019.pdf). Each section in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf) and [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

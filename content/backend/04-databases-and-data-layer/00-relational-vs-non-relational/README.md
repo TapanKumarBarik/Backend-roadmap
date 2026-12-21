@@ -1,7 +1,30 @@
 # Relational vs Non-Relational Databases: Storage Engine Architecture
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 1 of 12** · Prerequisites: Basic SQL familiarity, conceptual understanding of request/response flow and data persistence
+
+> [!sixty]
+> 1. **Default to relational (PostgreSQL) for core business state.** Transactional entities with foreign keys, multi-row invariants, and ad-hoc joins belong in an ACID RDBMS with schema-on-write enforcement.
+> 2. **Polyglot persistence matches engine to access pattern.** Use Redis (key-value) for sub-millisecond ephemeral lookups, MongoDB (document) for polymorphic un-joined payloads, and Cassandra (wide-column) for massive write-heavy time-series ingestion.
+> 3. **Schema-on-write prevents application code rot.** Relational engines reject malformed types at write time; schema-on-read shifts validation into every service handler and background worker.
+> 4. **B-Tree vs. LSM-Tree governs read/write trade-offs.** Relational engines update 8 KB B-Tree pages in place (fast reads, random write I/O), whereas wide-column stores append sequentially to MemTables and immutable SSTables (massive write throughput).
+> 5. **Cross-entity joins in document stores trigger N+1 storms.** Emulating relational joins in application code turns one SQL `JOIN` into dozens of sequential network roundtrips that exhaust connection pools under load.
+
 > [!TIP]
 > **The Golden Rule:** Default to **relational databases (PostgreSQL)** for transactional business data requiring strict invariants, foreign keys, and multi-entity integrity. Choose non-relational engines only when specific access patterns demand them: **Key-Value (Redis)** for sub-millisecond ephemeral caching, **Document (MongoDB)** for polymorphic un-joined payloads, and **Wide-Column (Cassandra)** for high-throughput write-heavy time-series data. Modern high-scale architectures practice **polyglot persistence**.
+
+## Roadmap
+
+Choosing the wrong storage engine early creates either N+1 network storms or brittle schema drift that slows every feature team for years.
+
+After this lecture you will be able to:
+- Select between relational, document, key-value, wide-column, and graph databases using access-pattern and consistency criteria.
+- Contrast schema-on-write enforcement with schema-on-read flexibility and explain the long-term maintenance trade-offs.
+- Explain how B-Tree page updates and LSM-Tree sequential appends affect read latency versus write throughput.
+- Implement a polyglot cache-aside pattern combining PostgreSQL for transactional truth and Redis for sub-millisecond reads.
+
+> [!key]
+> Default to PostgreSQL for relational, transactional business state, and introduce specialized NoSQL engines only when a concrete access pattern—sub-millisecond caching, polymorphic documents, or massive write ingestion—demands it.
 
 ---
 
@@ -42,6 +65,12 @@ flowchart LR
     class KV,Doc,Column,Graph nosql;
     class Access check;
 ```
+
+> [!model]
+> Think of **PostgreSQL** as a **strictly indexed double-entry ledger** where every row references valid accounts via foreign keys, **Redis** as a **desk-side sticky note pad** for instant lookups that can be rebuilt if lost, and **Cassandra** as a **high-speed append-only flight recorder** built to absorb hundreds of thousands of writes per second.
+
+> [!pitfall]
+> **Forcing relational checkout or billing models into a document store.** Splitting `orders`, `customers`, `products`, and `discounts` into separate NoSQL collections forces application code to execute dozens of sequential roundtrips per request, collapsing connection pools during traffic spikes.
 
 ---
 
@@ -364,7 +393,84 @@ X-Cache-Lookup: HIT
 
 ## Download Printable Reference & Diagrams
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-E-001: Relational Model & SQL Basics](https://backendroadmap.com/notes/system-design/SD-E-001.pdf), [SD-E-013: NoSQL Explained](https://backendroadmap.com/notes/system-design/SD-E-013.pdf), [SD-E-014: Key-Value Stores Explained](https://backendroadmap.com/notes/system-design/SD-E-014.pdf), [SD-E-015: Document Databases Explained](https://backendroadmap.com/notes/system-design/SD-E-015.pdf), [SD-E-016: Wide-Column Stores](https://backendroadmap.com/notes/system-design/SD-E-016.pdf), [SD-E-017: Graph Databases Explained](https://backendroadmap.com/notes/system-design/SD-E-017.pdf), [SD-E-018: Time-Series Databases](https://backendroadmap.com/notes/system-design/SD-E-018.pdf), [SD-E-033: How to Choose a Database](https://backendroadmap.com/notes/system-design/SD-E-033.pdf). Each section in one file: [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-E-001: Relational Model & SQL Basics](/notes/system-design/SD-E-001.pdf), [SD-E-013: NoSQL Explained](/notes/system-design/SD-E-013.pdf), [SD-E-014: Key-Value Stores Explained](/notes/system-design/SD-E-014.pdf), [SD-E-015: Document Databases Explained](/notes/system-design/SD-E-015.pdf), [SD-E-016: Wide-Column Stores](/notes/system-design/SD-E-016.pdf), [SD-E-017: Graph Databases Explained](/notes/system-design/SD-E-017.pdf), [SD-E-018: Time-Series Databases](/notes/system-design/SD-E-018.pdf), [SD-E-033: How to Choose a Database](/notes/system-design/SD-E-033.pdf). Each section in one file: [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf).
+
+---
+
+> [!cheatsheet] Relational vs Non-Relational Databases — Master Cheat Sheet
+> ### 1. Paradigm Selection Matrix
+> - **Relational (PostgreSQL):** Schema-on-write, foreign keys, multi-table ACID transactions, B-Tree pages + WAL.
+> - **Key-Value (Redis):** In-memory sub-millisecond lookups, AOF/RDB persistence, ideal for cache-aside and session state.
+> - **Document (MongoDB):** Schema-on-read BSON/JSON documents, best when entities are fetched as self-contained aggregates.
+> - **Wide-Column (Cassandra):** LSM-Tree + MemTable + SSTables, tunable quorum, built for high-throughput time-series/IoT writes.
+>
+> ### 2. Polyglot Persistence Pattern
+> - **Source of Truth:** Keep `orders`, `customers`, and `inventory` in PostgreSQL with single-query SQL `JOIN`s.
+> - **Read Acceleration:** Cache hot read payloads in Redis with explicit TTLs (`SETEX`) and cache-aside fallback.
+>
+> ### 3. Production Selection Checklist
+> - [ ] Verify whether queries require cross-entity joins or multi-row ACID invariants before considering NoSQL
+> - [ ] Never treat Redis (`appendfsync everysec`) as the sole durable store for financial balances
+> - [ ] Enforce schema validation at the database layer when multiple services or clients write to the same records
+> - [ ] Benchmark write-heavy IoT/telemetry workloads on LSM-Tree engines rather than in-place B-Tree updates
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When would you choose PostgreSQL over MongoDB, and when does MongoDB actually win?**  
+> Choose PostgreSQL when data has clear relational links, foreign keys, multi-table transactions, or evolving ad-hoc reporting needs (e.g., orders, users, inventory). MongoDB wins when payloads are genuinely polymorphic, self-contained documents fetched by primary key without cross-collection joins (e.g., CMS blocks, heterogeneous product catalogs with varying attributes).
+
+> [!interview]
+> **Why does an LSM-Tree engine like Cassandra handle 250,000 writes/sec more easily than a standard B-Tree RDBMS?**  
+> A B-Tree updates 8 KB pages in place on disk, causing random write I/O and WAL/page-latch contention under heavy concurrent inserts. An LSM-Tree appends writes sequentially to a commit log and an in-memory MemTable, flushing sorted immutable SSTables sequentially to disk without read-before-write overhead.
+
+> [!interview]
+> **A team proposes storing all user wallet balances exclusively in Redis for 0.2 ms latency. What is your objection?**  
+> Redis is an in-memory store whose default `appendfsync everysec` durability can lose up to 1 second of committed writes during a power failure, and it lacks relational foreign keys, multi-row constraints, and point-in-time recovery. Use PostgreSQL as the transactional source of truth and Redis strictly as a read cache.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Relational vs Non-Relational Databases Quiz](/practice/quiz/backend-db-relational-vs-non-relational/).
+
+<details>
+<summary><strong>1. What is the difference between schema-on-write and schema-on-read?</strong></summary>
+
+Schema-on-write (relational databases) validates column types, `NOT NULL`, and foreign key constraints inside the database engine before writing to disk. Schema-on-read (document stores) accepts arbitrary fields and pushes structural validation into application code when reading documents back.
+</details>
+
+<details>
+<summary><strong>2. Why did migrating an e-commerce checkout from PostgreSQL to separate MongoDB collections cause a 504 outage?</strong></summary>
+
+Without server-side relational joins across normalized collections, the checkout service issued 54 sequential network roundtrips per cart to fetch products, inventory, discounts, and tax rules—amplifying into 540,000 roundtrips/sec and exhausting connection pools.
+</details>
+
+<details>
+<summary><strong>3. Which storage engine architecture does Cassandra use, and why does it optimize for high write throughput?</strong></summary>
+
+Cassandra uses a Log-Structured Merge Tree (LSM-Tree), appending writes sequentially to a commit log and in-memory MemTable before flushing immutable SSTables sequentially to disk, avoiding random B-Tree page I/O.
+</details>
+
+<details>
+<summary><strong>4. In the cache-aside pattern with PostgreSQL and Redis, what happens on a cache miss?</strong></summary>
+
+The application checks Redis first; on a miss, it queries PostgreSQL, serializes the result into Redis with an explicit TTL (e.g., `SETEX`), and returns the data to the caller.
+</details>
+
+<details>
+<summary><strong>5. Why is Redis with <code>appendfsync everysec</code> unsafe as the sole system of record for financial ledgers?</strong></summary>
+
+An abrupt power loss or kernel panic can lose up to 1 second of acknowledged writes, and Redis lacks multi-entity foreign key constraints and point-in-time recovery.
+</details>
+
+<details>
+<summary><strong>6. What does "polyglot persistence" mean in a modern backend architecture?</strong></summary>
+
+Using the best storage engine per workload within the same system—for example, PostgreSQL for ACID transactional records and Redis for sub-millisecond caching—rather than forcing every access pattern into a single database.
+</details>
 
 ---
 

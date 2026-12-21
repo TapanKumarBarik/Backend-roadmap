@@ -1,5 +1,28 @@
 # Module 05: Webhooks Fundamentals
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 6 of 16** · Prerequisites: [04-transactional-emails](../04-transactional-emails/README.md)
+
+> [!sixty]
+> 1. **Webhooks invert polling into server-to-server push.** Instead of consumers wasting 90%+ of requests polling `GET /status`, producers `POST` structured events to registered HTTPS endpoints the moment state changes.
+> 2. **Emit events via the Transactional Outbox pattern.** Calling a webhook inside an open SQL transaction risks sending phantom events if `COMMIT` rolls back; write to an `outbox` table in the same transaction and relay asynchronously.
+> 3. **Enforce strict 2–3 second HTTP timeouts.** Dispatching webhooks synchronously or without tight connect/read timeouts lets a single hung merchant server freeze every API thread and trigger `504` outages.
+> 4. **Isolate tenant queues to stop head-of-line blocking.** A broken subscriber timing out for hours must not fill a shared FIFO queue and starve healthy merchants; partition queues or separate retry queues.
+> 5. **Include immutable Event IDs (`evt_...`) and handle stale snapshots.** Whether sending "thin" payloads (fetch on receipt) or "fat" payloads (include `version` / `updated_at`), consumers need `evt_...` to deduplicate retries.
+
+## Roadmap
+
+Emails notify humans; webhooks notify other systems in real time. Moving from consumer-driven polling to producer-driven push eliminates wasted traffic, but shifts reliability onto the sender: you must guarantee zero lost or phantom events, bound slow subscribers with strict timeouts, and prevent one broken endpoint from starving everyone else.
+
+After this lecture you will be able to:
+- Compare client-driven polling against webhook push across latency, compute waste, firewall traversal, and backpressure.
+- Prevent dual-write race conditions between database commits and webhook dispatch using the Transactional Outbox pattern.
+- Design resilient outbound webhook workers with strict 2–3s timeouts, non-retryable `4xx` handling, and per-tenant queue isolation.
+- Choose between "thin" payloads and versioned "fat" payloads to prevent out-of-order state overwrites.
+
+> [!key]
+> A reliable webhook publisher writes events into a **Transactional Outbox**, delivers them asynchronously with **≤3s HTTP timeouts**, isolates **per-tenant retry queues**, and stamps every event with an immutable **`evt_...` ID**.
+
 In distributed architectures, services must inform external applications when state transitions occur: a subscription renews, an invoice settles, a video completes transcoding, or a delivery package arrives. The primitive approach to cross-system data discovery is **polling**—requiring consumers to query `GET /orders/123/status` on a repetitive timer. Polling is computationally wasteful (over 98% of poll requests return unchanged state), introduces latency bounded by the polling interval, and exposes producer APIs to self-inflicted denial-of-service traffic. **Webhooks invert this paradigm** by turning your server into an active push publisher: the moment an event commits, your system dispatches an HTTP `POST` containing a structured payload directly to registered consumer endpoints.
 
 > [!TIP]
@@ -32,6 +55,12 @@ sequenceDiagram
 ```
 
 ### The Transactional Outbox Webhook Delivery Pipeline
+
+> [!model]
+> Think of the **Transactional Outbox** like a **certified mail dropbox inside the bank vault**: you write the ledger update and drop the notification envelope into the outbox tray in the exact same transaction. Only if the transaction seals does a separate mail carrier (relay worker) pick up the envelope and deliver it—guaranteeing you never notify a customer about a deposit that rolled back.
+
+> [!pitfall]
+> **Synchronous dispatch, missing timeouts, or a single shared FIFO queue.** Dispatching webhooks inside `/checkout` or without a 3s timeout lets one unreachable `192.168.x.x` dev URL hang all API threads. Meanwhile, sharing one FIFO retry queue across all merchants lets one offline subscriber cause head-of-line blocking for every healthy tenant.
 
 Delivering webhooks requires bulletproof decoupling. If your database writes the order, but the server crashes before enqueueing the webhook, the event is permanently lost. The **Transactional Outbox Pattern** ensures zero event loss:
 
@@ -383,6 +412,82 @@ The consumer processes stale snapshot data, potentially overwriting their local 
 **The Solution:**
 1. **Thin Payload:** Emit only `{"event_id": "evt_101", "type": "order.updated", "order_id": 101}` and require the consumer to fetch current state via authenticated `GET /api/v1/orders/101`.
 2. **Version Sequencing:** If sending "fat" payloads, always include an incrementing `version` or timestamp (`updated_at`). The consumer discards events with a `version` less than or equal to their currently stored version.
+</details>
+
+---
+
+> [!cheatsheet] Webhooks Fundamentals — Master Cheat Sheet
+> ### 1. Polling vs. Webhook Push
+> - **Polling:** Simple firewall traversal, consumer-controlled backpressure, high latency & 90%+ wasted requests.
+> - **Webhooks:** Sub-second push on commit, optimal bandwidth, requires public HTTPS endpoint + sender throttling/isolation.
+>
+> ### 2. Reliable Outbound Delivery
+> - **Transactional Outbox:** Insert `outbox` row in the same SQL transaction as business state; relay asynchronously.
+> - **Timeouts & Retries:** Enforce `2s` connect / `3s` read timeouts; retry `5xx`/`429`/timeouts with jittered backoff; abort permanent `4xx` (except `429`).
+> - **Payload Design:** Include `id: "evt_..."`, `type`, `api_version`, `created`; use thin payloads or monotonically versioned fat payloads.
+>
+> ### 3. Production Checklist
+> - [ ] Never dispatch webhooks synchronously inside an HTTP handler or before `COMMIT`
+> - [ ] Validate registered URLs against RFC 1918 / loopback ranges to block SSRF
+> - [ ] Isolate per-tenant queues or move retries to a secondary queue to stop head-of-line blocking
+> - [ ] Include `X-Event-ID` and `X-Delivery-Attempt` headers for consumer deduplication
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is calling `webhook_service.dispatch()` right before `db.commit()` dangerous, and how does the Transactional Outbox pattern solve it?**  
+> If the database `commit()` fails or rolls back after the HTTP `POST` fires, external consumers receive a phantom `order.paid` event for an unpaid order. Conversely, if you commit first and the process crashes before enqueuing to Redis, the event is lost forever. Writing the event to an `outbox` table inside the same SQL transaction ensures atomicity: either both business state and outbox row commit together, or neither does, and a relay worker publishes committed rows asynchronously.
+
+> [!interview]
+> **One merchant's webhook endpoint goes down for 4 hours, and suddenly all 999 other merchants stop receiving webhooks. What happened and how do you fix it?**  
+> All merchants shared a single FIFO queue and worker pool, so the broken merchant's continuously retrying deliveries saturated every worker slot (**head-of-line blocking**). Fix it by partitioning queues per tenant (or fair-share round-robin draining) and routing retries to a separate `retry_queue` so fresh first-attempt events bypass backlogged retries.
+
+> [!interview]
+> **What is the trade-off between "thin" and "fat" webhook payloads under concurrent updates?**  
+> A "fat" payload embeds the full resource state, which can arrive out of order and overwrite newer state on the consumer unless the producer includes a monotonic `version` or `updated_at` check. A "thin" payload sends only `{"id": "evt_101", "type": "order.updated", "order_id": 101}`, forcing the consumer to call `GET /orders/101` to always read the latest authoritative state—at the cost of an extra HTTP round-trip.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Webhooks Fundamentals Quiz](/practice/quiz/backend-bg-webhooks-fundamentals/).
+
+<details>
+<summary><strong>1. Why is client-driven polling inefficient compared to webhooks?</strong></summary>
+
+Over 90–98% of polling requests return unchanged state, wasting server CPU/bandwidth while adding notification latency bounded by the polling interval.
+</details>
+
+<details>
+<summary><strong>2. What does the Transactional Outbox pattern guarantee?</strong></summary>
+
+Atomicity between database state changes and event emission: the webhook event is written to an `outbox` table in the same SQL transaction, preventing both lost events and phantom events on rollback.
+</details>
+
+<details>
+<summary><strong>3. Why should outbound webhook HTTP clients enforce strict 2–3 second timeouts?</strong></summary>
+
+Without tight connect/read timeouts, a single unreachable or slow subscriber endpoint holds worker threads hostage for 60–120 seconds, exhausting worker concurrency.
+</details>
+
+<details>
+<summary><strong>4. Why should a webhook registration endpoint block private IP ranges like `192.168.1.50` or `169.254.169.254`?</strong></summary>
+
+To prevent Server-Side Request Forgery (SSRF) attacks against internal services or cloud metadata endpoints, as well as hung connections to unroutable dev servers.
+</details>
+
+<details>
+<summary><strong>5. How can a consumer protect against out-of-order "fat" webhook deliveries?</strong></summary>
+
+Either require the producer to send thin payloads (and fetch fresh state via `GET`), or check a monotonic `version` / `updated_at` field and discard events older than the stored version.
+</details>
+
+<details>
+<summary><strong>6. When a subscriber returns `404 Not Found` or `400 Bad Request` to a webhook `POST`, should the sender retry 5 times?</strong></summary>
+
+No—non-`429` `4xx` responses indicate a permanent client configuration or endpoint error and should be aborted/logged rather than retried.
 </details>
 
 ---

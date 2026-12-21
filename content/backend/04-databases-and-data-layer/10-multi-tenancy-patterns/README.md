@@ -1,7 +1,30 @@
 # Multi-Tenancy Patterns: Database-per-Tenant, Schemas & Postgres RLS
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 11 of 12** · Prerequisites: [03-schema-design-and-indexing](../03-schema-design-and-indexing/README.md), [07-query-optimization-and-connection-pooling](../07-query-optimization-and-connection-pooling/README.md)
+
+> [!sixty]
+> 1. **Never rely solely on developers remembering `WHERE tenant_id = :id`.** Enforce tenant isolation in the PostgreSQL kernel using Row-Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`).
+> 2. **Always use `FORCE ROW LEVEL SECURITY` and a non-superuser role.** Table owners and superusers silently bypass RLS policies unless `FORCE` is set and the app connects as a restricted `app_user`.
+> 3. **Use `SET LOCAL` inside a transaction—never bare `SET`—with PgBouncer.** `SET LOCAL app.current_tenant = $1` resets automatically at `COMMIT`/`ROLLBACK` so Tenant A's context never leaks onto Tenant B's pooled transaction.
+> 4. **Schema-per-tenant hits a catalog wall past ~1,000 tenants.** Thousands of schemas bloat `pg_class`/`pg_attribute` and turn migrations into multi-hour lock storms; use Shared Table + RLS for scale and DB-per-tenant for enterprise whales.
+> 5. **Put `tenant_id` first in composite indexes and cap noisy neighbors.** Composite indexes `(tenant_id, status, created_at)` keep RLS scans fast, while `SET LOCAL statement_timeout = '3000ms'` isolates rogue tenants.
+
 > [!TIP]
 > **The Golden Rule:** Never rely solely on application developers remembering to append `WHERE tenant_id = :id` to every query. In shared-table multi-tenancy, enforce **PostgreSQL Row-Level Security (RLS)** with `FORCE ROW LEVEL SECURITY`. This pushes tenant isolation into the database engine kernel itself, guaranteeing that an accidental missing filter returns only the active tenant's rows.
+
+## Roadmap
+
+A single omitted `AND tenant_id = ?` in a shared B2B SaaS database can leak thousands of competitor records in one HTTP response.
+
+After this lecture you will be able to:
+- Compare Shared Table + RLS, Schema-per-Tenant, and Database-per-Tenant across isolation, scale, and migration cost.
+- Configure PostgreSQL Row-Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`) with `USING` and `WITH CHECK` policies.
+- Inject tenant context safely under PgBouncer transaction pooling using `SET LOCAL app.current_tenant = $1`.
+- Prevent noisy-neighbor outages and catalog bloat using leading `tenant_id` indexes, `statement_timeout`, and hybrid whale tiering.
+
+> [!key]
+> Default to Shared Table + PostgreSQL RLS (`FORCE ROW LEVEL SECURITY` + `SET LOCAL` + `tenant_id`-first indexes) for scalable SaaS isolation, reserving Database-per-Tenant for regulated enterprise whales.
 
 ---
 
@@ -24,6 +47,12 @@ flowchart LR
     class Schema schema;
     class DB db;
 ```
+
+> [!model]
+> Think of **PostgreSQL Row-Level Security (RLS)** like **keycard-gated floors in a shared office tower**: every tenant shares the same building plumbing (one schema, one connection pool, one migration), but the elevator (`SET LOCAL app.current_tenant`) physically refuses to open any floor other than your own—even if a receptionist forgets to check your badge (`WHERE tenant_id = ...`).
+
+> [!pitfall]
+> **Connecting as the table owner/superuser or using bare `SET` instead of `SET LOCAL` with PgBouncer.** Superusers silently bypass RLS unless `FORCE ROW LEVEL SECURITY` and a non-owner role are used, while bare `SET` leaks Tenant A's session variable onto Tenant B's next pooled transaction.
 
 ---
 
@@ -300,6 +329,84 @@ Content-Type: application/json
 - [PostgreSQL Documentation: Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
 - [AWS Architecture: SaaS Storage Strategies](https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/storage-layer.html)
 - [Multi-Tenant Data Architecture Guide](https://martinfowler.com/articles/patterns-of-distributed-systems/)
+
+---
+
+> [!cheatsheet] Multi-Tenancy Patterns — Master Cheat Sheet
+> ### 1. Model Selection Ladder
+> - **Shared Table + RLS:** 100k+ tenants, 1 schema, 1 migration, 1 pool; kernel-enforced isolation.
+> - **Schema-per-Tenant:** Degrades past ~1,000 schemas due to `pg_class` catalog bloat and N-schema migrations.
+> - **Database-per-Tenant:** Physical isolation for 50–500 HIPAA/FinTech enterprise whales.
+>
+> ### 2. Bulletproof Postgres RLS Recipe
+> - `ALTER TABLE t ENABLE ROW LEVEL SECURITY;` + `ALTER TABLE t FORCE ROW LEVEL SECURITY;`
+> - Connect as non-owner `app_user` role (never `postgres` superuser).
+> - Inside `BEGIN ... COMMIT`: `SET LOCAL app.current_tenant = $1;`
+> - Lead every composite index with `tenant_id`: `(tenant_id, status, created_at)`.
+>
+> ### 3. Multi-Tenancy Checklist
+> - [ ] Enable and `FORCE` RLS on every shared multi-tenant table with a non-superuser app role
+> - [ ] Use `SET LOCAL` (never `SET`) inside transactions so PgBouncer never leaks tenant context
+> - [ ] Put `tenant_id` first in every composite index to avoid cross-tenant scans
+> - [ ] Enforce `SET LOCAL statement_timeout = '3000ms'` to contain noisy neighbors
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did enabling RLS (`ENABLE ROW LEVEL SECURITY`) still leak all tenants' rows when the app connected as `postgres`?**  
+> Table owners and superusers bypass RLS policies by default in PostgreSQL. You must also run `ALTER TABLE ... FORCE ROW LEVEL SECURITY` and connect the application using a dedicated non-superuser role (`app_user`).
+
+> [!interview]
+> **Why must you use `SET LOCAL app.current_tenant = $1` instead of `SET app.current_tenant = $1` behind PgBouncer?**  
+> In PgBouncer `transaction` pooling mode, the physical connection is handed to another client after `COMMIT`. A session-level `SET` persists on that backend connection and leaks Tenant A's identity to Tenant B's next request, whereas `SET LOCAL` is scoped strictly to the current transaction.
+
+> [!interview]
+> **Why does Schema-per-Tenant hit a wall around 1,000–3,000 customers in PostgreSQL?**  
+> Every table in every schema adds rows to `pg_class` and `pg_attribute` (3,000 schemas x 50 tables = 150,000 tables), bloating system catalogs and connection startup memory while turning every schema migration into a multi-hour loop across thousands of schemas.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Tenancy Patterns Quiz](/practice/quiz/backend-db-multi-tenancy-patterns/).
+
+<details>
+<summary><strong>1. Which multi-tenancy model scales to 100,000+ tenants with a single schema and connection pool?</strong></summary>
+
+**Shared Table + PostgreSQL Row-Level Security (RLS)**.
+</details>
+
+<details>
+<summary><strong>2. What two commands are required so RLS applies even if the table owner queries the table?</strong></summary>
+
+`ALTER TABLE t ENABLE ROW LEVEL SECURITY;` followed by `ALTER TABLE t FORCE ROW LEVEL SECURITY;` (plus connecting as a non-superuser role).
+</details>
+
+<details>
+<summary><strong>3. Why is <code>SET LOCAL</code> mandatory instead of <code>SET</code> when injecting <code>app.current_tenant</code>?</strong></summary>
+
+`SET LOCAL` resets automatically when the transaction commits or rolls back, preventing cross-tenant context leakage across PgBouncer pooled connections.
+</details>
+
+<details>
+<summary><strong>4. Why should <code>tenant_id</code> be the leading column in composite indexes on RLS-protected tables?</strong></summary>
+
+Without `tenant_id` first, queries scan matching rows across *all* tenants before RLS filters them out. Putting `tenant_id` first jumps straight to the active tenant's subtree.
+</details>
+
+<details>
+<summary><strong>5. How do you protect a shared RLS database from one noisy-neighbor tenant running a 10-minute unindexed report?</strong></summary>
+
+Enforce `SET LOCAL statement_timeout = '3000ms'`, apply per-tenant API rate limits, and move high-volume enterprise whales to dedicated Database-per-Tenant instances.
+</details>
+
+<details>
+<summary><strong>6. What does the <code>WITH CHECK (...)</code> clause on a Postgres RLS policy enforce?</strong></summary>
+
+While `USING (...)` filters existing rows on `SELECT`/`UPDATE`/`DELETE`, `WITH CHECK (...)` validates newly inserted or updated rows so a tenant cannot write rows belonging to another `tenant_id`.
+</details>
 
 ---
 

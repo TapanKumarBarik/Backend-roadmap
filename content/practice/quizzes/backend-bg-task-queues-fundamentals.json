@@ -1,0 +1,211 @@
+{
+  "title": "Task Queues Fundamentals",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/06-background-processing-and-realtime/00-task-queues-fundamentals/README.md",
+  "description": "Decoupling slow I/O from HTTP handlers with task queues, 202 Accepted responses, primitive payloads, after-commit hooks, and at-least-once idempotency.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does executing a slow third-party SMTP call synchronously inside an HTTP registration handler threaten the entire API?",
+      "options": [
+        { "id": "a", "text": "SMTP automatically disables TLS on port 443" },
+        { "id": "b", "text": "Slow downstream responses tie up web worker threads, starving unrelated routes and causing 504 Gateway Timeouts" },
+        { "id": "c", "text": "Browsers refuse to parse 201 Created responses that take over 500ms" },
+        { "id": "d", "text": "PostgreSQL drops all open connections if an HTTP handler waits on SMTP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Web containers have a finite pool of worker threads/processes. When SMTP stalls for 30 seconds, all threads block waiting on sockets, leaving zero capacity for checkout or health-check routes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which HTTP status code and response pattern best fits an API endpoint that validates input, pushes a job to Redis, and returns immediately?",
+      "options": [
+        { "id": "a", "text": "202 Accepted with a task_id and poll_url" },
+        { "id": "b", "text": "204 No Content with no body" },
+        { "id": "c", "text": "301 Moved Permanently pointing to the worker" },
+        { "id": "d", "text": "503 Service Unavailable with Retry-After" }
+      ],
+      "answer": ["a"],
+      "explanation": "`202 Accepted` indicates the request has been accepted for asynchronous processing and gives the client a `task_id` or `poll_url` to check status later."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of the following is the four-layer architecture of a production task queue?",
+      "options": [
+        { "id": "a", "text": "DNS, Load Balancer, Reverse Proxy, CDN" },
+        { "id": "b", "text": "Producer, Broker, Worker, Result Backend & DLQ" },
+        { "id": "c", "text": "Client, WebSocket, GraphQL, Object Store" },
+        { "id": "d", "text": "Scheduler, Cron, Crontab, Systemd" }
+      ],
+      "answer": ["b"],
+      "explanation": "Producers enqueue jobs, the broker buffers them reliably, workers execute handlers and ACK, and the result backend/DLQ store execution state and failed jobs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should you pass inside a task's wire payload when enqueuing `send_welcome_email`?",
+      "options": [
+        { "id": "a", "text": "The open SQLAlchemy database session object" },
+        { "id": "b", "text": "The entire serialized user object including base64 avatar bytes" },
+        { "id": "c", "text": "An immutable primitive identifier like `user_id: 1042` and trace metadata" },
+        { "id": "d", "text": "Raw Python pickle bytecode of the request object" }
+      ],
+      "answer": ["c"],
+      "explanation": "Passing primitive IDs keeps broker memory small, prevents stale-data bugs if the user record updates before execution, and avoids serialization fragility."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An API adds an order to the database, immediately calls `send_order_confirmation.delay(order.id)`, and then calls `db.session.commit()`. Workers intermittently fail with `OrderNotFoundError`. Why?",
+      "options": [
+        { "id": "a", "text": "Redis is slower than PostgreSQL disk writes" },
+        { "id": "b", "text": "The worker pulled the message from Redis and queried the DB before the transaction committed" },
+        { "id": "c", "text": "Celery automatically deletes rows older than 5 seconds" },
+        { "id": "d", "text": "The broker dropped the order_id field during JSON serialization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because Redis enqueueing is faster than a disk-backed DB commit, the worker can execute and query PostgreSQL while the transaction is still uncommitted and invisible."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which pattern prevents the database-commit race condition when enqueuing background tasks?",
+      "options": [
+        { "id": "a", "text": "Adding `time.sleep(0.1)` in the worker before querying" },
+        { "id": "b", "text": "Using `transaction.on_commit(...)` or the Transactional Outbox pattern" },
+        { "id": "c", "text": "Disabling database transactions on the API server" },
+        { "id": "d", "text": "Setting `task_acks_late=False` on the worker" }
+      ],
+      "answer": ["b"],
+      "explanation": "After-commit hooks and the Transactional Outbox pattern guarantee that the task is only visible to workers after the database transaction has durably committed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `task_acks_late=True` (with `task_reject_on_worker_lost=True`) achieve in Celery?",
+      "options": [
+        { "id": "a", "text": "The worker sends ACK before starting the function to speed up throughput" },
+        { "id": "b", "text": "The broker retains the task and re-delivers it if the worker crashes mid-execution" },
+        { "id": "c", "text": "The task is automatically deleted if it runs longer than 100ms" },
+        { "id": "d", "text": "The producer blocks until the worker finishes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Late acknowledgment holds off on sending `ACK` until the task completes, allowing the broker to re-queue the job if the worker is OOM-killed or crashes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Because visibility timeouts and late ACKs provide at-least-once delivery, what property must every background task handler satisfy?",
+      "options": [
+        { "id": "a", "text": "It must run in under 10 milliseconds" },
+        { "id": "b", "text": "It must be strictly idempotent" },
+        { "id": "c", "text": "It must use global interpreter locks" },
+        { "id": "d", "text": "It must never connect to a database" }
+      ],
+      "answer": ["b"],
+      "explanation": "If a worker crashes after performing a side effect but before sending `ACK`, another worker will re-run the task; idempotency prevents duplicate charges or duplicate emails."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Storing large base64 images directly inside Redis task payloads is recommended because it eliminates one database query in the worker.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Large payloads bloat broker memory, degrade throughput, and risk OOM/eviction. Store binary assets in object storage (S3/GCS) and pass only primitive IDs or keys."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens to a Redis result backend if `result_expires` is never configured and millions of tasks complete?",
+      "options": [
+        { "id": "a", "text": "Redis automatically archives results to S3" },
+        { "id": "b", "text": "Result keys accumulate unboundedly, causing high memory usage and potential OOM eviction" },
+        { "id": "c", "text": "Workers stop executing new tasks after 1,000 results" },
+        { "id": "d", "text": "The broker switches to RabbitMQ automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Result keys persist until their TTL expires. Without an aggressive expiration (e.g., 1–24 hours) or disabling results for fire-and-forget jobs, Redis memory grows unboundedly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Go `hibiken/asynq` worker configuration, what does `Queues: map[string]int{\"critical\": 6, \"default\": 3, \"low\": 1}` control?",
+      "options": [
+        { "id": "a", "text": "The maximum retry count for each queue" },
+        { "id": "b", "text": "Weighted priority scheduling so critical tasks get 60% of worker attention" },
+        { "id": "c", "text": "The Redis database index for each queue" },
+        { "id": "d", "text": "The HTTP status code returned to clients" }
+      ],
+      "answer": ["b"],
+      "explanation": "Asynq uses weighted priority weights (6:3:1) so critical tasks are dequeued ahead of default and low-priority batch jobs without completely starving lower queues."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do task envelopes include a `traceparent` header?",
+      "options": [
+        { "id": "a", "text": "To encrypt the JSON payload with AES-256" },
+        { "id": "b", "text": "To propagate distributed tracing context from the HTTP producer to the async worker" },
+        { "id": "c", "text": "To tell Redis which shard owns the key" },
+        { "id": "d", "text": "To bypass rate limiting on the worker" }
+      ],
+      "answer": ["b"],
+      "explanation": "Propagating W3C `traceparent` links the originating API request span to the asynchronous worker execution span in observability tools."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In BullMQ, `removeOnComplete: 1000` helps bound Redis memory by retaining only the most recent 1,000 completed job records.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Setting `removeOnComplete` (and `removeOnFail`) prevents completed job metadata from filling Redis RAM indefinitely."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the role of a Dead-Letter Queue (DLQ) in task queue architecture?",
+      "options": [
+        { "id": "a", "text": "To cache successful task responses for 30 days" },
+        { "id": "b", "text": "To isolate tasks that exhausted all retries so engineers can inspect and replay them without blocking active queues" },
+        { "id": "c", "text": "To store database connection strings for workers" },
+        { "id": "d", "text": "To execute cron schedules every minute" }
+      ],
+      "answer": ["b"],
+      "explanation": "A DLQ captures permanently failing or retry-exhausted messages for alerting, debugging, and manual replay while keeping main queues clear."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Redis CLI command lets you inspect raw Celery task envelopes currently waiting in the `celery` list?",
+      "options": [
+        { "id": "a", "text": "redis-cli KEYS celery:*" },
+        { "id": "b", "text": "redis-cli LRANGE celery 0 -1" },
+        { "id": "c", "text": "redis-cli GET celery" },
+        { "id": "d", "text": "redis-cli FLUSHDB" }
+      ],
+      "answer": ["b"],
+      "explanation": "`LRANGE celery 0 -1` reads all elements in the Redis list named `celery` without popping or deleting them."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If an API enqueues a welcome email task to Redis and the third-party SMTP server goes down for 10 minutes, the user's signup HTTP request must fail with a 500 error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because email delivery is decoupled into a background queue, the signup API returns `202 Accepted` (or `201 Created`) while tasks safely buffer in Redis until SMTP recovers."
+    }
+  ]
+}

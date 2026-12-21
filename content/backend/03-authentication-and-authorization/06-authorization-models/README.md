@@ -1,7 +1,30 @@
 # Authorization Models: RBAC, ABAC, ReBAC & BOLA/IDOR Defense
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 7 of 9** · Prerequisites: Auth fundamentals (`00-auth-fundamentals-stateful-vs-stateless`), JWT deep dive (`02-jwt-deep-dive`)
+
+> [!sixty]
+> 1. **BOLA (IDOR) is the #1 OWASP API vulnerability.** Checking that a caller is logged in—or even has a role—is not enough; you must verify ownership and tenant isolation on every specific object (`WHERE id = :id AND tenant_id = :tenant_id`).
+> 2. **Return `404 Not Found` on cross-tenant or unauthorized objects.** Returning `403 Forbidden` confirms that `record_10493` exists in the database, enabling sequential ID enumeration.
+> 3. **RBAC scales well until "role explosion."** Static roles (`admin`, `editor`, `viewer`) work cleanly for standard CRUD, but multiplying regional/feature permutations creates dozens of unmaintainable roles.
+> 4. **ABAC handles dynamic context policies.** Attribute-Based Access Control (often evaluated via OPA/Rego) combines subject, resource, action, and environment attributes (clearance, department, VPN IP).
+> 5. **ReBAC models hierarchical sharing graphs.** Systems like Google Zanzibar and OpenFGA evaluate relationship tuples (`user:alice` -> `viewer` -> `folder:A` -> `parent` -> `doc:B`) in sub-millisecond graph traversals.
+
 > [!TIP]
 > **The Golden Rule:** Authentication confirms identity; Authorization verifies permission. **Deny by default.** Never rely solely on high-level role checks (`is_admin`) when accessing specific data rows: always enforce **Object-Level Authorization** (`WHERE id = :id AND tenant_id = :tenant_id`) to permanently eliminate Broken Object-Level Authorization (BOLA / IDOR)—the #1 threat on the OWASP API Security Top 10.
+
+## Roadmap
+
+Most catastrophic data leaks in production APIs are not broken cryptography—they are missing ownership checks where an authenticated user simply increments an object ID in the URL and reads another tenant's records.
+
+After this lecture you will be able to:
+- Compare RBAC, ABAC, and ReBAC (Zanzibar/OpenFGA) and choose the right model as permission complexity grows.
+- Prevent Broken Object-Level Authorization (BOLA / IDOR) by scoping every database query to `tenant_id` and `owner_id`.
+- Eliminate resource-existence enumeration by returning `404 Not Found` instead of `403 Forbidden` on cross-tenant lookups.
+- Implement deny-by-default authorization dependencies and policy evaluators in Go, TypeScript, and Python.
+
+> [!key]
+> Never query a multi-tenant resource by primary key alone: enforce deny-by-default policy evaluation plus tenant- and owner-scoped data queries, returning `404` for cross-tenant objects.
 
 ---
 
@@ -53,6 +76,12 @@ flowchart TD
 | **RBAC** (Role-Based) | User's static assigned role (`admin`, `member`, `guest`) | `if user.has_role('finance_admin')` | Simple, fast, but suffers from "role explosion" | Internal tools, SaaS admin panels, standard CRUD |
 | **ABAC** (Attribute-Based) | Attributes of Subject, Resource, Action, & Environment | `if user.clearance >= doc.classification AND ip_in_vpn` | Highly expressive, complex policy engine (OPA / Rego) | Banking, healthcare, zero-trust enterprise compliance |
 | **ReBAC** (Relationship-Based) | Graph of relationships between subjects and objects | `if user is member_of(org) which owns(folder) which contains(doc)` | Graph traversals, Zanzibar / OpenFGA architecture | Google Docs, GitHub permissions, Notion-style workspaces |
+
+> [!model]
+> Think of **RBAC** like a **building badge** (Floor 3 access), **ABAC** like a **security checkpoint** (clearance >= 4 AND inside office hours AND on corporate VPN), and **ReBAC** like a **family tree of sharing** (Alice is an editor of Folder A, which owns Document B). BOLA happens when the guard checks your badge at the lobby door, then hands you *any* safe-deposit box number you ask for.
+
+> [!pitfall]
+> **Querying `WHERE id = :id` without `AND tenant_id = :tid`, or returning `403` on cross-tenant IDs.** Unscoped primary-key queries let any logged-in user enumerate sequential IDs across all customers, while returning `403 Forbidden` instead of `404 Not Found` leaks which record IDs exist.
 
 ---
 
@@ -387,9 +416,86 @@ Content-Type: application/json
 
 ---
 
+> [!cheatsheet] Authorization Models & BOLA Defense — Master Cheat Sheet
+> ### 1. Model Selection Matrix
+> - **RBAC:** User → Role (`admin`, `member`) → Permissions. Best for standard CRUD; beware role explosion.
+> - **ABAC:** $f(\text{Subject}, \text{Action}, \text{Resource}, \text{Environment})$ via OPA / Rego. Best for compliance & dynamic context.
+> - **ReBAC:** Directed tuple graph (`Zanzibar` / `OpenFGA`). Best for nested folders, orgs, and Google-Docs-style sharing.
+>
+> ### 2. BOLA / IDOR Prevention Rules
+> - **Scoped Queries:** Always include `tenant_id` (and `owner_id` for non-admins) in the SQL `WHERE` clause.
+> - **Anti-Enumeration:** Return `404 Not Found` when a record is missing OR belongs to another tenant.
+> - **Deny by Default:** Reject any request where no explicit allow rule matches.
+>
+> ### 3. Production Checklist
+> - [ ] Never fetch multi-tenant records by primary key `id` alone
+> - [ ] Return `404 Not Found` (not `403`) for cross-tenant resource lookups
+> - [ ] Centralize authorization checks in repository/dependency layers rather than ad-hoc handler `if` statements
+> - [ ] Migrate from RBAC to ABAC or ReBAC before role permutations explode
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is BOLA (Broken Object-Level Authorization / IDOR), and how do you eliminate it structurally?**  
+> BOLA occurs when an endpoint verifies that the caller is authenticated (and perhaps has a general role like `patient`), but fails to verify that the caller owns or belongs to the specific requested object ID—allowing them to iterate `/records/10492`, `/records/10493`, etc. You eliminate it structurally by scoping every repository query to `tenant_id` and `owner_id` from the authenticated `Principal`, and returning `404 Not Found` on empty results.
+
+> [!interview]
+> **Why should a multi-tenant API return `404 Not Found` instead of `403 Forbidden` when User A requests User B's document ID?**  
+> Returning `403 Forbidden` proves to an attacker that the resource ID exists in the database, enabling resource enumeration across tenants. Returning `404 Not Found` makes missing and unauthorized cross-tenant IDs indistinguishable.
+
+> [!interview]
+> **How do RBAC, ABAC, and ReBAC differ, and when do you outgrow RBAC?**  
+> RBAC maps users to static roles and works well for simple CRUD apps, but suffers from "role explosion" when permissions depend on region, department, or time. ABAC evaluates attributes of the subject, resource, action, and environment (e.g., via OPA) to avoid role permutations. ReBAC (e.g., Google Zanzibar / OpenFGA) models permissions as a relationship graph, solving deep nested inheritance like folders and shared workspaces without expensive recursive SQL joins.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Authorization Models & BOLA Defense Quiz](/practice/quiz/backend-auth-authorization-models/).
+
+<details>
+<summary><strong>1. Why is BOLA (IDOR) ranked #1 on the OWASP API Security Top 10?</strong></summary>
+
+Because authentication checks alone do not verify object ownership; forgetting `AND tenant_id = :tid` or `AND owner_id = :uid` in a single query exposes every customer's records to any logged-in user.
+</details>
+
+<details>
+<summary><strong>2. What should a multi-tenant endpoint return when User A requests an order ID owned by Tenant B?</strong></summary>
+
+`404 Not Found`—identical to a nonexistent ID—so attackers cannot enumerate valid IDs across tenants.
+</details>
+
+<details>
+<summary><strong>3. What problem does "role explosion" refer to in RBAC?</strong></summary>
+
+Combining multiple dimensions (e.g., region × export × delete × tier) forces teams to create dozens or hundreds of brittle static roles instead of evaluating attributes or relationships.
+</details>
+
+<details>
+<summary><strong>4. Which authorization model evaluates rules over subject, resource, action, and environment attributes (often using OPA / Rego)?</strong></summary>
+
+Attribute-Based Access Control (ABAC).
+</details>
+
+<details>
+<summary><strong>5. Why is Relationship-Based Access Control (ReBAC / Zanzibar) preferred over plain SQL RBAC for Google Docs or GitHub-style nested permissions?</strong></summary>
+
+Because nested folder/team inheritance requires expensive recursive SQL joins at scale, whereas ReBAC stores relationship tuples and resolves reachability with memoized graph lookups in sub-millisecond time.
+</details>
+
+<details>
+<summary><strong>6. What is the "deny by default" principle in authorization design?</strong></summary>
+
+Access is rejected unless an explicit policy rule grants permission—preventing accidental open access when new routes or roles are added.
+</details>
+
+---
+
 ## Download Printable Reference & Diagrams
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-016: API Authorization & BOLA](https://backendroadmap.com/notes/system-design/SD-C-016.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-016: API Authorization & BOLA](/notes/system-design/SD-C-016.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

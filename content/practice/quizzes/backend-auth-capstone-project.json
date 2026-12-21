@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: Production-Grade Resilient Identity & Access Gateway",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/03-authentication-and-authorization/08-capstone-project/README.md",
+  "description": "Unified Principal abstraction across cookies and Bearer JWTs, dual-auth revocation synchronization (revoked_before), XSS-safe storage, and end-to-end BOLA-proof pipelines.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should a unified identity gateway normalize both `__Host-sid` cookies and `Authorization: Bearer` JWTs into a single immutable `Principal` object?",
+      "options": [
+        { "id": "a", "text": "So downstream AuthZ middleware and business handlers enforce identical tenant, role, and ownership rules regardless of client transport" },
+        { "id": "b", "text": "So browsers can read `HttpOnly` cookies via `localStorage`" },
+        { "id": "c", "text": "So the gateway can skip TLS termination" },
+        { "id": "d", "text": "So JWTs no longer need signature verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Abstracting transport credentials into one `Principal` (`user_id`, `tenant_id`, `roles`, `auth_type`) decouples business logic and authorization from how the caller authenticated."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 'Dual-Auth Session Desynchronization' war story, how did a suspended employee keep accessing contracts for two weeks?",
+      "options": [
+        { "id": "a", "text": "The admin deleted their browser cookie sessions in SQL, but their 30-day stateless API JWT had no central revocation check" },
+        { "id": "b", "text": "The employee brute-forced a 256-bit CSPRNG session ID" },
+        { "id": "c", "text": "PostgreSQL rolled back the `DELETE FROM sessions` transaction" },
+        { "id": "d", "text": "The browser ignored `Max-Age=-1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cookie sessions were stateful and deleted, while stateless JWTs lacked a `revoked_before` or `token_version` check at the API gateway."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a `revoked_before:<user_id>` timestamp in Redis solve dual-auth revocation desynchronization?",
+      "options": [
+        { "id": "a", "text": "The gateway compares the JWT's `iat` claim against `revoked_before` and rejects any token with `iat <= revoked_before` with `401`" },
+        { "id": "b", "text": "It extends the JWT `exp` by 30 days" },
+        { "id": "c", "text": "It converts all JWTs into `alg: none` tokens" },
+        { "id": "d", "text": "It disables Argon2id hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing `revoked_before:<user_id> = now()` on suspension or password change invalidates all previously issued JWTs alongside deleting stateful sessions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is storing JWT access tokens in browser `localStorage` discouraged in production SPAs?",
+      "options": [
+        { "id": "a", "text": "`localStorage` is cleared on every page refresh" },
+        { "id": "b", "text": "Any XSS vulnerability or compromised third-party npm script can read `localStorage.getItem()` and exfiltrate the token" },
+        { "id": "c", "text": "`localStorage` is limited to 16 bytes" },
+        { "id": "d", "text": "`localStorage` automatically sends tokens on cross-site `<img>` tags" }
+      ],
+      "answer": ["b"],
+      "explanation": "`localStorage` is accessible to all JavaScript on the origin; `HttpOnly; Secure; SameSite=Lax` cookies block JavaScript exfiltration."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the capstone's Stage 2 (Authorization & BOLA Defense), what status code does `requireResourceOwnership` return when `document.tenantId !== req.principal.tenantId`?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["c"],
+      "explanation": "Returning `404 Not Found` for cross-tenant lookups prevents attackers from enumerating valid resource IDs belonging to other tenants."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Go `UnifiedAuthMiddleware`, what happens if a request arrives with NEITHER a valid `Bearer` JWT NOR a valid `__Host-sid` cookie?",
+      "options": [
+        { "id": "a", "text": "No `Principal` is injected, and `RequirePermission` rejects the request with `401 Unauthorized` + `WWW-Authenticate`" },
+        { "id": "b", "text": "The middleware injects a default `admin` Principal" },
+        { "id": "c", "text": "The server returns `404 Not Found`" },
+        { "id": "d", "text": "The server creates a new session automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protected routes wrapped in `RequirePermission` check for a non-nil `Principal` and fail closed with `401 Unauthorized`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which order of operations represents the complete end-to-end capstone security pipeline for a protected read request?",
+      "options": [
+        { "id": "a", "text": "SQL query -> AuthZ -> AuthN -> Rate limit" },
+        { "id": "b", "text": "Rate limit -> Unified AuthN (`Principal`) -> Deny-by-default AuthZ (`403`) -> Tenant/owner-scoped DB query (`404` on miss)" },
+        { "id": "c", "text": "AuthZ -> Rate limit -> Unscoped SQL query -> AuthN" },
+        { "id": "d", "text": "Dummy hash -> `localStorage` read -> `alg: none` check" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requests pass ingress rate limiting, resolve into an immutable `Principal`, pass policy AuthZ, and hit tenant-scoped data queries."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the capstone's Security Invariants table, what is the required access token lifetime and signing standard?",
+      "options": [
+        { "id": "a", "text": "30 days, `HS256`, no algorithm pinning" },
+        { "id": "b", "text": "Short-lived (~10 mins), asymmetric `RS256`/`ES256`, explicit algorithm pinning, and refresh rotation with family revocation" },
+        { "id": "c", "text": "24 hours, `alg: none`" },
+        { "id": "d", "text": "7 days, stored in URL query parameters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Short-lived asymmetric JWTs with pinned verification algorithms and rotating refresh tokens minimize both key blast radius and theft windows."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "When a client replays an already-rotated refresh token, the authorization server should revoke the entire refresh token family and force manual re-authentication with password and MFA.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Reuse of a consumed single-use refresh token indicates token theft; revoking the entire family locks out both the attacker and compromised session."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the FastAPI `get_current_principal` dependency, how is the session cookie read?",
+      "options": [
+        { "id": "a", "text": "`Cookie(alias=\"__Host-sid\")`, enforcing the hardened host-locked cookie name" },
+        { "id": "b", "text": "From the `X-Forwarded-For` header" },
+        { "id": "c", "text": "From a URL query parameter `?sid=`" },
+        { "id": "d", "text": "From `localStorage` via server-side eval" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using the `__Host-sid` cookie alias ensures browsers only send the cookie over HTTPS from the exact origin host with `Path=/`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What security invariant must `/v1/auth/login` uphold when either the email does not exist or the password is wrong?",
+      "options": [
+        { "id": "a", "text": "Return `404` for missing email and `401` for wrong password" },
+        { "id": "b", "text": "Compute a dummy Argon2id hash on missing email and return an identical `401` generic error envelope" },
+        { "id": "c", "text": "Log `req.body` in plaintext for debugging" },
+        { "id": "d", "text": "Keep the pre-auth guest session ID unchanged" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dummy-hash timing equalization plus a uniform `401` error body eliminates both timing and message-based account enumeration."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does the capstone prevent TOTP 6-digit code replay within a 30-second window?",
+      "options": [
+        { "id": "a", "text": "By using Redis `SETNX` (or `SET ... EX 60 NX`) to burn each consumed code for the window" },
+        { "id": "b", "text": "By sending TOTP codes over SMS" },
+        { "id": "c", "text": "By disabling clock-skew checks" },
+        { "id": "d", "text": "By hashing TOTP codes with MD5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recording consumed `(user_id, code)` pairs in Redis with a short TTL guarantees each TOTP code can only be used once."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the capstone `curl.exe` verification matrix, what distinguishes a valid `Bearer` request from a valid `__Host-sid` cookie request in the `200 OK` JSON response?",
+      "options": [
+        { "id": "a", "text": "The `auth_type` field on the resolved `Principal` (`\"jwt\"` vs `\"session\"`), while both pass through the same downstream `RequirePermission` handler" },
+        { "id": "b", "text": "Cookie requests return `403` and JWT requests return `200`" },
+        { "id": "c", "text": "JWT requests bypass tenant checks" },
+        { "id": "d", "text": "Cookie requests return XML instead of JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both auth mechanisms resolve into the same `Principal` schema, differing only in metadata like `auth_type`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a session-cookie user logs in while holding an existing unauthenticated guest cookie, the gateway must delete the old session and issue a fresh CSPRNG `__Host-sid` to prevent session fixation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Session rotation on authentication is mandatory to sever any attacker-planted pre-auth session ID."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the capstone's `requireRole([\"editor\", \"admin\"])` check `principal.role == \"admin\"` alongside `allowed_roles`, while still enforcing `tenant_id` in the data layer?",
+      "options": [
+        { "id": "a", "text": "A tenant admin may access any role-protected endpoint within their own tenant, but must still be blocked from other tenants' rows by `WHERE tenant_id = :tid`" },
+        { "id": "b", "text": "Admins are allowed to read other tenants' private documents" },
+        { "id": "c", "text": "Role checks replace the need for `tenant_id` filtering" },
+        { "id": "d", "text": "It disables `401` responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "RBAC role elevation is always bounded by multi-tenant isolation at the data layer."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination of defenses protects browser sessions against XSS theft, MitM sniffing, and CSRF simultaneously?",
+      "options": [
+        { "id": "a", "text": "Storing JWTs in `localStorage` with `Access-Control-Allow-Origin: *`" },
+        { "id": "b", "text": "`__Host-` session cookies with `HttpOnly; Secure; SameSite=Lax; Path=/` plus session rotation on login" },
+        { "id": "c", "text": "Passing session IDs in URL query strings" },
+        { "id": "d", "text": "Using `SameSite=None` without CSRF tokens" }
+      ],
+      "answer": ["b"],
+      "explanation": "`HttpOnly` blocks XSS JS reads, `Secure` blocks plaintext MitM, `SameSite=Lax` blocks cross-site CSRF, and `__Host-` locks the cookie to the exact HTTPS origin."
+    }
+  ]
+}

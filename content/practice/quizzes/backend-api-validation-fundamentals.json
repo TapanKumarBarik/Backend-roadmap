@@ -1,0 +1,213 @@
+{
+  "title": "Validation Fundamentals",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/02-api-layer-and-request-handling/00-validation-fundamentals/README.md",
+  "description": "Server-side validation as a security boundary, the 3 validation tiers (Type, Syntactic, Semantic), allowlisting, payload caps, and RFC 9457 error formatting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is client-side JavaScript/HTML validation insufficient as a security control?",
+      "options": [
+        { "id": "a", "text": "Browsers do not support regex validation" },
+        { "id": "b", "text": "Attackers can bypass the browser UI entirely using curl, scripts, or intercepting proxies" },
+        { "id": "c", "text": "Client-side validation increases database CPU usage" },
+        { "id": "d", "text": "HTTP/2 strips form attributes in transit" }
+      ],
+      "answer": ["b"],
+      "explanation": "Client-side validation only improves UX. Any user can send arbitrary payloads directly to your API endpoint via curl, Postman, or Burp Suite."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which validation tier checks whether an incoming JSON value has the expected primitive type (e.g., integer vs. string)?",
+      "options": [
+        { "id": "a", "text": "Tier 1: Type Validation" },
+        { "id": "b", "text": "Tier 2: Syntactic Validation" },
+        { "id": "c", "text": "Tier 3: Semantic Validation" },
+        { "id": "d", "text": "Tier 4: Persistence Validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tier 1 (Type Validation) verifies primitive types and valid JSON structure before syntactic format or semantic business rules are evaluated."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A user submits `{\"email\": \"not-an-email\"}`. Which validation tier rejects this?",
+      "options": [
+        { "id": "a", "text": "Tier 1: Type Validation" },
+        { "id": "b", "text": "Tier 2: Syntactic Validation" },
+        { "id": "c", "text": "Tier 3: Semantic Validation" },
+        { "id": "d", "text": "Transport Layer Security" }
+      ],
+      "answer": ["b"],
+      "explanation": "The value is already a string (passes Tier 1), so checking whether it conforms to an email pattern is Tier 2 (Syntactic Validation)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A user submits `{\"birth_date\": \"2099-01-01\"}` to a registration endpoint. Both JSON and YYYY-MM-DD formatting are valid. Which tier catches this?",
+      "options": [
+        { "id": "a", "text": "Tier 1: Type Validation" },
+        { "id": "b", "text": "Tier 2: Syntactic Validation" },
+        { "id": "c", "text": "Tier 3: Semantic Validation" },
+        { "id": "d", "text": "Reverse Proxy Validation" }
+      ],
+      "answer": ["c"],
+      "explanation": "Checking that a birth date is logically in the past is a real-world business context rule, which belongs to Tier 3 (Semantic Validation)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the negative-quantity shopping cart exploit, what allowed an attacker to credit their own account?",
+      "options": [
+        { "id": "a", "text": "The frontend forgot to render a price" },
+        { "id": "b", "text": "The backend relied on HTML min=\"1\" and never validated quantity > 0" },
+        { "id": "c", "text": "The database used UTF-8 encoding" },
+        { "id": "d", "text": "The load balancer cached POST requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Submitting `quantity: -2` directly via curl bypassed the HTML `min=\"1\"` attribute and produced a negative charge in `price * quantity`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which HTTP status code is most appropriate when a client sends truncated, unparseable JSON?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "400 Bad Request" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "Malformed JSON fails at the transport/parser stage before schema validation can run and should return `400 Bad Request`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which HTTP status code is standard when JSON parses cleanly but fails syntactic or semantic schema rules?",
+      "options": [
+        { "id": "a", "text": "204 No Content" },
+        { "id": "b", "text": "301 Moved Permanently" },
+        { "id": "c", "text": "422 Unprocessable Entity" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["c"],
+      "explanation": "`422 Unprocessable Entity` indicates the server understood the Content-Type and parsed the syntax, but the entity failed validation constraints."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is whitelisting (allowlisting) preferred over blacklisting (denylisting) for API validation?",
+      "options": [
+        { "id": "a", "text": "Allowlists require zero schema definitions" },
+        { "id": "b", "text": "Denylists are easily bypassed with casing or encoding tricks, whereas allowlists reject anything not explicitly permitted" },
+        { "id": "c", "text": "Allowlists automatically encrypt database columns" },
+        { "id": "d", "text": "Denylists only work in Go" }
+      ],
+      "answer": ["b"],
+      "explanation": "Attackers routinely bypass denylists (e.g., `<sCrIpt>`). Allowlists strictly define permitted fields, types, and ranges and reject everything else."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a 100 MB JSON string payload cause a container Exit 137 (OOMKilled) crash?",
+      "options": [
+        { "id": "a", "text": "It overflows the DNS TTL cache" },
+        { "id": "b", "text": "Parsing the huge payload in memory exhausts container RAM before field-level schema checks run" },
+        { "id": "c", "text": "It triggers a TCP FIN/RST race condition" },
+        { "id": "d", "text": "It corrupts the TLS certificate chain" }
+      ],
+      "answer": ["b"],
+      "explanation": "`JSON.parse()` or equivalent decoders allocate massive heap buffers for huge bodies unless middleware enforces a body size limit first."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which two controls together prevent payload memory bombs?",
+      "options": [
+        { "id": "a", "text": "CORS headers and HTTP Keep-Alive" },
+        { "id": "b", "text": "Middleware/proxy body size limits (e.g., 100kb) and schema `.max()` string length bounds" },
+        { "id": "c", "text": "Client-side maxlength attributes and gzip compression" },
+        { "id": "d", "text": "SQL indexes and connection pooling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Edge/middleware body limits stop oversized streams before parsing, and schema `.max()` bounds constrain individual field sizes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What Content-Type and structure does RFC 9457 recommend for API validation error responses?",
+      "options": [
+        { "id": "a", "text": "text/plain with \"Validation error\"" },
+        { "id": "b", "text": "application/problem+json with type, title, status, detail, and field-level errors" },
+        { "id": "c", "text": "text/html with a stack trace" },
+        { "id": "d", "text": "200 OK with an empty body" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC 9457 (`application/problem+json`) standardizes machine-readable error objects including `type`, `title`, `status`, `detail`, and specific field errors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Pydantic v2, which decorator enforces custom semantic rules such as checking that `birth_date` is in the past?",
+      "options": [
+        { "id": "a", "text": "@app.middleware" },
+        { "id": "b", "text": "@field_validator" },
+        { "id": "c", "text": "@staticmethod" },
+        { "id": "d", "text": "@lru_cache" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pydantic v2 uses `@field_validator` (and `@model_validator` for cross-field checks) to enforce custom semantic constraints."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A hotel booking payload has `{\"check_in\": \"2026-12-15\", \"check_out\": \"2026-12-10\"}`. Both are valid future ISO dates. Why should it be rejected?",
+      "options": [
+        { "id": "a", "text": "It fails Tier 1 Type Validation" },
+        { "id": "b", "text": "It fails Tier 2 Syntactic Validation" },
+        { "id": "c", "text": "It fails Cross-Field Semantic Validation because check_out must be after check_in" },
+        { "id": "d", "text": "ISO dates cannot be used in JSON" }
+      ],
+      "answer": ["c"],
+      "explanation": "Each date is individually valid in type and syntax, but together they violate the cross-field semantic constraint `check_out > check_in`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If your frontend and backend share the exact same TypeScript Zod schema, you can safely disable server-side validation to save CPU.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Attackers do not have to use your frontend; they can send raw HTTP requests directly to your backend."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Express, `app.use(express.json({ limit: '100kb' }))` helps protect the server from memory-exhaustion attacks caused by oversized JSON payloads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Setting an explicit `limit` rejects bodies larger than 100 KB before full JSON deserialization occurs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Go's `go-playground/validator/v10`, what does the struct tag `validate:\"required,gte=18,lte=120\"` enforce?",
+      "options": [
+        { "id": "a", "text": "A string must be between 18 and 120 bytes of JSON" },
+        { "id": "b", "text": "The field must be present/non-zero and between 18 and 120 inclusive" },
+        { "id": "c", "text": "The HTTP request must complete within 18 to 120 ms" },
+        { "id": "d", "text": "The field is automatically hashed before storage" }
+      ],
+      "answer": ["b"],
+      "explanation": "`required` ensures a non-zero value, while `gte=18,lte=120` enforces inclusive numeric bounds."
+    }
+  ]
+}

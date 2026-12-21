@@ -1,7 +1,30 @@
 # Auth Fundamentals: Stateful vs Stateless Authentication
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 1 of 9** · Prerequisites: HTTP protocol basics (`01-request-response-fundamentals/01-http-protocol-basics`), REST API design (`02-rest-api-design`)
+
+> [!sixty]
+> 1. **AuthN and AuthZ are distinct stages.** Authentication proves *who* the caller is (`401 Unauthorized` on failure); Authorization checks *what* that principal may do (`403 Forbidden` on failure).
+> 2. **Stateful sessions trade I/O for instant control.** Storing an opaque session ID in Redis costs one cache lookup per request, but deleting that key revokes access everywhere immediately.
+> 3. **Stateless JWTs trade revocation for zero-lookup speed.** Signed tokens verify locally via cryptography with zero database I/O, but remain valid until `exp` unless paired with short TTLs and a revocation list.
+> 4. **Embedded claims go stale.** Putting long-lived roles inside a 24-hour JWT lets demoted or terminated users keep privileged access until expiration.
+> 5. **Hybrid auth wins in production.** Use short-lived access tokens (5–15 min) or `HttpOnly` session cookies for requests, backed by stateful refresh tokens or `token_version` checks for revocation.
+
 > [!TIP]
 > **The Golden Rule:** Authentication (AuthN) proves *who* you are (`401 Unauthorized` on failure); Authorization (AuthZ) verifies *what* you may do (`403 Forbidden` on failure). Stateful auth stores identity on the server for instant revocation; stateless auth embeds signed claims inside tokens for horizontal zero-lookup speed. Never confuse 401 and 403, and never mistake token validity for permission.
+
+## Roadmap
+
+Every protected endpoint must answer two questions in strict order: who is calling, and are they allowed to do this? Mixing those two stages—or choosing the wrong session state model—causes silent privilege leaks and unrevocable tokens in production.
+
+After this lecture you will be able to:
+- Separate Authentication (`401 Unauthorized`) from Authorization (`403 Forbidden`) in middleware and route handlers.
+- Compare stateful server-side sessions against stateless signed tokens across latency, revocation, payload size, and scaling.
+- Diagnose stale-claim and phantom-token bugs caused by long-lived stateless JWTs.
+- Design a hybrid authentication architecture using short-lived access tokens, stateful refresh tokens, and `token_version` checks.
+
+> [!key]
+> Authentication establishes identity (`401`); authorization enforces permissions (`403`)—and choosing stateful vs. stateless is always a trade-off between instant revocation and zero-I/O verification.
 
 ---
 
@@ -56,6 +79,12 @@ flowchart LR
     C2["Client"] -->|"Bearer <jwt>"| A2["API Node"]
     A2 -->|"Verify Sig"| K2["Local Crypto\n(Zero DB I/O)"]
 ```
+
+> [!model]
+> Think of **stateful auth** like a coat-check ticket: the numbered stub means nothing on its own, and the attendant can tear up the claim record at any second. Think of **stateless auth** like a stamped passport: any border post can verify the stamp offline without calling home, but you cannot cancel a valid passport before its expiry date without distributing a watchlist.
+
+> [!pitfall]
+> **Returning `401 Unauthorized` for permission failures or embedding long-lived roles in JWTs.** Returning `401` when an authenticated user lacks a role tricks client SDKs into infinite login/refresh loops instead of showing `403 Forbidden`. Similarly, embedding `"role": "admin"` in a 30-day JWT lets terminated users keep admin access for weeks.
 
 ---
 
@@ -460,6 +489,81 @@ Content-Type: application/json
 **Scenario:** A microservices system embeds user permissions (`"roles": ["admin"]`) inside a 24-hour stateless JWT. When an admin is demoted to a regular user, they continue accessing admin endpoints until the token expires tomorrow. What is the production architecture solution?
 
 **Correct Analysis:** Long-lived authorization claims inside stateless tokens create dangerous authorization lag. The solution is dual-fold: (1) Use very short-lived access tokens (e.g., 5 to 15 minutes) paired with stateful refresh tokens checked at authorization servers, and (2) Maintain a fast in-memory distributed cache (Redis or etcd) of user permission version numbers (`token_version` or `role_version`). If the token's embedded version doesn't match the current database version, reject the request immediately.
+</details>
+
+---
+
+> [!cheatsheet] Auth Fundamentals: Stateful vs Stateless — Master Cheat Sheet
+> ### 1. AuthN vs AuthZ Contract
+> - **AuthN (Authentication):** Proves identity → `401 Unauthorized` + `WWW-Authenticate` header on failure.
+> - **AuthZ (Authorization):** Evaluates permissions → `403 Forbidden` on failure (identity is known, access is denied).
+>
+> ### 2. Stateful vs Stateless Trade-Offs
+> - **Stateful (Opaque Cookie + Redis):** Instant revocation (`DEL sid`), ~40B cookie, 1 cache lookup/req.
+> - **Stateless (Signed JWT):** Zero DB I/O verification, ~500–2000B header, delayed revocation without denylist/versioning.
+>
+> ### 3. Production Checklist
+> - [ ] Enforce AuthN middleware strictly before AuthZ checks on every protected route
+> - [ ] Keep stateless access token TTLs short (5–15 minutes) with stateful refresh rotation
+> - [ ] Maintain a Redis `revoked_before` or `token_version` check for immediate privilege revocation
+> - [ ] Bypass session lookups on static assets and health-check endpoints to prevent Redis stampedes
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `401 Unauthorized` and `403 Forbidden`, and what breaks when you swap them?**  
+> `401 Unauthorized` means Authentication failed (missing, expired, or invalid credentials) and should include a `WWW-Authenticate` header. `403 Forbidden` means Authentication succeeded, but Authorization failed because the principal lacks permission. Returning `401` for a permission denial triggers automatic token-refresh or login-redirect loops in client apps.
+
+> [!interview]
+> **When would you choose stateful Redis sessions over stateless JWTs, and vice versa?**  
+> Choose stateful `HttpOnly` sessions for browser-first web apps, admin consoles, and banking portals where instant server-side revocation and minimal cookie size (~40 bytes) matter most. Choose stateless JWTs for distributed microservices, mobile clients, and third-party APIs where edge gateways need zero-I/O local signature verification—paired with short 5–15 minute TTLs and stateful refresh tokens.
+
+> [!interview]
+> **An employee is terminated and disabled in PostgreSQL, but still has a valid 7-day JWT. How do you stop them immediately without converting every endpoint to stateful sessions?**  
+> Store a lightweight `token_version` or `revoked_before:<user_id>` timestamp in Redis (or push it to edge gateways via pub/sub). Keep access token TTLs short (5–15 minutes), and check either the user's `token_version` or a `jti` denylist on privileged routes and during every refresh-token exchange.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Auth Fundamentals: Stateful vs Stateless Quiz](/practice/quiz/backend-auth-fundamentals-stateful-vs-stateless/).
+
+<details>
+<summary><strong>1. Which HTTP status code should an API return when a validly logged-in regular user requests an admin-only endpoint?</strong></summary>
+
+`403 Forbidden`. Identity is already established (AuthN passed), so `401 Unauthorized` is incorrect; the failure is an authorization denial (AuthZ).
+</details>
+
+<details>
+<summary><strong>2. Why does pure stateless JWT authentication struggle with "Log Out Everywhere" or immediate account suspension?</strong></summary>
+
+Because verification only checks the cryptographic signature and `exp` timestamp locally without consulting a central store. Until `exp` passes, the token remains cryptographically valid unless the server adds state (a `jti` denylist or `token_version` cache).
+</details>
+
+<details>
+<summary><strong>3. What is the main scaling bottleneck of stateful session authentication under heavy traffic?</strong></summary>
+
+Every authenticated request requires a network round-trip to the central session store (e.g., Redis). If static assets or health checks aren't exempted, or if a cache stampede occurs, Redis CPU/network saturates.
+</details>
+
+<details>
+<summary><strong>4. Why are long-lived authorization claims (e.g., <code>"roles": ["admin"]</code> inside a 24-hour JWT) dangerous?</strong></summary>
+
+If an admin is demoted or suspended, their already-issued JWT continues asserting `"admin"` until expiration, creating a 24-hour authorization lag window.
+</details>
+
+<details>
+<summary><strong>5. How does a hybrid architecture combine the benefits of both stateful and stateless auth?</strong></summary>
+
+It issues short-lived stateless access tokens (5–15 minutes) for fast local API verification, paired with stateful, revocable refresh tokens stored in Redis/Postgres that enforce rotation and check account status on renewal.
+</details>
+
+<details>
+<summary><strong>6. Compare the wire overhead of an opaque session ID versus a self-contained JWT.</strong></summary>
+
+An opaque session ID is ~32–40 bytes, whereas a JWT carrying header, claims, and signature is typically 500–2,000 bytes sent on every HTTP request.
 </details>
 
 ---

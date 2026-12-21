@@ -1,0 +1,213 @@
+{
+  "title": "CRUD Deep Dive",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/02-api-layer-and-request-handling/07-crud-deep-dive/README.md",
+  "description": "Production CRUD semantics, unbounded query OOMs, OFFSET vs O(log N) Keyset (Cursor) pagination, page drift, opaque cursors, and safe PATCH updates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens in production if `GET /orders` has no pagination limit on a table with 500,000 rows?",
+      "options": [
+        { "id": "a", "text": "HTTP automatically chunks it into pages of 20" },
+        { "id": "b", "text": "The server attempts to serialize 500,000 rows into memory, risking an OOM crash" },
+        { "id": "c", "text": "Postgres returns 404 Not Found" },
+        { "id": "d", "text": "The browser caches only the first 10 rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unbounded collection endpoints are memory bombs; always enforce a maximum limit (e.g., `limit <= 100`)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `SELECT ... OFFSET 500000 LIMIT 20` take 18+ seconds in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Postgres disables indexes when OFFSET is used" },
+        { "id": "b", "text": "The DB must read and sort 500,020 rows and discard the first 500,000 before returning 20" },
+        { "id": "c", "text": "JSON serialization of 20 rows takes 18 seconds" },
+        { "id": "d", "text": "OFFSET triggers a TLS renegotiation" }
+      ],
+      "answer": ["b"],
+      "explanation": "`OFFSET N` does not seek directly to row N; it scans and discards N rows on every request."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the time complexity of Keyset (Cursor) Pagination backed by a composite B-Tree index `(created_at, id)`?",
+      "options": [
+        { "id": "a", "text": "O(N)" },
+        { "id": "b", "text": "O(N^2)" },
+        { "id": "c", "text": "O(log N) regardless of page depth" },
+        { "id": "d", "text": "O(N!)" }
+      ],
+      "answer": ["c"],
+      "explanation": "A B-Tree seek jumps directly to the cursor position in $O(\\\\log N)$ time whether you are on page 1 or page 50,000."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What causes 'page drift' (duplicate items on page 2 and missed items) when paging a live feed with `OFFSET`?",
+      "options": [
+        { "id": "a", "text": "Concurrent inserts or deletes shift row positions between page 1 and page 2 queries" },
+        { "id": "b", "text": "Base64 cursors expire after 1 second" },
+        { "id": "c", "text": "PATCH requests use exclude_unset=True" },
+        { "id": "d", "text": "HTTP/2 multiplexes streams" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inserting new rows at the top shifts existing rows down, so `OFFSET 2` re-fetches items from page 1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A client calls `GET /orders?status=cancelled` and zero orders match. What should the API return?",
+      "options": [
+        { "id": "a", "text": "404 Not Found" },
+        { "id": "b", "text": "200 OK with `{\"items\": []}`" },
+        { "id": "c", "text": "204 No Content with an error body" },
+        { "id": "d", "text": "422 Unprocessable Entity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Empty filter results on a valid collection endpoint must return `200 OK` with an empty array, never `404`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which status code and header should a RESTful `POST /tasks` endpoint return when a resource is created?",
+      "options": [
+        { "id": "a", "text": "200 OK with Retry-After" },
+        { "id": "b", "text": "201 Created with `Location: /tasks/{id}`" },
+        { "id": "c", "text": "204 No Content with ETag" },
+        { "id": "d", "text": "302 Found" }
+      ],
+      "answer": ["b"],
+      "explanation": "`201 Created` with a `Location` header pointing to the new resource URI is the standard REST creation contract."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do production APIs encode pagination cursors as opaque Base64 strings (`cursor=ZXlKa...`) rather than `?after_id=10284`?",
+      "options": [
+        { "id": "a", "text": "To decouple clients from internal sort columns, hide sequential table sizes, and allow signing" },
+        { "id": "b", "text": "Because HTTP URLs cannot contain digits" },
+        { "id": "c", "text": "Because Postgres requires Base64 in SQL WHERE clauses" },
+        { "id": "d", "text": "To bypass CORS preflight checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Opaque cursors hide internal DB structure, prevent competitors from scraping sequential IDs, and can be signed against tampering."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In FastAPI / Pydantic v2, why should a `PATCH /tasks/{id}` handler use `updates.model_dump(exclude_unset=True)`?",
+      "options": [
+        { "id": "a", "text": "To delete all fields from the database" },
+        { "id": "b", "text": "To distinguish omitted fields from explicitly provided fields so unmentioned attributes aren't overwritten with defaults/None" },
+        { "id": "c", "text": "To convert JSON to XML" },
+        { "id": "d", "text": "To disable validation" }
+      ],
+      "answer": ["b"],
+      "explanation": "`exclude_unset=True` includes only fields actually sent in the PATCH payload, preserving existing values for omitted fields."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the key semantic difference between `PUT /orders/{id}` and `PATCH /orders/{id}`?",
+      "options": [
+        { "id": "a", "text": "PUT is for creating collections; PATCH is for deleting them" },
+        { "id": "b", "text": "PUT performs a full entity replacement; PATCH applies a partial delta update" },
+        { "id": "c", "text": "PATCH is only allowed over HTTP/1.0" },
+        { "id": "d", "text": "PUT cannot return 404" }
+      ],
+      "answer": ["b"],
+      "explanation": "`PUT` replaces the entire resource representation, whereas `PATCH` updates only the specified delta fields."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If `DELETE /users/42` performs a soft delete (`deleted_at = NOW()`), what should subsequent `GET /users/42` calls return?",
+      "options": [
+        { "id": "a", "text": "200 OK with deleted_at timestamp" },
+        { "id": "b", "text": "404 Not Found (or 410 Gone)" },
+        { "id": "c", "text": "201 Created" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["b"],
+      "explanation": "From the public API's perspective, a soft-deleted resource has been removed and must return `404 Not Found` (or `410 Gone`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What status code is standard for a successful `DELETE /orders/{id}` with no response body?",
+      "options": [
+        { "id": "a", "text": "201 Created" },
+        { "id": "b", "text": "204 No Content" },
+        { "id": "c", "text": "304 Not Modified" },
+        { "id": "d", "text": "422 Unprocessable Entity" }
+      ],
+      "answer": ["b"],
+      "explanation": "`204 No Content` signals successful deletion with an empty response body."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the TypeScript Express `PATCH` handler, how does the code avoid overwriting `title` when the client only sends `{\"completed\": true}`?",
+      "options": [
+        { "id": "a", "text": "It checks `updates.title !== undefined` before spreading into `updatedTask`" },
+        { "id": "b", "text": "It runs `DELETE` first" },
+        { "id": "c", "text": "It converts `undefined` to an empty string" },
+        { "id": "d", "text": "It uses `OFFSET 0`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `!== undefined` distinguishes an omitted field from an explicit value (including `null`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Keyset SQL query `WHERE (created_at, id) < ('2026-11-09T12:00:00Z', 'prod_998') ORDER BY created_at DESC, id DESC LIMIT 20`, why is `id` included in the tie-breaker?",
+      "options": [
+        { "id": "a", "text": "Because multiple products can share the exact same `created_at` timestamp" },
+        { "id": "b", "text": "Because SQL forbids single-column ORDER BY" },
+        { "id": "c", "text": "To force a full table scan" },
+        { "id": "d", "text": "To encode the response in Base64" }
+      ],
+      "answer": ["a"],
+      "explanation": "Including a unique tie-breaker (`id`) guarantees deterministic total ordering even when timestamps collide."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Returning `404 Not Found` for `GET /orders?status=cancelled` when zero rows match is a RESTful best practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Valid collection endpoints with zero matching items must return `200 OK` with an empty list `[]`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Keyset pagination guarantees zero duplicate items and zero skipped items even when new rows are inserted during paging.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Pinning the query to the last seen record's cursor prevents row-shift drift."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP headers help support optimistic concurrency validation on `PUT` and `PATCH` updates?",
+      "options": [
+        { "id": "a", "text": "ETag / If-Match" },
+        { "id": "b", "text": "X-Frame-Options" },
+        { "id": "c", "text": "Retry-After" },
+        { "id": "d", "text": "Access-Control-Max-Age" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ETag` (and `If-Match`) lets clients detect concurrent modifications before overwriting a resource."
+    }
+  ]
+}

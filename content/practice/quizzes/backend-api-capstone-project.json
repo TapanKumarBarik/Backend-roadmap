@@ -1,0 +1,213 @@
+{
+  "title": "Track 02 Capstone: Resilient API Engine",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/02-api-layer-and-request-handling/10-capstone-project/README.md",
+  "description": "End-to-end synthesis of Track 02: onion middleware ordering, 3-tier boundaries, RFC 9457 Problem Details, context cancellation, keyset pagination, and idempotency.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Black Friday flash-sale war story, what caused all 1,200 Postgres connections to saturate in 4 minutes?",
+      "options": [
+        { "id": "a", "text": "The frontend sent GET instead of POST" },
+        { "id": "b", "text": "Handlers did not propagate request context to DB drivers, so timed-out client retries spawned overlapping 38s zombie queries" },
+        { "id": "c", "text": "OpenAPI 3.1 rejected integer cents" },
+        { "id": "d", "text": "Gzip compression locked the database" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without context cancellation (`r.Context()`, `AbortSignal`), disconnected clients left 38-second lock-heavy queries running while retries piled on."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the correct outer-to-inner middleware order in the Capstone API Engine?",
+      "options": [
+        { "id": "a", "text": "Auth -> Rate Limit -> Recovery -> Request ID" },
+        { "id": "b", "text": "Recovery Shield -> Request ID & Trace -> Rate Limit (Pre-Auth) -> Auth & RBAC -> Context Timeout" },
+        { "id": "c", "text": "Context Timeout -> Auth -> Recovery" },
+        { "id": "d", "text": "Handler -> Repository -> Recovery" }
+      ],
+      "answer": ["b"],
+      "explanation": "Recovery wraps everything, Request ID traces all requests, Rate Limit protects Auth CPU, and Context Timeout bounds handler execution."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did placing JWT verification (`RS256` / `Ed25519`) BEFORE rate limiting cause 100% CPU during a 100k req/s DDoS?",
+      "options": [
+        { "id": "a", "text": "Asymmetric signature verification is CPU-intensive, so verifying 100k bogus JWTs/sec saturated CPU before rate limiting ran" },
+        { "id": "b", "text": "RS256 requires a DNS lookup per token" },
+        { "id": "c", "text": "Rate limiters cannot read HTTP headers" },
+        { "id": "d", "text": "Ed25519 disables TCP Keep-Alive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limiting must sit outside Authentication so volumetric floods are dropped with `429` before cryptographic verification runs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Capstone's Layered Application Boundary, which layer is strictly prohibited from importing `fastapi`, `express`, or `net/http`?",
+      "options": [
+        { "id": "a", "text": "Outer Middlewares" },
+        { "id": "b", "text": "HTTP Handlers / Controllers" },
+        { "id": "c", "text": "Domain Services" },
+        { "id": "d", "text": "API Gateway" }
+      ],
+      "answer": ["c"],
+      "explanation": "Domain Services must remain 100% HTTP-ignorant and raise typed domain exceptions (`OrderNotFoundError`, `ErrInvalidOrderData`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Go Capstone implementation, how does `MemoryOrderRepo.Create` respect request timeouts and client disconnects?",
+      "options": [
+        { "id": "a", "text": "It ignores `ctx` and sleeps 10ms" },
+        { "id": "b", "text": "It selects on `<-ctx.Done()` and returns `ctx.Err()` immediately if canceled or timed out" },
+        { "id": "c", "text": "It restarts the HTTP server" },
+        { "id": "d", "text": "It calls `context.Background()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Checking `<-ctx.Done()` aborts repository work when `TimeoutMiddleware` or client disconnection cancels the context."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which RFC 9457 `Content-Type` header and fields are returned when a domain or validation error occurs in the Capstone?",
+      "options": [
+        { "id": "a", "text": "text/plain with `{error}`" },
+        { "id": "b", "text": "application/problem+json with `type`, `title`, `status`, `detail`, and `instance`" },
+        { "id": "c", "text": "application/octet-stream with a stack trace" },
+        { "id": "d", "text": "text/html with 200 OK" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC 9457 Problem Details standardizes `application/problem+json` with `type`, `title`, `status`, `detail`, and `instance`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the TypeScript Express Capstone, how is client disconnect propagated to `OrderService`?",
+      "options": [
+        { "id": "a", "text": "Via `AbortController` listening to `req.on('close', ...)` and passing `ac.signal` to the service" },
+        { "id": "b", "text": "Via a global `CURRENT_SIGNAL` variable" },
+        { "id": "c", "text": "Via `setTimeout(..., 0)`" },
+        { "id": "d", "text": "Via `res.status(304)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Creating a per-request `AbortController` and aborting on premature `req.on('close')` lets services check `signal?.aborted`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the Capstone represent order amounts as `amount_cents` (`int64` / `int`) instead of floats?",
+      "options": [
+        { "id": "a", "text": "JSON does not support decimals" },
+        { "id": "b", "text": "Integer minor units prevent IEEE 754 floating-point rounding drift in financial arithmetic" },
+        { "id": "c", "text": "SQL `WHERE` clauses cannot compare floats" },
+        { "id": "d", "text": "Base64 cursors only encode integers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Storing currency in integer cents avoids precision errors like `19.99 * 1.07 = 21.389300000000002`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does the Capstone prevent duplicate orders when mobile users tap 'Checkout' repeatedly after a timeout?",
+      "options": [
+        { "id": "a", "text": "By returning `404` on all POST requests" },
+        { "id": "b", "text": "By deduplicating submissions using an `Idempotency-Key` header stored in Redis" },
+        { "id": "c", "text": "By disabling retries in TLS" },
+        { "id": "d", "text": "By using `OFFSET 500000`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Idempotency fingerprinting with an `Idempotency-Key` header ensures retried requests return the original result without double-charging."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Go Capstone `HandleCreate`, what HTTP status code is mapped when `h.service.CreateOrder` returns `context.DeadlineExceeded`?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "422 Unprocessable Entity" },
+        { "id": "c", "text": "504 Gateway Timeout" },
+        { "id": "d", "text": "201 Created" }
+      ],
+      "answer": ["c"],
+      "explanation": "`context.DeadlineExceeded` maps to `504 Gateway Timeout` (`http.StatusGatewayTimeout`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the FastAPI Capstone, what does `domain_exception_handler` do when `OrderService.get_order` raises `OrderNotFoundError`?",
+      "options": [
+        { "id": "a", "text": "Returns `404` with `Content-Type: application/problem+json` and RFC 9457 JSON fields" },
+        { "id": "b", "text": "Crashes the Uvicorn worker" },
+        { "id": "c", "text": "Returns `200 OK` with `null`" },
+        { "id": "d", "text": "Retries the query 3 times" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralized exception mapping translates `OrderNotFoundError` (`status_code=404`) into a clean RFC 9457 response."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What response should `GET /v1/orders/{id}` return when the client sends `If-None-Match` matching the current `ETag`?",
+      "options": [
+        { "id": "a", "text": "200 OK with full JSON" },
+        { "id": "b", "text": "304 Not Modified with the `ETag` header" },
+        { "id": "c", "text": "409 Conflict" },
+        { "id": "d", "text": "422 Unprocessable Entity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Conditional revalidation returns `304 Not Modified` without re-transmitting the unchanged body."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does `POST /v1/orders` return a `Location: /v1/orders/{id}` header alongside `201 Created`?",
+      "options": [
+        { "id": "a", "text": "To tell the client the canonical URI of the newly created resource" },
+        { "id": "b", "text": "To redirect the browser to a login page" },
+        { "id": "c", "text": "To enable Gzip compression" },
+        { "id": "d", "text": "To set a CORS origin" }
+      ],
+      "answer": ["a"],
+      "explanation": "`201 Created` + `Location` gives clients the exact address to fetch or update the new order."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In the Go Capstone, `PanicRecoveryMiddleware` must wrap `TimeoutMiddleware` (outermost) so panics inside handlers or timeout middleware are caught cleanly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. `PanicRecoveryMiddleware` is placed outermost so any panic in inner layers returns a `500` RFC 9457 payload instead of crashing the server."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Storing `current_user` in a module-level global variable is safe in async Node.js because Node is single-threaded.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Concurrent async I/O (`await`) interleaves multiple requests on the event loop, causing Request B to overwrite Request A's global variable; use `AsyncLocalStorage`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens in Step 2 of the Hands-On Verification Matrix when `{\"customer\": \"Acme Corp\", \"amount_cents\": -500}` is POSTed?",
+      "options": [
+        { "id": "a", "text": "201 Created with -500 cents credited" },
+        { "id": "b", "text": "422 Unprocessable Entity in `application/problem+json` RFC 9457 format" },
+        { "id": "c", "text": "502 Bad Gateway" },
+        { "id": "d", "text": "304 Not Modified" }
+      ],
+      "answer": ["b"],
+      "explanation": "Semantic validation rejects negative `amount_cents` with `422 Unprocessable Entity` and an RFC 9457 Problem Details body."
+    }
+  ]
+}

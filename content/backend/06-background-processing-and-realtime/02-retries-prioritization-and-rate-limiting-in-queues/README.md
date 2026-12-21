@@ -1,5 +1,30 @@
 # Module 02: Retries, Prioritization, and Rate Limiting in Queues
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 3 of 16** · Prerequisites: [01-task-dependencies-and-groups](../01-task-dependencies-and-groups/README.md)
+
+> [!sixty]
+> 1. **Use Jittered Exponential Backoff for transient errors.** Fixed-interval retries synchronize failed workers into thundering herds that DDoS recovering dependencies; full jitter spreads retries smoothly across `[0, min(cap, base * 2^attempt)]`.
+> 2. **Never retry permanent 4xx errors.** Timeouts, `429`, `503`, and `504` are retryable; `400`, `401`, `403`, `404`, and `422` are terminal semantic/auth failures that belong straight in a Dead-Letter Queue (DLQ).
+> 3. **Idempotency keys prevent double-charging on timeouts.** A network read timeout means the request *may* have succeeded downstream—attach deterministic `Idempotency-Key` headers before every financial or mutating retry.
+> 4. **Isolate critical work in weighted priority queues.** Never mix sub-second checkout tasks with bulk newsletter blasts in one FIFO queue; route them to `critical` / `default` / `bulk` queues with weighted worker capacity.
+> 5. **Framework `rate_limit` directives are per-worker, not global.** Scaling a `@app.task(rate_limit="10/s")` task to 10 pods sends `100 req/s`; enforce vendor quotas via a centralized Redis token bucket.
+
+## Roadmap
+
+In a synchronous API, a downstream outage returns an error to the caller; in a background queue, the worker owns recovery. Naive retry loops or shared FIFO queues turn minor third-party blips into self-inflicted outages, duplicate charges, and starved checkout pipelines.
+
+After this lecture you will be able to:
+- Classify failures into transient (`503`, `504`, `429`, timeouts) versus permanent (`400`, `401`, `404`, `422`) and route exhausted jobs to an observable Dead-Letter Queue (DLQ).
+- Implement full-jitter exponential backoff and deterministic idempotency keys to prevent thundering herds and duplicate side effects.
+- Prevent head-of-line blocking by separating `critical`, `default`, and `bulk` workloads across weighted priority queues.
+- Replace per-worker rate limits with a centralized Redis token bucket when enforcing global third-party API quotas.
+
+> [!key]
+> Resilient background processing combines four guards: **idempotent handlers**, **full-jitter exponential backoff** on transient errors only, **priority queue isolation**, and **centralized rate limiting** with a DLQ safety net.
+
+<!-- play: token-bucket -->
+
 Background workers interact with real-world infrastructure that experiences latency spikes, temporary packet drops, third-party maintenance windows, and rate limits. In a synchronous request-response cycle, downstream failure immediately converts to an HTTP error returned to the client. In a background task queue, the worker must manage recovery autonomously. Naive strategies—either immediately crashing and abandoning the job, or retrying in an unthrottled tight loop—destroy backend reliability. The former causes silent, irrecoverable data loss; the latter unleashes self-inflicted Distributed Denial of Service (DDoS) retry storms that permanently collapse recovering dependencies.
 
 > [!TIP]
@@ -43,6 +68,12 @@ sequenceDiagram
 ```
 
 ### Multi-Priority Queue Draining Architecture
+
+> [!model]
+> Think of **priority queues + jittered backoff + token buckets** like a **hospital ER**: critical trauma (`critical` queue) gets dedicated triage bays ahead of routine checkups (`bulk` queue); ambulances diverted during a gridlock don't all return at the exact same second (jitter); and a shared oxygen manifold (centralized Redis token bucket) caps total flow across all rooms so the supply never collapses.
+
+> [!pitfall]
+> **Swallowing exceptions (`except Exception: pass`) or relying on per-worker `rate_limit`.** Catching and ignoring exceptions tricks the broker into sending `ACK`, silently dropping jobs with zero retries or DLQ alerts. Meanwhile, per-worker rate limits multiply with pod replicas (`10 pods * 10/s = 100/s`), triggering vendor IP bans.
 
 Avoid mixing latency-critical transactions (e.g., checkout card charges) with high-volume, latency-tolerant batch work (e.g., promotional newsletters). Route them to dedicated queues with weighted worker allocation:
 
@@ -405,9 +436,85 @@ Because the broker never received the acknowledgment, it assumes the worker died
 
 ---
 
+> [!cheatsheet] Retries, Prioritization & Rate Limiting — Master Cheat Sheet
+> ### 1. Retry & Backoff Rules
+> - **Retryable:** Network timeouts, TCP resets, `429` (honor `Retry-After`), `502`/`503`/`504`.
+> - **Non-Retryable (DLQ immediately):** `400`, `401`, `403`, `404`, `422`.
+> - **Full Jitter:** $t = \text{random}(0, \min(\text{cap}, \text{base} \cdot 2^{\text{attempt}}))$ — prevents synchronized thundering herds.
+>
+> ### 2. Priority Queues & Global Quotas
+> - **Priority Isolation:** Separate `critical` (checkout), `default` (API), and `bulk` (newsletters) queues with weighted worker ratios (e.g., `6:3:1`).
+> - **Global Rate Limiting:** Use a shared Redis token bucket / Lua script across all worker pods, not local per-worker `rate_limit`.
+>
+> ### 3. Production Checklist
+> - [ ] Attach deterministic `Idempotency-Key` headers before every external mutating call
+> - [ ] Never swallow exceptions in task handlers; re-raise transient errors so the broker retries
+> - [ ] Cap `max_retries` and route exhausted jobs to an alerted Dead-Letter Queue (DLQ)
+> - [ ] Respect `Retry-After` headers on `429 Too Many Requests` responses
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is exponential backoff without jitter dangerous when 500 workers fail at the same moment?**  
+> Without jitter, all 500 workers compute the exact same delay (`1s`, `2s`, `4s`, `8s`) and wake up in lockstep, slamming the recovering downstream service with synchronized 500-request spikes (**thundering herd**). Adding full jitter (`random(0, min(cap, base * 2^attempt))`) spreads retry attempts evenly across the window so the dependency can recover smoothly.
+
+> [!interview]
+> **You set Celery's `@app.task(rate_limit="10/s")` to protect a third-party API with a 10 req/s account limit, yet scaling to 10 Kubernetes pods gets your IP banned. Why?**  
+> Framework `rate_limit` settings in Celery are enforced **per worker process**, not globally across the cluster. Ten pods each enforcing `10/s` allow up to `100 req/s` aggregate traffic. To enforce a global quota, workers must acquire tokens from a centralized distributed rate limiter (such as an atomic Redis Lua token bucket) before calling the vendor.
+
+> [!interview]
+> **A payment worker times out waiting for Stripe's HTTP response after 10 seconds. Why is blindly retrying without an `Idempotency-Key` catastrophic?**  
+> A client-side read timeout does not mean the server never processed the request—Stripe may have already charged the card while the TCP response packet was lost. Blindly retrying creates duplicate charges and chargebacks. Passing a deterministic `Idempotency-Key` (e.g., `charge_{subscription_id}_{billing_period}`) ensures the gateway returns the original charge result instead of billing twice.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Retries, Prioritization & Rate Limiting Quiz](/practice/quiz/backend-bg-retries-prioritization-rate-limiting/).
+
+<details>
+<summary><strong>1. Which HTTP status codes should trigger an immediate DLQ / terminal failure rather than a retry?</strong></summary>
+
+Permanent `4xx` client/semantic errors such as `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, and `422 Unprocessable Entity` (excluding `429 Too Many Requests`, which is retryable).
+</details>
+
+<details>
+<summary><strong>2. What is the formula for Full Jitter exponential backoff?</strong></summary>
+
+`delay = random(0, min(cap, base * 2^attempt))` — picking a uniform random delay between `0` and the capped exponential ceiling.
+</details>
+
+<details>
+<summary><strong>3. Why should bulk marketing emails never share the same FIFO queue as checkout payment tasks?</strong></summary>
+
+A burst of 100,000 marketing emails will cause **head-of-line blocking**, delaying latency-critical checkout tasks by minutes or hours unless routed to separate priority queues.
+</details>
+
+<details>
+<summary><strong>4. Why does `except Exception: pass` inside a background task cause silent data loss?</strong></summary>
+
+Swallowing the exception makes the worker return normally, so the broker sends `ACK` and deletes the message without retrying or recording it in the Dead-Letter Queue.
+</details>
+
+<details>
+<summary><strong>5. How do you protect a database inventory row when RabbitMQ re-delivers a task after a lost `ACK`?</strong></summary>
+
+Make the SQL update idempotent using a unique `task_id` / ledger table check (e.g., `INSERT INTO processed_tasks (task_id) ON CONFLICT DO NOTHING` inside the same transaction) so the second execution is a no-op.
+</details>
+
+<details>
+<summary><strong>6. What should a worker check first when a downstream API returns `429 Too Many Requests`?</strong></summary>
+
+Check for a `Retry-After` response header and schedule the retry after that duration (plus optional jitter), rather than retrying immediately.
+</details>
+
+---
+
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-018: Retries, Exponential Backoff & Jitter](https://backendroadmap.com/notes/system-design/SD-C-018.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-018: Retries, Exponential Backoff & Jitter](/notes/system-design/SD-C-018.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ## Next
 

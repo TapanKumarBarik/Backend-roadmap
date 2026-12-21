@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: High-Throughput Performance Engine",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/05-caching-and-performance/09-capstone-project/README.md",
+  "description": "End-to-end synthesis: L1+L2 caching, singleflight, eager SQL JOINs, PgBouncer pooling modes, async DB drivers, and flash-sale resilience.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Capstone Before vs. After Benchmark Matrix, how much did throughput and `p99` latency improve after applying L1+L2, Singleflight, eager SQL, and PgBouncer?",
+      "options": [
+        { "id": "a", "text": "Throughput rose 2x; p99 dropped to 500 ms" },
+        { "id": "b", "text": "Throughput rose 75x (85 -> 6,400 RPS) and p99 dropped from 4,200 ms timeouts to 14.2 ms" },
+        { "id": "c", "text": "Throughput rose 10x; p99 stayed at 145 ms" },
+        { "id": "d", "text": "Only p50 improved" }
+      ],
+      "answer": ["b"],
+      "explanation": "Combining all Track 05 optimizations yielded a 75x throughput increase (6,400 RPS), 0.8 ms p50, and 14.2 ms p99 with zero 504 timeouts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Triple Bottleneck Flash Sale war story, which three bugs combined to collapse the ticketing platform for 2.5 hours?",
+      "options": [
+        { "id": "a", "text": "N+1 SQL queries (41/req), synchronous `bcrypt.compareSync` blocking the event loop (300 ms), and uncached/unpooled DB connections" },
+        { "id": "b", "text": "DNS TTL, TLS 1.2, and `ETag` mismatch" },
+        { "id": "c", "text": "Write-Behind Kafka lag and HyperLogLog error" },
+        { "id": "d", "text": "cProfile overhead and `volatile-ttl`" }
+      ],
+      "answer": ["a"],
+      "explanation": "41 queries per request without pooling exhausted all 1,200 DB slots while sync `bcrypt` froze `/healthz` probes, causing pod crash loops."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How did the Go, Node.js, and Python capstone implementations eliminate the 41-query N+1 loop on `/v1/events/:id/dashboard`?",
+      "options": [
+        { "id": "a", "text": "By caching each of the 41 queries separately" },
+        { "id": "b", "text": "By replacing the loops with a single eager SQL `LEFT JOIN` + `GROUP BY` query" },
+        { "id": "c", "text": "By moving seats into `localStorage`" },
+        { "id": "d", "text": "By disabling foreign keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "A single `LEFT JOIN` + `GROUP BY` computes the event dashboard in 1 database roundtrip instead of 41–52."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A hot key `home:data` (taking 200 ms to recompute) expires at 14:00:00 under 10,000 req/s without `singleflight`. How many concurrent DB queries hit PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "1 query" },
+        { "id": "b", "text": "200 queries" },
+        { "id": "c", "text": "2,000 concurrent queries ($10,000 \\times 0.2\\text{s}$)" },
+        { "id": "d", "text": "10 queries" }
+      ],
+      "answer": ["c"],
+      "explanation": "During the 200 ms recomputation window before Redis is repopulated, $10,000 \\times 0.2 = 2,000$ misses slam PostgreSQL simultaneously."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does installing `psycopg2` inside a FastAPI `async def` endpoint cause latency to degrade to seconds under 100 concurrent requests?",
+      "options": [
+        { "id": "a", "text": "`psycopg2` is synchronous/blocking, so it stalls the single `asyncio` event-loop thread and serializes all concurrent requests" },
+        { "id": "b", "text": "`psycopg2` does not support SQL `JOIN`s" },
+        { "id": "c", "text": "FastAPI limits `psycopg2` to 1 row" },
+        { "id": "d", "text": "`psycopg2` disables Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async frameworks require non-blocking drivers (`asyncpg`, `pg`); blocking drivers freeze the event loop during every network I/O wait."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is PostgreSQL's session-level `pg_advisory_lock()` dangerous when PgBouncer is configured in `transaction` pooling mode?",
+      "options": [
+        { "id": "a", "text": "PgBouncer reclaims the physical connection after `COMMIT`, leaving the session lock held on a connection reassigned to another tenant/request" },
+        { "id": "b", "text": "`pg_advisory_lock()` deletes rows on commit" },
+        { "id": "c", "text": "PgBouncer blocks all `SELECT` queries" },
+        { "id": "d", "text": "Transaction pooling disables `BEGIN`/`COMMIT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "In `transaction` pooling mode, physical connections rotate across clients per transaction, so session-bound locks leak across tenants; use `pg_advisory_xact_lock()`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Go `HighPerformanceEngine.GetDashboard`, what is the exact lookup order across tiers?",
+      "options": [
+        { "id": "a", "text": "L2 Redis -> L1 RAM -> Singleflight DB" },
+        { "id": "b", "text": "L1 In-Process RAM (<100ns) -> L2 Redis (<1ms) -> Singleflight DB JOIN (populates L2 with jittered TTL + L1)" },
+        { "id": "c", "text": "Postgres -> L1 RAM -> L2 Redis" },
+        { "id": "d", "text": "Singleflight -> L1 RAM -> L2 Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "Checking fastest-to-slowest (L1 -> L2 -> Singleflight DB) minimizes latency and protects PostgreSQL on misses."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Node.js capstone code, what is `new Pool({ max: 25, idleTimeoutMillis: 30000 })` aligned with?",
+      "options": [
+        { "id": "a", "text": "Bounding physical/pooled PostgreSQL connections so traffic spikes cannot fork-crash the DB" },
+        { "id": "b", "text": "Allowing 25,000 simultaneous raw connections" },
+        { "id": "c", "text": "Disabling SQL transactions" },
+        { "id": "d", "text": "Limiting L1 LRU size to 25 keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping the pool size (`max: 25`) prevents connection exhaustion on PostgreSQL during traffic bursts."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In the Python `asyncpg.create_pool` configuration, setting `command_timeout=3.0` prevents slow runaway SQL queries from holding pool connections indefinitely.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bounded query timeouts fail fast instead of letting stalled queries exhaust all 30 pool slots."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do both the Go and Node.js capstone implementations add random jitter to the L2 Redis TTL (`3600 +/- 300s` or `1800 +/- 100s`)?",
+      "options": [
+        { "id": "a", "text": "To prevent a Cache Avalanche where all event dashboards expire at the exact same second" },
+        { "id": "b", "text": "To make L1 RAM faster" },
+        { "id": "c", "text": "To bypass `singleflight`" },
+        { "id": "d", "text": "Because Redis rejects even TTL numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTL jitter staggers cache expirations smoothly over time so the DB never faces a synchronized reload cliff."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Node.js capstone handler, what does `res.setHeader('X-Cache-Tier', ...)` help operators verify in production?",
+      "options": [
+        { "id": "a", "text": "Whether a specific HTTP response was served from `L1_RAM`, `L2_REDIS`, or `DB_MISS`" },
+        { "id": "b", "text": "The user's password hash" },
+        { "id": "c", "text": "The PostgreSQL table size" },
+        { "id": "d", "text": "The DNS TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observability headers like `X-Cache-Tier` / `X-Cache-Status` make cache hit/miss behavior immediately visible in `curl` and APM traces."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the Go `HighPerformanceEngine`, L1 cache entries expire after 15 seconds while L2 Redis entries live for ~1 hour, bounding local pod staleness.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Short 15s L1 TTLs keep local memory fresh while L2 Redis absorbs the vast majority of L1 expirations."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happened to database CPU utilization in the Benchmark Matrix after capping connections to 25 (PgBouncer) and adding L1+L2 caching?",
+      "options": [
+        { "id": "a", "text": "DB CPU rose to 100%" },
+        { "id": "b", "text": "DB CPU stabilized at 12% with 98% fewer queries" },
+        { "id": "c", "text": "DB CPU dropped to 0% with zero misses" },
+        { "id": "d", "text": "DB connections became unbounded" }
+      ],
+      "answer": ["b"],
+      "explanation": "Eliminating N+1 queries and serving 98%+ of reads from L1/L2 stabilized PostgreSQL at 12% CPU."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If you need distributed advisory locks while running PgBouncer in `transaction` pooling mode, which PostgreSQL function should you use?",
+      "options": [
+        { "id": "a", "text": "pg_advisory_lock()" },
+        { "id": "b", "text": "pg_advisory_xact_lock()" },
+        { "id": "c", "text": "LOCK TABLE IN ACCESS EXCLUSIVE MODE" },
+        { "id": "d", "text": "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED" }
+      ],
+      "answer": ["b"],
+      "explanation": "`pg_advisory_xact_lock()` automatically releases when the transaction commits or rolls back, matching `transaction` pooling semantics."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In the Node.js capstone handler, `inFlightRequests.delete(key)` runs inside `finally` so failed DB queries don't permanently poison future requests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cleaning up the in-flight map in `finally` guarantees subsequent requests can retry cleanly after a transient failure."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination best summarizes Track 05's defense-in-depth performance methodology?",
+      "options": [
+        { "id": "a", "text": "Guess the bottleneck -> add Redis -> increase `maxmemory`" },
+        { "id": "b", "text": "Profile (`pprof`/Flame Graphs) & measure `p95`/`p99` -> fix N+1/indexes -> bound pools & offload CPU -> add jittered L1+L2 + `singleflight` -> validate with `k6`" },
+        { "id": "c", "text": "Use `cProfile` in production -> run `KEYS *` -> use unbounded queues" },
+        { "id": "d", "text": "Mark all routes `Cache-Control: public`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Systematic profiling, fixing root SQL/CPU bottlenecks, bounded pooling, resilient multi-tier caching, and `k6` verification form the complete discipline."
+    }
+  ]
+}

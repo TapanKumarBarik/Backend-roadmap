@@ -1,0 +1,213 @@
+{
+  "title": "Authorization Models: RBAC, ABAC, ReBAC & BOLA/IDOR Defense",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/03-authentication-and-authorization/06-authorization-models/README.md",
+  "description": "RBAC vs ABAC vs ReBAC (Zanzibar/OpenFGA), Broken Object-Level Authorization (BOLA/IDOR) prevention, tenant-scoped queries, and 404 anti-enumeration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is Broken Object-Level Authorization (BOLA / IDOR)?",
+      "options": [
+        { "id": "a", "text": "Using MD5 instead of Argon2id for password hashing" },
+        { "id": "b", "text": "When an authenticated user can access or modify another user's or tenant's specific record because the endpoint checks login/role but omits object ownership scoping" },
+        { "id": "c", "text": "Forgetting to set `HttpOnly` on session cookies" },
+        { "id": "d", "text": "Using `HS256` instead of `RS256` for JWT signatures" }
+      ],
+      "answer": ["b"],
+      "explanation": "BOLA (OWASP API1) happens when an API verifies authentication/role but queries by object ID alone (`WHERE id = :id`) without checking ownership or `tenant_id`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 'BOLA / IDOR Medical Record Exfiltration' war story, how did a patient download 412,000 other patients' records?",
+      "options": [
+        { "id": "a", "text": "By forging the JWT `alg: none` header" },
+        { "id": "b", "text": "By looping over sequential integer `record_id` values against an endpoint that ran `SELECT * FROM medical_records WHERE id = record_id`" },
+        { "id": "c", "text": "By intercepting SMS 2FA codes" },
+        { "id": "d", "text": "By exploiting a missing OAuth `state` parameter" }
+      ],
+      "answer": ["b"],
+      "explanation": "The endpoint checked that the JWT had the `patient` scope, then queried by `record_id` alone without `AND patient_id = :authenticated_user_id`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When a user in Tenant A requests `/v1/orders/ord_102` belonging to Tenant B, which HTTP status code prevents resource-existence enumeration?",
+      "options": [
+        { "id": "a", "text": "403 Forbidden: You do not belong to Tenant B" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "401 Unauthorized" },
+        { "id": "d", "text": "200 OK with an empty JSON object" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning `404 Not Found` makes nonexistent IDs and cross-tenant IDs indistinguishable, preventing attackers from enumerating valid record IDs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you structurally eliminate BOLA at the database/repository layer?",
+      "options": [
+        { "id": "a", "text": "Switch all primary keys to random UUIDs and skip ownership checks" },
+        { "id": "b", "text": "Always include `tenant_id` (and `owner_id` for non-admin users) in the SQL `WHERE` clause derived from the authenticated Principal" },
+        { "id": "c", "text": "Hide the `record_id` in the frontend UI" },
+        { "id": "d", "text": "Use `SameSite=Strict` cookies" }
+      ],
+      "answer": ["b"],
+      "explanation": "UUIDs alone are security-by-obscurity if leaked; repository queries must always scope by `tenant_id` and `owner_id` from the server-verified Principal."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is 'role explosion' in Role-Based Access Control (RBAC)?",
+      "options": [
+        { "id": "a", "text": "When a single user has more than 3 JWT claims" },
+        { "id": "b", "text": "When combining dimensions (region, export rights, department, tier) forces dozens or hundreds of brittle static roles" },
+        { "id": "c", "text": "When Redis runs out of memory storing session IDs" },
+        { "id": "d", "text": "When Argon2id exceeds 64 MB of RAM" }
+      ],
+      "answer": ["b"],
+      "explanation": "Static role permutations grow multiplicatively as business rules become contextual, making RBAC hard to maintain."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which authorization model evaluates dynamic policies over Subject, Resource, Action, and Environment attributes (often via Open Policy Agent / Rego)?",
+      "options": [
+        { "id": "a", "text": "RBAC" },
+        { "id": "b", "text": "ABAC (Attribute-Based Access Control)" },
+        { "id": "c", "text": "Basic Auth" },
+        { "id": "d", "text": "PKCE" }
+      ],
+      "answer": ["b"],
+      "explanation": "ABAC evaluates arbitrary attributes of the user, target resource, action, and environment (e.g., clearance level, VPN IP, classification)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is Relationship-Based Access Control (ReBAC, e.g., Google Zanzibar / OpenFGA) preferred for Google Docs or GitHub-style nested permissions?",
+      "options": [
+        { "id": "a", "text": "It replaces HTTPS with plaintext TCP" },
+        { "id": "b", "text": "It models permissions as a directed graph of tuples and resolves deep folder/team inheritance via memoized graph reachability instead of slow recursive SQL joins" },
+        { "id": "c", "text": "It stores all permissions in browser cookies" },
+        { "id": "d", "text": "It requires zero authentication" }
+      ],
+      "answer": ["b"],
+      "explanation": "ReBAC evaluates tuples like `(folder:A#viewer@user:alice)` and `(doc:B#parent@folder:A)` with sub-millisecond graph reachability at massive scale."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the pure authorization decision function `f(Subject, Action, Resource, Environment) -> {ALLOW, DENY}`, what should happen if no rule explicitly matches?",
+      "options": [
+        { "id": "a", "text": "Allow by default and log a warning" },
+        { "id": "b", "text": "Deny by default" },
+        { "id": "c", "text": "Retry the query as `admin`" },
+        { "id": "d", "text": "Return `302 Found`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deny-by-default ensures new endpoints, roles, or edge cases fail closed rather than accidentally exposing data."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A Policy Decision Point (PDP) can combine RBAC/ABAC/ReBAC checks with data-layer tenant scoping (`WHERE id = :id AND tenant_id = :tid`) for defense in depth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Evaluating policy at the PDP and enforcing tenant/owner predicates in the SQL query provides layered protection against BOLA."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the FastAPI `get_authorized_order` dependency, what happens if `order.tenant_id != user.tenant_id`?",
+      "options": [
+        { "id": "a", "text": "It raises `HTTP 404 Not Found` before the route handler ever runs" },
+        { "id": "b", "text": "It returns the order with redacted cents" },
+        { "id": "c", "text": "It raises `HTTP 500 Internal Server Error`" },
+        { "id": "d", "text": "It redirects to `/oauth/login`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating tenant isolation inside a reusable dependency ensures every route using it fails closed with `404` on cross-tenant access."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Go `GetScopedDocument` example, how does the query differ when `user.Role == \"admin\"` vs a regular user?",
+      "options": [
+        { "id": "a", "text": "Admins bypass `tenant_id` and can read all tenants' documents" },
+        { "id": "b", "text": "Admins are still scoped to `tenant_id = $2`, whereas regular users are scoped to both `tenant_id = $2 AND owner_id = $3`" },
+        { "id": "c", "text": "Regular users can read any document in any tenant" },
+        { "id": "d", "text": "Admins skip JWT authentication" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tenant isolation (`tenant_id = $2`) applies even to tenant admins so an admin of Company A can never read Company B's documents."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which authorization model is the simplest and fastest starting point for internal admin tools or standard CRUD apps with a few static roles?",
+      "options": [
+        { "id": "a", "text": "RBAC (Role-Based Access Control)" },
+        { "id": "b", "text": "Global Zanzibar graph replication" },
+        { "id": "c", "text": "Unsalted SHA-1" },
+        { "id": "d", "text": "Implicit OAuth" }
+      ],
+      "answer": ["a"],
+      "explanation": "RBAC is simple, fast, and easy to reason about when permissions map cleanly to a small set of static roles."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the TypeScript ABAC example, what are the two rules evaluated by `evaluatePolicy(user, record, action)`?",
+      "options": [
+        { "id": "a", "text": "User agent string and cookie `Max-Age`" },
+        { "id": "b", "text": "Multi-tenant boundary (`user.tenantId === record.tenantId`) and ownership or clearance level (`isOwner || hasClearance` for read; `isOwner` for write)" },
+        { "id": "c", "text": "DNS TTL and TCP Keep-Alive" },
+        { "id": "d", "text": "JWT `alg` and `jti` length" }
+      ],
+      "answer": ["b"],
+      "explanation": "ABAC enforces strict tenant isolation first, then checks action-specific ownership and clearance attributes."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Returning `403 Forbidden` when User A requests `/v1/documents/doc_999` owned by User B leaks that `doc_999` exists in the system.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If missing IDs return `404` and other users' IDs return `403`, attackers can probe sequential IDs to map all existing records."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is an example of an 'Environment' attribute in an ABAC policy?",
+      "options": [
+        { "id": "a", "text": "The user's primary key" },
+        { "id": "b", "text": "Whether the request originates from the corporate VPN IP range or during business hours" },
+        { "id": "c", "text": "The document's SQL table name" },
+        { "id": "d", "text": "The HTTP `DELETE` verb" }
+      ],
+      "answer": ["b"],
+      "explanation": "Environment attributes describe request context such as source IP/VPN, time of day, or device posture."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where does Open Policy Agent (OPA) fit in an authorization architecture?",
+      "options": [
+        { "id": "a", "text": "As a password-hashing library replacing Argon2id" },
+        { "id": "b", "text": "As a decoupled Policy Decision Point (PDP) evaluating declarative Rego policies for ABAC/RBAC rules" },
+        { "id": "c", "text": "As a DNS resolver" },
+        { "id": "d", "text": "As a browser cookie storage engine" }
+      ],
+      "answer": ["b"],
+      "explanation": "OPA acts as a dedicated policy engine evaluating Rego rules over structured JSON inputs (subject, action, resource, environment)."
+    }
+  ]
+}

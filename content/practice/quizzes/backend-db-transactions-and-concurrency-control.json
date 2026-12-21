@@ -1,0 +1,213 @@
+{
+  "title": "Transactions & Concurrency Control",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/04-transactions-and-concurrency-control/README.md",
+  "description": "SQL isolation levels, PostgreSQL MVCC (xmin/xmax), Write Skew, Serializable Snapshot Isolation (SSI), retry loops, Optimistic vs Pessimistic Locking, and SKIP LOCKED queues.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does PostgreSQL MVCC allow readers and writers to run concurrently without blocking each other?",
+      "options": [
+        { "id": "a", "text": "It locks the entire table in shared mode on every `SELECT`" },
+        { "id": "b", "text": "Updates write a new tuple version (`xmin`) and mark the old one (`xmax`), so readers inspect their snapshot without read locks" },
+        { "id": "c", "text": "It disables all isolation guarantees" },
+        { "id": "d", "text": "It runs every query on a separate copy of the database" }
+      ],
+      "answer": ["b"],
+      "explanation": "MVCC stores tuple visibility metadata (`xmin`, `xmax`) so readers never block writers and writers never block readers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which concurrency anomaly can STILL occur under PostgreSQL's `REPEATABLE READ` isolation level?",
+      "options": [
+        { "id": "a", "text": "Dirty Read" },
+        { "id": "b", "text": "Non-Repeatable Read" },
+        { "id": "c", "text": "Write Skew (across disjoint rows)" },
+        { "id": "d", "text": "Reading uncommitted rolled-back data" }
+      ],
+      "answer": ["c"],
+      "explanation": "PostgreSQL `REPEATABLE READ` prevents Dirty, Non-Repeatable, and Phantom Reads, but still allows Write Skew when two transactions update disjoint rows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Hospital On-Call Write Skew war story, why did both Alice and Bob succeed in going off call, leaving 0 doctors active?",
+      "options": [
+        { "id": "a", "text": "Both read `COUNT(*) = 2` under `REPEATABLE READ`, then updated disjoint rows (`id = 'alice'` and `id = 'bob'`), so no row-level conflict occurred" },
+        { "id": "b", "text": "PostgreSQL `REPEATABLE READ` allows Dirty Reads" },
+        { "id": "c", "text": "The `WHERE` clause had a syntax error" },
+        { "id": "d", "text": "`SELECT COUNT(*)` locked the whole table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write Skew occurs when concurrent transactions read an overlapping invariant and modify disjoint rows, escaping row-level conflict detection."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which PostgreSQL isolation level uses `SIREAD` predicate locks to automatically detect and abort Write Skew?",
+      "options": [
+        { "id": "a", "text": "`READ UNCOMMITTED`" },
+        { "id": "b", "text": "`READ COMMITTED`" },
+        { "id": "c", "text": "`REPEATABLE READ`" },
+        { "id": "d", "text": "`SERIALIZABLE` (SSI)" }
+      ],
+      "answer": ["d"],
+      "explanation": "PostgreSQL's Serializable Snapshot Isolation (SSI) tracks `SIREAD` predicate dependencies and aborts conflicting transactions with `40001 serialization_failure`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When using `SERIALIZABLE` transactions in Go, which PostgreSQL error codes should trigger an exponential-backoff retry?",
+      "options": [
+        { "id": "a", "text": "`23505` (unique_violation) and `42P01` (undefined_table)" },
+        { "id": "b", "text": "`40001` (`serialization_failure`) and `40P01` (`deadlock_detected`)" },
+        { "id": "c", "text": "`22P02` (invalid_text_representation)" },
+        { "id": "d", "text": "`28P01` (invalid_password)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Serialization failures (`40001`) and deadlocks (`40P01`) are transient concurrency conflicts meant to be retried by the application."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Optimistic Concurrency Control (OCC) prevent lost updates without holding row locks during reads?",
+      "options": [
+        { "id": "a", "text": "It uses `LOCK TABLE IN ACCESS EXCLUSIVE MODE`" },
+        { "id": "b", "text": "It reads a `version` column and executes `UPDATE ... SET version = version + 1 WHERE id = $1 AND version = $2`, retrying if `rowCount === 0`" },
+        { "id": "c", "text": "It runs all queries at `READ UNCOMMITTED`" },
+        { "id": "d", "text": "It disables MVCC" }
+      ],
+      "answer": ["b"],
+      "explanation": "OCC uses an atomic Compare-And-Swap (`WHERE version = :current_version`) so only one concurrent writer wins."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is Optimistic Concurrency Control (OCC) a poor fit for a flash-sale selling 50 tickets to 100,000 concurrent buyers?",
+      "options": [
+        { "id": "a", "text": "OCC cannot update integer columns" },
+        { "id": "b", "text": "Extreme contention causes 99.9% of version checks to fail, triggering a CPU-burning retry storm / livelock" },
+        { "id": "c", "text": "OCC locks the entire database" },
+        { "id": "d", "text": "OCC only works in Python" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under extreme contention, almost every optimistic attempt fails and retries; pessimistic locking (`FOR UPDATE`) or atomic decrements queue writes cleanly."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do five queue workers executing `SELECT * FROM jobs WHERE status = 'QUEUED' ORDER BY id LIMIT 1 FOR UPDATE` stall behind each other?",
+      "options": [
+        { "id": "a", "text": "All five workers try to lock the exact same first row, creating a lock convoy" },
+        { "id": "b", "text": "`LIMIT 1` disables indexes" },
+        { "id": "c", "text": "`ORDER BY id` is not allowed with `FOR UPDATE`" },
+        { "id": "d", "text": "PostgreSQL only allows 1 worker per database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `SKIP LOCKED`, Workers 2–5 block waiting on Worker 1's lock on row 1 instead of claiming rows 2–5."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Adding `SKIP LOCKED` (`FOR UPDATE SKIP LOCKED`) lets concurrent queue workers bypass locked rows and claim the next unlocked job immediately.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`FOR UPDATE SKIP LOCKED` skips any row currently locked by another transaction, enabling lock-free concurrent queue consumption."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens to PostgreSQL `VACUUM` if a transaction stays open for several seconds while making an external HTTP call?",
+      "options": [
+        { "id": "a", "text": "`VACUUM` runs 10x faster" },
+        { "id": "b", "text": "`VACUUM` cannot reclaim dead tuples (`xmax`) newer than the open transaction's `xmin`, causing table bloat and connection exhaustion" },
+        { "id": "c", "text": "PostgreSQL automatically commits the transaction" },
+        { "id": "d", "text": "Only `READ UNCOMMITTED` tables are affected" }
+      ],
+      "answer": ["b"],
+      "explanation": "Long-running transactions pin the database-wide `xmin` horizon, preventing `VACUUM` from cleaning up dead row versions and bloating tables/indexes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In PostgreSQL, how does `READ UNCOMMITTED` actually behave?",
+      "options": [
+        { "id": "a", "text": "It allows Dirty Reads from uncommitted buffers" },
+        { "id": "b", "text": "PostgreSQL treats `READ UNCOMMITTED` as `READ COMMITTED`, so Dirty Reads are still prevented" },
+        { "id": "c", "text": "It upgrades to `SERIALIZABLE`" },
+        { "id": "d", "text": "It throws a syntax error" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because of MVCC architecture, PostgreSQL never exposes dirty uncommitted tuples and treats `READ UNCOMMITTED` identically to `READ COMMITTED`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the key difference between `READ COMMITTED` and `REPEATABLE READ` snapshots in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "`READ COMMITTED` takes a fresh snapshot per statement; `REPEATABLE READ` takes one snapshot for the entire transaction" },
+        { "id": "b", "text": "`READ COMMITTED` uses table locks; `REPEATABLE READ` uses Redis" },
+        { "id": "c", "text": "`REPEATABLE READ` allows Dirty Reads" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under `READ COMMITTED`, two `SELECT`s in the same transaction can see different committed data (Non-Repeatable Read); `REPEATABLE READ` freezes the snapshot at transaction start."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Besides `SERIALIZABLE`, what is Option 2 in the war story for preventing Write Skew on `on_call_doctors`?",
+      "options": [
+        { "id": "a", "text": "Materialized conflict locking—locking a shared parent row (`SELECT * FROM on_call_schedule WHERE id = 'today' FOR UPDATE`)" },
+        { "id": "b", "text": "Dropping the primary key" },
+        { "id": "c", "text": "Setting `fsync = off`" },
+        { "id": "d", "text": "Using `CROSS JOIN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Locking a shared parent schedule row serializes competing transactions on that common lock even at lower isolation levels."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Optimistic Concurrency Control (OCC) is best suited for low-contention user-facing editing flows.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When conflicts are rare, OCC avoids holding locks across user think-time while still catching rare concurrent edits via version checks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Python `claim_next_job` endpoint, why are both `SELECT ... FOR UPDATE SKIP LOCKED` and `UPDATE task_queue SET status = 'PROCESSING'` wrapped in `async with conn.transaction():`?",
+      "options": [
+        { "id": "a", "text": "Row locks acquired by `FOR UPDATE` are released when the transaction ends; wrapping both keeps the row locked until the status update commits" },
+        { "id": "b", "text": "`asyncpg` forbids `UPDATE` outside a transaction" },
+        { "id": "c", "text": "It enables `READ UNCOMMITTED`" },
+        { "id": "d", "text": "It bypasses the connection pool" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an explicit transaction, autocommit would release the `FOR UPDATE` lock immediately after the `SELECT`, allowing another worker to claim the same row."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `xmin` represent on a PostgreSQL tuple?",
+      "options": [
+        { "id": "a", "text": "The minimum column length" },
+        { "id": "b", "text": "The transaction ID (XID) that inserted that tuple version" },
+        { "id": "c", "text": "The number of indexes on the table" },
+        { "id": "d", "text": "The disk block offset" }
+      ],
+      "answer": ["b"],
+      "explanation": "`xmin` records the inserting transaction ID, and `xmax` records the deleting or replacing transaction ID for MVCC visibility checks."
+    }
+  ]
+}

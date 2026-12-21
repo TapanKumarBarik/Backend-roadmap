@@ -1,0 +1,211 @@
+{
+  "title": "Profiling and Performance Testing",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/05-caching-and-performance/08-profiling-and-performance-testing/README.md",
+  "description": "Flame graphs, sampling vs. tracing profilers (pprof, py-spy, cProfile), Observer Effect, inuse_space vs. alloc_space, pprof security, and k6 load testing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "On a CPU Flame Graph, what do the **width** of a box and the **height** of the stack represent?",
+      "options": [
+        { "id": "a", "text": "Width = percentage of total CPU time spent in that function; Height = call stack depth" },
+        { "id": "b", "text": "Width = memory usage in MB; Height = number of HTTP errors" },
+        { "id": "c", "text": "Width = chronological time; Height = CPU temperature" },
+        { "id": "d", "text": "Width = number of threads; Height = disk IOPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wide flat plateaus on a Flame Graph indicate functions consuming the largest share of CPU time, while vertical height shows call stack nesting."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you use a **sampling profiler** (`pprof`, `py-spy`, `perf`) rather than a **tracing profiler** (`cProfile`) in live production?",
+      "options": [
+        { "id": "a", "text": "Sampling profilers add <2% overhead via periodic 100 Hz stack snapshots, whereas tracing profilers hook every call (2–5x overhead, Observer Effect)" },
+        { "id": "b", "text": "Tracing profilers only work on Windows" },
+        { "id": "c", "text": "Sampling profilers automatically fix SQL indexes" },
+        { "id": "d", "text": "Tracing profilers cannot measure Python code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracing every function entry/exit distorts tight loops with millions of tiny calls (the Observer Effect), making production latency worse and skewing results."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Hidden Regex Re-compilation war story, what did `py-spy` reveal was consuming **84.6%** of all CPU time?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL SQL joins" },
+        { "id": "b", "text": "`re.compile()` called inside a loop on every request" },
+        { "id": "c", "text": "JSON serialization" },
+        { "id": "d", "text": "Redis network latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Re-compiling the regex AST and state machine 500 times per request burned 84.6% of CPU; hoisting `re.compile()` to module startup yielded a 75x speedup."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After hoisting `re.compile()` to module startup, how did the ticketing API's latency and throughput change?",
+      "options": [
+        { "id": "a", "text": "Latency stayed at 240 ms" },
+        { "id": "b", "text": "Latency dropped from 240 ms to 3.2 ms (75x speedup) and throughput jumped from 120 RPS to 2,800 RPS per container" },
+        { "id": "c", "text": "CPU stayed at 100%" },
+        { "id": "d", "text": "Throughput dropped by half" }
+      ],
+      "answer": ["b"],
+      "explanation": "Compiling the regex once at startup eliminated 84.6% of wasted CPU cycles, dropping CPU from 100% to 6%."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When hunting an active memory leak in Go with `go tool pprof .../heap`, which mode should you inspect?",
+      "options": [
+        { "id": "a", "text": "alloc_space" },
+        { "id": "b", "text": "inuse_space (or inuse_objects)" },
+        { "id": "c", "text": "goroutine_count" },
+        { "id": "d", "text": "cpu_profile" }
+      ],
+      "answer": ["b"],
+      "explanation": "`alloc_space` includes memory already reclaimed by GC; `inuse_space` shows live allocations that remain un-freed."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is importing `_ \"net/http/pprof\"` on your public HTTP port (`:8080`) a critical security vulnerability?",
+      "options": [
+        { "id": "a", "text": "Attackers can download raw heap dumps (containing secrets, keys, session tokens) and trigger 30s CPU profiles to DoS the server" },
+        { "id": "b", "text": "It disables HTTPS" },
+        { "id": "c", "text": "It deletes Redis keys" },
+        { "id": "d", "text": "It forces Go to use 1 CPU core" }
+      ],
+      "answer": ["a"],
+      "explanation": "`/debug/pprof/` exposes live process memory and heavy CPU profiling endpoints; always bind it to `localhost:6060` or an internal admin port."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `k6` load testing, what does a **Stress Test** (ramping 0 -> 3,000 VUs) aim to discover?",
+      "options": [
+        { "id": "a", "text": "Whether the k6 script compiles" },
+        { "id": "b", "text": "The maximum throughput ceiling ('knee of the curve') and how gracefully the system degrades at the 5xx tipping point" },
+        { "id": "c", "text": "Slow memory leaks over 24 hours" },
+        { "id": "d", "text": "DNS TTL values" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stress tests push traffic past expected peak load until latency cliffs or 5xx errors appear, revealing capacity limits."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which `k6` test type runs at moderate load (e.g., 200 VUs) for 4 to 24 hours to catch memory leaks, connection leaks, and disk filling?",
+      "options": [
+        { "id": "a", "text": "Smoke Test" },
+        { "id": "b", "text": "Spike Test" },
+        { "id": "c", "text": "Soak Test" },
+        { "id": "d", "text": "Unit Test" }
+      ],
+      "answer": ["c"],
+      "explanation": "A Soak Test sustains steady load for hours to surface gradual resource leaks via steady-state heap slope."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a **Spike Test** (0 -> 5,000 VUs instantly for 2 minutes) validate?",
+      "options": [
+        { "id": "a", "text": "Autoscaler reaction speed, circuit breaker stability, and recovery time after a sudden burst" },
+        { "id": "b", "text": "24-hour disk rotation" },
+        { "id": "c", "text": "SQL schema migrations" },
+        { "id": "d", "text": "1-VU script syntax" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spike tests simulate sudden flash-sale or viral traffic bursts to verify autoscaling and recovery."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the `k6` `loadtest.js` configuration, what does `thresholds: { http_req_duration: ['p(95)<30', 'p(99)<50'], http_req_failed: ['rate<0.001'] }` enforce?",
+      "options": [
+        { "id": "a", "text": "CI/CD pass/fail SLO gates: 95% < 30 ms, 99% < 50 ms, and < 0.1% failed requests" },
+        { "id": "b", "text": "A 50-second timeout on every request" },
+        { "id": "c", "text": "Exactly 30 virtual users" },
+        { "id": "d", "text": "Automatic Redis flushing" }
+      ],
+      "answer": ["a"],
+      "explanation": "`k6` thresholds fail the test run with a non-zero exit code if SLOs are violated, making them ideal for CI/CD performance gates."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In the Go `pprof` example, `http.ListenAndServe(\"localhost:6060\", nil)` uses `DefaultServeMux`, which is where `_ \"net/http/pprof\"` registers `/debug/pprof/*`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Using a dedicated `appMux` on `:8080` keeps `/debug/pprof/*` off the public port while `DefaultServeMux` (`nil`) serves it on `localhost:6060`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the 'knee of the curve' represent on a Latency vs. Throughput (RPS) graph?",
+      "options": [
+        { "id": "a", "text": "Zero throughput" },
+        { "id": "b", "text": "The transition point where queueing delay begins rising steeply just before the saturation crash cliff" },
+        { "id": "c", "text": "The minimum possible latency" },
+        { "id": "d", "text": "The point where CPU utilization is 0%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Operating below the knee keeps latency flat and healthy; pushing past the knee sends queueing delay toward the crash cliff."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A **Smoke Test** in `k6` uses 1–5 Virtual Users (VUs) simply to verify that the test script and target endpoints work without errors before scaling up.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Smoke tests catch broken URLs, auth tokens, or script bugs with minimal load before running expensive load or stress tests."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the FastAPI `profile_request_middleware` example, why is `cProfile` gated behind `?profile=true` for development/testing only?",
+      "options": [
+        { "id": "a", "text": "Because `cProfile` is a deterministic tracing profiler whose 2–5x overhead would degrade live production traffic" },
+        { "id": "b", "text": "Because `cProfile` only works on GET requests" },
+        { "id": "c", "text": "Because FastAPI forbids middleware on POST" },
+        { "id": "d", "text": "Because `pstats` deletes database rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gating `cProfile` behind a dev flag avoids paying deterministic tracing overhead on every production request."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `py-spy` command records a 60-second production Flame Graph SVG on PID 1042 without restarting the process?",
+      "options": [
+        { "id": "a", "text": "py-spy record -o flame.svg --pid 1042" },
+        { "id": "b", "text": "python -m cProfile --pid 1042" },
+        { "id": "c", "text": "k6 run --pid 1042" },
+        { "id": "d", "text": "go tool pprof --pid 1042" }
+      ],
+      "answer": ["a"],
+      "explanation": "`py-spy record -o flame.svg --pid 1042` attaches externally to a running Python process and outputs an interactive SVG Flame Graph."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Comparing two `inuse_space` heap snapshots taken 1 hour apart helps isolate functions whose retained memory allocations grow steadily over time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Diffing `inuse_space` over time highlights active allocations that are never released, pinpointing memory leaks."
+    }
+  ]
+}

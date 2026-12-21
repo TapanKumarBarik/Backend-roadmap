@@ -1,0 +1,211 @@
+{
+  "title": "Transactional Emails",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/04-transactional-emails/README.md",
+  "description": "Asynchronous idempotent email workers, SPF/DKIM/DMARC alignment, subdomain isolation, HTML autoescaping, multipart/alternative MIME, and hard bounce suppression.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should transactional emails (receipts, password resets) always be dispatched via background workers rather than inside HTTP route handlers?",
+      "options": [
+        { "id": "a", "text": "Browsers reject 200 OK responses if an email was sent" },
+        { "id": "b", "text": "Third-party SMTP handshakes have unpredictable network latency that would block HTTP worker threads and hurt API availability" },
+        { "id": "c", "text": "SMTP only works from Redis" },
+        { "id": "d", "text": "DKIM signatures cannot be generated in web servers" }
+      ],
+      "answer": ["b"],
+      "explanation": "SMTP handshakes and provider API calls are slow external I/O; offloading them to background workers keeps web response times fast and resilient."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which DNS authentication record specifies the IP addresses or mail providers authorized to send email on behalf of your domain?",
+      "options": [
+        { "id": "a", "text": "DKIM" },
+        { "id": "b", "text": "SPF (Sender Policy Framework)" },
+        { "id": "c", "text": "BIMI" },
+        { "id": "d", "text": "CNAME" }
+      ],
+      "answer": ["b"],
+      "explanation": "SPF is a `TXT` record on the domain listing authorized sending IP ranges and includes (`v=spf1 include:sendgrid.net -all`)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does DKIM (DomainKeys Identified Mail) verify?",
+      "options": [
+        { "id": "a", "text": "That the recipient's inbox has enough free storage" },
+        { "id": "b", "text": "A cryptographic signature in the `DKIM-Signature` header using the domain's public DNS key, proving headers and body were not tampered with" },
+        { "id": "c", "text": "That the email uses `multipart/mixed`" },
+        { "id": "d", "text": "That the user clicked an unsubscribe link" }
+      ],
+      "answer": ["b"],
+      "explanation": "DKIM signs the message with the sender's private key; receiving MTAs verify it against the public key published at `selector._domainkey.domain`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which DMARC policy instructs receiving mail servers to outright drop/reject emails that fail SPF/DKIM alignment?",
+      "options": [
+        { "id": "a", "text": "p=none" },
+        { "id": "b", "text": "p=quarantine" },
+        { "id": "c", "text": "p=reject" },
+        { "id": "d", "text": "p=retry" }
+      ],
+      "answer": ["c"],
+      "explanation": "`p=none` only monitors, `p=quarantine` routes failures to spam, and `p=reject` tells receivers to drop unaligned messages."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should a company send marketing blasts from `news.company.com` and password resets from `transact.company.com` instead of sharing `company.com`?",
+      "options": [
+        { "id": "a", "text": "SMTP forbids sending more than one email type from a root domain" },
+        { "id": "b", "text": "To isolate sender reputation so marketing spam complaints never cause critical transactional emails to land in spam" },
+        { "id": "c", "text": "Subdomains automatically bypass DKIM checks" },
+        { "id": "d", "text": "Plain-text emails only work on subdomains" }
+      ],
+      "answer": ["b"],
+      "explanation": "Spam filters score reputation per domain/IP pool; isolating subdomains protects mission-critical auth and receipt emails from marketing complaint spikes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the war story, rendering `f\"<h1>Thank you, {company_name}!</h1>\"` with an attacker-supplied `<script>` tag caused a 72-hour domain blacklist. Why?",
+      "options": [
+        { "id": "a", "text": "Python f-strings are slower than Jinja2" },
+        { "id": "b", "text": "Unescaped HTML/script injection inside outbound emails triggered Gmail phishing filters and tanked domain reputation" },
+        { "id": "c", "text": "SMTP port 587 blocks `<h1>` tags" },
+        { "id": "d", "text": "The email lacked a `List-Unsubscribe` header" }
+      ],
+      "answer": ["b"],
+      "explanation": "Raw string interpolation allows HTML/XSS injection into outbound emails, which receiving MTAs flag as phishing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent HTML injection in Go and Python email templates?",
+      "options": [
+        { "id": "a", "text": "Use `text/template` in Go and Python f-strings" },
+        { "id": "b", "text": "Use `html/template` in Go and Jinja2 with `autoescape=select_autoescape(['html', 'xml'])` in Python" },
+        { "id": "c", "text": "Base64-encode the entire email subject" },
+        { "id": "d", "text": "Use `multipart/mixed` instead of `multipart/alternative`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Go's `html/template` and Jinja2's autoescaping automatically escape `<`, `>`, `&`, and quotes in dynamic variables."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You include both a plain-text and HTML version of a receipt using `Content-Type: multipart/mixed`. Recipients see plain text with the HTML attached as a downloadable file. Why?",
+      "options": [
+        { "id": "a", "text": "`multipart/mixed` tells clients all parts are distinct elements/attachments; `multipart/alternative` must be used for text+HTML equivalents" },
+        { "id": "b", "text": "The HTML part exceeded 100 bytes" },
+        { "id": "c", "text": "Apple Mail does not support HTML emails" },
+        { "id": "d", "text": "The email was missing a BIMI record" }
+      ],
+      "answer": ["a"],
+      "explanation": "`multipart/alternative` tells clients the parts are alternative representations of the same message; `multipart/mixed` is only for outer wrappers around attachments."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Your worker receives `550 5.1.1 User unknown` from a remote mail server. What should it do?",
+      "options": [
+        { "id": "a", "text": "Retry 5 times with exponential backoff" },
+        { "id": "b", "text": "Cancel retries immediately, mark the address invalid, and add it to a Suppression List" },
+        { "id": "c", "text": "Switch from DKIM to SPF" },
+        { "id": "d", "text": "Send the email again via `multipart/mixed`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`550 5.1.1` is a permanent Hard Bounce; retrying invalid addresses flags your sending IP as a spam harvester."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Transactional emails like payment receipts and password resets must always include a one-click `List-Unsubscribe` header so users can opt out of receipts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`List-Unsubscribe` is mandatory for marketing/bulk emails, whereas transactional receipts and security codes are triggered by explicit user actions and do not require unsubscribe."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of setting `X-Entity-Ref-ID: receipt-${invoiceId}` and logging sent event-recipient tuples?",
+      "options": [
+        { "id": "a", "text": "To enforce idempotency so worker retries never send duplicate receipts to the same customer" },
+        { "id": "b", "text": "To encrypt the SMTP connection" },
+        { "id": "c", "text": "To bypass DMARC checks" },
+        { "id": "d", "text": "To render a company logo in Gmail" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking a sent-email log and attaching a unique reference ID ensures at-least-once worker retries don't spam customers with duplicate receipts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which DNS query checks the DMARC policy for `example.com`?",
+      "options": [
+        { "id": "a", "text": "`nslookup -type=MX example.com`" },
+        { "id": "b", "text": "`nslookup -type=TXT _dmarc.example.com`" },
+        { "id": "c", "text": "`nslookup -type=A dmarc.example.com`" },
+        { "id": "d", "text": "`curl https://example.com/_dmarc`" }
+      ],
+      "answer": ["b"],
+      "explanation": "DMARC policies are published as DNS `TXT` records at the `_dmarc.<domain>` subdomain."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If an email has both a `text/plain` + `text/html` body AND a PDF invoice attachment, you should nest `multipart/alternative` inside an outer `multipart/mixed` wrapper.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The outer `multipart/mixed` holds the body and the PDF attachment, while the inner `multipart/alternative` lets the mail client choose between plain text and HTML."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does BIMI (Brand Indicators for Message Identification) require and provide?",
+      "options": [
+        { "id": "a", "text": "It replaces SPF and DKIM entirely" },
+        { "id": "b", "text": "A `TXT` record at `default._bimi` that displays a verified organization logo in supported mail clients" },
+        { "id": "c", "text": "Automatic retry backoff for SMTP timeouts" },
+        { "id": "d", "text": "Compression of MIME attachments" }
+      ],
+      "answer": ["b"],
+      "explanation": "BIMI builds on DMARC enforcement to display a verified brand logo next to the sender in supported inboxes like Gmail and Apple Mail."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In local development, how can you inspect raw MIME headers and multipart boundaries without sending real emails?",
+      "options": [
+        { "id": "a", "text": "Send to `noreply@gmail.com`" },
+        { "id": "b", "text": "Point `smtplib` at a local mock SMTP server like MailHog (port 1025) and query its HTTP API (port 8025)" },
+        { "id": "c", "text": "Disable `MIME-Version: 1.0`" },
+        { "id": "d", "text": "Run `celery-beat` on port 587" }
+      ],
+      "answer": ["b"],
+      "explanation": "MailHog captures outbound SMTP traffic locally and exposes `/api/v2/messages` so you can inspect exact headers and MIME boundaries."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A delivery SLA for transactional emails (like 2FA codes and password resets) is typically tolerant of 2-hour batch delays.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Transactional emails have critical sub-30-second p99 delivery SLAs because users are actively waiting on login codes, resets, or receipts."
+    }
+  ]
+}

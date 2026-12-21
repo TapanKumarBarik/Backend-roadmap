@@ -1,7 +1,30 @@
 # OAuth 2.0 and OpenID Connect (OIDC): Delegated Auth & Identity Federation
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 4 of 9** · Prerequisites: Sessions & cookies (`01-sessions-and-cookies`), JWT deep dive (`02-jwt-deep-dive`)
+
+> [!sixty]
+> 1. **OAuth 2.0 is authorization; OIDC is authentication.** OAuth 2.0 issues `access_token`s for resource APIs; OpenID Connect adds a signed `id_token` JWT proving who the user is to your app.
+> 2. **Never use a third-party `access_token` as login proof.** Accepting a provider's access token without checking `id_token` audience (`aud == your_client_id`) enables confused-deputy token replay.
+> 3. **PKCE (`S256`) is mandatory for every Auth Code flow.** Even confidential server-side backends need PKCE to bind the browser authorization redirect to the server's `/token` exchange and stop code injection.
+> 4. **Always bind a random `state` parameter to the user's session.** Omitting `state` lets an attacker force a victim's browser to link the attacker's OAuth account (Login/Link CSRF).
+> 5. **Lock down `redirect_uri` to exact string matches.** Wildcard redirect patterns (`https://*.company.com/*`) let open redirectors on forgotten subdomains exfiltrate authorization codes.
+
 > [!TIP]
 > **The Golden Rule:** OAuth 2.0 is for **authorization** (delegated access to APIs); OpenID Connect (OIDC) is for **authentication** (proving who the user is). Never use an access token as proof of identity—use the OIDC `id_token`. Always enforce **PKCE (Proof Key for Code Exchange)** on authorization code flows, and always bind a cryptographically random `state` parameter to the user's session to eliminate Cross-Site Request Forgery (CSRF).
+
+## Roadmap
+
+Modern applications rarely own every identity—they delegate login to Google, GitHub, or enterprise Okta via OIDC and access third-party APIs via OAuth 2.0. Getting `state`, PKCE, `redirect_uri`, or token audience validation wrong leads directly to account takeover.
+
+After this lecture you will be able to:
+- Distinguish OAuth 2.0 (`access_token` for APIs) from OpenID Connect (`id_token` for user identity).
+- Trace the Authorization Code Flow with PKCE (`code_verifier` and `S256` `code_challenge`) end-to-end.
+- Prevent OAuth callback CSRF and authorization code injection using single-use `state` and PKCE.
+- Select the right grant type (Auth Code + PKCE vs. Client Credentials) and avoid deprecated Implicit and Password grants.
+
+> [!key]
+> Use Authorization Code + PKCE with a session-bound `state` and exact `redirect_uri` matching for user logins, verify `id_token` (`aud`, `iss`, `exp`) for identity, and use Client Credentials for machine-to-machine APIs.
 
 ---
 
@@ -63,6 +86,12 @@ sequenceDiagram
 | **Refresh Token** | Exchanging expired access tokens | Dependent on client type | Refresh Token Rotation, replay detection |
 | **Implicit Grant** | **DEPRECATED & PROHIBITED** | No | Replaced by Auth Code + PKCE (RFC 8252) |
 | **Password Grant** | **DEPRECATED & PROHIBITED** | Yes | Anti-pattern: forces app to handle raw user credentials |
+
+> [!model]
+> Think of **OAuth 2.0** like a **valet key** for your car: it lets the valet open the door and drive (scoped `access_token`), without proving who owns the car. **OpenID Connect (OIDC)** adds a **notarized driver's license** (`id_token`) stamped specifically for the restaurant (`aud: your_client_id`).
+
+> [!pitfall]
+> **Omitting `state` or allowing wildcard `redirect_uri`s (`https://*.company.com/*`).** Without `state`, an attacker can trick a logged-in victim into completing the attacker's OAuth callback and linking the attacker's social account to the victim's profile. With wildcard `redirect_uri`s, any open redirect on a forgotten staging subdomain leaks authorization codes to attackers.
 
 ---
 
@@ -419,6 +448,82 @@ Content-Type: application/json
 **Scenario:** An identity provider configuration sets the allowed redirect URI to a broad regex pattern: `https://*.company.com/*`. What critical exploit does this permit?
 
 **Correct Analysis:** Token / Code Exfiltration. If an attacker discovers an open redirector or an arbitrary file upload vulnerability on any staging or legacy subdomain (e.g., `https://dev-wiki.company.com/redirect?to=attacker.com`), they can set `redirect_uri` to that subdomain. The IdP redirects the user's authorization code to the vulnerable subdomain, which immediately bounces the code to the attacker's server. Redirect URIs must be exact, strict string matches (e.g., `https://app.company.com/v1/auth/callback`).
+</details>
+
+---
+
+> [!cheatsheet] OAuth 2.0 & OIDC — Master Cheat Sheet
+> ### 1. OAuth 2.0 vs OIDC
+> - **OAuth 2.0 (`access_token`):** Delegated authorization to Resource Server APIs (`Bearer`).
+> - **OIDC (`id_token`):** Signed JWT proving user identity to the Client App (`aud == client_id`).
+>
+> ### 2. Grant Types & Security Controls
+> - **User Login (Web/Mobile/SPA):** Authorization Code + PKCE (`code_challenge_method=S256`) + random `state`.
+> - **Machine-to-Machine (M2M):** `client_credentials` grant with KMS-backed secrets or mTLS.
+> - **Banned Grants:** Implicit (`response_type=token`) and Resource Owner Password Credentials (ROPC).
+>
+> ### 3. Production Checklist
+> - [ ] Enforce exact string matching on `redirect_uri` (never wildcards)
+> - [ ] Generate single-use cryptographic `state` bound to an `HttpOnly` session/cookie
+> - [ ] Require PKCE (`S256`) for both public and confidential clients
+> - [ ] Verify `id_token` signature (via JWKS), `iss`, `aud` (`client_id`), `exp`, and `nonce`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between OAuth 2.0 and OpenID Connect (OIDC), and why can't you just use an OAuth access token to log a user in?**  
+> OAuth 2.0 is an authorization framework that issues `access_token`s intended for a resource server API. OIDC layers identity authentication on top of OAuth 2.0 by issuing a signed `id_token` JWT whose `aud` is your `client_id`. If your backend accepts a third-party `access_token` directly as login proof without verifying audience, an attacker can replay a valid access token minted for *their own* app against your backend.
+
+> [!interview]
+> **Why is PKCE (`code_challenge_method=S256`) recommended even for confidential server-side web apps that already have a `client_secret`?**  
+> A `client_secret` only authenticates the application itself at the `/token` endpoint; it does not bind the initial browser `/authorize` redirect to the backend's `/token` exchange. PKCE ties the specific user-agent transaction to the token exchange via a per-flow `code_verifier`, preventing Authorization Code Injection attacks.
+
+> [!interview]
+> **How does the `state` parameter stop OAuth CSRF attacks?**  
+> Before redirecting to the IdP, the client generates a high-entropy random `state`, stores it in the user's `HttpOnly` session, and sends it to `/authorize`. On callback, the server checks that the returned `state` matches the session's stored value (and deletes it so it is single-use). This stops an attacker from feeding their own `code` into a victim's browser callback to link the attacker's IdP account to the victim.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OAuth 2.0 & OIDC Quiz](/practice/quiz/backend-auth-oauth2-and-oidc/).
+
+<details>
+<summary><strong>1. Which token in an OIDC flow proves the user's identity to the client application?</strong></summary>
+
+The `id_token` (always a signed JWT whose `aud` claim must match your registered `client_id`).
+</details>
+
+<details>
+<summary><strong>2. What does PKCE stand for, and what hash method should be used?</strong></summary>
+
+Proof Key for Code Exchange (RFC 7636), using `code_challenge_method=S256` (`BASE64URL(SHA256(code_verifier))`).
+</details>
+
+<details>
+<summary><strong>3. Why are the Implicit Grant and Resource Owner Password Credentials (ROPC) grant deprecated?</strong></summary>
+
+Implicit exposes tokens directly in browser URL fragments/history without sender-constraining, and ROPC forces third-party apps to handle raw user passwords. Both are replaced by Authorization Code + PKCE.
+</details>
+
+<details>
+<summary><strong>4. What attack becomes possible if an IdP allows wildcard redirect URIs like <code>https://*.company.com/*</code>?</strong></summary>
+
+Authorization code or token exfiltration via an open redirector on any forgotten staging or legacy subdomain.
+</details>
+
+<details>
+<summary><strong>5. Which OAuth 2.0 grant is designed for daemon-to-daemon or microservice-to-microservice calls with no human user?</strong></summary>
+
+The `client_credentials` grant.
+</details>
+
+<details>
+<summary><strong>6. What HTTP status should the OAuth callback return if the incoming <code>state</code> parameter does not match the user's stored session state?</strong></summary>
+
+`400 Bad Request` (rejecting the flow immediately and aborting the token exchange).
 </details>
 
 ---

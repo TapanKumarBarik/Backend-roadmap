@@ -1,0 +1,213 @@
+{
+  "title": "Request Context",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/02-api-layer-and-request-handling/05-request-context/README.md",
+  "description": "Request-scoped state isolation, AsyncLocalStorage, Go context.Context cancellation and deadlines, custom contextKey types, and FastAPI yield teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What catastrophic bug occurs when `CURRENT_USER` is stored in a module-level global variable in an HTTP server?",
+      "options": [
+        { "id": "a", "text": "TLS certificates expire early" },
+        { "id": "b", "text": "Concurrent requests overwrite the global variable, causing cross-account data leaks and misattributed actions" },
+        { "id": "c", "text": "JSON keys become uppercase" },
+        { "id": "d", "text": "Database indexes are dropped" }
+      ],
+      "answer": ["b"],
+      "explanation": "While Thread 1 awaits I/O for Alice, Thread 2 overwrites `CURRENT_USER` with Bob, causing Alice's operation to execute under Bob's identity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is calling `db.QueryContext(context.Background(), ...)` inside a Go HTTP handler an operational hazard?",
+      "options": [
+        { "id": "a", "text": "`context.Background()` is never canceled, so abandoned queries continue running after clients disconnect and saturate the DB pool" },
+        { "id": "b", "text": "`context.Background()` disables prepared statements" },
+        { "id": "c", "text": "`context.Background()` only works on localhost" },
+        { "id": "d", "text": "`context.Background()` forces HTTP/1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing `r.Context()` propagates client disconnects and request deadlines to Postgres; `context.Background()` severs that cancellation link."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Go, why should context keys be defined as an unexported custom type (`type contextKey string`) instead of raw strings?",
+      "options": [
+        { "id": "a", "text": "Raw strings cause syntax errors in `context.WithValue`" },
+        { "id": "b", "text": "To prevent key collisions across independent packages that might both use `\"user\"`" },
+        { "id": "c", "text": "Custom types are automatically serialized to JSON headers" },
+        { "id": "d", "text": "Go garbage collects raw string keys immediately" }
+      ],
+      "answer": ["b"],
+      "explanation": "`context.WithValue` checks both type and value, so an unexported package-local type guarantees namespace isolation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Node.js built-in from `node:async_hooks` isolates per-request context across asynchronous `await` boundaries without passing parameters everywhere?",
+      "options": [
+        { "id": "a", "text": "EventEmitter" },
+        { "id": "b", "text": "AsyncLocalStorage" },
+        { "id": "c", "text": "Buffer" },
+        { "id": "d", "text": "Cluster" }
+      ],
+      "answer": ["b"],
+      "explanation": "`AsyncLocalStorage` binds a scoped store to an async execution chain via `.run(context, callback)` and `.getStore()`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of the following does NOT belong in Request Context?",
+      "options": [
+        { "id": "a", "text": "Distributed Trace / Request ID" },
+        { "id": "b", "text": "Authenticated User / Tenant ID" },
+        { "id": "c", "text": "Global application configuration and database connection URLs" },
+        { "id": "d", "text": "Request deadline / timeout" }
+      ],
+      "answer": ["c"],
+      "explanation": "Global app configuration belongs in application-level singletons, not per-request context."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you avoid using Request Context as a generic bag for optional function arguments?",
+      "options": [
+        { "id": "a", "text": "It hides dependencies and weakens compile-time type safety; keep function signatures explicit" },
+        { "id": "b", "text": "Context values are limited to 16 bytes" },
+        { "id": "c", "text": "Context is cleared on every `if` statement" },
+        { "id": "d", "text": "Databases reject queries with context" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing business parameters explicitly in function signatures keeps code readable, testable, and type-safe."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Go, why must `defer cancel()` be called right after `ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)`?",
+      "options": [
+        { "id": "a", "text": "To immediately abort the HTTP response" },
+        { "id": "b", "text": "To release timer and context resources as soon as the handler returns, avoiding leaks" },
+        { "id": "c", "text": "To commit the SQL transaction" },
+        { "id": "d", "text": "To flush stdout logs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Calling `defer cancel()` ensures the underlying timer is cleaned up promptly if the handler finishes before the 5-second deadline."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In FastAPI, how does a `yield` dependency (`try: yield session finally: session.close()`) prevent DB connection leaks on unhandled exceptions?",
+      "options": [
+        { "id": "a", "text": "FastAPI retries the handler infinitely" },
+        { "id": "b", "text": "Python guarantees the `finally` block executes during stack unwinding even if the handler raises an exception" },
+        { "id": "c", "text": "The OS closes all sockets on any Python error" },
+        { "id": "d", "text": "Pydantic serializes the exception into the database" }
+      ],
+      "answer": ["b"],
+      "explanation": "Generator dependencies run teardown code after `yield` inside `finally:` regardless of whether the route succeeded or raised."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Go `reportHandler`, what error does `ctx.Err()` return when the client closes the HTTP connection mid-query?",
+      "options": [
+        { "id": "a", "text": "context.Canceled" },
+        { "id": "b", "text": "io.EOF" },
+        { "id": "c", "text": "http.ErrServerClosed" },
+        { "id": "d", "text": "sql.ErrNoRows" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the client disconnects, `net/http` cancels the request context so `ctx.Err() == context.Canceled`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in the Zombie Query Meltdown when 50 users each click 'Refresh' 5 times on a slow 30-second report without context cancellation?",
+      "options": [
+        { "id": "a", "text": "Postgres automatically deduplicates identical SQL strings" },
+        { "id": "b", "text": "250 concurrent 30-second queries pile up, saturating connection pools and driving DB CPU to 100%" },
+        { "id": "c", "text": "The browser caches the 30-second response" },
+        { "id": "d", "text": "The load balancer returns 201 Created" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without context cancellation, abandoned HTTP requests leave their SQL queries running to completion in Postgres."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which of these IS a valid use case for storing state in Request Context?",
+      "options": [
+        { "id": "a", "text": "A scoped database transaction so multiple service methods share the same atomic unit of work" },
+        { "id": "b", "text": "The application's Stripe API secret key" },
+        { "id": "c", "text": "A pagination page_size parameter for a single repository method" },
+        { "id": "d", "text": "Static HTML templates" }
+      ],
+      "answer": ["a"],
+      "explanation": "A request-scoped transaction, trace ID, authenticated identity, and deadline are classic request-context concerns."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `curl`, which flag simulates a client timing out after 1 second to test server-side cancellation?",
+      "options": [
+        { "id": "a", "text": "curl -v" },
+        { "id": "b", "text": "curl -m 1" },
+        { "id": "c", "text": "curl -I" },
+        { "id": "d", "text": "curl -X POST" }
+      ],
+      "answer": ["b"],
+      "explanation": "`curl -m 1` (`--max-time 1`) drops the client connection after 1 second, triggering server-side context cancellation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Go `net/http`, how do you attach a derived context `ctxWithTimeout` to an existing `*http.Request`?",
+      "options": [
+        { "id": "a", "text": "r.Context = ctxWithTimeout" },
+        { "id": "b", "text": "r.WithContext(ctxWithTimeout)" },
+        { "id": "c", "text": "context.Attach(r, ctxWithTimeout)" },
+        { "id": "d", "text": "w.SetContext(ctxWithTimeout)" }
+      ],
+      "answer": ["b"],
+      "explanation": "`r.WithContext(ctxWithTimeout)` returns a shallow copy of the request with the new context attached."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Node.js, `asyncLocalStorage.getStore()` returns `undefined` if called outside an active `asyncLocalStorage.run(...)` scope.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Always guard `if (!store)` in case a service function is called from a background job or test outside HTTP middleware."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Storing `userId` in `AsyncLocalStorage` is safe under concurrent Node.js async requests because each `run()` call isolates its own store.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Node's `AsyncLocalStorage` tracks async continuations per `run()` invocation without cross-request leakage."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What HTTP status code does the Go `reportHandler` return when a query fails due to a server-side timeout rather than client disconnect?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "504 Gateway Timeout" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["c"],
+      "explanation": "`http.StatusGatewayTimeout` (`504`) signals that the upstream database/service operation timed out."
+    }
+  ]
+}

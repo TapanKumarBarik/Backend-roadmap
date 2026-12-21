@@ -1,7 +1,30 @@
 # Querying and Joins: Relational Algebra & Query Execution Order
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 3 of 12** · Prerequisites: [00-relational-vs-non-relational](../00-relational-vs-non-relational/README.md), [01-acid-and-cap-theorem](../01-acid-and-cap-theorem/README.md)
+
+> [!sixty]
+> 1. **SQL executes in logical order, not lexical order.** The engine evaluates `FROM` -> `JOIN` -> `WHERE` -> `GROUP BY` -> `HAVING` -> `SELECT` -> `DISTINCT` -> `ORDER BY` -> `LIMIT`, which explains why `WHERE` cannot reference `SELECT` aliases or aggregates.
+> 2. **Putting right-table filters in `WHERE` breaks `LEFT JOIN`.** Filtering `o.status = 'COMPLETED'` in `WHERE` discards `NULL`-padded rows and silently turns a `LEFT JOIN` into an `INNER JOIN`; keep right-table conditions in `ON`.
+> 3. **Joining two `1:N` child tables causes row multiplication.** Joining `subscriptions` (3 rows) and `support_tickets` (4 rows) produces 12 Cartesian rows per customer and inflates `SUM()` by 3x–4x; pre-aggregate each child in a CTE first.
+> 4. **Three-valued logic makes `NOT IN` brittle with `NULL`.** A single `NULL` inside a `NOT IN (...)` subquery makes the entire predicate evaluate to `UNKNOWN`, returning zero rows—prefer `NOT EXISTS`.
+> 5. **Window functions and `LATERAL` joins replace awkward self-joins.** Use `DENSE_RANK() OVER (...)` for rankings without collapsing rows, and `LEFT JOIN LATERAL (... LIMIT 1)` for Top-N per group.
+
 > [!TIP]
 > **The Golden Rule:** SQL is written declaratively, but executed procedurally. Always understand the **Logical Query Processing Order** (`FROM` $\rightarrow$ `JOIN` $\rightarrow$ `WHERE` $\rightarrow$ `GROUP BY` $\rightarrow$ `HAVING` $\rightarrow$ `SELECT` $\rightarrow$ `ORDER BY` $\rightarrow$ `LIMIT`). Never put right-table filters in the `WHERE` clause of a `LEFT JOIN` unless you intend to convert it into an `INNER JOIN`, and always watch for **row multiplication** distorting aggregates.
+
+## Roadmap
+
+Most SQL correctness bugs—overbilled invoices, missing zero-order customers, and empty `NOT IN` results—come from reading SQL top-to-bottom instead of following the engine's execution pipeline.
+
+After this lecture you will be able to:
+- Trace any SQL query through the 8-step logical execution order from `FROM`/`JOIN` through `LIMIT`.
+- Choose the right join type (`INNER`, `LEFT`, `FULL`, `CROSS`, `LATERAL`) and place predicates in `ON` vs. `WHERE` accurately.
+- Prevent Cartesian row-multiplication bugs in multi-table aggregations using pre-aggregated CTEs.
+- Avoid SQL three-valued logic traps in `NOT IN` subqueries and write Top-N per group queries with `LATERAL` and window functions.
+
+> [!key]
+> Reason about SQL in logical execution order (`FROM` -> `WHERE` -> `GROUP BY` -> `HAVING` -> `SELECT` -> `ORDER BY` -> `LIMIT`), pre-aggregate independent `1:N` branches before joining, and use `NOT EXISTS` instead of `NOT IN` when `NULL`s are possible.
 
 ---
 
@@ -34,6 +57,12 @@ flowchart TD
     class Step5,Step6,Step7 stage;
     class Step8 final;
 ```
+
+> [!model]
+> Think of the **SQL execution pipeline** as an **assembly line**: `FROM`/`JOIN` builds the raw parts tray, `WHERE` tosses defective individual parts, `GROUP BY` packs parts into boxes, `HAVING` discards whole boxes, `SELECT` labels what goes on the manifest, and `ORDER BY`/`LIMIT` sorts and ships the top N boxes.
+
+> [!pitfall]
+> **Joining two independent `1:N` child tables before aggregating.** Joining `customers` to both `subscriptions` and `support_tickets` in one flat query creates a Cartesian product between the children, silently multiplying every `SUM()` and `COUNT()`.
 
 ---
 
@@ -362,6 +391,82 @@ Because any equality comparison with `NULL` yields `UNKNOWN`, the boolean `AND` 
 - [PostgreSQL Documentation: Chapter 7. Queries (Table Expressions & Joins)](https://www.postgresql.org/docs/current/queries-table-expressions.html)
 - [Use The Index, Luke: SQL Joins and Performance](https://use-the-index-luke.com/)
 - [Modern SQL: LATERAL Joins & Window Functions](https://modern-sql.com/)
+
+---
+
+> [!cheatsheet] Querying and Joins — Master Cheat Sheet
+> ### 1. Logical Query Execution Order
+> - **1. `FROM` / `JOIN` -> 2. `WHERE` -> 3. `GROUP BY` -> 4. `HAVING` -> 5. `SELECT` -> 6. `DISTINCT` -> 7. `ORDER BY` -> 8. `LIMIT`.**
+> - Filter individual rows in `WHERE`; filter post-grouping aggregates in `HAVING`.
+>
+> ### 2. Join & Subquery Rules
+> - **`LEFT JOIN` filters:** Put right-table filters in `ON`, not `WHERE` (otherwise `NULL` rows drop).
+> - **Multiple `1:N` joins:** Pre-aggregate each child table in a CTE before joining to avoid row multiplication.
+> - **Anti-joins:** Prefer `NOT EXISTS` over `NOT IN` when the subquery column can contain `NULL`.
+>
+> ### 3. SQL Review Checklist
+> - [ ] Verify every `LEFT JOIN` right-table condition lives in `ON` unless an inner join is intended
+> - [ ] Check whether joining multiple `1:N` tables inflates `SUM()` or `COUNT()`
+> - [ ] Replace `NOT IN (subquery)` with `NOT EXISTS` on nullable foreign keys
+> - [ ] Use `LATERAL` joins or window functions (`DENSE_RANK()`) for Top-N per group queries
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `SELECT category, COUNT(*) FROM products WHERE COUNT(*) > 10 GROUP BY category` fail, and how do you fix it?**  
+> Under SQL's logical execution order, `WHERE` runs before `GROUP BY`, so `COUNT(*)` has not been computed yet. Move the aggregate predicate to `HAVING COUNT(*) > 10`, which executes after grouping.
+
+> [!interview]
+> **A reporting query joins `customers` to both `subscriptions` and `support_tickets` and `SUM(monthly_price_cents)` is 4x too high. Why?**  
+> Joining two independent one-to-many child tables creates a Cartesian product per customer (3 subscriptions x 4 tickets = 12 intermediate rows). Fix it by pre-aggregating each child table in its own CTE (`GROUP BY customer_id`) before `LEFT JOIN`ing them to `customers`.
+
+> [!interview]
+> **Why can `WHERE id NOT IN (SELECT customer_id FROM blacklisted_users)` return zero rows even when valid customers exist?**  
+> SQL uses three-valued logic (`TRUE`, `FALSE`, `UNKNOWN`). If `blacklisted_users.customer_id` contains even one `NULL`, `id != NULL` evaluates to `UNKNOWN`, making the entire `AND` chain `UNKNOWN` for every row. Use `NOT EXISTS` or filter `WHERE customer_id IS NOT NULL`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Querying and Joins Quiz](/practice/quiz/backend-db-querying-and-joins/).
+
+<details>
+<summary><strong>1. In what order does SQL logically evaluate <code>HAVING</code>, <code>WHERE</code>, <code>ORDER BY</code>, and <code>FROM</code>?</strong></summary>
+
+`FROM` -> `WHERE` -> `HAVING` -> `ORDER BY`.
+</details>
+
+<details>
+<summary><strong>2. What happens if you write <code>LEFT JOIN orders o ON o.customer_id = c.id WHERE o.status = 'COMPLETED'</code>?</strong></summary>
+
+Customers without any orders have `o.status = NULL`, which fails the `WHERE` predicate—silently converting the `LEFT JOIN` into an `INNER JOIN`.
+</details>
+
+<details>
+<summary><strong>3. How do you prevent row multiplication when summing metrics from two separate <code>1:N</code> tables?</strong></summary>
+
+Pre-aggregate each child table in its own CTE (or derived subquery) grouped by the parent key before joining them to the parent table.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>DENSE_RANK() OVER (ORDER BY SUM(o.total_cents) DESC)</code> work alongside <code>GROUP BY</code>?</strong></summary>
+
+Window functions execute during the `SELECT` phase (Step 5), *after* `GROUP BY` (Step 3) and `HAVING` (Step 4) have already aggregated the rows.
+</details>
+
+<details>
+<summary><strong>5. When is a <code>LEFT JOIN LATERAL</code> ideal compared to a regular join?</strong></summary>
+
+When you need a correlated Top-N per group query (such as fetching each customer's single most recent order using `ORDER BY created_at DESC LIMIT 1`).
+</details>
+
+<details>
+<summary><strong>6. What happens if you omit the join condition in <code>SELECT * FROM users, orders</code>?</strong></summary>
+
+The engine performs an unconditional `CROSS JOIN` (Cartesian product), multiplying every row in `users` by every row in `orders` and risking temporary disk spill or OOM.
+</details>
 
 ---
 

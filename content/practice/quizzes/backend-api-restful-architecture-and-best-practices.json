@@ -1,0 +1,213 @@
+{
+  "title": "RESTful Architecture and Best Practices",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices/README.md",
+  "description": "Richardson Maturity Model (Levels 0-3), plural resource nouns, avoiding POST Soup, Shallow Nesting Rule, sub-resource transitions, and HATEOAS _links.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Richardson Maturity Model, what characterizes Level 0 (POX)?",
+      "options": [
+        { "id": "a", "text": "Plural nouns with GET, POST, PUT, DELETE" },
+        { "id": "b", "text": "A single URI endpoint (e.g. POST /api) used for every action" },
+        { "id": "c", "text": "Dynamic _links hypermedia controls" },
+        { "id": "d", "text": "OpenAPI 3.1 contracts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Level 0 uses HTTP merely as a tunnel with one URI and one verb (`POST`) for all RPC operations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Richardson Maturity Model level introduces standard HTTP verbs (`GET`, `POST`, `PUT`, `DELETE`) and semantic status codes?",
+      "options": [
+        { "id": "a", "text": "Level 0" },
+        { "id": "b", "text": "Level 1" },
+        { "id": "c", "text": "Level 2" },
+        { "id": "d", "text": "Level 3" }
+      ],
+      "answer": ["c"],
+      "explanation": "Level 2 combines distinct resource URIs with standard HTTP verbs and status codes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did the RPC 'POST Soup' API (`POST /api/getUserData`, `POST /api/getCatalogItems`) crash the primary database even with 5 idle read-replicas?",
+      "options": [
+        { "id": "a", "text": "POST requests are unsafe/non-idempotent, so load balancers and poolers cannot route them to read-replicas" },
+        { "id": "b", "text": "Read-replicas only accept XML" },
+        { "id": "c", "text": "GET requests bypass TCP handshakes" },
+        { "id": "d", "text": "POST bodies are encrypted by the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP specifies `POST` as state-mutating, preventing ALBs, CDNs, and PgBouncer from caching or routing reads to replicas."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How much did primary database load drop after refactoring read endpoints from `POST` to RESTful `GET`?",
+      "options": [
+        { "id": "a", "text": "5%" },
+        { "id": "b", "text": "20%" },
+        { "id": "c", "text": "82%" },
+        { "id": "d", "text": "0%" }
+      ],
+      "answer": ["c"],
+      "explanation": "Routing `GET` requests to the 5 read-replicas dropped primary database load by 82%."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which URL follows the Shallow Nesting Rule (max 1 level deep) when fetching a specific task whose ID (`102`) is already known?",
+      "options": [
+        { "id": "a", "text": "GET /orgs/1/departments/4/teams/12/projects/99/tasks/102" },
+        { "id": "b", "text": "GET /tasks/102" },
+        { "id": "c", "text": "POST /getTask?id=102" },
+        { "id": "d", "text": "GET /projects/99/teams/12/tasks/102" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use 1-level nesting (`GET /projects/99/tasks`) for scoped collections, and access individual items directly by unique ID (`GET /tasks/102`)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `/orgs/10/departments/4/teams/12/users/99/roles/2` an architectural antipattern?",
+      "options": [
+        { "id": "a", "text": "It couples URLs to internal DB foreign keys, complicates regex routing, and breaks if a user moves teams" },
+        { "id": "b", "text": "HTTP URLs cannot contain more than 3 slashes" },
+        { "id": "c", "text": "TLS 1.3 rejects paths longer than 20 characters" },
+        { "id": "d", "text": "JSON cannot serialize nested IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep nesting creates brittle 120-character URLs tied to mutable organizational hierarchies."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should a non-CRUD action like 'cancel order 42' be modeled in a RESTful API?",
+      "options": [
+        { "id": "a", "text": "POST /v1/orders/cancelOrder?id=42" },
+        { "id": "b", "text": "POST /v1/orders/42/cancellations (or PATCH /v1/orders/42 with {\"status\": \"cancelled\"})" },
+        { "id": "c", "text": "GET /v1/orders/42/cancel" },
+        { "id": "d", "text": "PUT /v1/cancel" }
+      ],
+      "answer": ["b"],
+      "explanation": "Modeling state transitions as sub-resource creation (`POST .../cancellations`) or controlled `PATCH` keeps URLs noun-based."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do REST APIs standardize on plural nouns (`/v1/users/42`) instead of singular nouns (`/v1/user/42`)?",
+      "options": [
+        { "id": "a", "text": "Singular nouns are invalid in OpenAPI 3.1" },
+        { "id": "b", "text": "Plural nouns provide unambiguous grammar across collection endpoints (`GET /users`) and single items (`GET /users/42`)" },
+        { "id": "c", "text": "Databases require plural table names" },
+        { "id": "d", "text": "Browsers lowercase plural nouns automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "`/users` naturally represents the collection set, while `/users/42` addresses a member of that collection."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the primary architectural benefit of HATEOAS (Richardson Level 3 `_links`)?",
+      "options": [
+        { "id": "a", "text": "Clients don't have to hardcode business state-machine rules because the backend returns valid next actions dynamically" },
+        { "id": "b", "text": "It eliminates the need for HTTPS" },
+        { "id": "c", "text": "It compresses JSON by 90%" },
+        { "id": "d", "text": "It replaces SQL databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "With `_links`, the frontend checks `if (order._links.cancel)` instead of duplicating backend permission and status rules."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `Content-Type` header is used in the Go example for a response containing HAL hypermedia `_links`?",
+      "options": [
+        { "id": "a", "text": "application/hal+json" },
+        { "id": "b", "text": "text/csv" },
+        { "id": "c", "text": "application/xml" },
+        { "id": "d", "text": "multipart/form-data" }
+      ],
+      "answer": ["a"],
+      "explanation": "HAL (Hypertext Application Language) responses use `Content-Type: application/hal+json`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which RESTful endpoint replaces the RPC antipattern `POST /transferMoneyBetweenAccounts`?",
+      "options": [
+        { "id": "a", "text": "GET /v1/transferMoney" },
+        { "id": "b", "text": "POST /v1/transfers" },
+        { "id": "c", "text": "DELETE /v1/accounts/money" },
+        { "id": "d", "text": "POST /v1/doTransfer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Modeling a transfer as a noun resource (`POST /v1/transfers`) creates an auditable transfer resource."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the RESTful card-freeze scenario, what status code should `POST /v1/cards/491/freezes` return on success?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "201 Created" },
+        { "id": "c", "text": "304 Not Modified" },
+        { "id": "d", "text": "405 Method Not Allowed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Creating a new `freeze` sub-resource returns `201 Created` with the created freeze record."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Richardson Maturity Model, what distinguishes Level 1 from Level 0?",
+      "options": [
+        { "id": "a", "text": "Level 1 introduces distinct resource URIs, even though it still uses POST for everything" },
+        { "id": "b", "text": "Level 1 uses GraphQL" },
+        { "id": "c", "text": "Level 1 adds HATEOAS `_links`" },
+        { "id": "d", "text": "Level 1 removes JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Level 1 breaks the single `/api` endpoint into individual resource URIs, while Level 2 adds proper HTTP verbs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "REST is a specific Python/Go library rather than an architectural style.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. REST (Representational State Transfer) is an architectural style defined by Roy Fielding."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using `GET` for state-mutating operations like deleting a user (`GET /users/42/delete`) violates HTTP safety semantics.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. `GET` must be safe and read-only; crawlers, pre-fetchers, and caches assume `GET` never mutates state."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the HATEOAS Go example, which `_links` are returned when an order's status is `pending_payment`?",
+      "options": [
+        { "id": "a", "text": "Only tracking" },
+        { "id": "b", "text": "self, payment, and cancel" },
+        { "id": "c", "text": "Only delete" },
+        { "id": "d", "text": "An empty object" }
+      ],
+      "answer": ["b"],
+      "explanation": "While `pending_payment`, the backend exposes `self`, `payment` (`POST .../payments`), and `cancel` (`POST .../cancellations`)."
+    }
+  ]
+}

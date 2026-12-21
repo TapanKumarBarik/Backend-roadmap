@@ -1,5 +1,28 @@
 # Module 01: Task Dependencies and Groups
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 2 of 16** · Prerequisites: [00-task-queues-fundamentals](../00-task-queues-fundamentals/README.md)
+
+> [!sixty]
+> 1. **Model workflows as explicit DAGs at enqueue time.** Use Chains, Groups, and Chords rather than calling `.delay()` from inside running workers, which creates untraceable, unrecoverable pipelines.
+> 2. **Chains execute sequentially and pipe results.** In `A | B | C`, step `N`'s return value is passed to step `N+1`, and a failure in step `N` aborts all downstream steps.
+> 3. **Groups fan out in parallel; Chords add a barrier callback.** A Group runs tasks concurrently without a join step, while a Chord waits for every header task to succeed before invoking a single callback with all results.
+> 4. **Use `.si()` when a step should ignore upstream output.** Mutable signatures (`.s()`) prepend the previous task's return value as the first argument; immutable signatures (`.si()`) prevent `TypeError` argument-count crashes.
+> 5. **Chords require an active result backend.** The barrier counter lives in the result backend—disabling results (`task_ignore_result=True`) causes Chords to hang forever.
+
+## Roadmap
+
+Single background tasks cover simple fire-and-forget jobs, but real workflows—like charging a card, reserving multiple warehouse items in parallel, and generating a shipping label—require explicit coordination. This lesson shows how to compose deterministic task graphs without blocking workers or losing failure visibility.
+
+After this lecture you will be able to:
+- Choose between **Chains** (sequential), **Groups** (parallel fan-out), and **Chords** (fan-out + barrier synchronization) for multi-step workflows.
+- Explain why nested `.delay()` calls inside workers break error handling and compensation, and replace them with declarative DAGs + `.on_error()` callbacks.
+- Distinguish mutable signatures (`.s()`) from immutable signatures (`.si()`) to avoid argument-prepending bugs in chains.
+- Diagnose Chord deadlocks caused by disabled result backends or unhandled exceptions in header tasks.
+
+> [!key]
+> Declare multi-step background workflows upfront as Chains, Groups, and Chords backed by a persistent result store so failures abort cleanly, trigger compensation, and never strand partial state.
+
 Real-world background workflows rarely consist of a solitary, independent task. Fulfilling an order demands charging the customer's card, verifying and reserving warehouse inventory, generating a compliant shipping label, and dispatching a confirmation receipt. Each step depends strictly on the successful completion and output of the preceding step—you cannot print a tracking number that has not yet been generated. Conversely, transcoding an uploaded video into five discrete bitrates or rendering six thumbnail dimensions are embarrassingly parallel operations that should fan out simultaneously and aggregate before signaling completion.
 
 > [!TIP]
@@ -48,6 +71,12 @@ flowchart TD
 ```
 
 ### Complete Order Fulfillment Pipeline DAG
+
+> [!model]
+> Think of **Chain, Group, and Chord** like a **relay race, a sprint heat, and a triathlon relay**: a Chain passes a baton from runner to runner (`f(g(x))`); a Group starts all sprinters at once with no shared finish action; a Chord sends out multiple swimmers simultaneously and only starts the final cyclist once *every* swimmer touches the wall.
+
+> [!pitfall]
+> **Triggering `.delay()` inside a worker or forgetting `.si()` in a Chain.** Calling `next_task.delay()` inside a running worker hides the dependency from the orchestrator, so if the second task OOM-crashes, no compensation runs. Similarly, forgetting `.si()` on a downstream task that doesn't accept the prior task's return value triggers `TypeError` at runtime.
 
 An industrial workflow combining Chains, Groups, and Chords into a cohesive orchestration graph:
 
@@ -425,6 +454,83 @@ A **Chord** relies directly on the result backend to implement its barrier synch
 
 *Explanation:*
 No. In a standard Chord, if any header task raises an unhandled exception, the entire chord is considered failed; the barrier will **not** trigger the callback body task. To collect partial results, header tasks must handle their exceptions internally and return a structured failure result (e.g., `{"status": "ERROR", "reason": "invalid_format"}`) rather than raising, or you must inspect the individual group results directly.
+</details>
+
+---
+
+> [!cheatsheet] Task Dependencies & Groups — Master Cheat Sheet
+> ### 1. Orchestration Primitives
+> - **Chain (`A | B | C`):** Sequential execution; `A`'s output pipes into `B`; failure aborts downstream steps.
+> - **Group (`group([A, B, C])`):** Parallel fan-out; sibling failures do not abort other group members.
+> - **Chord (`chord(header, callback)`):** Parallel fan-out + barrier sync; callback receives a list of all header results only if *all* header tasks succeed.
+>
+> ### 2. Signatures & Failure Handling
+> - **`.s(args)` (Mutable):** Prepends previous step's return value as first argument.
+> - **`.si(args)` (Immutable):** Ignores previous step's return value; safe for side-effect steps.
+> - **`.on_error(errback)`:** Attaches compensation logic (e.g., refund on reservation failure).
+>
+> ### 3. Production Checklist
+> - [ ] Never call `.delay()` inside a worker to chain steps—declare the full DAG at enqueue time
+> - [ ] Ensure the result backend is enabled whenever using Chords (barrier counter lives there)
+> - [ ] Use `.si()` on chain steps that do not consume the preceding task's return value
+> - [ ] Return structured error dicts from Chord header tasks if partial results are acceptable
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is calling `step2.delay()` from inside `step1` an anti-pattern compared to declaring a Chain?**  
+> When `step1` manually enqueues `step2` and returns, `step1` sends `ACK` and disappears. There is no unified workflow handle or DAG tracking the pipeline—if `step2` OOM-crashes or exhausts retries, no orchestrator knows to trigger a compensation callback (like refunding a payment) for `step1`. Declaring `step1.s() | step2.s()` with `.on_error()` keeps the entire graph observable and triggers compensation automatically on failure.
+
+> [!interview]
+> **You deploy a Chord in Celery and notice simple tasks run fine, but every Chord hangs forever without running its callback. What is the most likely cause?**  
+> A Chord requires an active result backend (e.g., Redis) to store its atomic barrier synchronization counter and header return values. If `task_ignore_result = True` or the result backend is disabled/unreachable, header completion events are discarded, the barrier never reaches zero, and the callback deadlocks indefinitely.
+
+> [!interview]
+> **How do you handle a fan-out Chord where 9 of 10 tasks succeed and 1 fails, if you still want the callback to run and summarize the partial results?**  
+> By default, any unhandled exception in a Chord header cancels the callback. To collect partial results, catch expected exceptions inside each header task and return a structured status object (e.g., `{"status": "ERROR", "reason": "..."}`) instead of raising, so the barrier completes and the callback can inspect all 10 outcomes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Task Dependencies & Groups Quiz](/practice/quiz/backend-bg-task-dependencies-and-groups/).
+
+<details>
+<summary><strong>1. What is the key difference between a Group and a Chord?</strong></summary>
+
+A Group fans out tasks in parallel and returns their results independently, whereas a Chord fans out a parallel Group (header) and automatically triggers a single barrier callback task once every header task completes.
+</details>
+
+<details>
+<summary><strong>2. In a Celery Chain `task_a.s(10) | task_b.s(20)`, what arguments does `task_b` actually receive if `task_a` returns `99`?</strong></summary>
+
+`task_b(99, 20)` — because `.s()` is a mutable signature, the return value of `task_a` (`99`) is prepended as the first positional argument.
+</details>
+
+<details>
+<summary><strong>3. How do you prevent `task_a`'s return value from being passed into `task_b` in a Chain?</strong></summary>
+
+Use an immutable signature: `task_a.s(10) | task_b.si(20)`.
+</details>
+
+<details>
+<summary><strong>4. In BullMQ's `FlowProducer`, in what order do parent and child jobs execute?</strong></summary>
+
+Bottom-up: the parallel child jobs execute first, and the parent job runs as the barrier callback once all children finish, reading their outputs via `job.getChildrenValues()`.
+</details>
+
+<details>
+<summary><strong>5. If step 2 of a 4-step Chain raises an unhandled exception, what happens to steps 3 and 4?</strong></summary>
+
+They are aborted immediately and never executed; if an `.on_error()` errback is attached, that error handler runs instead.
+</details>
+
+<details>
+<summary><strong>6. Why does `task_ignore_result = True` break Chords?</strong></summary>
+
+Because the Chord barrier counter and header results are persisted in the result backend; ignoring results prevents the barrier from ever detecting that all header tasks finished.
 </details>
 
 ---

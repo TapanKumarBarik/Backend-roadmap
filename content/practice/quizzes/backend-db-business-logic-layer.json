@@ -1,0 +1,213 @@
+{
+  "title": "Business Logic Layer & Separation of Concerns",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/04-databases-and-data-layer/06-business-logic-layer-and-separation-of-concerns/README.md",
+  "description": "Clean Architecture dependency inversion, abstract repository interfaces, Unit of Work transaction boundaries, domain exceptions, DTO mapping, and avoiding leaked ORM sessions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Clean Architecture, which way must source-code dependencies point?",
+      "options": [
+        { "id": "a", "text": "From the Domain layer outward toward HTTP handlers and SQL drivers" },
+        { "id": "b", "text": "Strictly inward toward the Domain layer—Handlers and Repositories depend on Domain interfaces, not vice versa" },
+        { "id": "c", "text": "Directly from HTTP handlers to SQL tables" },
+        { "id": "d", "text": "Circularly between Services and Handlers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dependency Inversion keeps the Domain layer pure and independent of web frameworks and database engines."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Leaked ORM Session war story, why was a customer charged $450 while their order ended up marked `CANCELLED`?",
+      "options": [
+        { "id": "a", "text": "The cancel handler kept an ORM entity attached to an active session during a 4-second external refund API call, and its delayed `db.commit()` overwrote a concurrent `PAID` commit" },
+        { "id": "b", "text": "PostgreSQL deleted the `orders` table" },
+        { "id": "c", "text": "The Unit of Work rolled back both transactions" },
+        { "id": "d", "text": "DTO serialization failed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Intermingling external network calls with a live ORM session caused a race condition where the delayed commit silently overwrote the `PAID` state."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What problem does the Unit of Work (UoW) pattern solve?",
+      "options": [
+        { "id": "a", "text": "It replaces all SQL indexes with Redis" },
+        { "id": "b", "text": "It coordinates multiple repository operations inside one atomic `BEGIN ... COMMIT` transaction boundary" },
+        { "id": "c", "text": "It generates OpenAPI documentation" },
+        { "id": "d", "text": "It shards tables across regions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a Unit of Work, separate `repo.save()` calls commit independently and can leave partial state if a crash occurs mid-operation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should a domain service never import `HTTPException` from FastAPI or `express.Response`?",
+      "options": [
+        { "id": "a", "text": "It couples business rules to HTTP, preventing reuse in Kafka consumers, gRPC services, or CLI tools" },
+        { "id": "b", "text": "`HTTPException` cannot carry error messages" },
+        { "id": "c", "text": "Python forbids importing FastAPI outside `main.py`" },
+        { "id": "d", "text": "It disables `SELECT ... FOR UPDATE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain services should raise typed domain errors (`ErrInvalidOrderAction`, `DomainError`), leaving HTTP status mapping to the presentation layer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What are the two main risks of returning a raw SQLAlchemy ORM model directly from an API route handler?",
+      "options": [
+        { "id": "a", "text": "Accidental exposure of internal fields (`password_hash`, `stripe_customer_id`) and hidden lazy-loading N+1 queries during serialization" },
+        { "id": "b", "text": "It converts JSON into XML" },
+        { "id": "c", "text": "It drops foreign key constraints" },
+        { "id": "d", "text": "It disables TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Presentation layers should always map domain entities to explicit DTOs (e.g., Pydantic response models) to control exposed fields and avoid lazy queries."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which layer is responsible for HTTP request parsing, JSON serialization, cookies, and HTTP status codes (`400`, `404`, `422`)?",
+      "options": [
+        { "id": "a", "text": "Domain Layer (Services)" },
+        { "id": "b", "text": "Data Access Layer (Repositories)" },
+        { "id": "c", "text": "Presentation Layer (Handlers)" },
+        { "id": "d", "text": "Unit of Work" }
+      ],
+      "answer": ["c"],
+      "explanation": "The Presentation layer handles transport concerns (HTTP/JSON/status codes) and delegates business rules to Domain services."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Go `OrderService` example, what does `SqlUnitOfWork.Execute` do if the callback `fn(repo)` returns an error?",
+      "options": [
+        { "id": "a", "text": "It commits anyway" },
+        { "id": "b", "text": "It returns early without calling `tx.Commit()`, so `defer tx.Rollback()` aborts the transaction" },
+        { "id": "c", "text": "It retries 100 times" },
+        { "id": "d", "text": "It panics" }
+      ],
+      "answer": ["b"],
+      "explanation": "`defer tx.Rollback()` ensures any error returned by `fn(repo)` automatically rolls back the transaction."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Go `SqlOrderRepository.GetByID` method, why is `FOR UPDATE` included in the `SELECT` query?",
+      "options": [
+        { "id": "a", "text": "To lock the fetched order row for the duration of the Unit of Work transaction, preventing concurrent state overwrites" },
+        { "id": "b", "text": "To bypass the primary key index" },
+        { "id": "c", "text": "To convert the query to `READ UNCOMMITTED`" },
+        { "id": "d", "text": "To cache the row in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "`FOR UPDATE` serializes concurrent modifications to the same order until the UoW transaction commits or rolls back."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In Clean Architecture, the Data Access (Repository) layer is where SQL syntax, connection pools, and ORM-to-domain mapping belong.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Repositories encapsulate SQL/ORM details and map database rows into pure domain entities."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the TypeScript `OrderService` example, what happens when `cancelOrder` is called on an order with `status === 'PAID'`?",
+      "options": [
+        { "id": "a", "text": "It returns HTTP 500 directly" },
+        { "id": "b", "text": "It throws a typed `DomainError` with code `'INVALID_OPERATION'`" },
+        { "id": "c", "text": "It deletes the row from PostgreSQL" },
+        { "id": "d", "text": "It silently sets `status = 'CANCELLED'`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The domain service enforces the invariant and throws a typed `DomainError` without knowing anything about HTTP."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should third-party payment gateway HTTP calls be executed relative to a database Unit of Work transaction?",
+      "options": [
+        { "id": "a", "text": "Strictly outside (`before` or `after`) the database transaction—never inside `BEGIN ... COMMIT`" },
+        { "id": "b", "text": "Inside the repository's `SELECT ... FOR UPDATE` query" },
+        { "id": "c", "text": "Inside a database trigger" },
+        { "id": "d", "text": "While holding an `ACCESS EXCLUSIVE` table lock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping external network calls outside database transactions prevents connection pool exhaustion, MVCC bloat, and stale session overwrites."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Python Clean Architecture example, how is `OrderDomain` defined?",
+      "options": [
+        { "id": "a", "text": "As a SQLAlchemy `DeclarativeBase` table model" },
+        { "id": "b", "text": "As a pure Python `@dataclass` with domain methods like `cancel()` and zero ORM/framework imports" },
+        { "id": "c", "text": "As a FastAPI `APIRouter`" },
+        { "id": "d", "text": "As a raw SQL string" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pure domain entities encapsulate state transitions like `cancel()` without coupling to SQLAlchemy or FastAPI."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if a service deducts $50 from Account A and credits $50 to Account B by calling two separate auto-committing repository methods?",
+      "options": [
+        { "id": "a", "text": "A crash between the two calls leaves Account A debited and Account B uncredited (atomicity breach)" },
+        { "id": "b", "text": "PostgreSQL automatically merges the two independent transactions" },
+        { "id": "c", "text": "Both calls become faster with zero risk" },
+        { "id": "d", "text": "The Unit of Work rolls back both" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent commits break atomicity; a Unit of Work is needed to wrap both mutations in one transaction."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Domain Services should never contain SQL strings or import `asyncpg` / `pg` / `database/sql` drivers directly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Domain Services depend only on abstract repository interfaces, keeping SQL and driver details isolated in the Data Access layer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which error types are appropriate for the Data Access (Repository) layer to emit?",
+      "options": [
+        { "id": "a", "text": "HTTP `422 Unprocessable Entity`" },
+        { "id": "b", "text": "Database errors translated/wrapped into repository-level domain errors (e.g., `sql.ErrNoRows` -> `ErrOrderNotFound`)" },
+        { "id": "c", "text": "HTML error pages" },
+        { "id": "d", "text": "Raw stack traces returned to the browser" }
+      ],
+      "answer": ["b"],
+      "explanation": "Translating driver-specific errors like `sql.ErrNoRows` into `ErrOrderNotFound` keeps SQL implementation details out of the domain."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does Dependency Inversion make unit-testing business logic much faster?",
+      "options": [
+        { "id": "a", "text": "You can pass an in-memory mock/fake `OrderRepository` to `OrderService` without spinning up PostgreSQL" },
+        { "id": "b", "text": "It skips all assertions" },
+        { "id": "c", "text": "It disables `fsync` in production" },
+        { "id": "d", "text": "It compiles Go to Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `OrderService` depends only on the `OrderRepository` interface, unit tests can swap in an in-memory implementation in microseconds."
+    }
+  ]
+}

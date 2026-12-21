@@ -1,5 +1,28 @@
 # Module 00: Task Queues Fundamentals
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 1 of 16** · Prerequisites: Synchronous HTTP request/response lifecycle (Track 01), basic Redis and PostgreSQL familiarity
+
+> [!sixty]
+> 1. **Decouple slow I/O from HTTP threads.** Synchronous third-party calls (SMTP, PDF rendering, webhooks) tie up web worker threads and trigger cascading `504 Gateway Timeout` failures when downstream latency spikes.
+> 2. **Return `202 Accepted` with a task reference.** An ingestion endpoint validates input, commits database state, enqueues a lightweight job, and responds in milliseconds with a `task_id` or `poll_url`.
+> 3. **Pass primitive IDs, never live objects.** Enqueue immutable identifiers (`user_id: 1042`) rather than full payloads or open connections so workers fetch fresh state and avoid broker memory bloat.
+> 4. **Enqueue only after the database commits.** Dispatching a job before `COMMIT` creates a race where fast workers read uncommitted rows and fail with `NotFoundError`; use after-commit hooks or the Transactional Outbox pattern.
+> 5. **At-least-once delivery demands idempotency.** Brokers use visibility timeouts and late acknowledgments (`acks_late=True`), so crashed jobs re-run on another worker and handlers must tolerate duplicate execution safely.
+
+## Roadmap
+
+Every millisecond an API handler spends waiting on slow, non-critical I/O is a thread stolen from incoming user traffic. This lesson establishes the architectural foundation for moving work out of the request-response path into durable background queues.
+
+After this lecture you will be able to:
+- Separate synchronous HTTP ingestion (`202 Accepted`) from asynchronous worker execution across producers, brokers, workers, and result backends.
+- Design slim, primitive-only JSON task envelopes that avoid stale snapshots and broker OOM crashes.
+- Prevent database-commit race conditions using after-commit hooks or the Transactional Outbox pattern.
+- Reason about visibility timeouts, late acknowledgments (`acks_late`), and why at-least-once delivery requires idempotent task handlers.
+
+> [!key]
+> A task queue trades immediate synchronous completion for bounded API latency and fault isolation: the web tier stays fast by handing off slow, unreliable work to decoupled, idempotent workers.
+
 Every millisecond your API spends inside a request handler executing slow, non-critical I/O is time your user spends staring at a spinner—and a server thread unavailable to accept other incoming traffic. A single synchronous third-party SMTP handshake, PDF render, or payment webhook can tie up an HTTP worker thread for 5 to 30 seconds. When downstream latency spikes, worker pools saturate instantaneously, accept queues overflow, and your entire API collapses under cascading `504 Gateway Timeout` errors.
 
 > [!TIP]
@@ -47,6 +70,12 @@ sequenceDiagram
 ```
 
 ### The Four Pillars of Task Queue Architecture
+
+> [!model]
+> Think of a task queue like **a restaurant order ticket rail**: the cashier (API producer) takes your order, pins a short ticket with an order number (`user_id: 1042`) onto the rail (broker), and hands you a buzzer (`202 Accepted`). Line cooks (workers) pull tickets at their own pace—if the grill slows down, the cashier still takes new orders without blocking the register.
+
+> [!pitfall]
+> **Enqueuing before `db.session.commit()` and passing fat payloads.** Because Redis is faster than disk-backed database commits, workers routinely pick up a task before the row is visible, failing with `OrderNotFoundError`. Passing full user/order blobs to avoid the DB read instead causes stale-data bugs and broker memory exhaustion.
 
 Task queues divide responsibility across four decoupled architectural layers:
 
@@ -469,9 +498,86 @@ Task systems use **Visibility Timeouts** and **Late Acknowledgments (`acks_late=
 
 ---
 
+> [!cheatsheet] Task Queues Fundamentals — Master Cheat Sheet
+> ### 1. Four-Layer Architecture
+> - **Producer:** Validates input, commits DB state, enqueues primitive ID, returns `202 Accepted` + `poll_url`.
+> - **Broker (Redis / RabbitMQ):** Durably buffers task envelopes until claimed; isolate `critical` / `default` / `low` queues.
+> - **Worker:** Pulls tasks, fetches fresh DB state, executes idempotent handler, sends `ACK` only after completion.
+> - **Result Backend & DLQ:** Stores status (`PENDING`, `SUCCESS`, `FAILURE`) with short TTLs; DLQ captures exhausted jobs.
+>
+> ### 2. Wire Payload & Delivery Guarantees
+> - **At-Least-Once Delivery:** Enabled via visibility timeouts + `acks_late=True` (`task_reject_on_worker_lost=True`).
+> - **Wire Envelope:** Pass only primitive IDs (`task_id`, `task_name`, `args: [1042]`, `retries`, `eta`, `traceparent`).
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Enqueue inside `transaction.on_commit(...)` or a Transactional Outbox—never before `COMMIT`
+> - [ ] Pass primary keys (`user_id`), not serialized DB rows or base64 blobs
+> - [ ] Make every worker handler strictly idempotent (safe on duplicate delivery)
+> - [ ] Set `result_expires` / TTL on result keys and disable results for fire-and-forget tasks
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should an API return `202 Accepted` with a `task_id` instead of waiting for a 2-second email or PDF job to finish?**  
+> Holding an HTTP worker thread open for slow external I/O couples your API's availability and thread pool capacity to third-party latency. If the downstream SMTP or rendering service stalls for 30 seconds, all web worker threads saturate and healthy endpoints (like checkout or login) fail with `504 Gateway Timeout`. Returning `202 Accepted` after enqueuing keeps API latency under ~20 ms and lets background workers absorb downstream slowness.
+
+> [!interview]
+> **A worker intermittently throws `OrderNotFoundError` right after an API creates an order and enqueues a job, even though the row exists seconds later. What happened and how do you fix it?**  
+> This is a database commit race condition: the producer pushed the job to Redis before the SQL `COMMIT` flushed to disk, so the fast worker queried the database before the transaction was visible. Fix it by dispatching the task inside an after-commit hook (`transaction.on_commit`) or by writing the job to an `outbox` table in the same SQL transaction and relaying it asynchronously.
+
+> [!interview]
+> **Why do production queues favor at-least-once delivery over exactly-once delivery, and what does that require from your task code?**  
+> True distributed exactly-once execution across a broker and external side effects is prohibitively expensive or impossible when workers can crash (`SIGKILL` / OOM) after doing work but before sending `ACK`. Brokers therefore use visibility timeouts and late acknowledgments (`acks_late=True`) to guarantee at-least-once delivery, which shifts the requirement onto task handlers to be strictly idempotent using unique keys or database state guards.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Task Queues Fundamentals Quiz](/practice/quiz/backend-bg-task-queues-fundamentals/).
+
+<details>
+<summary><strong>1. Which HTTP status code should an API return when it validates a request and enqueues a background job?</strong></summary>
+
+`202 Accepted` (along with a `task_id` or `poll_url`), signaling that the request was accepted for asynchronous processing and has not yet completed.
+</details>
+
+<details>
+<summary><strong>2. Why should you pass `user_id` instead of a full serialized `user` object in a task payload?</strong></summary>
+
+Passing primitive IDs prevents broker memory bloat/OOM, avoids operating on stale snapshots if the record changes while queued, and reduces serialization fragility across deployments.
+</details>
+
+<details>
+<summary><strong>3. What happens if a worker crashes (`SIGKILL`) mid-task when `acks_late=True` is enabled?</strong></summary>
+
+Because the worker never sent `ACK`, the broker's visibility timeout expires and the message is re-delivered to another worker for execution.
+</details>
+
+<details>
+<summary><strong>4. Why does `result_expires` matter when using Redis as a Celery result backend?</strong></summary>
+
+Without an aggressive TTL (e.g., 1–24 hours), completed task metadata accumulates unboundedly in Redis memory, eventually triggering key eviction or OOM crashes.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between a broker and a result backend?</strong></summary>
+
+The broker (e.g., Redis list or RabbitMQ) queues and delivers task messages from producers to workers; the result backend persists execution states (`PENDING`, `SUCCESS`, `FAILURE`) and return values for status polling.
+</details>
+
+<details>
+<summary><strong>6. Why must every task in an at-least-once queue be idempotent?</strong></summary>
+
+Network partitions or worker crashes after side effects (like charging a card or sending an email) but before `ACK` cause the broker to re-deliver the task, so re-running it must not duplicate the side effect.
+</details>
+
+---
+
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-021: Async APIs for Long Jobs](https://backendroadmap.com/notes/system-design/SD-C-021.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-021: Async APIs for Long Jobs](/notes/system-design/SD-C-021.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ## Next
 

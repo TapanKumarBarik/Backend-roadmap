@@ -1,7 +1,30 @@
 # Scaling Strategies & Batch Processing: Bulk I/O, Queues & Backpressure
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 7 of 10** · Prerequisites: [05-performance-bottlenecks-and-identifying-them](../05-performance-bottlenecks-and-identifying-them/README.md)
+
+> [!sixty]
+> 1. **Eliminate per-item roundtrips before scaling hardware.** Batching 10,000 individual SQL `INSERT`s into 20 chunks of 500 cuts network hops by 500x, eliminates 9,980 `fsync` commits, and speeds up wall-clock time by >100x.
+> 2. **Keep non-critical work off the synchronous HTTP path.** Write the authoritative state (`202 Accepted` in `<20 ms`) and offload emails, PDFs, and warehouse syncs to background worker queues.
+> 3. **Redis pipelining collapses N roundtrips into one.** Buffering 5,000 `SET` commands into a single pipeline TCP burst drops execution time from ~2.5 seconds to ~4 milliseconds.
+> 4. **Bounded queues enforce backpressure and prevent OOM.** An unbounded queue grows forever when arrival rate $\lambda > \mu$; a bounded channel/queue sheds load (`429`) or blocks cleanly before RAM runs out.
+> 5. **Chunk DB batches to 1,000–5,000 rows.** Sending 1,000,000 rows in one SQL statement blows up `max_allowed_packet` and locks tables; chunking keeps locks short and memory bounded.
+
 > [!TIP]
 > **The Golden Rule:** Never scale hardware to compensate for inefficient algorithms. Before adding replicas, eliminate per-item roundtrip overhead using **batch operations** (chunked bulk inserts, Redis pipelines), remove non-critical work (emails, PDF rendering) from the synchronous HTTP request path using **background worker queues**, and protect worker memory using **bounded queue backpressure**.
+
+## Roadmap
+
+Adding more application servers only makes a bad $N$-roundtrip loop saturate your database faster. True throughput comes from batching I/O, decoupling slow side effects, and bounding queues.
+
+After this lecture you will be able to:
+- Quantify the latency and WAL `fsync` savings of chunked bulk SQL inserts and Redis pipelining over single-item loops.
+- Decouple synchronous HTTP request paths (`202 Accepted`) from asynchronous background workers (Go channels, FastAPI `BackgroundTasks`, SQS/Redis).
+- Implement bounded-buffer backpressure (`select` / `default` load shedding) to prevent unbounded-queue OOM crashes.
+- Choose safe SQL batch chunk sizes (1,000–5,000 rows) that avoid `max_allowed_packet` errors and long table locks.
+
+> [!key]
+> Fix the $O(N)$ roundtrip multiplier first: batch database/Redis writes into bounded chunks, offload slow side effects off the HTTP thread, and enforce bounded queue backpressure.
 
 ---
 
@@ -37,6 +60,12 @@ flowchart TD
     class Batcher,Charge,Email,Analytics async;
     class Queue store;
 ```
+
+> [!model]
+> Think of **Chunked Batching + Bounded Backpressure** like **loading a freight train instead of mailing 10,000 individual postcards**: grouping 500 items per car cuts the trip overhead by 500x, and a fixed-length loading dock (bounded queue) refuses extra trucks with `429` instead of collapsing the warehouse roof (OOM).
+
+> [!pitfall]
+> **Running single-row `COMMIT` loops inside webhook handlers or using unbounded in-memory queues.** Executing 50,000 sequential `INSERT` + `COMMIT` calls saturates WAL disk `fsync` for 75 seconds and triggers `504` timeouts, while an unbounded `new Queue()` under a spike exhausts RAM and OOM-kills the worker.
 
 ---
 
@@ -318,6 +347,81 @@ Content-Type: application/json
 **Scenario:** A service needs to write 5,000 key-value pairs to Redis. Why is Redis Pipelining (`pipeline.set()`) superior to a loop of 5,000 `redis.set()` calls?
 
 **Correct Analysis:** Network Roundtrip Elimination. A loop of 5,000 sequential `SET` commands incurs 5,000 roundtrips of network latency ($5000 \times 0.5\text{ms} = 2.5\text{ seconds}$). With **Redis Pipelining**, the client buffers all 5,000 commands in a single local socket buffer and transmits them in 1 or 2 TCP packets. Redis executes them in order and returns all results in a single response, completing the operation in **4 milliseconds** ($600\times$ speedup).
+</details>
+
+---
+
+> [!cheatsheet] Scaling & Batch Processing — Master Cheat Sheet
+> ### 1. Batching & Pipelining Gains
+> - **SQL Chunked Inserts:** 1,000–5,000 rows/chunk $\rightarrow$ eliminates per-row network RTT and WAL `fsync` overhead (e.g., 75s $\rightarrow$ 1.1s).
+> - **Redis Pipelining:** Buffers $N$ commands into 1–2 TCP packets (5,000 `SET`s: 2.5s $\rightarrow$ 4 ms).
+>
+> ### 2. Async Offloading & Backpressure
+> - **HTTP Critical Path:** Persist core state $\rightarrow$ enqueue job $\rightarrow$ return `202 Accepted` (`<20 ms`).
+> - **Backpressure:** Always use a **bounded** channel/queue; when full ($\lambda > \mu$), shed load (`429`) or block producer instead of OOMing.
+>
+> ### 3. Production Checklist
+> - [ ] Replace any per-item DB `INSERT`/`UPDATE` loop with chunked bulk SQL (`UNNEST` / `execute_values` / batch `tx`)
+> - [ ] Use Redis `multi()` / `pipeline()` for bulk cache warming
+> - [ ] Keep SQL batch chunks between 1,000 and 5,000 rows (avoid 1M-row packet/lock bombs)
+> - [ ] Bound every in-memory worker queue and monitor queue depth + drop/429 rate
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did inserting 50,000 webhook orders in a `for` loop with `conn.commit()` crash the webhook receiver, and how do you fix it?**  
+> Each single-row `INSERT` + `COMMIT` paid ~1.5 ms of network RTT and PostgreSQL WAL `fsync` latency ($50,000 \times 1.5\text{ ms} = 75\text{s}$), exhausting the connection pool and causing `504 Gateway Timeout` retries. Batching rows into chunks of 1,000 using multi-row `INSERT` / `execute_values` / `UNNEST` cut total execution to ~1.1s ($68\times$ faster).
+
+> [!interview]
+> **What happens if a background worker uses an unbounded queue when arrival rate ($\lambda$) exceeds processing rate ($\mu$)?**  
+> The queue grows without limit in RAM until the OS OOM-kills the worker process, losing in-flight jobs. Using a **bounded** queue/channel applies backpressure—either blocking the producer or shedding excess traffic with `429 Too Many Requests` before memory is exhausted.
+
+> [!interview]
+> **Why shouldn't you insert 1,000,000 rows in a single SQL `INSERT` statement, and what is the sweet spot?**  
+> A 1M-row SQL string can exceed `max_allowed_packet` / parser memory limits and holds table/index locks for the entire duration, starving concurrent queries. Chunking into **1,000–5,000 rows per transaction** captures >99% of the batching speedup while keeping memory and lock times bounded.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Scaling & Batch Processing Quiz](/practice/quiz/backend-cache-scaling-and-batch-processing/).
+
+<details>
+<summary><strong>1. In the comparison table, how many network roundtrips does chunking 10,000 items into batches of 500 eliminate?</strong></summary>
+
+It reduces **10,000** roundtrips to **20** roundtrips—a **$500\times$ reduction** in network hops (and eliminates 9,980 individual `fsync` commits).
+</details>
+
+<details>
+<summary><strong>2. Why does the `POST /v1/orders` FastAPI endpoint return `202 Accepted` instead of waiting for the email to send?</strong></summary>
+
+Sending an external SES email takes ~2 seconds; offloading it to `BackgroundTasks` keeps the critical HTTP path under 15 ms and prevents external email slowdowns from stalling checkout.
+</details>
+
+<details>
+<summary><strong>3. In Go's `BatchProcessor.Enqueue`, what does the `default:` branch of the `select` statement implement?</strong></summary>
+
+**Non-blocking backpressure / load shedding**: when the bounded `eventChan` buffer is full, it logs a warning and returns `false` instead of blocking forever or allocating unbounded memory.
+</details>
+
+<details>
+<summary><strong>4. Why does Redis Pipelining speed up 5,000 `SET` commands from ~2.5 seconds to ~4 milliseconds?</strong></summary>
+
+It batches all 5,000 commands into 1–2 TCP packets instead of paying 5,000 sequential network roundtrips.
+</details>
+
+<details>
+<summary><strong>5. What goes wrong if you try to insert 1,000,000 rows in a single SQL `INSERT` statement?</strong></summary>
+
+It can exceed database packet/parser memory limits (`max_allowed_packet`) and hold long locks that block concurrent traffic; chunking to **1,000–5,000 rows** avoids both.
+</details>
+
+<details>
+<summary><strong>6. In `BatchProcessor.startWorker`, why is there both a `len(batch) >= bp.batchSize` check and a `ticker.C` timer?</strong></summary>
+
+Size-based flushing maximizes throughput under high load, while the timer (`flushWait`) ensures partial batches are still flushed promptly during low-traffic periods.
 </details>
 
 ---

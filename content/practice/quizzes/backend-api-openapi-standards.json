@@ -1,0 +1,213 @@
+{
+  "title": "OpenAPI Standards",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/02-api-layer-and-request-handling/09-openapi-standards/README.md",
+  "description": "OpenAPI 3.1 contracts, JSON Schema 2020-12 alignment, Spec-First vs Code-First, Prism mock servers, oapi-codegen, and CI breaking-change detection with oasdiff.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What caused the $2.4M enterprise B2B billing outage in the OpenAPI war story?",
+      "options": [
+        { "id": "a", "text": "TLS 1.3 certificates expired" },
+        { "id": "b", "text": "A backend engineer renamed `customer_id` to `account_id` without CI OpenAPI diff checks, breaking the partner's typed SDK" },
+        { "id": "c", "text": "PostgreSQL ran out of disk space" },
+        { "id": "d", "text": "The frontend sent XML instead of JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without automated contract diffing in CI, silent field renames ship to production and crash statically typed client SDKs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which CI command detects and blocks breaking OpenAPI schema changes before a pull request merges?",
+      "options": [
+        { "id": "a", "text": "oasdiff -base openapi-main.yaml -revision openapi-pr.yaml -fail-on-breaking" },
+        { "id": "b", "text": "curl -I openapi.yaml" },
+        { "id": "c", "text": "git push --force" },
+        { "id": "d", "text": "npm run lint" }
+      ],
+      "answer": ["a"],
+      "explanation": "`oasdiff -fail-on-breaking` compares base and PR specs and exits non-zero if a breaking change (field removal/rename, tighter constraint) is found."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does OpenAPI 3.1 model a nullable string compared to OpenAPI 3.0?",
+      "options": [
+        { "id": "a", "text": "OpenAPI 3.1 keeps `nullable: true`" },
+        { "id": "b", "text": "OpenAPI 3.1 uses JSON Schema 2020-12 type arrays: `type: [\"string\", \"null\"]`" },
+        { "id": "c", "text": "OpenAPI 3.1 forbids null values" },
+        { "id": "d", "text": "OpenAPI 3.1 uses `optional: null`" }
+      ],
+      "answer": ["b"],
+      "explanation": "OpenAPI 3.1 aligns fully with JSON Schema 2020-12, replacing the custom `nullable: true` keyword with `type: [\"string\", \"null\"]`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a Spec-First workflow unblock frontend and mobile teams on Day 1?",
+      "options": [
+        { "id": "a", "text": "By running a mock server like Prism (`prism mock openapi.yaml`) directly from the agreed contract" },
+        { "id": "b", "text": "By giving frontend engineers direct root SSH access to Postgres" },
+        { "id": "c", "text": "By skipping API documentation altogether" },
+        { "id": "d", "text": "By hardcoding dummy data in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prism serves schema-compliant mock HTTP responses from `openapi.yaml` so frontend and backend teams can build in parallel."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is a **Spec-First** approach preferred over a **Code-First** approach?",
+      "options": [
+        { "id": "a", "text": "When multiple independent teams (Web, iOS, Android, Backend) or external partners must coordinate upfront" },
+        { "id": "b", "text": "When a single developer is building an internal prototype in 2 hours" },
+        { "id": "c", "text": "When the API has no HTTP endpoints" },
+        { "id": "d", "text": "Never; Code-First is always mandatory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spec-First enables parallel multi-team delivery and upfront architectural/legal review for public or cross-team APIs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is a **Code-First** approach (e.g., FastAPI/Pydantic or `zod-to-openapi`) typically preferred?",
+      "options": [
+        { "id": "a", "text": "Rapid iteration in small, co-located teams using typed frameworks where code is the single source of truth" },
+        { "id": "b", "text": "When you want to avoid generating OpenAPI specs entirely" },
+        { "id": "c", "text": "When building non-HTTP UDP protocols" },
+        { "id": "d", "text": "When writing static HTML pages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Code-First eliminates YAML sync overhead in fast-moving co-located teams because the runtime models generate the OpenAPI contract."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Go, what does `oapi-codegen` generate from an `openapi.yaml` contract?",
+      "options": [
+        { "id": "a", "text": "Strongly-typed Go structs and a `ServerInterface` that enforces compile-time contract compliance" },
+        { "id": "b", "text": "Dockerfiles and Kubernetes manifests" },
+        { "id": "c", "text": "PostgreSQL B-Tree indexes" },
+        { "id": "d", "text": "TLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "`oapi-codegen` generates Go DTOs and `ServerInterface` so the Go compiler rejects handlers that drift from the OpenAPI spec."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which CLI tool generates typed TypeScript, Swift, Kotlin, or Go client SDKs directly from an OpenAPI spec?",
+      "options": [
+        { "id": "a", "text": "@openapitools/openapi-generator-cli" },
+        { "id": "b", "text": "dig +trace" },
+        { "id": "c", "text": "bcrypt" },
+        { "id": "d", "text": "helmet" }
+      ],
+      "answer": ["a"],
+      "explanation": "`openapi-generator-cli` compiles OpenAPI specs into strongly-typed client SDKs across dozens of languages."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In an OpenAPI 3.1 document, under which top-level section are reusable DTO schemas and `securitySchemes` defined?",
+      "options": [
+        { "id": "a", "text": "servers" },
+        { "id": "b", "text": "components" },
+        { "id": "c", "text": "info" },
+        { "id": "d", "text": "tags" }
+      ],
+      "answer": ["b"],
+      "explanation": "`components.schemas` and `components.securitySchemes` hold reusable definitions referenced via `$ref`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the TypeScript example, which library extends Zod schemas with `.openapi(...)` metadata to emit an OpenAPI 3.1 document?",
+      "options": [
+        { "id": "a", "text": "@asteasolutions/zod-to-openapi" },
+        { "id": "b", "text": "express-rate-limit" },
+        { "id": "c", "text": "compression" },
+        { "id": "d", "text": "node:async_hooks" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@asteasolutions/zod-to-openapi` (`OpenAPIRegistry` + `OpenApiGeneratorV31`) builds OAS 3.1 specs directly from Zod schemas."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In FastAPI, what are the default interactive documentation UIs served from the generated OpenAPI spec?",
+      "options": [
+        { "id": "a", "text": "Swagger UI (`/docs`) and Redoc (`/redoc`)" },
+        { "id": "b", "text": "PgAdmin and Grafana" },
+        { "id": "c", "text": "Kibana and Prometheus" },
+        { "id": "d", "text": "Postman and Burp Suite" }
+      ],
+      "answer": ["a"],
+      "explanation": "FastAPI compiles its OpenAPI schema into interactive Swagger UI (`/docs`) and Redoc (`/redoc`) pages automatically."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of the following is a BREAKING change caught by `oasdiff`?",
+      "options": [
+        { "id": "a", "text": "Adding a new optional field to a response object" },
+        { "id": "b", "text": "Renaming a response field, deleting an enum value, or making an optional request field required" },
+        { "id": "c", "text": "Updating the `info.description` prose" },
+        { "id": "d", "text": "Adding a brand-new `GET /v1/health` endpoint" }
+      ],
+      "answer": ["b"],
+      "explanation": "Removing/renaming response fields, removing enum values, or adding required inputs breaks existing clients."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In an OpenAPI 3.1 document, how do you reference a reusable schema named `OrderResponse`?",
+      "options": [
+        { "id": "a", "text": "$ref: '#/components/schemas/OrderResponse'" },
+        { "id": "b", "text": "import: 'OrderResponse'" },
+        { "id": "c", "text": "link: '/OrderResponse'" },
+        { "id": "d", "text": "include: 'schemas.OrderResponse'" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON Reference syntax (`$ref: '#/components/schemas/OrderResponse'`) links paths to shared component schemas."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "OpenAPI 3.1 replaced single `example` strings with `examples` arrays and aligned with JSON Schema 2020-12.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. OAS 3.1 supports `examples: [...]`, `prefixItems`, and full JSON Schema 2020-12 keywords."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Hand-written Notion/wiki API docs are generally more reliable than OpenAPI specs because they never drift from code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Manual wiki docs drift within weeks; machine-readable OpenAPI specs stay synchronized via code generation or CI checks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How is JWT Bearer authentication declared in an OpenAPI `components.securitySchemes` block?",
+      "options": [
+        { "id": "a", "text": "`type: http`, `scheme: bearer`, `bearerFormat: JWT`" },
+        { "id": "b", "text": "`type: cookie`, `scheme: basic`" },
+        { "id": "c", "text": "`type: sql`, `scheme: postgres`" },
+        { "id": "d", "text": "`type: tcp`, `scheme: tls`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard JWT auth is declared under `securitySchemes` with `type: http`, `scheme: bearer`, and `bearerFormat: JWT`."
+    }
+  ]
+}

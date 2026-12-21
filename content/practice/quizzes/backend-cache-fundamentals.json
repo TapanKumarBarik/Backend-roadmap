@@ -1,0 +1,211 @@
+{
+  "title": "Caching Fundamentals",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/05-caching-and-performance/00-caching-fundamentals/README.md",
+  "description": "Hardware latency hierarchy, Cache Stampede (singleflight), Cache Penetration (null caching & Bloom filters), Cache Avalanche (TTL jitter), and key scoping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the fundamental rule regarding a cache's relationship to the primary database?",
+      "options": [
+        { "id": "a", "text": "The cache should replace the primary database for financial writes" },
+        { "id": "b", "text": "A cache is an accelerator, never the source of truth, and must be safe to evict at any time" },
+        { "id": "c", "text": "Cached keys must never have a TTL so they cannot expire" },
+        { "id": "d", "text": "The cache should be queried only after the primary database fails" }
+      ],
+      "answer": ["b"],
+      "explanation": "A cache is a volatile performance layer. Any key can be evicted or lost without data loss because the primary database remains authoritative."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "According to the latency hierarchy, roughly how fast is a main memory (RAM) access compared to a PostgreSQL relational query?",
+      "options": [
+        { "id": "a", "text": "About 2x faster" },
+        { "id": "b", "text": "About 10x faster" },
+        { "id": "c", "text": "About 100,000x faster (~100 ns vs ~10 ms)" },
+        { "id": "d", "text": "About the same latency" }
+      ],
+      "answer": ["c"],
+      "explanation": "Main RAM access takes ~100 nanoseconds while a typical PostgreSQL query takes ~10 milliseconds (10,000,000 ns)—a 100,000x difference."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a Cache Stampede (Thundering Herd)?",
+      "options": [
+        { "id": "a", "text": "When a botnet queries millions of non-existent IDs" },
+        { "id": "b", "text": "When a popular hot key expires and thousands of concurrent requests miss and hit the database at once" },
+        { "id": "c", "text": "When Redis runs out of disk space for RDB snapshots" },
+        { "id": "d", "text": "When two users share the same session cookie" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Cache Stampede occurs when a single hot key expires under heavy traffic, causing all concurrent misses to execute identical expensive DB queries simultaneously."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which mechanism collapses 500 concurrent cache misses for the same key into a single database query?",
+      "options": [
+        { "id": "a", "text": "Adding a Bloom filter" },
+        { "id": "b", "text": "Singleflight / in-flight request coalescing" },
+        { "id": "c", "text": "Increasing the PostgreSQL connection pool to 5,000" },
+        { "id": "d", "text": "Disabling TTLs on all Redis keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "Singleflight (such as Go's `golang.org/x/sync/singleflight` or an in-flight Promise map in Node.js) lets one caller run the DB query while other concurrent callers wait and share its result."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What causes Cache Penetration?",
+      "options": [
+        { "id": "a", "text": "Requests querying keys that do not exist in the database, so the cache is never populated" },
+        { "id": "b", "text": "All keys expiring at midnight simultaneously" },
+        { "id": "c", "text": "Using a TTL that is too long" },
+        { "id": "d", "text": "Storing JSON instead of Protobuf in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "When clients or bots request non-existent IDs (like `id = -9999`), the DB returns nothing and nothing is cached, so 100% of requests punch through to the DB."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which two defenses protect a database against Cache Penetration?",
+      "options": [
+        { "id": "a", "text": "TTL jitter and Write-Behind" },
+        { "id": "b", "text": "Short-TTL null-object caching and Bloom filters" },
+        { "id": "c", "text": "Consistent hashing and connection pooling" },
+        { "id": "d", "text": "Gzip compression and HTTP/2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Caching a sentinel null value (`__NULL__` with a 60s TTL) or checking a Bloom filter upfront blocks repeated DB lookups for non-existent keys."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Midnight Cache Avalanche war story, why did 4,000,000 keys expire at the exact same microsecond?",
+      "options": [
+        { "id": "a", "text": "Redis crashed and restarted" },
+        { "id": "b", "text": "A nightly ETL script wrote all 4M keys at 00:00:00 UTC with an identical fixed EX 86400 TTL" },
+        { "id": "c", "text": "The PostgreSQL primary ran out of disk" },
+        { "id": "d", "text": "Singleflight deleted the keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "Synchronized batch writes with a uniform TTL (`EX 86400`) and zero jitter created a temporal cliff where all 4 million keys expired together."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a Cache Avalanche caused by synchronized TTL expirations?",
+      "options": [
+        { "id": "a", "text": "Set every key's TTL to 60 seconds" },
+        { "id": "b", "text": "Add random jitter to each key's TTL (e.g., base_ttl + rand(-jitter, +jitter))" },
+        { "id": "c", "text": "Remove all TTLs and never expire keys" },
+        { "id": "d", "text": "Run `FLUSHALL` every hour" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding random jitter staggers key expirations across a wide time window so the database sees a smooth trickle of reloads instead of a cliff."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A Redis lookup over a local area network (~0.5 ms) is typically faster than an NVMe SSD random disk read (~0.1 ms).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Local NVMe SSD random reads (~0.1 ms) are faster than a LAN network hop to Redis (~0.5 ms), though Redis avoids disk I/O and complex SQL query execution (~10 ms)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should a null-object cache entry (`NULL_OBJECT`) use a short TTL like 60 seconds instead of 24 hours?",
+      "options": [
+        { "id": "a", "text": "Redis cannot store strings longer than 60 seconds" },
+        { "id": "b", "text": "So that if the missing record is later created in the DB, it becomes visible within a minute" },
+        { "id": "c", "text": "To save CPU cycles on `json.Unmarshal`" },
+        { "id": "d", "text": "Because Bloom filters expire every 60 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "A short TTL (e.g., 60s) blocks immediate penetration storms while ensuring newly created records aren't hidden as 404s for hours."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens in the Node.js in-flight deduplication pattern inside the `finally` block?",
+      "options": [
+        { "id": "a", "text": "The Redis connection is closed" },
+        { "id": "b", "text": "The key is deleted from the `inFlight` Map so future requests after completion don't reuse a stale promise" },
+        { "id": "c", "text": "The database row is deleted" },
+        { "id": "d", "text": "TTL jitter is recalculated" }
+      ],
+      "answer": ["b"],
+      "explanation": "Removing the key from `this.inFlight` in `finally` guarantees cleanup on both success and error so future misses can fetch fresh data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A developer caches user profiles under the key `cache:profile`. User Bob logs in right after Alice and sees Alice's data. What bug occurred?",
+      "options": [
+        { "id": "a", "text": "Cache Stampede" },
+        { "id": "b", "text": "Cache Avalanche" },
+        { "id": "c", "text": "Unscoped key collision (missing user/tenant ID in the cache key)" },
+        { "id": "d", "text": "Bloom filter false negative" }
+      ],
+      "answer": ["c"],
+      "explanation": "Cache keys for user-specific or tenant-specific data must always include the unique identifier (e.g., `user:profile:<user_id>`)."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A Bloom filter can have false positives (saying a key might exist when it doesn't), but never false negatives (saying an existing key doesn't exist) if maintained properly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bloom filters guarantee zero false negatives for inserted keys, making them ideal for safely rejecting non-existent IDs before querying Redis or PostgreSQL."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the multi-tier flow diagram (L1 Local RAM -> L2 Redis -> Singleflight -> PostgreSQL), what happens on an L2 miss?",
+      "options": [
+        { "id": "a", "text": "Return 500 Internal Server Error immediately" },
+        { "id": "b", "text": "Coalesce via Singleflight, query PostgreSQL, and populate L2 (with jittered TTL) and L1" },
+        { "id": "c", "text": "Flush L1 and retry L2" },
+        { "id": "d", "text": "Bypass PostgreSQL and write a null object" }
+      ],
+      "answer": ["b"],
+      "explanation": "On an L2 miss, the request goes through Singleflight to PostgreSQL, then populates L2 with a jittered TTL and L1 for subsequent fast reads."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If `base_ttl = 3600` seconds and you apply `jitter = random.randint(-300, 300)`, what is the range of resulting TTLs?",
+      "options": [
+        { "id": "a", "text": "300 to 3600 seconds" },
+        { "id": "b", "text": "3300 to 3900 seconds" },
+        { "id": "c", "text": "3600 to 4200 seconds" },
+        { "id": "d", "text": "0 to 300 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "3600 - 300 = 3300s (55 min) and 3600 + 300 = 3900s (65 min), spreading expirations across a 10-minute window."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Adding HTTP `Cache-Control: private` is unnecessary when caching responses that contain `Set-Cookie` or `Authorization` headers behind a public CDN.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Public CDNs and shared proxies must never cache private user responses; `Cache-Control: private` (or `no-store`) is required to prevent cross-user leaks."
+    }
+  ]
+}

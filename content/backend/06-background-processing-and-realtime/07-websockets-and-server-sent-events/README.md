@@ -1,5 +1,28 @@
 # Module 07: WebSockets and Server-Sent Events
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 8 of 16** · Prerequisites: [06-webhooks-security-and-reliability](../06-webhooks-security-and-reliability/README.md)
+
+> [!sixty]
+> 1. **Use SSE for unidirectional server-to-client streams.** Server-Sent Events run over standard HTTP/1.1 or HTTP/2 (`text/event-stream`), traverse enterprise proxies effortlessly, and provide built-in browser auto-reconnect via `EventSource`.
+> 2. **Reserve WebSockets for full-duplex bidirectional interaction.** Chat, multiplayer games, and collaborative canvases need simultaneous client-and-server frames over RFC 6455 (`101 Switching Protocols`).
+> 3. **Always evict sockets in `finally` blocks and run Ping/Pong heartbeats.** Mobile network drops skip TCP `FIN`, leaving ghost `ESTABLISHED` sockets that exhaust `ulimit -n` (`EMFILE`) and trigger cloud LB 60-second idle disconnects (`1006`).
+> 4. **Iterate over a copy when broadcasting.** Disconnecting dead clients while iterating a live connection list mutates the collection mid-loop and drops messages or raises runtime errors.
+> 5. **In-memory registries break across multiple pods.** Local `active_connections` lists only reach clients on the same instance; multi-pod broadcasts require a Pub/Sub backplane like Redis Pub/Sub or NATS.
+
+## Roadmap
+
+Webhooks connect servers to servers; real-time user interfaces connect servers directly to browsers. Choosing between polling, Server-Sent Events (SSE), and WebSockets—and keeping thousands of persistent connections alive without leaking file descriptors or dropping behind cloud load balancers—is the core challenge of real-time backends.
+
+After this lecture you will be able to:
+- Choose between Short/Long Polling, Server-Sent Events (SSE), and WebSockets based on directionality, proxy traversal, and reconnection needs.
+- Implement resilient WebSocket and SSE endpoints with `try ... finally` connection eviction and `Ping/Pong` heartbeat sweeps.
+- Prevent `EMFILE` file-descriptor leaks and AWS ALB 60-second idle-timeout (`1006`) disconnects.
+- Identify why in-memory `ConnectionManager` lists fail in multi-pod deployments and how a Redis Pub/Sub backplane bridges pods.
+
+> [!key]
+> Default to **SSE** for server-to-browser feeds and **WebSockets** only when true bidirectional frames are required; protect every persistent socket with **`finally` cleanup**, **25–30s `Ping/Pong` heartbeats**, and a **Pub/Sub backplane** across pods.
+
 Standard HTTP follows a strict request-response lifecycle: the client initiates, the server responds, and the connection closes. This paradigm fails for real-time applications—collaborative document editing, live chat, real-time trading feeds, and job progress indicators—where the server must push state updates immediately without waiting for client polling. Modern backends bridge this gap using **Server-Sent Events (SSE)** for unidirectional server-to-client streaming, and **WebSockets** for low-latency, full-duplex bidirectional communication. However, managing thousands of persistent TCP connections introduces complex operational hazards: memory bloat, proxy timeouts, and catastrophic socket file-descriptor leaks.
 
 > [!TIP]
@@ -48,6 +71,12 @@ sequenceDiagram
 ```
 
 ### WebSocket Connection Lifecycle & Heartbeat Management
+
+> [!model]
+> Think of **SSE vs. WebSockets** like **a live radio broadcast vs. a two-way walkie-talkie**: SSE is a standard HTTP stream where the server broadcasts updates and the browser automatically tunes back in if signal drops (`EventSource` + `id:`); WebSockets upgrade the line into a full-duplex two-way channel that needs periodic "radio checks" (`Ping/Pong`) so neither side holds dead air forever.
+
+> [!pitfall]
+> **Skipping `Ping/Pong` heartbeats, forgetting `finally` eviction, or using WebSockets for one-way notifications.** Without heartbeats, mobile drops leak ghost sockets until `EMFILE` crashes the server, and idle connections get cut at 60s by AWS ALB (`1006`). Meanwhile, using WebSockets for simple notifications forces custom reconnect and upgrade-proxy logic when SSE handles it natively over HTTP/2.
 
 Unclean client disconnections (airplane mode, network drops, sleeping devices) leave ghost connections on the server unless pruned via periodic ping/pong frames:
 
@@ -526,9 +555,86 @@ Because notifications are strictly unidirectional (**Server-to-Client**), using 
 
 ---
 
+> [!cheatsheet] WebSockets & Server-Sent Events — Master Cheat Sheet
+> ### 1. Transport Selection
+> - **Short/Long Polling:** Infrequent updates; simple HTTP, high overhead.
+> - **SSE (`text/event-stream`):** Server → Client only (notifications, tickers, LLM token streaming); HTTP/2 friendly, native `EventSource` auto-reconnect.
+> - **WebSockets (`101 Switching Protocols`):** Full-duplex bidirectional (chat, multiplayer, collab editing); binary or text frames.
+>
+> ### 2. Connection Lifecycle & Scaling
+> - **Heartbeats:** Send `Ping` every 25–30s; terminate if `Pong` times out (prevents `EMFILE` ghost sockets and ALB 60s `1006` drops).
+> - **Safe Eviction:** Always `disconnect()` inside `finally`; iterate over `list(active_connections)` during broadcast.
+> - **Multi-Pod Broadcast:** Local memory only reaches one pod—use Redis Pub/Sub or NATS as a cross-pod backplane.
+>
+> ### 3. Production Checklist
+> - [ ] Use SSE over HTTP/2 whenever communication is strictly server-to-client
+> - [ ] Wrap WebSocket registration in `try ... finally` and sweep dead sockets with `Ping/Pong`
+> - [ ] Set heartbeat interval (< 30s) below cloud LB idle timeouts (AWS ALB default 60s)
+> - [ ] Raise container `ulimit -n` (`nofile`) and add a Redis Pub/Sub backplane before scaling past 1 pod
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When should you choose Server-Sent Events (SSE) over WebSockets?**  
+> Choose SSE whenever data flows strictly from server to client—such as live notifications, job progress, stock tickers, or LLM token streaming. SSE runs over standard HTTP/1.1 or HTTP/2, passes through corporate proxies and firewalls without `Upgrade` header issues, and gives you built-in browser reconnection with `Last-Event-ID` replay via `EventSource`. Reserve WebSockets for true bidirectional, low-latency interactions like chat or collaborative editing.
+
+> [!interview]
+> **Your WebSocket cluster crashes every 48 hours with `EMFILE: too many open files` and users also report `1006` disconnects after 60 seconds of inactivity. What are the two causes and fixes?**  
+> First, mobile clients dropping off Wi-Fi/cell networks without sending TCP `FIN` leave ghost `ESTABLISHED` sockets open until `ulimit -n` (65,535) is exhausted—fix this with a 25–30s `Ping/Pong` sweep that terminates unresponsive sockets, `finally` eviction, and higher `nofile` limits. Second, AWS ALB terminates idle connections after 60s with code `1006`; a 25s heartbeat keeps traffic flowing and prevents idle drops.
+
+> [!interview]
+> **Alice is connected to Pod 1 and Bob is connected to Pod 2 behind a load balancer. Alice sends a chat message, but Bob never receives it. Why?**  
+> Each pod's `ConnectionManager` stores `active_connections` in local process memory, so Pod 1 can only broadcast to clients connected to Pod 1. To broadcast across pods, publish messages to a shared Pub/Sub backplane (like Redis Pub/Sub or NATS) that all pods subscribe to and forward to their local sockets.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question WebSockets & SSE Quiz](/practice/quiz/backend-bg-websockets-and-sse/).
+
+<details>
+<summary><strong>1. Which HTTP status code signals a successful WebSocket protocol upgrade?</strong></summary>
+
+`101 Switching Protocols` (with `Upgrade: websocket` and `Sec-WebSocket-Accept` headers).
+</details>
+
+<details>
+<summary><strong>2. Why does SSE traverse enterprise proxies and firewalls more reliably than WebSockets?</strong></summary>
+
+SSE is plain HTTP (`Content-Type: text/event-stream`), whereas WebSockets require an `Upgrade: websocket` handshake that strict proxies or inspection gateways sometimes strip or block.
+</details>
+
+<details>
+<summary><strong>3. What causes `EMFILE: too many open files` on a long-running WebSocket server?</strong></summary>
+
+Unclean client disconnects (e.g., lost mobile signal without TCP `FIN`) and missing error-path eviction leak ghost socket file descriptors until the OS `ulimit -n` ceiling is hit.
+</details>
+
+<details>
+<summary><strong>4. Why do WebSocket connections behind an AWS ALB drop at exactly 60 seconds when no messages are sent?</strong></summary>
+
+AWS ALB enforces a default 60-second idle timeout; sending a `Ping/Pong` heartbeat every 25–30 seconds keeps the connection active.
+</details>
+
+<details>
+<summary><strong>5. In FastAPI's `ConnectionManager.broadcast`, why should you iterate over `list(self.active_connections)` instead of `self.active_connections` directly?</strong></summary>
+
+Because if a `send_text()` call fails and calls `self.disconnect()`, mutating the list while iterating over it skips elements or raises a mutation error.
+</details>
+
+<details>
+<summary><strong>6. Why does a single-process `ConnectionManager` fail when you scale to 4 Kubernetes pods?</strong></summary>
+
+Each pod only holds its own local WebSocket references in RAM; cross-pod broadcasts require an external Pub/Sub backplane such as Redis Pub/Sub or NATS.
+</details>
+
+---
+
 ## Free PDF notes
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-014: WebSockets](https://backendroadmap.com/notes/system-design/SD-B-014.pdf), [SD-B-015: SSE vs Long Polling vs WebSockets](https://backendroadmap.com/notes/system-design/SD-B-015.pdf), [SD-B-016: HTTP Streaming](https://backendroadmap.com/notes/system-design/SD-B-016.pdf). Each section in one file: [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-014: WebSockets](/notes/system-design/SD-B-014.pdf), [SD-B-015: SSE vs Long Polling vs WebSockets](/notes/system-design/SD-B-015.pdf), [SD-B-016: HTTP Streaming](/notes/system-design/SD-B-016.pdf). Each section in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ## Next
 

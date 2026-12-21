@@ -1,0 +1,211 @@
+{
+  "title": "Caching Strategies",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/05-caching-and-performance/01-caching-strategies/README.md",
+  "description": "Cache-Aside, Read-Through, Write-Through, Write-Behind (Write-Back), Write-Around, and why invalidate-on-write beats update-on-write.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which caching strategy is the default for roughly 95% of web applications?",
+      "options": [
+        { "id": "a", "text": "Write-Behind (Write-Back)" },
+        { "id": "b", "text": "Cache-Aside (Lazy Loading)" },
+        { "id": "c", "text": "Write-Around" },
+        { "id": "d", "text": "Zero-TTL Streaming" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cache-Aside keeps the database authoritative, only caches data that is actually read, and tolerates cache failures gracefully."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When updating a record under Cache-Aside, what is the recommended cache action after committing to the database?",
+      "options": [
+        { "id": "a", "text": "Compute the new JSON and run `SET` in Redis" },
+        { "id": "b", "text": "Delete (`DEL`) the cache key so the next read loads the fresh DB state" },
+        { "id": "c", "text": "Flush the entire Redis cluster" },
+        { "id": "d", "text": "Set the key's TTL to 24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "Invalidating (`DEL`) eliminates out-of-order concurrent write race conditions and avoids wasting CPU serializing data that may never be read."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the concurrent cache update war story, why did Redis end up stuck with the stale status 'In a Meeting'?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL rolled back Event B" },
+        { "id": "b", "text": "Event A updated DB first, Event B updated DB & Redis second, and Event A's delayed Redis `SET` overwrote Redis last" },
+        { "id": "c", "text": "Redis evicted the wrong key" },
+        { "id": "d", "text": "The TTL was set to 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because DB commits and cache `SET` calls are not atomic across two systems, out-of-order delivery caused the older write (Event A) to overwrite the newer write (Event B) in Redis."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Read-Through differ from Cache-Aside?",
+      "options": [
+        { "id": "a", "text": "In Read-Through, the application talks only to the cache provider, and the cache itself fetches from the DB on a miss" },
+        { "id": "b", "text": "Read-Through never uses a database" },
+        { "id": "c", "text": "Read-Through deletes keys on every read" },
+        { "id": "d", "text": "Read-Through only works for write-once logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Cache-Aside, the app orchestrates both cache and DB. In Read-Through, the cache layer itself abstracts DB loading on misses."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main trade-off of the Write-Through strategy?",
+      "options": [
+        { "id": "a", "text": "High risk of data loss on cache crash" },
+        { "id": "b", "text": "Higher write latency because writes must synchronously update both cache and DB, in exchange for warm reads and strong consistency" },
+        { "id": "c", "text": "Reads always miss the cache" },
+        { "id": "d", "text": "It cannot be used with relational databases" }
+      ],
+      "answer": ["b"],
+      "explanation": "Write-Through keeps the cache always warm and consistent with the DB, but every write pays the latency of both systems."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which caching strategy acknowledges writes in `<1 ms` in memory and flushes batches asynchronously to the database?",
+      "options": [
+        { "id": "a", "text": "Cache-Aside" },
+        { "id": "b", "text": "Write-Through" },
+        { "id": "c", "text": "Write-Behind (Write-Back)" },
+        { "id": "d", "text": "Write-Around" }
+      ],
+      "answer": ["c"],
+      "explanation": "Write-Behind buffers writes in the cache/queue and flushes them asynchronously in batches to maximize write throughput."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is Write-Behind prohibited for unbacked financial wallet balances?",
+      "options": [
+        { "id": "a", "text": "It is too slow for wallet reads" },
+        { "id": "b", "text": "A cache crash or power outage before the async flush permanently loses acknowledged writes" },
+        { "id": "c", "text": "PostgreSQL rejects batched inserts" },
+        { "id": "d", "text": "It causes Cache Penetration" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the cache crashes during the async flush window, any buffered updates not yet persisted to the DB are lost."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which strategy is best for 50,000/minute document upload audit logs that are rarely read?",
+      "options": [
+        { "id": "a", "text": "Write-Through" },
+        { "id": "b", "text": "Write-Around" },
+        { "id": "c", "text": "Write-Behind without persistence" },
+        { "id": "d", "text": "Double-Write Cache-Aside" }
+      ],
+      "answer": ["b"],
+      "explanation": "Write-Around writes directly to the DB and bypasses the cache so cold audit entries don't pollute RAM and evict hot read keys."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In Cache-Aside, if a user updates their profile 5 times in a minute and nobody reads it, invalidating (`DEL`) on write avoids 5 wasted cache serializations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Lazy loading only populates the cache when a read actually occurs, saving CPU and network bandwidth on write-heavy keys."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Go `AccountManager.UpdateStatus` example, what happens if `m.cache.Del` returns an error after the DB `UPDATE` succeeds?",
+      "options": [
+        { "id": "a", "text": "It silently corrupts the database" },
+        { "id": "b", "text": "It logs a warning (`slog.Warn`) while the DB remains committed, relying on TTL or retry to clear the stale key" },
+        { "id": "c", "text": "It panics the server" },
+        { "id": "d", "text": "It rolls back the HTTP client" }
+      ],
+      "answer": ["b"],
+      "explanation": "In production, you log/alert or enqueue a retry for failed invalidations so the DB write isn't lost, while TTL provides an upper bound on staleness."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which workloads are the best fit for Write-Behind (Write-Back) caching?",
+      "options": [
+        { "id": "a", "text": "Bank ledger transfers and tax filings" },
+        { "id": "b", "text": "IoT sensor metrics, gaming leaderboards, and high-volume analytics ingestion" },
+        { "id": "c", "text": "Static CSS files" },
+        { "id": "d", "text": "Once-a-year compliance archives" }
+      ],
+      "answer": ["b"],
+      "explanation": "High-frequency telemetry and leaderboards benefit from `<1 ms` memory writes and batched DB flushes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Under Write-Around, a read miss will still load the requested item from the database into the cache.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Write-Around only bypasses the cache on writes; if an item is actually read later, a read miss loads it into the cache."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you must use Write-Behind for critical state, how do you eliminate the crash data-loss risk?",
+      "options": [
+        { "id": "a", "text": "Increase the async flush interval to 10 minutes" },
+        { "id": "b", "text": "Back the write buffer with a durable, append-only distributed log such as Apache Kafka" },
+        { "id": "c", "text": "Disable Redis persistence" },
+        { "id": "d", "text": "Switch to Write-Around" }
+      ],
+      "answer": ["b"],
+      "explanation": "A durable log like Kafka persists every write event to replicated disk before acknowledging, allowing workers to replay missed flushes after a crash."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Write-Through strategy, what is the data loss risk on a cache crash?",
+      "options": [
+        { "id": "a", "text": "High" },
+        { "id": "b", "text": "Zero, because writes are synchronously committed to the primary database before returning" },
+        { "id": "c", "text": "50% of writes are lost" },
+        { "id": "d", "text": "All historical rows in PostgreSQL are deleted" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because Write-Through synchronously persists every write to the database, no committed write is lost if the cache restarts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the `Write-Behind` diagram, what does the dashed arrow from `Queue/Cache` to `DB` represent?",
+      "options": [
+        { "id": "a", "text": "Synchronous 2-phase commit" },
+        { "id": "b", "text": "Asynchronous batch flushing to the database" },
+        { "id": "c", "text": "A cache miss fallback" },
+        { "id": "d", "text": "Key eviction" }
+      ],
+      "answer": ["b"],
+      "explanation": "Write-Behind acknowledges the app immediately and flushes accumulated writes to the DB asynchronously in batches."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Under Cache-Aside, if the cache goes down completely, the database still holds 100% of the authoritative data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cache-Aside always writes to the primary database first, so a cache outage causes zero data loss (though DB load increases)."
+    }
+  ]
+}

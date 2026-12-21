@@ -1,7 +1,30 @@
 # MFA and Password Security: Memory-Hard Hashing & TOTP
 
+<!-- hero: hld -->
+**Track 03: Authentication & Authorization · Lesson 6 of 9** · Prerequisites: Auth fundamentals (`00-auth-fundamentals-stateful-vs-stateless`), Sessions & cookies (`01-sessions-and-cookies`)
+
+> [!sixty]
+> 1. **Never use fast hashes (MD5, SHA-1, SHA-256) for passwords.** GPUs compute billions of SHA-256 hashes per second; always use memory-hard **Argon2id** (or `bcrypt` as legacy fallback) with a unique 128-bit CSPRNG salt per user.
+> 2. **Memory-hardness defeats GPU and ASIC cracking.** Argon2id forces 64 MB of RAM per verification (`m=65536, t=3, p=4`), making parallel GPU cracking economically prohibitive.
+> 3. **Tune Argon2id costs to avoid self-inflicted DoS.** Setting 1 GB RAM per hash will OOM-crash your auth servers under 50 req/s; benchmark to ~200–500 ms within available worker memory.
+> 4. **True MFA requires two distinct factor categories.** Combine something you know (password) with something you have (TOTP / WebAuthn FIDO2 passkey), avoiding SMS due to SIM-swapping and SS7 interception.
+> 5. **TOTP codes must be single-use.** A 6-digit RFC 6238 code is valid across its 30-second window (plus clock skew); burn used codes in Redis (`SETNX` / 60s TTL) to block replay attacks.
+
 > [!TIP]
 > **The Golden Rule:** Never use fast general-purpose hash functions (MD5, SHA-1, SHA-256, SHA-512) for passwords. Always use **memory-hard, adaptive cryptographic functions**—**Argon2id** is the OWASP standard, with **bcrypt** as the legacy battle-tested alternative. True Multi-Factor Authentication requires two *distinct* factor categories ("something you know" + "something you have"), and TOTP shared secrets must be encrypted at rest.
+
+## Roadmap
+
+Database dumps happen—and when they do, the difference between a minor incident and a company-wide credential catastrophe is whether passwords were stored with unsalted fast hashes or salted, memory-hard Argon2id, backed by replay-proof MFA.
+
+After this lecture you will be able to:
+- Explain why unsalted and fast hashes (MD5, SHA-1, SHA-256) fall to Rainbow Tables and GPU clusters.
+- Configure Argon2id (`m`, `t`, `p`) and unique CSPRNG salts safely without triggering memory-exhaustion DoS.
+- Implement RFC 6238 TOTP verification with clock-skew tolerance (`-1, 0, +1`) and Redis single-use replay prevention.
+- Compare TOTP and WebAuthn/FIDO2 against deprecated SMS 2FA (SIM swapping and SS7 risks).
+
+> [!key]
+> Password storage requires unique CSPRNG salts plus memory-hard Argon2id tuned to ~200–500 ms, paired with non-SMS MFA (TOTP or WebAuthn) that enforces single-use code consumption.
 
 ---
 
@@ -73,6 +96,12 @@ sequenceDiagram
 | **bcrypt** | CPU-hard cipher | High (Compute-bound, but zero memory hardness) | None (Fits in 4 KB cache) | Battle-tested legacy fallback | Work factor $\ge 12$ (~250ms per hash) |
 | **PBKDF2** | Iterative HMAC | **Low** (GPU clusters compute billions/sec) | None | FIPS-compliant legacy only | $\ge 600,000$ iterations (HMAC-SHA256) |
 | **SHA-256 / MD5** | General-purpose hash | **Zero Resistance** (Cracked instantly) | None | **PROHIBITED FOR PASSWORDS** | Never use for passwords |
+
+> [!model]
+> Think of **Argon2id** like a **heavy vault door with a unique combination lock per user**: the unique 128-bit salt ensures no two vaults share a pre-computed rainbow table, while the 64 MB RAM requirement forces every attacker guess to rent expensive memory bandwidth instead of cheap GPU ALU cycles.
+
+> [!pitfall]
+> **Over-tuning Argon2id memory or skipping TOTP replay caches.** Setting `memory_cost=1GB` lets 50 concurrent login requests OOM-kill your API server, while verifying TOTP codes without burning them in Redis lets an attacker replay an intercepted 6-digit code within the 30-second window.
 
 ---
 
@@ -414,6 +443,83 @@ Content-Type: application/json
 **Scenario:** A product manager wants to replace TOTP authenticator app verification with SMS verification codes sent via text message to improve conversion. What major security vulnerability does this introduce?
 
 **Correct Analysis:** SIM Swapping and SS7 Interception. SMS is not an encrypted channel; mobile network signaling protocols (SS7) can be intercepted by state actors or illicit broker networks. Furthermore, attackers routinely execute social engineering attacks on telecommunications customer service reps ("SIM swap") to transfer the victim's phone number to an attacker-controlled SIM card, receiving the 2FA SMS codes directly. NIST Special Publication 800-63B explicitly deprecates SMS-based authentication for high-assurance systems in favor of TOTP and WebAuthn (FIDO2).
+</details>
+
+---
+
+> [!cheatsheet] MFA & Password Security — Master Cheat Sheet
+> ### 1. Password Hashing Standards
+> - **Primary:** `Argon2id` ($m=65536$ / 64 MB, $t=3$, $p=4$) + unique 128-bit CSPRNG salt.
+> - **Legacy Fallback:** `bcrypt` (work factor $\ge 12$, ~250 ms/hash; note 72-byte password truncation limit).
+> - **Prohibited:** MD5, SHA-1, SHA-256, SHA-512 (even with salts—GPUs crack them at billions/sec).
+>
+> ### 2. MFA & TOTP Rules (RFC 6238)
+> - **Factor Independence:** "Something you know" (password) + "Something you have" (TOTP / FIDO2 key).
+> - **Anti-Replay:** Burn verified 6-digit TOTP codes in Redis (`SET key 1 EX 60 NX`) for the window.
+> - **Avoid SMS 2FA:** Vulnerable to SIM swapping and SS7 interception (deprecated by NIST 800-63B).
+>
+> ### 3. Production Checklist
+> - [ ] Hash all passwords with Argon2id and benchmark to 200–500 ms within server RAM limits
+> - [ ] Progressively rehash legacy bcrypt/SHA hashes to Argon2id on successful login
+> - [ ] Encrypt TOTP shared secrets at rest (KMS / envelope encryption)
+> - [ ] Enforce single-use TOTP code consumption in Redis to block 30s-window replays
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `Argon2id` preferred over `SHA-256` and even `bcrypt` for password hashing?**  
+> `SHA-256` is designed for speed and has zero memory hardness, allowing GPUs and ASICs to compute billions of guesses per second. `bcrypt` is CPU-hard, but fits in ~4 KB of cache, making it vulnerable to FPGA/ASIC parallelization. `Argon2id` is memory-hard—requiring megabytes of RAM (e.g., 64 MB) per hash—which bottlenecks GPU and ASIC cracking clusters while resisting side-channel timing attacks.
+
+> [!interview]
+> **What happens if you crank Argon2id `memory_cost` to 1 GB per hash in production?**  
+> You create a self-inflicted Memory/CPU Denial of Service (DoS). Just 50 concurrent login requests would allocate 50 GB of RAM and saturate CPU for seconds per request, triggering the Linux OOM killer and taking down authentication for all users. Parameters must be benchmarked to ~200–500 ms within your container RAM budget.
+
+> [!interview]
+> **How do you prevent TOTP replay attacks within the 30-second validity window?**  
+> Because RFC 6238 TOTP codes remain mathematically valid for their 30-second step (and `-1`/`+1` clock-skew steps), store each successfully verified `(user_id, step)` or `(user_id, code)` in Redis using `SET ... EX 60 NX`. If the same code is submitted a second time within that window, reject it immediately.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question MFA & Password Security Quiz](/practice/quiz/backend-auth-mfa-and-password-security/).
+
+<details>
+<summary><strong>1. Why did LinkedIn's 2012 unsalted SHA-1 breach result in over 90% of passwords being cracked within hours?</strong></summary>
+
+Without per-user salts, identical passwords produced identical SHA-1 hashes, allowing attackers to crack them in $O(1)$ time using pre-computed Rainbow Tables, and SHA-1's speed enabled billions of GPU guesses per second.
+</details>
+
+<details>
+<summary><strong>2. What makes Argon2id memory-hard, and what are the OWASP-recommended baseline parameters?</strong></summary>
+
+Argon2id requires allocating a large configurable RAM buffer per hash, neutralizing GPU parallelism. Baseline parameters are `m=65536` (64 MB), `t=3` iterations, and `p=4` parallelism.
+</details>
+
+<details>
+<summary><strong>3. How can a legacy system using old SHA-1 or weak bcrypt hashes migrate to Argon2id without forcing every user to reset their password?</strong></summary>
+
+Progressive rehashing on login: verify the user's submitted plaintext password against the legacy hash, and if it succeeds, immediately rehash the plaintext password with Argon2id and update the database row.
+</details>
+
+<details>
+<summary><strong>4. Why does NIST SP 800-63B deprecate SMS 2FA for high-assurance systems?</strong></summary>
+
+Because SMS is unencrypted over SS7 telecom networks and vulnerable to social-engineered SIM swapping, letting attackers hijack the victim's phone number.
+</details>
+
+<details>
+<summary><strong>5. Why do TOTP verifiers check steps `T-1`, `T`, and `T+1`?</strong></summary>
+
+To tolerate minor clock skew (up to ±30 seconds) between the user's authenticator app and the backend server.
+</details>
+
+<details>
+<summary><strong>6. What is the security risk of checking `totp.verify(code)` without a Redis consumed-code cache?</strong></summary>
+
+An attacker who intercepts a valid 6-digit code can replay it within the remaining 30-second window to authenticate as the victim.
 </details>
 
 ---

@@ -1,7 +1,30 @@
 # Profiling & Performance Testing: Flame Graphs, pprof & Load Testing with k6
 
+<!-- hero: hld -->
+**Track 05: Caching & Performance · Lesson 9 of 10** · Prerequisites: [07-concurrency-and-parallelism](../07-concurrency-and-parallelism/README.md)
+
+> [!sixty]
+> 1. **Use sampling profilers (`pprof`, `py-spy`, `perf`) in production (<2% overhead).** Deterministic tracing profilers (`cProfile`, Go `trace`) add 2–5x overhead and distort tight loops (the Observer Effect).
+> 2. **Wide plateaus on a Flame Graph pinpoint CPU bottlenecks.** Width = percentage of total CPU time; height = call stack depth. Hoisting a single `re.compile()` out of a hot loop cut latency 75x (240 ms $\rightarrow$ 3.2 ms).
+> 3. **Use `inuse_space`, not `alloc_space`, to hunt memory leaks.** `alloc_space` counts all cumulative allocations including GC'd objects; `inuse_space` isolates live memory that is never freed.
+> 4. **Never expose `/debug/pprof/` on a public HTTP port.** Public pprof endpoints leak raw heap memory (secrets, tokens) and let anyone trigger 30s CPU profiles to DoS your service; bind to `localhost:6060`.
+> 5. **Run Smoke, Load, Stress, Spike, and Soak tests with `k6` to find the knee of the curve.** Load tests verify `p95`/`p99` SLOs; Stress tests find breaking cliffs; Soak tests (4–24h) catch slow memory and connection leaks.
+
 > [!TIP]
 > **The Golden Rule:** Never guess where CPU cycles are spent. Use **Sampling Profilers (`pprof`, `py-spy`, Linux `perf`)** in production (<2% overhead) to generate **Flame Graphs**: the widest plateaus on a flame graph identify your exact CPU bottlenecks. Before deploying, validate latency and breaking limits using scripted load testing (**k6**) to discover the performance "knee of the curve".
+
+## Roadmap
+
+Gut-feelings about performance are almost always wrong: teams routinely plan service rewrites when 85% of CPU is burning inside a single un-hoisted regex or a slow memory leak only surfaces after 6 hours of traffic.
+
+After this lecture you will be able to:
+- Read a CPU **Flame Graph** (width = CPU share, height = stack depth) and distinguish low-overhead sampling profilers from high-overhead tracing profilers.
+- Attach `py-spy` or `go tool pprof` safely in production without exposing `/debug/pprof/` to the public internet.
+- Diagnose active memory leaks using `inuse_space` heap snapshots rather than cumulative `alloc_space`.
+- Author declarative `k6` Smoke, Load, Stress, Spike, and Soak tests with `p95`/`p99` latency thresholds to locate the saturation knee.
+
+> [!key]
+> Sample live CPU with `pprof`/`py-spy` on internal-only ports, inspect `inuse_space` for memory leaks, and enforce `p95`/`p99` SLO thresholds in `k6` before shipping.
 
 ---
 
@@ -42,6 +65,12 @@ flowchart TD
     classDef test fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
     class L1,L2,L3,L4 test;
 ```
+
+> [!model]
+> Think of **a CPU Flame Graph** like **an aerial map of a city's traffic**: the height of a building is how many function calls deep the stack goes, while the **width** of the roof is how much total CPU time is parked there—you ignore the tall skinny skyscrapers and fix the wide flat warehouse (`re.compile` at 84.6%).
+
+> [!pitfall]
+> **Running deterministic `cProfile` in production or exposing `/debug/pprof/` on port 8080.** Tracing profilers distort tight loops by 2–5x (Observer Effect), and a public `/debug/pprof/` endpoint leaks heap secrets and allows trivial CPU-profiling DoS attacks; bind `pprof` to `localhost:6060` and sample with `py-spy`/`pprof`.
 
 ---
 
@@ -290,9 +319,88 @@ Content-Type: application/json
 
 ---
 
+> [!cheatsheet] Profiling & Performance Testing — Master Cheat Sheet
+> ### 1. Profilers & Flame Graphs
+> - **Sampling (`pprof`, `py-spy`, `perf`):** ~100 Hz stack sampling, `<2%` overhead $\rightarrow$ **Production-safe**.
+> - **Tracing (`cProfile`, Go `trace`):** Every function call hooked, 2–5x overhead $\rightarrow$ **Local dev only**.
+> - **Flame Graph Reading:** Width = % total CPU time (fix widest plateaus); Height = stack depth.
+> - **Heap Leak Hunting:** Inspect `inuse_space` / `inuse_objects` across two snapshots (not cumulative `alloc_space`).
+>
+> ### 2. k6 Load Test Suite
+> - **Smoke (1–5 VUs):** Script sanity check.
+> - **Load (Peak VUs, 10–30m):** Verify `p95`/`p99` SLO thresholds.
+> - **Stress (Ramp to failure):** Find the saturation knee & 5xx tipping point.
+> - **Spike (Instant burst):** Test autoscaler & circuit breakers.
+> - **Soak (4–24h):** Catch slow heap/connection/FD leaks.
+>
+> ### 3. Production Checklist
+> - [ ] Bind `/debug/pprof/` strictly to `localhost:6060` or internal admin network—never public port 8080
+> - [ ] Hoist `re.compile()` and static parsers out of hot request loops
+> - [ ] Gate CI/CD releases with `k6` `thresholds` on `p(95)`, `p(99)`, and `http_req_failed`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did `cProfile` report that a tiny string helper took 40% of CPU in production while spiking latency from 20 ms to 95 ms?**  
+> Deterministic tracing profilers like `cProfile` hook every function entry and exit. On tight loops with millions of microsecond calls, the profiler's timestamping overhead exceeds the work itself (**Observer Effect**). In production, use a sampling profiler (`py-spy`, `pprof`, `perf`) at ~100 Hz (<2% overhead).
+
+> [!interview]
+> **In `go tool pprof` heap profiles, what is the difference between `alloc_space` and `inuse_space`, and which one finds a memory leak?**  
+> `alloc_space` tracks cumulative bytes allocated since process start, including memory already freed by the garbage collector. `inuse_space` tracks bytes currently live and un-freed on the heap. Comparing `inuse_space` snapshots over time isolates true memory leaks.
+
+> [!interview]
+> **What is the "knee of the curve" in a `k6` stress test, and why do you run a 4–24 hour soak test in addition to a 2-minute spike test?**  
+> The **knee** is the throughput point where queueing delay begins rising sharply just before the saturation/crash cliff. A short spike test validates autoscaling and burst resilience, whereas a multi-hour **soak test** reveals slow-acting leaks (unclosed DB connections, growing `inuse_space`, file descriptor exhaustion) that never appear in 10-minute runs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Profiling & Performance Testing Quiz](/practice/quiz/backend-cache-profiling-and-perf-testing/).
+
+<details>
+<summary><strong>1. On a CPU Flame Graph, what do box width and stack height represent?</strong></summary>
+
+**Width** represents the percentage of total CPU time spent in that function (wider = hotter bottleneck); **height** represents call stack depth.
+</details>
+
+<details>
+<summary><strong>2. Why are sampling profilers (`pprof`, `py-spy`) preferred over tracing profilers (`cProfile`) in live production?</strong></summary>
+
+Sampling profilers take periodic stack snapshots (e.g., 100 Hz) with `<2%` overhead, avoiding the 2–5x Observer Effect distortion of tracing every call.
+</details>
+
+<details>
+<summary><strong>3. In the ticketing API war story, what caused 84.6% of CPU usage despite Redis caching and indexed SQL?</strong></summary>
+
+Calling `re.compile()` inside a loop on every request; hoisting `re.compile()` to module startup dropped latency from 240 ms to 3.2 ms ($75\times$ faster).
+</details>
+
+<details>
+<summary><strong>4. Which `pprof` heap mode reveals active memory leaks: `alloc_space` or `inuse_space`?</strong></summary>
+
+**`inuse_space`**, because it measures live heap memory not yet freed by GC rather than cumulative lifetime allocations.
+</details>
+
+<details>
+<summary><strong>5. Why must `/debug/pprof/` never be registered on the public-facing HTTP server port?</strong></summary>
+
+Public attackers could download raw heap dumps containing secrets/tokens and trigger 30-second CPU profiles to DoS the server; bind it to `localhost:6060`.
+</details>
+
+<details>
+<summary><strong>6. Which `k6` test type runs at moderate load for 4–24 hours to catch memory leaks and connection leaks?</strong></summary>
+
+A **Soak Test**.
+</details>
+
+---
+
 ## Download Printable Reference & Diagrams
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-D-013: Identifying Bottlenecks](https://backendroadmap.com/notes/system-design/SD-D-013.pdf). Each section in one file: [Phase 2, Estimation (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Estimation_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-D-013: Identifying Bottlenecks](/notes/system-design/SD-D-013.pdf). Each section in one file: [Phase 2, Estimation (PDF)](/notes/system-design/Phase2_Estimation_Notes.pdf).
 
 ---
 

@@ -1,5 +1,28 @@
 # Module 01: Transformation and Normalization
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 2 of 11** · Prerequisites: Validation fundamentals (`00-validation-fundamentals`)
+
+> [!sixty]
+> 1. **Normalize before you validate.** Trimming whitespace, lowercasing emails, and canonicalizing formats must happen *before* length or uniqueness checks—otherwise `"  alice  "` fails `max_length` or `"      "` passes `min_length`.
+> 2. **Case-sensitive byte indexes cause duplicate accounts.** Storing `Sarah@example.com` and `sarah@example.com` verbatim creates split identities in PostgreSQL `VARCHAR` unique indexes; always lowercase emails and add a `LOWER(email)` unique index or `CITEXT`.
+> 3. **Use NFKC Unicode normalization to block homoglyph spoofs.** Visually identical characters like Cyrillic `а` (`U+0430`) vs. Latin `a` (`U+0061`) can bypass naive lookups unless normalized with `NFKC`.
+> 4. **Canonicalize phones, timestamps, and money at the edge.** Store phones in E.164 (`+14155550199`), timestamps in UTC ISO 8601 (`Z`), and currency in integer minor units (cents/micros) to avoid IEEE 754 float drift.
+> 5. **Parameterize SQL instead of blacklist-sanitizing.** Stripping quotes (`'`) corrupts names like `"O'Connor"` and is trivially bypassed; prepared statements isolate data from SQL syntax mathematically.
+
+## Roadmap
+
+Raw user input arrives with inconsistent casing, stray whitespace, regional phone punctuation, and floating-point decimals that silently corrupt databases if stored verbatim.
+
+After this lecture you will be able to:
+- Order ingestion pipelines correctly: clean/coerce/normalize first, validate second, store third.
+- Prevent duplicate-account lockouts and Unicode homoglyph spoofs using lowercasing, `NFKC`, and `LOWER(email)` database indexes.
+- Canonicalize phone numbers (E.164), timestamps (UTC ISO 8601), and monetary amounts (integer cents).
+- Replace fragile string-stripping sanitization with parameterized SQL queries.
+
+> [!key]
+> Always normalize to a single canonical representation before running validation or database lookups—and use prepared statements rather than character-stripping to prevent SQL injection.
+
 ## Why This Matters
 
 Validation (Module 00) answers: *"Is this data acceptable?"* 
@@ -32,6 +55,12 @@ flowchart LR
     style S1 fill:#fef3c7,stroke:#f59e0b,stroke-width:2px
     style S2 fill:#dcfce7,stroke:#22c55e,stroke-width:2px
 ```
+
+> [!model]
+> Think of normalization like **standardizing shipping labels at a sorting hub**: before checking whether a package weight or zip code is valid, you strip stray tape, convert all addresses to uppercase, and translate weights into grams so every downstream scanner reads the exact same format.
+
+> [!pitfall]
+> **Validating before trimming or storing IEEE 754 floats for money.** Validating length before `.trim()` lets 6 spaces pass `min_length=5` and then collapse to `""`, while storing `$19.99` as a binary float produces `21.389300000000002` after tax.
 
 ---
 
@@ -341,6 +370,82 @@ How should currency amounts be transformed and stored to prevent rounding errors
 Floating-point numbers (IEEE 754) cannot represent base-10 decimals precisely, resulting in rounding discrepancies that accumulate over millions of financial transactions. 
 
 The API layer should transform monetary amounts into integer minor units (e.g. `$19.99` $\rightarrow$ `1999` cents) or utilize arbitrary-precision decimal types (such as `BigDecimal` in Java or Python's `Decimal`), completely avoiding standard floating-point arithmetic.
+</details>
+
+---
+
+> [!cheatsheet] Transformation & Normalization — Master Cheat Sheet
+> ### 1. Pipeline Order
+> - **Clean & Coerce → Normalize (`trim`, `lower`, `NFKC`) → Validate Schema → Parameterized DB Write.**
+>
+> ### 2. Canonical Formats
+> - **Emails:** `strip().lower()` + DB `UNIQUE INDEX ON users (LOWER(email))` or `CITEXT`.
+> - **Phones:** E.164 (`+14155550199`).
+> - **Timestamps:** UTC ISO 8601 / RFC 3339 (`2026-07-24T19:30:00Z`).
+> - **Money:** Integer minor units (cents/micros) or `Decimal`—never binary `float`.
+>
+> ### 3. Production Checklist
+> - [ ] Normalization runs `mode="before"` / `.transform()` prior to length & format validation
+> - [ ] Names/titles apply `NFKC` Unicode normalization and collapse internal `\s+`
+> - [ ] Database enforces case-insensitive uniqueness on normalized emails
+> - [ ] All SQL queries use parameterized placeholders (`$1`, `%s`), never string interpolation
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must normalization happen *before* schema validation rather than after?**  
+> If you validate before trimming, harmless leading/trailing spaces can trigger false `max_length` rejections, while a string of spaces like `"      "` can pass `min_length = 5` and then be trimmed down to an empty string `""`, corrupting your database. Normalizing first ensures validation checks the exact canonical value that will be stored.
+
+> [!interview]
+> **A user signed up on iOS with `Sarah@example.com` and later tried to reset her password on web using `sarah@example.com`, creating a duplicate account. Why did PostgreSQL allow this and how do you fix it?**  
+> Standard `VARCHAR` `UNIQUE` indexes in PostgreSQL are byte-for-byte case-sensitive, so `'S'` and `'s'` are treated as distinct keys. Fix it at both layers: normalize emails with `strip().lower()` in the API DTO layer, and enforce case-insensitive uniqueness in PostgreSQL using `CITEXT` or `CREATE UNIQUE INDEX idx_users_email_lower ON users (LOWER(email))`.
+
+> [!interview]
+> **Why is stripping single quotes (`'`) an antipattern for preventing SQL injection?**  
+> Blacklist sanitization corrupts legitimate user data like `"O'Connor"` and fails against numeric injection points (`WHERE id = {input}`) or alternative encodings. Parameterized queries (prepared statements) keep SQL structure and user data strictly separated in the database protocol, making injection mathematically impossible.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Transformation & Normalization Quiz](/practice/quiz/backend-api-transformation-and-normalization/).
+
+<details>
+<summary><strong>1. In what order should transformation/normalization and validation run in an API pipeline?</strong></summary>
+
+Normalize first (trim, lowercase, Unicode `NFKC`, format canonicalization), then validate the canonical value, then persist via parameterized queries.
+</details>
+
+<details>
+<summary><strong>2. What canonical standard should phone numbers be normalized to before storage or SMS dispatch?</strong></summary>
+
+E.164 format (e.g., `+14155550199`), stripping parentheses, dashes, and spaces while preserving the `+` country code.
+</details>
+
+<details>
+<summary><strong>3. What security vulnerability does Unicode NFKC normalization help prevent?</strong></summary>
+
+Homoglyph spoofing attacks, where visually identical characters from different scripts (such as Cyrillic `а` `U+0430` vs. Latin `a` `U+0061`) bypass string-equality checks.
+</details>
+
+<details>
+<summary><strong>4. Why should monetary values never be stored or multiplied as standard IEEE 754 floats?</strong></summary>
+
+Binary floating-point numbers cannot represent base-10 decimals accurately (e.g., `19.99 * 1.07 = 21.389300000000002`), causing cumulative rounding errors. Use integer cents/micros or `Decimal`.
+</details>
+
+<details>
+<summary><strong>5. How do you enforce case-insensitive email uniqueness at the PostgreSQL layer?</strong></summary>
+
+Use the `CITEXT` column type or a functional unique index: `CREATE UNIQUE INDEX idx_users_email_lower ON users (LOWER(email));`.
+</details>
+
+<details>
+<summary><strong>6. What is the only reliable defense against SQL injection when storing normalized user strings?</strong></summary>
+
+Parameterized queries / prepared statements, where user input is bound as literal data rather than concatenated into SQL text.
 </details>
 
 ---

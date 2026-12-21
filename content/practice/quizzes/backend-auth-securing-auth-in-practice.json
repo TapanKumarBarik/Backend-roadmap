@@ -1,0 +1,213 @@
+{
+  "title": "Securing Auth in Practice: Timing Attacks, Enumeration & Rate Limiting",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/03-authentication-and-authorization/07-securing-auth-in-practice/README.md",
+  "description": "Account enumeration via timing oracles, dummy Argon2id/bcrypt hashing, uniform error envelopes, dual-key (IP + account) rate limiting, and log redaction.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the 'Login Latency Timing Oracle Breach' war story, how did the pentester identify 4,200 valid employee emails even though the API returned a generic error message?",
+      "options": [
+        { "id": "a", "text": "By reading the `X-User-Exists` response header" },
+        { "id": "b", "text": "By measuring response latency: missing emails returned in ~4 ms (skipping bcrypt), while valid emails took ~341 ms" },
+        { "id": "c", "text": "By exploiting SQL injection in the `email` field" },
+        { "id": "d", "text": "By decoding the server's `HS256` secret" }
+      ],
+      "answer": ["b"],
+      "explanation": "Skipping expensive password hashing when a user record does not exist creates an asymmetric ~300+ ms timing oracle."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you eliminate the login timing oracle when a submitted email does not exist in the database?",
+      "options": [
+        { "id": "a", "text": "Return `404 Not Found` immediately" },
+        { "id": "b", "text": "Run Argon2id/bcrypt verification against a pre-computed static dummy hash so both paths burn identical CPU/memory time" },
+        { "id": "c", "text": "Switch from Argon2id to MD5 so all logins take 1 ms" },
+        { "id": "d", "text": "Add `sleep(10)` only when the password is wrong" }
+      ],
+      "answer": ["b"],
+      "explanation": "Computing the real memory-hard hash function against a startup `DUMMY_PASSWORD_HASH` equalizes latency naturally without brittle fixed sleeps."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What error status and message should `POST /v1/auth/login` return for BOTH an unregistered email and an incorrect password?",
+      "options": [
+        { "id": "a", "text": "`404 Account not found` vs `401 Wrong password`" },
+        { "id": "b", "text": "Identical `401 Unauthorized` with a generic body such as `{\"detail\": \"Invalid email or password\"}`" },
+        { "id": "c", "text": "`403 Forbidden` for missing emails and `400` for wrong passwords" },
+        { "id": "d", "text": "`200 OK` with `authenticated: false`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Uniform status codes and generic error messages prevent account enumeration via response inspection."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a per-IP rate limiter (e.g., 5 attempts per IP per minute) fail to stop distributed credential stuffing?",
+      "options": [
+        { "id": "a", "text": "Residential proxy botnets rotate across tens of thousands of IPs, sending only 1–2 attempts per IP" },
+        { "id": "b", "text": "Redis cannot store IPv4 addresses" },
+        { "id": "c", "text": "HTTP `POST` requests do not have a client IP" },
+        { "id": "d", "text": "Rate limiters only work on `GET` endpoints" }
+      ],
+      "answer": ["a"],
+      "explanation": "IP-only limits are easily bypassed by proxy botnets spraying one target account from thousands of distinct IPs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the recommended rate-limiting strategy to stop both single-IP brute force and distributed password spraying?",
+      "options": [
+        { "id": "a", "text": "Rate-limit only by `User-Agent` header" },
+        { "id": "b", "text": "Dual-key sliding-window rate limiting on BOTH `rl:ip:<ip>` AND `rl:user:<normalized_email>`" },
+        { "id": "c", "text": "Disable rate limiting behind a CDN" },
+        { "id": "d", "text": "Lock out the entire `/login` endpoint globally after 5 failures" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dual-key rate limiting catches single-IP hammering via `rl:ip` and distributed sprays against a specific victim via `rl:user`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which HTTP status code and header should be returned when a login rate limit is exceeded?",
+      "options": [
+        { "id": "a", "text": "`500 Internal Server Error` + `X-Powered-By`" },
+        { "id": "b", "text": "`429 Too Many Requests` + `Retry-After` header" },
+        { "id": "c", "text": "`404 Not Found` + `Location`" },
+        { "id": "d", "text": "`204 No Content`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`429 Too Many Requests` with `Retry-After` signals rate exhaustion cleanly to clients and monitoring."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should a 'Forgot Password' endpoint respond when submitted an email address that is NOT registered?",
+      "options": [
+        { "id": "a", "text": "Return `404: No account found with this email`" },
+        { "id": "b", "text": "Return `200 OK` with the same generic message: `'If an account exists with this email, we have sent password reset instructions'`" },
+        { "id": "c", "text": "Return `409 Conflict`" },
+        { "id": "d", "text": "Redirect to `/register?email_missing=true`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A blind password reset flow prevents attackers from uploading email lists to discover which employees or users have accounts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What security incident occurs when error-handling middleware logs `req.body` verbatim on failed `/login` or `/register` requests?",
+      "options": [
+        { "id": "a", "text": "Session fixation" },
+        { "id": "b", "text": "Plaintext user passwords, tokens, and secrets are persisted in application logs and centralized log aggregators" },
+        { "id": "c", "text": "Redis key eviction" },
+        { "id": "d", "text": "BOLA enumeration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Logging raw request bodies captures plaintext passwords (including mistyped ones) into Datadog/Splunk; sensitive fields must always be redacted."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Normalizing login emails with `trim().toLowerCase()` before querying the database and building `rl:user:<email>` keys prevents attackers from bypassing per-account rate limits using casing variations like `Alice@Example.com`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without normalization, `alice@example.com` and `Alice@example.com` would hash to different rate-limit buckets in Redis."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the FastAPI dummy-hash example, why is `DUMMY_PASSWORD_HASH` computed once at application startup rather than on every failed login?",
+      "options": [
+        { "id": "a", "text": "Computing it at startup avoids doubling the hashing work on missing-user requests; only `ph.verify(DUMMY_PASSWORD_HASH, dto.password)` runs per request" },
+        { "id": "b", "text": "Because `ph.hash()` cannot run inside `async def`" },
+        { "id": "c", "text": "Because startup hashes are stored in `localStorage`" },
+        { "id": "d", "text": "To make missing-user logins 10x faster than real-user logins" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real-user logins only run one `ph.verify()`; pre-computing `DUMMY_PASSWORD_HASH` at startup ensures missing-user logins also run exactly one `ph.verify()`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the FastAPI dummy-hash login flow, what prevents `ph.verify(DUMMY_PASSWORD_HASH, dto.password)` from accidentally authenticating an attacker if they guess the dummy password?",
+      "options": [
+        { "id": "a", "text": "Tracking `is_dummy = True` and enforcing `authenticated = not is_dummy` even if `ph.verify` does not raise" },
+        { "id": "b", "text": "Checking `dto.email != 'dummy'`" },
+        { "id": "c", "text": "Returning `403` on all `POST` requests" },
+        { "id": "d", "text": "Using `SameSite=Lax`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if someone somehow submitted the dummy string, `not is_dummy` guarantees a missing user can never be marked authenticated."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which fields must structured logging filters explicitly redact before flushing logs?",
+      "options": [
+        { "id": "a", "text": "`http_method` and `status_code`" },
+        { "id": "b", "text": "`password`, `token`, `secret`, `api_key`, and `Authorization` / `Cookie` headers" },
+        { "id": "c", "text": "`request_id` and `latency_ms`" },
+        { "id": "d", "text": "`Content-Type`" }
+      ],
+      "answer": ["b"],
+      "explanation": "All credential-bearing fields and auth headers must be scrubbed before logs leave the process."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the `curl.exe` rate-limit verification test, what HTTP status sequence do you expect when sending 6 rapid failed login attempts with a limit of 5 per minute?",
+      "options": [
+        { "id": "a", "text": "Six `200` responses" },
+        { "id": "b", "text": "Five `401` responses followed by `429` on the 6th request" },
+        { "id": "c", "text": "Five `404` responses followed by `500`" },
+        { "id": "d", "text": "Six `403` responses" }
+      ],
+      "answer": ["b"],
+      "explanation": "The first 5 failed attempts reach auth and return `401`; the 6th is blocked by the sliding-window limiter with `429 Too Many Requests`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Standard `==` string equality is safe for comparing secret CSRF tokens or API key hashes as long as the response body is generic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Early-exit `==` leaks byte-by-byte match progress via microsecond timing differences; always use constant-time comparison."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a sliding-window rate limiter, how are timestamps older than `windowMs` handled?",
+      "options": [
+        { "id": "a", "text": "They are kept forever until server restart" },
+        { "id": "b", "text": "They are pruned (`now - ts < windowMs`) before checking whether `attempts.length >= maxPerWindow`" },
+        { "id": "c", "text": "They double the `Retry-After` header" },
+        { "id": "d", "text": "They are hashed with Argon2id" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pruning expired timestamps keeps the window accurate and prevents boundary-burst exploits common in naive fixed-window counters."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should `X-Forwarded-For` never be blindly trusted at index `[0]` when extracting `req.ip` for `rl:ip:<ip>`?",
+      "options": [
+        { "id": "a", "text": "Because an attacker can send a forged `X-Forwarded-For: 1.2.3.4` header on every request to spoof a fresh IP and bypass per-IP rate limits" },
+        { "id": "b", "text": "Because `X-Forwarded-For` only contains port numbers" },
+        { "id": "c", "text": "Because proxies delete `X-Forwarded-For`" },
+        { "id": "d", "text": "Because IPv4 addresses cannot be stored in Redis strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Trusting client-supplied `X-Forwarded-For[0]` lets attackers invent arbitrary IPs on every request; parse only via trusted proxy configuration."
+    }
+  ]
+}

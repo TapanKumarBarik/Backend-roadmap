@@ -1,5 +1,28 @@
 # Module 03: Scheduling Recurring Jobs
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 4 of 16** · Prerequisites: [02-retries-prioritization-and-rate-limiting-in-queues](../02-retries-prioritization-and-rate-limiting-in-queues/README.md)
+
+> [!sixty]
+> 1. **Schedulers only enqueue; workers execute.** Keep the scheduler lightweight—its sole job is deciding *when* to push a task reference into the broker, never running heavy SQL or I/O inline.
+> 2. **Never replicate a leaderless scheduler without locking.** Scaling `celery-beat` to 2+ replicas without leader election or a distributed window lock (`SET lock:job:{window} NX EX ttl`) causes every replica to fire duplicate jobs.
+> 3. **Always run cron schedules in UTC.** Local timezones with Daylight Saving Time (DST) spring forward (skipping 02:30 jobs) or fall back (running 02:30 jobs twice); compute per-user local times dynamically from UTC.
+> 4. **Prevent job overruns with coalesce locks.** If a `*/5` minute job starts taking 9 minutes, overlapping runs pile up and exhaust DB connections unless guarded by an active-execution mutex.
+> 5. **Use watermarks instead of `NOW() - INTERVAL`.** Clock skew and uncommitted transactions cause time-window queries to silently miss rows; track `last_processed_id` in a watermark table instead.
+
+## Roadmap
+
+Not all background work starts from an HTTP request—backups, token pruning, and monthly billing run on a clock. Moving from a single-machine `crontab` to a highly available distributed scheduler introduces subtle concurrency bugs: duplicate ticks, DST jumps, overlapping overruns, and missed rows.
+
+After this lecture you will be able to:
+- Design a decoupled scheduler-plus-worker architecture that avoids single points of failure without triggering duplicate runs.
+- Guard periodic jobs against split-brain execution using atomic Redis distributed window locks (`SET ... NX EX`) or leader election.
+- Eliminate Daylight Saving Time (DST) skips/doubles and job overrun avalanches using UTC clocks and coalesce locks.
+- Replace brittle `NOW() - INTERVAL` polling queries with monotonic watermark tracking (`last_processed_id`).
+
+> [!key]
+> A production scheduler is a stateless clock that enqueues idempotent jobs under **UTC**, protected by **distributed window locks**, **overrun coalesce guards**, and **watermark cursors**.
+
 Background workloads are not always triggered by reactive user requests. Mission-critical operations must run on a calendar clock: backing up databases at 02:00 UTC, pruning expired JWT blacklists every 10 minutes, generating weekly invoice digests on Mondays, or refreshing cached third-party foreign exchange rates hourly. Relying on an operating system crontab on a single virtual machine introduces a fatal Single Point of Failure (SPOF). However, naively scaling a scheduler across multiple application instances for High Availability introduces an even more hazardous failure mode: **the duplicate run catastrophe**, where multiple scheduler replicas simultaneously enqueue the same batch task.
 
 > [!TIP]
@@ -28,6 +51,12 @@ sequenceDiagram
 ```
 
 ### Decoupled Distributed Scheduler Architecture
+
+> [!model]
+> Think of a distributed scheduler like **a ship's watch officer**: only one officer holds the brass key (leader lease / Redis window lock) for a given hour's bell. Standby officers stay ready in case the leader drops, and when the bell rings, the officer only posts the order to the crew board (broker)—never scrubbing the deck themselves.
+
+> [!pitfall]
+> **Scaling `celery-beat` replicas or using `NOW() - INTERVAL` in local timezones.** Replicating `celery-beat` without leader election fires duplicate billing runs on every pod. Meanwhile, local-timezone cron jobs skip or double during DST, and `NOW() - INTERVAL '1 hour'` misses rows whose transactions committed just after the tick.
 
 The scheduler is a lightweight orchestrator that dispatches task references into the shared broker, where workers consume them with standard retry and observability semantics:
 
@@ -377,6 +406,82 @@ Two major causes:
 1. **Clock Skew:** The scheduler's host clock and the database server's clock differ by several seconds.
 2. **Transaction Commit Invisibility:** A row created at 01:59:59 might not be committed until 02:00:02 due to a long transaction. When the job fires at 02:00:00, that row is invisible. In the next run at 03:00:00, the row is older than 1 hour and skipped forever.
 **The Fix:** Use a **Watermark / High-Water Tracking Table**. Rather than using floating time windows (`NOW() - INTERVAL`), store the exact primary key or timestamp of the last processed record (`last_processed_id`). Each batch queries from `WHERE id > last_processed_id ORDER BY id ASC LIMIT 1000`.
+</details>
+
+---
+
+> [!cheatsheet] Scheduling Recurring Jobs — Master Cheat Sheet
+> ### 1. High-Availability Scheduling
+> - **Decouple Clock from Work:** Scheduler enqueues task IDs; workers execute with standard retries/DLQ.
+> - **Prevent Duplicate Ticks:** Use single-leader election (`StatefulSet` / etcd lease) or atomic Redis window locks (`SET lock:cron:{job}:{window} val NX EX ttl`).
+>
+> ### 2. Reliability & Data Integrity Guards
+> - **Always UTC:** Avoid DST spring-forward skips and fall-back double runs.
+> - **Overrun Coalesce Guard:** Acquire an `active` mutex so a slow 9-minute job on a 5-minute cron skips instead of piling up.
+> - **Watermark Cursor:** Query `WHERE id > last_processed_id` instead of `created_at >= NOW() - INTERVAL '1 hour'`.
+>
+> ### 3. Production Checklist
+> - [ ] Configure all scheduler clocks and cron expressions in `UTC`
+> - [ ] Wrap periodic jobs in an atomic Redis window lock + downstream idempotency key
+> - [ ] Add an overrun guard and alert if execution time approaches the cron interval
+> - [ ] Replace floating `NOW()` time-window queries with a persisted watermark table
+
+---
+
+## Interview questions
+
+> [!interview]
+> **You scale `celery-beat` from 1 pod to 2 pods for high availability, and customers immediately get billed twice at midnight. Why, and how do you fix it?**  
+> `celery-beat` has no built-in leader election, so both pods tick at `00:00 UTC` and enqueue identical tasks. Fix it by either running a single active scheduler with leader election (or BullMQ's Redis-deduplicated repeatable jobs), wrapping every periodic job in an atomic Redis window lock (`SET lock:cron:billing:2026-11 val NX EX 86400`), and attaching deterministic billing-cycle idempotency keys downstream.
+
+> [!interview]
+> **A cron job runs every 5 minutes (`*/5 * * * *`) to reindex records. When data grows and each run takes 9 minutes, the database crashes. What happened?**  
+> Without an overrun/coalesce guard, the scheduler enqueues a new heavy job every 5 minutes while the previous run is still executing. Concurrent runs pile up, contend on the same rows and CPU, slow down further, and exhaust the database connection pool. Fix it with a running-execution lock (`SET lock:indexing "active" NX EX 900`) that skips overlapping ticks and fires an alert.
+
+> [!interview]
+> **Why does `SELECT * FROM events WHERE created_at >= NOW() - INTERVAL '1 hour'` silently miss records in an hourly cron job?**  
+> Two reasons: (1) clock skew between the scheduler host and database server, and (2) transaction commit invisibility—a row with `created_at = 01:59:59` from a slow transaction that commits at `02:00:02` is invisible to the `02:00:00` query, and by `03:00:00` it is older than 1 hour and skipped forever. Use a persisted **watermark** (`last_processed_id`) instead.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Scheduling Recurring Jobs Quiz](/practice/quiz/backend-bg-scheduling-recurring-jobs/).
+
+<details>
+<summary><strong>1. What does `SET lock:cron:backup:2026-11-09-02 "pod-1" NX EX 3600` return to a second scheduler pod?</strong></summary>
+
+`(nil)` — `NX` means "set only if not exists," so the second pod sees the lock is already held and skips enqueuing a duplicate job.
+</details>
+
+<details>
+<summary><strong>2. Why should a scheduler never execute heavy database queries or backups directly in its own process?</strong></summary>
+
+If the scheduler blocks on heavy work, subsequent cron ticks are delayed or missed; keeping the scheduler as a thin enqueuer lets worker pools scale and retry independently.
+</details>
+
+<details>
+<summary><strong>3. What happens to a `02:30` daily cron job configured in `America/New_York` during Daylight Saving Time transitions?</strong></summary>
+
+In March (spring forward from 02:00 to 03:00), `02:30` never occurs and the job is skipped; in November (fall back), `02:30` occurs twice and the job runs twice.
+</details>
+
+<details>
+<summary><strong>4. In a 5-field cron expression `0 2 * * *`, when does the job run?</strong></summary>
+
+Every day at `02:00` (minute `0`, hour `2`, every day of month, every month, every day of week).
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a slow periodic job from piling up concurrent executions when its runtime exceeds its schedule interval?</strong></summary>
+
+Use an overrun/coalesce guard (an active-run mutex with TTL) so a new tick skips if the previous run is still in progress and emits an alert.
+</details>
+
+<details>
+<summary><strong>6. Why is a watermark (`WHERE id > last_processed_id`) safer than `NOW() - INTERVAL '1 hour'` for batch sync jobs?</strong></summary>
+
+A watermark cursor cannot miss rows due to clock skew or long-running transactions that commit after the cron tick's timestamp.
 </details>
 
 ---

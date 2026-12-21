@@ -1,0 +1,213 @@
+{
+  "title": "Webhooks Security and Reliability",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/06-webhooks-security-and-reliability/README.md",
+  "description": "Raw-body HMAC-SHA256 verification, constant-time comparisons, timestamp anti-replay windows, idempotent event deduplication, and the Ack-Fast, Process-Later pattern.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must HMAC-SHA256 webhook signatures be computed over the exact raw request bytes rather than `JSON.stringify(req.body)`?",
+      "options": [
+        { "id": "a", "text": "Raw bytes are compressed with gzip automatically" },
+        { "id": "b", "text": "Parsing and re-serializing JSON can alter whitespace or key ordering, producing a completely different SHA-256 digest" },
+        { "id": "c", "text": "HMAC cannot hash UTF-8 strings" },
+        { "id": "d", "text": "`JSON.stringify` strips HTTP headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cryptographic hashes are avalanche-sensitive; a single space or reordered JSON key breaks signature verification."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is standard string equality (`signature == expected_signature`) a security vulnerability for webhook verification?",
+      "options": [
+        { "id": "a", "text": "It only compares the first 4 characters" },
+        { "id": "b", "text": "Early-exit comparison leaks timing side-channels that let attackers reconstruct valid signatures byte by byte" },
+        { "id": "c", "text": "It throws a 500 error on hex strings" },
+        { "id": "d", "text": "It ignores uppercase letters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard `==` returns faster when the first byte mismatches than when 15 bytes match; attackers measure microsecond differences to forge signatures."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which function provides constant-time signature comparison in Python?",
+      "options": [
+        { "id": "a", "text": "`str.__eq__`" },
+        { "id": "b", "text": "`hmac.compare_digest`" },
+        { "id": "c", "text": "`hashlib.md5`" },
+        { "id": "d", "text": "`json.dumps`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`hmac.compare_digest` (like `crypto.timingSafeEqual` in Node.js and `subtle.ConstantTimeCompare` in Go) examines all bytes in constant time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What attack is prevented by checking `abs(time.time() - timestamp) <= 300` on the signed `Stripe-Signature` header?",
+      "options": [
+        { "id": "a", "text": "SQL injection" },
+        { "id": "b", "text": "Replay attack—re-transmitting an old legitimate signed request captured from logs or the network" },
+        { "id": "c", "text": "DNS cache poisoning" },
+        { "id": "d", "text": "Cross-site scripting (XSS)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rejecting timestamps outside a 5-minute tolerance window prevents attackers from replaying previously valid webhook payloads."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the war story, why did an attacker succeed in provisioning $84,000 of free GPU instances?",
+      "options": [
+        { "id": "a", "text": "SHA-256 was cracked in 48 hours" },
+        { "id": "b", "text": "After JSON re-serialization broke valid signatures, a developer shipped a `X-Bypass-Signature` / `DEBUG` bypass in production" },
+        { "id": "c", "text": "Stripe sent unencrypted HTTP requests" },
+        { "id": "d", "text": "PostgreSQL rolled back the webhook secret" }
+      ],
+      "answer": ["b"],
+      "explanation": "Disabling cryptographic verification under pressure via a bypass header allowed attackers to forge arbitrary payment events."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the 'Ack-Fast, Process-Later' pattern for webhook receivers?",
+      "options": [
+        { "id": "a", "text": "Return `200 OK` before verifying the HMAC signature" },
+        { "id": "b", "text": "Verify signature & timestamp, persist/deduplicate `event_id`, enqueue async work, and return `200 OK` in < 25 ms" },
+        { "id": "c", "text": "Run PDF generation and email sending synchronously before returning `200 OK`" },
+        { "id": "d", "text": "Return `503 Service Unavailable` and process on retry" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ack-Fast keeps response latency well below the sender's 3-5s timeout so the sender never triggers a retry storm while heavy work runs asynchronously."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Your webhook endpoint receives an `event_id` that was already processed 5 minutes ago due to a sender retry. Which HTTP status code should it return?",
+      "options": [
+        { "id": "a", "text": "409 Conflict" },
+        { "id": "b", "text": "500 Internal Server Error" },
+        { "id": "c", "text": "200 OK (or 202 Accepted) while skipping duplicate execution" },
+        { "id": "d", "text": "401 Unauthorized" }
+      ],
+      "answer": ["c"],
+      "explanation": "Returning `200 OK` tells the sender the event was safely received so it stops retrying; `409` or `500` causes continued retries."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What HTTP status code should a webhook receiver return when the HMAC signature is missing or invalid?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "401 Unauthorized" },
+        { "id": "c", "text": "302 Found" },
+        { "id": "d", "text": "504 Gateway Timeout" }
+      ],
+      "answer": ["b"],
+      "explanation": "Missing or invalid cryptographic signatures fail authentication and should be rejected with `401 Unauthorized`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What HTTP status code should be returned when a signed webhook's timestamp is 10 minutes old (outside the 300s tolerance window)?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "400 Bad Request" },
+        { "id": "c", "text": "202 Accepted" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "An expired or malformed timestamp header is rejected with `400 Bad Request` before any business logic runs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Stripe's `Stripe-Signature` header (`t=1794229200,v1=9a2b8...`), what exact payload string is signed with HMAC-SHA256?",
+      "options": [
+        { "id": "a", "text": "`{raw_body}` alone" },
+        { "id": "b", "text": "`{timestamp}.{raw_body}`" },
+        { "id": "c", "text": "`{event_id}:{timestamp}`" },
+        { "id": "d", "text": "`{url}:{raw_body}`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stripe signs the concatenation of the timestamp string, a literal `.` character, and the exact raw request body bytes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Express.js, how do you preserve the raw request body buffer for HMAC verification when using `express.json()`?",
+      "options": [
+        { "id": "a", "text": "Call `JSON.stringify(req.body)` inside the route handler" },
+        { "id": "b", "text": "Pass a `verify: (req, _res, buf) => { req.rawBody = buf; }` callback to `express.json()`" },
+        { "id": "c", "text": "Read `req.headers['content-length']`" },
+        { "id": "d", "text": "Set `express.json({ strict: false })`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `verify` hook receives the raw `Buffer` before JSON parsing discards it, allowing exact byte-for-byte HMAC computation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Go, why must `subtle.ConstantTimeCompare` be given byte slices of equal length or checked carefully?",
+      "options": [
+        { "id": "a", "text": "It returns `1` only when the two slices have identical length and identical contents, without short-circuiting on byte mismatches" },
+        { "id": "b", "text": "It automatically base64-decodes hex strings" },
+        { "id": "c", "text": "It parses the `t=` timestamp" },
+        { "id": "d", "text": "It writes the response `200 OK` header" }
+      ],
+      "answer": ["a"],
+      "explanation": "`subtle.ConstantTimeCompare(x, y)` returns `1` iff `len(x) == len(y)` and all bytes match in constant time."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If an attacker captures a valid `Stripe-Signature` and body, they can change `\"amount\": 5000` to `\"amount\": 500000` and keep the same signature because SHA-256 only hashes the timestamp.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The HMAC is computed over `{timestamp}.{raw_body}`, so modifying even a single digit of the body invalidates the signature."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In FastAPI, which method reads the exact raw bytes from the incoming HTTP stream without JSON decoding?",
+      "options": [
+        { "id": "a", "text": "`await request.json()`" },
+        { "id": "b", "text": "`await request.body()`" },
+        { "id": "c", "text": "`request.query_params`" },
+        { "id": "d", "text": "`request.cookies`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`await request.body()` returns the raw `bytes` payload directly from the ASGI stream."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Why is it unsafe to run 4-second PDF generation inside the inbound webhook HTTP handler? Because the sender's 3-5s timeout may expire and trigger a retry storm.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Slow synchronous handlers exceed sender timeouts, causing senders to mark deliveries failed and slam the receiver with retries."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which header does GitHub use for its raw-body SHA-256 webhook signature?",
+      "options": [
+        { "id": "a", "text": "`Stripe-Signature`" },
+        { "id": "b", "text": "`X-Hub-Signature-256`" },
+        { "id": "c", "text": "`X-Forwarded-For`" },
+        { "id": "d", "text": "`Authorization: Basic`" }
+      ],
+      "answer": ["b"],
+      "explanation": "GitHub signs `{raw_body}` and sends the hex digest in `X-Hub-Signature-256` prefixed with `sha256=`."
+    }
+  ]
+}

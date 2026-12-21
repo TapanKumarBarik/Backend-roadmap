@@ -1,0 +1,211 @@
+{
+  "title": "Task Dependencies and Groups",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/01-task-dependencies-and-groups/README.md",
+  "description": "Orchestrating multi-step background workflows as explicit DAGs using Chains, Groups, Chords, mutable vs. immutable signatures, and error compensation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which workflow primitive executes tasks strictly one after another, piping the return value of step N into step N+1?",
+      "options": [
+        { "id": "a", "text": "Group" },
+        { "id": "b", "text": "Chain" },
+        { "id": "c", "text": "Dead-Letter Queue" },
+        { "id": "d", "text": "Visibility Timeout" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Chain (`A | B | C`) runs tasks sequentially and passes each task's output as the first argument to the next mutable signature."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a Chord differ from a Group?",
+      "options": [
+        { "id": "a", "text": "A Chord runs tasks sequentially, while a Group runs them in parallel" },
+        { "id": "b", "text": "A Chord fans out parallel header tasks and triggers a barrier callback once all header tasks succeed" },
+        { "id": "c", "text": "A Chord does not require a result backend" },
+        { "id": "d", "text": "A Group aborts all sibling tasks if one fails, while a Chord ignores failures" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Chord combines a parallel Group (the header) with a barrier synchronization callback that receives all header results after every header task completes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is triggering `next_task.delay()` from inside a running worker considered an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Redis forbids workers from calling LPUSH" },
+        { "id": "b", "text": "There is no unified DAG handle, so downstream crashes leave upstream steps ACKed with no automatic error compensation" },
+        { "id": "c", "text": "It forces all tasks onto the same CPU core" },
+        { "id": "d", "text": "It doubles the JSON payload size on every hop" }
+      ],
+      "answer": ["b"],
+      "explanation": "Nested manual `.delay()` calls hide workflow structure from the orchestrator: if a downstream task OOM-crashes, no pipeline-level `.on_error()` compensation runs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `charge_card.s(order_id) | send_receipt.s(email)`, `charge_card` returns `'TX_8921'` and `send_receipt` takes only `(email)`. What error occurs?",
+      "options": [
+        { "id": "a", "text": "ChordDeadlockError" },
+        { "id": "b", "text": "TypeError because `'TX_8921'` is prepended as an unexpected first positional argument" },
+        { "id": "c", "text": "Redis OOM error" },
+        { "id": "d", "text": "401 Unauthorized" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mutable signatures (`.s()`) automatically prepend the previous task's return value as the first argument, calling `send_receipt('TX_8921', email)`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you fix the accidental argument prepend bug in a Celery Chain when a step should ignore the previous step's return value?",
+      "options": [
+        { "id": "a", "text": "Wrap the task in a Group" },
+        { "id": "b", "text": "Use an immutable signature `.si(...)` instead of `.s(...)`" },
+        { "id": "c", "text": "Set `task_acks_late=False`" },
+        { "id": "d", "text": "Disable the result backend" }
+      ],
+      "answer": ["b"],
+      "explanation": "`.si()` creates an immutable signature that ignores upstream return values and invokes the task strictly with its declared arguments."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when you disable the result backend (`task_ignore_result=True`) in a system that uses Celery Chords?",
+      "options": [
+        { "id": "a", "text": "Chords execute 10x faster" },
+        { "id": "b", "text": "Chords hang indefinitely because the barrier synchronization counter relies on the result backend" },
+        { "id": "c", "text": "Chords automatically convert into Chains" },
+        { "id": "d", "text": "Only the callback runs, skipping the header tasks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Chord header tasks update an atomic completion counter in the result backend. Without a result backend, the counter never reaches zero and the callback never fires."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In a standard Chord of 10 header tasks, 9 succeed and 1 raises an unhandled exception. What happens to the Chord callback?",
+      "options": [
+        { "id": "a", "text": "The callback runs with the 9 successful results" },
+        { "id": "b", "text": "The entire Chord fails and the callback is cancelled and never executed" },
+        { "id": "c", "text": "The callback runs twice" },
+        { "id": "d", "text": "The 9 successful tasks are automatically rolled back in PostgreSQL" }
+      ],
+      "answer": ["b"],
+      "explanation": "A standard Chord requires all header tasks to succeed; any unhandled exception aborts the callback unless header tasks catch errors and return structured failure objects."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In a Group (`group([A, B, C])`), if task B fails with an exception, sibling tasks A and C are immediately aborted by the broker.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tasks in a Group run independently in parallel; an individual task failure does not abort its siblings."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In BullMQ's `FlowProducer`, how are parent-child DAG dependencies executed?",
+      "options": [
+        { "id": "a", "text": "Top-down: parent completes first, then children start" },
+        { "id": "b", "text": "Bottom-up: parallel children execute first, and the parent runs as the barrier callback with `job.getChildrenValues()`" },
+        { "id": "c", "text": "Randomly without ordering guarantees" },
+        { "id": "d", "text": "Only one child per queue can run per hour" }
+      ],
+      "answer": ["b"],
+      "explanation": "BullMQ flows execute bottom-up: children fan out in parallel, and the parent job is released only after all children complete."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Go, which standard library / extended package primitive runs parallel fan-out tasks and propagates the first error while canceling sibling contexts?",
+      "options": [
+        { "id": "a", "text": "sync.Once" },
+        { "id": "b", "text": "golang.org/x/sync/errgroup" },
+        { "id": "c", "text": "encoding/json" },
+        { "id": "d", "text": "net/http/httptest" }
+      ],
+      "answer": ["b"],
+      "explanation": "`errgroup.WithContext(ctx)` spawns concurrent goroutines, waits for all of them with `g.Wait()`, and cancels the shared context on the first error."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of attaching `.on_error(handle_pipeline_failure.s(order_id))` to a Chain?",
+      "options": [
+        { "id": "a", "text": "To disable retries on all tasks in the Chain" },
+        { "id": "b", "text": "To execute compensation logic (e.g., refunding a charge or releasing inventory) if any step fails" },
+        { "id": "c", "text": "To convert the Chain into a recurring cron job" },
+        { "id": "d", "text": "To compress the JSON payload" }
+      ],
+      "answer": ["b"],
+      "explanation": "An `.on_error()` errback provides deterministic compensation when a multi-step saga/chain fails mid-way."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If step 1 of a Chain fails, steps 2 and 3 still execute with `None` as their input argument.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In a Chain, if step N fails, all downstream steps (N+1, ...) are aborted immediately and do not run."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which use case is best modeled as a Group rather than a Chain?",
+      "options": [
+        { "id": "a", "text": "Charge card -> Reserve stock -> Print shipping label" },
+        { "id": "b", "text": "Generate 64x64, 256x256, and 1024x1024 thumbnails simultaneously from an uploaded image" },
+        { "id": "c", "text": "Validate user -> Hash password -> Insert row" },
+        { "id": "d", "text": "Acquire lock -> Run migration -> Release lock" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rendering multiple independent thumbnail sizes is embarrassingly parallel with no sequential dependency between sizes, making it ideal for a Group (or Chord if a final notification is needed)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a Chord callback, in what order are the header results passed to the callback function?",
+      "options": [
+        { "id": "a", "text": "In the order the tasks finished" },
+        { "id": "b", "text": "As a single aggregated list matching the header task input order" },
+        { "id": "c", "text": "Only the last task's result is passed" },
+        { "id": "d", "text": "Results are discarded and must be re-queried from Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Chord collects header outputs and passes them as an ordered list to the callback task."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can you allow a Chord callback to run even if one of 10 document-validation header tasks encounters a bad document?",
+      "options": [
+        { "id": "a", "text": "Set `max_retries=0` on the callback" },
+        { "id": "b", "text": "Catch the validation error inside the header task and return a structured error dict instead of raising" },
+        { "id": "c", "text": "Use `.si()` on every header task" },
+        { "id": "d", "text": "Remove the result backend" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning a structured error payload (`{\"status\": \"ERROR\", ...}`) marks the header task as completed so the Chord barrier clears and the callback can aggregate partial results."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A workflow can combine a Chain and a Chord—for example, `charge_payment` followed by a Chord of parallel inventory reservations that triggers `generate_shipping_label`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Chains, Groups, and Chords are composable DAG primitives that can be nested to model complex multi-stage fulfillment pipelines."
+    }
+  ]
+}

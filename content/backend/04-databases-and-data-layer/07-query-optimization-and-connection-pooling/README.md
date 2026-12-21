@@ -1,7 +1,30 @@
 # Query Optimization and Connection Pooling: EXPLAIN Plans & PgBouncer
 
+<!-- hero: hld -->
+**Track 04: Databases & Data Layer · Lesson 8 of 12** · Prerequisites: [03-schema-design-and-indexing](../03-schema-design-and-indexing/README.md), [05-orms-and-migrations](../05-orms-and-migrations/README.md)
+
+> [!sixty]
+> 1. **More DB connections degrade throughput, not improve it.** PostgreSQL forks an OS process (~10 MB RAM) per connection; thousands of active connections cause OOM kills and CPU context-switch thrashing.
+> 2. **Size physical DB pools near `(CPU Cores * 2) + Effective Spindles`.** Use PgBouncer in `transaction` pooling mode to multiplex 15,000 pod connections down to ~48 physical PostgreSQL connections.
+> 3. **Always release pooled connections in `finally` / `async with`.** Unhandled exceptions that skip `client.release()` leak pool slots until the service starves with 500 errors.
+> 4. **Diagnose slow SQL with `EXPLAIN (ANALYZE, BUFFERS)`.** Compare `Seq Scan` vs `Index Scan` vs `Index Only Scan` and watch `shared hit` (RAM) vs `read` (disk) buffers.
+> 5. **Replace deep `OFFSET` pagination with keyset (cursor) pagination.** `OFFSET 100000` forces Postgres to scan and discard 100,000 rows per request, whereas `WHERE id > :last_seen_id` jumps in $O(\log N)$.
+
 > [!TIP]
 > **The Golden Rule:** More database connections do **not** increase throughput—they degrade it through CPU context switching and RAM exhaustion. Size your application pool conservatively using the hardware formula: $\text{Connections} = (\text{CPU Cores} \times 2) + \text{Effective Spindles}$. Always use an external connection pooler like **PgBouncer** in transaction pooling mode for high-scale microservices, and diagnose slow queries using **`EXPLAIN (ANALYZE, BUFFERS)`**.
+
+## Roadmap
+
+Autoscaling Kubernetes pods from 40 to 450 instances without a connection pooler can OOM-kill your primary database in 90 seconds—even when every SQL query is fast.
+
+After this lecture you will be able to:
+- Size database connection pools using hardware core counts and deploy PgBouncer in transaction pooling mode.
+- Explain why PostgreSQL's process-per-connection model fails at 10,000+ direct connections and how to avoid transaction-mode prepared-statement traps.
+- Read `EXPLAIN (ANALYZE, BUFFERS)` plans (`Seq Scan`, `Index Scan`, `Index Only Scan`, `Bitmap Heap Scan`, `shared hit` vs `read`).
+- Prevent connection leaks with `try-finally` / context managers and replace deep `OFFSET` pagination with keyset cursors.
+
+> [!key]
+> Multiplex high-concurrency microservice connections through PgBouncer down to a core-matched physical pool, guard every checkout with `finally` release, and tune queries with `EXPLAIN (ANALYZE, BUFFERS)` and keyset pagination.
 
 ---
 
@@ -22,6 +45,12 @@ flowchart TD
     class PB pooler;
     class PhysicalPool db;
 ```
+
+> [!model]
+> Think of **PgBouncer in transaction mode** as a **busy restaurant host stand**: 2,000 diners (app pods) may be waiting in the lobby, but only 48 waiters (physical Postgres backend processes) serve tables—the moment a diner finishes one course (transaction), that waiter is immediately freed for the next diner.
+
+> [!pitfall]
+> **Setting `max_connections = 1000+` directly on PostgreSQL or forgetting `finally: client.release()`.** Thousands of forked Postgres processes exhaust RAM and thrash CPU caches, while a single leaked connection path starves the pool after a handful of errors.
 
 ---
 
@@ -286,7 +315,84 @@ Content-Type: application/json
 
 ## Download Printable Reference & Diagrams
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-019: Connection Pooling & Keep-Alive](https://backendroadmap.com/notes/system-design/SD-B-019.pdf), [SD-E-007: SQL Query Optimization](https://backendroadmap.com/notes/system-design/SD-E-007.pdf), [SD-E-029: Database Connection Pooling](https://backendroadmap.com/notes/system-design/SD-E-029.pdf). Each section in one file: [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf) and [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-019: Connection Pooling & Keep-Alive](/notes/system-design/SD-B-019.pdf), [SD-E-007: SQL Query Optimization](/notes/system-design/SD-E-007.pdf), [SD-E-029: Database Connection Pooling](/notes/system-design/SD-E-029.pdf). Each section in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf) and [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf).
+
+---
+
+> [!cheatsheet] Query Optimization & Connection Pooling — Master Cheat Sheet
+> ### 1. Connection Pooling & PgBouncer
+> - **Formula:** `Connections = (CPU Cores * 2) + Effective Spindles`.
+> - **PgBouncer `transaction` mode:** Multiplexes thousands of pod connections onto ~48 physical backends; disable server-side named prepared statements (`prepare_threshold=None`).
+> - **Lifecycle Tuning:** Set `MaxOpenConns`, `ConnMaxLifetime` (30m), `ConnMaxIdleTime` (5m), and `connectionTimeoutMillis` (2s).
+>
+> ### 2. `EXPLAIN (ANALYZE, BUFFERS)` Guide
+> - **`Index Only Scan` + `Heap Fetches: 0`:** Fastest; answered from index leaves.
+> - **`shared hit` vs `read`:** RAM buffer hit (<0.01 ms) vs NVMe disk read.
+> - **Keyset Pagination:** `WHERE id > :last_seen_id ORDER BY id LIMIT 50` instead of `OFFSET 100000`.
+>
+> ### 3. Production Optimization Checklist
+> - [ ] Place PgBouncer (`pool_mode = transaction`) in front of autoscaling Kubernetes pods
+> - [ ] Wrap every `pool.connect()` in `try ... finally { client.release(); }`
+> - [ ] Replace deep `OFFSET` pagination and `SELECT *` with keyset cursors and explicit columns
+> - [ ] Inspect `EXPLAIN (ANALYZE, BUFFERS)` for `Seq Scan` and high `shared read` counts
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did autoscaling from 40 to 450 Kubernetes pods OOM-kill PostgreSQL, and how does PgBouncer fix it?**  
+> Each pod opened 25 connections (`450 * 25 = 11,250` connections), and PostgreSQL forks a ~10 MB OS process per connection (~112 GB RAM on a 64 GB host), triggering the Linux OOM killer. Placing PgBouncer in `transaction` pooling mode multiplexes 15,000 client connections onto 48 physical backend connections.
+
+> [!interview]
+> **Why does `prepared statement does not exist` happen after enabling PgBouncer in `transaction` pooling mode?**  
+> In `transaction` mode, a physical Postgres connection is returned to the pool after `COMMIT`/`ROLLBACK` and may serve a different client next. Session-scoped state (`PREPARE`, `SET timezone`, temp tables) disappears between transactions. Disable server-side prepared statements or use `pool_mode = session`.
+
+> [!interview]
+> **When you run `EXPLAIN (ANALYZE, BUFFERS)`, what is the difference between `shared hit` and `shared read`?**  
+> `shared hit` means the 8 KB page was already in PostgreSQL's shared buffer RAM cache (<0.01 ms). `shared read` means PostgreSQL had to fetch the page from OS cache or physical NVMe disk, which is orders of magnitude slower.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Query Optimization & Connection Pooling Quiz](/practice/quiz/backend-db-query-optimization-and-pooling/).
+
+<details>
+<summary><strong>1. What is the hardware-sizing formula for physical database connections?</strong></summary>
+
+`Connections = (CPU Cores * 2) + Effective Spindles`.
+</details>
+
+<details>
+<summary><strong>2. Why does raising PostgreSQL <code>max_connections</code> from 50 to 1,000 on a 16-core host reduce throughput?</strong></summary>
+
+1,000 active backend processes thrash 16 CPU cores with OS context switches, L1/L2/L3 cache invalidation, and lock contention instead of executing queries.
+</details>
+
+<details>
+<summary><strong>3. What happens if an exception is thrown between <code>pgPool.connect()</code> and <code>client.release()</code> without a <code>finally</code> block?</strong></summary>
+
+The connection leaks out of the pool indefinitely; once `max` connections leak, all subsequent requests hang until `connectionTimeoutMillis` triggers `500` errors.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>OFFSET 100000 LIMIT 50</code> degrade as tables grow, and what replaces it?</strong></summary>
+
+PostgreSQL must scan and discard all 100,000 preceding rows on every request. Replace it with keyset (cursor) pagination: `WHERE id > :last_seen_id ORDER BY id LIMIT 50`.
+</details>
+
+<details>
+<summary><strong>5. Which <code>EXPLAIN</code> node type indicates PostgreSQL answered the query without reading heap table pages?</strong></summary>
+
+`Index Only Scan` (with `Heap Fetches: 0`).
+</details>
+
+<details>
+<summary><strong>6. Why should Go's <code>SetConnMaxLifetime(30 * time.Minute)</code> be configured on production pools?</strong></summary>
+
+Recycling connections periodically allows DNS rotation (e.g., during primary failovers) and prevents long-lived backend process memory bloat.
+</details>
 
 ---
 

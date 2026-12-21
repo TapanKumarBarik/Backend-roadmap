@@ -1,5 +1,28 @@
 # Module 03: Middleware Fundamentals
 
+<!-- hero: hld -->
+**Track 02: API Layer & Request Handling · Lesson 4 of 11** · Prerequisites: Validation & normalization (`00-02`), HTTP request/response lifecycle (`01-request-response-fundamentals`)
+
+> [!sixty]
+> 1. **Middleware forms an onion around your handlers.** Outermost middleware runs first on ingress (pre-request) and last on egress (post-response), wrapping `next()` in two distinct phases.
+> 2. **Panic recovery must be the outermost layer.** If `RecoveryMiddleware` is registered inside `AuthMiddleware`, a nil-pointer panic in auth crashes the process (`CrashLoopBackOff`) with zero logs.
+> 3. **Logging and Correlation IDs belong outside Auth.** Placing logging inside Auth means short-circuited `401` brute-force probes are never logged, blinding security monitoring.
+> 4. **Restore `r.Body` if middleware reads it.** HTTP request bodies are one-time readable streams; reading them in audit/HMAC middleware without buffering and restoring causes `EOF` (`400`) in downstream JSON handlers.
+> 5. **Pass per-request state and cancellation via Request Context.** Never use global variables for user identity; propagate `r.Context()` / `request.state` so concurrent requests stay isolated and DB queries abort on client disconnect.
+
+## Roadmap
+
+Duplicating auth checks, request IDs, timing metrics, and panic recovery across 50 route handlers guarantees security drift and blind outages.
+
+After this lecture you will be able to:
+- Trace the ingress and egress execution order of an onion-layered middleware pipeline.
+- Order Panic Recovery, Correlation IDs, Structured Logging, CORS, Rate Limiting, and Auth without blind spots or crash loops.
+- Safely inspect and restore one-time-readable `r.Body` streams in middleware.
+- Pass per-request identity and client-disconnect cancellation signals via request context.
+
+> [!key]
+> Registration order defines your blast radius: keep Panic Recovery and Correlation/Logging outside Auth, never drain `r.Body` without restoring it, and scope all per-request state to the request context.
+
 ## Why This Matters
 
 In production backends, applications do not merely route requests to database queries. Every request must pass through essential operational checkpoints:
@@ -32,6 +55,12 @@ sequenceDiagram
     Handler-->>MW: 200 OK Body
     MW-->>Client: Log Latency + X-Request-ID
 ```
+
+> [!model]
+> Think of middleware like **nesting Russian dolls (or an onion)**: a request enters from the outermost shell (Recovery → Request ID → Logging → Auth) toward the core handler, and the response travels back out in reverse order—unless an inner layer short-circuits early (e.g., `401 Unauthorized`).
+
+> [!pitfall]
+> **Registering Recovery or Logging inside Auth, or draining `r.Body`.** Putting Recovery after Auth lets auth panics crash the pod, putting Logging after Auth hides `401` attacks, and reading `r.Body` without `io.NopCloser(bytes.NewBuffer(bodyBytes))` starves downstream JSON decoders with `EOF`.
 
 ---
 
@@ -369,6 +398,86 @@ If the middleware pipeline does not forward `request.context`, what happens on t
 Compliant HTTP servers cancel the `request.Context()` when the underlying TCP socket drops. Well-behaved middleware propagates this context down to database drivers (`db.QueryContext(ctx)`). 
 
 When the client disconnects, the database driver intercepts the context cancellation, terminates the running SQL query immediately, and frees the connection pool slot.
+</details>
+
+---
+
+> [!cheatsheet] Middleware Fundamentals — Master Cheat Sheet
+> ### 1. Standard Onion Execution Order (Outer → Inner)
+> 1. **Panic / Crash Recovery** (catches panics from all deeper layers → clean `500`)
+> 2. **Correlation ID (`X-Request-ID`)** (extracts/generates trace ID on ingress, attaches to response)
+> 3. **Structured Logging** (records `T0` on ingress, logs status & duration on egress—even for `401`s)
+> 4. **CORS & Security Headers** (handles `OPTIONS` preflight, adds HSTS/CSP)
+> 5. **Rate Limiting** (short-circuits with `429` before DB/auth work)
+> 6. **Authentication** (validates JWT/session, attaches user to request context)
+>
+> ### 2. Stream & Concurrency Rules
+> - **One-Time Body Stream:** If middleware reads `r.Body`, buffer and restore it (`io.NopCloser(bytes.NewBuffer(bodyBytes))`).
+> - **Per-Request State:** Store user/trace data in `r.Context()`, `request.state`, or `req.user`—never globals.
+> - **Context Cancellation:** Forward `ctx` to DB drivers (`db.QueryContext(ctx)`) to abort work on client disconnect.
+>
+> ### 3. Production Checklist
+> - [ ] `RecoveryMiddleware` is registered as the #1 outermost wrapper
+> - [ ] `RequestID` and `Logging` wrap `Auth` so `401`/`429` rejections are audited
+> - [ ] Any body-inspecting middleware restores the stream before calling `next()`
+> - [ ] Handlers propagate `request.Context()` to downstream DB/HTTP calls
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must Panic Recovery and Logging middleware be registered *before* (outside) Authentication middleware?**  
+> Because middleware executes in onion order. If `AuthMiddleware` sits outside `RecoveryMiddleware` and panics on a malformed `Authorization` header, the panic escapes unhandled and crashes the process (`CrashLoopBackOff`). Similarly, if `AuthMiddleware` sits outside `LoggingMiddleware`, `401` short-circuits never reach logging, leaving you blind to credential-stuffing attacks.
+
+> [!interview]
+> **A teammate adds an HMAC signature verification middleware, and suddenly every `POST` route handler fails with `400 Malformed JSON` / `EOF`. What happened?**  
+> HTTP request bodies in Go/Node.js are one-time readable streams. The HMAC middleware read `r.Body` to compute the signature and left the stream at `EOF`, so the downstream JSON decoder read zero bytes. Fix it by buffering the bytes and restoring `r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))` before calling `next()`.
+
+> [!interview]
+> **Why should middleware never store the authenticated `user_id` in a module-level global variable, and how does context propagation also help when clients disconnect?**  
+> Concurrent requests run across goroutines or async tasks, so a global variable causes race conditions where User A overwrites User B's identity. Storing identity on the request-scoped context (`r.Context()`, `request.state`) isolates each request, and propagating that context to database drivers (`db.QueryContext(ctx)`) automatically cancels expensive queries if the client drops the TCP connection.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Middleware Fundamentals Quiz](/practice/quiz/backend-api-middleware-fundamentals/).
+
+<details>
+<summary><strong>1. In an onion middleware pipeline `A(B(Handler))`, in what order do ingress and egress phases execute?</strong></summary>
+
+Ingress runs `A -> B -> Handler`, and egress runs in reverse: `Handler -> B -> A`.
+</details>
+
+<details>
+<summary><strong>2. Which middleware layer should always be registered outermost (#1)?</strong></summary>
+
+Panic / Crash Recovery middleware, so it catches unhandled panics from every inner layer (including Auth and Logging) and returns a clean `500`.
+</details>
+
+<details>
+<summary><strong>3. What happens when `AuthMiddleware` short-circuits a request by returning `401` without calling `next()`?</strong></summary>
+
+Inner middleware and the route handler are skipped completely, while outer middleware's egress phase (such as Logging and `X-Request-ID` header injection) still runs.
+</details>
+
+<details>
+<summary><strong>4. Why does reading `r.Body` in middleware break downstream JSON handlers unless restored?</strong></summary>
+
+`r.Body` is a one-time readable stream; once read, it is at `EOF`. You must restore it with a new reader/buffer (e.g., `io.NopCloser(bytes.NewBuffer(bodyBytes))`).
+</details>
+
+<details>
+<summary><strong>5. Where should authenticated user identity be stored during a request lifecycle?</strong></summary>
+
+On the request-scoped context (`r.Context()` in Go, `request.state` in FastAPI, `req.user` / `res.locals` in Express), never in global variables.
+</details>
+
+<details>
+<summary><strong>6. How does forwarding `request.Context()` to `db.QueryContext(ctx)` protect database capacity?</strong></summary>
+
+If the client disconnects mid-request, the HTTP server cancels `ctx`, signaling the database driver to abort the in-flight query and release the connection pool slot.
 </details>
 
 ---
