@@ -1,0 +1,441 @@
+{
+  "title": "Python: lists, tuples and sets",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/02-lists-tuples-and-sets/README.md",
+  "description": "Lists and their methods, sort and sorted, comprehensions, unpacking, tuples, sets and their operators, and the grid and sort traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `[1, 2, 3].append([4, 5])` leave in the list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2, 3, 4, 5]`"
+        },
+        {
+          "id": "b",
+          "text": "`[1, 2, 3, [4, 5]]`"
+        },
+        {
+          "id": "c",
+          "text": "`[[1, 2, 3], [4, 5]]`"
+        },
+        {
+          "id": "d",
+          "text": "`None`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`append` adds one item, and here the item is a whole list. `extend` would add 4 and 5 separately."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "After `nums = [3, 1, 2]` and `nums = nums.sort()`, what is `nums`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`None`"
+        },
+        {
+          "id": "b",
+          "text": "`[1, 2, 3]`"
+        },
+        {
+          "id": "c",
+          "text": "`[3, 2, 1]`"
+        },
+        {
+          "id": "d",
+          "text": "`[3, 1, 2]`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`sort()` changes the list and returns `None`, and the assignment points the name at `None`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `type((5))` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`tuple`"
+        },
+        {
+          "id": "b",
+          "text": "`list`"
+        },
+        {
+          "id": "c",
+          "text": "`set`"
+        },
+        {
+          "id": "d",
+          "text": "`int`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The brackets do nothing. The comma makes a tuple: `(5,)`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `{}` make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An empty set"
+        },
+        {
+          "id": "b",
+          "text": "An empty list"
+        },
+        {
+          "id": "c",
+          "text": "An empty dictionary"
+        },
+        {
+          "id": "d",
+          "text": "An empty tuple"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`{}` is a dictionary. An empty set is `set()`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is `sorted({3, 1, 2} & {2, 3, 4})`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2, 3, 4]`"
+        },
+        {
+          "id": "b",
+          "text": "`[2, 3]`"
+        },
+        {
+          "id": "c",
+          "text": "`[1, 4]`"
+        },
+        {
+          "id": "d",
+          "text": "`[2]`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`&` keeps the values that are in both sets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After `grid = [[0] * 2] * 2` and `grid[0][0] = 9`, what is `grid`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[[9, 0], [9, 0]]`"
+        },
+        {
+          "id": "b",
+          "text": "`[[9, 0], [0, 0]]`"
+        },
+        {
+          "id": "c",
+          "text": "`[[0, 0], [9, 0]]`"
+        },
+        {
+          "id": "d",
+          "text": "An error is raised"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The outer `* 2` repeats a reference to one row, so both rows are the same list."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which is the fastest way to ask \"is `x` one of a million values?\"",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep them in a list"
+        },
+        {
+          "id": "b",
+          "text": "Keep them in a tuple"
+        },
+        {
+          "id": "c",
+          "text": "Keep them in a string"
+        },
+        {
+          "id": "d",
+          "text": "Keep the values in a set"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A set finds the place from the value (a hash). A list or a tuple looks at the values one by one."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you get the words sorted by length without changing the original list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`words.sort(key=len)`"
+        },
+        {
+          "id": "b",
+          "text": "`sorted(words).len()`"
+        },
+        {
+          "id": "c",
+          "text": "`sorted(words, key=len)`"
+        },
+        {
+          "id": "d",
+          "text": "`words = words.sort(len)`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`sorted` returns a new list, and `key` says what to compare. `words.sort(...)` changes the original."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `first, *rest = [10, 20, 30]` make `rest`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`20`"
+        },
+        {
+          "id": "b",
+          "text": "`[20, 30]`"
+        },
+        {
+          "id": "c",
+          "text": "`[10, 20]`"
+        },
+        {
+          "id": "d",
+          "text": "`(20, 30)`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A starred name soaks up everything else, and it is always a list."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does this skip an item: `for n in nums: if n % 2 == 0: nums.remove(n)` on `[1, 2, 2, 3, 4]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Removing shifts the later items to earlier positions while the loop moves on"
+        },
+        {
+          "id": "b",
+          "text": "`remove` only works on the last item"
+        },
+        {
+          "id": "c",
+          "text": "A list cannot be looped over"
+        },
+        {
+          "id": "d",
+          "text": "`%` does not work in a loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "After the first 2 is removed, the second 2 moves into its place and the loop steps past it. Build a new list with a comprehension instead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `list(dict.fromkeys([\"b\", \"a\", \"b\"]))` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`['a', 'b']`"
+        },
+        {
+          "id": "b",
+          "text": "`['b', 'a', 'b']`"
+        },
+        {
+          "id": "c",
+          "text": "`{'b', 'a'}`"
+        },
+        {
+          "id": "d",
+          "text": "`['b', 'a']`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dictionary keys are unique and keep the order they were added in, so it removes repeats and keeps the order."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of these can be an item of a set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list, `[1, 2]`"
+        },
+        {
+          "id": "b",
+          "text": "A tuple of numbers, `(1, 2)`"
+        },
+        {
+          "id": "c",
+          "text": "A set, `{1, 2}`"
+        },
+        {
+          "id": "d",
+          "text": "A dictionary, `{1: 2}`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Set items must be hashable. Tuples of numbers are; lists, sets and dictionaries can change, so they are not."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is `[1, 2, 3, 4, 5][1:] + [1, 2, 3, 4, 5][:1]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2, 3, 4, 5]`"
+        },
+        {
+          "id": "b",
+          "text": "`[5, 1, 2, 3, 4]`"
+        },
+        {
+          "id": "c",
+          "text": "`[2, 3, 4, 5, 1]`"
+        },
+        {
+          "id": "d",
+          "text": "`[2, 3, 4, 5]`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The slice from position 1 comes first, and the slice before position 1 goes to the end."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "After `x = [1]`, `y = x` and `y += [2]`, what is `x`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2]`"
+        },
+        {
+          "id": "b",
+          "text": "`[1]`"
+        },
+        {
+          "id": "c",
+          "text": "`[2]`"
+        },
+        {
+          "id": "d",
+          "text": "`[[1], 2]`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`+=` extends the list in place, and `x` and `y` are two names for the same list."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `sorted(words)` do with `\"Cherry\"` and `\"apple\"`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Puts `\"apple\"` first, because a comes before c"
+        },
+        {
+          "id": "b",
+          "text": "Puts `\"Cherry\"` first, because capitals have smaller codes"
+        },
+        {
+          "id": "c",
+          "text": "Raises `TypeError`"
+        },
+        {
+          "id": "d",
+          "text": "Keeps the order they were in"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Text sorts by character code. Use `key=str.lower` to sort ignoring case."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A function ends with `return low, high`. What does the caller receive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two separate values"
+        },
+        {
+          "id": "b",
+          "text": "A list, `[low, high]`"
+        },
+        {
+          "id": "c",
+          "text": "One tuple, `(low, high)`"
+        },
+        {
+          "id": "d",
+          "text": "A set, `{low, high}`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A comma makes a tuple. The caller can unpack it: `a, b = f()`."
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "title": "Second Largest Value",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/02-lists-tuples-and-sets/README.md",
+  "description": "Find the second largest different value in a list, where a repeated largest value counts once, using a set and sorted.",
+  "related": [
+    {
+      "slug": "keep-first-appearance",
+      "why": "Also uses a set to ignore repeats."
+    },
+    {
+      "slug": "rotate-a-list",
+      "why": "Another list job done with slices."
+    }
+  ],
+  "statement": "Write `second_largest(values)` which returns the **second-largest different value** in a list of numbers. A value that appears many times counts once, so in `[9, 9, 5]` the second largest is `5`, not `9`.\n\n- If there are fewer than two different values, return `None`.\n- Do not change the list you were given.\n- The list may hold up to 100,000 numbers, positive or negative.\n\n**Examples**\n\n```python\nsecond_largest([7, 3, 9, 1, 9, 5])    # 7\nsecond_largest([4, 4, 4])             # None\nsecond_largest([-2, -8])              # -8\n```",
+  "starter": "def second_largest(values):\n    \"\"\"Return the second-largest different value, or None.\"\"\"\n    ...\n",
+  "tests": [
+    "assert second_largest([7, 3, 9, 1, 9, 5]) == 7",
+    "assert second_largest([4, 4, 4]) is None",
+    "assert second_largest([-2, -8]) == -8",
+    "assert second_largest([]) is None",
+    "assert second_largest([5]) is None",
+    "assert second_largest([1, 2]) == 1",
+    "assert second_largest([2, 1]) == 1",
+    "assert second_largest([9, 9, 5]) == 5",
+    "assert second_largest([0, -1, -1, 0]) == -1",
+    "assert second_largest([1.5, 2.5, 2.5]) == 1.5",
+    "data = [3, 1, 2]\nsecond_largest(data)",
+    "assert data == [3, 1, 2]",
+    "state = [7]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\nfor _ in range(300):\n    vals = [rnd(7) - 3 for _ in range(1 + rnd(8))]\n    distinct = sorted(set(vals))\n    assert second_largest(vals) == (distinct[-2] if len(distinct) > 1 else None), vals\nbig = [rnd(1000) for _ in range(100000)]",
+    "assert second_largest(big) == 998"
+  ],
+  "hints": [
+    "What should happen to the repeated 9 in `[9, 9, 5]`? Which built-in removes repeats?",
+    "`sorted(x, reverse=True)` gives a new list, biggest first.",
+    "Check how many different values there are before you take index 1."
+  ],
+  "solution": "def second_largest(values):\n    distinct = sorted(set(values), reverse=True)\n    if len(distinct) < 2:\n        return None\n    return distinct[1]\n",
+  "explanation": "`set(values)` removes the repeats, so a repeated largest value counts once. `sorted(..., reverse=True)` returns a **new** list with the biggest first and leaves `values` alone (`values.sort()` would have changed it). Index `1` is the second. If the set has fewer than two items there is no second, so the answer is `None`.\n\nA mistake to avoid: sorting without the `set` makes `[9, 9, 5]` answer `9`."
+}

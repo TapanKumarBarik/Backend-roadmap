@@ -1,0 +1,42 @@
+{
+  "title": "Rotate a List",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/02-lists-tuples-and-sets/README.md",
+  "description": "Rotate a list to the left by k places with two slices, for any k including zero, negative and larger than the list.",
+  "related": [
+    {
+      "slug": "keep-first-appearance",
+      "why": "Another list job that returns a new list."
+    },
+    {
+      "slug": "second-largest-distinct",
+      "why": "Another list job that must leave the original alone."
+    }
+  ],
+  "statement": "Write `rotate_left(items, k)` which returns a **new** list with the items moved `k` places to the left, so that the first `k` items go round to the end.\n\n- `k` can be zero, **larger than the list**, or **negative** (a negative `k` rotates to the right).\n- An empty list stays empty.\n- Do not change the list you were given.\n\n**Examples**\n\n```python\nrotate_left([1, 2, 3, 4, 5], 1)     # [2, 3, 4, 5, 1]\nrotate_left([1, 2, 3, 4, 5], 7)     # [3, 4, 5, 1, 2]\nrotate_left([1, 2, 3, 4, 5], -1)    # [5, 1, 2, 3, 4]\n```",
+  "starter": "def rotate_left(items, k):\n    \"\"\"Return items rotated k places to the left.\"\"\"\n    ...\n",
+  "tests": [
+    "assert rotate_left([1, 2, 3, 4, 5], 1) == [2, 3, 4, 5, 1]",
+    "assert rotate_left([1, 2, 3, 4, 5], 7) == [3, 4, 5, 1, 2]",
+    "assert rotate_left([1, 2, 3, 4, 5], -1) == [5, 1, 2, 3, 4]",
+    "assert rotate_left([1, 2, 3, 4, 5], 0) == [1, 2, 3, 4, 5]",
+    "assert rotate_left([1, 2, 3, 4, 5], 5) == [1, 2, 3, 4, 5]",
+    "assert rotate_left([1, 2, 3, 4, 5], -6) == [5, 1, 2, 3, 4]",
+    "assert rotate_left([], 3) == []",
+    "assert rotate_left([9], 100) == [9]",
+    "assert rotate_left([\"a\", \"b\"], 1) == [\"b\", \"a\"]",
+    "data = [1, 2, 3]\nout = rotate_left(data, 1)",
+    "assert data == [1, 2, 3] and out is not data",
+    "assert rotate_left(data, 0) is not data",
+    "for n in range(0, 7):\n    for k in range(-15, 16):\n        items = list(range(n))\n        expected = items[:]\n        for _ in range(k % n if n else 0):\n            expected.append(expected.pop(0))\n        assert rotate_left(items, k) == expected, (n, k)\nbig = list(range(100000))",
+    "assert rotate_left(big, 99999) == [99999] + list(range(99999))"
+  ],
+  "hints": [
+    "Two slices put back together in the other order do the job: where do you cut?",
+    "`k` may be bigger than the list, or negative. Which operator brings it back into `0 .. len - 1`?",
+    "Do not divide by `len(items)` when the list is empty."
+  ],
+  "solution": "def rotate_left(items, k):\n    if not items:\n        return []\n    k = k % len(items)\n    return items[k:] + items[:k]\n",
+  "explanation": "Slice at position `k`: `items[k:]` is everything from `k` on, which now comes first, and `items[:k]` is the first `k` items, which go to the end. Both slices are new lists and `+` joins them into a third, so the list you were given is not touched.\n\nThe remainder `k % len(items)` brings any `k` into the range `0` to `len - 1`: 7 on five items is 2, and -1 is 4 (Python's `%` is never negative when the divisor is positive). An empty list has no `len` to divide by, so it is answered first."
+}

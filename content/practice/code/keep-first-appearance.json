@@ -1,0 +1,40 @@
+{
+  "title": "Keep the First Appearance",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/02-lists-tuples-and-sets/README.md",
+  "description": "Remove duplicates from a list but keep the order of the first appearances, with a set that remembers what was seen.",
+  "related": [
+    {
+      "slug": "second-largest-distinct",
+      "why": "Another job where a set drops the repeats."
+    },
+    {
+      "slug": "rotate-a-list",
+      "why": "Another list job that builds a new list."
+    }
+  ],
+  "statement": "Write `unique_in_order(items)` which returns a **new** list with every value of `items` once, in the order of its **first appearance**.\n\n- `set(items)` is not enough: a set has no order.\n- Values can be numbers, text or tuples (anything that can go in a set). Keep it fast: up to 100,000 items.\n- Do not change the list you were given.\n\n**Examples**\n\n```python\nunique_in_order([\"b\", \"a\", \"b\", \"c\", \"a\"])    # ['b', 'a', 'c']\nunique_in_order([3, 1, 3, 2, 1, 3])           # [3, 1, 2]\nunique_in_order([])                           # []\n```",
+  "starter": "def unique_in_order(items):\n    \"\"\"Return items without repeats, keeping the order of first appearance.\"\"\"\n    ...\n",
+  "tests": [
+    "assert unique_in_order([\"b\", \"a\", \"b\", \"c\", \"a\"]) == [\"b\", \"a\", \"c\"]",
+    "assert unique_in_order([3, 1, 3, 2, 1, 3]) == [3, 1, 2]",
+    "assert unique_in_order([]) == []",
+    "assert unique_in_order([1]) == [1]",
+    "assert unique_in_order([1, 1, 1]) == [1]",
+    "assert unique_in_order([(1, 2), (1, 2), (2, 1)]) == [(1, 2), (2, 1)]",
+    "assert unique_in_order([\"a\", \"A\", \"a\"]) == [\"a\", \"A\"]",
+    "assert unique_in_order([0, False, 1, True]) == [0, 1]",
+    "data = [2, 2, 1]\nout = unique_in_order(data)",
+    "assert data == [2, 2, 1] and out == [2, 1] and out is not data",
+    "state = [3]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\nfor _ in range(300):\n    vals = [rnd(6) for _ in range(rnd(12))]\n    expected = []\n    for v in vals:\n        if v not in expected:\n            expected.append(v)\n    assert unique_in_order(vals) == expected, vals\nbig = [rnd(50000) for _ in range(100000)]\ngot = unique_in_order(big)",
+    "assert len(got) == len(set(big)) and got[:5] == list(dict.fromkeys(big))[:5] and got == list(dict.fromkeys(big))"
+  ],
+  "hints": [
+    "You need to know quickly whether a value was already met. Which collection answers `in` fastest?",
+    "Keep a second, ordinary list for the answer, and add an item to it only the first time.",
+    "Test `item not in seen`, then add to both `seen` and the answer."
+  ],
+  "solution": "def unique_in_order(items):\n    seen = set()\n    result = []\n    for item in items:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n",
+  "explanation": "Two collections, two jobs. The set `seen` answers \"have I met this value?\" in constant time, so 100,000 items take 100,000 quick checks. The list `result` keeps the order. Asking `item not in result` instead would scan the list every time, which is 5 billion looks for 100,000 distinct items.\n\n`list(dict.fromkeys(items))` does the same in one line, because a dict keeps keys in the order they were added."
+}
