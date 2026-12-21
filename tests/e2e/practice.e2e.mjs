@@ -440,8 +440,8 @@ test('a lesson shows the practice that goes with it, and the dashboard and the p
 
   await home.page.keyboard.press('Control+k');
   await home.page.getByPlaceholder(/Search modules/).fill('> two pointers');
-  await home.page.getByText('Coding questions — Two pointers and sliding window').first().waitFor();
-  await home.page.keyboard.press('Enter');
+  // other results can match "two pointers" and rank first (the lecture quiz), so pick the coding set itself
+  await home.page.locator('.pal-item', { hasText: 'Coding questions — Two pointers and sliding window' }).first().click();
   await home.page.getByRole('heading', { level: 2, name: /Two pointers and sliding window/ }).waitFor();
   assert.equal(new URL(home.page.url()).pathname, '/practice/interview/coding-two-pointers-and-sliding-window/');
   await home.context.close();
