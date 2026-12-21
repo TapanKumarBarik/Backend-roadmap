@@ -716,6 +716,14 @@ Write a small program that:
 
 A challenge: print each price with `,` thousands separators, right-aligned in a column ten characters wide (look up `{x:>10,}` in the format mini-language).
 
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. Each one uses what this lesson taught.
+
+- **[Seconds to a Clock](/practice/code/seconds-to-clock/):** show 4000 seconds as `1:06:40` with `//` and `%`.
+- **[Format Cents](/practice/code/format-cents/):** turn `123450` cents into `$1,234.50` without a float.
+- **[Split the Bill](/practice/code/split-the-bill/):** share a bill in whole cents so that not one cent is lost.
+
 ## Mini interview Q&A
 
 > [!interview] "Is Python statically or dynamically typed? Strongly or weakly?"

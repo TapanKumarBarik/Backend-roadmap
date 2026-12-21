@@ -1,0 +1,37 @@
+{
+  "title": "Split the Bill",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/00-running-python-values-and-types/README.md",
+  "description": "Split a bill in whole cents between people so that the shares add up to the bill exactly, with the odd cents given to the first people.",
+  "related": [
+    {
+      "slug": "format-cents",
+      "why": "Prints each share as dollars and cents."
+    },
+    {
+      "slug": "seconds-to-clock",
+      "why": "The same floor division and remainder."
+    }
+  ],
+  "statement": "A group shares a bill given in **whole cents**. Write `split_bill(cents, people)`, which returns a list with one share per person.\n\n- The shares **add up to exactly `cents`**: no cent is lost or made up.\n- Shares differ by at most one cent. The people at the **front** of the list pay the extra cent, one each, until the odd cents are used up.\n- `0 <= cents <= 10**9` and `1 <= people <= 1000`.\n\n**Examples**\n\n```python\nsplit_bill(1000, 3)    # [334, 333, 333]\nsplit_bill(1000, 4)    # [250, 250, 250, 250]\nsplit_bill(2, 5)       # [1, 1, 0, 0, 0]\n```",
+  "starter": "def split_bill(cents, people):\n    \"\"\"Return the share of each person, in whole cents.\"\"\"\n    ...\n",
+  "tests": [
+    "assert split_bill(1000, 3) == [334, 333, 333]",
+    "assert split_bill(1000, 4) == [250, 250, 250, 250]",
+    "assert split_bill(2, 5) == [1, 1, 0, 0, 0]",
+    "assert split_bill(0, 3) == [0, 0, 0]",
+    "assert split_bill(7, 1) == [7]",
+    "assert split_bill(5, 5) == [1, 1, 1, 1, 1]",
+    "assert split_bill(10, 4) == [3, 3, 2, 2]",
+    "for cents in range(0, 60):\n    for people in range(1, 14):\n        shares = split_bill(cents, people)\n        assert len(shares) == people and sum(shares) == cents, (cents, people)\n        assert max(shares) - min(shares) <= 1 and shares == sorted(shares, reverse=True), (cents, people)\nbig = split_bill(10 ** 9, 999)",
+    "assert sum(big) == 10 ** 9 and len(big) == 999 and max(big) - min(big) == 1"
+  ],
+  "hints": [
+    "Divide with `//` to find what everyone pays, and use `%` to find what is left over.",
+    "The left-over is smaller than the number of people, so one extra cent each is enough.",
+    "Give the extra cent to the people at the front: the person at position `i` gets it when `i < extra`."
+  ],
+  "solution": "def split_bill(cents, people):\n    each, extra = divmod(cents, people)\n    return [each + 1 if i < extra else each for i in range(people)]\n",
+  "explanation": "`divmod(cents, people)` gives the share everyone pays, `each`, and the cents left over, `extra`. The leftover is always less than `people`, so it can be handed out one cent each to the first `extra` people. Then the total is `each * people + extra`, which is `cents` again.\n\nThe float way, `cents / people`, gives shares such as `333.3333333333333` that cannot be paid and do not add up. Whole numbers with `//` and `%` always do."
+}

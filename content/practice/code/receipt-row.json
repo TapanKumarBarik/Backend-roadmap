@@ -1,0 +1,36 @@
+{
+  "title": "Receipt Row",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/01-strings-and-text/README.md",
+  "description": "Format one line of a receipt in fixed-width columns with an f-string: name left, price right with two decimals, quantity right.",
+  "related": [
+    {
+      "slug": "tidy-a-name",
+      "why": "Cleans the text that goes into the first column."
+    },
+    {
+      "slug": "mask-card-number",
+      "why": "Another text job that must keep its shape."
+    }
+  ],
+  "statement": "Write `receipt_row(item, price, qty)` which returns one line of a receipt made of three columns, with no extra spaces at the end of the line:\n\n- the item name, **left-aligned in 10 characters** (a longer name is cut to its first 10 characters),\n- the price with **two decimals, right-aligned in 8 characters**,\n- the quantity, **right-aligned in 4 characters**.\n\n**Examples**\n\n```python\nreceipt_row(\"Tea\", 2.5, 3)  # 'Tea           2.50   3'\nreceipt_row(\"Coffee\", 3.75, 12)  # 'Coffee        3.75  12'\nreceipt_row(\"Chocolate cake\", 4, 1)  # 'Chocolate     4.00   1'\n```\n\nThe three columns are 10, 8 and 4 characters wide, so each line is 22 characters long.",
+  "starter": "def receipt_row(item, price, qty):\n    \"\"\"Return one receipt line: item (10, left), price (8, right, 2 decimals), qty (4, right).\"\"\"\n    ...\n",
+  "tests": [
+    "assert receipt_row(\"Tea\", 2.5, 3) == \"Tea\" + \" \" * 7 + \"    2.50\" + \"   3\"",
+    "assert receipt_row(\"Coffee\", 3.75, 12) == \"Coffee\" + \" \" * 4 + \"    3.75\" + \"  12\"",
+    "assert receipt_row(\"Chocolate cake\", 4, 1) == \"Chocolate \" + \"    4.00\" + \"   1\"",
+    "assert receipt_row(\"\", 0, 0) == \" \" * 10 + \"    0.00\" + \"   0\"",
+    "assert receipt_row(\"Water\", 1, 1000) == \"Water\" + \" \" * 5 + \"    1.00\" + \"1000\"",
+    "assert receipt_row(\"A\" * 10, 99999.999, 5) == \"A\" * 10 + \"100000.00\" + \"   5\"",
+    "assert len(receipt_row(\"x\", 1, 1)) == 22",
+    "for name in (\"x\", \"xy\" * 4, \"z\" * 10, \"long name here\"):\n    line = receipt_row(name, 1.5, 7)\n    assert line[:10] == name[:10].ljust(10) and line[10:18] == \"    1.50\" and line[18:] == \"   7\", name"
+  ],
+  "hints": [
+    "In an f-string, `{x:<10}` pads on the right and `{x:>8}` pads on the left.",
+    "`.2f` gives two decimals, so `{price:>8.2f}` is a width of 8 and two decimals.",
+    "Cut the name with `item[:10]` before you pad it. A slice never raises."
+  ],
+  "solution": "def receipt_row(item, price, qty):\n    return f\"{item[:10]:<10}{price:>8.2f}{qty:>4}\"\n",
+  "explanation": "After the colon in an f-string you give the **alignment** and the **width**: `<10` left-aligns in 10 characters, `>8.2f` right-aligns a float with two decimals in 8, and `>4` right-aligns in 4. A name longer than 10 would push the other columns away, so cut it with the slice `item[:10]` first; a slice never raises, even for a short name.\n\nThe line has no space added after the last column, because `>4` pads on the left."
+}

@@ -1,0 +1,38 @@
+{
+  "title": "Tidy a Name",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/01-strings-and-text/README.md",
+  "description": "Clean a messy name: collapse the spaces, trim the ends and capitalise each word, using split, join and slicing only.",
+  "related": [
+    {
+      "slug": "mask-card-number",
+      "why": "Another small text job done with slicing."
+    },
+    {
+      "slug": "receipt-row",
+      "why": "Puts cleaned text into fixed-width columns."
+    }
+  ],
+  "statement": "Names typed into a form arrive messy. Write `tidy_name(raw)` which returns the name with:\n\n- no spaces at the start or the end, and exactly **one space** between words,\n- the first letter of each word in capitals and **the rest in small letters** (`\"mARY\"` becomes `\"Mary\"`).\n\nDo not use `str.title()`: it capitalises the letter after an apostrophe (`\"o'brien\".title()` is `\"O'Brien\"`, but `\"don't\".title()` is `\"Don'T\"`). Capitalise the first letter of each *word* only, so `\"don't\"` becomes `\"Don't\"`.\n\n`raw` may be empty or only spaces; the answer is then `\"\"`.\n\n**Examples**\n\n```python\ntidy_name(\"  mARY   jane watson \")    # 'Mary Jane Watson'\ntidy_name(\"don't   PANIC\")            # \"Don't Panic\"\ntidy_name(\"   \")                      # ''\n```",
+  "starter": "def tidy_name(raw):\n    \"\"\"Return raw with single spaces and each word capitalised.\"\"\"\n    ...\n",
+  "tests": [
+    "assert tidy_name(\"  mARY   jane watson \") == \"Mary Jane Watson\"",
+    "assert tidy_name(\"don't   PANIC\") == \"Don't Panic\"",
+    "assert tidy_name(\"   \") == \"\"",
+    "assert tidy_name(\"\") == \"\"",
+    "assert tidy_name(\"ada\") == \"Ada\"",
+    "assert tidy_name(\"ADA LOVELACE\") == \"Ada Lovelace\"",
+    "assert tidy_name(\"x\") == \"X\"",
+    "assert tidy_name(\"\\tmix\\ted  tabs\\n\") == \"Mix Ed Tabs\"",
+    "assert tidy_name(\"o'brien   o'neil\") == \"O'brien O'neil\"",
+    "assert tidy_name(\"a b c d\") == \"A B C D\""
+  ],
+  "hints": [
+    "`raw.split()` with no argument gives the words and throws away the extra spaces.",
+    "A word is cased by its first letter, `word[0]`, and the rest, `word[1:]`.",
+    "`\" \".join(list_of_words)` puts exactly one space between the words."
+  ],
+  "solution": "def tidy_name(raw):\n    words = raw.split()\n    return \" \".join(word[0].upper() + word[1:].lower() for word in words)\n",
+  "explanation": "`raw.split()` with no argument splits on any run of whitespace and drops the empty pieces, so extra spaces, tabs and new lines vanish and an empty or blank text gives `[]`. For each word, `word[0].upper()` is the first letter in capitals and `word[1:].lower()` is the rest in small letters. `\" \".join(...)` glues the words back with one space. An empty list joins to `\"\"`, so the empty case needs no `if`.\n\nWhy not `title()`? It starts a new word after *any* character that is not a letter, so `\"don't\"` becomes `\"Don'T\"`."
+}

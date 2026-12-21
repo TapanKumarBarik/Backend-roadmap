@@ -159686,6 +159686,447 @@
     }
    ]
   },
+  "python-strings-and-text": {
+   "title": "Python: strings and text",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/01-strings-and-text/README.md",
+   "description": "Indexing and slicing, immutability, split and join, f-string widths, building text, character codes and Unicode.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is `\"Python\"[1:4]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`'Pyt'`"
+      },
+      {
+       "id": "b",
+       "text": "`'yth'`"
+      },
+      {
+       "id": "c",
+       "text": "`'ytho'`"
+      },
+      {
+       "id": "d",
+       "text": "`'ython'`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Positions 1, 2 and 3. The stop, 4, is not included."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "After `name = \"asha\"` and a line `name.upper()`, what is `name`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`'ASHA'`"
+      },
+      {
+       "id": "b",
+       "text": "`'Asha'`"
+      },
+      {
+       "id": "c",
+       "text": "`'asha'`"
+      },
+      {
+       "id": "d",
+       "text": "An error is raised"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`upper()` made a new string and nothing kept it. A string cannot be changed."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `\"a  b\".split(\" \")` give (two spaces)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`['a', '', 'b']`"
+      },
+      {
+       "id": "b",
+       "text": "`['a', 'b']`"
+      },
+      {
+       "id": "c",
+       "text": "`['a  b']`"
+      },
+      {
+       "id": "d",
+       "text": "`['a', ' ', 'b']`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`split(\" \")` keeps an empty piece for the extra space; `split()` with no argument would not."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the best way to build one text from 100,000 small pieces?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`text += piece` in a loop"
+      },
+      {
+       "id": "b",
+       "text": "Repeat them with `*`"
+      },
+      {
+       "id": "c",
+       "text": "Use `replace` on an empty string"
+      },
+      {
+       "id": "d",
+       "text": "Collect the pieces in a list and call `\"\".join(...)` once"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each `+=` builds a new string and copies the old one. `join` builds the result in one pass."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `f\"{7:03d}\"` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`'7'`"
+      },
+      {
+       "id": "b",
+       "text": "`'007'`"
+      },
+      {
+       "id": "c",
+       "text": "`'7  '`"
+      },
+      {
+       "id": "d",
+       "text": "`'0.7'`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`03d` pads a whole number with zeros to a width of 3."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `\"abc\"[5:]` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`IndexError`"
+      },
+      {
+       "id": "b",
+       "text": "`None`"
+      },
+      {
+       "id": "c",
+       "text": "`''`"
+      },
+      {
+       "id": "d",
+       "text": "`'c'`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A slice that starts past the end is forgiven and gives an empty string. Only a single index raises."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why is `\"Zebra\" < \"apple\"` true?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Capital letters have smaller character codes than small letters"
+      },
+      {
+       "id": "b",
+       "text": "`Z` comes after `a` in the alphabet"
+      },
+      {
+       "id": "c",
+       "text": "`Zebra` is shorter than `apple`"
+      },
+      {
+       "id": "d",
+       "text": "Strings are compared by length first"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Strings compare by character code, and `ord(\"Z\")` is 90 while `ord(\"a\")` is 97."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is `len(\"🙂\")`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One character (one code point). Its UTF-8 encoding is 4 bytes, which `len(\"🙂\".encode())` shows."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `\"Python\"[::-1]` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`'Python'`"
+      },
+      {
+       "id": "b",
+       "text": "`'nohtyP'`"
+      },
+      {
+       "id": "c",
+       "text": "`'Pto'`"
+      },
+      {
+       "id": "d",
+       "text": "An error: a step cannot be negative"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A step of -1 walks backwards through the whole string."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is `\"xxhixx\".strip(\"x\")`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`'xxhixx'`"
+      },
+      {
+       "id": "b",
+       "text": "`'xhix'`"
+      },
+      {
+       "id": "c",
+       "text": "`'hi'`"
+      },
+      {
+       "id": "d",
+       "text": "`'hixx'`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`strip` removes every character of the set from both ends, not just one."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which line tidies the spaces of a text `s` so that words are separated by exactly one space?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`s.strip(\" \")`"
+      },
+      {
+       "id": "b",
+       "text": "`\" \".join(s.split())`"
+      },
+      {
+       "id": "c",
+       "text": "`s.replace(\"  \", \" \")`"
+      },
+      {
+       "id": "d",
+       "text": "`s.split(\" \")`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`split()` drops every run of whitespace, and `join` puts back one space."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is `\"-\".join([\"a\", \"b\", \"c\"])`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`'a-b-c'`"
+      },
+      {
+       "id": "b",
+       "text": "`'abc-'`"
+      },
+      {
+       "id": "c",
+       "text": "`'-a-b-c'`"
+      },
+      {
+       "id": "d",
+       "text": "`['a-b-c']`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The separator goes between the pieces, never at the ends, and the result is one string."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `word[0] = \"J\"` do to the string `word = \"Python\"`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It changes the first letter to `J`"
+      },
+      {
+       "id": "b",
+       "text": "It does nothing and no error"
+      },
+      {
+       "id": "c",
+       "text": "It raises `TypeError`, because a string does not allow assignment to a position"
+      },
+      {
+       "id": "d",
+       "text": "It makes a copy called `J`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Strings are immutable. Build a new one: `\"J\" + word[1:]`."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which prints `[  Tea   ]` (the text centred in 8 characters)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`print(f\"[{'Tea':<8}]\")`"
+      },
+      {
+       "id": "b",
+       "text": "`print(f\"[{'Tea':>8}]\")`"
+      },
+      {
+       "id": "c",
+       "text": "`print(f\"[{'Tea':8.3}]\")`"
+      },
+      {
+       "id": "d",
+       "text": "`print(f\"[{'Tea':^8}]\")`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`^` centres, `<` left-aligns and `>` right-aligns."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does `\"don't\".title()` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`\"Don't\"`"
+      },
+      {
+       "id": "b",
+       "text": "`\"Don'T\"`"
+      },
+      {
+       "id": "c",
+       "text": "`\"DON'T\"`"
+      },
+      {
+       "id": "d",
+       "text": "`\"don't\"`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`title()` starts a new word after any character that is not a letter, apostrophe included."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why should `==` and not `is` be used to compare two texts?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`==` compares the characters; `is` asks whether both names point at the very same object"
+      },
+      {
+       "id": "b",
+       "text": "`is` only works on numbers"
+      },
+      {
+       "id": "c",
+       "text": "`==` is faster than `is`"
+      },
+      {
+       "id": "d",
+       "text": "There is no difference for strings"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Two equal texts can be two different objects, so `is` may say `False` for equal text."
+    }
+   ]
+  },
   "queues-and-deques-a-deque-from-both-ends-the-largest-of-every-window-two-deques-and-the-first-letter-not-repeated": {
    "title": "Queues and Deques: window maxima, two deques and the first unique letter",
    "topic": "algorithms",
@@ -222328,6 +222769,46 @@
    "solution": "def food_packets(stocks, people):\n    lo, hi = 1, max(stocks) + 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        fed = 0\n        for s in stocks:\n            fed += s // mid\n        if fed < people:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo - 1\n",
    "explanation": "**The idea.** The answer is a number `d`, so search the candidates. A bigger `d` feeds **fewer** people, so \"can `people` people be fed with `d` each?\" answers yes, ..., yes, no, ..., no, and the answer is the **last** yes. The loop of the other problems finds the **first** yes, so ask the question the other way: \"is it **impossible** to feed `people` people with `d` each?\" answers **no, ..., no, yes, ..., yes**. The first yes is the first `d` that fails, and the answer is the candidate **just before it** (0 if even `d = 1` fails).\n\n**The test.** For a `d` the stocks feed `sum(s // d)` people: each stock feeds as many people as it has whole groups of `d` packets. It is impossible when that sum is smaller than `people`.\n\n**The loop.** The candidates run from 1 to `max(stocks) + 1`. The last one feeds nobody (every `s // d` is 0), so it is a yes by construction, and the search always ends on a first yes. `lo = 1`, `hi = max(stocks) + 1`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`. The answer is `lo - 1`.\n\n**Checking it.** The tests compare with trying `d = 1, 2, 3, ...` for 300 random lists and every number of people from 1 to 40, and for 20,000 stocks up to `10**9` they check that the answer feeds the people and that one more packet does not.\n\n**Complexity.** About `log2(max stock)` passes over the stocks: O(n log(max stock)) time and O(1) memory. Mistakes to avoid: returning `lo` (one too many), a `hi` of `max(stocks)` (a single stock and a single person cannot reach the answer), `<=` in place of `<` (feeding exactly the people is possible), and starting `lo` at 0 (a division by zero)."
   },
+  "format-cents": {
+   "title": "Format Cents",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/00-running-python-values-and-types/README.md",
+   "description": "Turn a whole number of cents into text like $1,234.50 without ever using a float, so that no cent is lost.",
+   "related": [
+    {
+     "slug": "seconds-to-clock",
+     "why": "The same // and % idea: a big unit and what is left."
+    },
+    {
+     "slug": "split-the-bill",
+     "why": "Another place where whole cents beat floats."
+    }
+   ],
+   "statement": "A shop keeps every price in **whole cents**, because a float cannot hold money exactly. Write `format_cents(cents)`, which returns the amount as text with a dollar sign, a comma between thousands, and two digits after the point.\n\n- A negative amount has the minus sign **before** the dollar sign: `-$0.05`.\n- Do not use a float anywhere. `-10**12 <= cents <= 10**12`.\n\n**Examples**\n\n```python\nformat_cents(2767)       # '$27.67'\nformat_cents(5)          # '$0.05'\nformat_cents(123450)     # '$1,234.50'\nformat_cents(-5)         # '-$0.05'\n```",
+   "starter": "def format_cents(cents):\n    \"\"\"Return cents as text such as '$1,234.50'.\"\"\"\n    ...\n",
+   "tests": [
+    "assert format_cents(2767) == '$27.67'",
+    "assert format_cents(5) == '$0.05'",
+    "assert format_cents(0) == '$0.00'",
+    "assert format_cents(100) == '$1.00'",
+    "assert format_cents(99) == '$0.99'",
+    "assert format_cents(123450) == '$1,234.50'",
+    "assert format_cents(100000000) == '$1,000,000.00'",
+    "assert format_cents(-5) == '-$0.05'",
+    "assert format_cents(-123456) == '-$1,234.56'",
+    "assert format_cents(435) == '$4.35'",
+    "assert format_cents(10 ** 12) == '$10,000,000,000.00'",
+    "for c in range(-5000, 5000, 7):\n    text = format_cents(c)\n    digits = text.replace('$', '').replace(',', '').replace('-', '')\n    assert (text.startswith('-') == (c < 0)) and abs(c) == int(digits.replace('.', '')), (c, text)\n    assert text.split('.')[1] == ('0' + str(abs(c) % 100))[-2:], (c, text)"
+   ],
+   "hints": [
+    "Put the sign aside first, and work with the absolute value.",
+    "`divmod(n, 100)` gives the dollars and the cents in one step.",
+    "In an f-string, `:,` adds thousands separators and `:02d` pads with a zero."
+   ],
+   "solution": "def format_cents(cents):\n    sign = \"-\" if cents < 0 else \"\"\n    dollars, rest = divmod(abs(cents), 100)\n    return f\"{sign}${dollars:,}.{rest:02d}\"\n",
+   "explanation": "Work with the size of the amount and put the sign on at the end, so `-5` does not become `-1.-5`. `divmod(abs(cents), 100)` gives the whole dollars and the cents left over, both whole numbers, so there is no rounding at all. `{dollars:,}` puts the commas in and `{rest:02d}` pads the cents to two digits.\n\nWhy not `cents / 100`? Because `4.35 * 100` is `434.99999999999994`: floats lose cents. Whole numbers do not."
+  },
   "g-counter-crdt": {
    "title": "G-Counter CRDT",
    "topic": "distributed-systems",
@@ -231777,6 +232258,45 @@
    "solution": "def letters_to_add(s):\n    t = s + \"#\" + s[::-1]\n    lps = [0] * len(t)\n    k = 0\n    for i in range(1, len(t)):\n        while k > 0 and t[i] != t[k]:\n            k = lps[k - 1]\n        if t[i] == t[k]:\n            k += 1\n        lps[i] = k\n    return len(s) - lps[-1]\n",
    "explanation": "**The idea.** The letters added at the front are the reverse of the part of `s` that is **not** in the longest palindromic **prefix**. So the answer is `len(s)` minus the length of the longest prefix of `s` that is a palindrome.\n\n**Finding that prefix.** A prefix of `s` is a palindrome when it equals its own reverse. Write `t = s + \"#\" + reverse(s)`. The reverse of a prefix of `s` is a **suffix** of `reverse(s)`, and so a suffix of `t`. So the longest prefix of `s` that is also a suffix of `t`, which is what the last value of the **lps array** of `t` says, is the longest palindromic prefix. The `#` (a letter that is not in `s`) stops the border from being longer than `s`.\n\n**The lps array.** `lps[i]` is the length of the longest proper prefix of `t[:i + 1]` that is also its suffix. It is built in O(n): when the next letter does not extend the border of length `k`, fall back to the next shorter border, `lps[k - 1]`.\n\n**Checking it.** The tests compare with trying every prefix (300 random words of up to 12 letters), and use words of 100,000 letters with known answers: `\"ab\" * 49999 + \"c\"` has the palindromic prefix `\"ab\" * 49999 + \"a\"` minus its last letter, so 2.\n\n**Complexity.** O(n) time and memory. Mistakes to avoid: no separator (the border can run over the join), falling back only once instead of in a loop, and returning the border length instead of `len(s)` minus it."
   },
+  "mask-card-number": {
+   "title": "Mask a Card Number",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/01-strings-and-text/README.md",
+   "description": "Hide every digit of a card number except the last four, and keep the spaces and dashes where they are.",
+   "related": [
+    {
+     "slug": "tidy-a-name",
+     "why": "Another text clean-up with the string methods."
+    },
+    {
+     "slug": "receipt-row",
+     "why": "Another place where the text must keep its shape."
+    }
+   ],
+   "statement": "A receipt may show only the last four digits of a card number. Write `mask_card(card)` which replaces every digit by `*` **except the last four digits**, and leaves every other character (spaces and dashes) exactly where it is.\n\n- If there are four digits or fewer, nothing is masked.\n- The text only holds digits, spaces and dashes.\n\n**Examples**\n\n```python\nmask_card(\"1234567812345678\")        # '************5678'\nmask_card(\"1234-5678-1234-5678\")     # '****-****-****-5678'\nmask_card(\"12 34\")                   # '12 34'\n```",
+   "starter": "def mask_card(card):\n    \"\"\"Return card with every digit but the last four replaced by '*'.\"\"\"\n    ...\n",
+   "tests": [
+    "assert mask_card(\"1234567812345678\") == \"************5678\"",
+    "assert mask_card(\"1234-5678-1234-5678\") == \"****-****-****-5678\"",
+    "assert mask_card(\"1234 5678 9012 3456\") == \"**** **** **** 3456\"",
+    "assert mask_card(\"12 34\") == \"12 34\"",
+    "assert mask_card(\"1234\") == \"1234\"",
+    "assert mask_card(\"12345\") == \"*2345\"",
+    "assert mask_card(\"\") == \"\"",
+    "assert mask_card(\"1-2-3-4-5\") == \"*-2-3-4-5\"",
+    "assert mask_card(\"123456789012345\") == \"***********2345\"",
+    "big = \"9\" * 5000",
+    "assert mask_card(big) == \"*\" * 4996 + \"9999\""
+   ],
+   "hints": [
+    "Count the digits first. Which positions (counting only digits) are the last four?",
+    "Go through the characters one at a time. A space or a dash is copied as it is.",
+    "Collect the pieces in a list and join them once at the end."
+   ],
+   "solution": "def mask_card(card):\n    digits = sum(1 for ch in card if ch.isdigit())\n    keep_from = digits - 4\n    out = []\n    seen = 0\n    for ch in card:\n        if ch.isdigit():\n            out.append(ch if seen >= keep_from else \"*\")\n            seen += 1\n        else:\n            out.append(ch)\n    return \"\".join(out)\n",
+   "explanation": "Count the digits first, so you know which ones are the last four: the digit at position `seen` is kept when `seen >= digits - 4`. Walk through the text once. A digit is kept or replaced; any other character is copied. The pieces go into a list and are joined once, which is the way to build text in a loop.\n\nA mistake to avoid: `card[-4:]` is the last four *characters*, and with dashes that is not the last four digits."
+  },
   "matrix-median": {
    "title": "Matrix Median",
    "topic": "binary-search-and-sorting",
@@ -238611,6 +239131,42 @@
    "solution": "def rearrange(a):\n    n = len(a)\n    for i in range(n):\n        a[i] += (a[a[i]] % n) * n\n    for i in range(n):\n        a[i] //= n\n",
    "explanation": "**The idea.** Writing `a[0] = a[a[0]]` destroys the old `a[0]`, which a later index may still need. The way out is that every value is **below `n`**, so a cell can hold **two** values at once: store `old + n * new`. The old value is the remainder when the cell is divided by `n`, and the new one is the quotient.\n\n**Two passes.** The first pass adds the new value on top of the old one: `a[i] += (a[a[i]] % n) * n`. The `% n` is essential: the cell `a[a[i]]` may already have been changed, and then it holds `old + n * new`; its remainder modulo `n` is its **old** value, which is what the new `a[i]` must be. The second pass divides every cell by `n`, keeping only the new value.\n\n**Checking it.** The tests compare with building a second list (`a[a[i]]` for every `i`) for 300 random permutations and the extremes (the identity, a swap, a reversal, a rotation) at small sizes and at 100,000, and check that the same list object was changed.\n\n**Complexity.** O(n) time, O(1) extra space. Mistakes to avoid: reading `a[a[i]]` without `% n` (it may hold two values), dividing by a base smaller than the values, and reading the new values from a list that has already been changed."
   },
+  "receipt-row": {
+   "title": "Receipt Row",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/01-strings-and-text/README.md",
+   "description": "Format one line of a receipt in fixed-width columns with an f-string: name left, price right with two decimals, quantity right.",
+   "related": [
+    {
+     "slug": "tidy-a-name",
+     "why": "Cleans the text that goes into the first column."
+    },
+    {
+     "slug": "mask-card-number",
+     "why": "Another text job that must keep its shape."
+    }
+   ],
+   "statement": "Write `receipt_row(item, price, qty)` which returns one line of a receipt made of three columns, with no extra spaces at the end of the line:\n\n- the item name, **left-aligned in 10 characters** (a longer name is cut to its first 10 characters),\n- the price with **two decimals, right-aligned in 8 characters**,\n- the quantity, **right-aligned in 4 characters**.\n\n**Examples**\n\n```python\nreceipt_row(\"Tea\", 2.5, 3)  # 'Tea           2.50   3'\nreceipt_row(\"Coffee\", 3.75, 12)  # 'Coffee        3.75  12'\nreceipt_row(\"Chocolate cake\", 4, 1)  # 'Chocolate     4.00   1'\n```\n\nThe three columns are 10, 8 and 4 characters wide, so each line is 22 characters long.",
+   "starter": "def receipt_row(item, price, qty):\n    \"\"\"Return one receipt line: item (10, left), price (8, right, 2 decimals), qty (4, right).\"\"\"\n    ...\n",
+   "tests": [
+    "assert receipt_row(\"Tea\", 2.5, 3) == \"Tea\" + \" \" * 7 + \"    2.50\" + \"   3\"",
+    "assert receipt_row(\"Coffee\", 3.75, 12) == \"Coffee\" + \" \" * 4 + \"    3.75\" + \"  12\"",
+    "assert receipt_row(\"Chocolate cake\", 4, 1) == \"Chocolate \" + \"    4.00\" + \"   1\"",
+    "assert receipt_row(\"\", 0, 0) == \" \" * 10 + \"    0.00\" + \"   0\"",
+    "assert receipt_row(\"Water\", 1, 1000) == \"Water\" + \" \" * 5 + \"    1.00\" + \"1000\"",
+    "assert receipt_row(\"A\" * 10, 99999.999, 5) == \"A\" * 10 + \"100000.00\" + \"   5\"",
+    "assert len(receipt_row(\"x\", 1, 1)) == 22",
+    "for name in (\"x\", \"xy\" * 4, \"z\" * 10, \"long name here\"):\n    line = receipt_row(name, 1.5, 7)\n    assert line[:10] == name[:10].ljust(10) and line[10:18] == \"    1.50\" and line[18:] == \"   7\", name"
+   ],
+   "hints": [
+    "In an f-string, `{x:<10}` pads on the right and `{x:>8}` pads on the left.",
+    "`.2f` gives two decimals, so `{price:>8.2f}` is a width of 8 and two decimals.",
+    "Cut the name with `item[:10]` before you pad it. A slice never raises."
+   ],
+   "solution": "def receipt_row(item, price, qty):\n    return f\"{item[:10]:<10}{price:>8.2f}{qty:>4}\"\n",
+   "explanation": "After the colon in an f-string you give the **alignment** and the **width**: `<10` left-aligns in 10 characters, `>8.2f` right-aligns a float with two decimals in 8, and `>4` right-aligns in 4. A name longer than 10 would push the other columns away, so cut it with the slice `item[:10]` first; a slice never raises, even for a short name.\n\nThe line has no space added after the last column, because `>4` pads on the left."
+  },
   "reciprocal-rank-fusion": {
    "title": "Reciprocal Rank Fusion",
    "topic": "llm-and-genai",
@@ -240693,6 +241249,44 @@
    ],
    "solution": "SELECT (\n  SELECT DISTINCT salary\n  FROM employees\n  ORDER BY salary DESC\n  LIMIT 1 OFFSET 1\n) AS second_highest;\n",
    "explanation": "**The idea.** `DISTINCT` collapses equal salaries into one level, `ORDER BY salary DESC` puts the highest first, and `LIMIT 1 OFFSET 1` skips the first level and takes the next.\n\n**Why it is wrapped in a subquery.** If the inner query finds no second level it returns *no rows*, and a query with no rows would be an empty result. A subquery in the `SELECT` list is a *scalar* subquery: when it returns no rows its value is `NULL`, so the outer `SELECT` always gives exactly one row. That is the answer's shape the problem asks for.\n\n**Alternatives.** `MAX(salary)` of the salaries below the maximum (`WHERE salary < (SELECT MAX(salary) ...)`) also returns `NULL` when there is none; `DENSE_RANK() = 2` works too, and generalises to \"the Nth highest\"."
+  },
+  "seconds-to-clock": {
+   "title": "Seconds to a Clock",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/00-running-python-values-and-types/README.md",
+   "description": "Show a number of seconds as H:MM:SS with floor division and the remainder, the way a video player shows its length.",
+   "related": [
+    {
+     "slug": "format-cents",
+     "why": "The same floor division and remainder, with cents instead of seconds."
+    },
+    {
+     "slug": "split-the-bill",
+     "why": "Divide, keep the remainder, and give it out so that nothing is lost."
+    }
+   ],
+   "statement": "A video player shows its length as `H:MM:SS`. Write `to_clock(total)`, which takes a whole number of seconds and returns that text.\n\n- The hours are **not** limited to 23: 100,000 seconds is `27:46:40`.\n- The minutes and the seconds always have two digits (`1:06:40`, `0:00:05`).\n- `0 <= total <= 10,000,000`.\n\n**Examples**\n\n```python\nto_clock(4000)      # '1:06:40'\nto_clock(5)         # '0:00:05'\nto_clock(100000)    # '27:46:40'\n```",
+   "starter": "def to_clock(total):\n    \"\"\"Return total seconds as 'H:MM:SS'.\"\"\"\n    ...\n",
+   "tests": [
+    "assert to_clock(4000) == '1:06:40'",
+    "assert to_clock(5) == '0:00:05'",
+    "assert to_clock(0) == '0:00:00'",
+    "assert to_clock(59) == '0:00:59'",
+    "assert to_clock(60) == '0:01:00'",
+    "assert to_clock(3599) == '0:59:59'",
+    "assert to_clock(3600) == '1:00:00'",
+    "assert to_clock(100000) == '27:46:40'",
+    "assert to_clock(10000000) == '2777:46:40'",
+    "for t in range(0, 200000, 997):\n    h, rest = divmod(t, 3600)\n    m, s = divmod(rest, 60)\n    assert to_clock(t) == str(h) + ':' + ('0' + str(m))[-2:] + ':' + ('0' + str(s))[-2:], t"
+   ],
+   "hints": [
+    "How many whole hours are in `total`? Which operator gives you what is left after taking them away?",
+    "Do the same with the left-over seconds to get the minutes, and the seconds are what is left after that.",
+    "`f\"{n:02d}\"` writes a whole number with at least two digits, using a leading zero."
+   ],
+   "solution": "def to_clock(total):\n    hours = total // 3600\n    minutes = (total % 3600) // 60\n    seconds = total % 60\n    return f\"{hours}:{minutes:02d}:{seconds:02d}\"\n",
+   "explanation": "Take the biggest unit first and keep what is left. `total // 3600` is the whole hours. `total % 3600` is what is left after them, and `// 60` of that is the whole minutes. `total % 60` is the seconds. The format `:02d` pads a number with a zero to two digits. The tests compare with `divmod`, a different way to get the same pieces.\n\nA mistake to avoid: `(total // 60) % 60` also gives the minutes, but `total // 60` alone does not (it counts the hours in too)."
   },
   "serialize-binary-tree": {
    "title": "Serialize and Deserialize a Binary Tree",
@@ -243648,6 +244242,43 @@
    "solution": "def spiral_matrix(n):\n    M = [[0] * n for _ in range(n)]\n    top, bottom, left, right = 0, n - 1, 0, n - 1\n    value = 1\n    while top <= bottom and left <= right:\n        for j in range(left, right + 1):        # top row, to the right\n            M[top][j] = value\n            value += 1\n        top += 1\n        for i in range(top, bottom + 1):        # right column, down\n            M[i][right] = value\n            value += 1\n        right -= 1\n        for j in range(right, left - 1, -1):    # bottom row, to the left\n            M[bottom][j] = value\n            value += 1\n        bottom -= 1\n        for i in range(bottom, top - 1, -1):    # left column, up\n            M[i][left] = value\n            value += 1\n        left += 1\n    return M\n",
    "explanation": "**The idea.** The spiral is the outer ring, then the ring inside it, and so on. Four walls mark the part not yet filled. Each side of a ring is one loop: fill it, then move that wall one step in. The loop ends when the walls cross. This is the same walk as reading a matrix in spiral order (lecture 13), with \"write the next number\" instead of \"read the next value\".\n\n**Why there are no extra checks.** When reading a spiral from a rectangle, the bottom row and the left column need guards, because a ring can be a single row or column. In a square, every ring is a square too, and the innermost one is either a single cell (odd n) or a 2 x 2 block (even n). For the single cell, the top row fills it and the other three loops have empty ranges.\n\n**Complexity.** O(n²) time: each of the n² cells is written once. O(1) extra space besides the answer.\n\n**Where it is used.** Spiral layouts appear in data-centre and warehouse picking routes that start outside and work inward, in some image and texture scans, in Ulam's spiral (the prime numbers drawn on a spiral of integers), and as a standard warm-up for index bookkeeping in interviews.\n\n**Mistakes to avoid.** Building the matrix with `[[0] * n] * n`, so every row is the same list. Forgetting to move a wall, so a corner is written twice and the numbers run out of step. Mixing up `range(right, left - 1, -1)`: leaving out the `- 1` skips the last cell of the bottom row."
   },
+  "split-the-bill": {
+   "title": "Split the Bill",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/00-running-python-values-and-types/README.md",
+   "description": "Split a bill in whole cents between people so that the shares add up to the bill exactly, with the odd cents given to the first people.",
+   "related": [
+    {
+     "slug": "format-cents",
+     "why": "Prints each share as dollars and cents."
+    },
+    {
+     "slug": "seconds-to-clock",
+     "why": "The same floor division and remainder."
+    }
+   ],
+   "statement": "A group shares a bill given in **whole cents**. Write `split_bill(cents, people)`, which returns a list with one share per person.\n\n- The shares **add up to exactly `cents`**: no cent is lost or made up.\n- Shares differ by at most one cent. The people at the **front** of the list pay the extra cent, one each, until the odd cents are used up.\n- `0 <= cents <= 10**9` and `1 <= people <= 1000`.\n\n**Examples**\n\n```python\nsplit_bill(1000, 3)    # [334, 333, 333]\nsplit_bill(1000, 4)    # [250, 250, 250, 250]\nsplit_bill(2, 5)       # [1, 1, 0, 0, 0]\n```",
+   "starter": "def split_bill(cents, people):\n    \"\"\"Return the share of each person, in whole cents.\"\"\"\n    ...\n",
+   "tests": [
+    "assert split_bill(1000, 3) == [334, 333, 333]",
+    "assert split_bill(1000, 4) == [250, 250, 250, 250]",
+    "assert split_bill(2, 5) == [1, 1, 0, 0, 0]",
+    "assert split_bill(0, 3) == [0, 0, 0]",
+    "assert split_bill(7, 1) == [7]",
+    "assert split_bill(5, 5) == [1, 1, 1, 1, 1]",
+    "assert split_bill(10, 4) == [3, 3, 2, 2]",
+    "for cents in range(0, 60):\n    for people in range(1, 14):\n        shares = split_bill(cents, people)\n        assert len(shares) == people and sum(shares) == cents, (cents, people)\n        assert max(shares) - min(shares) <= 1 and shares == sorted(shares, reverse=True), (cents, people)\nbig = split_bill(10 ** 9, 999)",
+    "assert sum(big) == 10 ** 9 and len(big) == 999 and max(big) - min(big) == 1"
+   ],
+   "hints": [
+    "Divide with `//` to find what everyone pays, and use `%` to find what is left over.",
+    "The left-over is smaller than the number of people, so one extra cent each is enough.",
+    "Give the extra cent to the people at the front: the person at position `i` gets it when `i < extra`."
+   ],
+   "solution": "def split_bill(cents, people):\n    each, extra = divmod(cents, people)\n    return [each + 1 if i < extra else each for i in range(people)]\n",
+   "explanation": "`divmod(cents, people)` gives the share everyone pays, `each`, and the cents left over, `extra`. The leftover is always less than `people`, so it can be handed out one cent each to the first `extra` people. Then the total is `each * people + extra`, which is `cents` again.\n\nThe float way, `cents / people`, gives shares such as `333.3333333333333` that cannot be paid and do not add up. Whole numbers with `//` and `%` always do."
+  },
   "standard-scaler": {
    "title": "Standard Scaler Without Leakage",
    "topic": "ml-from-scratch",
@@ -244883,6 +245514,44 @@
    ],
    "solution": "SELECT c.feature,\n       COUNT(f.call_id) AS rated,\n       ROUND(100.0 * SUM(CASE WHEN f.rating = -1 THEN 1 ELSE 0 END) / NULLIF(COUNT(f.call_id), 0), 1) AS thumbs_down_pct\nFROM llm_calls AS c\nLEFT JOIN feedback AS f ON f.call_id = c.id\nGROUP BY c.feature\nORDER BY c.feature;\n",
    "explanation": "**The idea.** `LEFT JOIN` keeps every call (and so every feature), with `NULL` feedback columns for the calls nobody rated. `COUNT(f.call_id)` counts only the rated ones; the `CASE` counts the thumbs-down among them.\n\n**Dividing safely.** For a feature with no ratings the denominator is 0. `NULLIF(x, 0)` returns `NULL` when `x` is 0, and anything divided by `NULL` is `NULL`: the result is \"no data\" rather than a crash (or a misleading 0%, which would say \"everyone is happy\").\n\n**Why the percentage needs care.** Feedback is voluntary, so the rate describes the people who chose to rate: a small `rated` count means the percentage is not worth much, which is why the count is in the result beside it."
+  },
+  "tidy-a-name": {
+   "title": "Tidy a Name",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/01-strings-and-text/README.md",
+   "description": "Clean a messy name: collapse the spaces, trim the ends and capitalise each word, using split, join and slicing only.",
+   "related": [
+    {
+     "slug": "mask-card-number",
+     "why": "Another small text job done with slicing."
+    },
+    {
+     "slug": "receipt-row",
+     "why": "Puts cleaned text into fixed-width columns."
+    }
+   ],
+   "statement": "Names typed into a form arrive messy. Write `tidy_name(raw)` which returns the name with:\n\n- no spaces at the start or the end, and exactly **one space** between words,\n- the first letter of each word in capitals and **the rest in small letters** (`\"mARY\"` becomes `\"Mary\"`).\n\nDo not use `str.title()`: it capitalises the letter after an apostrophe (`\"o'brien\".title()` is `\"O'Brien\"`, but `\"don't\".title()` is `\"Don'T\"`). Capitalise the first letter of each *word* only, so `\"don't\"` becomes `\"Don't\"`.\n\n`raw` may be empty or only spaces; the answer is then `\"\"`.\n\n**Examples**\n\n```python\ntidy_name(\"  mARY   jane watson \")    # 'Mary Jane Watson'\ntidy_name(\"don't   PANIC\")            # \"Don't Panic\"\ntidy_name(\"   \")                      # ''\n```",
+   "starter": "def tidy_name(raw):\n    \"\"\"Return raw with single spaces and each word capitalised.\"\"\"\n    ...\n",
+   "tests": [
+    "assert tidy_name(\"  mARY   jane watson \") == \"Mary Jane Watson\"",
+    "assert tidy_name(\"don't   PANIC\") == \"Don't Panic\"",
+    "assert tidy_name(\"   \") == \"\"",
+    "assert tidy_name(\"\") == \"\"",
+    "assert tidy_name(\"ada\") == \"Ada\"",
+    "assert tidy_name(\"ADA LOVELACE\") == \"Ada Lovelace\"",
+    "assert tidy_name(\"x\") == \"X\"",
+    "assert tidy_name(\"\\tmix\\ted  tabs\\n\") == \"Mix Ed Tabs\"",
+    "assert tidy_name(\"o'brien   o'neil\") == \"O'brien O'neil\"",
+    "assert tidy_name(\"a b c d\") == \"A B C D\""
+   ],
+   "hints": [
+    "`raw.split()` with no argument gives the words and throws away the extra spaces.",
+    "A word is cased by its first letter, `word[0]`, and the rest, `word[1:]`.",
+    "`\" \".join(list_of_words)` puts exactly one space between the words."
+   ],
+   "solution": "def tidy_name(raw):\n    words = raw.split()\n    return \" \".join(word[0].upper() + word[1:].lower() for word in words)\n",
+   "explanation": "`raw.split()` with no argument splits on any run of whitespace and drops the empty pieces, so extra spaces, tabs and new lines vanish and an empty or blank text gives `[]`. For each word, `word[0].upper()` is the first letter in capitals and `word[1:].lower()` is the rest in small letters. `\" \".join(...)` glues the words back with one space. An empty list joins to `\"\"`, so the empty case needs no `if`.\n\nWhy not `title()`? It starts a new word after *any* character that is not a letter, so `\"don't\"` becomes `\"Don'T\"`."
   },
   "time-to-equality": {
    "title": "Time to Equality",

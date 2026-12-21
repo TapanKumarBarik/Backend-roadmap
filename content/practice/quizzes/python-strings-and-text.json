@@ -1,0 +1,441 @@
+{
+  "title": "Python: strings and text",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/01-strings-and-text/README.md",
+  "description": "Indexing and slicing, immutability, split and join, f-string widths, building text, character codes and Unicode.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is `\"Python\"[1:4]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`'Pyt'`"
+        },
+        {
+          "id": "b",
+          "text": "`'yth'`"
+        },
+        {
+          "id": "c",
+          "text": "`'ytho'`"
+        },
+        {
+          "id": "d",
+          "text": "`'ython'`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Positions 1, 2 and 3. The stop, 4, is not included."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "After `name = \"asha\"` and a line `name.upper()`, what is `name`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`'ASHA'`"
+        },
+        {
+          "id": "b",
+          "text": "`'Asha'`"
+        },
+        {
+          "id": "c",
+          "text": "`'asha'`"
+        },
+        {
+          "id": "d",
+          "text": "An error is raised"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`upper()` made a new string and nothing kept it. A string cannot be changed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `\"a  b\".split(\" \")` give (two spaces)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`['a', '', 'b']`"
+        },
+        {
+          "id": "b",
+          "text": "`['a', 'b']`"
+        },
+        {
+          "id": "c",
+          "text": "`['a  b']`"
+        },
+        {
+          "id": "d",
+          "text": "`['a', ' ', 'b']`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`split(\" \")` keeps an empty piece for the extra space; `split()` with no argument would not."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the best way to build one text from 100,000 small pieces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`text += piece` in a loop"
+        },
+        {
+          "id": "b",
+          "text": "Repeat them with `*`"
+        },
+        {
+          "id": "c",
+          "text": "Use `replace` on an empty string"
+        },
+        {
+          "id": "d",
+          "text": "Collect the pieces in a list and call `\"\".join(...)` once"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each `+=` builds a new string and copies the old one. `join` builds the result in one pass."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `f\"{7:03d}\"` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`'7'`"
+        },
+        {
+          "id": "b",
+          "text": "`'007'`"
+        },
+        {
+          "id": "c",
+          "text": "`'7  '`"
+        },
+        {
+          "id": "d",
+          "text": "`'0.7'`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`03d` pads a whole number with zeros to a width of 3."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `\"abc\"[5:]` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`IndexError`"
+        },
+        {
+          "id": "b",
+          "text": "`None`"
+        },
+        {
+          "id": "c",
+          "text": "`''`"
+        },
+        {
+          "id": "d",
+          "text": "`'c'`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A slice that starts past the end is forgiven and gives an empty string. Only a single index raises."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is `\"Zebra\" < \"apple\"` true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Capital letters have smaller character codes than small letters"
+        },
+        {
+          "id": "b",
+          "text": "`Z` comes after `a` in the alphabet"
+        },
+        {
+          "id": "c",
+          "text": "`Zebra` is shorter than `apple`"
+        },
+        {
+          "id": "d",
+          "text": "Strings are compared by length first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Strings compare by character code, and `ord(\"Z\")` is 90 while `ord(\"a\")` is 97."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is `len(\"🙂\")`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One character (one code point). Its UTF-8 encoding is 4 bytes, which `len(\"🙂\".encode())` shows."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `\"Python\"[::-1]` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`'Python'`"
+        },
+        {
+          "id": "b",
+          "text": "`'nohtyP'`"
+        },
+        {
+          "id": "c",
+          "text": "`'Pto'`"
+        },
+        {
+          "id": "d",
+          "text": "An error: a step cannot be negative"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A step of -1 walks backwards through the whole string."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is `\"xxhixx\".strip(\"x\")`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`'xxhixx'`"
+        },
+        {
+          "id": "b",
+          "text": "`'xhix'`"
+        },
+        {
+          "id": "c",
+          "text": "`'hi'`"
+        },
+        {
+          "id": "d",
+          "text": "`'hixx'`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`strip` removes every character of the set from both ends, not just one."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which line tidies the spaces of a text `s` so that words are separated by exactly one space?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`s.strip(\" \")`"
+        },
+        {
+          "id": "b",
+          "text": "`\" \".join(s.split())`"
+        },
+        {
+          "id": "c",
+          "text": "`s.replace(\"  \", \" \")`"
+        },
+        {
+          "id": "d",
+          "text": "`s.split(\" \")`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`split()` drops every run of whitespace, and `join` puts back one space."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is `\"-\".join([\"a\", \"b\", \"c\"])`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`'a-b-c'`"
+        },
+        {
+          "id": "b",
+          "text": "`'abc-'`"
+        },
+        {
+          "id": "c",
+          "text": "`'-a-b-c'`"
+        },
+        {
+          "id": "d",
+          "text": "`['a-b-c']`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The separator goes between the pieces, never at the ends, and the result is one string."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `word[0] = \"J\"` do to the string `word = \"Python\"`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It changes the first letter to `J`"
+        },
+        {
+          "id": "b",
+          "text": "It does nothing and no error"
+        },
+        {
+          "id": "c",
+          "text": "It raises `TypeError`, because a string does not allow assignment to a position"
+        },
+        {
+          "id": "d",
+          "text": "It makes a copy called `J`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Strings are immutable. Build a new one: `\"J\" + word[1:]`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which prints `[  Tea   ]` (the text centred in 8 characters)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`print(f\"[{'Tea':<8}]\")`"
+        },
+        {
+          "id": "b",
+          "text": "`print(f\"[{'Tea':>8}]\")`"
+        },
+        {
+          "id": "c",
+          "text": "`print(f\"[{'Tea':8.3}]\")`"
+        },
+        {
+          "id": "d",
+          "text": "`print(f\"[{'Tea':^8}]\")`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`^` centres, `<` left-aligns and `>` right-aligns."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `\"don't\".title()` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`\"Don't\"`"
+        },
+        {
+          "id": "b",
+          "text": "`\"Don'T\"`"
+        },
+        {
+          "id": "c",
+          "text": "`\"DON'T\"`"
+        },
+        {
+          "id": "d",
+          "text": "`\"don't\"`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`title()` starts a new word after any character that is not a letter, apostrophe included."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should `==` and not `is` be used to compare two texts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`==` compares the characters; `is` asks whether both names point at the very same object"
+        },
+        {
+          "id": "b",
+          "text": "`is` only works on numbers"
+        },
+        {
+          "id": "c",
+          "text": "`==` is faster than `is`"
+        },
+        {
+          "id": "d",
+          "text": "There is no difference for strings"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two equal texts can be two different objects, so `is` may say `False` for equal text."
+    }
+  ]
+}
