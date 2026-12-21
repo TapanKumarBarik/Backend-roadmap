@@ -1,0 +1,441 @@
+{
+  "title": "LLD: requirements to class diagrams",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/11-requirements-to-class-diagrams/README.md",
+  "description": "The seven-step whiteboard playbook on meeting rooms: invariant, nouns to classes, CRC, relationships, advisory search and recurring series.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should you name before drawing any class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The database"
+        },
+        {
+          "id": "b",
+          "text": "The programming language"
+        },
+        {
+          "id": "c",
+          "text": "The invariant that must never be false"
+        },
+        {
+          "id": "d",
+          "text": "The colour scheme"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For rooms: no two active bookings overlap in one room."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why ask clarifying questions first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Answers change the design, and the out-of-scope list shows you chose what to skip"
+        },
+        {
+          "id": "b",
+          "text": "It delays the coding"
+        },
+        {
+          "id": "c",
+          "text": "The interviewer requires a script"
+        },
+        {
+          "id": "d",
+          "text": "It fills the clock"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Five minutes of questions saves forty of rework."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `[10:00, 11:00)` followed by `[11:00, 12:00)` legal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rooms are free at lunch"
+        },
+        {
+          "id": "b",
+          "text": "Half-open ranges exclude the end, so they only touch"
+        },
+        {
+          "id": "c",
+          "text": "The clock rounds up"
+        },
+        {
+          "id": "d",
+          "text": "It is not legal"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is why the overlap test uses strict `<`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which is the correct overlap test for half-open ranges a and b?",
+      "options": [
+        {
+          "id": "a",
+          "text": "a.start <= b.end and b.start <= a.end"
+        },
+        {
+          "id": "b",
+          "text": "a.start < b.start and a.end < b.end"
+        },
+        {
+          "id": "c",
+          "text": "a.start < b.end and b.start < a.end"
+        },
+        {
+          "id": "d",
+          "text": "a.end == b.start"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It also covers one range inside another."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which noun should become a class in a room-booking prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Coffee"
+        },
+        {
+          "id": "b",
+          "text": "Projector"
+        },
+        {
+          "id": "c",
+          "text": "Building (no use case)"
+        },
+        {
+          "id": "d",
+          "text": "Room"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keep only nouns a use case needs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `TimeRange` a value object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is immutable and equal when start and end are equal"
+        },
+        {
+          "id": "b",
+          "text": "It has an id"
+        },
+        {
+          "id": "c",
+          "text": "It is stored in a database table"
+        },
+        {
+          "id": "d",
+          "text": "It owns the lock"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No identity: two ranges with equal values are interchangeable."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is `Booking` an entity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is immutable"
+        },
+        {
+          "id": "b",
+          "text": "It has its own id and a life (it can be cancelled)"
+        },
+        {
+          "id": "c",
+          "text": "It has no behaviour"
+        },
+        {
+          "id": "d",
+          "text": "It contains a TimeRange"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two bookings with the same window are still different bookings."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `Room` own the no-overlap check and the lock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Services are slow"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "It owns the schedule, so it owns the rule"
+        },
+        {
+          "id": "d",
+          "text": "To make the diagram bigger"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Callers cannot forget a rule they never have to apply."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `Room *-- Booking` composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A booking is meaningless without its room"
+        },
+        {
+          "id": "b",
+          "text": "Rooms are expensive"
+        },
+        {
+          "id": "c",
+          "text": "The arrow is neater"
+        },
+        {
+          "id": "d",
+          "text": "Bookings are immutable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Test: if I delete the whole, does the part survive?"
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is `BookingService o-- Room` aggregation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rooms cannot exist alone"
+        },
+        {
+          "id": "b",
+          "text": "Services own bookings"
+        },
+        {
+          "id": "c",
+          "text": "It is a dependency"
+        },
+        {
+          "id": "d",
+          "text": "Rooms exist independently; the service only holds references"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lifecycles are separate."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "`find_available` says a room is free, then `book` fails. What is this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A memory leak"
+        },
+        {
+          "id": "b",
+          "text": "Expected: search is advisory, only `book` is atomic and authoritative"
+        },
+        {
+          "id": "c",
+          "text": "A compiler error"
+        },
+        {
+          "id": "d",
+          "text": "Always a bug in find_available"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Time of check to time of use."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should a recurring series do if the third occurrence clashes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Book the first two"
+        },
+        {
+          "id": "b",
+          "text": "Book all and warn"
+        },
+        {
+          "id": "c",
+          "text": "Reject all and change nothing"
+        },
+        {
+          "id": "d",
+          "text": "Skip the clash and continue"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Validate everything first, then commit."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a recurring series, what must each occurrence be checked against?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Existing bookings and the other occurrences of the same series"
+        },
+        {
+          "id": "b",
+          "text": "Only existing bookings"
+        },
+        {
+          "id": "c",
+          "text": "Only the previous occurrence"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, the rule guarantees it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A series whose gap is shorter than the meeting overlaps itself."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Two app servers each have their own Room object. What protects the invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The per-process lock"
+        },
+        {
+          "id": "b",
+          "text": "A bigger heap"
+        },
+        {
+          "id": "c",
+          "text": "A faster server"
+        },
+        {
+          "id": "d",
+          "text": "A database exclusion constraint or a transaction"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each process locks only its own memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When a sequence trace reveals a missing method, what do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ignore it"
+        },
+        {
+          "id": "b",
+          "text": "Go back, update the responsibilities and diagram, and say so"
+        },
+        {
+          "id": "c",
+          "text": "Restart the interview"
+        },
+        {
+          "id": "d",
+          "text": "Hide it in the service"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Finding a gap by tracing is a strength."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why avoid an `Admin extends User` hierarchy here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python forbids inheritance"
+        },
+        {
+          "id": "b",
+          "text": "Inheritance is slow"
+        },
+        {
+          "id": "c",
+          "text": "There is no behaviour difference; a role field is enough"
+        },
+        {
+          "id": "d",
+          "text": "Admins are not users"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Inheritance for roles with no behaviour is a smell."
+    }
+  ]
+}

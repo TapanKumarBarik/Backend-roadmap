@@ -1,0 +1,57 @@
+{
+  "title": "Audit Existing Bookings for Overlaps",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/11-requirements-to-class-diagrams/README.md",
+  "description": "Given bookings from many rooms, report every pair that breaks the no-overlap rule, using sort-and-sweep per room.",
+  "related": [
+    {
+      "slug": "recurring-room-booking",
+      "why": "The class that is supposed to keep this rule true."
+    },
+    {
+      "slug": "earliest-free-slot",
+      "why": "Same sorted-schedule idea, looking for a gap instead of a clash."
+    }
+  ],
+  "statement": "The database says \"no two bookings in the same room overlap\", but data from an old import may break it. Write `audit(bookings)`.\n\n`bookings` is a list of `(booking_id, room_id, start, end)`: ids are unique strings, room ids are strings, `start` and `end` are whole minutes forming a **half-open** range `[start, end)`.\n\nReturn a list of `(id_a, id_b)` pairs, one for every pair of bookings **in the same room** whose ranges overlap. Each pair is ordered so that `id_a < id_b`, and the list is sorted. Bookings in different rooms never clash. Touching ranges (`end == other.start`) do not overlap.\n\nRaise `ValueError` when `bookings` is not a list, an entry is not a 4-tuple of `(str, str, int, int)` with `start < end` (a `bool` is not an int), or an id appears twice.\n\nAim for **sort and sweep** per room (about O(n log n + k) for k clashes), not a comparison of every pair.\n\n**Example**\n\n```python\naudit([(\"a\", \"r1\", 0, 60), (\"b\", \"r1\", 30, 90), (\"c\", \"r1\", 90, 100), (\"d\", \"r2\", 0, 60)])\n# [('a', 'b')]    c touches b at 90; d is in another room\n```",
+  "starter": "def audit(bookings):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert audit([(\"a\", \"r1\", 0, 60), (\"b\", \"r1\", 30, 90), (\"c\", \"r1\", 90, 100), (\"d\", \"r2\", 0, 60)]) == [(\"a\", \"b\")]",
+    "assert audit([]) == []",
+    "assert audit([(\"a\", \"r\", 0, 10)]) == []",
+    "assert audit([(\"a\", \"r\", 0, 10), (\"b\", \"r\", 10, 20)]) == []",
+    "assert audit([(\"a\", \"r\", 0, 10), (\"b\", \"r\", 9, 20)]) == [(\"a\", \"b\")]",
+    "assert audit([(\"b\", \"r\", 0, 10), (\"a\", \"r\", 5, 20)]) == [(\"a\", \"b\")]",
+    "assert audit([(\"a\", \"r\", 0, 10), (\"b\", \"q\", 0, 10)]) == []",
+    "assert audit([(\"a\", \"r\", 0, 100), (\"b\", \"r\", 10, 20), (\"c\", \"r\", 30, 40)]) == [(\"a\", \"b\"), (\"a\", \"c\")]",
+    "assert audit([(\"c\", \"r\", 30, 40), (\"b\", \"r\", 10, 20), (\"a\", \"r\", 0, 100)]) == [(\"a\", \"b\"), (\"a\", \"c\")]",
+    "assert audit([(\"a\", \"r\", 0, 100), (\"b\", \"r\", 10, 50), (\"c\", \"r\", 20, 30)]) == [(\"a\", \"b\"), (\"a\", \"c\"), (\"b\", \"c\")]",
+    "assert audit([(\"a\", \"r\", 0, 10), (\"b\", \"r\", 5, 15), (\"c\", \"r\", 10, 20)]) == [(\"a\", \"b\"), (\"b\", \"c\")]",
+    "assert audit([(\"a\", \"r\", 0, 10), (\"a2\", \"r\", 0, 10)]) == [(\"a\", \"a2\")]",
+    "assert audit([(\"a\", \"r\", 5, 10), (\"b\", \"r\", 0, 6), (\"c\", \"r\", 9, 12)]) == [(\"a\", \"b\"), (\"a\", \"c\")]",
+    "assert audit([(\"a\", \"r\", 0, 10), (\"b\", \"s\", 5, 15), (\"c\", \"r\", 5, 6), (\"d\", \"s\", 14, 20)]) == [(\"a\", \"c\"), (\"b\", \"d\")]",
+    "assert audit([(\"z\", \"r\", 0, 10), (\"y\", \"r\", 0, 10), (\"x\", \"r\", 0, 10)]) == [(\"x\", \"y\"), (\"x\", \"z\"), (\"y\", \"z\")]",
+    "assert audit([(\"c\", \"s\", 0, 10), (\"d\", \"s\", 5, 6), (\"a\", \"r\", 0, 10), (\"b\", \"r\", 5, 6)]) == [(\"a\", \"b\"), (\"c\", \"d\")]",
+    "assert audit([(\"a\", \"r\", 0, 1), (\"b\", \"r\", 1, 2), (\"c\", \"r\", 2, 3)]) == []",
+    "assert audit([(\"a\", \"r\", 0, 3), (\"b\", \"r\", 1, 2)]) == [(\"a\", \"b\")]",
+    "assert audit([(\"b\", \"r\", 0, 3), (\"a\", \"r\", 1, 2)]) == [(\"a\", \"b\")]",
+    "data = [(\"a\", \"r\", 0, 10), (\"b\", \"r\", 5, 15)]\naudit(data)",
+    "assert data == [(\"a\", \"r\", 0, 10), (\"b\", \"r\", 5, 15)]",
+    "assert raises(ValueError, audit, \"abc\") and raises(ValueError, audit, None) and raises(ValueError, audit, ((\"a\", \"r\", 0, 1),))",
+    "for bad in ((\"a\", \"r\", 5, 5), (\"a\", \"r\", 6, 5), (\"a\", \"r\", 1.5, 3), (\"a\", \"r\", True, 3), (\"a\", \"r\", 0, True), (1, \"r\", 0, 5), (\"a\", 1, 0, 5), (\"a\", \"r\", 0), (\"a\", \"r\", 0, 5, 6), [\"a\", \"r\", 0, 5], \"abcd\", None):\n    assert raises(ValueError, audit, [bad])",
+    "assert raises(ValueError, audit, [(\"a\", \"r\", 0, 5), (\"a\", \"s\", 10, 15)])",
+    "big = [(\"b%03d\" % i, \"r\", i * 10, i * 10 + 10) for i in range(300)]",
+    "assert audit(big) == []",
+    "big2 = [(\"b%03d\" % i, \"r\", i * 10, i * 10 + 11) for i in range(300)]",
+    "assert audit(big2) == [(\"b%03d\" % i, \"b%03d\" % (i + 1)) for i in range(299)]"
+  ],
+  "hints": [
+    "Bucket the bookings by room id first.",
+    "Sort each bucket by start; for each booking, keep going while the next start is `< end`.",
+    "Order each pair by id before adding it, and sort the final list."
+  ],
+  "solution": "def audit(bookings):\n    if type(bookings) is not list:\n        raise ValueError(\"bookings must be a list\")\n    seen = set()\n    by_room = {}\n    for b in bookings:\n        if type(b) is not tuple or len(b) != 4:\n            raise ValueError(\"a booking must be (id, room, start, end)\")\n        booking_id, room, start, end = b\n        if type(booking_id) is not str or type(room) is not str:\n            raise ValueError(\"id and room must be strings\")\n        if type(start) is not int or type(end) is not int or start >= end:\n            raise ValueError(\"start and end must be whole numbers with start < end\")\n        if booking_id in seen:\n            raise ValueError(\"duplicate booking id\")\n        seen.add(booking_id)\n        by_room.setdefault(room, []).append((start, end, booking_id))\n    clashes = []\n    for items in by_room.values():\n        items.sort()\n        for i, (start, end, id_a) in enumerate(items):\n            j = i + 1\n            while j < len(items) and items[j][0] < end:\n                id_b = items[j][2]\n                clashes.append((id_a, id_b) if id_a < id_b else (id_b, id_a))\n                j += 1\n    return sorted(clashes)\n",
+  "explanation": "Group by room (rooms never interact), sort each room's bookings by start, and for each booking look only at the following ones that **start before it ends**. Because the list is sorted, the first booking that starts at or after `end` ends the scan: nothing later can overlap either. That is the sweep: O(n log n) for the sort plus O(k) for the k clashes it reports, instead of comparing every pair.\n\nTwo details are classic traps. The comparison is `items[j][0] < end` (strict): half-open ranges that only touch are fine. And a booking nested inside a long one (`(1, 2)` inside `(0, 3)`) is found because the scan continues past it for the *long* booking's `end`, not the short one's. Finally order each pair by id and sort the result so the report is deterministic."
+}

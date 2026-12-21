@@ -1,0 +1,58 @@
+{
+  "title": "Earliest Free Slot Across Rooms",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/11-requirements-to-class-diagrams/README.md",
+  "description": "Find the earliest start time at which any room is free for a given duration, scanning each room once with a cursor.",
+  "related": [
+    {
+      "slug": "recurring-room-booking",
+      "why": "Same room schedule, but booking a whole series atomically."
+    },
+    {
+      "slug": "booking-audit",
+      "why": "The same half-open overlap rule, used to audit existing data."
+    }
+  ],
+  "statement": "Each room has a list of bookings `(start, end)` in whole minutes, **half-open** (a booking ending at `60` does not clash with one starting at `60`). The lists are not sorted. Write:\n\n`earliest_free_slot(schedules, duration, not_before=0, day_end=1440)`\n\n- `schedules` maps a room id (a string) to its list of `(start, end)` pairs.\n- Return `(room_id, start)` for the **earliest start** `>= not_before` at which some room is free for `duration` minutes, and the slot must **end by `day_end`** (`start + duration <= day_end`).\n- If several rooms offer the same earliest start, return the one whose id sorts first. If nothing fits, return `None`.\n- Raise `ValueError` when `duration` is not a positive whole number, `not_before` is not a whole number `>= 0`, `day_end` is not a whole number greater than `not_before`, `schedules` is not a dict, or a booking is not a pair of whole numbers with `start < end`. (`bool` is not a number.)\n\n**Examples**\n\n```python\nrooms = {\"b\": [(0, 60)], \"a\": [(0, 30), (60, 90)]}\nearliest_free_slot(rooms, 30)                  # ('a', 30)   room a is free 30-60\nearliest_free_slot(rooms, 31)                  # ('b', 60)   a's gaps are only 30 minutes; b is free from 60\nearliest_free_slot(rooms, 30, not_before=100)  # ('a', 100)\n```",
+  "starter": "def earliest_free_slot(schedules, duration, not_before=0, day_end=1440):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nrooms = {\"b\": [(0, 60)], \"a\": [(0, 30), (60, 90)]}",
+    "assert earliest_free_slot(rooms, 30) == (\"a\", 30)",
+    "assert earliest_free_slot(rooms, 31) == (\"b\", 60)",
+    "assert earliest_free_slot(rooms, 30, not_before=100) == (\"a\", 100)",
+    "assert earliest_free_slot(rooms, 30, not_before=30) == (\"a\", 30)",
+    "assert earliest_free_slot({\"a\": [(0, 60)], \"b\": [(0, 60)]}, 10) == (\"a\", 60)",
+    "assert earliest_free_slot({\"z\": [], \"m\": []}, 10) == (\"m\", 0)",
+    "assert earliest_free_slot({}, 10) is None",
+    "assert earliest_free_slot({\"a\": []}, 10) == (\"a\", 0)",
+    "assert earliest_free_slot({\"a\": [(0, 10)]}, 10) == (\"a\", 10)",
+    "assert earliest_free_slot({\"a\": [(10, 20)]}, 10) == (\"a\", 0)",
+    "assert earliest_free_slot({\"a\": [(10, 20)]}, 11) == (\"a\", 20)",
+    "assert earliest_free_slot({\"a\": [(0, 100)]}, 50, 0, 150) == (\"a\", 100)",
+    "assert earliest_free_slot({\"a\": [(0, 100)]}, 51, 0, 150) is None",
+    "assert earliest_free_slot({\"a\": [(0, 100)]}, 50, 0, 149) is None",
+    "assert earliest_free_slot({\"a\": []}, 100, 0, 100) == (\"a\", 0)",
+    "assert earliest_free_slot({\"a\": []}, 101, 0, 100) is None",
+    "assert earliest_free_slot({\"a\": [(50, 60), (0, 10), (20, 30)]}, 10) == (\"a\", 10)",
+    "assert earliest_free_slot({\"a\": [(50, 60), (0, 10), (20, 30)]}, 11) == (\"a\", 30)",
+    "assert earliest_free_slot({\"a\": [(0, 50), (10, 20)]}, 10) == (\"a\", 50)",
+    "assert earliest_free_slot({\"a\": [(0, 50), (10, 70)]}, 10) == (\"a\", 70)",
+    "assert earliest_free_slot({\"a\": [(5, 10)], \"b\": [(0, 20)]}, 5, 5) == (\"a\", 10)",
+    "assert earliest_free_slot({\"a\": [(0, 30)], \"b\": [(0, 20)]}, 5) == (\"b\", 20)",
+    "assert earliest_free_slot({\"a\": [(0, 30)], \"b\": [(0, 20)]}, 5, 25) == (\"b\", 25)",
+    "assert earliest_free_slot({\"a\": [(0, 30)]}, 5, 40) == (\"a\", 40)",
+    "for bad in (0, -5, 1.5, True, \"5\", None):\n    assert raises(ValueError, earliest_free_slot, {\"a\": []}, bad)\nfor bad in (-1, 1.5, True, None, \"0\"):\n    assert raises(ValueError, earliest_free_slot, {\"a\": []}, 5, bad)\nfor bad in (0, 1.5, True, None, \"9\"):\n    assert raises(ValueError, earliest_free_slot, {\"a\": []}, 5, 0, bad)",
+    "assert raises(ValueError, earliest_free_slot, {\"a\": []}, 5, 10, 10)",
+    "assert raises(ValueError, earliest_free_slot, [(\"a\", [])], 5)",
+    "for bad in ([(5, 5)], [(6, 5)], [(1.5, 3)], [(True, 3)], [(1,)], [(1, 2, 3)], [\"ab\"], [None]):\n    assert raises(ValueError, earliest_free_slot, {\"a\": bad}, 5)",
+    "assert rooms == {\"b\": [(0, 60)], \"a\": [(0, 30), (60, 90)]}"
+  ],
+  "hints": [
+    "Work one room at a time: sort its bookings and walk them with a `cursor` that starts at `not_before`.",
+    "A gap fits when `start - cursor >= duration`; otherwise set `cursor = max(cursor, end)`.",
+    "Do not forget the free time after the last booking, and the `day_end` limit."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef earliest_free_slot(schedules, duration, not_before=0, day_end=1440):\n    if not _whole(duration) or duration <= 0:\n        raise ValueError(\"duration must be a positive whole number\")\n    if not _whole(not_before) or not_before < 0:\n        raise ValueError(\"not_before must be a whole number >= 0\")\n    if not _whole(day_end) or day_end <= not_before:\n        raise ValueError(\"day_end must be a whole number after not_before\")\n    if type(schedules) is not dict:\n        raise ValueError(\"schedules must be a dict\")\n    for bookings in schedules.values():\n        for b in bookings:\n            if type(b) is not tuple or len(b) != 2 or not _whole(b[0]) or not _whole(b[1]) or b[0] >= b[1]:\n                raise ValueError(\"a booking must be (start, end) with start < end\")\n    best = None\n    for room in sorted(schedules):\n        cursor = not_before\n        for start, end in sorted(schedules[room]):\n            if start - cursor >= duration:\n                break\n            cursor = max(cursor, end)\n        if cursor + duration <= day_end:\n            candidate = (cursor, room)\n            if best is None or candidate < best:\n                best = candidate\n    return None if best is None else (best[1], best[0])\n",
+  "explanation": "Per room, sort the bookings by start and keep a **cursor**: the earliest time the room could still be free. For each booking, if the gap `start - cursor` already fits the duration, the answer for this room is the cursor; otherwise move the cursor to `max(cursor, end)`. The `max` matters when bookings are nested (`(0, 50)` then `(10, 20)`): the second one must not pull the cursor back. After the loop the **tail** after the last booking is also a candidate, provided it ends by `day_end`.\n\nTake the smallest `(cursor, room)` over all rooms: a tuple comparison gives \"earliest start, then room id\" for free. The cost is O(R · b log b) for the sorts. Remember what this answer is: a **hint**. By the time you call `book`, another user may have taken it, and only `book` is authoritative."
+}
