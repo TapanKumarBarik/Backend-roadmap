@@ -382,10 +382,14 @@ test('a Python example in a lesson can be run on the spot and edited, and one th
   const withPackage = other.page.locator('.codeblock', { hasText: 'fastapi' }).first();
   // The FastAPI example can be inside a carousel that opens on another language.
   await withPackage.waitFor({ state: 'attached' });
-  await withPackage.evaluate((block) => {
-    const pane = block.closest('.tab-pane');
-    if (pane) pane.closest('.tabs').querySelector('.tab-btn[data-lang="' + pane.dataset.lang + '"]').click();
-  });
+  // the tab buttons answer only once the page's script has run, so press again until the example shows (a click too early does nothing)
+  for (let attempt = 0; attempt < 20 && !(await withPackage.isVisible()); attempt++) {
+    await withPackage.evaluate((block) => {
+      const pane = block.closest('.tab-pane');
+      if (pane) pane.closest('.tabs').querySelector('.tab-btn[data-lang="' + pane.dataset.lang + '"]').click();
+    });
+    await other.page.waitForTimeout(500);
+  }
   await withPackage.waitFor();
   assert.equal(await withPackage.locator('.cb-run').count(), 0, 'an example that imports fastapi has no Run button');
   assert.equal(await withPackage.locator('.cb-copy').count(), 1, 'but it can be copied');
