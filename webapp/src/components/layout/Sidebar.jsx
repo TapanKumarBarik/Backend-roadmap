@@ -32,8 +32,10 @@ function Sidebar({
 }) {
   const filters = pathCount == null ? FILTERS : [FILTERS[0], { key: 'path', label: PATH_COPY.chipLabel }, ...FILTERS.slice(1)];
   const countOf = (key) => (key === 'all' ? counts.total : key === 'path' ? pathCount : counts[key]);
-  // One area at a time (its curriculum's tracks, in groups) while the whole library is listed; a status filter or a path looks across areas.
-  const picked = filter === 'all' && area !== 'all' ? areas.find((a) => a.id === area && a.node) : null;
+  // One area at a time (its curriculum's tracks, in groups) while the whole library or a path is listed, so a path shows a track under the area it was
+  // picked in (the Python refresher belongs to both "Linux to Cloud" and "Low-level design"); a status filter looks across areas.
+  const byArea = filter === 'all' || filter === 'path';
+  const picked = byArea && area !== 'all' ? areas.find((a) => a.id === area && a.node) : null;
   const sections = picked ? groupTracks(picked, picked.node.children, AREA_COPY.more, areas) : null;
 
   return (
@@ -61,7 +63,7 @@ function Sidebar({
             <CaretIcon />
           </button>
         </div>
-        {filter === 'all' && <AreaSwitch id="areaRow" areas={areas} area={picked ? area : 'all'} onPick={onSetArea} />}
+        {byArea && <AreaSwitch id="areaRow" areas={areas} area={picked ? area : 'all'} onPick={onSetArea} />}
       </div>
       {/* The tree shows only the path, so a module opened from outside it (a search, a link) would otherwise
           vanish from the panel with no explanation. */}
