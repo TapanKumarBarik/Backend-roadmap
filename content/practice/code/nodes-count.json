@@ -1,0 +1,43 @@
+{
+  "title": "Nodes Count",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/14-trees-1/README.md",
+  "description": "Count the nodes of a binary tree without recursion: a stack of the nodes that are not counted yet, so a path of 3,000 nodes is no problem.",
+  "related": [
+    {
+      "slug": "maximum-depth-of-binary-tree",
+      "why": "The same walk over every node, asking for the longest path instead of the number of nodes."
+    },
+    {
+      "slug": "nodes-sum",
+      "why": "The same visit, adding the values instead of counting."
+    },
+    {
+      "slug": "tree-height",
+      "why": "The same visit with a depth that goes with each node."
+    }
+  ],
+  "statement": "Write `count_nodes(root)`, which returns the number of nodes of a binary tree. `TreeNode` is given: each node has a `val`, a `left` and a `right` (`None` when there is no child).\n\n- An empty tree (`root` is `None`) has `0` nodes.\n- The large tests are **paths of 3,000 nodes**, going all to the left or all to the right. Python's recursion stops long before that, so keep your **own stack** of the nodes that are still to be visited.\n\n**Examples**\n\n```python\n#     1\n#    / \\\n#   2   3\n#  / \\   \\\n# 4   5   6\nroot = TreeNode(1, TreeNode(2, TreeNode(4), TreeNode(5)), TreeNode(3, None, TreeNode(6)))\ncount_nodes(root)         # 6\ncount_nodes(TreeNode(7))  # 1\ncount_nodes(None)         # 0\n```\n\nIn the tests a tree is written level by level, with `None` for a missing child: `[1, 2, 3, 4, 5, None, 6]` is the tree above.",
+  "starter": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef count_nodes(root):\n    \"\"\"Return the number of nodes of the tree.\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import deque\ndef tree(values):\n    \"\"\"Build a tree from values listed level by level, None for a missing child: [3, 9, 20, None, None, 15, 7].\"\"\"\n    if not values or values[0] is None:\n        return None\n    root = TreeNode(values[0])\n    queue = deque([root])\n    position = 1\n    while queue and position < len(values):\n        node = queue.popleft()\n        for side in (\"left\", \"right\"):\n            if position < len(values) and values[position] is not None:\n                child = TreeNode(values[position])\n                setattr(node, side, child)\n                queue.append(child)\n            position += 1\n    return root\ndef chain(length, side):\n    \"\"\"A tree that is a single path of `length` nodes, values 0, 1, 2, ..., always going to `side`.\"\"\"\n    root = node = TreeNode(0)\n    for value in range(1, length):\n        child = TreeNode(value)\n        setattr(node, side, child)\n        node = child\n    return root\ndef perfect(levels):\n    \"\"\"A full tree with that many levels (2**levels - 1 nodes): the root is 1, every other value 0.\"\"\"\n    root = TreeNode(1)\n    level = [root]\n    for _ in range(levels - 1):\n        below = []\n        for node in level:\n            node.left, node.right = TreeNode(0), TreeNode(0)\n            below += [node.left, node.right]\n        level = below\n    return root\nx = 11\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef random_tree(size):\n    root = TreeNode(rnd(41) - 20)\n    nodes = [root]\n    for _ in range(size - 1):\n        parent = nodes[rnd(len(nodes))]\n        side = \"left\" if rnd(2) else \"right\"\n        if getattr(parent, side) is None:\n            setattr(parent, side, TreeNode(rnd(41) - 20))\n            nodes.append(getattr(parent, side))\n    return root\ndef ref_pre(n):\n    return [] if n is None else [n.val] + ref_pre(n.left) + ref_pre(n.right)\ndef ref_in(n):\n    return [] if n is None else ref_in(n.left) + [n.val] + ref_in(n.right)\ndef ref_post(n):\n    return [] if n is None else ref_post(n.left) + ref_post(n.right) + [n.val]\ndef ref_height(n):\n    return -1 if n is None else 1 + max(ref_height(n.left), ref_height(n.right))",
+    "assert count_nodes(tree([1, 2, 3, 4, 5, None, 6])) == 6",
+    "assert count_nodes(None) == 0",
+    "assert count_nodes(TreeNode(7)) == 1",
+    "assert count_nodes(tree([1, None, 2])) == 2",
+    "assert count_nodes(tree([1, 2, None, 3])) == 3",
+    "assert count_nodes(perfect(5)) == 31",
+    "for _ in range(300):\n    t = random_tree(1 + rnd(12))\n    assert count_nodes(t) == len(ref_pre(t))",
+    "assert count_nodes(chain(3000, \"left\")) == 3000, \"a path to the left of 3,000 nodes\"",
+    "assert count_nodes(chain(3000, \"right\")) == 3000, \"a path to the right of 3,000 nodes\"",
+    "assert count_nodes(perfect(16)) == 65535"
+  ],
+  "hints": [
+    "Every node has to be visited once. What do you need to remember while you go down one side?",
+    "Use a list as a stack: pop a node, count it, push its children that are not `None`.",
+    "Start with the root only if it is not `None`."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef count_nodes(root):\n    count = 0\n    stack = [root] if root else []\n    while stack:\n        node = stack.pop()\n        count += 1\n        if node.left:\n            stack.append(node.left)\n        if node.right:\n            stack.append(node.right)\n    return count\n",
+  "explanation": "**The recursive way.** `count(node) = 0` for an empty tree and `1 + count(left) + count(right)` otherwise. It is right, and for a tree of 6 nodes it makes 13 calls (two for every node and one at the start). But it goes as deep as the tree is tall, and a path of 3,000 nodes is deeper than Python allows.\n\n**The observation.** Counting does not need the **order** of the nodes, only that every node is **visited once**. Keep a stack of the nodes that have not been visited: take one off, count it, and put its children on. The stack is the call stack of the recursion, written by hand, and it lives in memory that you control.\n\n**Complexity.** O(n) time. The stack holds at most the nodes that are waiting: for a path it never holds more than 1, and for a full tree about half of the nodes. Mistakes to avoid: pushing a `None` child (and then reading its `left`), and forgetting that the tree can be empty."
+}

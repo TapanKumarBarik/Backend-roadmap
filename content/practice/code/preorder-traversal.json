@@ -1,0 +1,43 @@
+{
+  "title": "Preorder Traversal",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/14-trees-1/README.md",
+  "description": "List the values of a binary tree in preorder (node, left side, right side) iteratively: push the right child first so that the left one comes off the stack first.",
+  "related": [
+    {
+      "slug": "inorder-traversal",
+      "why": "The same stack with the node in the middle: left side, node, right side."
+    },
+    {
+      "slug": "postorder-traversal",
+      "why": "The node comes last: left side, right side, node."
+    },
+    {
+      "slug": "binary-tree-level-order-traversal",
+      "why": "A queue in place of the stack gives the nodes level by level."
+    }
+  ],
+  "statement": "Write `preorder(root)`, which returns the values of a binary tree in **preorder**: first the node, then everything in its left subtree, then everything in its right subtree. `TreeNode` is given.\n\n- An empty tree gives `[]`.\n- The large tests are **paths of 3,000 nodes**, so do it **iteratively**, with your own stack.\n\n**Examples**\n\n```python\n#     1\n#    / \\\n#   2   3\n#  / \\   \\\n# 4   5   6\nroot = TreeNode(1, TreeNode(2, TreeNode(4), TreeNode(5)), TreeNode(3, None, TreeNode(6)))\npreorder(root)   # [1, 2, 4, 5, 3, 6]\npreorder(None)   # []\n```\n\nIn the tests a tree is written level by level, with `None` for a missing child.",
+  "starter": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef preorder(root):\n    \"\"\"Return the values of the tree in preorder: node, left side, right side.\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import deque\ndef tree(values):\n    \"\"\"Build a tree from values listed level by level, None for a missing child: [3, 9, 20, None, None, 15, 7].\"\"\"\n    if not values or values[0] is None:\n        return None\n    root = TreeNode(values[0])\n    queue = deque([root])\n    position = 1\n    while queue and position < len(values):\n        node = queue.popleft()\n        for side in (\"left\", \"right\"):\n            if position < len(values) and values[position] is not None:\n                child = TreeNode(values[position])\n                setattr(node, side, child)\n                queue.append(child)\n            position += 1\n    return root\ndef chain(length, side):\n    \"\"\"A tree that is a single path of `length` nodes, values 0, 1, 2, ..., always going to `side`.\"\"\"\n    root = node = TreeNode(0)\n    for value in range(1, length):\n        child = TreeNode(value)\n        setattr(node, side, child)\n        node = child\n    return root\ndef perfect(levels):\n    \"\"\"A full tree with that many levels (2**levels - 1 nodes): the root is 1, every other value 0.\"\"\"\n    root = TreeNode(1)\n    level = [root]\n    for _ in range(levels - 1):\n        below = []\n        for node in level:\n            node.left, node.right = TreeNode(0), TreeNode(0)\n            below += [node.left, node.right]\n        level = below\n    return root\nx = 11\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef random_tree(size):\n    root = TreeNode(rnd(41) - 20)\n    nodes = [root]\n    for _ in range(size - 1):\n        parent = nodes[rnd(len(nodes))]\n        side = \"left\" if rnd(2) else \"right\"\n        if getattr(parent, side) is None:\n            setattr(parent, side, TreeNode(rnd(41) - 20))\n            nodes.append(getattr(parent, side))\n    return root\ndef ref_pre(n):\n    return [] if n is None else [n.val] + ref_pre(n.left) + ref_pre(n.right)\ndef ref_in(n):\n    return [] if n is None else ref_in(n.left) + [n.val] + ref_in(n.right)\ndef ref_post(n):\n    return [] if n is None else ref_post(n.left) + ref_post(n.right) + [n.val]\ndef ref_height(n):\n    return -1 if n is None else 1 + max(ref_height(n.left), ref_height(n.right))",
+    "assert preorder(tree([1, 2, 3, 4, 5, None, 6])) == [1, 2, 4, 5, 3, 6]",
+    "assert preorder(None) == []",
+    "assert preorder(TreeNode(9)) == [9]",
+    "assert preorder(tree([1, None, 2, None, 3])) == [1, 2, 3]",
+    "assert preorder(tree([1, 2, None, 3])) == [1, 2, 3]",
+    "assert preorder(tree([5, 3, 8, 1, 4, 7, 9])) == [5, 3, 1, 4, 8, 7, 9]",
+    "for _ in range(300):\n    t = random_tree(1 + rnd(12))\n    assert preorder(t) == ref_pre(t)",
+    "assert preorder(chain(3000, \"left\")) == list(range(3000)), \"a path to the left of 3,000 nodes\"",
+    "assert preorder(chain(3000, \"right\")) == list(range(3000)), \"a path to the right of 3,000 nodes\"",
+    "assert len(preorder(perfect(16))) == 65535"
+  ],
+  "hints": [
+    "Preorder visits the node first. What is the next node to visit after it?",
+    "Use a stack: pop a node, add its value, and push its children.",
+    "The left child must be on top of the stack, so push the right child first."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef preorder(root):\n    out = []\n    stack = [root] if root else []\n    while stack:\n        node = stack.pop()\n        out.append(node.val)\n        if node.right:\n            stack.append(node.right)\n        if node.left:\n            stack.append(node.left)\n    return out\n",
+  "explanation": "**The recursive way.** `visit(node)`: add the value, then `visit(left)`, then `visit(right)`. A path of 3,000 nodes is too deep for it.\n\n**The observation.** The stack holds the nodes that have **not been visited yet**, and what is on top is visited next. After a node is taken off, its two children have to wait, and the **left one must come off first**: so push the **right child first** and the left child second. The node is added to the answer the moment it is taken off, which is what \"preorder\" means. Each node is pushed once and popped once: O(n).\n\n**Checking it.** The tests compare with the recursive version on 300 small random trees, and use paths of 3,000 nodes to the left and to the right.\n\n**Mistakes to avoid:** pushing the left child first (that gives node, right side, left side), pushing `None`, and forgetting the empty tree."
+}

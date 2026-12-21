@@ -1,0 +1,43 @@
+{
+  "title": "Nodes Sum",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/14-trees-1/README.md",
+  "description": "Add up the values of a binary tree without recursion: a stack of the nodes that are not added yet, with negative values and paths of 3,000 nodes.",
+  "related": [
+    {
+      "slug": "nodes-count",
+      "why": "The same visit, counting instead of adding."
+    },
+    {
+      "slug": "nodes-max",
+      "why": "The same visit, keeping the largest value instead of the sum."
+    },
+    {
+      "slug": "path-sum",
+      "why": "Sums along a path from the root, found with the same walk."
+    }
+  ],
+  "statement": "Write `sum_nodes(root)`, which returns the **sum of the values** of all the nodes of a binary tree. `TreeNode` is given: each node has a `val`, a `left` and a `right` (`None` when there is no child).\n\n- An empty tree (`root` is `None`) has sum `0`.\n- Values can be **negative** or zero.\n- The large tests are **paths of 3,000 nodes**, so keep your **own stack** instead of recursion.\n\n**Examples**\n\n```python\n#     1\n#    / \\\n#   2   3\n#  / \\   \\\n# 4   5   6\nsum_nodes(TreeNode(1, TreeNode(2, TreeNode(4), TreeNode(5)), TreeNode(3, None, TreeNode(6))))   # 21\nsum_nodes(TreeNode(-4))   # -4\nsum_nodes(None)           # 0\n```\n\nIn the tests a tree is written level by level, with `None` for a missing child.",
+  "starter": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef sum_nodes(root):\n    \"\"\"Return the sum of all the values of the tree.\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import deque\ndef tree(values):\n    \"\"\"Build a tree from values listed level by level, None for a missing child: [3, 9, 20, None, None, 15, 7].\"\"\"\n    if not values or values[0] is None:\n        return None\n    root = TreeNode(values[0])\n    queue = deque([root])\n    position = 1\n    while queue and position < len(values):\n        node = queue.popleft()\n        for side in (\"left\", \"right\"):\n            if position < len(values) and values[position] is not None:\n                child = TreeNode(values[position])\n                setattr(node, side, child)\n                queue.append(child)\n            position += 1\n    return root\ndef chain(length, side):\n    \"\"\"A tree that is a single path of `length` nodes, values 0, 1, 2, ..., always going to `side`.\"\"\"\n    root = node = TreeNode(0)\n    for value in range(1, length):\n        child = TreeNode(value)\n        setattr(node, side, child)\n        node = child\n    return root\ndef perfect(levels):\n    \"\"\"A full tree with that many levels (2**levels - 1 nodes): the root is 1, every other value 0.\"\"\"\n    root = TreeNode(1)\n    level = [root]\n    for _ in range(levels - 1):\n        below = []\n        for node in level:\n            node.left, node.right = TreeNode(0), TreeNode(0)\n            below += [node.left, node.right]\n        level = below\n    return root\nx = 11\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef random_tree(size):\n    root = TreeNode(rnd(41) - 20)\n    nodes = [root]\n    for _ in range(size - 1):\n        parent = nodes[rnd(len(nodes))]\n        side = \"left\" if rnd(2) else \"right\"\n        if getattr(parent, side) is None:\n            setattr(parent, side, TreeNode(rnd(41) - 20))\n            nodes.append(getattr(parent, side))\n    return root\ndef ref_pre(n):\n    return [] if n is None else [n.val] + ref_pre(n.left) + ref_pre(n.right)\ndef ref_in(n):\n    return [] if n is None else ref_in(n.left) + [n.val] + ref_in(n.right)\ndef ref_post(n):\n    return [] if n is None else ref_post(n.left) + ref_post(n.right) + [n.val]\ndef ref_height(n):\n    return -1 if n is None else 1 + max(ref_height(n.left), ref_height(n.right))",
+    "assert sum_nodes(tree([1, 2, 3, 4, 5, None, 6])) == 21",
+    "assert sum_nodes(None) == 0",
+    "assert sum_nodes(TreeNode(-4)) == -4",
+    "assert sum_nodes(tree([-5, -2, -9])) == -16",
+    "assert sum_nodes(tree([5, -5, 3, None, 4, -3])) == 4",
+    "assert sum_nodes(perfect(5)) == 1",
+    "for _ in range(300):\n    t = random_tree(1 + rnd(12))\n    assert sum_nodes(t) == sum(ref_pre(t))",
+    "assert sum_nodes(chain(3000, \"left\")) == 4498500, \"a path to the left of 3,000 nodes\"",
+    "assert sum_nodes(chain(3000, \"right\")) == 4498500, \"a path to the right of 3,000 nodes\"",
+    "assert sum_nodes(perfect(16)) == 1"
+  ],
+  "hints": [
+    "It is the same walk as counting the nodes. What do you add for each node?",
+    "Pop a node, add `node.val`, push its children that are not `None`.",
+    "Check `if node.left:` (the node), not the value of the node: a value can be 0."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef sum_nodes(root):\n    total = 0\n    stack = [root] if root else []\n    while stack:\n        node = stack.pop()\n        total += node.val\n        if node.left:\n            stack.append(node.left)\n        if node.right:\n            stack.append(node.right)\n    return total\n",
+  "explanation": "**The recursive way.** `total(node) = 0` for an empty tree and `node.val + total(left) + total(right)` otherwise. It is the same shape as counting, with the value in place of the 1, and it has the same limit: it goes as deep as the tree is tall.\n\n**The observation.** The sum does not depend on the order, so any walk that visits each node once will do. Keep a stack of the nodes still to visit, add the value of each node you take off, and push its children.\n\n**Checking it.** The tests compare with the sum of a recursive walk on 300 small random trees with negative values, and use paths of 3,000 nodes, where the sum is `0 + 1 + ... + 2,999 = 4,498,500`.\n\n**Complexity.** O(n) time. Mistakes to avoid: starting the total at the root's value and then adding it again, and skipping the empty tree. Check `if node.left:` (the node), never the value of the node: a value can be 0."
+}

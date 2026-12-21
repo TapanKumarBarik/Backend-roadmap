@@ -1,0 +1,44 @@
+{
+  "title": "Postorder Traversal",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "advanced",
+  "module": "sde-program/05-advanced-dsa-2/14-trees-1/README.md",
+  "description": "List the values of a binary tree in postorder (left side, right side, node) iteratively: collect node, right side, left side with a stack, then reverse the result.",
+  "related": [
+    {
+      "slug": "inorder-traversal",
+      "why": "The node goes out between its two sides instead of after them."
+    },
+    {
+      "slug": "preorder-traversal",
+      "why": "The first half of the trick here: the same walk with the two children swapped."
+    },
+    {
+      "slug": "binary-tree-diameter",
+      "why": "A problem that needs the children answered before the node, which is the postorder order."
+    }
+  ],
+  "statement": "Write `postorder(root)`, which returns the values of a binary tree in **postorder**: everything in the left subtree, then everything in the right subtree, then the node. `TreeNode` is given.\n\n- An empty tree gives `[]`.\n- The large tests are **paths of 3,000 nodes**, so do it **iteratively**, with your own stack.\n\n**Examples**\n\n```python\n#     1\n#    / \\\n#   2   3\n#  / \\   \\\n# 4   5   6\nroot = TreeNode(1, TreeNode(2, TreeNode(4), TreeNode(5)), TreeNode(3, None, TreeNode(6)))\npostorder(root)   # [4, 5, 2, 6, 3, 1]\npostorder(None)   # []\n```\n\nIn the tests a tree is written level by level, with `None` for a missing child.",
+  "starter": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef postorder(root):\n    \"\"\"Return the values of the tree in postorder: left side, right side, node.\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import deque\ndef tree(values):\n    \"\"\"Build a tree from values listed level by level, None for a missing child: [3, 9, 20, None, None, 15, 7].\"\"\"\n    if not values or values[0] is None:\n        return None\n    root = TreeNode(values[0])\n    queue = deque([root])\n    position = 1\n    while queue and position < len(values):\n        node = queue.popleft()\n        for side in (\"left\", \"right\"):\n            if position < len(values) and values[position] is not None:\n                child = TreeNode(values[position])\n                setattr(node, side, child)\n                queue.append(child)\n            position += 1\n    return root\ndef chain(length, side):\n    \"\"\"A tree that is a single path of `length` nodes, values 0, 1, 2, ..., always going to `side`.\"\"\"\n    root = node = TreeNode(0)\n    for value in range(1, length):\n        child = TreeNode(value)\n        setattr(node, side, child)\n        node = child\n    return root\ndef perfect(levels):\n    \"\"\"A full tree with that many levels (2**levels - 1 nodes): the root is 1, every other value 0.\"\"\"\n    root = TreeNode(1)\n    level = [root]\n    for _ in range(levels - 1):\n        below = []\n        for node in level:\n            node.left, node.right = TreeNode(0), TreeNode(0)\n            below += [node.left, node.right]\n        level = below\n    return root\nx = 11\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef random_tree(size):\n    root = TreeNode(rnd(41) - 20)\n    nodes = [root]\n    for _ in range(size - 1):\n        parent = nodes[rnd(len(nodes))]\n        side = \"left\" if rnd(2) else \"right\"\n        if getattr(parent, side) is None:\n            setattr(parent, side, TreeNode(rnd(41) - 20))\n            nodes.append(getattr(parent, side))\n    return root\ndef ref_pre(n):\n    return [] if n is None else [n.val] + ref_pre(n.left) + ref_pre(n.right)\ndef ref_in(n):\n    return [] if n is None else ref_in(n.left) + [n.val] + ref_in(n.right)\ndef ref_post(n):\n    return [] if n is None else ref_post(n.left) + ref_post(n.right) + [n.val]\ndef ref_height(n):\n    return -1 if n is None else 1 + max(ref_height(n.left), ref_height(n.right))",
+    "assert postorder(tree([1, 2, 3, 4, 5, None, 6])) == [4, 5, 2, 6, 3, 1]",
+    "assert postorder(None) == []",
+    "assert postorder(TreeNode(9)) == [9]",
+    "assert postorder(tree([1, None, 2, None, 3])) == [3, 2, 1]",
+    "assert postorder(tree([1, 2, None, 3])) == [3, 2, 1]",
+    "assert postorder(tree([5, 3, 8, 1, 4, 7, 9])) == [1, 4, 3, 7, 9, 8, 5]",
+    "for _ in range(300):\n    t = random_tree(1 + rnd(12))\n    assert postorder(t) == ref_post(t)",
+    "assert postorder(chain(3000, \"left\")) == list(range(2999, -1, -1)), \"a path to the left of 3,000 nodes\"",
+    "assert postorder(chain(3000, \"right\")) == list(range(2999, -1, -1)), \"a path to the right of 3,000 nodes\"",
+    "out = postorder(perfect(16))",
+    "assert len(out) == 65535 and out[-1] == 1"
+  ],
+  "hints": [
+    "Read postorder (left, right, node) backwards. Which order of the three is that?",
+    "It is preorder with the two children swapped: push the left child first. Then reverse the answer.",
+    "Check it on a path to the left and on a path to the right: both answers are the values backwards."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef postorder(root):\n    out = []\n    stack = [root] if root else []\n    while stack:\n        node = stack.pop()\n        out.append(node.val)\n        if node.left:\n            stack.append(node.left)\n        if node.right:\n            stack.append(node.right)\n    return out[::-1]\n",
+  "explanation": "**The recursive way.** `visit(node)`: `visit(left)`, `visit(right)`, add the value. The node is the **last** thing added.\n\n**The observation (a trick).** Postorder is left side, right side, node. Read **backwards** that is **node, right side, left side**, which is preorder with the two children swapped. So run the preorder loop, but push the **left** child first (so the right one comes off first), collect the values, and **reverse** the list at the end. It is the shortest way, and it needs only one more pass.\n\n**The other way.** To get the order without reversing, keep a stack of the nodes that are not finished, and a marker `last` for the node just finished. At the top of the stack, if the node has a right child that is not `last`, go to it (the right side is not done); otherwise the node is finished: pop it, add it, and set `last` to it. The lecture shows both.\n\n**Checking it.** The tests compare with the recursive version on 300 small random trees, and use paths of 3,000 nodes in both directions, where the answer is the values backwards.\n\n**Mistakes to avoid:** pushing the children in the preorder way (that gives the reverse of node, left side, right side), forgetting the final reverse, and in the one-stack version going to the right child again and again."
+}

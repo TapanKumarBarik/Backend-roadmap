@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 271,
-    "todo": 489
+    "exists": 278,
+    "todo": 482
   },
   "problems": [
     {
@@ -6029,8 +6029,8 @@
       "companies": [],
       "description": "Return the inorder traversal of a binary tree (iteratively).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "inorder-traversal",
+      "status": "exists"
     },
     {
       "slug": "invert-the-binary-tree",
@@ -6289,8 +6289,8 @@
       "companies": [],
       "description": "Count the nodes of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "nodes-count",
+      "status": "exists"
     },
     {
       "slug": "nodes-max",
@@ -6302,8 +6302,8 @@
       "companies": [],
       "description": "Return the maximum value in a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "nodes-max",
+      "status": "exists"
     },
     {
       "slug": "nodes-sum",
@@ -6315,8 +6315,8 @@
       "companies": [],
       "description": "Return the sum of all node values of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "nodes-sum",
+      "status": "exists"
     },
     {
       "slug": "odd-and-even-levels",
@@ -6393,8 +6393,8 @@
       "companies": [],
       "description": "Return the postorder traversal of a binary tree (iteratively).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "postorder-traversal",
+      "status": "exists"
     },
     {
       "slug": "power-of-3",
@@ -6419,8 +6419,8 @@
       "companies": [],
       "description": "Return the preorder traversal of a binary tree (iteratively).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "preorder-traversal",
+      "status": "exists"
     },
     {
       "slug": "queries-again",
@@ -6809,8 +6809,8 @@
       "companies": [],
       "description": "Return the height of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "tree-height",
+      "status": "exists"
     },
     {
       "slug": "valid-binary-search-tree",

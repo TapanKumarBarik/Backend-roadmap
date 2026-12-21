@@ -1659,6 +1659,25 @@ test('lecture 57: the 5 answers the waiting 4, and a descending list pops nothin
   await context.close();
 });
 
+test('lecture 58: preorder pushes the right child first, and inorder on a right branch waits for nothing', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const walk = await piece(page, 'traversal-stack');
+  assert.match(await caption(walk), /A tree of 6 nodes, read as preorder\./);
+  await next(walk);
+  assert.match(await caption(walk), /1 is finished: it goes into the order\. Its children 3 and 2 now wait on the stack/);
+  assert.match(await finish(page, walk), /The order is 1, 2, 4, 5, 3, 6: every node was visited once, with no recursion\./);
+  await walk.getByRole('button', { name: 'Postorder', exact: true }).click();
+  assert.match(await finish(page, walk), /The order is 4, 5, 2, 6, 3, 1/);
+  await walk.getByRole('button', { name: 'Postorder, one right branch' }).click();
+  await next(walk);
+  assert.match(await caption(walk), /Go down to the left: 1 waits on the stack/);
+  assert.match(await finish(page, walk), /The order is 3, 2, 1/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

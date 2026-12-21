@@ -1,0 +1,44 @@
+{
+  "title": "Tree Height",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/14-trees-1/README.md",
+  "description": "Find the height of a binary tree, counted in edges (a single node is 0, the empty tree is -1), by keeping the depth of each node on the stack, for paths of 3,000 nodes.",
+  "related": [
+    {
+      "slug": "maximum-depth-of-binary-tree",
+      "why": "The same longest path, counted in nodes (one more) and with recursion allowed."
+    },
+    {
+      "slug": "binary-tree-diameter",
+      "why": "The longest path anywhere in the tree, built on the heights of the two sides."
+    },
+    {
+      "slug": "nodes-count",
+      "why": "The simplest walk over all the nodes, without a depth."
+    }
+  ],
+  "statement": "Write `tree_height(root)`, which returns the **height** of a binary tree: the number of **edges** on the longest path from the root down to a leaf. `TreeNode` is given: each node has a `val`, a `left` and a `right` (`None` when there is no child).\n\n- A tree with only a root has height `0`, and an **empty tree has height `-1`**. (This counts edges. [Maximum Depth of Binary Tree](/practice/code/maximum-depth-of-binary-tree/) counts nodes, so its answer is one more.)\n- The longest path can be on either side, and it can bend left and right as it goes down.\n- The large tests are **paths of 3,000 nodes**, so keep your **own stack**, with the depth of each node beside it.\n\n**Examples**\n\n```python\n#     3\n#    / \\\n#   9   20\n#      /  \\\n#     15   7\ntree_height(TreeNode(3, TreeNode(9), TreeNode(20, TreeNode(15), TreeNode(7))))   # 2\ntree_height(TreeNode(1))   # 0\ntree_height(None)          # -1\n```\n\nIn the tests a tree is written level by level, with `None` for a missing child.",
+  "starter": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef tree_height(root):\n    \"\"\"Return the number of edges on the longest path from the root down to a leaf (-1 for an empty tree).\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import deque\ndef tree(values):\n    \"\"\"Build a tree from values listed level by level, None for a missing child: [3, 9, 20, None, None, 15, 7].\"\"\"\n    if not values or values[0] is None:\n        return None\n    root = TreeNode(values[0])\n    queue = deque([root])\n    position = 1\n    while queue and position < len(values):\n        node = queue.popleft()\n        for side in (\"left\", \"right\"):\n            if position < len(values) and values[position] is not None:\n                child = TreeNode(values[position])\n                setattr(node, side, child)\n                queue.append(child)\n            position += 1\n    return root\ndef chain(length, side):\n    \"\"\"A tree that is a single path of `length` nodes, values 0, 1, 2, ..., always going to `side`.\"\"\"\n    root = node = TreeNode(0)\n    for value in range(1, length):\n        child = TreeNode(value)\n        setattr(node, side, child)\n        node = child\n    return root\ndef perfect(levels):\n    \"\"\"A full tree with that many levels (2**levels - 1 nodes): the root is 1, every other value 0.\"\"\"\n    root = TreeNode(1)\n    level = [root]\n    for _ in range(levels - 1):\n        below = []\n        for node in level:\n            node.left, node.right = TreeNode(0), TreeNode(0)\n            below += [node.left, node.right]\n        level = below\n    return root\nx = 11\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef random_tree(size):\n    root = TreeNode(rnd(41) - 20)\n    nodes = [root]\n    for _ in range(size - 1):\n        parent = nodes[rnd(len(nodes))]\n        side = \"left\" if rnd(2) else \"right\"\n        if getattr(parent, side) is None:\n            setattr(parent, side, TreeNode(rnd(41) - 20))\n            nodes.append(getattr(parent, side))\n    return root\ndef ref_pre(n):\n    return [] if n is None else [n.val] + ref_pre(n.left) + ref_pre(n.right)\ndef ref_in(n):\n    return [] if n is None else ref_in(n.left) + [n.val] + ref_in(n.right)\ndef ref_post(n):\n    return [] if n is None else ref_post(n.left) + ref_post(n.right) + [n.val]\ndef ref_height(n):\n    return -1 if n is None else 1 + max(ref_height(n.left), ref_height(n.right))",
+    "assert tree_height(tree([3, 9, 20, None, None, 15, 7])) == 2",
+    "assert tree_height(None) == -1",
+    "assert tree_height(TreeNode(1)) == 0",
+    "assert tree_height(tree([1, 2])) == 1",
+    "assert tree_height(tree([1, None, 2, None, 3])) == 2",
+    "assert tree_height(tree([1, 2, 3, 4, 5, None, 6, None, None, None, None, None, 7])) == 3",
+    "assert tree_height(perfect(6)) == 5",
+    "for _ in range(300):\n    t = random_tree(1 + rnd(14))\n    assert tree_height(t) == ref_height(t)",
+    "assert tree_height(chain(3000, \"left\")) == 2999, \"a path to the left of 3,000 nodes\"",
+    "assert tree_height(chain(3000, \"right\")) == 2999, \"a path to the right of 3,000 nodes\"",
+    "assert tree_height(perfect(16)) == 15"
+  ],
+  "hints": [
+    "What is the height of a tree with only a root, and what is it for no tree at all?",
+    "Keep a pair on the stack: the node and its depth. A child's depth is its parent's plus 1.",
+    "The height is the largest depth you ever see."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef tree_height(root):\n    if root is None:\n        return -1\n    best = 0\n    stack = [(root, 0)]\n    while stack:\n        node, depth = stack.pop()\n        best = max(best, depth)\n        if node.left:\n            stack.append((node.left, depth + 1))\n        if node.right:\n            stack.append((node.right, depth + 1))\n    return best\n",
+  "explanation": "**The recursive way.** `height(node) = -1` for an empty tree and `1 + max(height(left), height(right))` otherwise. It needs a call for each level, so a path of 3,000 nodes is too deep.\n\n**The observation.** Instead of passing the height **up** from the children, pass the **depth down** to them. Keep on the stack each node **with its depth**: the root has depth 0, and a child has the depth of its parent plus 1. The height is the largest depth that any node has. The walk is the same as for counting the nodes, with one number more beside each node.\n\n**Edges or nodes?** This problem counts edges, so one node has height 0 and the empty tree has -1. If the statement counts nodes, as in Maximum Depth of Binary Tree, start `best` at 1 for a root and return 0 for the empty tree. Read the statement first: this is the most common wrong answer.\n\n**Complexity.** O(n) time, O(n) memory in the worst case (a full tree keeps about half of its nodes on the stack). Mistakes to avoid: returning 0 for the empty tree when the statement says -1, and starting the depth of the root at 1."
+}

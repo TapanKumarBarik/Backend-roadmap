@@ -1,0 +1,441 @@
+{
+  "title": "Trees 1: counting, height and the three traversals",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/14-trees-1/README.md",
+  "description": "Counting, summing and finding the largest value of a binary tree, the height in edges with the depth kept beside each node, and preorder, inorder and postorder with a stack of your own instead of recursion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the height, in edges, of the tree `1` with children `2` and `3`, where `2` has children `4` and `5`, and `3` has only the right child `6`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The longest paths are `1 → 2 → 4`, `1 → 2 → 5` and `1 → 3 → 6`: 2 edges, and 3 nodes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many calls does the recursive count make on that tree of 6 nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6, one for each node"
+        },
+        {
+          "id": "b",
+          "text": "12, two for each node"
+        },
+        {
+          "id": "c",
+          "text": "13: one for each node and one for each of the 7 missing children"
+        },
+        {
+          "id": "d",
+          "text": "7, one for each missing child"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A call is made for every child slot, even when the child is missing: 6 + 7 = 13."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of the three orders writes a node before anything below it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Preorder"
+        },
+        {
+          "id": "b",
+          "text": "Inorder"
+        },
+        {
+          "id": "c",
+          "text": "Postorder"
+        },
+        {
+          "id": "d",
+          "text": "None of them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Preorder is node, left side, right side."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the preorder loop with a stack, which child is pushed first, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The left child, so that it waits longer"
+        },
+        {
+          "id": "b",
+          "text": "The parent, so that it is written last"
+        },
+        {
+          "id": "c",
+          "text": "Both at once, which keeps the order"
+        },
+        {
+          "id": "d",
+          "text": "The right child, so that the left child is on top and comes off first"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A stack gives out the last item pushed first."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the inorder loop with a stack, when is a node written?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When it is pushed, on the way down"
+        },
+        {
+          "id": "b",
+          "text": "When it is popped, after its whole left side is done"
+        },
+        {
+          "id": "c",
+          "text": "When its parent is popped"
+        },
+        {
+          "id": "d",
+          "text": "After the right side is done"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Writing at the push would give preorder."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The preorder with the two children swapped writes node, right side, left side. What turns that into postorder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting the list"
+        },
+        {
+          "id": "b",
+          "text": "Swapping the children again"
+        },
+        {
+          "id": "c",
+          "text": "Reversing the list: left side, right side, node"
+        },
+        {
+          "id": "d",
+          "text": "Writing it twice"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For the lecture tree that list is 1 3 6 2 5 4, and reversed it is 4 5 2 6 3 1, the postorder."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How tall does the inorder stack get on a path of 3,000 nodes to the left, and on a path of 3,000 nodes to the right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3,000 on the path to the left (every node waits for its left side), and 1 on the path to the right"
+        },
+        {
+          "id": "b",
+          "text": "1 on both paths"
+        },
+        {
+          "id": "c",
+          "text": "3,000 on both paths"
+        },
+        {
+          "id": "d",
+          "text": "1 on the path to the left, and 3,000 on the path to the right"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On the left path every node is pushed before any is written; on the right path each node is written at once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the postorder loop with one stack and a `last` marker, when do you go to the right child of the node on top?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When it has a left child"
+        },
+        {
+          "id": "b",
+          "text": "Always, before looking at `last`"
+        },
+        {
+          "id": "c",
+          "text": "Only when the stack is empty"
+        },
+        {
+          "id": "d",
+          "text": "When it has a right child that is not `last`, which means the right side is not done"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise the node is finished: pop it, write it, and set `last`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does a recursive count fail on a path of 3,000 nodes in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A path of 3,000 nodes is too many to count"
+        },
+        {
+          "id": "b",
+          "text": "It needs 3,000 open calls at once, and Python's default limit is about 1,000"
+        },
+        {
+          "id": "c",
+          "text": "Recursion cannot visit a right child"
+        },
+        {
+          "id": "d",
+          "text": "Python has no stack"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A stack of your own is on the heap and has no such limit."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the height of an empty tree, when the height counts edges?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "-1"
+        },
+        {
+          "id": "d",
+          "text": "None, there is no such tree"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A tree of one node has height 0, so one step less is -1. A statement that counts nodes gives 0."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does Nodes Max start with the value of the root and not with 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All the values can be negative, and 0 may not be in the tree"
+        },
+        {
+          "id": "b",
+          "text": "Zero would be slower"
+        },
+        {
+          "id": "c",
+          "text": "The root is always the largest"
+        },
+        {
+          "id": "d",
+          "text": "Python cannot compare with 0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For a single node with the value -7 the answer is -7."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What are the three orders of the tree `1` with the left child `2` (which has the left child `4`) and the right child `3`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Preorder 1 2 4 3, inorder 1 2 3 4, postorder 4 3 2 1"
+        },
+        {
+          "id": "b",
+          "text": "Preorder 1 2 4 3, inorder 4 2 1 3, postorder 4 2 3 1"
+        },
+        {
+          "id": "c",
+          "text": "Preorder 4 2 3 1, inorder 4 2 1 3, postorder 1 2 4 3"
+        },
+        {
+          "id": "d",
+          "text": "Preorder 1 2 3 4, inorder 4 2 1 3, postorder 4 2 3 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The node comes first, between its sides, or last."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the sum of the values of a path of 3,000 nodes with the values 0, 1, 2, and so on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4,501,500"
+        },
+        {
+          "id": "b",
+          "text": "3,000"
+        },
+        {
+          "id": "c",
+          "text": "9,000,000"
+        },
+        {
+          "id": "d",
+          "text": "4,498,500"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "0 + 1 + ... + 2,999 = 2,999 × 3,000 / 2."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What goes wrong with `while cur:` as the condition of the inorder loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ends while nodes are still waiting on the stack: on the tree 2, 1, 3 it writes only 1"
+        },
+        {
+          "id": "b",
+          "text": "It never ends"
+        },
+        {
+          "id": "c",
+          "text": "It writes every node twice"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: it is the same as `while cur or stack`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The loop must go on while there is a node to go down from or a node waiting."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A path has 5 nodes. What is its height in edges, and in nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 in edges and 4 in nodes"
+        },
+        {
+          "id": "b",
+          "text": "4 in both"
+        },
+        {
+          "id": "c",
+          "text": "4 in edges and 5 in nodes"
+        },
+        {
+          "id": "d",
+          "text": "5 in both"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Edges are one fewer than nodes on a path. Read the statement to see which one is asked."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "You want to delete a tree so that each node goes only after both of its children. Which order do you use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Preorder: the node first"
+        },
+        {
+          "id": "b",
+          "text": "Postorder: both sides first, and the node last"
+        },
+        {
+          "id": "c",
+          "text": "Inorder: the node in the middle"
+        },
+        {
+          "id": "d",
+          "text": "Any order gives the same result"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Preorder would delete a parent before its children and lose the way to them."
+    }
+  ]
+}

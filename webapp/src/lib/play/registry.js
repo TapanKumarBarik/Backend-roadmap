@@ -243,6 +243,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The next greater value with a stack'
   },
+  'traversal-stack': {
+    kind: 'Step through',
+    title: 'Tree traversals with a stack'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

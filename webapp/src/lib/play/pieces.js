@@ -70,6 +70,7 @@ export const PIECES = {
   'lru-order': () => import('./widgets/lruOrder.js'),
   'bracket-stack': () => import('./widgets/bracketStack.js'),
   'monotone-stack': () => import('./widgets/monotoneStack.js'),
+  'traversal-stack': () => import('./widgets/traversalStack.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

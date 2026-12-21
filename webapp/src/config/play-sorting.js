@@ -535,6 +535,28 @@ export const PLAY_SORTING = {
     done: (s) => `The values are all read. ${s.leftValues.length ? `${s.leftValues.join(', ')} ${s.leftValues.length === 1 ? 'is' : 'are'} still waiting: nothing greater comes after ${s.leftValues.length === 1 ? 'it' : 'them'}, so the answer is none.` : 'Nothing is waiting.'}`
   },
 
+  // the three depth-first orders of a binary tree with one stack (lecture 58)
+  traversalStack: {
+    presets: [
+      { label: 'Preorder', order: 'preorder', values: [1, 2, 3, 4, 5, null, 6] },
+      { label: 'Inorder', order: 'inorder', values: [1, 2, 3, 4, 5, null, 6] },
+      { label: 'Postorder', order: 'postorder', values: [1, 2, 3, 4, 5, null, 6] },
+      { label: 'Postorder, one right branch', order: 'postorder', values: [1, null, 2, null, 3] }
+    ],
+    choose: 'The order',
+    unit: 'Step',
+    tree: 'The tree, level by level (· for a missing child)',
+    stack: 'The stack of nodes that are not finished (the most recent on top)',
+    order: 'The order so far',
+    empty: '·',
+    zones: { now: 'the node being handled, and the top of the stack', done: 'already in the order, or waiting below the top' },
+    start: (s) => `A tree of ${s.n} nodes, read as ${s.order}. One stack replaces the recursion: it holds the nodes that are not finished.`,
+    push: (s) => `Go down to the left: ${s.value} waits on the stack until its left side is done. The stack is now ${s.stackValues.join(', ')}.`,
+    visit: (s) => `${s.value} is finished: it goes into the order.${s.pushed.length ? ` Its children ${s.pushed.join(' and ')} now wait on the stack (the left one on top).` : ''} The order so far is ${s.seen.join(', ')}.`,
+    turn: (s) => `${s.value} has a right child, ${s.to}, that is not done yet: go there first. ${s.value} stays on the stack.`,
+    done: (s) => `The stack is empty. The order is ${s.seen.join(', ')}: every node was visited once, with no recursion.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [
