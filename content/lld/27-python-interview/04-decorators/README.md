@@ -13,6 +13,78 @@
 > [!TIP]
 > **Try it:** Run the file below, then delete one `@functools.wraps` line and watch `__name__` become `wrapper`. In [LLD Studio](/tools/lld-studio/) draw a decorator as `Client → Wrapper → Target` — the same shape as the GoF Decorator, but applied to a *callable*.
 
+> [!sixty]
+> 1. `@dec` above `def f` means `f = dec(f)`, run **once at definition time**.
+> 2. The decorator returns a wrapper closure that runs on every call.
+> 3. Use `functools.wraps` so the wrapper keeps the original name and docstring.
+> 4. A decorator **with arguments** is a function that returns a decorator.
+> 5. Stacked decorators apply bottom-up: the one nearest the function wraps first.
+
+---
+
+## A puzzle: the function that lost its name
+
+Two decorators wrap a function, one with `functools.wraps` and one without. What do `__name__` and `__doc__` show? Then two tag decorators are stacked: which tag is outside?
+
+```python
+import functools
+
+
+def plain(fn):
+    def wrapper(*a, **k):
+        return fn(*a, **k)
+    return wrapper
+
+
+def good(fn):
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        return fn(*a, **k)
+    return wrapper
+
+
+@plain
+def one():
+    "doc one"
+
+
+@good
+def two():
+    "doc two"
+
+
+print(one.__name__, two.__name__, two.__doc__)
+
+
+def tag(name):
+    def deco(fn):
+        return lambda: f"<{name}>{fn()}</{name}>"
+    return deco
+
+
+@tag("b")
+@tag("i")
+def hi():
+    return "hi"
+
+
+print(hi())                                  # applied bottom-up
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+wrapper two doc two
+<b><i>hi</i></b>
+```
+
+Without `wraps` the function now reports the wrapper's name (`wrapper`); with it the original name and docstring survive (`two`, `doc two`), which matters for debugging and tools. For stacking, `@tag("b")` above `@tag("i")` means `tag("b")(tag("i")(hi))`, so the `i` tag wraps first and the `b` tag ends up outside: `<b><i>hi</i></b>`.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -498,6 +570,19 @@ Async:       wrapper must be `async def` + await
 Cache:       lru_cache(maxsize=N) / cache; hashable args; watch memory
 Not same as: GoF Decorator (object wrapper, same interface, runtime)
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Retry Decorator with Closures & functools.wraps](/practice/code/python-decorators-and-closures/):** write a decorator that keeps metadata.
+- **[Retry and Logging Decorators](/practice/code/retry-logging-decorators/):** stack retry and logging.
+- **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** the object version of the idea.
+- **[Make a Counter](/practice/code/make-counter/):** closures, the building block.
+
+For more practice, take the full quiz set [Python interview: decorators](/practice/quiz/python-interview-decorators/) (16 questions).
+
+---
 
 ---
 

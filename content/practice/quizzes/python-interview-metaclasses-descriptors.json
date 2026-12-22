@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: metaclasses, descriptors and property",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/16-metaclasses-descriptors-and-property/README.md",
+  "description": "How attribute access is customised and how classes themselves are created.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a descriptor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A docstring"
+        },
+        {
+          "id": "b",
+          "text": "An object with `__get__`, `__set__` or `__delete__` on a class"
+        },
+        {
+          "id": "c",
+          "text": "A decorator only"
+        },
+        {
+          "id": "d",
+          "text": "A module"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It controls attribute access."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is `property`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A keyword"
+        },
+        {
+          "id": "b",
+          "text": "A module"
+        },
+        {
+          "id": "c",
+          "text": "A built-in descriptor"
+        },
+        {
+          "id": "d",
+          "text": "A metaclass"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Getter, setter, deleter."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why are methods descriptors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are classes"
+        },
+        {
+          "id": "b",
+          "text": "They are metaclasses"
+        },
+        {
+          "id": "c",
+          "text": "Functions bind `self` through `__get__`"
+        },
+        {
+          "id": "d",
+          "text": "They are modules"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "How bound methods appear."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `__set_name__` give a descriptor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class size"
+        },
+        {
+          "id": "b",
+          "text": "A copy"
+        },
+        {
+          "id": "c",
+          "text": "The module"
+        },
+        {
+          "id": "d",
+          "text": "The attribute name it was assigned to"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Used for storage keys."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a metaclass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A parent class"
+        },
+        {
+          "id": "b",
+          "text": "The class of a class"
+        },
+        {
+          "id": "c",
+          "text": "A module"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`type` by default."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the default metaclass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "object"
+        },
+        {
+          "id": "b",
+          "text": "type"
+        },
+        {
+          "id": "c",
+          "text": "ABC"
+        },
+        {
+          "id": "d",
+          "text": "Meta"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Classes are instances of type."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `type('X', (), {})` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creates an instance"
+        },
+        {
+          "id": "b",
+          "text": "Imports X"
+        },
+        {
+          "id": "c",
+          "text": "Deletes X"
+        },
+        {
+          "id": "d",
+          "text": "Creates a new class dynamically"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Name, bases, namespace."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When does a metaclass `__new__` run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When an instance is created"
+        },
+        {
+          "id": "b",
+          "text": "At exit"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "When the class is created"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At class definition."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a lighter alternative to a metaclass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "eval"
+        },
+        {
+          "id": "d",
+          "text": "`__init_subclass__` or a class decorator"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Simpler hooks."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a data descriptor define?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__len__`"
+        },
+        {
+          "id": "b",
+          "text": "`__set__` (and usually `__get__`)"
+        },
+        {
+          "id": "c",
+          "text": "`__iter__`"
+        },
+        {
+          "id": "d",
+          "text": "`__call__`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It wins over instance dict."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a read-only property do on assignment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises AttributeError"
+        },
+        {
+          "id": "b",
+          "text": "Stores it"
+        },
+        {
+          "id": "c",
+          "text": "Ignores it"
+        },
+        {
+          "id": "d",
+          "text": "Copies it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No setter defined."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why store the value as `_qty` in the descriptor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For speed"
+        },
+        {
+          "id": "b",
+          "text": "For style"
+        },
+        {
+          "id": "c",
+          "text": "To avoid recursion into the descriptor itself"
+        },
+        {
+          "id": "d",
+          "text": "For typing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Different attribute name."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where do descriptors live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On the instance"
+        },
+        {
+          "id": "b",
+          "text": "In a module"
+        },
+        {
+          "id": "c",
+          "text": "On the class, not the instance"
+        },
+        {
+          "id": "d",
+          "text": "In a thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Class-level attribute."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens on `i.qty = -1` in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ValueError and the old value stays"
+        },
+        {
+          "id": "b",
+          "text": "It is stored"
+        },
+        {
+          "id": "c",
+          "text": "It is clamped"
+        },
+        {
+          "id": "d",
+          "text": "It is ignored"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Validation in `__set__`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a metaclass a good idea?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rarely: frameworks that register or validate classes"
+        },
+        {
+          "id": "b",
+          "text": "For every class"
+        },
+        {
+          "id": "c",
+          "text": "For constants"
+        },
+        {
+          "id": "d",
+          "text": "For loops"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prefer simpler hooks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Descriptors customise attribute access, metaclasses customise class creation; use sparingly"
+        },
+        {
+          "id": "b",
+          "text": "They are decorators"
+        },
+        {
+          "id": "c",
+          "text": "They are threads"
+        },
+        {
+          "id": "d",
+          "text": "They copy objects"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mention property as the common one."
+    }
+  ]
+}

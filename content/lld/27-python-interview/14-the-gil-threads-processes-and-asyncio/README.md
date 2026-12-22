@@ -13,6 +13,62 @@
 > [!TIP]
 > **Try it:** Run the benchmark and compare the timings for your machine, then run the lab at the end of section 3 (a deterministic lost update, a frozen event loop, a measured `Semaphore` cap, and `run_in_executor` with a process pool). Change the CPU task size and watch the process pool's start-up overhead matter for tiny jobs. Draw the three models as lanes in [LLD Studio](/tools/lld-studio/): *threads share memory; processes don't; coroutines share a thread*.
 
+> [!sixty]
+> 1. The **GIL** lets only one thread run Python bytecode at a time in CPython.
+> 2. Threads still help for **I/O-bound** work; CPU-bound work needs **processes**.
+> 3. The GIL does **not** make `total += 1` atomic: use a `Lock` for shared state.
+> 4. `ThreadPoolExecutor.map` keeps results in input order.
+> 5. asyncio is single-threaded cooperative concurrency for many I/O waits.
+
+---
+
+## A puzzle: four threads, one lock, 4000
+
+Four threads each add 1000 times to a shared total with a lock. A thread pool maps a function over six numbers. What do you see?
+
+```python
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+total = 0
+lock = threading.Lock()
+
+
+def add():
+    global total
+    for _ in range(1000):
+        with lock:
+            total += 1
+
+
+threads = [threading.Thread(target=add) for _ in range(4)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print(total)
+
+with ThreadPoolExecutor(3) as ex:
+    print(list(ex.map(lambda n: n * n, range(6))))      # results keep input order
+
+print(threading.active_count())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+4000
+[0, 1, 4, 9, 16, 25]
+1
+```
+
+With the lock the total is exactly `4000`; without it, `total += 1` is several steps and updates can be lost, even with the GIL. `ex.map` returns results in **input order** (`[0, 1, 4, 9, 16, 25]`) no matter which thread finished first. After the threads finish only the main thread is active (`1`).
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -426,6 +482,19 @@ asyncio        never block the loop; to_thread for blocking calls; Semaphore to 
 Pool sizes     I/O: 10s-100s | CPU: os.cpu_count()
 Deadlock       fixed lock order, with-blocks, no I/O under locks
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Thread-Safe Ledger with Locks & Lock Ordering](/practice/code/python-thread-safe-counter-and-lock/):** protect shared state.
+- **[Striped Counters](/practice/code/striped-counters/):** reduce lock contention.
+- **[Lost Update: Every Interleaving](/practice/code/lost-update-interleavings/):** see how updates get lost.
+- **[Ordered Transfer (No Deadlock)](/practice/code/ordered-transfer/):** avoid deadlock with lock order.
+
+For more practice, take the full quiz set [Python interview: the GIL, threads, processes and asyncio](/practice/quiz/python-interview-gil-threads-processes/) (16 questions).
+
+---
 
 ---
 

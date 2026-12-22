@@ -13,6 +13,58 @@
 > [!TIP]
 > **Try it:** Run the section 3 file. Then, in `fetch`, replace `await asyncio.sleep(delay)` with `time.sleep(delay)` and re-run: the `gather` line jumps from about 0.25 s to about 0.5 s (no overlap at all), **and the `timeout: url 3 …` line disappears** — a deadline cannot fire while the loop is blocked. Then run the [asyncio lab](#try-it--asyncio-lab-runnable) below. Draw the loop as a single lane with coroutines taking turns in [LLD Studio](/tools/lld-studio/).
 
+> [!sixty]
+> 1. `async def` creates a coroutine; it runs only when awaited or scheduled on the event loop.
+> 2. `await` pauses **this** coroutine and lets others run; a blocking call freezes everyone.
+> 3. `asyncio.gather` runs awaitables together and returns results in **input order**.
+> 4. `asyncio.wait_for` enforces a timeout and raises `TimeoutError`.
+> 5. Use `asyncio.to_thread` or an executor for blocking work.
+
+---
+
+## A puzzle: finished in one order, reported in another
+
+Three jobs sleep for different times and are gathered. Which finishes first, in what order are results returned, and what does a too-slow job do under `wait_for`?
+
+```python
+import asyncio
+
+
+async def job(name, delay):
+    await asyncio.sleep(delay)
+    print("done", name)
+    return name
+
+
+async def main():
+    results = await asyncio.gather(job("slow", 0.03), job("fast", 0.01), job("mid", 0.02))
+    print(results)                             # input order, not finish order
+    try:
+        await asyncio.wait_for(job("late", 0.5), timeout=0.02)
+    except asyncio.TimeoutError:
+        print("timed out")
+
+
+asyncio.run(main())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+done fast
+done mid
+done slow
+['slow', 'fast', 'mid']
+timed out
+```
+
+The jobs finish in order of their delays (`fast`, `mid`, `slow`), but `gather` returns results in the order you **passed** them: `['slow', 'fast', 'mid']`. The job that would take 0.5 s is cancelled after 0.02 s and raises a timeout, caught as `timed out`. One thread ran all of it: waiting jobs simply did not block each other.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -500,6 +552,19 @@ cancel()           CancelledError at next await -> cleanup, then re-raise
 NEVER              time.sleep / requests / big loops on the loop; forgotten await; swallowed CancelledError
 Debug              asyncio.run(main(), debug=True)
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Cooperative Event Loop](/practice/code/lld-cooperative-event-loop/):** build a tiny event loop.
+- **[Micro-Batcher](/practice/code/lld-micro-batcher/):** group work over time.
+- **[Job Queue with Retries](/practice/code/lld-job-queue-retries/):** queue and retry jobs.
+- **[Task Scheduler](/practice/code/lld-task-scheduler/):** schedule work by time.
+
+For more practice, take the full quiz set [Python interview: asyncio in depth](/practice/quiz/python-interview-asyncio/) (16 questions).
+
+---
 
 ---
 

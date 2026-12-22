@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: decorators",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/04-decorators/README.md",
+  "description": "What `@decorator` means, `functools.wraps`, decorators with arguments and stacking order.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `@dec` above `def f` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`dec = f(dec)`"
+        },
+        {
+          "id": "b",
+          "text": "A comment"
+        },
+        {
+          "id": "c",
+          "text": "A class definition"
+        },
+        {
+          "id": "d",
+          "text": "`f = dec(f)`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It rebinds the name."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When does the decorator itself run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On every call"
+        },
+        {
+          "id": "b",
+          "text": "Once, at definition time"
+        },
+        {
+          "id": "c",
+          "text": "At exit"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The wrapper runs on each call."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `functools.wraps` preserve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The speed"
+        },
+        {
+          "id": "b",
+          "text": "The arguments only"
+        },
+        {
+          "id": "c",
+          "text": "The name, docstring and other metadata"
+        },
+        {
+          "id": "d",
+          "text": "The source code"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It copies attributes to the wrapper."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What do `__name__` show without wraps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The original name"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "wrapper"
+        },
+        {
+          "id": "d",
+          "text": "decorator"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A common debugging problem."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a decorator with arguments?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A function that returns a decorator"
+        },
+        {
+          "id": "b",
+          "text": "A class only"
+        },
+        {
+          "id": "c",
+          "text": "A global"
+        },
+        {
+          "id": "d",
+          "text": "A module"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Three levels of functions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In what order do stacked decorators apply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bottom-up: the nearest wraps first"
+        },
+        {
+          "id": "b",
+          "text": "Top-down"
+        },
+        {
+          "id": "c",
+          "text": "Random"
+        },
+        {
+          "id": "d",
+          "text": "Alphabetical"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The outermost is the top one."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the output of the stacked example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "<b><i>hi</i></b>"
+        },
+        {
+          "id": "b",
+          "text": "<i><b>hi</b></i>"
+        },
+        {
+          "id": "c",
+          "text": "hi"
+        },
+        {
+          "id": "d",
+          "text": "<b>hi</b>"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The i tag wrapped first."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you decorate a method that takes arguments?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use globals"
+        },
+        {
+          "id": "b",
+          "text": "Accept `*args, **kwargs` in the wrapper"
+        },
+        {
+          "id": "c",
+          "text": "Use eval"
+        },
+        {
+          "id": "d",
+          "text": "Fix the signature"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pass them through."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What can a class-based decorator implement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__init__` only"
+        },
+        {
+          "id": "b",
+          "text": "`__del__`"
+        },
+        {
+          "id": "c",
+          "text": "`__repr__` only"
+        },
+        {
+          "id": "d",
+          "text": "`__call__`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The instance is called like a function."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a common use of decorators?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Defining variables"
+        },
+        {
+          "id": "b",
+          "text": "Importing modules"
+        },
+        {
+          "id": "c",
+          "text": "Printing"
+        },
+        {
+          "id": "d",
+          "text": "Logging, retries, caching and access control"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cross-cutting concerns."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `functools.lru_cache` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Locks threads"
+        },
+        {
+          "id": "b",
+          "text": "Logs calls"
+        },
+        {
+          "id": "c",
+          "text": "Caches results by arguments"
+        },
+        {
+          "id": "d",
+          "text": "Sorts results"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A built-in decorator."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does the decorator syntax relate to the Decorator pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are unrelated"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "The pattern is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Same wrapping idea; the pattern wraps objects, the syntax wraps functions"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A classic interview question."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What breaks when a wrapper forgets to return the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The caller gets None"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "A syntax error"
+        },
+        {
+          "id": "d",
+          "text": "A faster call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`return fn(*a, **k)`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you apply a decorator without the @ syntax?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`dec(f)` only"
+        },
+        {
+          "id": "b",
+          "text": "`f.dec()`"
+        },
+        {
+          "id": "c",
+          "text": "`f = dec(f)`"
+        },
+        {
+          "id": "d",
+          "text": "`import dec`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The same thing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the risk of decorating with state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Shared state across calls or threads"
+        },
+        {
+          "id": "c",
+          "text": "Less memory"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Think about concurrency."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A decorator is a class"
+        },
+        {
+          "id": "b",
+          "text": "A decorator is a function that takes a function and returns a wrapper, applied once at definition"
+        },
+        {
+          "id": "c",
+          "text": "A decorator is a loop"
+        },
+        {
+          "id": "d",
+          "text": "A decorator copies functions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mention wraps."
+    }
+  ]
+}

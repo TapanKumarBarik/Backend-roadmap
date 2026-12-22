@@ -13,6 +13,78 @@
 > [!TIP]
 > **Try it:** Run the file; then make `Transaction.__exit__` return `True` and notice the exception disappears — the classic bug (`propagated: boom` is no longer printed). Then run the [context-manager lab](#try-it--context-manager-lab-runnable) below. Model the transaction as `begin → work → commit | rollback` in [LLD Studio](/tools/lld-studio/) — it's the Template Method / RAII shape.
 
+> [!sixty]
+> 1. `with` runs `__enter__` first and `__exit__` last, **even if the body raises**.
+> 2. `__exit__` receives the exception; returning `True` swallows it, `False` lets it propagate.
+> 3. `@contextmanager` turns a generator with one `yield` into a context manager; use `try/finally` around the yield.
+> 4. `contextlib.suppress` ignores chosen exceptions.
+> 5. Use it for files, locks, connections and temporary state.
+
+---
+
+## A puzzle: the cleanup that always ran
+
+A resource prints on enter and exit, and the body raises. Then a generator-based manager and `suppress` are used. In what order do the lines appear?
+
+```python
+from contextlib import contextmanager, suppress
+
+
+class Res:
+    def __enter__(self):
+        print("open")
+        return self
+
+    def __exit__(self, kind, value, tb):
+        print("close", kind.__name__ if kind else None)
+        return False
+
+
+try:
+    with Res():
+        print("work")
+        raise ValueError("boom")
+except ValueError:
+    print("caught outside")
+
+
+@contextmanager
+def timer():
+    print("enter")
+    try:
+        yield
+    finally:
+        print("exit")
+
+
+with timer():
+    print("inside")
+
+with suppress(KeyError):
+    {}["x"]
+print("suppressed")
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+open
+work
+close ValueError
+caught outside
+enter
+inside
+exit
+suppressed
+```
+
+The output shows `open`, `work`, then `close ValueError` **before** the error is caught outside: `__exit__` ran during the unwinding, and because it returned `False` the exception continued. The `@contextmanager` version prints `enter`, `inside`, `exit`, and `suppress(KeyError)` quietly ignores the missing key. Cleanup is guaranteed; that is the whole value.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -500,6 +572,19 @@ Async              async with / __aenter__/__aexit__ / @asynccontextmanager
 Use for            files, locks, transactions, temp state, timers, connections
 C#                 using / IDisposable / await using
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Context Manager for Bounded Resource Lease](/practice/code/python-context-manager-pool/):** borrow and always return.
+- **[Object Pool](/practice/code/lld-object-pool/):** release in a finally block.
+- **[Connection Pool With Timeouts](/practice/code/lld-timeout-connection-pool/):** a lease with a deadline.
+- **[Load Scores](/practice/code/load-scores/):** read a file safely.
+
+For more practice, take the full quiz set [Python interview: context managers](/practice/quiz/python-interview-context-managers/) (16 questions).
+
+---
 
 ---
 

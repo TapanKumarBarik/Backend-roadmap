@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: testing with pytest, fixtures and mocking",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/19-testing-pytest-fixtures-and-mocking/README.md",
+  "description": "Writing tests that isolate dependencies with fakes and mocks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does pytest find tests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any function"
+        },
+        {
+          "id": "b",
+          "text": "Only classes"
+        },
+        {
+          "id": "c",
+          "text": "Functions named `test_*` in `test_*.py` files"
+        },
+        {
+          "id": "d",
+          "text": "Decorated functions only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Naming convention."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a test usually use to check results?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A plain `assert`"
+        },
+        {
+          "id": "b",
+          "text": "`print`"
+        },
+        {
+          "id": "c",
+          "text": "`return`"
+        },
+        {
+          "id": "d",
+          "text": "`raise` only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pytest rewrites for good messages."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a fixture?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A test"
+        },
+        {
+          "id": "b",
+          "text": "A mock"
+        },
+        {
+          "id": "c",
+          "text": "A decorator only"
+        },
+        {
+          "id": "d",
+          "text": "Reusable setup (and teardown) provided to tests"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Passed by name."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a mock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A real service"
+        },
+        {
+          "id": "b",
+          "text": "An object that records how it was used"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assert on calls."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `assert_called_once_with` check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any call"
+        },
+        {
+          "id": "b",
+          "text": "No calls"
+        },
+        {
+          "id": "c",
+          "text": "One call with exactly those arguments"
+        },
+        {
+          "id": "d",
+          "text": "Two calls"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Precise."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `patch` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edits the source file"
+        },
+        {
+          "id": "b",
+          "text": "Deletes a module"
+        },
+        {
+          "id": "c",
+          "text": "Installs a package"
+        },
+        {
+          "id": "d",
+          "text": "Temporarily replaces a name during the test"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Restored afterwards."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why prefer injecting a fake over patching?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster always"
+        },
+        {
+          "id": "b",
+          "text": "It needs no import trickery and shows dependencies"
+        },
+        {
+          "id": "c",
+          "text": "Patch is banned"
+        },
+        {
+          "id": "d",
+          "text": "It avoids classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Design for testability."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a stub?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A real service"
+        },
+        {
+          "id": "b",
+          "text": "A logger"
+        },
+        {
+          "id": "c",
+          "text": "A fake returning canned answers"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No assertions on use."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a spy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A wrapper that records calls to a real object"
+        },
+        {
+          "id": "b",
+          "text": "A deleted object"
+        },
+        {
+          "id": "c",
+          "text": "A mock only"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Real behaviour plus records."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a flaky test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One that sometimes passes and sometimes fails"
+        },
+        {
+          "id": "b",
+          "text": "A fast test"
+        },
+        {
+          "id": "c",
+          "text": "A slow test"
+        },
+        {
+          "id": "d",
+          "text": "A failing test always"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Often time or order dependent."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `parametrize` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Runs tests in parallel"
+        },
+        {
+          "id": "b",
+          "text": "Runs one test with many inputs"
+        },
+        {
+          "id": "c",
+          "text": "Skips tests"
+        },
+        {
+          "id": "d",
+          "text": "Fixes tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Table-driven tests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should a unit test avoid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Network, disk and real time"
+        },
+        {
+          "id": "b",
+          "text": "Asserts"
+        },
+        {
+          "id": "c",
+          "text": "Functions"
+        },
+        {
+          "id": "d",
+          "text": "Names"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fast and deterministic."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is test coverage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of tests"
+        },
+        {
+          "id": "b",
+          "text": "The speed"
+        },
+        {
+          "id": "c",
+          "text": "The share of code run by tests"
+        },
+        {
+          "id": "d",
+          "text": "The memory"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A guide, not a goal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the arrange-act-assert pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Plan, code, ship"
+        },
+        {
+          "id": "b",
+          "text": "Set up, call, check"
+        },
+        {
+          "id": "c",
+          "text": "Read, write, delete"
+        },
+        {
+          "id": "d",
+          "text": "Copy, paste, run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keeps tests readable."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a good test name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`test1`"
+        },
+        {
+          "id": "b",
+          "text": "`x`"
+        },
+        {
+          "id": "c",
+          "text": "`final`"
+        },
+        {
+          "id": "d",
+          "text": "One that says the behaviour, like `test_rejects_negative_amount`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Readable failures."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always patch"
+        },
+        {
+          "id": "b",
+          "text": "Test private methods"
+        },
+        {
+          "id": "c",
+          "text": "Avoid asserts"
+        },
+        {
+          "id": "d",
+          "text": "Inject dependencies, use fakes or mocks, assert behaviour with plain asserts"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Mention fixtures."
+    }
+  ]
+}

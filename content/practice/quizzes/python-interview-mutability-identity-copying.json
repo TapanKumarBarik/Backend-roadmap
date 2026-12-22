@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: mutability, identity and copying",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/02-mutability-identity-and-copying/README.md",
+  "description": "Mutable versus immutable objects, `is` versus `==`, and shallow versus deep copies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which of these is immutable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "list"
+        },
+        {
+          "id": "b",
+          "text": "dict"
+        },
+        {
+          "id": "c",
+          "text": "set"
+        },
+        {
+          "id": "d",
+          "text": "tuple"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Its elements cannot be rebound."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `is` compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Values"
+        },
+        {
+          "id": "b",
+          "text": "Identity: whether two names refer to one object"
+        },
+        {
+          "id": "c",
+          "text": "Types"
+        },
+        {
+          "id": "d",
+          "text": "Hashes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use it for None."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `b = a` do for a list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies the list"
+        },
+        {
+          "id": "b",
+          "text": "Deep-copies it"
+        },
+        {
+          "id": "c",
+          "text": "Makes a second name for the same list"
+        },
+        {
+          "id": "d",
+          "text": "Freezes it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mutations show through both names."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `a[:]` create?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A shallow copy"
+        },
+        {
+          "id": "b",
+          "text": "A deep copy"
+        },
+        {
+          "id": "c",
+          "text": "The same object"
+        },
+        {
+          "id": "d",
+          "text": "A tuple"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nested items are shared."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `copy.deepcopy` do that a shallow copy does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Freezes the list"
+        },
+        {
+          "id": "b",
+          "text": "Copies nested objects too"
+        },
+        {
+          "id": "c",
+          "text": "Sorts it"
+        },
+        {
+          "id": "d",
+          "text": "Hashes it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Independent at every level."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why did the tuple example raise and still change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Extending the list worked, rebinding the tuple slot did not"
+        },
+        {
+          "id": "b",
+          "text": "Tuples are mutable"
+        },
+        {
+          "id": "c",
+          "text": "Lists are frozen"
+        },
+        {
+          "id": "d",
+          "text": "A bug"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`+=` does both steps."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Are strings mutable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "No, methods return new strings"
+        },
+        {
+          "id": "c",
+          "text": "Only ASCII"
+        },
+        {
+          "id": "d",
+          "text": "Only short ones"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`x.upper()` leaves x unchanged."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which can be a dict key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list"
+        },
+        {
+          "id": "b",
+          "text": "A dict"
+        },
+        {
+          "id": "c",
+          "text": "A tuple of immutable items"
+        },
+        {
+          "id": "d",
+          "text": "A set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It must be hashable."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What makes an object hashable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has a name"
+        },
+        {
+          "id": "b",
+          "text": "It is small"
+        },
+        {
+          "id": "c",
+          "text": "It is a list"
+        },
+        {
+          "id": "d",
+          "text": "Its hash never changes during its life"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Usually immutable."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `[1, 2] is [1, 2]` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "False"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two separate list objects."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `[1, 2] == [1, 2]` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "False"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Equal values."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you avoid sharing a mutable default argument?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a global"
+        },
+        {
+          "id": "b",
+          "text": "Use a lambda"
+        },
+        {
+          "id": "c",
+          "text": "Use eval"
+        },
+        {
+          "id": "d",
+          "text": "Default to None and create the object in the body"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One list per call."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is a shallow copy enough?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the nested values are immutable"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "When the list is empty only"
+        },
+        {
+          "id": "d",
+          "text": "Only for dicts"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing shared can change."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `list.sort()` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sorted list"
+        },
+        {
+          "id": "b",
+          "text": "None, it sorts in place"
+        },
+        {
+          "id": "c",
+          "text": "A copy"
+        },
+        {
+          "id": "d",
+          "text": "An iterator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`sorted()` returns a new list."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `id(x)` give in CPython?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its hash"
+        },
+        {
+          "id": "b",
+          "text": "Its size"
+        },
+        {
+          "id": "c",
+          "text": "A number identifying the object during its life"
+        },
+        {
+          "id": "d",
+          "text": "Its type"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Equal objects can have different ids."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python copies on assignment"
+        },
+        {
+          "id": "b",
+          "text": "Everything is immutable"
+        },
+        {
+          "id": "c",
+          "text": "Everything is a copy"
+        },
+        {
+          "id": "d",
+          "text": "Names point at objects; mutable objects change in place, so copy deliberately"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the shared-list bug."
+    }
+  ]
+}

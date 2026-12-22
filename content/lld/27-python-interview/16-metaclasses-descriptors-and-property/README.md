@@ -13,6 +13,78 @@
 > [!TIP]
 > **Try it:** Run the section 3 file (expected output is right below it). Then run the [descriptor lab](#try-it--descriptor-lab-runnable) — probe 1 shows the shared-state bug when a descriptor stores its value on itself, and probe 3 shows `__set_name__` being skipped when a descriptor is attached after class creation. Sketch the lookup order in [LLD Studio](/tools/lld-studio/).
 
+> [!sixty]
+> 1. A **descriptor** defines `__get__`, `__set__` or `__set_name__`; it controls an attribute on the class.
+> 2. `property` is a built-in descriptor; functions are descriptors too (that is how methods bind `self`).
+> 3. A **metaclass** is the class of a class; `type` is the default one.
+> 4. `type(name, bases, dict)` creates a class dynamically.
+> 5. Use these sparingly: prefer decorators, `__init_subclass__` or dataclasses.
+
+---
+
+## A puzzle: an attribute that refuses bad values
+
+A descriptor `Positive` guards an attribute. A class is built with `type(...)`, and a metaclass adds a tag. What do you see?
+
+```python
+class Positive:
+    def __set_name__(self, owner, name):
+        self.name = "_" + name
+
+    def __get__(self, obj, cls):
+        return getattr(obj, self.name)
+
+    def __set__(self, obj, value):
+        if value <= 0:
+            raise ValueError("must be positive")
+        setattr(obj, self.name, value)
+
+
+class Item:
+    qty = Positive()
+
+    def __init__(self, qty):
+        self.qty = qty
+
+
+i = Item(3)
+try:
+    i.qty = -1
+except ValueError as e:
+    print("blocked:", e, i.qty)
+
+Dyn = type("Dyn", (), {"hello": lambda self: "hi"})
+print(Dyn().hello(), type(Dyn).__name__)
+
+
+class Meta(type):
+    def __new__(m, name, bases, ns):
+        ns["tag"] = name.lower()
+        return super().__new__(m, name, bases, ns)
+
+
+class Widget(metaclass=Meta):
+    pass
+
+
+print(Widget.tag)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+blocked: must be positive 3
+hi type
+widget
+```
+
+The descriptor intercepts assignment: setting `-1` raises `must be positive` and the stored value stays `3`. `type("Dyn", (), {...})` builds a class at runtime, and `type(Dyn).__name__` is `type` because `type` is the default metaclass. The custom metaclass ran while the class was **created** and added a `tag` attribute, so `Widget.tag` is `widget`.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -535,6 +607,19 @@ Hooks:  __init_subclass__ (subclass defined)  class decorator  metaclass(__new__
 Order of preference:  function < __init_subclass__ < class decorator < descriptor < metaclass
 type(name, bases, ns)  creates classes dynamically;  type(type) is type
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Strict Percentage](/practice/code/strict-percentage/):** validate a value on assignment.
+- **[Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/):** guard state behind properties.
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** registries often use class hooks.
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** control class instantiation.
+
+For more practice, take the full quiz set [Python interview: metaclasses, descriptors and property](/practice/quiz/python-interview-metaclasses-descriptors/) (16 questions).
+
+---
 
 ---
 

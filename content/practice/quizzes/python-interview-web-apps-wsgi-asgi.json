@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: web apps, WSGI, ASGI and FastAPI",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md",
+  "description": "What a web framework really is: a callable that takes a request and returns a response.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a WSGI app receive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`scope`, `receive`, `send`"
+        },
+        {
+          "id": "b",
+          "text": "`environ` and `start_response`"
+        },
+        {
+          "id": "c",
+          "text": "A request object only"
+        },
+        {
+          "id": "d",
+          "text": "A socket"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A synchronous callable."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a WSGI app return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A string"
+        },
+        {
+          "id": "b",
+          "text": "A dict"
+        },
+        {
+          "id": "c",
+          "text": "An iterable of bytes"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The response body."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does an ASGI app receive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`environ` only"
+        },
+        {
+          "id": "b",
+          "text": "`scope`, `receive` and `send`"
+        },
+        {
+          "id": "c",
+          "text": "A socket only"
+        },
+        {
+          "id": "d",
+          "text": "A request object"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Async callable."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does ASGI support that WSGI does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "Websockets and async I/O"
+        },
+        {
+          "id": "c",
+          "text": "Templates"
+        },
+        {
+          "id": "d",
+          "text": "Sessions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Long-lived connections."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `start_response` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Starts the server"
+        },
+        {
+          "id": "b",
+          "text": "Sets the status and headers"
+        },
+        {
+          "id": "c",
+          "text": "Sends the body"
+        },
+        {
+          "id": "d",
+          "text": "Closes the socket"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Called before the body is returned."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is gunicorn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A production WSGI server"
+        },
+        {
+          "id": "b",
+          "text": "A framework"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "A test tool"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Runs your app."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is uvicorn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An ASGI server"
+        },
+        {
+          "id": "b",
+          "text": "A WSGI server"
+        },
+        {
+          "id": "c",
+          "text": "A framework"
+        },
+        {
+          "id": "d",
+          "text": "A database"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Runs FastAPI."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is FastAPI built on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WSGI only"
+        },
+        {
+          "id": "b",
+          "text": "CGI"
+        },
+        {
+          "id": "c",
+          "text": "Sockets only"
+        },
+        {
+          "id": "d",
+          "text": "ASGI and type hints"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Starlette and pydantic."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `app.run()` in Flask do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Starts a development server"
+        },
+        {
+          "id": "b",
+          "text": "Deploys to production"
+        },
+        {
+          "id": "c",
+          "text": "Compiles the app"
+        },
+        {
+          "id": "d",
+          "text": "Tests it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Not for production."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is middleware?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database"
+        },
+        {
+          "id": "b",
+          "text": "A route"
+        },
+        {
+          "id": "c",
+          "text": "A wrapper around the app that handles every request"
+        },
+        {
+          "id": "d",
+          "text": "A template"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Auth, logging."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why not do blocking I/O in an async handler?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is invalid"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "It is encrypted"
+        },
+        {
+          "id": "d",
+          "text": "It freezes the event loop for every request"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Use async libraries or threads."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a route?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A thread"
+        },
+        {
+          "id": "b",
+          "text": "A cache"
+        },
+        {
+          "id": "c",
+          "text": "A mapping from a path and method to a handler"
+        },
+        {
+          "id": "d",
+          "text": "A class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Part of the framework."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is request validation in FastAPI?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Runtime magic"
+        },
+        {
+          "id": "b",
+          "text": "A decorator only"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "Type hints converted and checked by pydantic"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Automatic 422 errors."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the benefit of a WSGI/ASGI standard?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Less memory"
+        },
+        {
+          "id": "c",
+          "text": "Servers and frameworks work together"
+        },
+        {
+          "id": "d",
+          "text": "Fewer files"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Interchangeable parts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a status code of 422?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unprocessable input that failed validation"
+        },
+        {
+          "id": "b",
+          "text": "Not found"
+        },
+        {
+          "id": "c",
+          "text": "Server error"
+        },
+        {
+          "id": "d",
+          "text": "Redirect"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FastAPI's usual validation error."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are frameworks"
+        },
+        {
+          "id": "b",
+          "text": "They are databases"
+        },
+        {
+          "id": "c",
+          "text": "They are loops"
+        },
+        {
+          "id": "d",
+          "text": "WSGI and ASGI are callable protocols; frameworks add routing and validation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the ten lines."
+    }
+  ]
+}

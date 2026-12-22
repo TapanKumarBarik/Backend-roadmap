@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: inheritance, super() and the MRO",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/08-inheritance-super-and-the-mro/README.md",
+  "description": "Cooperative `super()` and how Python orders parents in a diamond.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `super()` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The parent class always"
+        },
+        {
+          "id": "b",
+          "text": "The instance copy"
+        },
+        {
+          "id": "c",
+          "text": "The module"
+        },
+        {
+          "id": "d",
+          "text": "A proxy to the next class in the MRO"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Not just the direct parent."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the MRO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A memory region"
+        },
+        {
+          "id": "b",
+          "text": "A module registry"
+        },
+        {
+          "id": "c",
+          "text": "The method resolution order"
+        },
+        {
+          "id": "d",
+          "text": "A type of loop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The order Python searches classes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you see it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Class.__mro__`"
+        },
+        {
+          "id": "b",
+          "text": "`Class.__dict__`"
+        },
+        {
+          "id": "c",
+          "text": "`dir()` only"
+        },
+        {
+          "id": "d",
+          "text": "`id(Class)`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Also `Class.mro()`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What algorithm computes it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Alphabetical sort"
+        },
+        {
+          "id": "b",
+          "text": "Random"
+        },
+        {
+          "id": "c",
+          "text": "C3 linearization"
+        },
+        {
+          "id": "d",
+          "text": "Depth-first only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It keeps parents in order."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the MRO of the diamond D(B, C)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "D, B, A, C, object"
+        },
+        {
+          "id": "b",
+          "text": "D, A, B, C"
+        },
+        {
+          "id": "c",
+          "text": "D, B, C, A, object"
+        },
+        {
+          "id": "d",
+          "text": "D, C, B, A"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A comes after both B and C."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many times does A's `__init__` run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Twice"
+        },
+        {
+          "id": "b",
+          "text": "Three times"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "Once"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cooperative super."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if B calls `A.__init__(self)` directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "C is skipped in the chain"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "A runs twice"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use `super()` consistently."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why forward `**kw` in `__init__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To save memory"
+        },
+        {
+          "id": "b",
+          "text": "To sort arguments"
+        },
+        {
+          "id": "c",
+          "text": "To copy them"
+        },
+        {
+          "id": "d",
+          "text": "So every class in the chain receives what it needs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cooperative design."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the C# language do instead of multiple class inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Allows many base classes"
+        },
+        {
+          "id": "b",
+          "text": "Allows one base class and many interfaces"
+        },
+        {
+          "id": "c",
+          "text": "Forbids interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Uses an MRO"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That avoids the diamond."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a mixin?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A big base class"
+        },
+        {
+          "id": "b",
+          "text": "A test double"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "A small class that adds one capability"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No conflicting state."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What error occurs when no consistent MRO exists?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KeyError"
+        },
+        {
+          "id": "b",
+          "text": "ValueError"
+        },
+        {
+          "id": "c",
+          "text": "TypeError"
+        },
+        {
+          "id": "d",
+          "text": "IndexError"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Order conflict in the bases."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When does a subclass override a method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When it defines the same name earlier in the MRO"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Only with a decorator"
+        },
+        {
+          "id": "d",
+          "text": "Only for dunders"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lookup finds the first match."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `isinstance(x, Base)` check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether x's class has Base in its MRO"
+        },
+        {
+          "id": "b",
+          "text": "Whether x equals Base"
+        },
+        {
+          "id": "c",
+          "text": "Whether names match"
+        },
+        {
+          "id": "d",
+          "text": "Whether x is a list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Subclass instances count."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the Liskov check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Child has more fields"
+        },
+        {
+          "id": "b",
+          "text": "Code for the base must still work with the subclass"
+        },
+        {
+          "id": "c",
+          "text": "Child has fewer methods"
+        },
+        {
+          "id": "d",
+          "text": "Same file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Substitutability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why prefer composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is always faster"
+        },
+        {
+          "id": "b",
+          "text": "It avoids fragile hierarchies and diamonds"
+        },
+        {
+          "id": "c",
+          "text": "It uses less memory"
+        },
+        {
+          "id": "d",
+          "text": "It is required"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Has-a over is-a."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "super() is the parent"
+        },
+        {
+          "id": "b",
+          "text": "super() follows the MRO, so cooperative inheritance runs each class once"
+        },
+        {
+          "id": "c",
+          "text": "MRO is random"
+        },
+        {
+          "id": "d",
+          "text": "Diamonds are forbidden"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show D, B, C, A."
+    }
+  ]
+}

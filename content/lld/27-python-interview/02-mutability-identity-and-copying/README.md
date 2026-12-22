@@ -13,6 +13,53 @@
 > [!TIP]
 > **Try it:** Run the file below and compare each printed line to your prediction. Then try [Python Tutor](https://pythontutor.com/) on `[[0]*2]*2` to *see* the arrows. Sketch the aliasing in [LLD Studio](/tools/lld-studio/) as two names → one object.
 
+> [!sixty]
+> 1. **Mutable** objects (list, dict, set) change in place; **immutable** ones (int, str, tuple) never do.
+> 2. `is` compares identity; `==` compares values. Use `is` only for `None`.
+> 3. Assignment never copies; it makes another name for the same object.
+> 4. `a[:]` and `copy.copy` are shallow; `copy.deepcopy` copies nested objects too.
+> 5. A tuple holding a list is only shallowly immutable.
+
+---
+
+## A puzzle: the tuple that failed and changed anyway
+
+A tuple contains a list. `t[0] += [9]` raises an error. Is the tuple still the same afterwards? Then compare `is` and `==` on lists and a string method.
+
+```python
+t = ([1], 2)
+try:
+    t[0] += [9]                 # extends the list, then fails to rebind the tuple slot
+except TypeError as e:
+    print("error:", e)
+print(t)
+
+a = [1, 2]
+b = a
+c = a[:]
+print(a is b, a is c, a == c)
+
+x = "abc"
+y = x.upper()
+print(x, y)                      # strings never change in place
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+error: 'tuple' object does not support item assignment
+([1, 9], 2)
+True False True
+abc ABC
+```
+
+The statement first **extends the list in place** (which works), then tries to assign the result back to the tuple slot (which is forbidden), so you see the error **and** the changed content `([1, 9], 2)`. `b = a` is the same object (`True`), `a[:]` is a new equal object (`False`, `True`), and `str.upper` returns a new string while `x` stays `abc`.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: the questions behind the questions
@@ -413,6 +460,19 @@ Hash        dict keys / set members must be hashable (immutable-ish)
 Tuple trap  t[0] += [..] mutates AND raises TypeError
 Prefer      immutable values for shared / threaded / dict-key data
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Count Distinct Objects](/practice/code/count-distinct-objects/):** tell identity from equality.
+- **[Independent Settings](/practice/code/independent-settings/):** copy so settings do not leak.
+- **[Top Scores](/practice/code/top-scores/):** work with a list without mutating the input.
+- **[A Fresh List Each Call](/practice/code/fresh-tag-list/):** avoid a shared mutable default.
+
+For more practice, take the full quiz set [Python interview: mutability, identity and copying](/practice/quiz/python-interview-mutability-identity-copying/) (16 questions).
+
+---
 
 ---
 

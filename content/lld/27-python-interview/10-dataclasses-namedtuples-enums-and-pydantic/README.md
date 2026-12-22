@@ -13,6 +13,79 @@
 > [!TIP]
 > **Try it:** Run the section 3 file; then change `OrderLine` to `frozen=False` (drop `frozen=True`) and re-run — `{line: "ok"}` now raises `TypeError: unhashable type: 'OrderLine'`, and `line.qty = 5` succeeds instead of raising. Then run the [dataclass lab](#try-it--dataclass-lab-runnable) below (needs Python 3.11+ for `StrEnum`; the pydantic probe is skipped if pydantic is absent). Sketch `Order → OrderLine (value) → Status (enum)` in [LLD Studio](/tools/lld-studio/) and decide which of the four tools each box should be.
 
+> [!sixty]
+> 1. `@dataclass` generates `__init__`, `__repr__` and `__eq__`; `frozen=True` makes it immutable and hashable.
+> 2. A mutable default needs `field(default_factory=list)`; `[]` is rejected.
+> 3. `namedtuple` is an immutable tuple with names; `Enum` is a fixed set of named values.
+> 4. pydantic validates and converts data at runtime; dataclasses do not.
+> 5. Pick by need: plain data, immutable record, fixed choices, validated input.
+
+---
+
+## A puzzle: the default list that dataclasses refuse
+
+A frozen, ordered dataclass is compared and a dataclass with `items: list = []` is defined. Then a safe version, a namedtuple and an enum are used. What happens each time?
+
+```python
+from dataclasses import dataclass, field
+from collections import namedtuple
+from enum import Enum
+
+
+@dataclass(order=True, frozen=True)
+class P:
+    x: int
+    y: int = 0
+
+
+print(P(1, 2) < P(1, 3), P(1) == P(1, 0))
+
+try:
+    @dataclass
+    class Bad:
+        items: list = []
+except ValueError as e:
+    print("blocked:", type(e).__name__)
+
+
+@dataclass
+class Good:
+    items: list = field(default_factory=list)
+
+
+a, b = Good(), Good()
+a.items.append(1)
+print(b.items)
+
+Pt = namedtuple("Pt", "x y")
+print(Pt(1, 2), Pt(1, 2).x)
+
+
+class Color(Enum):
+    RED = 1
+    BLUE = 2
+
+
+print(Color.RED, Color(2).name, Color.RED is Color(1))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True True
+blocked: ValueError
+[]
+Pt(x=1, y=2) 1
+Color.RED BLUE True
+```
+
+The frozen, ordered dataclass compares by fields (`P(1, 2) < P(1, 3)` is `True`) and equal fields are equal. The mutable default raises `ValueError`, protecting you from the shared-list bug, and `default_factory=list` gives each object its own list (`b.items` stays `[]`). The namedtuple prints with names and an enum member is a singleton (`Color.RED is Color(1)`).
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -515,6 +588,19 @@ pydantic BaseModel         validate + coerce + serialise at the boundary (v2: mo
 Hints                      NOT enforced.  Untrusted input => pydantic.  Inside domain => dataclass
 C#                         record / record struct / enum / DataAnnotations
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** a frozen record with copy-with-change.
+- **[Money Value Object](/practice/code/money-value-object/):** a value object like a frozen dataclass.
+- **[Email Value Object](/practice/code/email-value-object/):** validated, immutable value.
+- **[Time Interval](/practice/code/lld-time-interval/):** a small comparable record.
+
+For more practice, take the full quiz set [Python interview: dataclasses, namedtuples, enums and pydantic](/practice/quiz/python-interview-dataclasses-enums/) (16 questions).
+
+---
 
 ---
 

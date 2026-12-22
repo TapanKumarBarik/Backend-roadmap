@@ -13,6 +13,49 @@
 > [!TIP]
 > **Try it:** Run the example below, then run the four-probe lab in section 4 (small-int identity, `LOAD_FAST` vs `LOAD_GLOBAL`, import caching, constant folding). Disassemble your own function with `python -m dis yourfile.py`. For the LLD side, sketch `Name → Object → Type` in [LLD Studio](/tools/lld-studio/).
 
+> [!sixty]
+> 1. Python compiles source to **bytecode**, then the virtual machine runs it; there is no separate build step.
+> 2. A `def` statement **executes** when reached: the function object is created and **default arguments are evaluated once**, at that moment.
+> 3. Importing a module runs its top-level code once and caches it in `sys.modules`.
+> 4. Names are looked up at call time, not at definition time.
+> 5. Say it as: define time versus call time.
+
+---
+
+## A puzzle: the default that ran before the function did
+
+A module prints a line, defines a function whose default argument calls `print`, prints another line, then calls the function twice. In what order do the lines appear?
+
+```python
+print("module starts")
+
+
+def f(x=print("default evaluated once, at def time")):
+    print("body runs")
+
+
+print("def finished")
+f()
+f()
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+module starts
+default evaluated once, at def time
+def finished
+body runs
+body runs
+```
+
+The default expression is evaluated when `def` runs, so `default evaluated once, at def time` appears **before** `def finished` and never again. The body runs on each call (`body runs` twice). That is why a mutable default such as `[]` is shared across calls: it was created once, at definition time.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -347,6 +390,19 @@ Tools      dis.dis(f), sys.getrefcount(x), id(x), python -X importtime
 Say        "compiled to bytecode, interpreted by a VM"; "names bound to objects"
 Never      use `is` to compare values (only None/singletons)
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[A Fresh List Each Call](/practice/code/fresh-tag-list/):** avoid the shared default list.
+- **[Independent Settings](/practice/code/independent-settings/):** make objects that do not share state.
+- **[Count Distinct Objects](/practice/code/count-distinct-objects/):** see what is one object and what is many.
+- **[Make a Counter](/practice/code/make-counter/):** create a function with its own state.
+
+For more practice, take the full quiz set [Python interview: how Python runs your code](/practice/quiz/python-interview-how-python-runs/) (16 questions).
+
+---
 
 ---
 

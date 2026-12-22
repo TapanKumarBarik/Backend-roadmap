@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: asyncio in depth",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/15-asyncio-in-depth/README.md",
+  "description": "Coroutines, the event loop, `gather`, timeouts and what blocks the loop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `async def` create?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A thread"
+        },
+        {
+          "id": "b",
+          "text": "A process"
+        },
+        {
+          "id": "c",
+          "text": "A class"
+        },
+        {
+          "id": "d",
+          "text": "A coroutine function"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Calling it returns a coroutine object."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When does a coroutine run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When created"
+        },
+        {
+          "id": "b",
+          "text": "At import"
+        },
+        {
+          "id": "c",
+          "text": "When awaited or scheduled on the event loop"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Creation runs nothing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `await` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pauses this coroutine and lets others run"
+        },
+        {
+          "id": "b",
+          "text": "Blocks the loop"
+        },
+        {
+          "id": "c",
+          "text": "Starts a thread"
+        },
+        {
+          "id": "d",
+          "text": "Ends the program"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Cooperative."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `asyncio.run(main())` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creates a thread"
+        },
+        {
+          "id": "b",
+          "text": "Starts the event loop and runs main to completion"
+        },
+        {
+          "id": "c",
+          "text": "Imports main"
+        },
+        {
+          "id": "d",
+          "text": "Compiles main"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The usual entry point."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `gather` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Completion order"
+        },
+        {
+          "id": "b",
+          "text": "A set"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Results in the order the awaitables were passed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Not finish order."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `wait_for` do on timeout?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Waits forever"
+        },
+        {
+          "id": "b",
+          "text": "Cancels and raises TimeoutError"
+        },
+        {
+          "id": "c",
+          "text": "Retries"
+        },
+        {
+          "id": "d",
+          "text": "Returns None"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Catch it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `time.sleep` inside a coroutine do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Blocks the whole loop"
+        },
+        {
+          "id": "b",
+          "text": "Yields"
+        },
+        {
+          "id": "c",
+          "text": "Cancels"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use `await asyncio.sleep`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you run blocking code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "time.sleep"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "`asyncio.to_thread` or an executor"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Keep the loop free."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A thread"
+        },
+        {
+          "id": "b",
+          "text": "A process"
+        },
+        {
+          "id": "c",
+          "text": "A coroutine scheduled to run concurrently"
+        },
+        {
+          "id": "d",
+          "text": "A list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`asyncio.create_task`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `asyncio.Queue` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorts"
+        },
+        {
+          "id": "b",
+          "text": "Copies"
+        },
+        {
+          "id": "c",
+          "text": "Locks the GIL"
+        },
+        {
+          "id": "d",
+          "text": "Passes items between coroutines safely"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Producer and consumer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does cancellation raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KeyError"
+        },
+        {
+          "id": "b",
+          "text": "CancelledError inside the task"
+        },
+        {
+          "id": "c",
+          "text": "ValueError"
+        },
+        {
+          "id": "d",
+          "text": "SystemExit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Handle cleanup."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a semaphore used for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "Copying"
+        },
+        {
+          "id": "c",
+          "text": "Limiting concurrent operations"
+        },
+        {
+          "id": "d",
+          "text": "Hashing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Throttle requests."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does async not give you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parallel CPU work"
+        },
+        {
+          "id": "b",
+          "text": "Many waits at once"
+        },
+        {
+          "id": "c",
+          "text": "Responsiveness"
+        },
+        {
+          "id": "d",
+          "text": "Cheap tasks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use processes for CPU."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is `TaskGroup`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A thread pool"
+        },
+        {
+          "id": "b",
+          "text": "A list"
+        },
+        {
+          "id": "c",
+          "text": "A decorator"
+        },
+        {
+          "id": "d",
+          "text": "Structured concurrency: wait for all tasks and cancel on error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Python 3.11 and later."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the first finishing job in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "fast"
+        },
+        {
+          "id": "b",
+          "text": "slow"
+        },
+        {
+          "id": "c",
+          "text": "mid"
+        },
+        {
+          "id": "d",
+          "text": "none"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Smallest delay."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "asyncio uses many threads"
+        },
+        {
+          "id": "b",
+          "text": "asyncio is cooperative single-thread concurrency; never block the loop"
+        },
+        {
+          "id": "c",
+          "text": "await blocks everything"
+        },
+        {
+          "id": "d",
+          "text": "gather orders by finish"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mention to_thread."
+    }
+  ]
+}

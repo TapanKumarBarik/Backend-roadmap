@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: the GIL, threads, processes and asyncio",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/README.md",
+  "description": "What the GIL does and does not protect, and which tool fits which kind of work.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the GIL allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All threads at once"
+        },
+        {
+          "id": "b",
+          "text": "One thread executing Python bytecode at a time"
+        },
+        {
+          "id": "c",
+          "text": "Only processes"
+        },
+        {
+          "id": "d",
+          "text": "No threads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In CPython."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When do threads help despite the GIL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For CPU-bound math"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "For I/O-bound work"
+        },
+        {
+          "id": "d",
+          "text": "For sorting only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Waiting releases the GIL."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What helps CPU-bound work?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More threads"
+        },
+        {
+          "id": "b",
+          "text": "Multiple processes"
+        },
+        {
+          "id": "c",
+          "text": "More globals"
+        },
+        {
+          "id": "d",
+          "text": "A bigger list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`multiprocessing` or a process pool."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Does the GIL make `total += 1` atomic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, it is read, add and write"
+        },
+        {
+          "id": "b",
+          "text": "Yes always"
+        },
+        {
+          "id": "c",
+          "text": "Only for ints"
+        },
+        {
+          "id": "d",
+          "text": "Only in 3.12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use a lock."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a `Lock` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Speeds up threads"
+        },
+        {
+          "id": "b",
+          "text": "Lets one thread at a time enter a critical section"
+        },
+        {
+          "id": "c",
+          "text": "Copies data"
+        },
+        {
+          "id": "d",
+          "text": "Starts a process"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mutual exclusion."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a race condition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A fast loop"
+        },
+        {
+          "id": "b",
+          "text": "A syntax error"
+        },
+        {
+          "id": "c",
+          "text": "A deadlock only"
+        },
+        {
+          "id": "d",
+          "text": "Results depend on timing of threads"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Shared state without protection."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a deadlock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Threads wait on each other's locks forever"
+        },
+        {
+          "id": "b",
+          "text": "A fast program"
+        },
+        {
+          "id": "c",
+          "text": "A copy"
+        },
+        {
+          "id": "d",
+          "text": "A race"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Always take locks in one order."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `ThreadPoolExecutor.map` return order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Completion order"
+        },
+        {
+          "id": "b",
+          "text": "Input order"
+        },
+        {
+          "id": "c",
+          "text": "Random"
+        },
+        {
+          "id": "d",
+          "text": "Reversed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Results are yielded in order."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is asyncio?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cooperative single-thread concurrency using await"
+        },
+        {
+          "id": "b",
+          "text": "Multiple processes"
+        },
+        {
+          "id": "c",
+          "text": "A GIL replacement"
+        },
+        {
+          "id": "d",
+          "text": "A thread library"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Good for many I/O waits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `await` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Blocks the whole program"
+        },
+        {
+          "id": "b",
+          "text": "Starts a process"
+        },
+        {
+          "id": "c",
+          "text": "Yields control to the event loop while waiting"
+        },
+        {
+          "id": "d",
+          "text": "Copies data"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lets other tasks run."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is multiprocessing's cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Process start-up and data passing between processes"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "GIL contention"
+        },
+        {
+          "id": "d",
+          "text": "Less memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pickle and copy."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `threading.active_count()` show at the end of the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only the main thread remains."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is thread-local data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Shared data"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "A process"
+        },
+        {
+          "id": "d",
+          "text": "Data separate for each thread"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`threading.local()`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a queue.Queue used for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "Copying"
+        },
+        {
+          "id": "c",
+          "text": "Hashing"
+        },
+        {
+          "id": "d",
+          "text": "Thread-safe communication between threads"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Producer and consumer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the free-threaded build?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new language"
+        },
+        {
+          "id": "b",
+          "text": "A package"
+        },
+        {
+          "id": "c",
+          "text": "An experimental CPython without the GIL"
+        },
+        {
+          "id": "d",
+          "text": "A debugger"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Still maturing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The GIL removes races"
+        },
+        {
+          "id": "b",
+          "text": "Threads are always faster"
+        },
+        {
+          "id": "c",
+          "text": "GIL means one thread at a time; threads for I/O, processes for CPU, locks for shared state"
+        },
+        {
+          "id": "d",
+          "text": "Processes share memory"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mention asyncio."
+    }
+  ]
+}

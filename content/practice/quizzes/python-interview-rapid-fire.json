@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: rapid-fire Python",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/20-rapid-fire-python/README.md",
+  "description": "Predict-the-output questions across the whole Python interview track.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `0.1 + 0.2 == 0.3` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "An error"
+        },
+        {
+          "id": "c",
+          "text": "False"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Binary floats cannot store 0.1 exactly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you compare floats safely?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With `is`"
+        },
+        {
+          "id": "b",
+          "text": "With `==` only"
+        },
+        {
+          "id": "c",
+          "text": "With `str`"
+        },
+        {
+          "id": "d",
+          "text": "With a tolerance such as `math.isclose`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Or use Decimal."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `[1, 2] is [1, 2]` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "False"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two objects."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the order of dict keys?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Insertion order"
+        },
+        {
+          "id": "b",
+          "text": "Alphabetical"
+        },
+        {
+          "id": "c",
+          "text": "Random"
+        },
+        {
+          "id": "d",
+          "text": "By hash"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Guaranteed since Python 3.7."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Is `sorted` stable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Only for ints"
+        },
+        {
+          "id": "c",
+          "text": "Only for lists of one"
+        },
+        {
+          "id": "d",
+          "text": "Yes, equal keys keep their original order"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Useful for multi-key sorts."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `bool(' ')` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "False"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A non-empty string."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `bool([])` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Empty containers are falsy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `None == False` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "False"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "None is not False."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `'a' * 3` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'a3'"
+        },
+        {
+          "id": "b",
+          "text": "An error"
+        },
+        {
+          "id": "c",
+          "text": "'a'"
+        },
+        {
+          "id": "d",
+          "text": "'aaa'"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Repetition."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `[0] * 2` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[0, 0]"
+        },
+        {
+          "id": "b",
+          "text": "[0]"
+        },
+        {
+          "id": "c",
+          "text": "[2]"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same object twice for mutable items."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `x[::-1]` give for `[1, 2, 3]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1, 2, 3]"
+        },
+        {
+          "id": "b",
+          "text": "[3]"
+        },
+        {
+          "id": "c",
+          "text": "[3, 2, 1]"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A reversed copy."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `x[5:]` give for a three-item list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error"
+        },
+        {
+          "id": "b",
+          "text": "[]"
+        },
+        {
+          "id": "c",
+          "text": "[None]"
+        },
+        {
+          "id": "d",
+          "text": "[3]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Slices clamp to the ends."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `x[-1]` give for `[1, 2, 3]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Last element."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `(1,) + (2,)` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(3,)"
+        },
+        {
+          "id": "b",
+          "text": "[1, 2]"
+        },
+        {
+          "id": "c",
+          "text": "(1, 2)"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Tuple concatenation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `list.sort()` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "The list"
+        },
+        {
+          "id": "c",
+          "text": "A copy"
+        },
+        {
+          "id": "d",
+          "text": "A tuple"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It sorts in place."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memorise nothing"
+        },
+        {
+          "id": "b",
+          "text": "Floats are exact"
+        },
+        {
+          "id": "c",
+          "text": "Know floats, identity, order, truthiness and slicing cold"
+        },
+        {
+          "id": "d",
+          "text": "Dicts are unordered"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Predict the output first."
+    }
+  ]
+}

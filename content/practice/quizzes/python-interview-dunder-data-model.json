@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: dunder methods and the data model",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/07-dunder-methods-and-the-data-model/README.md",
+  "description": "How `__repr__`, `__eq__`, `__hash__`, `__add__`, `__lt__` and `__bool__` make your objects behave like built-ins.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is `__repr__` for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "User-friendly text only"
+        },
+        {
+          "id": "b",
+          "text": "An unambiguous developer representation"
+        },
+        {
+          "id": "c",
+          "text": "Hashing"
+        },
+        {
+          "id": "d",
+          "text": "Sorting"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shown in lists and the REPL."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is `__str__` for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Debugging only"
+        },
+        {
+          "id": "b",
+          "text": "Hashing"
+        },
+        {
+          "id": "c",
+          "text": "A readable user representation"
+        },
+        {
+          "id": "d",
+          "text": "Copying"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Used by `print`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which does `print(obj)` call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__repr__` only"
+        },
+        {
+          "id": "b",
+          "text": "`__hash__`"
+        },
+        {
+          "id": "c",
+          "text": "`__len__`"
+        },
+        {
+          "id": "d",
+          "text": "`__str__`, falling back to `__repr__`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The fallback chain."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you define `__eq__` only?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class becomes unhashable"
+        },
+        {
+          "id": "b",
+          "text": "Hashing still works"
+        },
+        {
+          "id": "c",
+          "text": "Sorting breaks"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Define `__hash__` too."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What must be true of equal objects?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different hashes"
+        },
+        {
+          "id": "b",
+          "text": "Different ids"
+        },
+        {
+          "id": "c",
+          "text": "Different types"
+        },
+        {
+          "id": "d",
+          "text": "They must have equal hashes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The hash contract."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `__add__` enable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The `-` operator"
+        },
+        {
+          "id": "b",
+          "text": "The `+` operator"
+        },
+        {
+          "id": "c",
+          "text": "Printing"
+        },
+        {
+          "id": "d",
+          "text": "Copying"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Return a new object."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should a binary operator return for an unsupported type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`NotImplemented`"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "Raise always"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lets Python try the other operand."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `__lt__` enable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Printing"
+        },
+        {
+          "id": "b",
+          "text": "Sorting and `<` comparison"
+        },
+        {
+          "id": "c",
+          "text": "Hashing"
+        },
+        {
+          "id": "d",
+          "text": "Copying"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Plus `total_ordering` for the rest."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `__bool__` control?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Printing"
+        },
+        {
+          "id": "b",
+          "text": "Hashing"
+        },
+        {
+          "id": "c",
+          "text": "Truthiness in `if obj:`"
+        },
+        {
+          "id": "d",
+          "text": "Sorting"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Falls back to `__len__`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `__len__` enable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`len(obj)`"
+        },
+        {
+          "id": "b",
+          "text": "`str(obj)`"
+        },
+        {
+          "id": "c",
+          "text": "`hash(obj)`"
+        },
+        {
+          "id": "d",
+          "text": "`obj + 1`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Also affects truthiness."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `__getitem__` enable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Indexing with `obj[i]` and iteration"
+        },
+        {
+          "id": "b",
+          "text": "Printing"
+        },
+        {
+          "id": "c",
+          "text": "Hashing"
+        },
+        {
+          "id": "d",
+          "text": "Copying"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A sequence-like object."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `__call__` enable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Printing"
+        },
+        {
+          "id": "b",
+          "text": "Sorting"
+        },
+        {
+          "id": "c",
+          "text": "Hashing"
+        },
+        {
+          "id": "d",
+          "text": "Calling the instance like a function"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Used by class-based decorators."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `__enter__/__exit__` enable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "Hashing"
+        },
+        {
+          "id": "c",
+          "text": "Use in a `with` statement"
+        },
+        {
+          "id": "d",
+          "text": "Printing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Context managers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `__iter__` enable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hashing"
+        },
+        {
+          "id": "b",
+          "text": "Printing"
+        },
+        {
+          "id": "c",
+          "text": "Use in a `for` loop"
+        },
+        {
+          "id": "d",
+          "text": "Copying"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Return an iterator."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why return a new object from `__add__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "To use memory"
+        },
+        {
+          "id": "d",
+          "text": "Operators should not mutate their operands"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Value-object style."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dunders are private"
+        },
+        {
+          "id": "b",
+          "text": "Dunder methods hook your class into Python syntax; keep eq and hash consistent"
+        },
+        {
+          "id": "c",
+          "text": "Dunders are decorators"
+        },
+        {
+          "id": "d",
+          "text": "Dunders are threads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show Money."
+    }
+  ]
+}

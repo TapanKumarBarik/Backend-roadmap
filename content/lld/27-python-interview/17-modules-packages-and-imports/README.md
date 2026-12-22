@@ -13,6 +13,53 @@
 > [!TIP]
 > **Try it:** Run the section 3 file (it builds a throwaway package in a temp directory and deletes it at the end). Step 5 of its output is the circular-import error for `cyc_a`/`cyc_b`; step 3 shows the stale `from`-import. Then run the [import lab](#try-it--import-lab-runnable) — it launches real subprocesses to reproduce `no known parent package`, a file imported under two names, and a local `json.py` shadowing the standard library. Visualise the import graph in [LLD Studio](/tools/lld-studio/).
 
+> [!sixty]
+> 1. `import` finds a module, runs its code **once**, and caches it in `sys.modules`.
+> 2. A **package** is a directory of modules (with or without `__init__.py`).
+> 3. `from x import y` binds `y` now; `import x` keeps the module reference.
+> 4. Circular imports happen when two modules import each other at the top; fix with a late import or by restructuring.
+> 5. Imports are searched in `sys.path` order.
+
+---
+
+## A puzzle: a module that ran only once
+
+A module whose body prints is placed in `sys.modules` and imported twice. What prints, are the two names the same module, and what is raised for a module that does not exist?
+
+```python
+import sys
+import types
+
+mod = types.ModuleType("shop")
+exec("print('shop module body runs'); price = 5", mod.__dict__)
+sys.modules["shop"] = mod
+
+import shop
+import shop as again
+print(shop.price, shop is again)           # the body ran once; later imports reuse it
+print("shop" in sys.modules, __name__)
+try:
+    import definitely_missing_module
+except ImportError as e:
+    print(type(e).__name__)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+shop module body runs
+5 True
+True __main__
+ModuleNotFoundError
+```
+
+The body ran **once** when the module was created, not on each import: `shop module body runs` appears a single time, and `shop is again` is `True` because both names point at the cached module in `sys.modules`. The running script's own `__name__` is `__main__`. A missing module raises `ModuleNotFoundError`, a subclass of `ImportError`.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -476,6 +523,19 @@ reload(m)    re-executes; old references stale     __all__  controls import *
 Don't: side effects at import | import * | sys.path hacks | stdlib-named files
 Do:    pyproject + pip install -e . | thin __init__ | absolute imports
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** a registry modules can add to.
+- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose implementations in one place.
+- **[Load Scores](/practice/code/load-scores/):** work with files and paths.
+- **[Semantic Versions: Bump Rules and Caret Ranges](/practice/code/semver-bump-and-caret/):** versions that packages depend on.
+
+For more practice, take the full quiz set [Python interview: modules, packages and imports](/practice/quiz/python-interview-modules-packages-imports/) (16 questions).
+
+---
 
 ---
 

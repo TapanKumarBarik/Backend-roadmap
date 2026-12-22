@@ -13,6 +13,64 @@
 > [!TIP]
 > **Try it:** Run the section 3 file, then add `print(Account.__dict__.keys())` and `print(a.__dict__)` at the end of `main()` to see where each attribute lives. Then run the [class lab](#try-it--class-lab-runnable) below — eleven asserted probes, including a deterministic singleton race. Draw the lookup chain *instance → class → base classes* in [LLD Studio](/tools/lld-studio/).
 
+> [!sixty]
+> 1. `__new__` **creates** the object; `__init__` **initializes** it. `__new__` runs first.
+> 2. Override `__new__` for singletons or immutable types; override `__init__` for ordinary setup.
+> 3. Instances normally store attributes in a `__dict__`; `__slots__` replaces it with fixed fields.
+> 4. `__slots__` saves memory and blocks new attributes, but disables `__dict__` unless you include it.
+> 5. Class attributes are shared; instance attributes belong to each object.
+
+---
+
+## A puzzle: new before init, and an attribute that cannot be added
+
+A class prints in `__new__` and in `__init__`. A second class declares `__slots__`. In what order do the prints appear, and what happens when you add an unknown attribute to the slotted object?
+
+```python
+class Order:
+    def __new__(cls, *a):
+        print("new")
+        return super().__new__(cls)
+
+    def __init__(self, n):
+        print("init")
+        self.n = n
+
+
+Order(1)
+
+
+class Slim:
+    __slots__ = ("x",)
+
+    def __init__(self):
+        self.x = 1
+
+
+s = Slim()
+try:
+    s.y = 2
+except AttributeError as e:
+    print("blocked:", type(e).__name__)
+print(hasattr(s, "__dict__"))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+new
+init
+blocked: AttributeError
+False
+```
+
+`new` prints first, then `init`: the object is created before it is initialized. The slotted instance has a fixed set of fields, so adding `y` raises `AttributeError` and the object has **no `__dict__`** (`False`). That is both the saving (no per-instance dictionary) and the restriction.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -483,6 +541,19 @@ __slots__   no __dict__, memory saver, no dynamic attrs, repeat in subclasses
 __x         name-mangled to _Class__x, not private
 Singleton   module-level instance  >  __new__ hack  >  metaclass
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Strict Percentage](/practice/code/strict-percentage/):** validate in the initializer.
+- **[Guarded Locker](/practice/code/guarded-locker/):** state that only methods can change.
+- **[Class vs Instance Attributes](/practice/code/oop-class-vs-instance-attributes/):** what is shared and what is per object.
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** control creation, as `__new__` can.
+
+For more practice, take the full quiz set [Python interview: classes, __init__, __new__ and __slots__](/practice/quiz/python-interview-classes-init-new-slots/) (16 questions).
+
+---
 
 ---
 

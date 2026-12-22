@@ -13,6 +13,68 @@
 > [!TIP]
 > **Try it:** Save the section 3 file (needs `pip install pytest`) and run it — it executes its own tests via `pytest.main` and ends with `14 passed, 1 xfailed`. Break `apply_discount` (return `price`) and watch the assertion rewrite explain the diff, then remove `spec=` from the `gateway` fixture: `test_spec_catches_typos` now fails because the typo passes silently. Then run the [testing lab](#try-it--testing-lab-runnable), which runs real pytest sessions on throwaway test files to prove the fixture and patching claims. Compare with xUnit (C# tab) and sketch the test pyramid in [LLD Studio](/tools/lld-studio/).
 
+> [!sixty]
+> 1. A test is a function with plain `assert`; pytest finds `test_*` functions.
+> 2. **Fixtures** provide reusable setup and teardown.
+> 3. A **mock** records calls so you can assert how a dependency was used; `patch` replaces a name temporarily.
+> 4. Inject dependencies so tests pass fakes instead of patching.
+> 5. Test behaviour and edge cases, not implementation details.
+
+---
+
+## A puzzle: a mailer that never sent anything
+
+A service is tested with a `Mock` mailer and `time.time` is patched. What do the assertions and prints show?
+
+```python
+from unittest.mock import Mock, patch
+
+
+class Service:
+    def __init__(self, mailer):
+        self.mailer = mailer
+
+    def welcome(self, user):
+        self.mailer.send(user, "hi")
+        return "sent"
+
+
+mailer = Mock()
+print(Service(mailer).welcome("ann"))
+mailer.send.assert_called_once_with("ann", "hi")
+print(mailer.send.call_count)
+
+import time
+with patch("time.time", return_value=123.0):
+    print(time.time())
+print(time.time() != 123.0)
+
+
+def test_adds():
+    assert 1 + 1 == 2
+
+
+test_adds()
+print("plain assert test passed")
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+sent
+1
+123.0
+True
+plain assert test passed
+```
+
+The service call returns `sent`, and the mock confirms it was called exactly once with `("ann", "hi")`, with no real email. `patch` replaces `time.time` only inside the `with` block, so the patched value is `123.0` there and normal time returns afterwards. A plain `assert` is a complete test: pytest just collects and reports such functions.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -534,6 +596,19 @@ floats            pytest.approx          time  inject a clock
 async             pytest-asyncio / anyio       fastapi  TestClient + dependency_overrides
 Avoid             bare Mock()  order-dependent tests  sleep  over-asserting internals  chasing coverage %
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Make the Order Service Testable](/practice/code/lld-testable-order-service/):** inject so tests use fakes.
+- **[Make the Retry Client Testable](/practice/code/lld-testable-retry-client/):** control time and failures in tests.
+- **[Gateway Contract Check](/practice/code/gateway-contract-check/):** one test for every implementation.
+- **[Make the Token Service Testable](/practice/code/lld-testable-token-service/):** fake the clock and random source.
+
+For more practice, take the full quiz set [Python interview: testing with pytest, fixtures and mocking](/practice/quiz/python-interview-testing-pytest-mocking/) (16 questions).
+
+---
 
 ---
 

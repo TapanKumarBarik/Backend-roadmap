@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: how Python runs your code",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/01-how-python-runs-your-code/README.md",
+  "description": "Compilation to bytecode, what runs at import and at definition time, and what the interpreter does for you.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does CPython do with source code first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Interprets text line by line"
+        },
+        {
+          "id": "b",
+          "text": "Converts it to machine code"
+        },
+        {
+          "id": "c",
+          "text": "Sends it to a server"
+        },
+        {
+          "id": "d",
+          "text": "Compiles it to bytecode"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The VM then runs the bytecode."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is a default argument evaluated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On every call"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "At import of the caller"
+        },
+        {
+          "id": "d",
+          "text": "Once, when the function is defined"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is why `[]` defaults are shared."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `def` do when the line is reached?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calls the function"
+        },
+        {
+          "id": "b",
+          "text": "Creates a function object and binds the name"
+        },
+        {
+          "id": "c",
+          "text": "Compiles the file again"
+        },
+        {
+          "id": "d",
+          "text": "Nothing until imported"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Definition is an executable statement."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when a module is imported a second time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cached module in sys.modules is reused"
+        },
+        {
+          "id": "b",
+          "text": "The body runs again"
+        },
+        {
+          "id": "c",
+          "text": "It is deleted"
+        },
+        {
+          "id": "d",
+          "text": "It raises"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Top-level code runs once."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When are names inside a function body resolved?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At definition time"
+        },
+        {
+          "id": "b",
+          "text": "At compile time of the caller"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "At call time"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Late binding."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a `.pyc` file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A package"
+        },
+        {
+          "id": "b",
+          "text": "Cached bytecode of a module"
+        },
+        {
+          "id": "c",
+          "text": "A config file"
+        },
+        {
+          "id": "d",
+          "text": "A type stub"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It speeds up later imports."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `if __name__ == '__main__':` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Runs on every import"
+        },
+        {
+          "id": "b",
+          "text": "Disables imports"
+        },
+        {
+          "id": "c",
+          "text": "Runs code only when the file is executed directly"
+        },
+        {
+          "id": "d",
+          "text": "Compiles the file"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A module imported elsewhere has another `__name__`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Is Python purely interpreted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It compiles to bytecode and then interprets it"
+        },
+        {
+          "id": "b",
+          "text": "Yes, no compilation at all"
+        },
+        {
+          "id": "c",
+          "text": "It compiles to native code always"
+        },
+        {
+          "id": "d",
+          "text": "It is compiled by the OS"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A common interview trap."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the REPL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A package manager"
+        },
+        {
+          "id": "b",
+          "text": "An interactive read-eval-print loop"
+        },
+        {
+          "id": "c",
+          "text": "A linter"
+        },
+        {
+          "id": "d",
+          "text": "A compiler flag"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Handy for experiments."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `python -m module` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Installs it"
+        },
+        {
+          "id": "b",
+          "text": "Runs a module as a script using the import system"
+        },
+        {
+          "id": "c",
+          "text": "Deletes it"
+        },
+        {
+          "id": "d",
+          "text": "Compiles it to C"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`__name__` is `__main__`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the GIL's relation to the interpreter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CPython lets one thread run bytecode at a time"
+        },
+        {
+          "id": "b",
+          "text": "It speeds up threads"
+        },
+        {
+          "id": "c",
+          "text": "It is a compiler"
+        },
+        {
+          "id": "d",
+          "text": "It is a package"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Covered in lesson 14."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What are the first lines in the puzzle output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "module starts, then the default message"
+        },
+        {
+          "id": "b",
+          "text": "def finished first"
+        },
+        {
+          "id": "c",
+          "text": "body runs first"
+        },
+        {
+          "id": "d",
+          "text": "nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Top-level statements run in order."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many times does the default print in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Twice"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Three times"
+        },
+        {
+          "id": "d",
+          "text": "Once"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At def time."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the safe pattern for a mutable default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a global"
+        },
+        {
+          "id": "b",
+          "text": "Use a tuple always"
+        },
+        {
+          "id": "c",
+          "text": "Use None and create the object inside"
+        },
+        {
+          "id": "d",
+          "text": "Use eval"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`def f(x=None): x = [] if x is None else x`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which statement is true about top-level code in a module?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It never executes"
+        },
+        {
+          "id": "b",
+          "text": "It executes at every call"
+        },
+        {
+          "id": "c",
+          "text": "It executes during the first import"
+        },
+        {
+          "id": "d",
+          "text": "It executes at compile time of other modules"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Keep it light."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python is only interpreted"
+        },
+        {
+          "id": "b",
+          "text": "Python is only compiled"
+        },
+        {
+          "id": "c",
+          "text": "Source is compiled to bytecode; def and import run code once at definition and first import"
+        },
+        {
+          "id": "d",
+          "text": "Python needs a build step"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mention the default-argument consequence."
+    }
+  ]
+}

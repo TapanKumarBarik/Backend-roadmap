@@ -13,6 +13,67 @@
 > [!TIP]
 > **Try it:** Run the section 3 file, then delete `__hash__` from `Money` and re-run — `{a, Money(500)}` in `main()` now raises `TypeError: unhashable type: 'Money'`. Then run the [data-model lab](#try-it--data-model-lab-runnable) below (13 asserted probes). In [LLD Studio](/tools/lld-studio/) model `Money` as a **value object**: equality by value, immutable, hashable.
 
+> [!sixty]
+> 1. Dunder methods let your class plug into Python syntax: `+`, `==`, `len`, `for`, `bool`, `print`.
+> 2. `__repr__` is for developers (unambiguous); `__str__` is for users (readable).
+> 3. If you define `__eq__`, define `__hash__` too, or the object becomes unhashable.
+> 4. `__lt__` (plus `functools.total_ordering`) makes objects sortable.
+> 5. Return `NotImplemented` from binary operators for types you do not support.
+
+---
+
+## A puzzle: a Money that behaves like a number
+
+A `Money` class defines `__str__`, `__repr__`, `__eq__`, `__hash__`, `__add__`, `__lt__` and `__bool__`. What do printing, adding, putting in a set, sorting and testing truthiness give?
+
+```python
+class Money:
+    def __init__(self, c):
+        self.c = c
+
+    def __repr__(self):
+        return f"Money({self.c})"
+
+    def __str__(self):
+        return f"${self.c / 100:.2f}"
+
+    def __eq__(self, o):
+        return isinstance(o, Money) and self.c == o.c
+
+    def __hash__(self):
+        return hash(self.c)
+
+    def __add__(self, o):
+        return Money(self.c + o.c)
+
+    def __lt__(self, o):
+        return self.c < o.c
+
+    def __bool__(self):
+        return self.c != 0
+
+
+m = Money(150)
+print(str(m), repr(m), [m])
+print(m + Money(50), Money(1) == Money(1), len({Money(1), Money(1)}))
+print(sorted([Money(3), Money(1)]), bool(Money(0)))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+$1.50 Money(150) [Money(150)]
+$2.00 True 1
+[Money(1), Money(3)] False
+```
+
+`str` gives `$1.50` and `repr` gives `Money(150)`, which is what a list shows. `+` returns a new `Money` (`$2.00`), two equal values collapse in a set (length `1`) because `__hash__` matches `__eq__`, `sorted` works through `__lt__`, and `Money(0)` is falsy through `__bool__`. None of that needed special calls: the data model makes your class feel built in.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -452,6 +513,19 @@ Return NotImplemented (value) for unsupported operands; NotImplementedError is f
 Dunders are looked up on the TYPE, not the instance
 Prefer: @dataclass(frozen=True) for value objects
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Money Value Object](/practice/code/money-value-object/):** equality, hashing and arithmetic.
+- **[Fraction Value Object](/practice/code/lld-fraction/):** operators on a normalized value.
+- **[Money With Operators](/practice/code/oop-money-operators/):** add and compare with operators.
+- **[Polynomial with Operators](/practice/code/lld-polynomial/):** operator overloading in practice.
+
+For more practice, take the full quiz set [Python interview: dunder methods and the data model](/practice/quiz/python-interview-dunder-data-model/) (16 questions).
+
+---
 
 ---
 

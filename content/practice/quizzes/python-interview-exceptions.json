@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: exceptions done right",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/12-exceptions-done-right/README.md",
+  "description": "`try`/`except`/`else`/`finally`, chaining with `from`, and catching narrowly.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does `finally` run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only on errors"
+        },
+        {
+          "id": "b",
+          "text": "Always, even after return or an exception"
+        },
+        {
+          "id": "c",
+          "text": "Only on success"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cleanup code."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When does `else` run in try/except?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When an error occurred"
+        },
+        {
+          "id": "b",
+          "text": "Always"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "When the try block raised nothing"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Separates success code."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why avoid a bare `except:`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "It hides bugs and catches KeyboardInterrupt"
+        },
+        {
+          "id": "c",
+          "text": "It is invalid syntax"
+        },
+        {
+          "id": "d",
+          "text": "It uses memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Catch specific types."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `raise X from e` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Chains the original error as the cause"
+        },
+        {
+          "id": "b",
+          "text": "Deletes e"
+        },
+        {
+          "id": "c",
+          "text": "Retries"
+        },
+        {
+          "id": "d",
+          "text": "Logs only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`__cause__` is set."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is `__context__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cause"
+        },
+        {
+          "id": "b",
+          "text": "The class"
+        },
+        {
+          "id": "c",
+          "text": "The exception being handled when another was raised"
+        },
+        {
+          "id": "d",
+          "text": "The traceback"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Implicit chaining."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which is the base of most exceptions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BaseException only"
+        },
+        {
+          "id": "b",
+          "text": "Error"
+        },
+        {
+          "id": "c",
+          "text": "Warning"
+        },
+        {
+          "id": "d",
+          "text": "Exception"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "BaseException includes system exits."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `except (A, B) as e` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Catches both together"
+        },
+        {
+          "id": "b",
+          "text": "Raises"
+        },
+        {
+          "id": "c",
+          "text": "Catches either type"
+        },
+        {
+          "id": "d",
+          "text": "Retries"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A tuple of types."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why define custom exceptions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is required"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "Callers can catch your domain's errors precisely"
+        },
+        {
+          "id": "d",
+          "text": "It avoids classes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`class PaymentError(Exception)`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is EAFP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check everything first"
+        },
+        {
+          "id": "b",
+          "text": "Easier to ask forgiveness than permission: try then handle"
+        },
+        {
+          "id": "c",
+          "text": "A loop"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pythonic style."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is LBYL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Look before you leap: check first"
+        },
+        {
+          "id": "b",
+          "text": "Try first"
+        },
+        {
+          "id": "c",
+          "text": "A decorator"
+        },
+        {
+          "id": "d",
+          "text": "A class"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use when failure is common."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a finally with return do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It can override the earlier return or swallow errors"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Raises"
+        },
+        {
+          "id": "d",
+          "text": "Logs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Avoid returning in finally."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `raise` alone do inside except?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises a new one"
+        },
+        {
+          "id": "b",
+          "text": "Ignores it"
+        },
+        {
+          "id": "c",
+          "text": "Ends the program"
+        },
+        {
+          "id": "d",
+          "text": "Re-raises the current exception"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keeps the traceback."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should you log an exception?",
+      "options": [
+        {
+          "id": "a",
+          "text": "print only"
+        },
+        {
+          "id": "b",
+          "text": "Ignore it"
+        },
+        {
+          "id": "c",
+          "text": "Swallow it"
+        },
+        {
+          "id": "d",
+          "text": "With the traceback, e.g. `logging.exception`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Context for debugging."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is an exception group?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list of strings"
+        },
+        {
+          "id": "b",
+          "text": "A class group"
+        },
+        {
+          "id": "c",
+          "text": "Several exceptions raised together, handled with `except*`"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Python 3.11 and later."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why not use exceptions in a hot loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raising and catching is slower than a check"
+        },
+        {
+          "id": "b",
+          "text": "It is invalid"
+        },
+        {
+          "id": "c",
+          "text": "It uses locks"
+        },
+        {
+          "id": "d",
+          "text": "It is unsafe"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prefer `dict.get`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Catch everything"
+        },
+        {
+          "id": "b",
+          "text": "Catch narrowly, chain with from, clean up in finally"
+        },
+        {
+          "id": "c",
+          "text": "Never use finally"
+        },
+        {
+          "id": "d",
+          "text": "Hide errors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mention else."
+    }
+  ]
+}

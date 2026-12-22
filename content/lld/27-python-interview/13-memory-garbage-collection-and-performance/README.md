@@ -13,6 +13,59 @@
 > [!TIP]
 > **Try it:** Run the section 3 file (expected output is just below it) and watch `freed n1 / freed n2` appear only at `gc.collect()`, while the `weakref` parent is freed the instant `del p` runs. Then run the [memory lab](#try-it--memory-lab-runnable) — it reproduces the `lru_cache` leak, the stored-traceback leak and the `+=` slowdown with asserts. Draw the object graph of the cycle in [LLD Studio](/tools/lld-studio/) — a cycle is just two arrows pointing at each other.
 
+> [!sixty]
+> 1. CPython frees an object **immediately** when its reference count drops to zero.
+> 2. A **cycle** (a list that contains itself) needs the cyclic garbage collector.
+> 3. A **weak reference** does not keep an object alive.
+> 4. Performance comes first from the right data structure: `x in set` is fast, `x in list` is a scan.
+> 5. Measure with `timeit` or a profiler before optimising.
+
+---
+
+## A puzzle: the object that vanished on del
+
+A weak reference is taken to an object, the only name is deleted, and then the reference is read. What does it show? And how do list and set membership compare?
+
+```python
+import weakref
+
+
+class Thing:
+    pass
+
+
+t = Thing()
+r = weakref.ref(t)
+print(r() is t)
+del t
+print(r())                       # CPython frees it at once, by reference count
+
+a = []
+a.append(a)                      # a cycle: only the cyclic GC can free this
+print(a is a[0])
+
+import timeit
+slow = timeit.timeit("x in l", "l=list(range(1000)); x=999", number=2000)
+fast = timeit.timeit("x in s", "s=set(range(1000)); x=999", number=2000)
+print(fast < slow)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True
+None
+True
+True
+```
+
+After `del t` the reference count drops to zero and CPython frees the object at once, so the weak reference now returns `None`. A list that contains itself (`a.append(a)`) is a cycle that reference counting alone could not free; the cyclic collector handles it. The final line is the practical advice: membership in a set is much faster than in a list, so choose the structure before tuning anything.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -458,6 +511,19 @@ Memory       generators, __slots__, array/bytes, stream files, bounded caches
 Strings      "".join(parts), not s += x in loops
 .NET         tracing GC, IDisposable for resources, WeakReference<T>
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** objects whose life you control.
+- **[LRU Cache With Stats](/practice/code/lld-lru-cache/):** trade memory for speed.
+- **[LRU Cache Bounded by Total Weight](/practice/code/weighted-lru-cache/):** a cache bounded by memory weight.
+- **[Count Distinct Objects](/practice/code/count-distinct-objects/):** what is one object and what is many.
+
+For more practice, take the full quiz set [Python interview: memory, garbage collection and performance](/practice/quiz/python-interview-memory-gc-performance/) (16 questions).
+
+---
 
 ---
 

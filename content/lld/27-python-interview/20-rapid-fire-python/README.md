@@ -13,6 +13,52 @@
 > [!TIP]
 > **Try it:** Cover the right-hand column of each table and answer aloud, then run the section 3 "prove it" block (it prints `every trick confirmed` or fails with the line that disproves you) and the [rapid-fire lab](#try-it--rapid-fire-lab-runnable) that checks the table claims the block does not cover. Time yourself — 80 answers in 20 minutes is the target.
 
+> [!sixty]
+> 1. `0.1 + 0.2 != 0.3` in binary floating point; compare with a tolerance or use `Decimal`/integers.
+> 2. `==` compares values, `is` identity; equal lists are different objects.
+> 3. Dicts keep **insertion order**; `sorted` is **stable**.
+> 4. Empty containers, `0`, `0.0`, `None` are falsy; a string with a space is truthy.
+> 5. Slicing never raises for out-of-range ends: `x[5:]` is `[]`.
+
+---
+
+## A puzzle: seven lines that interviewers love
+
+Predict each printed line before you open the answer: floats, equality and identity, dict order, a stable sort, truthiness, repetition and slicing.
+
+```python
+print(0.1 + 0.2 == 0.3, round(0.1 + 0.2, 2) == 0.3)
+print([1, 2] == [1, 2], [1, 2] is [1, 2])
+d = {}
+d["b"] = 1
+d["a"] = 2
+print(list(d))                              # insertion order
+print(sorted([("b", 1), ("a", 1), ("c", 0)], key=lambda p: p[1]))   # stable
+print(bool([]), bool(" "), bool(0.0), None == False)
+print("a" * 3, [0] * 2, (1,) + (2,))
+x = [1, 2, 3]
+print(x[::-1], x[5:], x[-1])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+False True
+True False
+['b', 'a']
+[('c', 0), ('b', 1), ('a', 1)]
+False True False False
+aaa [0, 0] (1, 2)
+[3, 2, 1] [] 3
+```
+
+`0.1 + 0.2 == 0.3` is `False` while the rounded comparison is `True`. Two equal lists are `==` but not `is`. The dict lists `b` before `a`, the order they were inserted. The stable sort keeps `b` before `a` because they share the key `1`. `bool([])`, `0.0` and `None == False` are all false, but `" "` is true. Repetition and slicing behave as shown, including the empty slice `x[5:]`.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -553,6 +599,19 @@ Runtime    bytecode VM | refcount + cycle GC | GIL: threads/async=I/O, processes
 Web/test   WSGI sync, ASGI async | gunicorn/uvicorn | pytest fixtures | patch where LOOKED UP
 Answer     definition -> example -> gotcha (15 s) ; state the Python version ; trace names not values
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[List Ops, Slicing & Stable Deduplication](/practice/code/python-list-and-slicing-ops/):** slicing and stable order.
+- **[Dictionary Grouping & Frequency Aggregation](/practice/code/python-dict-grouping-and-counter/):** dict order and counting.
+- **[Set Operations: RBAC Permission Diff](/practice/code/python-sets-and-permissions/):** set algebra.
+- **[Tuple Unpacking & Starred Expressions](/practice/code/python-tuples-and-unpacking/):** unpacking.
+
+For more practice, take the full quiz set [Python interview: rapid-fire Python](/practice/quiz/python-interview-rapid-fire/) (16 questions).
+
+---
 
 ---
 

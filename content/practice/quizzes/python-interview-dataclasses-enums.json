@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: dataclasses, namedtuples, enums and pydantic",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/10-dataclasses-namedtuples-enums-and-pydantic/README.md",
+  "description": "Choosing the right small data container and avoiding the mutable-default trap.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `@dataclass` generate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__init__`, `__repr__` and `__eq__`"
+        },
+        {
+          "id": "b",
+          "text": "A database table"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A decorator only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Less boilerplate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `frozen=True` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Freezes the program"
+        },
+        {
+          "id": "b",
+          "text": "Locks threads"
+        },
+        {
+          "id": "c",
+          "text": "Sorts fields"
+        },
+        {
+          "id": "d",
+          "text": "Makes instances immutable and hashable"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Assignment raises."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `order=True` add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting of the class"
+        },
+        {
+          "id": "b",
+          "text": "A hash"
+        },
+        {
+          "id": "c",
+          "text": "Comparison methods such as `<`"
+        },
+        {
+          "id": "d",
+          "text": "A copy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Compares field by field."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `items: list = []` rejected?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lists are banned"
+        },
+        {
+          "id": "b",
+          "text": "A shared mutable default is a bug"
+        },
+        {
+          "id": "c",
+          "text": "Annotations are required"
+        },
+        {
+          "id": "d",
+          "text": "It is slow"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ValueError at class creation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global list"
+        },
+        {
+          "id": "b",
+          "text": "A tuple"
+        },
+        {
+          "id": "c",
+          "text": "eval"
+        },
+        {
+          "id": "d",
+          "text": "`field(default_factory=list)`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A new list per object."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a namedtuple?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A mutable dict"
+        },
+        {
+          "id": "b",
+          "text": "An immutable tuple with named fields"
+        },
+        {
+          "id": "c",
+          "text": "A class with slots"
+        },
+        {
+          "id": "d",
+          "text": "A set"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Access by name or index."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is an Enum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A mutable list"
+        },
+        {
+          "id": "b",
+          "text": "A fixed set of named constants"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Members are singletons."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `Color.RED is Color(1)` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "False"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lookup by value returns the same member."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is pydantic better than a dataclass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For tiny scripts"
+        },
+        {
+          "id": "b",
+          "text": "For constants"
+        },
+        {
+          "id": "c",
+          "text": "When input must be validated and converted at runtime"
+        },
+        {
+          "id": "d",
+          "text": "For loops"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "API payloads."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a dataclass NOT do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Generate `__init__`"
+        },
+        {
+          "id": "b",
+          "text": "Validate types at runtime"
+        },
+        {
+          "id": "c",
+          "text": "Compare fields"
+        },
+        {
+          "id": "d",
+          "text": "Print nicely"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Annotations are hints."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When would you choose a namedtuple over a dataclass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For a tiny, immutable, tuple-like record"
+        },
+        {
+          "id": "b",
+          "text": "For validation"
+        },
+        {
+          "id": "c",
+          "text": "For methods-heavy classes"
+        },
+        {
+          "id": "d",
+          "text": "For async code"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lightweight."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `dataclasses.replace(obj, x=5)` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mutates obj"
+        },
+        {
+          "id": "b",
+          "text": "Deletes obj"
+        },
+        {
+          "id": "c",
+          "text": "Prints obj"
+        },
+        {
+          "id": "d",
+          "text": "Creates a copy with one field changed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Copy-with-change."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Are dataclass instances hashable by default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes always"
+        },
+        {
+          "id": "b",
+          "text": "Only with slots"
+        },
+        {
+          "id": "c",
+          "text": "Only ints"
+        },
+        {
+          "id": "d",
+          "text": "No, unless frozen or eq/hash are set"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Mutable objects should not be hash keys."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `@dataclass(slots=True)` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adds a database"
+        },
+        {
+          "id": "b",
+          "text": "Freezes it"
+        },
+        {
+          "id": "c",
+          "text": "Uses `__slots__` to save memory"
+        },
+        {
+          "id": "d",
+          "text": "Sorts it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Python 3.10 and later."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you define a default for an Enum value lookup?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global"
+        },
+        {
+          "id": "b",
+          "text": "A tuple"
+        },
+        {
+          "id": "c",
+          "text": "By member name or value, with an error for unknown ones"
+        },
+        {
+          "id": "d",
+          "text": "An int"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`Color(3)` raises ValueError."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dataclass for data, frozen for values, default_factory for mutable defaults, pydantic to validate"
+        },
+        {
+          "id": "b",
+          "text": "Dataclasses validate"
+        },
+        {
+          "id": "c",
+          "text": "Enums are lists"
+        },
+        {
+          "id": "d",
+          "text": "Namedtuples are mutable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Show the default bug."
+    }
+  ]
+}

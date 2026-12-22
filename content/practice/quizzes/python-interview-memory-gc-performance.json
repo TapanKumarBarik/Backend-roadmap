@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: memory, garbage collection and performance",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/13-memory-garbage-collection-and-performance/README.md",
+  "description": "Reference counting, the cycle collector, weak references and choosing the right data structure.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does CPython mainly free memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only a nightly sweep"
+        },
+        {
+          "id": "b",
+          "text": "The OS"
+        },
+        {
+          "id": "c",
+          "text": "Reference counting"
+        },
+        {
+          "id": "d",
+          "text": "Manual free"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Counts drop to zero."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the cyclic GC handle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every object"
+        },
+        {
+          "id": "b",
+          "text": "Integers only"
+        },
+        {
+          "id": "c",
+          "text": "Strings only"
+        },
+        {
+          "id": "d",
+          "text": "Reference cycles"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Objects referring to each other."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a weak reference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A frozen reference"
+        },
+        {
+          "id": "b",
+          "text": "A reference that does not keep the object alive"
+        },
+        {
+          "id": "c",
+          "text": "A copy"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`weakref.ref(obj)`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a weakref return after the object is freed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The object"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "A copy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Check before use."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is `x in set` faster than `x in list`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sets are sorted"
+        },
+        {
+          "id": "b",
+          "text": "Hashing gives average constant time instead of a scan"
+        },
+        {
+          "id": "c",
+          "text": "Lists are slow always"
+        },
+        {
+          "id": "d",
+          "text": "Sets use less memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "O(1) versus O(n)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `__del__` run on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Just before an object is destroyed, at an unpredictable time in other implementations"
+        },
+        {
+          "id": "b",
+          "text": "Every call"
+        },
+        {
+          "id": "c",
+          "text": "Import"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Do not rely on it for cleanup."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `sys.getrefcount` show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The memory size"
+        },
+        {
+          "id": "b",
+          "text": "The id"
+        },
+        {
+          "id": "c",
+          "text": "The type"
+        },
+        {
+          "id": "d",
+          "text": "The current reference count"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Includes a temporary reference."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a memory leak in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Objects kept alive by forgotten references"
+        },
+        {
+          "id": "b",
+          "text": "A segfault"
+        },
+        {
+          "id": "c",
+          "text": "A syntax error"
+        },
+        {
+          "id": "d",
+          "text": "A typo"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Caches and globals are typical."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `__slots__` do for memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Frees the GC"
+        },
+        {
+          "id": "b",
+          "text": "Adds a cache"
+        },
+        {
+          "id": "c",
+          "text": "Removes the per-instance dict"
+        },
+        {
+          "id": "d",
+          "text": "Copies objects"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Many small objects."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a generator save compared with a list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CPU always"
+        },
+        {
+          "id": "b",
+          "text": "Disk"
+        },
+        {
+          "id": "c",
+          "text": "Memory, since items are produced lazily"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Streaming."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What tool measures small snippets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "print"
+        },
+        {
+          "id": "b",
+          "text": "pip"
+        },
+        {
+          "id": "c",
+          "text": "black"
+        },
+        {
+          "id": "d",
+          "text": "timeit"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Repeats to reduce noise."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What tool finds hot spots in a program?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A linter"
+        },
+        {
+          "id": "b",
+          "text": "A formatter"
+        },
+        {
+          "id": "c",
+          "text": "A profiler such as cProfile"
+        },
+        {
+          "id": "d",
+          "text": "A type checker"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Measure first."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the first optimisation to consider?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rewriting in C"
+        },
+        {
+          "id": "b",
+          "text": "Removing comments"
+        },
+        {
+          "id": "c",
+          "text": "Using globals"
+        },
+        {
+          "id": "d",
+          "text": "A better algorithm or data structure"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Big-O beats micro-tuning."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `copy.deepcopy` cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time and memory proportional to the object graph"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Constant time"
+        },
+        {
+          "id": "d",
+          "text": "Only disk"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Avoid in hot paths."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does interning do for small strings and ints?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies them"
+        },
+        {
+          "id": "b",
+          "text": "Shares one object for equal values"
+        },
+        {
+          "id": "c",
+          "text": "Freezes them"
+        },
+        {
+          "id": "d",
+          "text": "Deletes them"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A built-in flyweight."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reference counting plus a cycle collector; choose data structures first, measure before tuning"
+        },
+        {
+          "id": "b",
+          "text": "Python never frees memory"
+        },
+        {
+          "id": "c",
+          "text": "GC runs every line"
+        },
+        {
+          "id": "d",
+          "text": "Always rewrite in C"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mention weakref."
+    }
+  ]
+}

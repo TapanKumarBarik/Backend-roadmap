@@ -13,6 +13,69 @@
 > [!TIP]
 > **Try it:** Run the section 3 file — sections 1–4 need only the standard library; section 5 needs `pip install fastapi httpx` (and `pydantic`, which FastAPI pulls in). Then run the [web lab](#try-it--web-lab-runnable) below: it serves a WSGI app with the stdlib's `wsgiref` (that is all `app.run()` is), writes an ASGI middleware, and **measures** a blocking call inside `async def` against a plain `def` on a real uvicorn server. Draw request flow through proxy → server → middleware → handler in [LLD Studio](/tools/lld-studio/).
 
+> [!sixty]
+> 1. **WSGI**: a function `app(environ, start_response)` returning an iterable of bytes. Synchronous.
+> 2. **ASGI**: an `async` callable `app(scope, receive, send)`. Supports websockets and async I/O.
+> 3. Frameworks (Flask, Django, FastAPI) wrap these protocols with routing and validation.
+> 4. `app.run()` is a development server; use a production server such as gunicorn or uvicorn.
+> 5. Middleware wraps the app, as in the chain-of-responsibility pattern.
+
+---
+
+## A puzzle: a web app in ten lines
+
+A WSGI app is called with a fake environ and a `start_response`, and an ASGI app sends two messages to a collector. What do you get?
+
+```python
+def app(environ, start_response):
+    path = environ.get("PATH_INFO", "/")
+    body = f"hello {path}".encode()
+    start_response("200 OK", [("Content-Type", "text/plain")])
+    return [body]
+
+
+seen = {}
+
+
+def start_response(status, headers):
+    seen["status"], seen["headers"] = status, headers
+
+
+result = app({"PATH_INFO": "/a"}, start_response)
+print(result, seen["status"])
+
+
+async def asgi(scope, receive, send):
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": b"hi"})
+
+
+import asyncio
+sent = []
+
+
+async def collect(msg):
+    sent.append(msg["type"])
+
+
+asyncio.run(asgi({"type": "http"}, None, collect))
+print(sent)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[b'hello /a'] 200 OK
+['http.response.start', 'http.response.body']
+```
+
+The WSGI app returns a list of bytes (`[b'hello /a']`) and has told the server `200 OK` through `start_response`. The ASGI app does the same with `await send(...)` calls, so the collector sees `http.response.start` then `http.response.body`. Every framework is built on this: a callable in, a response out.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -553,6 +616,19 @@ FastAPI: type hints -> pydantic validation (422) + OpenAPI;  Depends (per-reques
 Middleware = callable wrapping callable; order matters; lifespan for pools
 Never: debug=True in prod | blocking in async def | global state across workers | work at import time
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Design Pattern: Middleware Chain of Responsibility](/practice/code/python-pattern-chain-middleware/):** wrap an app with middleware.
+- **[Request Middleware Pipeline](/practice/code/lld-request-middleware/):** a request pipeline.
+- **[Billing Service: Injected Gateway, Retries, Idempotency Key](/practice/code/constructor-injection-billing/):** a service behind a handler.
+- **[URL Shortener](/practice/code/lld-url-shortener/):** a small web-style service.
+
+For more practice, take the full quiz set [Python interview: web apps, WSGI, ASGI and FastAPI](/practice/quiz/python-interview-web-apps-wsgi-asgi/) (16 questions).
+
+---
 
 ---
 

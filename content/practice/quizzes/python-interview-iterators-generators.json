@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: iterators, generators and yield",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/05-iterators-generators-and-yield/README.md",
+  "description": "The iterator protocol, lazy generators, `yield from` and why generators are single-use.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does an iterable provide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__iter__`, which returns an iterator"
+        },
+        {
+          "id": "b",
+          "text": "`__next__` only"
+        },
+        {
+          "id": "c",
+          "text": "`__len__`"
+        },
+        {
+          "id": "d",
+          "text": "`__call__`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lists and generators are iterables."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does an iterator provide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__next__` and `__iter__`"
+        },
+        {
+          "id": "b",
+          "text": "`__getitem__` only"
+        },
+        {
+          "id": "c",
+          "text": "`__init__` only"
+        },
+        {
+          "id": "d",
+          "text": "`__del__`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It tracks its position."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `next` raise when finished?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KeyError"
+        },
+        {
+          "id": "b",
+          "text": "StopIteration"
+        },
+        {
+          "id": "c",
+          "text": "ValueError"
+        },
+        {
+          "id": "d",
+          "text": "IndexError"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The for loop catches it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When does a generator's body start running?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When created"
+        },
+        {
+          "id": "b",
+          "text": "At import"
+        },
+        {
+          "id": "c",
+          "text": "At exit"
+        },
+        {
+          "id": "d",
+          "text": "On the first `next`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Creation runs nothing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `yield` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ends the program"
+        },
+        {
+          "id": "b",
+          "text": "Copies a list"
+        },
+        {
+          "id": "c",
+          "text": "Raises an error"
+        },
+        {
+          "id": "d",
+          "text": "Returns a value and pauses, keeping local state"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Resumes on the next call."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Can you iterate a generator twice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes always"
+        },
+        {
+          "id": "b",
+          "text": "No, it is exhausted after one pass"
+        },
+        {
+          "id": "c",
+          "text": "Yes with `reset()`"
+        },
+        {
+          "id": "d",
+          "text": "Only in a loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Create a new one."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `yield from x` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies x"
+        },
+        {
+          "id": "b",
+          "text": "Sorts x"
+        },
+        {
+          "id": "c",
+          "text": "Raises"
+        },
+        {
+          "id": "d",
+          "text": "Delegates and yields all values from x"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Simplifies nested generators."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a generator expression?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list"
+        },
+        {
+          "id": "b",
+          "text": "A dict"
+        },
+        {
+          "id": "c",
+          "text": "`(x * x for x in range(4))`, lazy like a generator"
+        },
+        {
+          "id": "d",
+          "text": "A set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Parentheses, not brackets."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why use a generator for a huge file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It streams without loading everything into memory"
+        },
+        {
+          "id": "b",
+          "text": "It is always faster"
+        },
+        {
+          "id": "c",
+          "text": "It sorts the file"
+        },
+        {
+          "id": "d",
+          "text": "It compresses the file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Memory stays small."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `sum(x * x for x in range(4))` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "30"
+        },
+        {
+          "id": "b",
+          "text": "14"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0 + 1 + 4 + 9."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is `iter(obj)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies obj"
+        },
+        {
+          "id": "b",
+          "text": "Sorts obj"
+        },
+        {
+          "id": "c",
+          "text": "Locks obj"
+        },
+        {
+          "id": "d",
+          "text": "Calls `obj.__iter__()`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The start of a for loop."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a `for` loop call repeatedly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`len`"
+        },
+        {
+          "id": "b",
+          "text": "`str`"
+        },
+        {
+          "id": "c",
+          "text": "`next` on the iterator"
+        },
+        {
+          "id": "d",
+          "text": "`hash`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Until StopIteration."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a risk when a generator holds a resource?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "It may leave a file open if not finished"
+        },
+        {
+          "id": "c",
+          "text": "Less memory"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use `with` inside or close it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `itertools.islice` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorts it"
+        },
+        {
+          "id": "b",
+          "text": "Copies it"
+        },
+        {
+          "id": "c",
+          "text": "Takes a slice of any iterator lazily"
+        },
+        {
+          "id": "d",
+          "text": "Locks it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Useful for infinite streams."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the list `[x for x in g]` do to a generator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Resets it"
+        },
+        {
+          "id": "b",
+          "text": "Copies it"
+        },
+        {
+          "id": "c",
+          "text": "Consumes it"
+        },
+        {
+          "id": "d",
+          "text": "Sorts it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It cannot be reused."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Generators are lazy, single-use iterators written with yield"
+        },
+        {
+          "id": "b",
+          "text": "Generators are lists"
+        },
+        {
+          "id": "c",
+          "text": "Generators are classes only"
+        },
+        {
+          "id": "d",
+          "text": "Generators are threads"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mention memory."
+    }
+  ]
+}

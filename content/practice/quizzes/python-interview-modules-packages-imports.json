@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: modules, packages and imports",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/17-modules-packages-and-imports/README.md",
+  "description": "What `import` does, the module cache, packages and circular imports.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `import x` do the first time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Finds the module, runs it and caches it"
+        },
+        {
+          "id": "b",
+          "text": "Only checks it exists"
+        },
+        {
+          "id": "c",
+          "text": "Compiles it to C"
+        },
+        {
+          "id": "d",
+          "text": "Deletes it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Top-level code runs once."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where are loaded modules cached?",
+      "options": [
+        {
+          "id": "a",
+          "text": "sys.path"
+        },
+        {
+          "id": "b",
+          "text": "sys.modules"
+        },
+        {
+          "id": "c",
+          "text": "os.environ"
+        },
+        {
+          "id": "d",
+          "text": "__pycache__ only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A dict of name to module."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens on a second import?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The body runs again"
+        },
+        {
+          "id": "b",
+          "text": "An error"
+        },
+        {
+          "id": "c",
+          "text": "The cached module is reused"
+        },
+        {
+          "id": "d",
+          "text": "A copy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fast and consistent."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is `sys.path`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list of loaded modules"
+        },
+        {
+          "id": "b",
+          "text": "The current directory only"
+        },
+        {
+          "id": "c",
+          "text": "The list of places searched for modules"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Order matters."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a package?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single file"
+        },
+        {
+          "id": "b",
+          "text": "A directory of modules"
+        },
+        {
+          "id": "c",
+          "text": "A function"
+        },
+        {
+          "id": "d",
+          "text": "A class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Imported with dotted names."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is `__init__.py` for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Installing packages"
+        },
+        {
+          "id": "b",
+          "text": "Marks and initialises a package"
+        },
+        {
+          "id": "c",
+          "text": "Compiling"
+        },
+        {
+          "id": "d",
+          "text": "Testing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Optional for namespace packages."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `from x import y` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Binds y in the current namespace"
+        },
+        {
+          "id": "b",
+          "text": "Imports all of x"
+        },
+        {
+          "id": "c",
+          "text": "Deletes x"
+        },
+        {
+          "id": "d",
+          "text": "Copies x"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A name, not the module."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a circular import?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two modules importing each other at load time"
+        },
+        {
+          "id": "b",
+          "text": "A loop in code"
+        },
+        {
+          "id": "c",
+          "text": "A cache miss"
+        },
+        {
+          "id": "d",
+          "text": "A syntax error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Can cause partially initialised modules."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you fix a circular import?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add more imports"
+        },
+        {
+          "id": "b",
+          "text": "Use eval"
+        },
+        {
+          "id": "c",
+          "text": "Import inside the function or restructure"
+        },
+        {
+          "id": "d",
+          "text": "Delete a module"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Break the cycle."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is `__name__` of a script run directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "main"
+        },
+        {
+          "id": "b",
+          "text": "script"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "__main__"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The entry guard."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a relative import look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`import ./x`"
+        },
+        {
+          "id": "b",
+          "text": "`include x`"
+        },
+        {
+          "id": "c",
+          "text": "`require x`"
+        },
+        {
+          "id": "d",
+          "text": "`from . import x` or `from .x import y`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Within a package."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `importlib.reload` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes it"
+        },
+        {
+          "id": "b",
+          "text": "Caches it"
+        },
+        {
+          "id": "c",
+          "text": "Compiles it"
+        },
+        {
+          "id": "d",
+          "text": "Re-executes a module's code"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Rare outside development."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `import *` risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Smaller files"
+        },
+        {
+          "id": "c",
+          "text": "No risk"
+        },
+        {
+          "id": "d",
+          "text": "Polluting the namespace and hiding where names come from"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Avoid it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `ModuleNotFoundError` subclass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KeyError"
+        },
+        {
+          "id": "b",
+          "text": "ValueError"
+        },
+        {
+          "id": "c",
+          "text": "ImportError"
+        },
+        {
+          "id": "d",
+          "text": "OSError"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Specific missing-module case."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a virtual environment for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Isolating a project's packages"
+        },
+        {
+          "id": "b",
+          "text": "Faster Python"
+        },
+        {
+          "id": "c",
+          "text": "A compiler"
+        },
+        {
+          "id": "d",
+          "text": "A debugger"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Avoid conflicts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Imports run every time"
+        },
+        {
+          "id": "b",
+          "text": "Imports run a module once and cache it in sys.modules"
+        },
+        {
+          "id": "c",
+          "text": "Imports copy modules"
+        },
+        {
+          "id": "d",
+          "text": "Imports are lazy always"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mention circular imports."
+    }
+  ]
+}

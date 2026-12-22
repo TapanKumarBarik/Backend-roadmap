@@ -13,6 +13,64 @@
 > [!TIP]
 > **Try it:** Run the example in section 3 (it ends by printing the counter's captured cell), then run the [scope lab](#try-it--scope-lab-runnable) below — nine asserted probes covering the follow-up questions. Model "function + captured environment" as an object in [LLD Studio](/tools/lld-studio/) — a closure is a tiny object with one method.
 
+> [!sixty]
+> 1. `*args` collects extra positional arguments into a tuple; `**kwargs` collects keywords into a dict.
+> 2. A **closure** remembers variables from its enclosing function; the variable, not its value, is captured.
+> 3. Closures created in a loop all see the **final** loop value (late binding); fix with a default argument.
+> 4. `nonlocal` lets an inner function rebind an enclosing variable; `global` does so for module scope.
+> 5. Names are looked up Local, Enclosing, Global, Built-in (LEGB).
+
+---
+
+## A puzzle: three lambdas, one answer
+
+Three lambdas are built in a loop and called. What do they return, how is it fixed, and what does a counter closure print?
+
+```python
+late = [lambda: i for i in range(3)]
+print([f() for f in late])                  # all see the final i
+
+fixed = [lambda i=i: i for i in range(3)]
+print([f() for f in fixed])
+
+
+def counter():
+    n = 0
+
+    def step():
+        nonlocal n
+        n += 1
+        return n
+    return step
+
+
+c = counter()
+print(c(), c(), counter()())
+
+
+def show(*args, **kwargs):
+    return args, kwargs
+
+
+print(show(1, 2, a=3))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[2, 2, 2]
+[0, 1, 2]
+1 2 1
+((1, 2), {'a': 3})
+```
+
+All three lambdas return `2`: each looks up `i` when called, and by then the loop has finished. Binding the current value as a default argument (`i=i`) gives `[0, 1, 2]`. The counter closure keeps its own `n` (`1 2`) and a fresh counter starts again at `1`. `*args` arrives as a tuple and `**kwargs` as a dict.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this shows up
@@ -412,6 +470,19 @@ Defaults      evaluated once at def time (see lesson 02)
 Style         keyword-only for flags; explicit params in public APIs; **kwargs only to forward
 Limits        no TCO, recursion ~1000; count += 1 is not thread-safe
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Make a Counter](/practice/code/make-counter/):** a closure with private state.
+- **[Retry Decorator with Closures & functools.wraps](/practice/code/python-decorators-and-closures/):** a closure inside a decorator.
+- **[Clamp a Value](/practice/code/clamp-value/):** a small function with clean arguments.
+- **[A Fresh List Each Call](/practice/code/fresh-tag-list/):** default argument evaluated once.
+
+For more practice, take the full quiz set [Python interview: functions, *args/**kwargs, closures and scope](/practice/quiz/python-interview-functions-closures-scope/) (16 questions).
+
+---
 
 ---
 

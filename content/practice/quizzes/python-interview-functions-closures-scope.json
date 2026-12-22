@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: functions, *args/**kwargs, closures and scope",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/03-functions-args-kwargs-closures-and-scope/README.md",
+  "description": "Argument passing, late-binding closures, `nonlocal` and the LEGB lookup.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is `*args` inside a function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list of keywords"
+        },
+        {
+          "id": "b",
+          "text": "A dict"
+        },
+        {
+          "id": "c",
+          "text": "A tuple of extra positional arguments"
+        },
+        {
+          "id": "d",
+          "text": "A set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Collected by position."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is `**kwargs`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A dict of extra keyword arguments"
+        },
+        {
+          "id": "b",
+          "text": "A tuple"
+        },
+        {
+          "id": "c",
+          "text": "A list"
+        },
+        {
+          "id": "d",
+          "text": "A string"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Collected by name."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a closure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class with slots"
+        },
+        {
+          "id": "b",
+          "text": "A module"
+        },
+        {
+          "id": "c",
+          "text": "A loop"
+        },
+        {
+          "id": "d",
+          "text": "A function that remembers variables from its enclosing scope"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The variables outlive the outer call."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do lambdas created in a loop all return the last value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lambdas are cached"
+        },
+        {
+          "id": "b",
+          "text": "A Python bug"
+        },
+        {
+          "id": "c",
+          "text": "They look up the variable when called, after the loop ended"
+        },
+        {
+          "id": "d",
+          "text": "They share a thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Late binding."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you fix it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bind the value as a default argument"
+        },
+        {
+          "id": "b",
+          "text": "Use global"
+        },
+        {
+          "id": "c",
+          "text": "Use eval"
+        },
+        {
+          "id": "d",
+          "text": "Make the loop longer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`lambda i=i: i`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `nonlocal` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Makes a global"
+        },
+        {
+          "id": "b",
+          "text": "Lets an inner function rebind an enclosing variable"
+        },
+        {
+          "id": "c",
+          "text": "Creates a class"
+        },
+        {
+          "id": "d",
+          "text": "Freezes a variable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Needed for `n += 1` in a closure."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `global` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lets a function rebind a module-level name"
+        },
+        {
+          "id": "b",
+          "text": "Makes a closure"
+        },
+        {
+          "id": "c",
+          "text": "Imports a module"
+        },
+        {
+          "id": "d",
+          "text": "Deletes a name"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use sparingly."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the LEGB rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sorting order"
+        },
+        {
+          "id": "b",
+          "text": "Local, Enclosing, Global, Built-in lookup order"
+        },
+        {
+          "id": "c",
+          "text": "A type order"
+        },
+        {
+          "id": "d",
+          "text": "An import order"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Names resolve inside out."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `UnboundLocalError` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A missing import"
+        },
+        {
+          "id": "b",
+          "text": "A type error"
+        },
+        {
+          "id": "c",
+          "text": "A syntax error"
+        },
+        {
+          "id": "d",
+          "text": "A name was assigned in the function but used before assignment"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Assignment makes it local."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Are arguments passed by value or reference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always by value"
+        },
+        {
+          "id": "b",
+          "text": "Always copied"
+        },
+        {
+          "id": "c",
+          "text": "By assignment: the function gets a name for the same object"
+        },
+        {
+          "id": "d",
+          "text": "By pointer arithmetic"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mutating a list argument is visible outside."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `def f(a, /, b, *, c)` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All positional"
+        },
+        {
+          "id": "b",
+          "text": "a is positional-only, c is keyword-only"
+        },
+        {
+          "id": "c",
+          "text": "All keyword"
+        },
+        {
+          "id": "d",
+          "text": "Invalid syntax"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The markers `/` and `*`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a counter closure keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One shared n for all"
+        },
+        {
+          "id": "b",
+          "text": "No state"
+        },
+        {
+          "id": "c",
+          "text": "A global"
+        },
+        {
+          "id": "d",
+          "text": "Its own `n` per created counter"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Two counters are independent."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What are first-class functions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Functions can be passed, returned and stored like values"
+        },
+        {
+          "id": "b",
+          "text": "Functions with the first line"
+        },
+        {
+          "id": "c",
+          "text": "Functions in classes only"
+        },
+        {
+          "id": "d",
+          "text": "Compiled functions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Enables decorators."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you call `f(*[1, 2], **{'a': 3})`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A syntax error"
+        },
+        {
+          "id": "b",
+          "text": "Unpacking a list and a dict into arguments"
+        },
+        {
+          "id": "c",
+          "text": "A copy"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The reverse of collecting."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a pure function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A function without arguments"
+        },
+        {
+          "id": "b",
+          "text": "A function with a decorator"
+        },
+        {
+          "id": "c",
+          "text": "Same input, same output, no side effects"
+        },
+        {
+          "id": "d",
+          "text": "A fast function"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Easy to test."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Closures copy values"
+        },
+        {
+          "id": "b",
+          "text": "Lambdas are classes"
+        },
+        {
+          "id": "c",
+          "text": "Scope is dynamic"
+        },
+        {
+          "id": "d",
+          "text": "Closures capture variables, not values; use a default or functools.partial to freeze one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the loop example."
+    }
+  ]
+}

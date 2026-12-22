@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: context managers",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/11-context-managers/README.md",
+  "description": "How `with` guarantees cleanup, `__enter__`/`__exit__`, and `contextlib` shortcuts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `with` guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__exit__` runs even if the body raises"
+        },
+        {
+          "id": "b",
+          "text": "The body never raises"
+        },
+        {
+          "id": "c",
+          "text": "No cleanup"
+        },
+        {
+          "id": "d",
+          "text": "Faster code"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Deterministic cleanup."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `__enter__` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing always"
+        },
+        {
+          "id": "b",
+          "text": "The exception"
+        },
+        {
+          "id": "c",
+          "text": "The value bound by `as`"
+        },
+        {
+          "id": "d",
+          "text": "The class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Often self."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `__exit__` receive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class"
+        },
+        {
+          "id": "b",
+          "text": "A string"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "The exception type, value and traceback"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "All None if no error."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does returning True from `__exit__` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises it again"
+        },
+        {
+          "id": "b",
+          "text": "Suppresses the exception"
+        },
+        {
+          "id": "c",
+          "text": "Prints it"
+        },
+        {
+          "id": "d",
+          "text": "Retries"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use carefully."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does returning False do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lets the exception propagate"
+        },
+        {
+          "id": "b",
+          "text": "Swallows it"
+        },
+        {
+          "id": "c",
+          "text": "Retries"
+        },
+        {
+          "id": "d",
+          "text": "Logs only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The default."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `@contextmanager` need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class"
+        },
+        {
+          "id": "b",
+          "text": "A decorator on a class"
+        },
+        {
+          "id": "c",
+          "text": "A generator function with one yield"
+        },
+        {
+          "id": "d",
+          "text": "Two yields"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Setup before, cleanup after."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why put the yield inside `try/finally`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "To sort output"
+        },
+        {
+          "id": "d",
+          "text": "So cleanup runs when the body raises"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise exceptions skip cleanup."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `contextlib.suppress(KeyError)` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises KeyError"
+        },
+        {
+          "id": "b",
+          "text": "Ignores KeyError inside the block"
+        },
+        {
+          "id": "c",
+          "text": "Logs it"
+        },
+        {
+          "id": "d",
+          "text": "Retries"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Narrow, explicit."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a typical use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Files, locks and database connections"
+        },
+        {
+          "id": "c",
+          "text": "Constants"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Resources that must be released."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `with open(...) as f` do after the block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Closes the file"
+        },
+        {
+          "id": "b",
+          "text": "Deletes it"
+        },
+        {
+          "id": "c",
+          "text": "Keeps it open"
+        },
+        {
+          "id": "d",
+          "text": "Copies it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Even on error."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is `try/finally` sometimes not enough?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "`with` makes the intent clear and reusable"
+        },
+        {
+          "id": "c",
+          "text": "Finally is invalid"
+        },
+        {
+          "id": "d",
+          "text": "It avoids classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Encapsulates the pattern."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is `ExitStack` for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Managing a dynamic number of context managers"
+        },
+        {
+          "id": "b",
+          "text": "Sorting"
+        },
+        {
+          "id": "c",
+          "text": "Copying"
+        },
+        {
+          "id": "d",
+          "text": "Threads"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Enter many, exit all."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is an async context manager?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A thread"
+        },
+        {
+          "id": "b",
+          "text": "A decorator"
+        },
+        {
+          "id": "c",
+          "text": "A generator"
+        },
+        {
+          "id": "d",
+          "text": "One using `__aenter__`/`__aexit__` with `async with`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For async resources."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the order of exits for nested withs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Same as entry"
+        },
+        {
+          "id": "b",
+          "text": "Random"
+        },
+        {
+          "id": "c",
+          "text": "Reverse of entry"
+        },
+        {
+          "id": "d",
+          "text": "Alphabetical"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Last in, first out."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a pool lease as a context manager give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bigger pool"
+        },
+        {
+          "id": "b",
+          "text": "A leak"
+        },
+        {
+          "id": "c",
+          "text": "Automatic release back to the pool"
+        },
+        {
+          "id": "d",
+          "text": "A copy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No forgotten release."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are loops"
+        },
+        {
+          "id": "b",
+          "text": "They are decorators only"
+        },
+        {
+          "id": "c",
+          "text": "They copy objects"
+        },
+        {
+          "id": "d",
+          "text": "Context managers guarantee setup and cleanup around a block"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Mention the exception path."
+    }
+  ]
+}

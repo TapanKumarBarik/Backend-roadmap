@@ -13,6 +13,65 @@
 > [!TIP]
 > **Try it:** Run the section 3 file (the second line of output, `[3, 2, 1] []`, is the exhausted-generator trap), then run the [generator lab](#try-it--generator-lab-runnable) below — 13 asserted probes for the follow-ups. Sketch the pipeline `read → filter → map → sink` as boxes in [LLD Studio](/tools/lld-studio/) — that's the Iterator/pipeline pattern.
 
+> [!sixty]
+> 1. An **iterator** has `__next__` and raises `StopIteration` when done; an **iterable** has `__iter__`.
+> 2. A **generator** function uses `yield` and runs only when asked for the next value.
+> 3. Generators are lazy and **single-use**: once exhausted they stay empty.
+> 4. `yield from` delegates to another iterable; generator expressions use `( ... )`.
+> 5. Use them to stream large data without building a list.
+
+---
+
+## A puzzle: the function that paused
+
+A generator prints a line before each `yield`. When do the prints happen, what does `list(g)` give after two `next` calls, and what does a second `list(g)` give?
+
+```python
+def gen():
+    print("start")
+    yield 1
+    print("middle")
+    yield 2
+    print("end")
+
+
+g = gen()
+print("created")
+print(next(g))
+print(next(g))
+print(list(g))
+print(list(g))
+
+
+def chain(a, b):
+    yield from a
+    yield from b
+
+
+print(list(chain("ab", [1, 2])), sum(x * x for x in range(4)))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+created
+start
+1
+middle
+2
+end
+[]
+[]
+['a', 'b', 1, 2] 14
+```
+
+Nothing prints when the generator is **created**; the body runs only on `next`. The first `next` prints `start` and returns `1`, the second prints `middle` and returns `2`. `list(g)` then runs the rest (`end`) and finds no more values, so it is `[]`, and a second `list(g)` is `[]` too: the generator is exhausted. `yield from` simply forwards values from another iterable.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -452,6 +511,19 @@ itertools  islice chain groupby tee count cycle product
 Rules      loop once -> generator;  index/len/twice -> list
 Traps      exhausted generators, errors surface late, StopIteration inside gen -> RuntimeError
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Lazy Generator Batching](/practice/code/python-generators-and-iterators/):** batch a stream lazily.
+- **[Paginated Iterator](/practice/code/paginated-iterator/):** fetch pages on demand.
+- **[Tree Iterator](/practice/code/lld-tree-iterator/):** iterate a tree with a generator.
+- **[Lambda, Comprehensions & Pipeline Transform](/practice/code/python-lambda-and-comprehensions/):** build values lazily and eagerly.
+
+For more practice, take the full quiz set [Python interview: iterators, generators and yield](/practice/quiz/python-interview-iterators-generators/) (16 questions).
+
+---
 
 ---
 

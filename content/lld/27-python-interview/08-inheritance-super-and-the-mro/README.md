@@ -13,6 +13,65 @@
 > [!TIP]
 > **Try it:** Predict `D.__mro__` from the base list first, then run the section 3 file to check. Then run the [MRO lab](#try-it--mro-lab-runnable) below — it proves what goes wrong when you call `A.hello(self)` instead of `super()`, when you put the mixin on the wrong side, and when a stray keyword argument reaches `object`. In [LLD Studio](/tools/lld-studio/) draw the diamond `A ← B, C ← D` and write the MRO next to it. Then ask: would composition be simpler?
 
+> [!sixty]
+> 1. `super()` means "the **next class in the MRO**", not "my parent".
+> 2. The MRO is computed by C3 linearization; read it with `Class.__mro__`.
+> 3. In a diamond each class runs once if every `__init__` calls `super().__init__(**kw)`.
+> 4. Cooperative inheritance needs every class to forward unknown keyword arguments.
+> 5. Prefer composition; use multiple inheritance for small mixins.
+
+---
+
+## A puzzle: a diamond where every class spoke once
+
+D inherits from B and C, which both inherit from A, and each `__init__` calls `super().__init__`. What prints, and what is the MRO?
+
+```python
+class A:
+    def __init__(self, **kw):
+        print("A")
+        super().__init__(**kw)
+
+
+class B(A):
+    def __init__(self, **kw):
+        print("B")
+        super().__init__(**kw)
+
+
+class C(A):
+    def __init__(self, **kw):
+        print("C")
+        super().__init__(**kw)
+
+
+class D(B, C):
+    def __init__(self, **kw):
+        print("D")
+        super().__init__(**kw)
+
+
+D()
+print([c.__name__ for c in D.__mro__])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+D
+B
+C
+A
+['D', 'B', 'C', 'A', 'object']
+```
+
+The order is `D, B, C, A`: every `super()` hands control to the next class in the MRO, so **A runs once** and last. The `__mro__` list `['D', 'B', 'C', 'A', 'object']` shows that order. If `B` called `A.__init__` directly instead of `super()`, `C` would be skipped, which is the classic bug.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -452,6 +511,19 @@ Errors     inconsistent order -> TypeError at class creation;  leftover kwargs -
 Prefer     composition + Protocols;  inherit only for LSP-respecting is-a
 Avoid      Parent.__init__(self) in multi-inheritance, deep hierarchies, inheriting for reuse
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Multiple Inheritance and MRO](/practice/code/oop-multiple-inheritance-mro/):** predict the walk order.
+- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a chain of three classes.
+- **[Vehicle, Car and Bike](/practice/code/oop-vehicle-super/):** call super correctly.
+- **[Person, Student and Teacher](/practice/code/oop-person-student-teacher/):** share and extend a base.
+
+For more practice, take the full quiz set [Python interview: inheritance, super() and the MRO](/practice/quiz/python-interview-inheritance-super-mro/) (16 questions).
+
+---
 
 ---
 

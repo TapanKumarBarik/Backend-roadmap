@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: ABCs, protocols, duck typing and type hints",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/09-abcs-protocols-duck-typing-and-type-hints/README.md",
+  "description": "Nominal versus structural typing and why hints are not enforced at runtime.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is duck typing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "If an object has the needed method, it works"
+        },
+        {
+          "id": "b",
+          "text": "Types are checked at compile time"
+        },
+        {
+          "id": "c",
+          "text": "Only subclasses work"
+        },
+        {
+          "id": "d",
+          "text": "It uses reflection only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Checked at call time."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What do type hints do at runtime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing by default"
+        },
+        {
+          "id": "b",
+          "text": "Raise TypeError"
+        },
+        {
+          "id": "c",
+          "text": "Convert values"
+        },
+        {
+          "id": "d",
+          "text": "Slow code always"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They are for tools."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which tools check type hints?",
+      "options": [
+        {
+          "id": "a",
+          "text": "pytest"
+        },
+        {
+          "id": "b",
+          "text": "pip"
+        },
+        {
+          "id": "c",
+          "text": "black"
+        },
+        {
+          "id": "d",
+          "text": "mypy and pyright"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Static analysers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does an ABC with an abstract method do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "Deletes the class"
+        },
+        {
+          "id": "c",
+          "text": "Runs the method"
+        },
+        {
+          "id": "d",
+          "text": "Blocks instantiation until it is implemented"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "TypeError."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a Protocol?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A structural interface checked by shape"
+        },
+        {
+          "id": "b",
+          "text": "A network protocol"
+        },
+        {
+          "id": "c",
+          "text": "A base class you must inherit"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No inheritance needed."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `@runtime_checkable` add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Speed"
+        },
+        {
+          "id": "b",
+          "text": "Inheritance"
+        },
+        {
+          "id": "c",
+          "text": "`isinstance` checks against the protocol"
+        },
+        {
+          "id": "d",
+          "text": "Locks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It checks method presence."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is nominal typing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compatibility by shape"
+        },
+        {
+          "id": "b",
+          "text": "No typing"
+        },
+        {
+          "id": "c",
+          "text": "Compatibility by declared inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Dynamic typing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ABC style."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is structural typing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By inheritance"
+        },
+        {
+          "id": "b",
+          "text": "By name only"
+        },
+        {
+          "id": "c",
+          "text": "By file"
+        },
+        {
+          "id": "d",
+          "text": "Compatibility by having the right members"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Protocol style."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is an ABC better than a Protocol?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "Only in tests"
+        },
+        {
+          "id": "c",
+          "text": "When subclasses share code or you want enforcement at instantiation"
+        },
+        {
+          "id": "d",
+          "text": "For constants"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It can hold implementation."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is a Protocol better?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For shared code"
+        },
+        {
+          "id": "b",
+          "text": "For a small capability that unrelated classes can satisfy"
+        },
+        {
+          "id": "c",
+          "text": "For data storage"
+        },
+        {
+          "id": "d",
+          "text": "For constants"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Decoupled."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `Optional[int]` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "int or None"
+        },
+        {
+          "id": "b",
+          "text": "Only int"
+        },
+        {
+          "id": "c",
+          "text": "A list of ints"
+        },
+        {
+          "id": "d",
+          "text": "A dict"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`int | None` in new code."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `list[int]` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An int"
+        },
+        {
+          "id": "b",
+          "text": "A list of ints"
+        },
+        {
+          "id": "c",
+          "text": "A tuple"
+        },
+        {
+          "id": "d",
+          "text": "A dict"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A generic alias."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the `typing.Any` type mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only ints"
+        },
+        {
+          "id": "b",
+          "text": "Only strs"
+        },
+        {
+          "id": "c",
+          "text": "Opt out of checking"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use sparingly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `double('ab')` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error"
+        },
+        {
+          "id": "b",
+          "text": "'abab'"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Strings repeat with `*`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is duck typing risky?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "It uses memory"
+        },
+        {
+          "id": "c",
+          "text": "It needs classes"
+        },
+        {
+          "id": "d",
+          "text": "Errors appear at call time, not before"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Tests and hints help."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hints are enforced"
+        },
+        {
+          "id": "b",
+          "text": "Duck typing at runtime; ABCs enforce, Protocols describe, hints are for tools"
+        },
+        {
+          "id": "c",
+          "text": "ABCs are optional"
+        },
+        {
+          "id": "d",
+          "text": "Protocols are classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show the three cases."
+    }
+  ]
+}

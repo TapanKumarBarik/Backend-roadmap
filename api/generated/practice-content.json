@@ -249038,6 +249038,8826 @@
     }
    ]
   },
+  "python-interview-abcs-protocols-typing": {
+   "title": "Python interview: ABCs, protocols, duck typing and type hints",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/09-abcs-protocols-duck-typing-and-type-hints/README.md",
+   "description": "Nominal versus structural typing and why hints are not enforced at runtime.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is duck typing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "If an object has the needed method, it works"
+      },
+      {
+       "id": "b",
+       "text": "Types are checked at compile time"
+      },
+      {
+       "id": "c",
+       "text": "Only subclasses work"
+      },
+      {
+       "id": "d",
+       "text": "It uses reflection only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Checked at call time."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What do type hints do at runtime?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing by default"
+      },
+      {
+       "id": "b",
+       "text": "Raise TypeError"
+      },
+      {
+       "id": "c",
+       "text": "Convert values"
+      },
+      {
+       "id": "d",
+       "text": "Slow code always"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "They are for tools."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which tools check type hints?",
+     "options": [
+      {
+       "id": "a",
+       "text": "pytest"
+      },
+      {
+       "id": "b",
+       "text": "pip"
+      },
+      {
+       "id": "c",
+       "text": "black"
+      },
+      {
+       "id": "d",
+       "text": "mypy and pyright"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Static analysers."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does an ABC with an abstract method do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "Deletes the class"
+      },
+      {
+       "id": "c",
+       "text": "Runs the method"
+      },
+      {
+       "id": "d",
+       "text": "Blocks instantiation until it is implemented"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "TypeError."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is a Protocol?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A structural interface checked by shape"
+      },
+      {
+       "id": "b",
+       "text": "A network protocol"
+      },
+      {
+       "id": "c",
+       "text": "A base class you must inherit"
+      },
+      {
+       "id": "d",
+       "text": "A decorator"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "No inheritance needed."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `@runtime_checkable` add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Speed"
+      },
+      {
+       "id": "b",
+       "text": "Inheritance"
+      },
+      {
+       "id": "c",
+       "text": "`isinstance` checks against the protocol"
+      },
+      {
+       "id": "d",
+       "text": "Locks"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It checks method presence."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is nominal typing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Compatibility by shape"
+      },
+      {
+       "id": "b",
+       "text": "No typing"
+      },
+      {
+       "id": "c",
+       "text": "Compatibility by declared inheritance"
+      },
+      {
+       "id": "d",
+       "text": "Dynamic typing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "ABC style."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is structural typing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By inheritance"
+      },
+      {
+       "id": "b",
+       "text": "By name only"
+      },
+      {
+       "id": "c",
+       "text": "By file"
+      },
+      {
+       "id": "d",
+       "text": "Compatibility by having the right members"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Protocol style."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "When is an ABC better than a Protocol?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never"
+      },
+      {
+       "id": "b",
+       "text": "Only in tests"
+      },
+      {
+       "id": "c",
+       "text": "When subclasses share code or you want enforcement at instantiation"
+      },
+      {
+       "id": "d",
+       "text": "For constants"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It can hold implementation."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "When is a Protocol better?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For shared code"
+      },
+      {
+       "id": "b",
+       "text": "For a small capability that unrelated classes can satisfy"
+      },
+      {
+       "id": "c",
+       "text": "For data storage"
+      },
+      {
+       "id": "d",
+       "text": "For constants"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Decoupled."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `Optional[int]` mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "int or None"
+      },
+      {
+       "id": "b",
+       "text": "Only int"
+      },
+      {
+       "id": "c",
+       "text": "A list of ints"
+      },
+      {
+       "id": "d",
+       "text": "A dict"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`int | None` in new code."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `list[int]` mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An int"
+      },
+      {
+       "id": "b",
+       "text": "A list of ints"
+      },
+      {
+       "id": "c",
+       "text": "A tuple"
+      },
+      {
+       "id": "d",
+       "text": "A dict"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A generic alias."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does the `typing.Any` type mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only ints"
+      },
+      {
+       "id": "b",
+       "text": "Only strs"
+      },
+      {
+       "id": "c",
+       "text": "Opt out of checking"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Use sparingly."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `double('ab')` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An error"
+      },
+      {
+       "id": "b",
+       "text": "'abab'"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Strings repeat with `*`."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why is duck typing risky?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slow"
+      },
+      {
+       "id": "b",
+       "text": "It uses memory"
+      },
+      {
+       "id": "c",
+       "text": "It needs classes"
+      },
+      {
+       "id": "d",
+       "text": "Errors appear at call time, not before"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Tests and hints help."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hints are enforced"
+      },
+      {
+       "id": "b",
+       "text": "Duck typing at runtime; ABCs enforce, Protocols describe, hints are for tools"
+      },
+      {
+       "id": "c",
+       "text": "ABCs are optional"
+      },
+      {
+       "id": "d",
+       "text": "Protocols are classes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Show the three cases."
+    }
+   ]
+  },
+  "python-interview-asyncio": {
+   "title": "Python interview: asyncio in depth",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/15-asyncio-in-depth/README.md",
+   "description": "Coroutines, the event loop, `gather`, timeouts and what blocks the loop.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `async def` create?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A thread"
+      },
+      {
+       "id": "b",
+       "text": "A process"
+      },
+      {
+       "id": "c",
+       "text": "A class"
+      },
+      {
+       "id": "d",
+       "text": "A coroutine function"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Calling it returns a coroutine object."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "When does a coroutine run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When created"
+      },
+      {
+       "id": "b",
+       "text": "At import"
+      },
+      {
+       "id": "c",
+       "text": "When awaited or scheduled on the event loop"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Creation runs nothing."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `await` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pauses this coroutine and lets others run"
+      },
+      {
+       "id": "b",
+       "text": "Blocks the loop"
+      },
+      {
+       "id": "c",
+       "text": "Starts a thread"
+      },
+      {
+       "id": "d",
+       "text": "Ends the program"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cooperative."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `asyncio.run(main())` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Creates a thread"
+      },
+      {
+       "id": "b",
+       "text": "Starts the event loop and runs main to completion"
+      },
+      {
+       "id": "c",
+       "text": "Imports main"
+      },
+      {
+       "id": "d",
+       "text": "Compiles main"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The usual entry point."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `gather` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Completion order"
+      },
+      {
+       "id": "b",
+       "text": "A set"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "Results in the order the awaitables were passed"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Not finish order."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `wait_for` do on timeout?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Waits forever"
+      },
+      {
+       "id": "b",
+       "text": "Cancels and raises TimeoutError"
+      },
+      {
+       "id": "c",
+       "text": "Retries"
+      },
+      {
+       "id": "d",
+       "text": "Returns None"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Catch it."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `time.sleep` inside a coroutine do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Blocks the whole loop"
+      },
+      {
+       "id": "b",
+       "text": "Yields"
+      },
+      {
+       "id": "c",
+       "text": "Cancels"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use `await asyncio.sleep`."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do you run blocking code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "time.sleep"
+      },
+      {
+       "id": "b",
+       "text": "A global"
+      },
+      {
+       "id": "c",
+       "text": "`asyncio.to_thread` or an executor"
+      },
+      {
+       "id": "d",
+       "text": "A loop"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Keep the loop free."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a task?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A thread"
+      },
+      {
+       "id": "b",
+       "text": "A process"
+      },
+      {
+       "id": "c",
+       "text": "A coroutine scheduled to run concurrently"
+      },
+      {
+       "id": "d",
+       "text": "A list"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`asyncio.create_task`."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `asyncio.Queue` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorts"
+      },
+      {
+       "id": "b",
+       "text": "Copies"
+      },
+      {
+       "id": "c",
+       "text": "Locks the GIL"
+      },
+      {
+       "id": "d",
+       "text": "Passes items between coroutines safely"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Producer and consumer."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does cancellation raise?",
+     "options": [
+      {
+       "id": "a",
+       "text": "KeyError"
+      },
+      {
+       "id": "b",
+       "text": "CancelledError inside the task"
+      },
+      {
+       "id": "c",
+       "text": "ValueError"
+      },
+      {
+       "id": "d",
+       "text": "SystemExit"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Handle cleanup."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is a semaphore used for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting"
+      },
+      {
+       "id": "b",
+       "text": "Copying"
+      },
+      {
+       "id": "c",
+       "text": "Limiting concurrent operations"
+      },
+      {
+       "id": "d",
+       "text": "Hashing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Throttle requests."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does async not give you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Parallel CPU work"
+      },
+      {
+       "id": "b",
+       "text": "Many waits at once"
+      },
+      {
+       "id": "c",
+       "text": "Responsiveness"
+      },
+      {
+       "id": "d",
+       "text": "Cheap tasks"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use processes for CPU."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is `TaskGroup`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A thread pool"
+      },
+      {
+       "id": "b",
+       "text": "A list"
+      },
+      {
+       "id": "c",
+       "text": "A decorator"
+      },
+      {
+       "id": "d",
+       "text": "Structured concurrency: wait for all tasks and cancel on error"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Python 3.11 and later."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the first finishing job in the example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "fast"
+      },
+      {
+       "id": "b",
+       "text": "slow"
+      },
+      {
+       "id": "c",
+       "text": "mid"
+      },
+      {
+       "id": "d",
+       "text": "none"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Smallest delay."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "asyncio uses many threads"
+      },
+      {
+       "id": "b",
+       "text": "asyncio is cooperative single-thread concurrency; never block the loop"
+      },
+      {
+       "id": "c",
+       "text": "await blocks everything"
+      },
+      {
+       "id": "d",
+       "text": "gather orders by finish"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Mention to_thread."
+    }
+   ]
+  },
+  "python-interview-classes-init-new-slots": {
+   "title": "Python interview: classes, __init__, __new__ and __slots__",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/06-classes-init-new-and-slots/README.md",
+   "description": "Object creation order, what `__new__` and `__init__` each do, and what `__slots__` saves.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which runs first, `__new__` or `__init__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__init__`"
+      },
+      {
+       "id": "b",
+       "text": "They run together"
+      },
+      {
+       "id": "c",
+       "text": "`__new__`"
+      },
+      {
+       "id": "d",
+       "text": "Neither runs"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Create, then initialize."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `__new__` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The new instance"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "A string"
+      },
+      {
+       "id": "d",
+       "text": "The class"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`__init__` then receives it."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `__init__` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The instance"
+      },
+      {
+       "id": "b",
+       "text": "A string"
+      },
+      {
+       "id": "c",
+       "text": "The class"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It only sets up."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "When would you override `__new__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For singletons or immutable types such as tuple subclasses"
+      },
+      {
+       "id": "b",
+       "text": "For every class"
+      },
+      {
+       "id": "c",
+       "text": "To set fields"
+      },
+      {
+       "id": "d",
+       "text": "To print"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rare in everyday code."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `__slots__` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Replaces the per-instance `__dict__` with fixed fields"
+      },
+      {
+       "id": "b",
+       "text": "Adds methods"
+      },
+      {
+       "id": "c",
+       "text": "Freezes the class"
+      },
+      {
+       "id": "d",
+       "text": "Sorts attributes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Saves memory."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What happens on `obj.y = 2` for a slotted class?",
+     "options": [
+      {
+       "id": "a",
+       "text": "AttributeError"
+      },
+      {
+       "id": "b",
+       "text": "It works"
+      },
+      {
+       "id": "c",
+       "text": "It is ignored"
+      },
+      {
+       "id": "d",
+       "text": "A warning"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "No `__dict__` to store it."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Does a slotted instance have a `__dict__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always"
+      },
+      {
+       "id": "b",
+       "text": "Only in Python 2"
+      },
+      {
+       "id": "c",
+       "text": "Only for subclasses"
+      },
+      {
+       "id": "d",
+       "text": "No, unless `__dict__` is in the slots"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`hasattr(s, '__dict__')` is False."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a class attribute?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A value per instance"
+      },
+      {
+       "id": "b",
+       "text": "A value shared by all instances"
+      },
+      {
+       "id": "c",
+       "text": "A private method"
+      },
+      {
+       "id": "d",
+       "text": "A decorator"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Defined in the class body."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `self` refer to?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The class"
+      },
+      {
+       "id": "b",
+       "text": "The module"
+      },
+      {
+       "id": "c",
+       "text": "The instance the method was called on"
+      },
+      {
+       "id": "d",
+       "text": "A global"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A convention, not a keyword."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `@classmethod` receive?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The instance"
+      },
+      {
+       "id": "b",
+       "text": "The class as `cls`"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "The module"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Useful for factories."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `@staticmethod` receive?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The instance"
+      },
+      {
+       "id": "b",
+       "text": "Nothing special"
+      },
+      {
+       "id": "c",
+       "text": "The class"
+      },
+      {
+       "id": "d",
+       "text": "The module"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A plain function in the class namespace."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is `__repr__` for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pretty text for users only"
+      },
+      {
+       "id": "b",
+       "text": "Hashing"
+      },
+      {
+       "id": "c",
+       "text": "Copying"
+      },
+      {
+       "id": "d",
+       "text": "An unambiguous string for developers"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`__str__` is for users."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is a data class's `__init__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Empty"
+      },
+      {
+       "id": "b",
+       "text": "Generated from the annotated fields"
+      },
+      {
+       "id": "c",
+       "text": "Private"
+      },
+      {
+       "id": "d",
+       "text": "A static method"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Less boilerplate."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `super().__init__()` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deletes the parent"
+      },
+      {
+       "id": "b",
+       "text": "Copies self"
+      },
+      {
+       "id": "c",
+       "text": "Calls the next class's initializer in the MRO"
+      },
+      {
+       "id": "d",
+       "text": "Starts a thread"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Keeps the chain going."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the memory benefit of slots?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster imports"
+      },
+      {
+       "id": "b",
+       "text": "Smaller code"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "No dictionary per instance"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Matters for millions of objects."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are the same"
+      },
+      {
+       "id": "b",
+       "text": "__init__ creates"
+      },
+      {
+       "id": "c",
+       "text": "__new__ creates, __init__ initializes, __slots__ trades flexibility for memory"
+      },
+      {
+       "id": "d",
+       "text": "__slots__ adds attributes"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "State the order."
+    }
+   ]
+  },
+  "python-interview-context-managers": {
+   "title": "Python interview: context managers",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/11-context-managers/README.md",
+   "description": "How `with` guarantees cleanup, `__enter__`/`__exit__`, and `contextlib` shortcuts.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `with` guarantee?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__exit__` runs even if the body raises"
+      },
+      {
+       "id": "b",
+       "text": "The body never raises"
+      },
+      {
+       "id": "c",
+       "text": "No cleanup"
+      },
+      {
+       "id": "d",
+       "text": "Faster code"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deterministic cleanup."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `__enter__` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing always"
+      },
+      {
+       "id": "b",
+       "text": "The exception"
+      },
+      {
+       "id": "c",
+       "text": "The value bound by `as`"
+      },
+      {
+       "id": "d",
+       "text": "The class"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Often self."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `__exit__` receive?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The class"
+      },
+      {
+       "id": "b",
+       "text": "A string"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "The exception type, value and traceback"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "All None if no error."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does returning True from `__exit__` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Raises it again"
+      },
+      {
+       "id": "b",
+       "text": "Suppresses the exception"
+      },
+      {
+       "id": "c",
+       "text": "Prints it"
+      },
+      {
+       "id": "d",
+       "text": "Retries"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use carefully."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does returning False do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lets the exception propagate"
+      },
+      {
+       "id": "b",
+       "text": "Swallows it"
+      },
+      {
+       "id": "c",
+       "text": "Retries"
+      },
+      {
+       "id": "d",
+       "text": "Logs only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The default."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `@contextmanager` need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A class"
+      },
+      {
+       "id": "b",
+       "text": "A decorator on a class"
+      },
+      {
+       "id": "c",
+       "text": "A generator function with one yield"
+      },
+      {
+       "id": "d",
+       "text": "Two yields"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Setup before, cleanup after."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why put the yield inside `try/finally`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "To sort output"
+      },
+      {
+       "id": "d",
+       "text": "So cleanup runs when the body raises"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Otherwise exceptions skip cleanup."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `contextlib.suppress(KeyError)` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Raises KeyError"
+      },
+      {
+       "id": "b",
+       "text": "Ignores KeyError inside the block"
+      },
+      {
+       "id": "c",
+       "text": "Logs it"
+      },
+      {
+       "id": "d",
+       "text": "Retries"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Narrow, explicit."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a typical use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Files, locks and database connections"
+      },
+      {
+       "id": "c",
+       "text": "Constants"
+      },
+      {
+       "id": "d",
+       "text": "Comments"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Resources that must be released."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `with open(...) as f` do after the block?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Closes the file"
+      },
+      {
+       "id": "b",
+       "text": "Deletes it"
+      },
+      {
+       "id": "c",
+       "text": "Keeps it open"
+      },
+      {
+       "id": "d",
+       "text": "Copies it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Even on error."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why is `try/finally` sometimes not enough?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "`with` makes the intent clear and reusable"
+      },
+      {
+       "id": "c",
+       "text": "Finally is invalid"
+      },
+      {
+       "id": "d",
+       "text": "It avoids classes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Encapsulates the pattern."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is `ExitStack` for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Managing a dynamic number of context managers"
+      },
+      {
+       "id": "b",
+       "text": "Sorting"
+      },
+      {
+       "id": "c",
+       "text": "Copying"
+      },
+      {
+       "id": "d",
+       "text": "Threads"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Enter many, exit all."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is an async context manager?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A thread"
+      },
+      {
+       "id": "b",
+       "text": "A decorator"
+      },
+      {
+       "id": "c",
+       "text": "A generator"
+      },
+      {
+       "id": "d",
+       "text": "One using `__aenter__`/`__aexit__` with `async with`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "For async resources."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the order of exits for nested withs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Same as entry"
+      },
+      {
+       "id": "b",
+       "text": "Random"
+      },
+      {
+       "id": "c",
+       "text": "Reverse of entry"
+      },
+      {
+       "id": "d",
+       "text": "Alphabetical"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Last in, first out."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does a pool lease as a context manager give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A bigger pool"
+      },
+      {
+       "id": "b",
+       "text": "A leak"
+      },
+      {
+       "id": "c",
+       "text": "Automatic release back to the pool"
+      },
+      {
+       "id": "d",
+       "text": "A copy"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "No forgotten release."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are loops"
+      },
+      {
+       "id": "b",
+       "text": "They are decorators only"
+      },
+      {
+       "id": "c",
+       "text": "They copy objects"
+      },
+      {
+       "id": "d",
+       "text": "Context managers guarantee setup and cleanup around a block"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Mention the exception path."
+    }
+   ]
+  },
+  "python-interview-dataclasses-enums": {
+   "title": "Python interview: dataclasses, namedtuples, enums and pydantic",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/10-dataclasses-namedtuples-enums-and-pydantic/README.md",
+   "description": "Choosing the right small data container and avoiding the mutable-default trap.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `@dataclass` generate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__init__`, `__repr__` and `__eq__`"
+      },
+      {
+       "id": "b",
+       "text": "A database table"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A decorator only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Less boilerplate."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `frozen=True` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Freezes the program"
+      },
+      {
+       "id": "b",
+       "text": "Locks threads"
+      },
+      {
+       "id": "c",
+       "text": "Sorts fields"
+      },
+      {
+       "id": "d",
+       "text": "Makes instances immutable and hashable"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Assignment raises."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `order=True` add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting of the class"
+      },
+      {
+       "id": "b",
+       "text": "A hash"
+      },
+      {
+       "id": "c",
+       "text": "Comparison methods such as `<`"
+      },
+      {
+       "id": "d",
+       "text": "A copy"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Compares field by field."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why is `items: list = []` rejected?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lists are banned"
+      },
+      {
+       "id": "b",
+       "text": "A shared mutable default is a bug"
+      },
+      {
+       "id": "c",
+       "text": "Annotations are required"
+      },
+      {
+       "id": "d",
+       "text": "It is slow"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "ValueError at class creation."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A global list"
+      },
+      {
+       "id": "b",
+       "text": "A tuple"
+      },
+      {
+       "id": "c",
+       "text": "eval"
+      },
+      {
+       "id": "d",
+       "text": "`field(default_factory=list)`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A new list per object."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is a namedtuple?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A mutable dict"
+      },
+      {
+       "id": "b",
+       "text": "An immutable tuple with named fields"
+      },
+      {
+       "id": "c",
+       "text": "A class with slots"
+      },
+      {
+       "id": "d",
+       "text": "A set"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Access by name or index."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is an Enum?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A mutable list"
+      },
+      {
+       "id": "b",
+       "text": "A fixed set of named constants"
+      },
+      {
+       "id": "c",
+       "text": "A database"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Members are singletons."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `Color.RED is Color(1)` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "False"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Lookup by value returns the same member."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "When is pydantic better than a dataclass?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For tiny scripts"
+      },
+      {
+       "id": "b",
+       "text": "For constants"
+      },
+      {
+       "id": "c",
+       "text": "When input must be validated and converted at runtime"
+      },
+      {
+       "id": "d",
+       "text": "For loops"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "API payloads."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does a dataclass NOT do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Generate `__init__`"
+      },
+      {
+       "id": "b",
+       "text": "Validate types at runtime"
+      },
+      {
+       "id": "c",
+       "text": "Compare fields"
+      },
+      {
+       "id": "d",
+       "text": "Print nicely"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Annotations are hints."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "When would you choose a namedtuple over a dataclass?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For a tiny, immutable, tuple-like record"
+      },
+      {
+       "id": "b",
+       "text": "For validation"
+      },
+      {
+       "id": "c",
+       "text": "For methods-heavy classes"
+      },
+      {
+       "id": "d",
+       "text": "For async code"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Lightweight."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `dataclasses.replace(obj, x=5)` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mutates obj"
+      },
+      {
+       "id": "b",
+       "text": "Deletes obj"
+      },
+      {
+       "id": "c",
+       "text": "Prints obj"
+      },
+      {
+       "id": "d",
+       "text": "Creates a copy with one field changed"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Copy-with-change."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Are dataclass instances hashable by default?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes always"
+      },
+      {
+       "id": "b",
+       "text": "Only with slots"
+      },
+      {
+       "id": "c",
+       "text": "Only ints"
+      },
+      {
+       "id": "d",
+       "text": "No, unless frozen or eq/hash are set"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Mutable objects should not be hash keys."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `@dataclass(slots=True)` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Adds a database"
+      },
+      {
+       "id": "b",
+       "text": "Freezes it"
+      },
+      {
+       "id": "c",
+       "text": "Uses `__slots__` to save memory"
+      },
+      {
+       "id": "d",
+       "text": "Sorts it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Python 3.10 and later."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How do you define a default for an Enum value lookup?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A global"
+      },
+      {
+       "id": "b",
+       "text": "A tuple"
+      },
+      {
+       "id": "c",
+       "text": "By member name or value, with an error for unknown ones"
+      },
+      {
+       "id": "d",
+       "text": "An int"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`Color(3)` raises ValueError."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dataclass for data, frozen for values, default_factory for mutable defaults, pydantic to validate"
+      },
+      {
+       "id": "b",
+       "text": "Dataclasses validate"
+      },
+      {
+       "id": "c",
+       "text": "Enums are lists"
+      },
+      {
+       "id": "d",
+       "text": "Namedtuples are mutable"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Show the default bug."
+    }
+   ]
+  },
+  "python-interview-decorators": {
+   "title": "Python interview: decorators",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/04-decorators/README.md",
+   "description": "What `@decorator` means, `functools.wraps`, decorators with arguments and stacking order.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `@dec` above `def f` mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`dec = f(dec)`"
+      },
+      {
+       "id": "b",
+       "text": "A comment"
+      },
+      {
+       "id": "c",
+       "text": "A class definition"
+      },
+      {
+       "id": "d",
+       "text": "`f = dec(f)`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It rebinds the name."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "When does the decorator itself run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On every call"
+      },
+      {
+       "id": "b",
+       "text": "Once, at definition time"
+      },
+      {
+       "id": "c",
+       "text": "At exit"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The wrapper runs on each call."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `functools.wraps` preserve?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The speed"
+      },
+      {
+       "id": "b",
+       "text": "The arguments only"
+      },
+      {
+       "id": "c",
+       "text": "The name, docstring and other metadata"
+      },
+      {
+       "id": "d",
+       "text": "The source code"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It copies attributes to the wrapper."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What do `__name__` show without wraps?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The original name"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "wrapper"
+      },
+      {
+       "id": "d",
+       "text": "decorator"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A common debugging problem."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is a decorator with arguments?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A function that returns a decorator"
+      },
+      {
+       "id": "b",
+       "text": "A class only"
+      },
+      {
+       "id": "c",
+       "text": "A global"
+      },
+      {
+       "id": "d",
+       "text": "A module"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Three levels of functions."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In what order do stacked decorators apply?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bottom-up: the nearest wraps first"
+      },
+      {
+       "id": "b",
+       "text": "Top-down"
+      },
+      {
+       "id": "c",
+       "text": "Random"
+      },
+      {
+       "id": "d",
+       "text": "Alphabetical"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The outermost is the top one."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the output of the stacked example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "<b><i>hi</i></b>"
+      },
+      {
+       "id": "b",
+       "text": "<i><b>hi</b></i>"
+      },
+      {
+       "id": "c",
+       "text": "hi"
+      },
+      {
+       "id": "d",
+       "text": "<b>hi</b>"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The i tag wrapped first."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do you decorate a method that takes arguments?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use globals"
+      },
+      {
+       "id": "b",
+       "text": "Accept `*args, **kwargs` in the wrapper"
+      },
+      {
+       "id": "c",
+       "text": "Use eval"
+      },
+      {
+       "id": "d",
+       "text": "Fix the signature"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Pass them through."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What can a class-based decorator implement?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__init__` only"
+      },
+      {
+       "id": "b",
+       "text": "`__del__`"
+      },
+      {
+       "id": "c",
+       "text": "`__repr__` only"
+      },
+      {
+       "id": "d",
+       "text": "`__call__`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The instance is called like a function."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is a common use of decorators?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Defining variables"
+      },
+      {
+       "id": "b",
+       "text": "Importing modules"
+      },
+      {
+       "id": "c",
+       "text": "Printing"
+      },
+      {
+       "id": "d",
+       "text": "Logging, retries, caching and access control"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Cross-cutting concerns."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `functools.lru_cache` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Locks threads"
+      },
+      {
+       "id": "b",
+       "text": "Logs calls"
+      },
+      {
+       "id": "c",
+       "text": "Caches results by arguments"
+      },
+      {
+       "id": "d",
+       "text": "Sorts results"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A built-in decorator."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How does the decorator syntax relate to the Decorator pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are unrelated"
+      },
+      {
+       "id": "b",
+       "text": "They are identical"
+      },
+      {
+       "id": "c",
+       "text": "The pattern is a loop"
+      },
+      {
+       "id": "d",
+       "text": "Same wrapping idea; the pattern wraps objects, the syntax wraps functions"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A classic interview question."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What breaks when a wrapper forgets to return the result?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The caller gets None"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "A syntax error"
+      },
+      {
+       "id": "d",
+       "text": "A faster call"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`return fn(*a, **k)`."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How do you apply a decorator without the @ syntax?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`dec(f)` only"
+      },
+      {
+       "id": "b",
+       "text": "`f.dec()`"
+      },
+      {
+       "id": "c",
+       "text": "`f = dec(f)`"
+      },
+      {
+       "id": "d",
+       "text": "`import dec`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The same thing."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the risk of decorating with state?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster code"
+      },
+      {
+       "id": "b",
+       "text": "Shared state across calls or threads"
+      },
+      {
+       "id": "c",
+       "text": "Less memory"
+      },
+      {
+       "id": "d",
+       "text": "No risk"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Think about concurrency."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A decorator is a class"
+      },
+      {
+       "id": "b",
+       "text": "A decorator is a function that takes a function and returns a wrapper, applied once at definition"
+      },
+      {
+       "id": "c",
+       "text": "A decorator is a loop"
+      },
+      {
+       "id": "d",
+       "text": "A decorator copies functions"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Mention wraps."
+    }
+   ]
+  },
+  "python-interview-dunder-data-model": {
+   "title": "Python interview: dunder methods and the data model",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/07-dunder-methods-and-the-data-model/README.md",
+   "description": "How `__repr__`, `__eq__`, `__hash__`, `__add__`, `__lt__` and `__bool__` make your objects behave like built-ins.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is `__repr__` for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "User-friendly text only"
+      },
+      {
+       "id": "b",
+       "text": "An unambiguous developer representation"
+      },
+      {
+       "id": "c",
+       "text": "Hashing"
+      },
+      {
+       "id": "d",
+       "text": "Sorting"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Shown in lists and the REPL."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is `__str__` for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Debugging only"
+      },
+      {
+       "id": "b",
+       "text": "Hashing"
+      },
+      {
+       "id": "c",
+       "text": "A readable user representation"
+      },
+      {
+       "id": "d",
+       "text": "Copying"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Used by `print`."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which does `print(obj)` call?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__repr__` only"
+      },
+      {
+       "id": "b",
+       "text": "`__hash__`"
+      },
+      {
+       "id": "c",
+       "text": "`__len__`"
+      },
+      {
+       "id": "d",
+       "text": "`__str__`, falling back to `__repr__`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The fallback chain."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What happens if you define `__eq__` only?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The class becomes unhashable"
+      },
+      {
+       "id": "b",
+       "text": "Hashing still works"
+      },
+      {
+       "id": "c",
+       "text": "Sorting breaks"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Define `__hash__` too."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What must be true of equal objects?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Different hashes"
+      },
+      {
+       "id": "b",
+       "text": "Different ids"
+      },
+      {
+       "id": "c",
+       "text": "Different types"
+      },
+      {
+       "id": "d",
+       "text": "They must have equal hashes"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The hash contract."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `__add__` enable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The `-` operator"
+      },
+      {
+       "id": "b",
+       "text": "The `+` operator"
+      },
+      {
+       "id": "c",
+       "text": "Printing"
+      },
+      {
+       "id": "d",
+       "text": "Copying"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Return a new object."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What should a binary operator return for an unsupported type?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`NotImplemented`"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "Raise always"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Lets Python try the other operand."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `__lt__` enable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Printing"
+      },
+      {
+       "id": "b",
+       "text": "Sorting and `<` comparison"
+      },
+      {
+       "id": "c",
+       "text": "Hashing"
+      },
+      {
+       "id": "d",
+       "text": "Copying"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Plus `total_ordering` for the rest."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `__bool__` control?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Printing"
+      },
+      {
+       "id": "b",
+       "text": "Hashing"
+      },
+      {
+       "id": "c",
+       "text": "Truthiness in `if obj:`"
+      },
+      {
+       "id": "d",
+       "text": "Sorting"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Falls back to `__len__`."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `__len__` enable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`len(obj)`"
+      },
+      {
+       "id": "b",
+       "text": "`str(obj)`"
+      },
+      {
+       "id": "c",
+       "text": "`hash(obj)`"
+      },
+      {
+       "id": "d",
+       "text": "`obj + 1`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Also affects truthiness."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `__getitem__` enable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Indexing with `obj[i]` and iteration"
+      },
+      {
+       "id": "b",
+       "text": "Printing"
+      },
+      {
+       "id": "c",
+       "text": "Hashing"
+      },
+      {
+       "id": "d",
+       "text": "Copying"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A sequence-like object."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `__call__` enable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Printing"
+      },
+      {
+       "id": "b",
+       "text": "Sorting"
+      },
+      {
+       "id": "c",
+       "text": "Hashing"
+      },
+      {
+       "id": "d",
+       "text": "Calling the instance like a function"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Used by class-based decorators."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `__enter__/__exit__` enable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting"
+      },
+      {
+       "id": "b",
+       "text": "Hashing"
+      },
+      {
+       "id": "c",
+       "text": "Use in a `with` statement"
+      },
+      {
+       "id": "d",
+       "text": "Printing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Context managers."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `__iter__` enable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hashing"
+      },
+      {
+       "id": "b",
+       "text": "Printing"
+      },
+      {
+       "id": "c",
+       "text": "Use in a `for` loop"
+      },
+      {
+       "id": "d",
+       "text": "Copying"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Return an iterator."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why return a new object from `__add__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "To use memory"
+      },
+      {
+       "id": "d",
+       "text": "Operators should not mutate their operands"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Value-object style."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dunders are private"
+      },
+      {
+       "id": "b",
+       "text": "Dunder methods hook your class into Python syntax; keep eq and hash consistent"
+      },
+      {
+       "id": "c",
+       "text": "Dunders are decorators"
+      },
+      {
+       "id": "d",
+       "text": "Dunders are threads"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Show Money."
+    }
+   ]
+  },
+  "python-interview-exceptions": {
+   "title": "Python interview: exceptions done right",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/12-exceptions-done-right/README.md",
+   "description": "`try`/`except`/`else`/`finally`, chaining with `from`, and catching narrowly.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "When does `finally` run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only on errors"
+      },
+      {
+       "id": "b",
+       "text": "Always, even after return or an exception"
+      },
+      {
+       "id": "c",
+       "text": "Only on success"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Cleanup code."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "When does `else` run in try/except?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When an error occurred"
+      },
+      {
+       "id": "b",
+       "text": "Always"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "When the try block raised nothing"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Separates success code."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why avoid a bare `except:`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slow"
+      },
+      {
+       "id": "b",
+       "text": "It hides bugs and catches KeyboardInterrupt"
+      },
+      {
+       "id": "c",
+       "text": "It is invalid syntax"
+      },
+      {
+       "id": "d",
+       "text": "It uses memory"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Catch specific types."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `raise X from e` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Chains the original error as the cause"
+      },
+      {
+       "id": "b",
+       "text": "Deletes e"
+      },
+      {
+       "id": "c",
+       "text": "Retries"
+      },
+      {
+       "id": "d",
+       "text": "Logs only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`__cause__` is set."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is `__context__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The cause"
+      },
+      {
+       "id": "b",
+       "text": "The class"
+      },
+      {
+       "id": "c",
+       "text": "The exception being handled when another was raised"
+      },
+      {
+       "id": "d",
+       "text": "The traceback"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Implicit chaining."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which is the base of most exceptions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "BaseException only"
+      },
+      {
+       "id": "b",
+       "text": "Error"
+      },
+      {
+       "id": "c",
+       "text": "Warning"
+      },
+      {
+       "id": "d",
+       "text": "Exception"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "BaseException includes system exits."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `except (A, B) as e` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Catches both together"
+      },
+      {
+       "id": "b",
+       "text": "Raises"
+      },
+      {
+       "id": "c",
+       "text": "Catches either type"
+      },
+      {
+       "id": "d",
+       "text": "Retries"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A tuple of types."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why define custom exceptions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is required"
+      },
+      {
+       "id": "b",
+       "text": "It is faster"
+      },
+      {
+       "id": "c",
+       "text": "Callers can catch your domain's errors precisely"
+      },
+      {
+       "id": "d",
+       "text": "It avoids classes"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`class PaymentError(Exception)`."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is EAFP?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Check everything first"
+      },
+      {
+       "id": "b",
+       "text": "Easier to ask forgiveness than permission: try then handle"
+      },
+      {
+       "id": "c",
+       "text": "A loop"
+      },
+      {
+       "id": "d",
+       "text": "A decorator"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Pythonic style."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is LBYL?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Look before you leap: check first"
+      },
+      {
+       "id": "b",
+       "text": "Try first"
+      },
+      {
+       "id": "c",
+       "text": "A decorator"
+      },
+      {
+       "id": "d",
+       "text": "A class"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use when failure is common."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does a finally with return do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It can override the earlier return or swallow errors"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "Raises"
+      },
+      {
+       "id": "d",
+       "text": "Logs"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Avoid returning in finally."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `raise` alone do inside except?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Raises a new one"
+      },
+      {
+       "id": "b",
+       "text": "Ignores it"
+      },
+      {
+       "id": "c",
+       "text": "Ends the program"
+      },
+      {
+       "id": "d",
+       "text": "Re-raises the current exception"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Keeps the traceback."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How should you log an exception?",
+     "options": [
+      {
+       "id": "a",
+       "text": "print only"
+      },
+      {
+       "id": "b",
+       "text": "Ignore it"
+      },
+      {
+       "id": "c",
+       "text": "Swallow it"
+      },
+      {
+       "id": "d",
+       "text": "With the traceback, e.g. `logging.exception`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Context for debugging."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is an exception group?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list of strings"
+      },
+      {
+       "id": "b",
+       "text": "A class group"
+      },
+      {
+       "id": "c",
+       "text": "Several exceptions raised together, handled with `except*`"
+      },
+      {
+       "id": "d",
+       "text": "A decorator"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Python 3.11 and later."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why not use exceptions in a hot loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Raising and catching is slower than a check"
+      },
+      {
+       "id": "b",
+       "text": "It is invalid"
+      },
+      {
+       "id": "c",
+       "text": "It uses locks"
+      },
+      {
+       "id": "d",
+       "text": "It is unsafe"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Prefer `dict.get`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Catch everything"
+      },
+      {
+       "id": "b",
+       "text": "Catch narrowly, chain with from, clean up in finally"
+      },
+      {
+       "id": "c",
+       "text": "Never use finally"
+      },
+      {
+       "id": "d",
+       "text": "Hide errors"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Mention else."
+    }
+   ]
+  },
+  "python-interview-functions-closures-scope": {
+   "title": "Python interview: functions, *args/**kwargs, closures and scope",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/03-functions-args-kwargs-closures-and-scope/README.md",
+   "description": "Argument passing, late-binding closures, `nonlocal` and the LEGB lookup.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is `*args` inside a function?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list of keywords"
+      },
+      {
+       "id": "b",
+       "text": "A dict"
+      },
+      {
+       "id": "c",
+       "text": "A tuple of extra positional arguments"
+      },
+      {
+       "id": "d",
+       "text": "A set"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Collected by position."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is `**kwargs`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A dict of extra keyword arguments"
+      },
+      {
+       "id": "b",
+       "text": "A tuple"
+      },
+      {
+       "id": "c",
+       "text": "A list"
+      },
+      {
+       "id": "d",
+       "text": "A string"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Collected by name."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is a closure?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A class with slots"
+      },
+      {
+       "id": "b",
+       "text": "A module"
+      },
+      {
+       "id": "c",
+       "text": "A loop"
+      },
+      {
+       "id": "d",
+       "text": "A function that remembers variables from its enclosing scope"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The variables outlive the outer call."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why do lambdas created in a loop all return the last value?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lambdas are cached"
+      },
+      {
+       "id": "b",
+       "text": "A Python bug"
+      },
+      {
+       "id": "c",
+       "text": "They look up the variable when called, after the loop ended"
+      },
+      {
+       "id": "d",
+       "text": "They share a thread"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Late binding."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How do you fix it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bind the value as a default argument"
+      },
+      {
+       "id": "b",
+       "text": "Use global"
+      },
+      {
+       "id": "c",
+       "text": "Use eval"
+      },
+      {
+       "id": "d",
+       "text": "Make the loop longer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`lambda i=i: i`."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `nonlocal` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Makes a global"
+      },
+      {
+       "id": "b",
+       "text": "Lets an inner function rebind an enclosing variable"
+      },
+      {
+       "id": "c",
+       "text": "Creates a class"
+      },
+      {
+       "id": "d",
+       "text": "Freezes a variable"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Needed for `n += 1` in a closure."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `global` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lets a function rebind a module-level name"
+      },
+      {
+       "id": "b",
+       "text": "Makes a closure"
+      },
+      {
+       "id": "c",
+       "text": "Imports a module"
+      },
+      {
+       "id": "d",
+       "text": "Deletes a name"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use sparingly."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the LEGB rule?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A sorting order"
+      },
+      {
+       "id": "b",
+       "text": "Local, Enclosing, Global, Built-in lookup order"
+      },
+      {
+       "id": "c",
+       "text": "A type order"
+      },
+      {
+       "id": "d",
+       "text": "An import order"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Names resolve inside out."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `UnboundLocalError` mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A missing import"
+      },
+      {
+       "id": "b",
+       "text": "A type error"
+      },
+      {
+       "id": "c",
+       "text": "A syntax error"
+      },
+      {
+       "id": "d",
+       "text": "A name was assigned in the function but used before assignment"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Assignment makes it local."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Are arguments passed by value or reference?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always by value"
+      },
+      {
+       "id": "b",
+       "text": "Always copied"
+      },
+      {
+       "id": "c",
+       "text": "By assignment: the function gets a name for the same object"
+      },
+      {
+       "id": "d",
+       "text": "By pointer arithmetic"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Mutating a list argument is visible outside."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `def f(a, /, b, *, c)` mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All positional"
+      },
+      {
+       "id": "b",
+       "text": "a is positional-only, c is keyword-only"
+      },
+      {
+       "id": "c",
+       "text": "All keyword"
+      },
+      {
+       "id": "d",
+       "text": "Invalid syntax"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The markers `/` and `*`."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does a counter closure keep?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One shared n for all"
+      },
+      {
+       "id": "b",
+       "text": "No state"
+      },
+      {
+       "id": "c",
+       "text": "A global"
+      },
+      {
+       "id": "d",
+       "text": "Its own `n` per created counter"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Two counters are independent."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What are first-class functions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Functions can be passed, returned and stored like values"
+      },
+      {
+       "id": "b",
+       "text": "Functions with the first line"
+      },
+      {
+       "id": "c",
+       "text": "Functions in classes only"
+      },
+      {
+       "id": "d",
+       "text": "Compiled functions"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Enables decorators."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How do you call `f(*[1, 2], **{'a': 3})`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A syntax error"
+      },
+      {
+       "id": "b",
+       "text": "Unpacking a list and a dict into arguments"
+      },
+      {
+       "id": "c",
+       "text": "A copy"
+      },
+      {
+       "id": "d",
+       "text": "A decorator"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The reverse of collecting."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is a pure function?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A function without arguments"
+      },
+      {
+       "id": "b",
+       "text": "A function with a decorator"
+      },
+      {
+       "id": "c",
+       "text": "Same input, same output, no side effects"
+      },
+      {
+       "id": "d",
+       "text": "A fast function"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Easy to test."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Closures copy values"
+      },
+      {
+       "id": "b",
+       "text": "Lambdas are classes"
+      },
+      {
+       "id": "c",
+       "text": "Scope is dynamic"
+      },
+      {
+       "id": "d",
+       "text": "Closures capture variables, not values; use a default or functools.partial to freeze one"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show the loop example."
+    }
+   ]
+  },
+  "python-interview-gil-threads-processes": {
+   "title": "Python interview: the GIL, threads, processes and asyncio",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/README.md",
+   "description": "What the GIL does and does not protect, and which tool fits which kind of work.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does the GIL allow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All threads at once"
+      },
+      {
+       "id": "b",
+       "text": "One thread executing Python bytecode at a time"
+      },
+      {
+       "id": "c",
+       "text": "Only processes"
+      },
+      {
+       "id": "d",
+       "text": "No threads"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "In CPython."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "When do threads help despite the GIL?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For CPU-bound math"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "For I/O-bound work"
+      },
+      {
+       "id": "d",
+       "text": "For sorting only"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Waiting releases the GIL."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What helps CPU-bound work?",
+     "options": [
+      {
+       "id": "a",
+       "text": "More threads"
+      },
+      {
+       "id": "b",
+       "text": "Multiple processes"
+      },
+      {
+       "id": "c",
+       "text": "More globals"
+      },
+      {
+       "id": "d",
+       "text": "A bigger list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`multiprocessing` or a process pool."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Does the GIL make `total += 1` atomic?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No, it is read, add and write"
+      },
+      {
+       "id": "b",
+       "text": "Yes always"
+      },
+      {
+       "id": "c",
+       "text": "Only for ints"
+      },
+      {
+       "id": "d",
+       "text": "Only in 3.12"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use a lock."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does a `Lock` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Speeds up threads"
+      },
+      {
+       "id": "b",
+       "text": "Lets one thread at a time enter a critical section"
+      },
+      {
+       "id": "c",
+       "text": "Copies data"
+      },
+      {
+       "id": "d",
+       "text": "Starts a process"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Mutual exclusion."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is a race condition?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A fast loop"
+      },
+      {
+       "id": "b",
+       "text": "A syntax error"
+      },
+      {
+       "id": "c",
+       "text": "A deadlock only"
+      },
+      {
+       "id": "d",
+       "text": "Results depend on timing of threads"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Shared state without protection."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is a deadlock?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Threads wait on each other's locks forever"
+      },
+      {
+       "id": "b",
+       "text": "A fast program"
+      },
+      {
+       "id": "c",
+       "text": "A copy"
+      },
+      {
+       "id": "d",
+       "text": "A race"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Always take locks in one order."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `ThreadPoolExecutor.map` return order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Completion order"
+      },
+      {
+       "id": "b",
+       "text": "Input order"
+      },
+      {
+       "id": "c",
+       "text": "Random"
+      },
+      {
+       "id": "d",
+       "text": "Reversed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Results are yielded in order."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is asyncio?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cooperative single-thread concurrency using await"
+      },
+      {
+       "id": "b",
+       "text": "Multiple processes"
+      },
+      {
+       "id": "c",
+       "text": "A GIL replacement"
+      },
+      {
+       "id": "d",
+       "text": "A thread library"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Good for many I/O waits."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `await` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Blocks the whole program"
+      },
+      {
+       "id": "b",
+       "text": "Starts a process"
+      },
+      {
+       "id": "c",
+       "text": "Yields control to the event loop while waiting"
+      },
+      {
+       "id": "d",
+       "text": "Copies data"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Lets other tasks run."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is multiprocessing's cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Process start-up and data passing between processes"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "GIL contention"
+      },
+      {
+       "id": "d",
+       "text": "Less memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pickle and copy."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `threading.active_count()` show at the end of the example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Only the main thread remains."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is thread-local data?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Shared data"
+      },
+      {
+       "id": "b",
+       "text": "A global"
+      },
+      {
+       "id": "c",
+       "text": "A process"
+      },
+      {
+       "id": "d",
+       "text": "Data separate for each thread"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`threading.local()`."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a queue.Queue used for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting"
+      },
+      {
+       "id": "b",
+       "text": "Copying"
+      },
+      {
+       "id": "c",
+       "text": "Hashing"
+      },
+      {
+       "id": "d",
+       "text": "Thread-safe communication between threads"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Producer and consumer."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the free-threaded build?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A new language"
+      },
+      {
+       "id": "b",
+       "text": "A package"
+      },
+      {
+       "id": "c",
+       "text": "An experimental CPython without the GIL"
+      },
+      {
+       "id": "d",
+       "text": "A debugger"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Still maturing."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The GIL removes races"
+      },
+      {
+       "id": "b",
+       "text": "Threads are always faster"
+      },
+      {
+       "id": "c",
+       "text": "GIL means one thread at a time; threads for I/O, processes for CPU, locks for shared state"
+      },
+      {
+       "id": "d",
+       "text": "Processes share memory"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Mention asyncio."
+    }
+   ]
+  },
+  "python-interview-how-python-runs": {
+   "title": "Python interview: how Python runs your code",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/01-how-python-runs-your-code/README.md",
+   "description": "Compilation to bytecode, what runs at import and at definition time, and what the interpreter does for you.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does CPython do with source code first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Interprets text line by line"
+      },
+      {
+       "id": "b",
+       "text": "Converts it to machine code"
+      },
+      {
+       "id": "c",
+       "text": "Sends it to a server"
+      },
+      {
+       "id": "d",
+       "text": "Compiles it to bytecode"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The VM then runs the bytecode."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "When is a default argument evaluated?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On every call"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "At import of the caller"
+      },
+      {
+       "id": "d",
+       "text": "Once, when the function is defined"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "That is why `[]` defaults are shared."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `def` do when the line is reached?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Calls the function"
+      },
+      {
+       "id": "b",
+       "text": "Creates a function object and binds the name"
+      },
+      {
+       "id": "c",
+       "text": "Compiles the file again"
+      },
+      {
+       "id": "d",
+       "text": "Nothing until imported"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Definition is an executable statement."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What happens when a module is imported a second time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The cached module in sys.modules is reused"
+      },
+      {
+       "id": "b",
+       "text": "The body runs again"
+      },
+      {
+       "id": "c",
+       "text": "It is deleted"
+      },
+      {
+       "id": "d",
+       "text": "It raises"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Top-level code runs once."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When are names inside a function body resolved?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At definition time"
+      },
+      {
+       "id": "b",
+       "text": "At compile time of the caller"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "At call time"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Late binding."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is a `.pyc` file?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A package"
+      },
+      {
+       "id": "b",
+       "text": "Cached bytecode of a module"
+      },
+      {
+       "id": "c",
+       "text": "A config file"
+      },
+      {
+       "id": "d",
+       "text": "A type stub"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It speeds up later imports."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `if __name__ == '__main__':` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Runs on every import"
+      },
+      {
+       "id": "b",
+       "text": "Disables imports"
+      },
+      {
+       "id": "c",
+       "text": "Runs code only when the file is executed directly"
+      },
+      {
+       "id": "d",
+       "text": "Compiles the file"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A module imported elsewhere has another `__name__`."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Is Python purely interpreted?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It compiles to bytecode and then interprets it"
+      },
+      {
+       "id": "b",
+       "text": "Yes, no compilation at all"
+      },
+      {
+       "id": "c",
+       "text": "It compiles to native code always"
+      },
+      {
+       "id": "d",
+       "text": "It is compiled by the OS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A common interview trap."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the REPL?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A package manager"
+      },
+      {
+       "id": "b",
+       "text": "An interactive read-eval-print loop"
+      },
+      {
+       "id": "c",
+       "text": "A linter"
+      },
+      {
+       "id": "d",
+       "text": "A compiler flag"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Handy for experiments."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `python -m module` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Installs it"
+      },
+      {
+       "id": "b",
+       "text": "Runs a module as a script using the import system"
+      },
+      {
+       "id": "c",
+       "text": "Deletes it"
+      },
+      {
+       "id": "d",
+       "text": "Compiles it to C"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`__name__` is `__main__`."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the GIL's relation to the interpreter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "CPython lets one thread run bytecode at a time"
+      },
+      {
+       "id": "b",
+       "text": "It speeds up threads"
+      },
+      {
+       "id": "c",
+       "text": "It is a compiler"
+      },
+      {
+       "id": "d",
+       "text": "It is a package"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Covered in lesson 14."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What are the first lines in the puzzle output?",
+     "options": [
+      {
+       "id": "a",
+       "text": "module starts, then the default message"
+      },
+      {
+       "id": "b",
+       "text": "def finished first"
+      },
+      {
+       "id": "c",
+       "text": "body runs first"
+      },
+      {
+       "id": "d",
+       "text": "nothing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Top-level statements run in order."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many times does the default print in the puzzle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Twice"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Three times"
+      },
+      {
+       "id": "d",
+       "text": "Once"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "At def time."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the safe pattern for a mutable default?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use a global"
+      },
+      {
+       "id": "b",
+       "text": "Use a tuple always"
+      },
+      {
+       "id": "c",
+       "text": "Use None and create the object inside"
+      },
+      {
+       "id": "d",
+       "text": "Use eval"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`def f(x=None): x = [] if x is None else x`."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which statement is true about top-level code in a module?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It never executes"
+      },
+      {
+       "id": "b",
+       "text": "It executes at every call"
+      },
+      {
+       "id": "c",
+       "text": "It executes during the first import"
+      },
+      {
+       "id": "d",
+       "text": "It executes at compile time of other modules"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Keep it light."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python is only interpreted"
+      },
+      {
+       "id": "b",
+       "text": "Python is only compiled"
+      },
+      {
+       "id": "c",
+       "text": "Source is compiled to bytecode; def and import run code once at definition and first import"
+      },
+      {
+       "id": "d",
+       "text": "Python needs a build step"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Mention the default-argument consequence."
+    }
+   ]
+  },
+  "python-interview-inheritance-super-mro": {
+   "title": "Python interview: inheritance, super() and the MRO",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/08-inheritance-super-and-the-mro/README.md",
+   "description": "Cooperative `super()` and how Python orders parents in a diamond.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `super()` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The parent class always"
+      },
+      {
+       "id": "b",
+       "text": "The instance copy"
+      },
+      {
+       "id": "c",
+       "text": "The module"
+      },
+      {
+       "id": "d",
+       "text": "A proxy to the next class in the MRO"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Not just the direct parent."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the MRO?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A memory region"
+      },
+      {
+       "id": "b",
+       "text": "A module registry"
+      },
+      {
+       "id": "c",
+       "text": "The method resolution order"
+      },
+      {
+       "id": "d",
+       "text": "A type of loop"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The order Python searches classes."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How do you see it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`Class.__mro__`"
+      },
+      {
+       "id": "b",
+       "text": "`Class.__dict__`"
+      },
+      {
+       "id": "c",
+       "text": "`dir()` only"
+      },
+      {
+       "id": "d",
+       "text": "`id(Class)`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Also `Class.mro()`."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What algorithm computes it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Alphabetical sort"
+      },
+      {
+       "id": "b",
+       "text": "Random"
+      },
+      {
+       "id": "c",
+       "text": "C3 linearization"
+      },
+      {
+       "id": "d",
+       "text": "Depth-first only"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It keeps parents in order."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the MRO of the diamond D(B, C)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "D, B, A, C, object"
+      },
+      {
+       "id": "b",
+       "text": "D, A, B, C"
+      },
+      {
+       "id": "c",
+       "text": "D, B, C, A, object"
+      },
+      {
+       "id": "d",
+       "text": "D, C, B, A"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A comes after both B and C."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How many times does A's `__init__` run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Twice"
+      },
+      {
+       "id": "b",
+       "text": "Three times"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "Once"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Cooperative super."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What happens if B calls `A.__init__(self)` directly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "C is skipped in the chain"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "A runs twice"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use `super()` consistently."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why forward `**kw` in `__init__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To save memory"
+      },
+      {
+       "id": "b",
+       "text": "To sort arguments"
+      },
+      {
+       "id": "c",
+       "text": "To copy them"
+      },
+      {
+       "id": "d",
+       "text": "So every class in the chain receives what it needs"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Cooperative design."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does the C# language do instead of multiple class inheritance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Allows many base classes"
+      },
+      {
+       "id": "b",
+       "text": "Allows one base class and many interfaces"
+      },
+      {
+       "id": "c",
+       "text": "Forbids interfaces"
+      },
+      {
+       "id": "d",
+       "text": "Uses an MRO"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "That avoids the diamond."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is a mixin?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A big base class"
+      },
+      {
+       "id": "b",
+       "text": "A test double"
+      },
+      {
+       "id": "c",
+       "text": "A database"
+      },
+      {
+       "id": "d",
+       "text": "A small class that adds one capability"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "No conflicting state."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What error occurs when no consistent MRO exists?",
+     "options": [
+      {
+       "id": "a",
+       "text": "KeyError"
+      },
+      {
+       "id": "b",
+       "text": "ValueError"
+      },
+      {
+       "id": "c",
+       "text": "TypeError"
+      },
+      {
+       "id": "d",
+       "text": "IndexError"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Order conflict in the bases."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "When does a subclass override a method?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When it defines the same name earlier in the MRO"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Only with a decorator"
+      },
+      {
+       "id": "d",
+       "text": "Only for dunders"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Lookup finds the first match."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `isinstance(x, Base)` check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Whether x's class has Base in its MRO"
+      },
+      {
+       "id": "b",
+       "text": "Whether x equals Base"
+      },
+      {
+       "id": "c",
+       "text": "Whether names match"
+      },
+      {
+       "id": "d",
+       "text": "Whether x is a list"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Subclass instances count."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the Liskov check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Child has more fields"
+      },
+      {
+       "id": "b",
+       "text": "Code for the base must still work with the subclass"
+      },
+      {
+       "id": "c",
+       "text": "Child has fewer methods"
+      },
+      {
+       "id": "d",
+       "text": "Same file"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Substitutability."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why prefer composition?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is always faster"
+      },
+      {
+       "id": "b",
+       "text": "It avoids fragile hierarchies and diamonds"
+      },
+      {
+       "id": "c",
+       "text": "It uses less memory"
+      },
+      {
+       "id": "d",
+       "text": "It is required"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Has-a over is-a."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "super() is the parent"
+      },
+      {
+       "id": "b",
+       "text": "super() follows the MRO, so cooperative inheritance runs each class once"
+      },
+      {
+       "id": "c",
+       "text": "MRO is random"
+      },
+      {
+       "id": "d",
+       "text": "Diamonds are forbidden"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Show D, B, C, A."
+    }
+   ]
+  },
+  "python-interview-iterators-generators": {
+   "title": "Python interview: iterators, generators and yield",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/05-iterators-generators-and-yield/README.md",
+   "description": "The iterator protocol, lazy generators, `yield from` and why generators are single-use.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does an iterable provide?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__iter__`, which returns an iterator"
+      },
+      {
+       "id": "b",
+       "text": "`__next__` only"
+      },
+      {
+       "id": "c",
+       "text": "`__len__`"
+      },
+      {
+       "id": "d",
+       "text": "`__call__`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Lists and generators are iterables."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does an iterator provide?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__next__` and `__iter__`"
+      },
+      {
+       "id": "b",
+       "text": "`__getitem__` only"
+      },
+      {
+       "id": "c",
+       "text": "`__init__` only"
+      },
+      {
+       "id": "d",
+       "text": "`__del__`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It tracks its position."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `next` raise when finished?",
+     "options": [
+      {
+       "id": "a",
+       "text": "KeyError"
+      },
+      {
+       "id": "b",
+       "text": "StopIteration"
+      },
+      {
+       "id": "c",
+       "text": "ValueError"
+      },
+      {
+       "id": "d",
+       "text": "IndexError"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The for loop catches it."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "When does a generator's body start running?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When created"
+      },
+      {
+       "id": "b",
+       "text": "At import"
+      },
+      {
+       "id": "c",
+       "text": "At exit"
+      },
+      {
+       "id": "d",
+       "text": "On the first `next`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Creation runs nothing."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `yield` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ends the program"
+      },
+      {
+       "id": "b",
+       "text": "Copies a list"
+      },
+      {
+       "id": "c",
+       "text": "Raises an error"
+      },
+      {
+       "id": "d",
+       "text": "Returns a value and pauses, keeping local state"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Resumes on the next call."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Can you iterate a generator twice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes always"
+      },
+      {
+       "id": "b",
+       "text": "No, it is exhausted after one pass"
+      },
+      {
+       "id": "c",
+       "text": "Yes with `reset()`"
+      },
+      {
+       "id": "d",
+       "text": "Only in a loop"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Create a new one."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `yield from x` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies x"
+      },
+      {
+       "id": "b",
+       "text": "Sorts x"
+      },
+      {
+       "id": "c",
+       "text": "Raises"
+      },
+      {
+       "id": "d",
+       "text": "Delegates and yields all values from x"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Simplifies nested generators."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a generator expression?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list"
+      },
+      {
+       "id": "b",
+       "text": "A dict"
+      },
+      {
+       "id": "c",
+       "text": "`(x * x for x in range(4))`, lazy like a generator"
+      },
+      {
+       "id": "d",
+       "text": "A set"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Parentheses, not brackets."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why use a generator for a huge file?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It streams without loading everything into memory"
+      },
+      {
+       "id": "b",
+       "text": "It is always faster"
+      },
+      {
+       "id": "c",
+       "text": "It sorts the file"
+      },
+      {
+       "id": "d",
+       "text": "It compresses the file"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Memory stays small."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `sum(x * x for x in range(4))` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "30"
+      },
+      {
+       "id": "b",
+       "text": "14"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "16"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "0 + 1 + 4 + 9."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is `iter(obj)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies obj"
+      },
+      {
+       "id": "b",
+       "text": "Sorts obj"
+      },
+      {
+       "id": "c",
+       "text": "Locks obj"
+      },
+      {
+       "id": "d",
+       "text": "Calls `obj.__iter__()`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The start of a for loop."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does a `for` loop call repeatedly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`len`"
+      },
+      {
+       "id": "b",
+       "text": "`str`"
+      },
+      {
+       "id": "c",
+       "text": "`next` on the iterator"
+      },
+      {
+       "id": "d",
+       "text": "`hash`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Until StopIteration."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is a risk when a generator holds a resource?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster code"
+      },
+      {
+       "id": "b",
+       "text": "It may leave a file open if not finished"
+      },
+      {
+       "id": "c",
+       "text": "Less memory"
+      },
+      {
+       "id": "d",
+       "text": "No risk"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use `with` inside or close it."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `itertools.islice` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorts it"
+      },
+      {
+       "id": "b",
+       "text": "Copies it"
+      },
+      {
+       "id": "c",
+       "text": "Takes a slice of any iterator lazily"
+      },
+      {
+       "id": "d",
+       "text": "Locks it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Useful for infinite streams."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does the list `[x for x in g]` do to a generator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Resets it"
+      },
+      {
+       "id": "b",
+       "text": "Copies it"
+      },
+      {
+       "id": "c",
+       "text": "Consumes it"
+      },
+      {
+       "id": "d",
+       "text": "Sorts it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It cannot be reused."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Generators are lazy, single-use iterators written with yield"
+      },
+      {
+       "id": "b",
+       "text": "Generators are lists"
+      },
+      {
+       "id": "c",
+       "text": "Generators are classes only"
+      },
+      {
+       "id": "d",
+       "text": "Generators are threads"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Mention memory."
+    }
+   ]
+  },
+  "python-interview-memory-gc-performance": {
+   "title": "Python interview: memory, garbage collection and performance",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/13-memory-garbage-collection-and-performance/README.md",
+   "description": "Reference counting, the cycle collector, weak references and choosing the right data structure.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How does CPython mainly free memory?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only a nightly sweep"
+      },
+      {
+       "id": "b",
+       "text": "The OS"
+      },
+      {
+       "id": "c",
+       "text": "Reference counting"
+      },
+      {
+       "id": "d",
+       "text": "Manual free"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Counts drop to zero."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does the cyclic GC handle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every object"
+      },
+      {
+       "id": "b",
+       "text": "Integers only"
+      },
+      {
+       "id": "c",
+       "text": "Strings only"
+      },
+      {
+       "id": "d",
+       "text": "Reference cycles"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Objects referring to each other."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is a weak reference?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A frozen reference"
+      },
+      {
+       "id": "b",
+       "text": "A reference that does not keep the object alive"
+      },
+      {
+       "id": "c",
+       "text": "A copy"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`weakref.ref(obj)`."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does a weakref return after the object is freed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The object"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "A copy"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Check before use."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why is `x in set` faster than `x in list`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sets are sorted"
+      },
+      {
+       "id": "b",
+       "text": "Hashing gives average constant time instead of a scan"
+      },
+      {
+       "id": "c",
+       "text": "Lists are slow always"
+      },
+      {
+       "id": "d",
+       "text": "Sets use less memory"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "O(1) versus O(n)."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `__del__` run on?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Just before an object is destroyed, at an unpredictable time in other implementations"
+      },
+      {
+       "id": "b",
+       "text": "Every call"
+      },
+      {
+       "id": "c",
+       "text": "Import"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Do not rely on it for cleanup."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `sys.getrefcount` show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The memory size"
+      },
+      {
+       "id": "b",
+       "text": "The id"
+      },
+      {
+       "id": "c",
+       "text": "The type"
+      },
+      {
+       "id": "d",
+       "text": "The current reference count"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Includes a temporary reference."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a memory leak in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Objects kept alive by forgotten references"
+      },
+      {
+       "id": "b",
+       "text": "A segfault"
+      },
+      {
+       "id": "c",
+       "text": "A syntax error"
+      },
+      {
+       "id": "d",
+       "text": "A typo"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Caches and globals are typical."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `__slots__` do for memory?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Frees the GC"
+      },
+      {
+       "id": "b",
+       "text": "Adds a cache"
+      },
+      {
+       "id": "c",
+       "text": "Removes the per-instance dict"
+      },
+      {
+       "id": "d",
+       "text": "Copies objects"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Many small objects."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does a generator save compared with a list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "CPU always"
+      },
+      {
+       "id": "b",
+       "text": "Disk"
+      },
+      {
+       "id": "c",
+       "text": "Memory, since items are produced lazily"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Streaming."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What tool measures small snippets?",
+     "options": [
+      {
+       "id": "a",
+       "text": "print"
+      },
+      {
+       "id": "b",
+       "text": "pip"
+      },
+      {
+       "id": "c",
+       "text": "black"
+      },
+      {
+       "id": "d",
+       "text": "timeit"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Repeats to reduce noise."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What tool finds hot spots in a program?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A linter"
+      },
+      {
+       "id": "b",
+       "text": "A formatter"
+      },
+      {
+       "id": "c",
+       "text": "A profiler such as cProfile"
+      },
+      {
+       "id": "d",
+       "text": "A type checker"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Measure first."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is the first optimisation to consider?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rewriting in C"
+      },
+      {
+       "id": "b",
+       "text": "Removing comments"
+      },
+      {
+       "id": "c",
+       "text": "Using globals"
+      },
+      {
+       "id": "d",
+       "text": "A better algorithm or data structure"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Big-O beats micro-tuning."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `copy.deepcopy` cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Time and memory proportional to the object graph"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "Constant time"
+      },
+      {
+       "id": "d",
+       "text": "Only disk"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Avoid in hot paths."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does interning do for small strings and ints?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies them"
+      },
+      {
+       "id": "b",
+       "text": "Shares one object for equal values"
+      },
+      {
+       "id": "c",
+       "text": "Freezes them"
+      },
+      {
+       "id": "d",
+       "text": "Deletes them"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A built-in flyweight."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reference counting plus a cycle collector; choose data structures first, measure before tuning"
+      },
+      {
+       "id": "b",
+       "text": "Python never frees memory"
+      },
+      {
+       "id": "c",
+       "text": "GC runs every line"
+      },
+      {
+       "id": "d",
+       "text": "Always rewrite in C"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Mention weakref."
+    }
+   ]
+  },
+  "python-interview-metaclasses-descriptors": {
+   "title": "Python interview: metaclasses, descriptors and property",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/16-metaclasses-descriptors-and-property/README.md",
+   "description": "How attribute access is customised and how classes themselves are created.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is a descriptor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A docstring"
+      },
+      {
+       "id": "b",
+       "text": "An object with `__get__`, `__set__` or `__delete__` on a class"
+      },
+      {
+       "id": "c",
+       "text": "A decorator only"
+      },
+      {
+       "id": "d",
+       "text": "A module"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It controls attribute access."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is `property`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A keyword"
+      },
+      {
+       "id": "b",
+       "text": "A module"
+      },
+      {
+       "id": "c",
+       "text": "A built-in descriptor"
+      },
+      {
+       "id": "d",
+       "text": "A metaclass"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Getter, setter, deleter."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why are methods descriptors?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are classes"
+      },
+      {
+       "id": "b",
+       "text": "They are metaclasses"
+      },
+      {
+       "id": "c",
+       "text": "Functions bind `self` through `__get__`"
+      },
+      {
+       "id": "d",
+       "text": "They are modules"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "How bound methods appear."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `__set_name__` give a descriptor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The class size"
+      },
+      {
+       "id": "b",
+       "text": "A copy"
+      },
+      {
+       "id": "c",
+       "text": "The module"
+      },
+      {
+       "id": "d",
+       "text": "The attribute name it was assigned to"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Used for storage keys."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is a metaclass?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A parent class"
+      },
+      {
+       "id": "b",
+       "text": "The class of a class"
+      },
+      {
+       "id": "c",
+       "text": "A module"
+      },
+      {
+       "id": "d",
+       "text": "A decorator"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`type` by default."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the default metaclass?",
+     "options": [
+      {
+       "id": "a",
+       "text": "object"
+      },
+      {
+       "id": "b",
+       "text": "type"
+      },
+      {
+       "id": "c",
+       "text": "ABC"
+      },
+      {
+       "id": "d",
+       "text": "Meta"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Classes are instances of type."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `type('X', (), {})` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Creates an instance"
+      },
+      {
+       "id": "b",
+       "text": "Imports X"
+      },
+      {
+       "id": "c",
+       "text": "Deletes X"
+      },
+      {
+       "id": "d",
+       "text": "Creates a new class dynamically"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Name, bases, namespace."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "When does a metaclass `__new__` run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When an instance is created"
+      },
+      {
+       "id": "b",
+       "text": "At exit"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "When the class is created"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "At class definition."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a lighter alternative to a metaclass?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A global"
+      },
+      {
+       "id": "b",
+       "text": "A thread"
+      },
+      {
+       "id": "c",
+       "text": "eval"
+      },
+      {
+       "id": "d",
+       "text": "`__init_subclass__` or a class decorator"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Simpler hooks."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does a data descriptor define?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__len__`"
+      },
+      {
+       "id": "b",
+       "text": "`__set__` (and usually `__get__`)"
+      },
+      {
+       "id": "c",
+       "text": "`__iter__`"
+      },
+      {
+       "id": "d",
+       "text": "`__call__`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It wins over instance dict."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does a read-only property do on assignment?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Raises AttributeError"
+      },
+      {
+       "id": "b",
+       "text": "Stores it"
+      },
+      {
+       "id": "c",
+       "text": "Ignores it"
+      },
+      {
+       "id": "d",
+       "text": "Copies it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "No setter defined."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why store the value as `_qty` in the descriptor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For speed"
+      },
+      {
+       "id": "b",
+       "text": "For style"
+      },
+      {
+       "id": "c",
+       "text": "To avoid recursion into the descriptor itself"
+      },
+      {
+       "id": "d",
+       "text": "For typing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Different attribute name."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Where do descriptors live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On the instance"
+      },
+      {
+       "id": "b",
+       "text": "In a module"
+      },
+      {
+       "id": "c",
+       "text": "On the class, not the instance"
+      },
+      {
+       "id": "d",
+       "text": "In a thread"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Class-level attribute."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What happens on `i.qty = -1` in the example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ValueError and the old value stays"
+      },
+      {
+       "id": "b",
+       "text": "It is stored"
+      },
+      {
+       "id": "c",
+       "text": "It is clamped"
+      },
+      {
+       "id": "d",
+       "text": "It is ignored"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Validation in `__set__`."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When is a metaclass a good idea?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rarely: frameworks that register or validate classes"
+      },
+      {
+       "id": "b",
+       "text": "For every class"
+      },
+      {
+       "id": "c",
+       "text": "For constants"
+      },
+      {
+       "id": "d",
+       "text": "For loops"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Prefer simpler hooks."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Descriptors customise attribute access, metaclasses customise class creation; use sparingly"
+      },
+      {
+       "id": "b",
+       "text": "They are decorators"
+      },
+      {
+       "id": "c",
+       "text": "They are threads"
+      },
+      {
+       "id": "d",
+       "text": "They copy objects"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Mention property as the common one."
+    }
+   ]
+  },
+  "python-interview-modules-packages-imports": {
+   "title": "Python interview: modules, packages and imports",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/17-modules-packages-and-imports/README.md",
+   "description": "What `import` does, the module cache, packages and circular imports.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `import x` do the first time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Finds the module, runs it and caches it"
+      },
+      {
+       "id": "b",
+       "text": "Only checks it exists"
+      },
+      {
+       "id": "c",
+       "text": "Compiles it to C"
+      },
+      {
+       "id": "d",
+       "text": "Deletes it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Top-level code runs once."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Where are loaded modules cached?",
+     "options": [
+      {
+       "id": "a",
+       "text": "sys.path"
+      },
+      {
+       "id": "b",
+       "text": "sys.modules"
+      },
+      {
+       "id": "c",
+       "text": "os.environ"
+      },
+      {
+       "id": "d",
+       "text": "__pycache__ only"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A dict of name to module."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What happens on a second import?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The body runs again"
+      },
+      {
+       "id": "b",
+       "text": "An error"
+      },
+      {
+       "id": "c",
+       "text": "The cached module is reused"
+      },
+      {
+       "id": "d",
+       "text": "A copy"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Fast and consistent."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is `sys.path`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list of loaded modules"
+      },
+      {
+       "id": "b",
+       "text": "The current directory only"
+      },
+      {
+       "id": "c",
+       "text": "The list of places searched for modules"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Order matters."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is a package?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A single file"
+      },
+      {
+       "id": "b",
+       "text": "A directory of modules"
+      },
+      {
+       "id": "c",
+       "text": "A function"
+      },
+      {
+       "id": "d",
+       "text": "A class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Imported with dotted names."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is `__init__.py` for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Installing packages"
+      },
+      {
+       "id": "b",
+       "text": "Marks and initialises a package"
+      },
+      {
+       "id": "c",
+       "text": "Compiling"
+      },
+      {
+       "id": "d",
+       "text": "Testing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Optional for namespace packages."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `from x import y` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Binds y in the current namespace"
+      },
+      {
+       "id": "b",
+       "text": "Imports all of x"
+      },
+      {
+       "id": "c",
+       "text": "Deletes x"
+      },
+      {
+       "id": "d",
+       "text": "Copies x"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A name, not the module."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a circular import?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two modules importing each other at load time"
+      },
+      {
+       "id": "b",
+       "text": "A loop in code"
+      },
+      {
+       "id": "c",
+       "text": "A cache miss"
+      },
+      {
+       "id": "d",
+       "text": "A syntax error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Can cause partially initialised modules."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How do you fix a circular import?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Add more imports"
+      },
+      {
+       "id": "b",
+       "text": "Use eval"
+      },
+      {
+       "id": "c",
+       "text": "Import inside the function or restructure"
+      },
+      {
+       "id": "d",
+       "text": "Delete a module"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Break the cycle."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is `__name__` of a script run directly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "main"
+      },
+      {
+       "id": "b",
+       "text": "script"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "__main__"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The entry guard."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does a relative import look like?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`import ./x`"
+      },
+      {
+       "id": "b",
+       "text": "`include x`"
+      },
+      {
+       "id": "c",
+       "text": "`require x`"
+      },
+      {
+       "id": "d",
+       "text": "`from . import x` or `from .x import y`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Within a package."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `importlib.reload` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deletes it"
+      },
+      {
+       "id": "b",
+       "text": "Caches it"
+      },
+      {
+       "id": "c",
+       "text": "Compiles it"
+      },
+      {
+       "id": "d",
+       "text": "Re-executes a module's code"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Rare outside development."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `import *` risk?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster code"
+      },
+      {
+       "id": "b",
+       "text": "Smaller files"
+      },
+      {
+       "id": "c",
+       "text": "No risk"
+      },
+      {
+       "id": "d",
+       "text": "Polluting the namespace and hiding where names come from"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Avoid it."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `ModuleNotFoundError` subclass?",
+     "options": [
+      {
+       "id": "a",
+       "text": "KeyError"
+      },
+      {
+       "id": "b",
+       "text": "ValueError"
+      },
+      {
+       "id": "c",
+       "text": "ImportError"
+      },
+      {
+       "id": "d",
+       "text": "OSError"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Specific missing-module case."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is a virtual environment for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Isolating a project's packages"
+      },
+      {
+       "id": "b",
+       "text": "Faster Python"
+      },
+      {
+       "id": "c",
+       "text": "A compiler"
+      },
+      {
+       "id": "d",
+       "text": "A debugger"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Avoid conflicts."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Imports run every time"
+      },
+      {
+       "id": "b",
+       "text": "Imports run a module once and cache it in sys.modules"
+      },
+      {
+       "id": "c",
+       "text": "Imports copy modules"
+      },
+      {
+       "id": "d",
+       "text": "Imports are lazy always"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Mention circular imports."
+    }
+   ]
+  },
+  "python-interview-mutability-identity-copying": {
+   "title": "Python interview: mutability, identity and copying",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/02-mutability-identity-and-copying/README.md",
+   "description": "Mutable versus immutable objects, `is` versus `==`, and shallow versus deep copies.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which of these is immutable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "list"
+      },
+      {
+       "id": "b",
+       "text": "dict"
+      },
+      {
+       "id": "c",
+       "text": "set"
+      },
+      {
+       "id": "d",
+       "text": "tuple"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Its elements cannot be rebound."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `is` compare?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Values"
+      },
+      {
+       "id": "b",
+       "text": "Identity: whether two names refer to one object"
+      },
+      {
+       "id": "c",
+       "text": "Types"
+      },
+      {
+       "id": "d",
+       "text": "Hashes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use it for None."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `b = a` do for a list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies the list"
+      },
+      {
+       "id": "b",
+       "text": "Deep-copies it"
+      },
+      {
+       "id": "c",
+       "text": "Makes a second name for the same list"
+      },
+      {
+       "id": "d",
+       "text": "Freezes it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Mutations show through both names."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `a[:]` create?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A shallow copy"
+      },
+      {
+       "id": "b",
+       "text": "A deep copy"
+      },
+      {
+       "id": "c",
+       "text": "The same object"
+      },
+      {
+       "id": "d",
+       "text": "A tuple"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Nested items are shared."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `copy.deepcopy` do that a shallow copy does not?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Freezes the list"
+      },
+      {
+       "id": "b",
+       "text": "Copies nested objects too"
+      },
+      {
+       "id": "c",
+       "text": "Sorts it"
+      },
+      {
+       "id": "d",
+       "text": "Hashes it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Independent at every level."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why did the tuple example raise and still change?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Extending the list worked, rebinding the tuple slot did not"
+      },
+      {
+       "id": "b",
+       "text": "Tuples are mutable"
+      },
+      {
+       "id": "c",
+       "text": "Lists are frozen"
+      },
+      {
+       "id": "d",
+       "text": "A bug"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`+=` does both steps."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Are strings mutable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes"
+      },
+      {
+       "id": "b",
+       "text": "No, methods return new strings"
+      },
+      {
+       "id": "c",
+       "text": "Only ASCII"
+      },
+      {
+       "id": "d",
+       "text": "Only short ones"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`x.upper()` leaves x unchanged."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which can be a dict key?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list"
+      },
+      {
+       "id": "b",
+       "text": "A dict"
+      },
+      {
+       "id": "c",
+       "text": "A tuple of immutable items"
+      },
+      {
+       "id": "d",
+       "text": "A set"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It must be hashable."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What makes an object hashable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It has a name"
+      },
+      {
+       "id": "b",
+       "text": "It is small"
+      },
+      {
+       "id": "c",
+       "text": "It is a list"
+      },
+      {
+       "id": "d",
+       "text": "Its hash never changes during its life"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Usually immutable."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `[1, 2] is [1, 2]` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "False"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Two separate list objects."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `[1, 2] == [1, 2]` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "False"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Equal values."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you avoid sharing a mutable default argument?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use a global"
+      },
+      {
+       "id": "b",
+       "text": "Use a lambda"
+      },
+      {
+       "id": "c",
+       "text": "Use eval"
+      },
+      {
+       "id": "d",
+       "text": "Default to None and create the object in the body"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One list per call."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "When is a shallow copy enough?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When the nested values are immutable"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "When the list is empty only"
+      },
+      {
+       "id": "d",
+       "text": "Only for dicts"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Nothing shared can change."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `list.sort()` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The sorted list"
+      },
+      {
+       "id": "b",
+       "text": "None, it sorts in place"
+      },
+      {
+       "id": "c",
+       "text": "A copy"
+      },
+      {
+       "id": "d",
+       "text": "An iterator"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`sorted()` returns a new list."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does `id(x)` give in CPython?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its hash"
+      },
+      {
+       "id": "b",
+       "text": "Its size"
+      },
+      {
+       "id": "c",
+       "text": "A number identifying the object during its life"
+      },
+      {
+       "id": "d",
+       "text": "Its type"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Equal objects can have different ids."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python copies on assignment"
+      },
+      {
+       "id": "b",
+       "text": "Everything is immutable"
+      },
+      {
+       "id": "c",
+       "text": "Everything is a copy"
+      },
+      {
+       "id": "d",
+       "text": "Names point at objects; mutable objects change in place, so copy deliberately"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show the shared-list bug."
+    }
+   ]
+  },
+  "python-interview-rapid-fire": {
+   "title": "Python interview: rapid-fire Python",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/20-rapid-fire-python/README.md",
+   "description": "Predict-the-output questions across the whole Python interview track.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `0.1 + 0.2 == 0.3` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "An error"
+      },
+      {
+       "id": "c",
+       "text": "False"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Binary floats cannot store 0.1 exactly."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How do you compare floats safely?",
+     "options": [
+      {
+       "id": "a",
+       "text": "With `is`"
+      },
+      {
+       "id": "b",
+       "text": "With `==` only"
+      },
+      {
+       "id": "c",
+       "text": "With `str`"
+      },
+      {
+       "id": "d",
+       "text": "With a tolerance such as `math.isclose`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Or use Decimal."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `[1, 2] is [1, 2]` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "False"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Two objects."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the order of dict keys?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Insertion order"
+      },
+      {
+       "id": "b",
+       "text": "Alphabetical"
+      },
+      {
+       "id": "c",
+       "text": "Random"
+      },
+      {
+       "id": "d",
+       "text": "By hash"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Guaranteed since Python 3.7."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Is `sorted` stable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Only for ints"
+      },
+      {
+       "id": "c",
+       "text": "Only for lists of one"
+      },
+      {
+       "id": "d",
+       "text": "Yes, equal keys keep their original order"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Useful for multi-key sorts."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `bool(' ')` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "False"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A non-empty string."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `bool([])` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Empty containers are falsy."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `None == False` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "False"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "None is not False."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `'a' * 3` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "'a3'"
+      },
+      {
+       "id": "b",
+       "text": "An error"
+      },
+      {
+       "id": "c",
+       "text": "'a'"
+      },
+      {
+       "id": "d",
+       "text": "'aaa'"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Repetition."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does `[0] * 2` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[0, 0]"
+      },
+      {
+       "id": "b",
+       "text": "[0]"
+      },
+      {
+       "id": "c",
+       "text": "[2]"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Same object twice for mutable items."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `x[::-1]` give for `[1, 2, 3]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[1, 2, 3]"
+      },
+      {
+       "id": "b",
+       "text": "[3]"
+      },
+      {
+       "id": "c",
+       "text": "[3, 2, 1]"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A reversed copy."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `x[5:]` give for a three-item list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An error"
+      },
+      {
+       "id": "b",
+       "text": "[]"
+      },
+      {
+       "id": "c",
+       "text": "[None]"
+      },
+      {
+       "id": "d",
+       "text": "[3]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Slices clamp to the ends."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `x[-1]` give for `[1, 2, 3]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Last element."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `(1,) + (2,)` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "(3,)"
+      },
+      {
+       "id": "b",
+       "text": "[1, 2]"
+      },
+      {
+       "id": "c",
+       "text": "(1, 2)"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Tuple concatenation."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does `list.sort()` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "None"
+      },
+      {
+       "id": "b",
+       "text": "The list"
+      },
+      {
+       "id": "c",
+       "text": "A copy"
+      },
+      {
+       "id": "d",
+       "text": "A tuple"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It sorts in place."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Memorise nothing"
+      },
+      {
+       "id": "b",
+       "text": "Floats are exact"
+      },
+      {
+       "id": "c",
+       "text": "Know floats, identity, order, truthiness and slicing cold"
+      },
+      {
+       "id": "d",
+       "text": "Dicts are unordered"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Predict the output first."
+    }
+   ]
+  },
+  "python-interview-testing-pytest-mocking": {
+   "title": "Python interview: testing with pytest, fixtures and mocking",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/19-testing-pytest-fixtures-and-mocking/README.md",
+   "description": "Writing tests that isolate dependencies with fakes and mocks.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How does pytest find tests?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Any function"
+      },
+      {
+       "id": "b",
+       "text": "Only classes"
+      },
+      {
+       "id": "c",
+       "text": "Functions named `test_*` in `test_*.py` files"
+      },
+      {
+       "id": "d",
+       "text": "Decorated functions only"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Naming convention."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does a test usually use to check results?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A plain `assert`"
+      },
+      {
+       "id": "b",
+       "text": "`print`"
+      },
+      {
+       "id": "c",
+       "text": "`return`"
+      },
+      {
+       "id": "d",
+       "text": "`raise` only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pytest rewrites for good messages."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is a fixture?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A test"
+      },
+      {
+       "id": "b",
+       "text": "A mock"
+      },
+      {
+       "id": "c",
+       "text": "A decorator only"
+      },
+      {
+       "id": "d",
+       "text": "Reusable setup (and teardown) provided to tests"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Passed by name."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is a mock?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A real service"
+      },
+      {
+       "id": "b",
+       "text": "An object that records how it was used"
+      },
+      {
+       "id": "c",
+       "text": "A database"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Assert on calls."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `assert_called_once_with` check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Any call"
+      },
+      {
+       "id": "b",
+       "text": "No calls"
+      },
+      {
+       "id": "c",
+       "text": "One call with exactly those arguments"
+      },
+      {
+       "id": "d",
+       "text": "Two calls"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Precise."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `patch` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Edits the source file"
+      },
+      {
+       "id": "b",
+       "text": "Deletes a module"
+      },
+      {
+       "id": "c",
+       "text": "Installs a package"
+      },
+      {
+       "id": "d",
+       "text": "Temporarily replaces a name during the test"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Restored afterwards."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why prefer injecting a fake over patching?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster always"
+      },
+      {
+       "id": "b",
+       "text": "It needs no import trickery and shows dependencies"
+      },
+      {
+       "id": "c",
+       "text": "Patch is banned"
+      },
+      {
+       "id": "d",
+       "text": "It avoids classes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Design for testability."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a stub?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A real service"
+      },
+      {
+       "id": "b",
+       "text": "A logger"
+      },
+      {
+       "id": "c",
+       "text": "A fake returning canned answers"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "No assertions on use."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a spy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A wrapper that records calls to a real object"
+      },
+      {
+       "id": "b",
+       "text": "A deleted object"
+      },
+      {
+       "id": "c",
+       "text": "A mock only"
+      },
+      {
+       "id": "d",
+       "text": "A decorator"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Real behaviour plus records."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is a flaky test?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One that sometimes passes and sometimes fails"
+      },
+      {
+       "id": "b",
+       "text": "A fast test"
+      },
+      {
+       "id": "c",
+       "text": "A slow test"
+      },
+      {
+       "id": "d",
+       "text": "A failing test always"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Often time or order dependent."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `parametrize` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Runs tests in parallel"
+      },
+      {
+       "id": "b",
+       "text": "Runs one test with many inputs"
+      },
+      {
+       "id": "c",
+       "text": "Skips tests"
+      },
+      {
+       "id": "d",
+       "text": "Fixes tests"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Table-driven tests."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What should a unit test avoid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Network, disk and real time"
+      },
+      {
+       "id": "b",
+       "text": "Asserts"
+      },
+      {
+       "id": "c",
+       "text": "Functions"
+      },
+      {
+       "id": "d",
+       "text": "Names"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Fast and deterministic."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is test coverage?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The number of tests"
+      },
+      {
+       "id": "b",
+       "text": "The speed"
+      },
+      {
+       "id": "c",
+       "text": "The share of code run by tests"
+      },
+      {
+       "id": "d",
+       "text": "The memory"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A guide, not a goal."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the arrange-act-assert pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Plan, code, ship"
+      },
+      {
+       "id": "b",
+       "text": "Set up, call, check"
+      },
+      {
+       "id": "c",
+       "text": "Read, write, delete"
+      },
+      {
+       "id": "d",
+       "text": "Copy, paste, run"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keeps tests readable."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is a good test name?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`test1`"
+      },
+      {
+       "id": "b",
+       "text": "`x`"
+      },
+      {
+       "id": "c",
+       "text": "`final`"
+      },
+      {
+       "id": "d",
+       "text": "One that says the behaviour, like `test_rejects_negative_amount`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Readable failures."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always patch"
+      },
+      {
+       "id": "b",
+       "text": "Test private methods"
+      },
+      {
+       "id": "c",
+       "text": "Avoid asserts"
+      },
+      {
+       "id": "d",
+       "text": "Inject dependencies, use fakes or mocks, assert behaviour with plain asserts"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Mention fixtures."
+    }
+   ]
+  },
+  "python-interview-web-apps-wsgi-asgi": {
+   "title": "Python interview: web apps, WSGI, ASGI and FastAPI",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "lld/27-python-interview/18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md",
+   "description": "What a web framework really is: a callable that takes a request and returns a response.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does a WSGI app receive?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`scope`, `receive`, `send`"
+      },
+      {
+       "id": "b",
+       "text": "`environ` and `start_response`"
+      },
+      {
+       "id": "c",
+       "text": "A request object only"
+      },
+      {
+       "id": "d",
+       "text": "A socket"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A synchronous callable."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does a WSGI app return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A string"
+      },
+      {
+       "id": "b",
+       "text": "A dict"
+      },
+      {
+       "id": "c",
+       "text": "An iterable of bytes"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The response body."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does an ASGI app receive?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`environ` only"
+      },
+      {
+       "id": "b",
+       "text": "`scope`, `receive` and `send`"
+      },
+      {
+       "id": "c",
+       "text": "A socket only"
+      },
+      {
+       "id": "d",
+       "text": "A request object"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Async callable."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does ASGI support that WSGI does not?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting"
+      },
+      {
+       "id": "b",
+       "text": "Websockets and async I/O"
+      },
+      {
+       "id": "c",
+       "text": "Templates"
+      },
+      {
+       "id": "d",
+       "text": "Sessions"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Long-lived connections."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `start_response` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Starts the server"
+      },
+      {
+       "id": "b",
+       "text": "Sets the status and headers"
+      },
+      {
+       "id": "c",
+       "text": "Sends the body"
+      },
+      {
+       "id": "d",
+       "text": "Closes the socket"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Called before the body is returned."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is gunicorn?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A production WSGI server"
+      },
+      {
+       "id": "b",
+       "text": "A framework"
+      },
+      {
+       "id": "c",
+       "text": "A database"
+      },
+      {
+       "id": "d",
+       "text": "A test tool"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Runs your app."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is uvicorn?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An ASGI server"
+      },
+      {
+       "id": "b",
+       "text": "A WSGI server"
+      },
+      {
+       "id": "c",
+       "text": "A framework"
+      },
+      {
+       "id": "d",
+       "text": "A database"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Runs FastAPI."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is FastAPI built on?",
+     "options": [
+      {
+       "id": "a",
+       "text": "WSGI only"
+      },
+      {
+       "id": "b",
+       "text": "CGI"
+      },
+      {
+       "id": "c",
+       "text": "Sockets only"
+      },
+      {
+       "id": "d",
+       "text": "ASGI and type hints"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Starlette and pydantic."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `app.run()` in Flask do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Starts a development server"
+      },
+      {
+       "id": "b",
+       "text": "Deploys to production"
+      },
+      {
+       "id": "c",
+       "text": "Compiles the app"
+      },
+      {
+       "id": "d",
+       "text": "Tests it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Not for production."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is middleware?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A database"
+      },
+      {
+       "id": "b",
+       "text": "A route"
+      },
+      {
+       "id": "c",
+       "text": "A wrapper around the app that handles every request"
+      },
+      {
+       "id": "d",
+       "text": "A template"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Auth, logging."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why not do blocking I/O in an async handler?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is invalid"
+      },
+      {
+       "id": "b",
+       "text": "It is faster"
+      },
+      {
+       "id": "c",
+       "text": "It is encrypted"
+      },
+      {
+       "id": "d",
+       "text": "It freezes the event loop for every request"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Use async libraries or threads."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is a route?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A thread"
+      },
+      {
+       "id": "b",
+       "text": "A cache"
+      },
+      {
+       "id": "c",
+       "text": "A mapping from a path and method to a handler"
+      },
+      {
+       "id": "d",
+       "text": "A class"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Part of the framework."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is request validation in FastAPI?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Runtime magic"
+      },
+      {
+       "id": "b",
+       "text": "A decorator only"
+      },
+      {
+       "id": "c",
+       "text": "A database"
+      },
+      {
+       "id": "d",
+       "text": "Type hints converted and checked by pydantic"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Automatic 422 errors."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the benefit of a WSGI/ASGI standard?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster code"
+      },
+      {
+       "id": "b",
+       "text": "Less memory"
+      },
+      {
+       "id": "c",
+       "text": "Servers and frameworks work together"
+      },
+      {
+       "id": "d",
+       "text": "Fewer files"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Interchangeable parts."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is a status code of 422?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Unprocessable input that failed validation"
+      },
+      {
+       "id": "b",
+       "text": "Not found"
+      },
+      {
+       "id": "c",
+       "text": "Server error"
+      },
+      {
+       "id": "d",
+       "text": "Redirect"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "FastAPI's usual validation error."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are frameworks"
+      },
+      {
+       "id": "b",
+       "text": "They are databases"
+      },
+      {
+       "id": "c",
+       "text": "They are loops"
+      },
+      {
+       "id": "d",
+       "text": "WSGI and ASGI are callable protocols; frameworks add routing and validation"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show the ten lines."
+    }
+   ]
+  },
   "python-lists-tuples-and-sets": {
    "title": "Python: lists, tuples and sets",
    "topic": "python",

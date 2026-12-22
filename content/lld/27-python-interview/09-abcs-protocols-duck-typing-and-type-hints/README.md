@@ -13,6 +13,73 @@
 > [!TIP]
 > **Try it:** Run the section 3 file, then `python -m mypy` on it. Even unmodified it reports three errors — the three lines that misuse things on purpose (`Broken()`, `Report()`, `typed("not an int")`). Now replace `FakeGateway.charge` with some other method: mypy adds a **fourth** error on the `Checkout(gw)` line (`incompatible type ... expected "PaymentGateway"`). Python itself would only fail when `.charge()` is finally called. Then run the [protocol lab](#try-it--protocol-lab-runnable) below. Draw `Checkout → PaymentGateway ⇠ Stripe / Fake` in [LLD Studio](/tools/lld-studio/).
 
+> [!sixty]
+> 1. **Duck typing**: if it has the method, it works; Python checks at call time.
+> 2. **ABC**: nominal contract; instantiating a class with missing abstract methods raises `TypeError`.
+> 3. **Protocol**: structural contract checked by static tools (and by `isinstance` if `@runtime_checkable`).
+> 4. **Type hints** are not enforced at runtime; use mypy or pyright.
+> 5. Pick Protocol for "can do", ABC for shared code and enforcement.
+
+---
+
+## A puzzle: hints that did not stop anything
+
+`double(x: int)` is called with a string. A class with `speak()` is used where a `Speaker` protocol is expected. An ABC with a missing method is instantiated. What happens each time?
+
+```python
+from abc import ABC, abstractmethod
+from typing import Protocol
+
+
+def double(x: int) -> int:
+    return x * 2
+
+
+print(double("ab"))                      # hints are not enforced at runtime
+
+
+class Speaker(Protocol):
+    def speak(self) -> str: ...
+
+
+class Dog:
+    def speak(self):
+        return "woof"
+
+
+def talk(s: Speaker):
+    return s.speak()
+
+
+print(talk(Dog()))
+
+
+class Base(ABC):
+    @abstractmethod
+    def run(self): ...
+
+
+try:
+    Base()
+except TypeError as e:
+    print("blocked:", type(e).__name__)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+abab
+woof
+blocked: TypeError
+```
+
+The call `double("ab")` returns `abab`: type hints are **documentation for tools**, not runtime checks. `Dog` works as a `Speaker` without inheriting anything because it has the right method (structural typing). The ABC refuses to be instantiated (`TypeError`) because `run` is abstract: that is enforced at runtime, but only for ABCs.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -458,6 +525,19 @@ Validate      isinstance / pydantic / beartype at the boundaries
 Choose        shared implementation -> ABC | boundary to fake/swap -> Protocol | tiny script -> duck typing
 Accept wide (Iterable, Mapping), return concrete; small role-sized protocols
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Abstract Payment Methods](/practice/code/oop-abstract-payment/):** an ABC contract.
+- **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** ABC with shared code.
+- **[SOLID ISP: Segregated Printer & Scanner Roles](/practice/code/python-solid-isp-role-protocols/):** small protocols.
+- **[Gateway Contract Check](/practice/code/gateway-contract-check/):** check an object fits a contract.
+
+For more practice, take the full quiz set [Python interview: ABCs, protocols, duck typing and type hints](/practice/quiz/python-interview-abcs-protocols-typing/) (16 questions).
+
+---
 
 ---
 

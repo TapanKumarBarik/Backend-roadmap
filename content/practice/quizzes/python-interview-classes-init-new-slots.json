@@ -1,0 +1,441 @@
+{
+  "title": "Python interview: classes, __init__, __new__ and __slots__",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/06-classes-init-new-and-slots/README.md",
+  "description": "Object creation order, what `__new__` and `__init__` each do, and what `__slots__` saves.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which runs first, `__new__` or `__init__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__init__`"
+        },
+        {
+          "id": "b",
+          "text": "They run together"
+        },
+        {
+          "id": "c",
+          "text": "`__new__`"
+        },
+        {
+          "id": "d",
+          "text": "Neither runs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Create, then initialize."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `__new__` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The new instance"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "A string"
+        },
+        {
+          "id": "d",
+          "text": "The class"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`__init__` then receives it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `__init__` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The instance"
+        },
+        {
+          "id": "b",
+          "text": "A string"
+        },
+        {
+          "id": "c",
+          "text": "The class"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It only sets up."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When would you override `__new__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For singletons or immutable types such as tuple subclasses"
+        },
+        {
+          "id": "b",
+          "text": "For every class"
+        },
+        {
+          "id": "c",
+          "text": "To set fields"
+        },
+        {
+          "id": "d",
+          "text": "To print"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Rare in everyday code."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `__slots__` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replaces the per-instance `__dict__` with fixed fields"
+        },
+        {
+          "id": "b",
+          "text": "Adds methods"
+        },
+        {
+          "id": "c",
+          "text": "Freezes the class"
+        },
+        {
+          "id": "d",
+          "text": "Sorts attributes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Saves memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens on `obj.y = 2` for a slotted class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "AttributeError"
+        },
+        {
+          "id": "b",
+          "text": "It works"
+        },
+        {
+          "id": "c",
+          "text": "It is ignored"
+        },
+        {
+          "id": "d",
+          "text": "A warning"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No `__dict__` to store it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Does a slotted instance have a `__dict__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Only in Python 2"
+        },
+        {
+          "id": "c",
+          "text": "Only for subclasses"
+        },
+        {
+          "id": "d",
+          "text": "No, unless `__dict__` is in the slots"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`hasattr(s, '__dict__')` is False."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a class attribute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A value per instance"
+        },
+        {
+          "id": "b",
+          "text": "A value shared by all instances"
+        },
+        {
+          "id": "c",
+          "text": "A private method"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Defined in the class body."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `self` refer to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class"
+        },
+        {
+          "id": "b",
+          "text": "The module"
+        },
+        {
+          "id": "c",
+          "text": "The instance the method was called on"
+        },
+        {
+          "id": "d",
+          "text": "A global"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A convention, not a keyword."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `@classmethod` receive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The instance"
+        },
+        {
+          "id": "b",
+          "text": "The class as `cls`"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "The module"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Useful for factories."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `@staticmethod` receive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The instance"
+        },
+        {
+          "id": "b",
+          "text": "Nothing special"
+        },
+        {
+          "id": "c",
+          "text": "The class"
+        },
+        {
+          "id": "d",
+          "text": "The module"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A plain function in the class namespace."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is `__repr__` for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pretty text for users only"
+        },
+        {
+          "id": "b",
+          "text": "Hashing"
+        },
+        {
+          "id": "c",
+          "text": "Copying"
+        },
+        {
+          "id": "d",
+          "text": "An unambiguous string for developers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`__str__` is for users."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a data class's `__init__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Empty"
+        },
+        {
+          "id": "b",
+          "text": "Generated from the annotated fields"
+        },
+        {
+          "id": "c",
+          "text": "Private"
+        },
+        {
+          "id": "d",
+          "text": "A static method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Less boilerplate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `super().__init__()` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes the parent"
+        },
+        {
+          "id": "b",
+          "text": "Copies self"
+        },
+        {
+          "id": "c",
+          "text": "Calls the next class's initializer in the MRO"
+        },
+        {
+          "id": "d",
+          "text": "Starts a thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Keeps the chain going."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the memory benefit of slots?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster imports"
+        },
+        {
+          "id": "b",
+          "text": "Smaller code"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "No dictionary per instance"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Matters for millions of objects."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are the same"
+        },
+        {
+          "id": "b",
+          "text": "__init__ creates"
+        },
+        {
+          "id": "c",
+          "text": "__new__ creates, __init__ initializes, __slots__ trades flexibility for memory"
+        },
+        {
+          "id": "d",
+          "text": "__slots__ adds attributes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "State the order."
+    }
+  ]
+}

@@ -13,6 +13,74 @@
 > [!TIP]
 > **Try it:** Run the section 3 file — it prints `__cause__` for the translated errors and `__context__` vs `__cause__` for an implicit chain — then run the [exceptions lab](#try-it--exceptions-lab-runnable) below (14 asserted probes, including a deterministic EAFP-vs-LBYL race). The section 3 code needs Python 3.11+ (`except*`, `add_note`). Then design the exception tree for your own service in [LLD Studio](/tools/lld-studio/): one base `AppError`, a few domain subclasses, and a single boundary handler.
 
+> [!sixty]
+> 1. `finally` always runs; `else` runs only if nothing was raised.
+> 2. Catch **specific** exceptions; a bare `except:` hides bugs and even catches `KeyboardInterrupt`.
+> 3. `raise X from e` keeps the cause for debugging (`__cause__`).
+> 4. Define your own exception classes for your domain.
+> 5. Do not use exceptions for ordinary control flow in hot paths; check first or use `dict.get`.
+
+---
+
+## A puzzle: the finally that beat the return
+
+A function returns inside `try` with a `finally` that prints. Another wraps a `KeyError` in a `ValueError` with `from`. What do you see, and when does `else` run?
+
+```python
+def f():
+    try:
+        return "try"
+    finally:
+        print("finally still runs")
+
+
+print(f())
+
+
+def g():
+    try:
+        raise KeyError("k")
+    except KeyError as e:
+        raise ValueError("wrapped") from e
+    else:
+        print("never")
+
+
+try:
+    g()
+except ValueError as e:
+    print(type(e.__cause__).__name__, e)
+
+try:
+    pass
+except Exception:
+    pass
+else:
+    print("else runs when nothing was raised")
+
+try:
+    1 / 0
+except (ZeroDivisionError, ValueError) as e:
+    print(type(e).__name__)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+finally still runs
+try
+KeyError wrapped
+else runs when nothing was raised
+ZeroDivisionError
+```
+
+The `finally` block runs **before** the function actually returns, so `finally still runs` prints first and then `try`. The wrapped error keeps its cause: `KeyError wrapped` shows the original type in `__cause__`. The `else` clause ran because the empty `try` raised nothing, and `ZeroDivisionError` was caught by the tuple of types.
+
+</details>
+
+---
+
 ---
 
 ## 1. The smell: how this gets asked
@@ -570,6 +638,19 @@ EAFP        try/except KeyError  (Pythonic)       LBYL if failure common & check
 3.11        ExceptionGroup / except* ; err.add_note("ctx")
 Never       except: pass | return in finally | parse str(err) | log+raise at every layer
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Custom Exception Hierarchy & Classifier](/practice/code/python-custom-exceptions-and-retry/):** your own exceptions and retry rules.
+- **[Whole Number or Default](/practice/code/to-int-or-default/):** convert safely.
+- **[Sum the Valid Numbers](/practice/code/sum-valid-numbers/):** skip bad items without crashing.
+- **[Load Scores](/practice/code/load-scores/):** handle file errors.
+
+For more practice, take the full quiz set [Python interview: exceptions done right](/practice/quiz/python-interview-exceptions/) (16 questions).
+
+---
 
 ---
 
