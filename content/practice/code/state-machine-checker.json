@@ -1,0 +1,55 @@
+{
+  "title": "State: Check a Transition Table for Dead Ends and Unreachable States",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
+  "description": "Write the pure function that audits a state machine written as a table: which states can never be reached, which are dead ends, and which are used but never defined.",
+  "related": [
+    {
+      "slug": "lld-order-state-machine",
+      "why": "Legal order transitions."
+    },
+    {
+      "slug": "shipment-state-machine",
+      "why": "A machine you could audit with this function."
+    }
+  ],
+  "statement": "A state machine is a table: `{state: {event: next_state}}`. Write `check_machine(transitions, start)` that audits it and returns a dict with three **sorted lists of state names**:\n\n- `\"unreachable\"`: states that are **defined** (keys of the table) but cannot be reached from `start` by following events.\n- `\"dead_ends\"`: states that are **reachable** (including `start`), defined, and have no events at all (an empty dict).\n- `\"undefined\"`: states that appear as the target of an event, anywhere in the table (even from an unreachable state), but are not keys of the table.\n\nRules:\n\n- `transitions` must be a dict whose keys are strings and whose values are dicts from string events to string states (`TypeError` otherwise).\n- `start` must be a key of `transitions`, else `ValueError`.\n- A state with a transition to itself still counts as reachable if something reaches it; it is a dead end only when it has no events at all.\n- The input is not changed.\n\n**Example**\n\n```python\ncheck_machine({\"a\": {\"go\": \"b\"}, \"b\": {}, \"c\": {\"go\": \"a\"}}, \"a\")\n# {'unreachable': ['c'], 'dead_ends': ['b'], 'undefined': []}\n```",
+  "starter": "def check_machine(transitions, start):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert check_machine({\"a\": {\"go\": \"b\"}, \"b\": {}, \"c\": {\"go\": \"a\"}}, \"a\") == {\"unreachable\": [\"c\"], \"dead_ends\": [\"b\"], \"undefined\": []}",
+    "order = {\n    \"new\": {\"pay\": \"paid\", \"cancel\": \"cancelled\"},\n    \"paid\": {\"ship\": \"shipped\", \"refund\": \"refunded\"},\n    \"shipped\": {\"deliver\": \"delivered\", \"lose\": \"lost\"},\n    \"delivered\": {},\n    \"cancelled\": {},\n    \"refunded\": {},\n}",
+    "assert check_machine(order, \"new\") == {\"unreachable\": [], \"dead_ends\": [\"cancelled\", \"delivered\", \"refunded\"], \"undefined\": [\"lost\"]}",
+    "assert check_machine(order, \"paid\") == {\"unreachable\": [\"cancelled\", \"new\"], \"dead_ends\": [\"delivered\", \"refunded\"], \"undefined\": [\"lost\"]}",
+    "assert check_machine({\"a\": {}}, \"a\") == {\"unreachable\": [], \"dead_ends\": [\"a\"], \"undefined\": []}",
+    "assert check_machine({\"a\": {\"loop\": \"a\"}}, \"a\") == {\"unreachable\": [], \"dead_ends\": [], \"undefined\": []}",
+    "assert check_machine({\"a\": {\"x\": \"b\"}, \"b\": {\"y\": \"a\"}}, \"a\") == {\"unreachable\": [], \"dead_ends\": [], \"undefined\": []}",
+    "assert check_machine({\"a\": {\"x\": \"b\", \"y\": \"b\"}, \"b\": {\"z\": \"c\"}, \"c\": {\"w\": \"c\"}}, \"a\") == {\"unreachable\": [], \"dead_ends\": [], \"undefined\": []}",
+    "assert check_machine({\"a\": {\"x\": \"ghost\"}}, \"a\") == {\"unreachable\": [], \"dead_ends\": [], \"undefined\": [\"ghost\"]}",
+    "assert check_machine({\"a\": {\"x\": \"ghost\", \"y\": \"ghost\"}, \"b\": {\"x\": \"ghost\"}}, \"a\")[\"undefined\"] == [\"ghost\"]",
+    "assert check_machine({\"a\": {}, \"b\": {\"x\": \"ghost\"}}, \"a\") == {\"unreachable\": [\"b\"], \"dead_ends\": [\"a\"], \"undefined\": [\"ghost\"]}",
+    "assert check_machine({\"a\": {\"x\": \"z\"}, \"b\": {\"y\": \"ghost2\", \"x\": \"ghost1\"}}, \"a\") == {\"unreachable\": [\"b\"], \"dead_ends\": [], \"undefined\": [\"ghost1\", \"ghost2\", \"z\"]}",
+    "assert check_machine({\"a\": {}, \"b\": {}, \"c\": {}}, \"b\") == {\"unreachable\": [\"a\", \"c\"], \"dead_ends\": [\"b\"], \"undefined\": []}",
+    "assert check_machine({\"s\": {\"1\": \"m\"}, \"m\": {\"2\": \"e\"}, \"e\": {}, \"x\": {\"3\": \"e\"}, \"y\": {}}, \"s\") == {\"unreachable\": [\"x\", \"y\"], \"dead_ends\": [\"e\"], \"undefined\": []}",
+    "chain = {\"n\" + str(i): {\"next\": \"n\" + str(i + 1)} for i in range(30)}\nchain[\"n30\"] = {}",
+    "assert check_machine(chain, \"n0\") == {\"unreachable\": [], \"dead_ends\": [\"n30\"], \"undefined\": []}",
+    "assert check_machine(chain, \"n29\") == {\"unreachable\": sorted(\"n\" + str(i) for i in range(29)), \"dead_ends\": [\"n30\"], \"undefined\": []}",
+    "table = {\"a\": {\"x\": \"b\"}, \"b\": {}}\nbefore = {\"a\": {\"x\": \"b\"}, \"b\": {}}\nresult = check_machine(table, \"a\")",
+    "assert table == before",
+    "result[\"dead_ends\"].append(\"zzz\")",
+    "assert check_machine(table, \"a\")[\"dead_ends\"] == [\"b\"]",
+    "assert raises(ValueError, check_machine, {\"a\": {}}, \"b\") and raises(ValueError, check_machine, {}, \"a\") and raises(ValueError, check_machine, {\"a\": {}}, None)",
+    "assert raises(TypeError, check_machine, [(\"a\", {})], \"a\") and raises(TypeError, check_machine, None, \"a\")",
+    "assert raises(TypeError, check_machine, {\"a\": [\"b\"]}, \"a\") and raises(TypeError, check_machine, {\"a\": None}, \"a\")",
+    "assert raises(TypeError, check_machine, {1: {}}, 1) and raises(TypeError, check_machine, {\"a\": {1: \"a\"}}, \"a\") and raises(TypeError, check_machine, {\"a\": {\"x\": 5}}, \"a\")",
+    "assert raises(TypeError, check_machine, {\"a\": {}, \"b\": {\"x\": None}}, \"a\")"
+  ],
+  "hints": [
+    "Search from `start` with a stack and a `reachable` set; use `transitions.get(state, {})` so an undefined state has no neighbours.",
+    "Collect all targets from all states for `undefined`, not only from reachable ones.",
+    "A dead end is `state in transitions and not transitions[state]` among the reachable states."
+  ],
+  "solution": "def check_machine(transitions, start):\n    if type(transitions) is not dict:\n        raise TypeError(\"transitions must be a dict\")\n    for state, events in transitions.items():\n        if type(state) is not str or type(events) is not dict:\n            raise TypeError(\"each state maps to a dict of events\")\n        for event, target in events.items():\n            if type(event) is not str or type(target) is not str:\n                raise TypeError(\"events and target states must be strings\")\n    if start not in transitions:\n        raise ValueError(\"start is not a defined state\")\n    reachable = {start}\n    pending = [start]\n    while pending:\n        state = pending.pop()\n        for target in transitions.get(state, {}).values():\n            if target not in reachable:\n                reachable.add(target)\n                pending.append(target)\n    targets = {target for events in transitions.values() for target in events.values()}\n    return {\n        \"unreachable\": sorted(state for state in transitions if state not in reachable),\n        \"dead_ends\": sorted(state for state in reachable if state in transitions and not transitions[state]),\n        \"undefined\": sorted(target for target in targets if target not in transitions),\n    }\n",
+  "explanation": "Once behaviour is a table, you can audit it with a short function, which is a real benefit of the State pattern in its data-driven form. Reachability is a plain graph search from `start`: a state nothing leads to is dead code, and it usually means a missing transition or a forgotten rename.\n\nThree details separate a correct checker from a plausible one. `undefined` looks at **every** target in the table, including the ones that only an unreachable state points to, because a typo in a rarely used branch is still a typo. A dead end must be both reachable and **defined**: an undefined state (`\"lost\"` in the example) is reported once, as undefined, and not again as a dead end. And a state with only a self-loop is not a dead end, because it still has an event; whether it is a trap is a different, stricter question that this function deliberately does not answer."
+}

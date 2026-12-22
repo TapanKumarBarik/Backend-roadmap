@@ -1,0 +1,52 @@
+{
+  "title": "Template Method: A Pipeline Skeleton With Required Steps and Hooks",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/18-template-method/README.md",
+  "description": "The base class fixes the order extract, validate, transform, load and always cleans up; subclasses fill the abstract steps and may override the hooks.",
+  "related": [
+    {
+      "slug": "lld-report-template",
+      "why": "A report skeleton with fixed order."
+    },
+    {
+      "slug": "oop-abstract-report",
+      "why": "An abstract class with shared code."
+    }
+  ],
+  "statement": "Write the abstract class `Pipeline` (use `abc.ABC`).\n\nRequired steps (abstract, every subclass must define them): `extract(self, source)`, `transform(self, rows)` and `load(self, rows)`.\n\nHooks (have a default that a subclass may override):\n\n- `validate(self, rows)`: returns `rows` unchanged by default. A subclass may filter or raise.\n- `should_load(self, rows)`: returns `True` by default; `rows` here are the transformed rows.\n- `cleanup(self)`: does nothing by default.\n\nThe template method `run(self, source)` is the fixed algorithm:\n\n1. `rows = extract(source)`\n2. `rows = validate(rows)`\n3. `rows = transform(rows)`\n4. if `should_load(rows)` is false, return `None`; otherwise return whatever `load(rows)` returns.\n\n`cleanup()` must be called **exactly once per `run`, last**, whatever happens: on success, when `should_load` says no, and when any step raises (the error then reaches the caller unchanged).\n\nTrying to create a subclass instance that has not defined every required step raises `TypeError`.\n\n**Example**\n\n```python\nclass Csv(Pipeline):\n    def extract(self, source): return source.split(\",\")\n    def transform(self, rows): return [r.upper() for r in rows]\n    def load(self, rows): return len(rows)\n\nCsv().run(\"a,b,c\")    # 3\n```",
+  "starter": "class Pipeline:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\nclass Csv(Pipeline):\n    def extract(self, source):\n        log.append(\"extract\")\n        return source.split(\",\")\n    def transform(self, rows):\n        log.append(\"transform\")\n        return [row.upper() for row in rows]\n    def load(self, rows):\n        log.append(\"load\")\n        return len(rows)\n    def cleanup(self):\n        log.append(\"cleanup\")",
+    "assert Csv().run(\"a,b,c\") == 3",
+    "assert log == [\"extract\", \"transform\", \"load\", \"cleanup\"]",
+    "log.clear()\nclass Strict(Csv):\n    def validate(self, rows):\n        log.append(\"validate\")\n        if \"\" in rows:\n            raise ValueError(\"empty field\")\n        return [row.strip() for row in rows]\n    def transform(self, rows):\n        log.append(\"transform:\" + \"|\".join(rows))\n        return rows",
+    "assert Strict().run(\" a , b \") == 2",
+    "assert log == [\"extract\", \"validate\", \"transform:a|b\", \"load\", \"cleanup\"]",
+    "log.clear()\ntry:\n    Strict().run(\"a,,b\")\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"empty field\"",
+    "assert log == [\"extract\", \"validate\", \"cleanup\"]",
+    "log.clear()\nclass Skip(Csv):\n    def should_load(self, rows):\n        log.append(\"should_load:\" + str(len(rows)))\n        return len(rows) > 1",
+    "assert Skip().run(\"a\") is None",
+    "assert log == [\"extract\", \"transform\", \"should_load:1\", \"cleanup\"]",
+    "log.clear()",
+    "assert Skip().run(\"a,b\") == 2 and log == [\"extract\", \"transform\", \"should_load:2\", \"load\", \"cleanup\"]",
+    "log.clear()\nclass BrokenLoad(Csv):\n    def load(self, rows):\n        log.append(\"load\")\n        raise OSError(\"disk full\")",
+    "assert raises(OSError, BrokenLoad().run, \"a\") and log == [\"extract\", \"transform\", \"load\", \"cleanup\"]",
+    "log.clear()\nclass BrokenExtract(Csv):\n    def extract(self, source):\n        raise KeyError(\"missing source\")",
+    "assert raises(KeyError, BrokenExtract().run, \"a\") and log == [\"cleanup\"]",
+    "log.clear()\nclass Filter(Csv):\n    def validate(self, rows):\n        return [row for row in rows if row]",
+    "assert Filter().run(\"a,,b,,\") == 2",
+    "log.clear()\nclass Counting(Csv):\n    runs = 0\n    def cleanup(self):\n        Counting.runs += 1\nc = Counting()\nc.run(\"a\")\nc.run(\"b,c\")",
+    "assert Counting.runs == 2",
+    "class Plain:\n    pass\nclass NoLoad(Pipeline):\n    def extract(self, source):\n        return source\n    def transform(self, rows):\n        return rows\nclass NoTransform(Pipeline):\n    def extract(self, source):\n        return source\n    def load(self, rows):\n        return rows\nclass NoExtract(Pipeline):\n    def transform(self, rows):\n        return rows\n    def load(self, rows):\n        return rows\nclass Nothing(Pipeline):\n    pass\nfor incomplete in (NoLoad, NoTransform, NoExtract, Nothing, Pipeline):\n    assert raises(TypeError, incomplete), incomplete\nclass Minimal(Pipeline):\n    def extract(self, source):\n        return source\n    def transform(self, rows):\n        return rows\n    def load(self, rows):\n        return rows",
+    "assert Minimal().run([1, 2]) == [1, 2] and Minimal().run([]) == []",
+    "assert Minimal().validate([3]) == [3] and Minimal().should_load([]) is True and Minimal().cleanup() is None"
+  ],
+  "hints": [
+    "Use `ABC` with `@abstractmethod` for the three required steps; Python then raises `TypeError` for an incomplete subclass.",
+    "Put the whole algorithm inside `try:` and `self.cleanup()` in `finally:`.",
+    "`return None` early when `should_load` is false: the `finally` still runs."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\nclass Pipeline(ABC):\n    @abstractmethod\n    def extract(self, source):\n        ...\n\n    @abstractmethod\n    def transform(self, rows):\n        ...\n\n    @abstractmethod\n    def load(self, rows):\n        ...\n\n    def validate(self, rows):\n        return rows\n\n    def should_load(self, rows):\n        return True\n\n    def cleanup(self):\n        pass\n\n    def run(self, source):\n        try:\n            rows = self.extract(source)\n            rows = self.validate(rows)\n            rows = self.transform(rows)\n            if not self.should_load(rows):\n                return None\n            return self.load(rows)\n        finally:\n            self.cleanup()\n",
+  "explanation": "`run` is the template: the order of the steps is written once, in the base class, and no subclass can get it wrong. Subclasses supply the parts that differ. The difference between the two kinds of extension point is the thing to say in an interview: an **abstract** step is a promise every subclass must keep (the `TypeError` on instantiation proves Python enforces it), while a **hook** has a sensible default and is overridden only when needed.\n\nThe `try/finally` is what turns a skeleton into a guarantee. Without it every subclass would have to remember to release its resources on every error path; with it the base class does so for all of them. Look at the failing-extract case in the test: even when the very first step blows up, `cleanup` still runs exactly once. That is the Hollywood principle in one line: do not call us, we will call you."
+}

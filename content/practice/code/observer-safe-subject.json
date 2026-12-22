@@ -1,0 +1,69 @@
+{
+  "title": "Observer: A Subject That Survives Its Own Observers",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/16-observer/README.md",
+  "description": "Notify over a snapshot so callbacks may unsubscribe or subscribe while it runs, and keep one failing observer from stopping the others.",
+  "related": [
+    {
+      "slug": "python-pattern-observer-bus",
+      "why": "A small event bus built on the same idea."
+    },
+    {
+      "slug": "price-feed-observer",
+      "why": "Push updates to subscribers."
+    }
+  ],
+  "statement": "Write `Subject`.\n\n- `subscribe(callback)` adds an observer and returns an **unsubscribe function**. `callback` must be callable (`TypeError`). The same callback may be subscribed twice; it is then called twice, and each unsubscribe function removes only its own subscription. Calling an unsubscribe function a second time does nothing.\n- `notify(event)` calls every observer with `event`, in subscription order, and returns a **list of the exceptions** the observers raised (in order; empty when all went well). One failing observer does **not** stop the others and `notify` itself does not raise.\n- `notify` works on a **snapshot** of the observers taken when it starts: an observer that unsubscribes itself (or another) while it runs does not break the loop, and the observers removed by it are still called in this round (a change takes effect from the next `notify`). An observer subscribed during a notify is **not** called in that round.\n- `count()` is the number of subscriptions now.\n\n**Example**\n\n```python\ns = Subject()\noff = s.subscribe(print)\ns.notify(\"hello\")    # prints hello, returns []\noff()\ns.count()            # 0\n```",
+  "starter": "class Subject:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\ns = Subject()",
+    "assert s.count() == 0 and s.notify(\"nobody\") == []",
+    "a = lambda e: log.append((\"a\", e))\nb = lambda e: log.append((\"b\", e))\noff_a = s.subscribe(a)\noff_b = s.subscribe(b)",
+    "assert callable(off_a) and s.count() == 2",
+    "assert s.notify(1) == [] and log == [(\"a\", 1), (\"b\", 1)]",
+    "off_a()",
+    "assert s.count() == 1",
+    "off_a()",
+    "assert s.count() == 1",
+    "log.clear()\ns.notify(2)",
+    "assert log == [(\"b\", 2)]",
+    "off_b()",
+    "assert s.count() == 0 and s.notify(3) == [] and log == [(\"b\", 2)]",
+    "log.clear()\nt = Subject()\nfirst = t.subscribe(a)\nsecond = t.subscribe(a)",
+    "assert t.count() == 2",
+    "t.notify(\"x\")",
+    "assert log == [(\"a\", \"x\"), (\"a\", \"x\")]",
+    "first()\nlog.clear()\nt.notify(\"y\")",
+    "assert log == [(\"a\", \"y\")] and t.count() == 1",
+    "first()",
+    "assert t.count() == 1",
+    "second()",
+    "assert t.count() == 0",
+    "log.clear()\nu = Subject()\nhandles = {}\ndef once(event):\n    log.append((\"once\", event))\n    handles[\"once\"]()\nhandles[\"once\"] = u.subscribe(once)\nu.subscribe(lambda e: log.append((\"after\", e)))",
+    "assert u.notify(\"n1\") == [] and log == [(\"once\", \"n1\"), (\"after\", \"n1\")]",
+    "log.clear()\nu.notify(\"n2\")",
+    "assert log == [(\"after\", \"n2\")] and u.count() == 1",
+    "log.clear()\nv = Subject()\nhandles = {}\ndef remove_next(event):\n    log.append(\"first\")\n    handles[\"next\"]()\nhandles[\"first\"] = v.subscribe(remove_next)\nhandles[\"next\"] = v.subscribe(lambda e: log.append(\"second\"))\nv.notify(0)",
+    "assert log == [\"first\", \"second\"] and v.count() == 1",
+    "log.clear()\nlog.clear()\nv.notify(0)",
+    "assert log == [\"first\"]",
+    "w = Subject()\ndef adder(event):\n    log.append(\"adder\")\n    w.subscribe(lambda e: log.append(\"late\"))\nw.subscribe(adder)\nlog.clear()\nw.notify(0)",
+    "assert log == [\"adder\"] and w.count() == 2",
+    "log.clear()\nw.notify(0)",
+    "assert log == [\"adder\", \"late\"] and w.count() == 3",
+    "x = Subject()\ndef bad1(e):\n    raise ValueError(\"one\")\ndef bad2(e):\n    raise KeyError(\"two\")\nx.subscribe(bad1)\nx.subscribe(lambda e: log.append(\"ok1\"))\nx.subscribe(bad2)\nx.subscribe(lambda e: log.append(\"ok2\"))\nlog.clear()\nerrors = x.notify(\"e\")",
+    "assert log == [\"ok1\", \"ok2\"] and len(errors) == 2",
+    "assert type(errors[0]) is ValueError and str(errors[0]) == \"one\" and type(errors[1]) is KeyError",
+    "assert isinstance(errors, list)",
+    "for bad in (None, 5, \"callback\"):\n    assert raises(TypeError, Subject().subscribe, bad), bad\ny, z = Subject(), Subject()\ny.subscribe(a)",
+    "assert z.count() == 0 and y.count() == 1"
+  ],
+  "hints": [
+    "Store each subscription as its own small object (even a one-item list) and remove it by identity.",
+    "Loop over `list(self._subscriptions)` so the live list can change while you loop.",
+    "Wrap each call in `try/except Exception` and append the exception to the result."
+  ],
+  "solution": "class Subject:\n    def __init__(self):\n        self._subscriptions = []\n\n    def subscribe(self, callback):\n        if not callable(callback):\n            raise TypeError(\"an observer must be callable\")\n        token = [callback]\n        self._subscriptions.append(token)\n\n        def unsubscribe():\n            for index, existing in enumerate(self._subscriptions):\n                if existing is token:\n                    del self._subscriptions[index]\n                    return\n\n        return unsubscribe\n\n    def notify(self, event):\n        errors = []\n        for token in list(self._subscriptions):\n            try:\n                token[0](event)\n            except Exception as error:\n                errors.append(error)\n        return errors\n\n    def count(self):\n        return len(self._subscriptions)\n",
+  "explanation": "Two things go wrong in a naive subject. If `notify` loops over the live list and an observer removes itself, Python skips the next observer without any error: the classic \"lapsed listener\" bug in reverse. Looping over a **snapshot** (`list(...)`) fixes it, and it also gives the clean rule that a change made during a notify applies from the next one.\n\nThe second problem is trust. The subject does not know its observers, so one of them raising must not decide whether the others hear the event. Collecting the exceptions and returning them gives the caller the information without breaking the loop. The unsubscribe function compares the stored **token** by identity, not the callback by equality, which is why subscribing the same function twice works and each handle removes exactly its own entry."
+}

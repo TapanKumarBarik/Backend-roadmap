@@ -1,0 +1,58 @@
+{
+  "title": "Template Method: A Mini Test Runner With Setup and Teardown",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/18-template-method/README.md",
+  "description": "Build the skeleton behind every xUnit framework: setup, test, teardown in a fixed order, with teardown guaranteed and the results classified.",
+  "related": [
+    {
+      "slug": "lld-report-template",
+      "why": "A fixed order with steps to fill in."
+    },
+    {
+      "slug": "prompt-template-renderer",
+      "why": "Another template with parts that vary."
+    }
+  ],
+  "statement": "Write `TestCase`, the base class of a tiny test framework. A subclass defines methods whose names start with `test_` and may override the hooks `setup(self)` and `teardown(self)` (both do nothing by default).\n\n`run_all(self)` runs every `test_` method (callable attributes whose name starts with `test_`), **sorted by name**, and returns a list of `(name, status)` pairs. For each test the template is:\n\n1. `setup()`. If it raises, the status is `\"error\"`, the test and `teardown()` are **not** run.\n2. the test method. No exception: `\"ok\"`; `AssertionError`: `\"fail\"`; any other `Exception`: `\"error\"`.\n3. `teardown()`, **always** after a started test body, whatever happened. If it raises and the test had been `\"ok\"`, the status becomes `\"error\"`; a status that is already `\"fail\"` or `\"error\"` is kept.\n\nAn exception in one test never stops the next one. The same instance is used for all tests of one `run_all`.\n\n`summary(self)` returns `{\"ok\": n, \"fail\": n, \"error\": n}` for the **last** `run_all` (all zeros before the first).\n\n**Example**\n\n```python\nclass Maths(TestCase):\n    def test_add(self): assert 1 + 1 == 2\n    def test_bad(self): assert 1 + 1 == 3\nMaths().run_all()   # [('test_add', 'ok'), ('test_bad', 'fail')]\n```",
+  "starter": "class TestCase:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\nclass Maths(TestCase):\n    def setup(self):\n        log.append(\"setup\")\n        self.items = []\n    def teardown(self):\n        log.append(\"teardown\")\n    def test_b_fail(self):\n        log.append(\"b\")\n        assert 1 + 1 == 3\n    def test_a_ok(self):\n        log.append(\"a\")\n        self.items.append(1)\n        assert self.items == [1]\n    def test_c_error(self):\n        log.append(\"c\")\n        raise KeyError(\"boom\")\n    def helper(self):\n        log.append(\"helper\")\n    def contest(self):\n        log.append(\"contest\")\n    not_a_test = 5\n    test_value = 7\ncase = Maths()",
+    "assert case.summary() == {\"ok\": 0, \"fail\": 0, \"error\": 0}",
+    "result = case.run_all()",
+    "assert result == [(\"test_a_ok\", \"ok\"), (\"test_b_fail\", \"fail\"), (\"test_c_error\", \"error\")]",
+    "assert log == [\"setup\", \"a\", \"teardown\", \"setup\", \"b\", \"teardown\", \"setup\", \"c\", \"teardown\"]",
+    "assert case.summary() == {\"ok\": 1, \"fail\": 1, \"error\": 1}",
+    "copy = case.summary()\ncopy[\"ok\"] = 99",
+    "assert case.summary()[\"ok\"] == 1",
+    "log.clear()\nagain = case.run_all()",
+    "assert again == result and len(log) == 9",
+    "assert case.summary() == {\"ok\": 1, \"fail\": 1, \"error\": 1}",
+    "assert Maths().summary() == {\"ok\": 0, \"fail\": 0, \"error\": 0}",
+    "log.clear()\nclass BadSetup(TestCase):\n    def setup(self):\n        log.append(\"setup\")\n        raise RuntimeError(\"no db\")\n    def teardown(self):\n        log.append(\"teardown\")\n    def test_one(self):\n        log.append(\"one\")\n    def test_two(self):\n        log.append(\"two\")",
+    "assert BadSetup().run_all() == [(\"test_one\", \"error\"), (\"test_two\", \"error\")]",
+    "assert log == [\"setup\", \"setup\"]",
+    "log.clear()\nclass BadTeardown(TestCase):\n    def teardown(self):\n        log.append(\"teardown\")\n        raise OSError(\"cannot close\")\n    def test_ok(self):\n        log.append(\"ok\")\n    def test_fail(self):\n        log.append(\"fail\")\n        assert False\n    def test_error(self):\n        log.append(\"error\")\n        raise ValueError(\"x\")\nbt = BadTeardown()",
+    "assert bt.run_all() == [(\"test_error\", \"error\"), (\"test_fail\", \"fail\"), (\"test_ok\", \"error\")]",
+    "assert log == [\"error\", \"teardown\", \"fail\", \"teardown\", \"ok\", \"teardown\"]",
+    "assert bt.summary() == {\"ok\": 0, \"fail\": 1, \"error\": 2}",
+    "class Defaults(TestCase):\n    def test_x(self):\n        pass",
+    "assert Defaults().run_all() == [(\"test_x\", \"ok\")]",
+    "class Empty(TestCase):\n    pass\ne = Empty()",
+    "assert e.run_all() == [] and e.summary() == {\"ok\": 0, \"fail\": 0, \"error\": 0}",
+    "class Shared(TestCase):\n    def setup(self):\n        self.count = getattr(self, \"count\", 0) + 1\n    def test_1(self):\n        assert self.count == 1\n    def test_2(self):\n        assert self.count == 2\n    def test_3(self):\n        assert self.count == 3",
+    "assert Shared().run_all() == [(\"test_1\", \"ok\"), (\"test_2\", \"ok\"), (\"test_3\", \"ok\")]",
+    "class Order(TestCase):\n    def test_10(self):\n        pass\n    def test_2(self):\n        pass\n    def test_Z(self):\n        pass\n    def test_a(self):\n        pass",
+    "assert [name for name, _ in Order().run_all()] == [\"test_10\", \"test_2\", \"test_Z\", \"test_a\"]",
+    "class Failing(TestCase):\n    def test_exit(self):\n        raise AssertionError(\"a custom failure\")\n    def test_zero(self):\n        1 / 0",
+    "assert Failing().run_all() == [(\"test_exit\", \"fail\"), (\"test_zero\", \"error\")]",
+    "assert Failing().summary() == {\"ok\": 0, \"fail\": 0, \"error\": 0}"
+  ],
+  "hints": [
+    "Find tests with `dir(self)`, keep names that start with `test_` and are callable, and sort them.",
+    "Run `setup` in its own `try`; run the body and then `teardown` in `try/finally`.",
+    "Catch `AssertionError` before the general `Exception` so a failure and an error are told apart."
+  ],
+  "solution": "class TestCase:\n    def setup(self):\n        pass\n\n    def teardown(self):\n        pass\n\n    def __init__(self):\n        self._summary = {\"ok\": 0, \"fail\": 0, \"error\": 0}\n\n    def _names(self):\n        return sorted(name for name in dir(self) if name.startswith(\"test_\") and callable(getattr(self, name)))\n\n    def _run_one(self, name):\n        try:\n            self.setup()\n        except Exception:\n            return \"error\"\n        try:\n            try:\n                getattr(self, name)()\n                status = \"ok\"\n            except AssertionError:\n                status = \"fail\"\n            except Exception:\n                status = \"error\"\n        finally:\n            try:\n                self.teardown()\n            except Exception:\n                if status == \"ok\":\n                    status = \"error\"\n        return status\n\n    def run_all(self):\n        results = []\n        summary = {\"ok\": 0, \"fail\": 0, \"error\": 0}\n        for name in self._names():\n            status = self._run_one(name)\n            summary[status] += 1\n            results.append((name, status))\n        self._summary = summary\n        return results\n\n    def summary(self):\n        return dict(self._summary)\n",
+  "explanation": "This is the skeleton behind `unittest`, JUnit and pytest fixtures: the framework owns the order (set up, run, tear down) and the user only fills in the pieces. The rules are the subtle part, and each one is a decision you can defend. If `setup` fails there is nothing to tear down, so neither the test nor `teardown` runs. Once the test body has started, `teardown` always runs, in a `finally`, so a failing test cannot leak a file or a connection.\n\nThe status rules protect the signal: a failing test that also fails in teardown is still reported as the failure it was, but a passing test whose teardown breaks must not be reported as `\"ok\"`, because the resource problem is real. The summary is rebuilt on every `run_all` rather than added to, so running twice does not double the counts, and the summary returns a copy so a caller cannot edit the framework's numbers."
+}

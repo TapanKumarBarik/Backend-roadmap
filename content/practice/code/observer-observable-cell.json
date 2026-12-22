@@ -1,0 +1,72 @@
+{
+  "title": "Observer: An Observable Cell With Derived Cells",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/16-observer/README.md",
+  "description": "A value that tells its watchers only when it really changes, and derived cells that follow it, the idea behind reactive spreadsheets and UI state.",
+  "related": [
+    {
+      "slug": "lld-stock-ticker",
+      "why": "Many observers of one changing value."
+    },
+    {
+      "slug": "python-pattern-observer-bus",
+      "why": "The same idea through an event bus."
+    }
+  ],
+  "statement": "Write `Cell`, a value that can be watched.\n\n- `Cell(value)` starts with `value`. `cell.value` reads it.\n- `set(new)` stores `new`. If `new == self.value` it does nothing and returns `False`. Otherwise it stores the value **first**, then calls every watcher as `watcher(old, new)` in the order they were added, and returns `True`.\n- `watch(watcher)` adds a watcher (`TypeError` if not callable) and returns an unsubscribe function; calling it twice is harmless.\n- `map(fn)` returns a **derived** cell whose value is `fn(source value)` now and is recomputed whenever the source changes. A derived cell notifies its own watchers only when its computed value really changes. You can map a derived cell again. `map` needs a callable (`TypeError`).\n- Calling `set` on a derived cell raises `RuntimeError`.\n- If a watcher raises, the error reaches the caller of `set`; the cell already holds the new value.\n\n**Example**\n\n```python\nprice = Cell(10)\ndoubled = price.map(lambda p: p * 2)\nprice.set(15)\ndoubled.value    # 30\n```",
+  "starter": "class Cell:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\nc = Cell(10)",
+    "assert c.value == 10",
+    "off = c.watch(lambda old, new: log.append((\"w1\", old, new)))\nc.watch(lambda old, new: log.append((\"w2\", old, new)))",
+    "assert c.set(15) is True and c.value == 15 and log == [(\"w1\", 10, 15), (\"w2\", 10, 15)]",
+    "log.clear()",
+    "assert c.set(15) is False and log == []",
+    "assert c.set(15.0) is False and c.value == 15 and type(c.value) is int",
+    "off()\noff()",
+    "assert c.set(20) is True and log == [(\"w2\", 15, 20)]",
+    "log.clear()\nseen = []\nd = Cell(1)\nd.watch(lambda old, new: seen.append(d.value))\nd.set(2)",
+    "assert seen == [2]",
+    "e = Cell(\"a\")",
+    "assert e.set(\"\") is True and e.value == \"\" and e.set(\"\") is False",
+    "f = Cell(None)",
+    "assert f.set(0) is True and f.set(None) is True and f.value is None",
+    "g = Cell(10)\ndoubled = g.map(lambda p: p * 2)",
+    "assert doubled.value == 20",
+    "dlog = []\ndoubled.watch(lambda old, new: dlog.append((old, new)))\ng.set(15)",
+    "assert doubled.value == 30 and dlog == [(20, 30)]",
+    "g.set(15)",
+    "assert dlog == [(20, 30)]",
+    "sign = g.map(lambda p: p > 0)\nslog = []\nsign.watch(lambda old, new: slog.append((old, new)))\ng.set(7)",
+    "assert sign.value is True and slog == []",
+    "g.set(-1)",
+    "assert sign.value is False and slog == [(True, False)]",
+    "chain = g.map(lambda p: p + 1).map(lambda p: p * 10)",
+    "assert chain.value == 0",
+    "g.set(4)",
+    "assert chain.value == 50 and doubled.value == 8",
+    "parity = g.map(lambda p: p % 2)\nplog = []\nparity.watch(lambda old, new: plog.append(new))\ng.set(6)\ng.set(8)\ng.set(9)",
+    "assert plog == [1] and parity.value == 1",
+    "assert raises(RuntimeError, doubled.set, 1) and raises(RuntimeError, chain.set, 99) and doubled.value == 18",
+    "assert g.set(8) is True",
+    "h = Cell(1)\ndef angry(old, new):\n    raise ValueError(\"watcher failed\")\nh.watch(angry)\nlater = []\nh.watch(lambda old, new: later.append(new))",
+    "assert raises(ValueError, h.set, 2) and h.value == 2 and later == []",
+    "k = Cell(0)\nklog = []\nhk = {}\nhk[\"a\"] = k.watch(lambda o, n: (klog.append(\"a\"), hk[\"a\"]()))\nk.watch(lambda o, n: klog.append(\"b\"))\nk.set(1)",
+    "assert klog == [\"a\", \"b\"]",
+    "k.set(2)",
+    "assert klog == [\"a\", \"b\", \"b\"]",
+    "order = []\nm = Cell(0)\nm.watch(lambda o, n: order.append(\"1\"))\noff2 = m.watch(lambda o, n: order.append(\"2\"))\noff2()\nm.set(1)",
+    "assert order == [\"1\"]",
+    "i = Cell(0)\nm1 = i.map(lambda v: v + 1)\nm2 = i.map(lambda v: v + 2)\ni.set(5)",
+    "assert (m1.value, m2.value) == (6, 7) and m1 is not m2",
+    "for bad in (None, 5, \"f\"):\n    assert raises(TypeError, Cell(1).watch, bad), bad\n    assert raises(TypeError, Cell(1).map, bad), bad"
+  ],
+  "hints": [
+    "Split `set` (public, refuses derived cells) from `_update` (compares, stores, notifies) so a derived cell can be updated by its source.",
+    "Assign `self._value = new` before the loop over the watchers.",
+    "`map` creates a child cell and adds a watcher on the source that calls `child._update(fn(new))`."
+  ],
+  "solution": "class Cell:\n    def __init__(self, value):\n        self._value = value\n        self._watchers = []\n        self._derived = False\n\n    @property\n    def value(self):\n        return self._value\n\n    def watch(self, watcher):\n        if not callable(watcher):\n            raise TypeError(\"a watcher must be callable\")\n        token = [watcher]\n        self._watchers.append(token)\n\n        def unwatch():\n            for index, existing in enumerate(self._watchers):\n                if existing is token:\n                    del self._watchers[index]\n                    return\n\n        return unwatch\n\n    def set(self, new):\n        if self._derived:\n            raise RuntimeError(\"a derived cell is read-only\")\n        return self._update(new)\n\n    def _update(self, new):\n        if new == self._value:\n            return False\n        old = self._value\n        self._value = new\n        for token in list(self._watchers):\n            token[0](old, new)\n        return True\n\n    def map(self, fn):\n        if not callable(fn):\n            raise TypeError(\"fn must be callable\")\n        child = Cell(fn(self._value))\n        child._derived = True\n        self.watch(lambda old, new: child._update(fn(new)))\n        return child\n",
+  "explanation": "The cell shows the three things that make an observer useful instead of noisy. It notifies **only on a real change** (`new == self.value`), so watchers are not woken for nothing. It stores the new value **before** it calls the watchers, so a watcher that reads `cell.value` sees the value it was told about. And a derived cell is just another observer of the source that feeds its own `_update`, which applies the same \"only on change\" rule: that is why `sign` stays quiet while the number moves from 7 to 15 but the sign does not change.\n\nDerived cells are read-only on purpose. If you could `set` one, its value would disagree with its source until the next change, and the dependency would silently run backwards. This small mechanism is the core of reactive UI state and of spreadsheet recalculation."
+}

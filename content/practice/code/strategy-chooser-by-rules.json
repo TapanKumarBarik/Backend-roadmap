@@ -1,0 +1,52 @@
+{
+  "title": "Strategy: Pick the Strategy by Ordered Rules",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/15-strategy/README.md",
+  "description": "Choose which strategy to run with a first-match list of conditions, a default, and a check that every name exists before anything runs.",
+  "related": [
+    {
+      "slug": "pricing-strategies",
+      "why": "Choose a pricing rule by name."
+    },
+    {
+      "slug": "rank-drivers-strategies",
+      "why": "Swap the ranking algorithm behind one call."
+    }
+  ],
+  "statement": "Write `StrategyChooser(strategies, rules, default)`.\n\n- `strategies` is a non-empty `dict` from a name (a string) to a callable (the strategy). A bad `strategies` raises `ValueError` (empty, a non-string name) or `TypeError` (not a dict, or a value that is not callable).\n- `rules` is a list of `(predicate, name)` pairs. Each predicate must be callable (`TypeError`) and each name must exist in `strategies` (`ValueError`). `default` is the name used when no rule matches; it must exist too (`ValueError`).\n- The chooser keeps its **own copy** of the dict and the list: changing them afterwards changes nothing.\n- `choose(order)` returns the name of the **first** rule whose predicate returns a truthy value for `order`, else `default`. Predicates after the first match are not called.\n- `apply(order)` runs the chosen strategy on `order` and returns its result.\n- `names()` returns the sorted list of the strategy names.\n\n**Example**\n\n```python\nchooser = StrategyChooser(\n    {\"free\": lambda o: 0, \"flat\": lambda o: 5},\n    [(lambda o: o[\"total\"] >= 100, \"free\")],\n    \"flat\",\n)\nchooser.apply({\"total\": 120})   # 0\nchooser.apply({\"total\": 20})    # 5\n```",
+  "starter": "class StrategyChooser:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nstrategies = {\"free\": lambda o: 0, \"flat\": lambda o: 5, \"heavy\": lambda o: o[\"kg\"] * 2}\nrules = [(lambda o: o[\"total\"] >= 100, \"free\"), (lambda o: o[\"kg\"] > 10, \"heavy\")]\nchooser = StrategyChooser(strategies, rules, \"flat\")",
+    "assert chooser.choose({\"total\": 120, \"kg\": 20}) == \"free\"",
+    "assert chooser.choose({\"total\": 50, \"kg\": 20}) == \"heavy\"",
+    "assert chooser.choose({\"total\": 50, \"kg\": 2}) == \"flat\"",
+    "assert chooser.apply({\"total\": 120, \"kg\": 20}) == 0 and chooser.apply({\"total\": 50, \"kg\": 20}) == 40 and chooser.apply({\"total\": 50, \"kg\": 2}) == 5",
+    "assert chooser.choose({\"total\": 100, \"kg\": 1}) == \"free\" and chooser.choose({\"total\": 99, \"kg\": 10}) == \"flat\"",
+    "assert chooser.names() == [\"flat\", \"free\", \"heavy\"]",
+    "strategies[\"new\"] = lambda o: 99\nrules.append((lambda o: True, \"new\"))\nstrategies[\"flat\"] = lambda o: -1",
+    "assert chooser.names() == [\"flat\", \"free\", \"heavy\"] and chooser.choose({\"total\": 1, \"kg\": 1}) == \"flat\" and chooser.apply({\"total\": 1, \"kg\": 1}) == 5",
+    "seen = []\ndef spy(name, answer):\n    def predicate(order):\n        seen.append(name)\n        return answer\n    return predicate\nc2 = StrategyChooser({\"a\": len, \"b\": len, \"c\": len}, [(spy(\"p1\", False), \"a\"), (spy(\"p2\", 1), \"b\"), (spy(\"p3\", True), \"c\")], \"a\")",
+    "assert c2.choose(\"xy\") == \"b\" and seen == [\"p1\", \"p2\"]",
+    "assert c2.apply(\"xyz\") == 3",
+    "assert StrategyChooser({\"only\": len}, [], \"only\").choose(\"anything\") == \"only\"",
+    "assert StrategyChooser({\"a\": len, \"b\": len}, [(lambda o: 0, \"b\"), (lambda o: \"\", \"b\"), (lambda o: None, \"b\"), (lambda o: [], \"b\")], \"a\").choose(1) == \"a\"",
+    "assert StrategyChooser({\"a\": len, \"b\": len}, [(lambda o: \"x\", \"b\")], \"a\").choose(1) == \"b\"",
+    "def boom(order):\n    raise KeyError(\"predicate failed\")",
+    "assert raises(KeyError, StrategyChooser({\"a\": len}, [(boom, \"a\")], \"a\").choose, 1)",
+    "assert raises(ValueError, StrategyChooser, {}, [], \"a\")",
+    "assert raises(ValueError, StrategyChooser, {\"a\": len}, [], \"missing\")",
+    "assert raises(ValueError, StrategyChooser, {\"a\": len}, [(lambda o: True, \"missing\")], \"a\")",
+    "assert raises(ValueError, StrategyChooser, {5: len}, [], 5)",
+    "assert raises(TypeError, StrategyChooser, [(\"a\", len)], [], \"a\") and raises(TypeError, StrategyChooser, None, [], \"a\")",
+    "assert raises(TypeError, StrategyChooser, {\"a\": \"not callable\"}, [], \"a\")",
+    "assert raises(TypeError, StrategyChooser, {\"a\": len}, [(\"not callable\", \"a\")], \"a\") and raises(TypeError, StrategyChooser, {\"a\": len}, [(None, \"a\")], \"a\")"
+  ],
+  "hints": [
+    "Validate everything in `__init__`: names are strings, values are callable, every rule name and the default exist.",
+    "`dict(strategies)` and a new list of pairs give the chooser its own copy.",
+    "Return from the loop at the first truthy predicate so the later ones never run."
+  ],
+  "solution": "class StrategyChooser:\n    def __init__(self, strategies, rules, default):\n        if type(strategies) is not dict:\n            raise TypeError(\"strategies must be a dict\")\n        if not strategies:\n            raise ValueError(\"strategies must not be empty\")\n        for name, strategy in strategies.items():\n            if type(name) is not str:\n                raise ValueError(\"strategy names must be strings\")\n            if not callable(strategy):\n                raise TypeError(\"every strategy must be callable\")\n        self._strategies = dict(strategies)\n        self._rules = []\n        for predicate, name in rules:\n            if not callable(predicate):\n                raise TypeError(\"every predicate must be callable\")\n            if name not in self._strategies:\n                raise ValueError(\"unknown strategy: \" + str(name))\n            self._rules.append((predicate, name))\n        if default not in self._strategies:\n            raise ValueError(\"unknown default strategy: \" + str(default))\n        self._default = default\n\n    def choose(self, order):\n        for predicate, name in self._rules:\n            if predicate(order):\n                return name\n        return self._default\n\n    def apply(self, order):\n        return self._strategies[self.choose(order)](order)\n\n    def names(self):\n        return sorted(self._strategies)\n",
+  "explanation": "The strategies are the algorithms; the chooser is the small piece that decides which one runs. Keeping that decision as data (an ordered list of condition and name) means a new business rule is one more line in the list, not another branch in a function that already has five.\n\nAll the checking happens in the constructor on purpose: a rule that names a strategy that does not exist should fail when the chooser is built, not at 3 a.m. when the first order of that kind arrives. The copy of the dict and the list is what makes the chooser safe to share: the test changes the originals afterwards and the chooser must not notice. First match wins and later predicates are never called, which matters when a predicate is expensive or has a side effect."
+}

@@ -792,7 +792,13 @@ Flyweight shares one immutable instance among many users at once. A pool lends a
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Flyweight: Share One Style Across a Whole Document](/practice/code/flyweight-style-factory/):** a factory hands out one immutable style per font, size and weight, and a document stores only the character and a shared reference.
+- **[Flyweight: Split Intrinsic From Extrinsic State](/practice/code/flyweight-split-state/):** write the pure function that turns records into a table of shared parts plus small per-record references.
+- **[Flyweight: An Interner That Counts Its Users](/practice/code/flyweight-refcount-interner/):** share one canonical string per value and drop the entry when the last user lets go.
+
+More practice on the same ideas:
 
 - **[Glyph Flyweight](/practice/code/lld-glyph-flyweight/):** share glyph objects through a factory.
 - **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** compare sharing one instance with sharing per key.

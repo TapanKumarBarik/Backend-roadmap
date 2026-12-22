@@ -1,0 +1,70 @@
+{
+  "title": "State: A Connection Lifecycle With Enter and Exit Hooks",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
+  "description": "A table-driven state machine that rejects illegal events without changing state, calls exit then enter hooks, and keeps a history.",
+  "related": [
+    {
+      "slug": "circuit-breaker-state-machine",
+      "why": "Another machine with timed transitions."
+    },
+    {
+      "slug": "elevator-state-machine",
+      "why": "Hooks and legal moves in a machine."
+    }
+  ],
+  "statement": "Write `IllegalTransition` (a subclass of `RuntimeError`) and `Connection(on_enter=None, on_exit=None)`.\n\nThe machine starts in `\"closed\"`. The legal transitions are:\n\n| from | event | to |\n|---|---|---|\n| closed | `connect` | connecting |\n| connecting | `established` | open |\n| connecting | `fail` | closed |\n| open | `close` | closing |\n| open | `fail` | closed |\n| closing | `closed` | closed |\n\n- `fire(event)` follows the table and returns the **new state name**. An event that is not one of the five names above (or not a string) raises `ValueError`. A known event that is not legal in the current state raises `IllegalTransition(\"cannot <event> while <state>\")` and changes nothing.\n- `state` is the current state name (a read-only property).\n- `history()` returns a new list of the states visited so far, starting with `\"closed\"` and adding each new state (a transition from `connecting` to `closed` adds `\"closed\"` again).\n- `attempts()` is the number of times the machine has entered `\"connecting\"`.\n- Hooks: `on_enter` and `on_exit` are optional callables taking the state name (`TypeError` if given and not callable). On a transition, `on_exit(old)` is called first, then the state changes, then `on_enter(new)`. If `on_exit` raises, the transition is **cancelled**: the error passes through and the state, history and attempts are unchanged. If `on_enter` raises, the state **has already changed** and is kept; the error passes through.\n\n**Example**\n\n```python\nc = Connection()\nc.fire(\"connect\")      # 'connecting'\nc.fire(\"established\")  # 'open'\n```",
+  "starter": "class IllegalTransition(RuntimeError):\n    ...\n\n\nclass Connection:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = Connection()",
+    "assert c.state == \"closed\" and c.history() == [\"closed\"] and c.attempts() == 0",
+    "assert raises(AttributeError, setattr, c, \"state\", \"open\")",
+    "assert c.fire(\"connect\") == \"connecting\" and c.state == \"connecting\" and c.attempts() == 1",
+    "assert c.fire(\"established\") == \"open\" and c.state == \"open\"",
+    "assert c.fire(\"close\") == \"closing\" and c.fire(\"closed\") == \"closed\"",
+    "assert c.history() == [\"closed\", \"connecting\", \"open\", \"closing\", \"closed\"] and c.attempts() == 1",
+    "assert c.fire(\"connect\") == \"connecting\" and c.fire(\"fail\") == \"closed\" and c.attempts() == 2",
+    "assert c.fire(\"connect\") == \"connecting\" and c.fire(\"established\") == \"open\" and c.fire(\"fail\") == \"closed\"",
+    "assert c.attempts() == 3 and c.history()[-3:] == [\"connecting\", \"open\", \"closed\"]",
+    "before = c.history()\ntry:\n    c.fire(\"close\")\n    raise AssertionError(\"no error\")\nexcept IllegalTransition as error:\n    assert str(error) == \"cannot close while closed\" and isinstance(error, RuntimeError)",
+    "assert c.state == \"closed\" and c.history() == before",
+    "assert raises(IllegalTransition, c.fire, \"established\") and raises(IllegalTransition, c.fire, \"fail\") and raises(IllegalTransition, c.fire, \"closed\")",
+    "c.fire(\"connect\")\nfor event in (\"connect\", \"close\", \"closed\"):\n    assert raises(IllegalTransition, c.fire, event), event",
+    "assert c.state == \"connecting\" and c.attempts() == 4",
+    "c.fire(\"established\")\nfor event in (\"connect\", \"established\", \"closed\"):\n    assert raises(IllegalTransition, c.fire, event), event\nc.fire(\"close\")\nfor event in (\"connect\", \"established\", \"fail\", \"close\"):\n    assert raises(IllegalTransition, c.fire, event), event",
+    "assert c.state == \"closing\"",
+    "for bad in (\"open\", \"\", \"CONNECT\", None, 5, [\"connect\"]):\n    assert raises(ValueError, c.fire, bad), bad",
+    "assert c.state == \"closing\"",
+    "h = c.history()\nh.append(\"tamper\")",
+    "assert \"tamper\" not in c.history()",
+    "log = []\nd = Connection(on_enter=lambda s: log.append(\"enter \" + s), on_exit=lambda s: log.append(\"exit \" + s))\nd.fire(\"connect\")\nd.fire(\"established\")",
+    "assert log == [\"exit closed\", \"enter connecting\", \"exit connecting\", \"enter open\"]",
+    "log.clear()",
+    "assert raises(IllegalTransition, d.fire, \"connect\") and log == []",
+    "assert raises(ValueError, d.fire, \"bogus\") and log == []",
+    "d.fire(\"fail\")",
+    "assert log == [\"exit open\", \"enter closed\"]",
+    "only_enter = []\ne = Connection(on_enter=only_enter.append)\ne.fire(\"connect\")",
+    "assert only_enter == [\"connecting\"]",
+    "only_exit = []\nf = Connection(on_exit=only_exit.append)\nf.fire(\"connect\")",
+    "assert only_exit == [\"closed\"]",
+    "states_seen = []\ng = Connection(on_enter=lambda s: states_seen.append((s, g.state, g.history()[-1])))\ng.fire(\"connect\")",
+    "assert states_seen == [(\"connecting\", \"connecting\", \"connecting\")]",
+    "def refuse(state):\n    raise PermissionError(\"not now\")\nk = Connection(on_exit=refuse)",
+    "assert raises(PermissionError, k.fire, \"connect\")",
+    "assert k.state == \"closed\" and k.history() == [\"closed\"] and k.attempts() == 0",
+    "entered = []\ndef explode(state):\n    entered.append(state)\n    raise KeyError(\"bad enter\")\nm = Connection(on_enter=explode)",
+    "assert raises(KeyError, m.fire, \"connect\")",
+    "assert m.state == \"connecting\" and m.history() == [\"closed\", \"connecting\"] and m.attempts() == 1 and entered == [\"connecting\"]",
+    "for bad in (\"hook\", 5, [1]):\n    assert raises(TypeError, Connection, bad), bad\n    assert raises(TypeError, Connection, None, bad), bad\nn1, n2 = Connection(), Connection()\nn1.fire(\"connect\")",
+    "assert n2.state == \"closed\" and n2.history() == [\"closed\"] and n2.attempts() == 0"
+  ],
+  "hints": [
+    "Keep the table as a dict keyed by `(state, event)`; a missing key means the event is illegal in that state.",
+    "Check that the event is one of the five known names before looking at the table.",
+    "Call `on_exit(old)` before assigning the new state, and `on_enter(new)` after you assigned it and updated the history."
+  ],
+  "solution": "class IllegalTransition(RuntimeError):\n    pass\n\n\nTABLE = {\n    (\"closed\", \"connect\"): \"connecting\",\n    (\"connecting\", \"established\"): \"open\",\n    (\"connecting\", \"fail\"): \"closed\",\n    (\"open\", \"close\"): \"closing\",\n    (\"open\", \"fail\"): \"closed\",\n    (\"closing\", \"closed\"): \"closed\",\n}\nEVENTS = {\"connect\", \"established\", \"fail\", \"close\", \"closed\"}\n\n\nclass Connection:\n    def __init__(self, on_enter=None, on_exit=None):\n        for hook in (on_enter, on_exit):\n            if hook is not None and not callable(hook):\n                raise TypeError(\"a hook must be callable\")\n        self._on_enter = on_enter\n        self._on_exit = on_exit\n        self._state = \"closed\"\n        self._history = [\"closed\"]\n        self._attempts = 0\n\n    @property\n    def state(self):\n        return self._state\n\n    def history(self):\n        return list(self._history)\n\n    def attempts(self):\n        return self._attempts\n\n    def fire(self, event):\n        if type(event) is not str or event not in EVENTS:\n            raise ValueError(\"unknown event\")\n        target = TABLE.get((self._state, event))\n        if target is None:\n            raise IllegalTransition(\"cannot \" + event + \" while \" + self._state)\n        old = self._state\n        if self._on_exit is not None:\n            self._on_exit(old)\n        self._state = target\n        self._history.append(target)\n        if target == \"connecting\":\n            self._attempts += 1\n        if self._on_enter is not None:\n            self._on_enter(target)\n        return target\n",
+  "explanation": "This is the table-driven face of the State pattern: the legal moves are data, one dict, and `fire` is a few lines that never change when a transition is added. Splitting errors in two is useful for callers: `ValueError` means \"you sent something that is not an event at all\" (a bug), and `IllegalTransition` means \"a real event, wrong moment\" (often a race you should handle).\n\nThe hook order is the part to learn. Exit runs **before** the change and can veto it, because a hook that has not finished its cleanup should keep the machine where it is. Enter runs **after** the change and cannot undo it: by then the machine really is in the new state, and the test for the exploding `on_enter` shows the state and history already moved. Writing down this rule, and testing both directions, is what makes a lifecycle safe to build on."
+}

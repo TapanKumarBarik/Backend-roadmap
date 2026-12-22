@@ -1,0 +1,64 @@
+{
+  "title": "Command: A Remote Control That Knows Nothing About Its Devices",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/17-command/README.md",
+  "description": "The invoker holds commands in numbered slots, runs them on button presses, and keeps a one-step undo; it never mentions a lamp or a fan.",
+  "related": [
+    {
+      "slug": "undo-redo-commands",
+      "why": "Commands with a history."
+    },
+    {
+      "slug": "lld-job-queue-retries",
+      "why": "Commands waiting to be run later."
+    }
+  ],
+  "statement": "Write `RemoteControl(slots)`, the **invoker** of the command pattern. A command is any object with `execute()` and `undo()`.\n\n- `slots` is an `int` from 1 to 10 (not a `bool`), else `ValueError`.\n- `set(slot, on, off=None)` puts a command in a slot for the \"on\" button and, optionally, one for \"off\". `slot` runs from 0 to `slots - 1` (`ValueError` otherwise). `on` and `off` (when given) need callable `execute` and `undo` (`TypeError`). Setting a slot again replaces both buttons.\n- `press_on(slot)` and `press_off(slot)` execute the command of that button and return `True`. If the button has no command (empty slot, or no off command) they return `False` and do **nothing at all**, including leaving the undo memory as it was. A bad slot raises `ValueError`.\n- `undo()` calls `undo()` on the command of the **last successful press** and returns `True`. It remembers only one step: a second `undo()` in a row, or an `undo()` before any press, returns `False`. A new successful press makes it available again.\n- `log()` returns a new list of the successful presses, as strings such as `\"0:on\"` and `\"2:off\"`, in order. An `undo()` adds `\"undo\"` to the log.\n- If a command's `execute` raises, the error passes through and nothing is logged and the undo memory is unchanged.\n\n**Example**\n\n```python\nremote = RemoteControl(3)\nremote.set(0, LightOn(lamp), LightOff(lamp))\nremote.press_on(0)    # True\nremote.undo()         # True: the lamp is off again\n```",
+  "starter": "class RemoteControl:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Lamp:\n    def __init__(self):\n        self.on = False\nclass LampOn:\n    def __init__(self, lamp):\n        self.lamp = lamp\n    def execute(self):\n        self.lamp.on = True\n    def undo(self):\n        self.lamp.on = False\nclass LampOff:\n    def __init__(self, lamp):\n        self.lamp = lamp\n    def execute(self):\n        self.lamp.on = False\n    def undo(self):\n        self.lamp.on = True\nclass Counter:\n    def __init__(self):\n        self.value = 0\n        self.undone = 0\n    def execute(self):\n        self.value += 1\n    def undo(self):\n        self.undone += 1\nlamp = Lamp()\nr = RemoteControl(3)",
+    "assert r.log() == [] and r.undo() is False",
+    "r.set(0, LampOn(lamp), LampOff(lamp))",
+    "assert lamp.on is False",
+    "assert r.press_on(0) is True and lamp.on is True",
+    "assert r.press_off(0) is True and lamp.on is False",
+    "assert r.log() == [\"0:on\", \"0:off\"]",
+    "assert r.undo() is True and lamp.on is True and r.log() == [\"0:on\", \"0:off\", \"undo\"]",
+    "assert r.undo() is False and lamp.on is True and r.log()[-1] == \"undo\" and len(r.log()) == 3",
+    "assert r.press_on(0) is True and r.undo() is True and lamp.on is False and len(r.log()) == 5",
+    "lamp.on = False\nr.press_on(0)",
+    "assert r.press_on(1) is False and r.press_off(2) is False",
+    "assert r.undo() is True and lamp.on is False",
+    "assert r.log()[-2:] == [\"0:on\", \"undo\"]",
+    "r.set(1, Counter())",
+    "assert r.press_off(1) is False and r.press_on(1) is True",
+    "c0, c1 = Counter(), Counter()\nr2 = RemoteControl(2)\nr2.set(0, c0)\nr2.set(1, c1, c0)\nr2.press_on(0)\nr2.press_on(1)\nr2.press_off(1)",
+    "assert (c0.value, c1.value) == (2, 1)",
+    "assert r2.press_off(0) is False and r2.undo() is True and c0.undone == 1 and c1.undone == 0",
+    "r2.press_on(1)",
+    "assert r2.press_off(0) is False and r2.undo() is True and c1.undone == 1",
+    "assert r2.undo() is False",
+    "r2.set(0, c1)\nr2.press_off(0)",
+    "assert r2.press_off(0) is False",
+    "r2.press_on(0)",
+    "assert c1.value == 3",
+    "a, b = Counter(), Counter()\nr3 = RemoteControl(1)\nr3.set(0, a, b)\nr3.set(0, b)",
+    "assert r3.press_on(0) is True and (a.value, b.value) == (0, 1) and r3.press_off(0) is False",
+    "class Exploding:\n    def execute(self):\n        raise KeyError(\"no power\")\n    def undo(self):\n        pass\nr4 = RemoteControl(2)\nc4 = Counter()\nr4.set(0, c4)\nr4.set(1, Exploding())\nr4.press_on(0)",
+    "assert raises(KeyError, r4.press_on, 1)",
+    "assert r4.log() == [\"0:on\"] and r4.undo() is True and r4.log() == [\"0:on\", \"undo\"] and c4.undone == 1",
+    "snapshot = r4.log()\nsnapshot.append(\"tamper\")",
+    "assert r4.log() == [\"0:on\", \"undo\"]",
+    "for bad in (0, 11, -1, 2.5, \"3\", None, True):\n    assert raises(ValueError, RemoteControl, bad), bad",
+    "assert RemoteControl(1) is not None and RemoteControl(10) is not None",
+    "r5 = RemoteControl(2)\nfor bad in (-1, 2, 5, \"0\", None, 0.0, True):\n    assert raises(ValueError, r5.set, bad, Counter()), bad\n    assert raises(ValueError, r5.press_on, bad), bad\n    assert raises(ValueError, r5.press_off, bad), bad\nclass Half:\n    def execute(self):\n        pass\nclass OnlyUndo:\n    def undo(self):\n        pass\nfor bad in (None, Half(), OnlyUndo(), \"cmd\", 5):\n    assert raises(TypeError, r5.set, 0, bad), bad\nfor bad in (Half(), \"cmd\", 5):\n    assert raises(TypeError, r5.set, 0, Counter(), bad), bad"
+  ],
+  "hints": [
+    "Store for each slot a dict with the \"on\" and the \"off\" command (the off one may be `None`).",
+    "Run `execute()` first; only if it did not raise, store the command as `_last` and append to the log.",
+    "After an undo set `_last` back to `None`, so a second undo returns `False`."
+  ],
+  "solution": "def _is_command(obj):\n    return callable(getattr(obj, \"execute\", None)) and callable(getattr(obj, \"undo\", None))\n\n\nclass RemoteControl:\n    def __init__(self, slots):\n        if type(slots) is not int or not 1 <= slots <= 10:\n            raise ValueError(\"slots must be an int from 1 to 10\")\n        self._slots = slots\n        self._buttons = {}\n        self._log = []\n        self._last = None\n\n    def _check_slot(self, slot):\n        if type(slot) is not int or not 0 <= slot < self._slots:\n            raise ValueError(\"no such slot\")\n\n    def set(self, slot, on, off=None):\n        self._check_slot(slot)\n        if not _is_command(on):\n            raise TypeError(\"on must be a command\")\n        if off is not None and not _is_command(off):\n            raise TypeError(\"off must be a command\")\n        self._buttons[slot] = {\"on\": on, \"off\": off}\n\n    def _press(self, slot, button):\n        self._check_slot(slot)\n        command = self._buttons.get(slot, {}).get(button)\n        if command is None:\n            return False\n        command.execute()\n        self._last = command\n        self._log.append(str(slot) + \":\" + button)\n        return True\n\n    def press_on(self, slot):\n        return self._press(slot, \"on\")\n\n    def press_off(self, slot):\n        return self._press(slot, \"off\")\n\n    def undo(self):\n        if self._last is None:\n            return False\n        self._last.undo()\n        self._last = None\n        self._log.append(\"undo\")\n        return True\n\n    def log(self):\n        return list(self._log)\n",
+  "explanation": "The remote is the **invoker**: it stores commands and runs them, and it never mentions a lamp, a fan or a door. Everything device-specific lives in the command objects, so you can wire a new device without opening `RemoteControl`. That is the whole point of putting a request in an object.\n\nThe corner cases are rules about memory. A press on an empty button must change nothing, not even the undo memory, otherwise a stray click would make the previous real action impossible to undo. And `execute` runs **before** anything is recorded, so a command that raises leaves the log and the undo memory exactly as they were. This remote keeps one step of undo on purpose, which is the smallest version; a list of executed commands popped from the end would give unlimited undo, and the test for `undo()` twice in a row is the one you would change."
+}

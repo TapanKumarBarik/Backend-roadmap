@@ -730,7 +730,13 @@ Each first access to an unloaded relation triggers a query, so iterating 100 ent
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Proxy: A Lazy Image That Loads on First Use](/practice/code/proxy-lazy-image/):** a virtual proxy that knows its path at once, loads the content once on first use and never caches a failed load.
+- **[Proxy: A Rate-Limiting Protection Proxy](/practice/code/proxy-rate-limited/):** wrap any object so method calls pass only while the caller is inside a sliding-window limit.
+- **[Proxy: A Proxy That Retries a Flaky Call](/practice/code/proxy-retrying-client/):** retry connection failures only, pass every other error through, and keep statistics.
+
+More practice on the same ideas:
 
 - **[Caching Repository Proxy](/practice/code/lld-repository-cache-proxy/):** a cache in front of a repository.
 - **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** compare wrapping that adds behaviour.

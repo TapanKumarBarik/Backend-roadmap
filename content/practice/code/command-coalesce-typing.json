@@ -1,0 +1,52 @@
+{
+  "title": "Command: Merge Typing Into One Undo Step",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/17-command/README.md",
+  "description": "Write the pure function that merges adjacent insert and delete commands so one undo removes a whole word, not one letter.",
+  "related": [
+    {
+      "slug": "bounded-undo-editor",
+      "why": "Compare with saving snapshots."
+    },
+    {
+      "slug": "lld-editor-undo-redo",
+      "why": "The editor these commands would drive."
+    }
+  ],
+  "statement": "An editor records one command per keystroke, so undo removes one letter at a time. Write `coalesce(commands)` which merges neighbouring commands that form one action. A command is a tuple:\n\n- `(\"insert\", pos, text)`: `pos` is an `int` of at least 0 (not a `bool`) and `text` is a non-empty string;\n- `(\"delete\", pos, n)`: `pos` is an `int` of at least 0 and `n` an `int` of at least 1.\n\nAnything else (a list instead of a tuple, a wrong length, an unknown kind, a bad value) raises `ValueError`.\n\nMerge rules, applied left to right to each command and the **last command already kept**:\n\n1. `insert` after `insert`, when the new `pos` equals the previous `pos + len(previous text)` (typing continues): one `insert` at the previous `pos` with the texts joined.\n2. `delete` after `delete` at the **same** `pos` (forward delete): one `delete` at that `pos` with the counts added.\n3. `delete` after `delete` when `new pos + new n` equals the previous `pos` (backspace): one `delete` at the new `pos` with the counts added.\n4. Anything else is kept as a separate command.\n\nMerging chains (a merged command can merge again). Return a **new** list of tuples; the input is not changed. Replaying the result on any text must give the same text as replaying the original.\n\n**Example**\n\n```python\ncoalesce([(\"insert\", 0, \"h\"), (\"insert\", 1, \"i\")])   # [('insert', 0, 'hi')]\n```",
+  "starter": "def coalesce(commands):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef replay(text, commands):\n    for kind, pos, arg in commands:\n        if kind == \"insert\":\n            text = text[:pos] + arg + text[pos:]\n        else:\n            text = text[:pos] + text[pos + arg:]\n    return text",
+    "assert coalesce([(\"insert\", 0, \"h\"), (\"insert\", 1, \"i\")]) == [(\"insert\", 0, \"hi\")]",
+    "assert coalesce([]) == [] and coalesce([(\"insert\", 3, \"x\")]) == [(\"insert\", 3, \"x\")]",
+    "typing = [(\"insert\", 0, \"h\"), (\"insert\", 1, \"i\"), (\"insert\", 2, \"!\"), (\"delete\", 2, 1), (\"delete\", 1, 1), (\"insert\", 5, \"x\")]",
+    "assert coalesce(typing) == [(\"insert\", 0, \"hi!\"), (\"delete\", 1, 2), (\"insert\", 5, \"x\")]",
+    "assert replay(\"\", coalesce(typing)) == replay(\"\", typing) == \"hx\"",
+    "assert coalesce([(\"insert\", 0, \"ab\"), (\"insert\", 2, \"cd\"), (\"insert\", 4, \"e\")]) == [(\"insert\", 0, \"abcde\")]",
+    "assert coalesce([(\"insert\", 0, \"a\"), (\"insert\", 5, \"b\")]) == [(\"insert\", 0, \"a\"), (\"insert\", 5, \"b\")]",
+    "assert coalesce([(\"insert\", 3, \"a\"), (\"insert\", 3, \"b\")]) == [(\"insert\", 3, \"a\"), (\"insert\", 3, \"b\")]",
+    "assert coalesce([(\"insert\", 3, \"a\"), (\"insert\", 2, \"b\")]) == [(\"insert\", 3, \"a\"), (\"insert\", 2, \"b\")]",
+    "assert coalesce([(\"delete\", 4, 1), (\"delete\", 4, 1), (\"delete\", 4, 2)]) == [(\"delete\", 4, 4)]",
+    "assert coalesce([(\"delete\", 5, 1), (\"delete\", 4, 1), (\"delete\", 3, 1)]) == [(\"delete\", 3, 3)]",
+    "assert coalesce([(\"delete\", 2, 3), (\"delete\", 0, 2)]) == [(\"delete\", 0, 5)]",
+    "assert coalesce([(\"delete\", 4, 1), (\"delete\", 6, 1)]) == [(\"delete\", 4, 1), (\"delete\", 6, 1)]",
+    "assert coalesce([(\"delete\", 5, 1), (\"delete\", 3, 1)]) == [(\"delete\", 5, 1), (\"delete\", 3, 1)]",
+    "assert coalesce([(\"delete\", 5, 1), (\"delete\", 4, 2)]) == [(\"delete\", 5, 1), (\"delete\", 4, 2)]",
+    "assert coalesce([(\"insert\", 0, \"a\"), (\"delete\", 1, 1)]) == [(\"insert\", 0, \"a\"), (\"delete\", 1, 1)]",
+    "assert coalesce([(\"delete\", 0, 1), (\"insert\", 0, \"a\")]) == [(\"delete\", 0, 1), (\"insert\", 0, \"a\")]",
+    "assert coalesce([(\"insert\", 0, \"a\"), (\"delete\", 0, 1), (\"insert\", 0, \"b\"), (\"insert\", 1, \"c\")]) == [(\"insert\", 0, \"a\"), (\"delete\", 0, 1), (\"insert\", 0, \"bc\")]",
+    "assert coalesce([(\"insert\", 0, \"a\"), (\"insert\", 1, \"b\"), (\"delete\", 0, 1), (\"insert\", 0, \"c\")]) == [(\"insert\", 0, \"ab\"), (\"delete\", 0, 1), (\"insert\", 0, \"c\")]",
+    "for start in (\"\", \"hello world\", \"abc\"):\n    for seq in (typing, [(\"insert\", 1, \"x\"), (\"insert\", 2, \"y\"), (\"delete\", 3, 1), (\"delete\", 2, 1)], [(\"delete\", 2, 3), (\"delete\", 0, 2), (\"insert\", 0, \"ZZ\")], [(\"delete\", 1, 1), (\"delete\", 1, 1), (\"delete\", 1, 1)]):\n        assert replay(start, coalesce(seq)) == replay(start, seq), (start, seq)\noriginal = [(\"insert\", 0, \"a\"), (\"insert\", 1, \"b\")]\ncopy = list(original)\nresult = coalesce(original)",
+    "assert original == copy and result is not original and isinstance(result, list) and isinstance(result[0], tuple)",
+    "for bad in ([[\"insert\", 0, \"a\"]], [(\"insert\", 0)], [(\"insert\", 0, \"a\", 1)], [(\"paste\", 0, \"a\")], [(\"insert\", -1, \"a\")], [(\"insert\", 0, \"\")], [(\"insert\", 0, 5)],\n            [(\"insert\", 1.5, \"a\")], [(\"insert\", True, \"a\")], [(\"delete\", 0, 0)], [(\"delete\", -1, 1)], [(\"delete\", 0, \"1\")], [(\"delete\", 0, True)], [\"insert\"], [None], [5]):\n    assert raises(ValueError, coalesce, bad), bad",
+    "assert raises(ValueError, coalesce, [(\"insert\", 0, \"a\"), (\"insert\", 1, \"\")])"
+  ],
+  "hints": [
+    "Keep a result list and compare each command only with its last element.",
+    "For a backspace the new range ends where the previous one began: `pos + n == last_pos`.",
+    "Validate every command first, including the ones that end up merged."
+  ],
+  "solution": "def _check(command):\n    if type(command) is not tuple or len(command) != 3:\n        raise ValueError(\"a command is a tuple of three items\")\n    kind, pos, arg = command\n    if type(pos) is not int or pos < 0:\n        raise ValueError(\"pos must be an int of at least 0\")\n    if kind == \"insert\":\n        if type(arg) is not str or not arg:\n            raise ValueError(\"insert needs a non-empty string\")\n    elif kind == \"delete\":\n        if type(arg) is not int or arg < 1:\n            raise ValueError(\"delete needs a count of at least 1\")\n    else:\n        raise ValueError(\"unknown command: \" + str(kind))\n    return command\n\n\ndef coalesce(commands):\n    kept = []\n    for command in commands:\n        kind, pos, arg = _check(command)\n        if kept:\n            last_kind, last_pos, last_arg = kept[-1]\n            if kind == \"insert\" and last_kind == \"insert\" and pos == last_pos + len(last_arg):\n                kept[-1] = (\"insert\", last_pos, last_arg + arg)\n                continue\n            if kind == \"delete\" and last_kind == \"delete\":\n                if pos == last_pos:\n                    kept[-1] = (\"delete\", last_pos, last_arg + arg)\n                    continue\n                if pos + arg == last_pos:\n                    kept[-1] = (\"delete\", pos, last_arg + arg)\n                    continue\n        kept.append(command)\n    return kept\n",
+  "explanation": "Real editors do this: undo removes a word, not a letter, because the recorded commands were merged when they formed one action. The function is pure on purpose, so you can test the one property that matters, **replaying the merged list gives the same text as replaying the original**; the test checks that on several starting texts and sequences, not only on the examples written out.\n\nThe three merge rules are all \"does this command start exactly where the last one ended?\". Typing forward ends at `pos + len(text)`. A forward delete leaves the next character at the same `pos`. A backspace moves left, so the new range **ends** where the old one began (`pos + n == last_pos`). Notice what is not merged: an insert after a delete, an insert somewhere else, a delete that leaves a gap. Merging those would still look plausible and would change what the text becomes. The commands are validated even when they are not merged, so a bad command late in the list cannot slip through."
+}

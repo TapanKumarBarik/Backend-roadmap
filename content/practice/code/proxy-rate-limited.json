@@ -1,0 +1,64 @@
+{
+  "title": "Proxy: A Rate-Limiting Protection Proxy",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/14-proxy/README.md",
+  "description": "Wrap any object so that method calls are forwarded only while the caller is within a sliding-window limit; everything else passes straight through.",
+  "related": [
+    {
+      "slug": "access-guard-proxy",
+      "why": "A protection proxy that checks who may call."
+    },
+    {
+      "slug": "circuit-breaker-state-machine",
+      "why": "Another guard that stops calls to a target."
+    }
+  ],
+  "statement": "Write `RateLimitProxy(target, limit, window, clock)`: a protection proxy that stands in for `target`.\n\n- `limit` is an `int` of at least 1 (not a `bool`) and `window` is a number (`int` or `float`, not a `bool`) greater than 0: otherwise `ValueError`. `clock` must be callable (`TypeError`); `clock()` returns the current time as a number.\n- Reading an attribute of the proxy returns the target's attribute. A missing attribute raises `AttributeError`. A **non-callable** attribute (data) is returned as it is and is **not** limited.\n- A **callable** attribute (a method) comes back wrapped. Calling it, with any positional and keyword arguments:\n  - counts the calls that were allowed at times `t` with `t > now - window` (a call made exactly `window` seconds ago has expired);\n  - if that count is already `limit`, raises `RuntimeError(\"rate limit exceeded\")` **without calling** the target, and the rejected call is **not** recorded;\n  - otherwise records `now`, calls the target, and returns its result. If the target raises, that error reaches the caller unchanged, and the call still counts.\n\n**Example**\n\n```python\np = RateLimitProxy(service, 2, 10, clock)\np.fetch(1); p.fetch(2)   # allowed\np.fetch(3)               # RuntimeError: rate limit exceeded\n```",
+  "starter": "class RateLimitProxy:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Service:\n    name = \"svc\"\n    def __init__(self):\n        self.n = 0\n    def fetch(self, x, scale=1):\n        self.n += 1\n        return x * 2 * scale\n    def boom(self):\n        self.n += 1\n        raise KeyError(\"boom\")\nnow = [0.0]\nclock = lambda: now[0]\nsvc = Service()\np = RateLimitProxy(svc, 2, 10, clock)",
+    "assert p.name == \"svc\"",
+    "for _ in range(5):\n    assert p.name == \"svc\"",
+    "assert p.fetch(1) == 2 and p.fetch(2, scale=3) == 12 and svc.n == 2",
+    "for _ in range(2):\n    try:\n        p.fetch(3)\n        raise AssertionError(\"no error\")\n    except RuntimeError as error:\n        assert str(error) == \"rate limit exceeded\"",
+    "assert svc.n == 2",
+    "now[0] = 9.9",
+    "assert raises(RuntimeError, p.fetch, 4) and svc.n == 2",
+    "now[0] = 10.0",
+    "assert p.fetch(5) == 10 and p.fetch(6) == 12 and svc.n == 4",
+    "assert raises(RuntimeError, p.fetch, 7) and svc.n == 4",
+    "now[0] = 19.9",
+    "assert raises(RuntimeError, p.fetch, 8) and svc.n == 4",
+    "now[0] = 20.0",
+    "assert p.fetch(9) == 18 and svc.n == 5",
+    "now[0] = 25.0",
+    "assert p.fetch(10) == 20 and svc.n == 6",
+    "now[0] = 26.0",
+    "assert raises(RuntimeError, p.fetch, 11) and svc.n == 6",
+    "assert raises(AttributeError, getattr, p, \"missing\")",
+    "assert callable(p.fetch) and p.fetch is not svc.fetch",
+    "svc2 = Service()\nnow[0] = 100.0\nq = RateLimitProxy(svc2, 1, 5, clock)\ntry:\n    q.boom()\n    raise AssertionError(\"no error\")\nexcept KeyError as error:\n    assert error.args == (\"boom\",)",
+    "assert raises(RuntimeError, q.fetch, 1) and svc2.n == 1",
+    "now[0] = 105.0",
+    "assert q.fetch(1) == 2",
+    "r = RateLimitProxy(Service(), 1, 1.5, clock)\nnow[0] = 0.0",
+    "assert r.fetch(1) == 2 and raises(RuntimeError, r.fetch, 1)",
+    "now[0] = 1.4",
+    "assert raises(RuntimeError, r.fetch, 1)",
+    "now[0] = 1.5",
+    "assert r.fetch(1) == 2",
+    "a, b = Service(), Service()\nnow[0] = 0.0\npa, pb = RateLimitProxy(a, 1, 10, clock), RateLimitProxy(b, 1, 10, clock)\npa.fetch(1)",
+    "assert pb.fetch(1) == 2 and raises(RuntimeError, pa.fetch, 1) and raises(RuntimeError, pb.fetch, 1)",
+    "for bad in (0, -1, 1.5, \"2\", None, True):\n    assert raises(ValueError, RateLimitProxy, svc, bad, 10, clock), bad\nfor bad in (0, -1, \"5\", None, False, True):\n    assert raises(ValueError, RateLimitProxy, svc, 1, bad, clock), bad",
+    "assert RateLimitProxy(svc, 1, 0.5, clock) is not None",
+    "for bad in (None, 5, \"clock\"):\n    assert raises(TypeError, RateLimitProxy, svc, 1, 10, bad), bad"
+  ],
+  "hints": [
+    "Python calls `__getattr__` only when normal lookup fails, so set your own fields in `__init__` and forward the rest.",
+    "Keep a list of call times; before each call keep only those with `t > now - window`.",
+    "Append the time only after the limit check passed, and before calling the target (so a failing target still counts)."
+  ],
+  "solution": "class RateLimitProxy:\n    def __init__(self, target, limit, window, clock):\n        if type(limit) is not int or limit < 1:\n            raise ValueError(\"limit must be an int of at least 1\")\n        if type(window) not in (int, float) or window <= 0:\n            raise ValueError(\"window must be a number above 0\")\n        if not callable(clock):\n            raise TypeError(\"clock must be callable\")\n        self._target = target\n        self._limit = limit\n        self._window = window\n        self._clock = clock\n        self._times = []\n\n    def __getattr__(self, name):\n        value = getattr(self._target, name)\n        if not callable(value):\n            return value\n\n        def limited(*args, **kwargs):\n            now = self._clock()\n            self._times = [t for t in self._times if t > now - self._window]\n            if len(self._times) >= self._limit:\n                raise RuntimeError(\"rate limit exceeded\")\n            self._times.append(now)\n            return value(*args, **kwargs)\n\n        return limited\n",
+  "explanation": "A protection proxy decides whether a call may reach the target. Here the rule is a sliding window: keep the times of the calls that were allowed, drop the ones older than `window`, and refuse when `limit` remain. Two boundary rules are the ones people get wrong. A call exactly `window` seconds old has expired (`t > now - window`, strict), and a **rejected** call is not recorded; recording it would let a caller who keeps hammering the proxy keep it closed for ever.\n\n`__getattr__` is only used for names the proxy itself does not have, so every method of the target is reached through it, and data attributes are returned untouched. The window list lives on the proxy, not on the wrapper, so all methods of one target share one budget, and two proxies never share one."
+}

@@ -1,0 +1,65 @@
+{
+  "title": "State: A Turnstile Whose Behaviour Lives in State Objects",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
+  "description": "Each state is its own class that decides what a coin and a push mean; the turnstile just forwards the call to its current state.",
+  "related": [
+    {
+      "slug": "lld-media-player-state",
+      "why": "Behaviour per player state."
+    },
+    {
+      "slug": "python-pattern-state-vending",
+      "why": "A vending flow as a state machine."
+    }
+  ],
+  "statement": "Write `Turnstile` with one **state object** per state (three classes, one per state). `turnstile.state` is the current state object and has a `name` attribute: `\"locked\"`, `\"unlocked\"` or `\"broken\"`. A new turnstile is locked. The turnstile itself must not contain `if` chains on the state name: it forwards each call to `self.state`.\n\nMethods and what they do in each state (each returns a string):\n\n| call | locked | unlocked | broken |\n|---|---|---|---|\n| `coin(value=1)` | accepts it, becomes unlocked, returns `\"unlocked\"` | returns `\"refund\"` (coin not kept, state unchanged) | returns `\"refund\"` |\n| `push()` | returns `\"blocked\"` | someone passes: becomes locked, returns `\"passed\"` | returns `\"blocked\"` |\n| `report_fault()` | becomes broken, returns `\"broken\"` | same | same |\n| `repair()` | `RuntimeError(\"not broken\")` | `RuntimeError(\"not broken\")` | becomes locked, returns `\"locked\"` |\n\nCounters: `coins()` is the total value of the coins **kept**; `passed()` is the number of people who passed; `state_name()` is `state.name`.\n\n`coin(value)`: `value` must be an `int` of at least 1 (not a `bool`), else `ValueError`, **in every state**, even when the coin would be refunded.\n\n**Example**\n\n```python\nt = Turnstile()\nt.push()    # 'blocked'\nt.coin()    # 'unlocked'\nt.push()    # 'passed'\n```",
+  "starter": "class Turnstile:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nt = Turnstile()",
+    "assert t.state_name() == \"locked\" and t.state.name == \"locked\" and t.coins() == 0 and t.passed() == 0",
+    "assert t.push() == \"blocked\" and t.state_name() == \"locked\" and t.passed() == 0",
+    "assert t.coin() == \"unlocked\" and t.state_name() == \"unlocked\" and t.coins() == 1",
+    "assert t.coin() == \"refund\" and t.coins() == 1 and t.state_name() == \"unlocked\"",
+    "assert t.coin(5) == \"refund\" and t.coins() == 1",
+    "assert t.push() == \"passed\" and t.state_name() == \"locked\" and t.passed() == 1",
+    "assert t.push() == \"blocked\" and t.passed() == 1",
+    "assert t.coin(5) == \"unlocked\" and t.coins() == 6",
+    "assert t.report_fault() == \"broken\" and t.state_name() == \"broken\"",
+    "assert t.coin() == \"refund\" and t.coins() == 6 and t.state_name() == \"broken\"",
+    "assert t.push() == \"blocked\" and t.passed() == 1 and t.state_name() == \"broken\"",
+    "assert t.report_fault() == \"broken\" and t.state_name() == \"broken\"",
+    "assert t.repair() == \"locked\" and t.state_name() == \"locked\"",
+    "assert t.push() == \"blocked\"",
+    "assert t.coin(2) == \"unlocked\" and t.coins() == 8",
+    "try:\n    t.repair()\n    raise AssertionError(\"no error\")\nexcept RuntimeError as error:\n    assert str(error) == \"not broken\"",
+    "assert t.state_name() == \"unlocked\"",
+    "assert t.report_fault() == \"broken\"",
+    "assert t.repair() == \"locked\"",
+    "try:\n    t.repair()\n    raise AssertionError(\"no error\")\nexcept RuntimeError as error:\n    assert str(error) == \"not broken\"\nseen = {}\nu = Turnstile()\nseen[\"locked\"] = u.state\nu.coin()\nseen[\"unlocked\"] = u.state\nu.report_fault()\nseen[\"broken\"] = u.state",
+    "assert {name: state.name for name, state in seen.items()} == {\"locked\": \"locked\", \"unlocked\": \"unlocked\", \"broken\": \"broken\"}",
+    "assert len({type(state) for state in seen.values()}) == 3",
+    "v = Turnstile()",
+    "assert type(v.state) is type(seen[\"locked\"])",
+    "v.coin()",
+    "assert type(v.state) is type(seen[\"unlocked\"])",
+    "v.report_fault()",
+    "assert type(v.state) is type(seen[\"broken\"])",
+    "for bad in (0, -1, 1.5, \"1\", None, True):\n    assert raises(ValueError, Turnstile().coin, bad), bad\nw = Turnstile()\nw.coin()",
+    "assert raises(ValueError, w.coin, 0) and raises(ValueError, w.coin, \"x\") and w.coins() == 1 and w.state_name() == \"unlocked\"",
+    "w.report_fault()",
+    "assert raises(ValueError, w.coin, -3) and w.coins() == 1",
+    "x, y = Turnstile(), Turnstile()\nx.coin()\nx.push()",
+    "assert (y.coins(), y.passed(), y.state_name()) == (0, 0, \"locked\") and (x.coins(), x.passed()) == (1, 1)",
+    "z = Turnstile()\nfor _ in range(3):\n    z.coin()\n    z.push()",
+    "assert z.passed() == 3 and z.coins() == 3 and z.state_name() == \"locked\""
+  ],
+  "hints": [
+    "Write a small base class with the methods, then one subclass per state; the turnstile calls `self.state.coin(self, value)`.",
+    "Let a state change the turnstile with `turnstile.state = Locked()`.",
+    "Validate the coin value in `Turnstile.coin`, before delegating to the state."
+  ],
+  "solution": "class State:\n    name = \"\"\n\n    def coin(self, turnstile, value):\n        raise NotImplementedError\n\n    def push(self, turnstile):\n        raise NotImplementedError\n\n    def repair(self, turnstile):\n        raise RuntimeError(\"not broken\")\n\n\nclass Locked(State):\n    name = \"locked\"\n\n    def coin(self, turnstile, value):\n        turnstile._coins += value\n        turnstile.state = Unlocked()\n        return \"unlocked\"\n\n    def push(self, turnstile):\n        return \"blocked\"\n\n\nclass Unlocked(State):\n    name = \"unlocked\"\n\n    def coin(self, turnstile, value):\n        return \"refund\"\n\n    def push(self, turnstile):\n        turnstile._passed += 1\n        turnstile.state = Locked()\n        return \"passed\"\n\n\nclass Broken(State):\n    name = \"broken\"\n\n    def coin(self, turnstile, value):\n        return \"refund\"\n\n    def push(self, turnstile):\n        return \"blocked\"\n\n    def repair(self, turnstile):\n        turnstile.state = Locked()\n        return \"locked\"\n\n\nclass Turnstile:\n    def __init__(self):\n        self.state = Locked()\n        self._coins = 0\n        self._passed = 0\n\n    def coin(self, value=1):\n        if type(value) is not int or value < 1:\n            raise ValueError(\"a coin must be a whole number of at least 1\")\n        return self.state.coin(self, value)\n\n    def push(self):\n        return self.state.push(self)\n\n    def report_fault(self):\n        self.state = Broken()\n        return \"broken\"\n\n    def repair(self):\n        return self.state.repair(self)\n\n    def coins(self):\n        return self._coins\n\n    def passed(self):\n        return self._passed\n\n    def state_name(self):\n        return self.state.name\n",
+  "explanation": "The point of the pattern is where the `if` went. A turnstile written with `if self.status == \"locked\"` in every method grows a new branch in **every** method for every new state. Here each state is a class that answers \"what does a coin mean now?\", so adding the broken state meant adding one class and one method on the turnstile, and the existing states did not change.\n\nNotice two small decisions. The coin value is validated in `Turnstile.coin` **before** delegating, because \"is this a coin?\" does not depend on the state, and the test checks that a refused coin in the broken state is still rejected as a bad value. And the state objects change the turnstile's state themselves (`turnstile.state = Unlocked()`): the transition rules live next to the behaviour they belong to, which is why `repair` on a working turnstile is an error defined once, in the base `State`, and overridden only by the one state that can do it."
+}

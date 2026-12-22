@@ -1,0 +1,60 @@
+{
+  "title": "Flyweight: An Interner That Counts Its Users",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/13-flyweight/README.md",
+  "description": "Share one canonical string per value, count the users of each, and drop an entry when the last user lets go.",
+  "related": [
+    {
+      "slug": "lld-object-pool",
+      "why": "Compare reuse by borrowing with reuse by sharing."
+    },
+    {
+      "slug": "lifetime-container",
+      "why": "Compare sharing one instance with sharing per key."
+    }
+  ],
+  "statement": "A flyweight factory that never forgets keeps every shared value alive forever. Write `Interner`, which shares one canonical string per value and frees it when nobody uses it.\n\n- `intern(value)`: `value` must be a `str` (`TypeError`) and not empty (`ValueError`). Returns the **canonical object** for that text: the first string object interned with that text. Adds one user to it.\n- `release(value)`: removes one user of that text. When the last user goes, the entry is removed, so the next `intern` of that text makes the new object the canonical one. Releasing text that is not interned raises `KeyError`.\n- `users(value)`: how many users the text has now (0 if none).\n- `size()`: how many distinct texts are held.\n- `hits()` and `misses()`: how many `intern` calls found an existing entry, and how many created one. They only ever grow (`release` does not change them). A call that raises counts as neither.\n\n**Example**\n\n```python\ni = Interner()\na = i.intern(\"ab\" + \"c\")\nb = i.intern(\"a\" + \"bc\")\na is b                # True\ni.users(\"abc\")        # 2\n```",
+  "starter": "class Interner:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef make(text):\n    return \"\".join(list(text))\ni = Interner()",
+    "assert i.size() == 0 and i.hits() == 0 and i.misses() == 0 and i.users(\"abc\") == 0",
+    "a = make(\"abc\")\nb = make(\"abc\")",
+    "assert a is not b and a == b",
+    "assert i.intern(a) is a",
+    "assert i.misses() == 1 and i.hits() == 0 and i.size() == 1 and i.users(\"abc\") == 1",
+    "assert i.intern(b) is a",
+    "assert i.hits() == 1 and i.misses() == 1 and i.size() == 1 and i.users(\"abc\") == 2",
+    "assert i.intern(make(\"xyz\")) == \"xyz\" and i.size() == 2 and i.users(\"xyz\") == 1 and i.users(\"abc\") == 2",
+    "i.release(\"abc\")",
+    "assert i.users(\"abc\") == 1 and i.size() == 2",
+    "c = make(\"abc\")",
+    "assert i.intern(c) is a and i.users(\"abc\") == 2",
+    "i.release(make(\"abc\"))\ni.release(make(\"abc\"))",
+    "assert i.users(\"abc\") == 0 and i.size() == 1",
+    "d = make(\"abc\")",
+    "assert i.intern(d) is d and i.users(\"abc\") == 1 and i.size() == 2",
+    "assert i.hits() == 2 and i.misses() == 3",
+    "assert raises(KeyError, i.release, \"never\") and raises(KeyError, i.release, \"\")",
+    "i.release(\"xyz\")",
+    "assert raises(KeyError, i.release, \"xyz\")",
+    "assert i.size() == 1 and i.hits() == 2 and i.misses() == 3",
+    "for bad in (5, None, b\"abc\", [\"abc\"]):\n    assert raises(TypeError, i.intern, bad), bad",
+    "assert raises(ValueError, i.intern, \"\")",
+    "assert i.size() == 1 and i.hits() == 2 and i.misses() == 3",
+    "assert i.users(\"\") == 0",
+    "j = Interner()",
+    "assert j.users(\"abc\") == 0 and j.intern(make(\"abc\")) is not d",
+    "for _ in range(3):\n    j.intern(\"q\")",
+    "assert j.users(\"q\") == 3 and j.hits() == 2 and j.misses() == 2",
+    "j.release(\"q\")\nj.release(\"q\")",
+    "assert j.users(\"q\") == 1 and j.size() == 2"
+  ],
+  "hints": [
+    "Two dicts are enough: text to canonical object, and text to number of users.",
+    "Validate before you touch any counter, so a failed call changes nothing.",
+    "Delete both dict entries when the count reaches zero."
+  ],
+  "solution": "class Interner:\n    def __init__(self):\n        self._canon = {}\n        self._users = {}\n        self._hits = 0\n        self._misses = 0\n\n    def intern(self, value):\n        if type(value) is not str:\n            raise TypeError(\"only strings can be interned\")\n        if not value:\n            raise ValueError(\"cannot intern an empty string\")\n        if value in self._canon:\n            self._hits += 1\n            self._users[value] += 1\n        else:\n            self._misses += 1\n            self._canon[value] = value\n            self._users[value] = 1\n        return self._canon[value]\n\n    def release(self, value):\n        if value not in self._users:\n            raise KeyError(value)\n        self._users[value] -= 1\n        if self._users[value] == 0:\n            del self._users[value]\n            del self._canon[value]\n\n    def users(self, value):\n        return self._users.get(value, 0)\n\n    def size(self):\n        return len(self._canon)\n\n    def hits(self):\n        return self._hits\n\n    def misses(self):\n        return self._misses\n",
+  "explanation": "A plain factory is a leak waiting to happen: a cache that only grows. Reference counting is the smallest fix. Each `intern` is a user, each `release` gives one back, and the entry disappears when the count reaches zero. That is exactly how CPython keeps small shared objects alive only while somebody holds them.\n\nThe subtle part is what \"canonical\" means after an entry is dropped: nothing remembers the old object, so the next string interned becomes the new canonical one (the test checks `intern(d) is d`). The other trap is order of checks: validating first means a rejected call must not touch the counters, which is why the test compares them after the failing calls."
+}

@@ -1,0 +1,51 @@
+{
+  "title": "Command: A Macro That Rolls Back When a Step Fails",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/17-command/README.md",
+  "description": "Run a list of commands as one unit: if step k fails, undo steps k-1 down to 1 in reverse order and report the original error.",
+  "related": [
+    {
+      "slug": "undo-redo-commands",
+      "why": "Commands with a history."
+    },
+    {
+      "slug": "lld-editor-undo-redo",
+      "why": "Undo and redo for a text editor."
+    }
+  ],
+  "statement": "A **command** is any object with an `execute()` and an `undo()` method. Write `Macro`, a command that is made of other commands.\n\n- `Macro(commands)`: a non-empty list (`ValueError` if empty) of objects that both have a callable `execute` and a callable `undo` (`TypeError` otherwise). The macro keeps its own copy of the list.\n- `run()` executes the commands in order and returns how many ran. If a command **raises**, the commands that had already finished are undone in **reverse** order (the failing command itself is not undone), and then the **original** error is raised. If an `undo` raises during this rollback, that error is ignored and the rollback continues. After a failed run the macro is not done.\n- `undo()` undoes every command in **reverse** order. It raises `RuntimeError` unless the macro is done.\n- `run()` raises `RuntimeError` when the macro is already done. After `undo()` it may be run again.\n- `is_done()` tells whether the macro has run and has not been undone.\n\n**Example**\n\n```python\nMacro([make_dir, write_file, set_permissions]).run()\n# if set_permissions fails: write_file is undone, then make_dir\n```",
+  "starter": "class Macro:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\nclass Step:\n    def __init__(self, name, fail_on=None, undo_fails=False):\n        self.name = name\n        self.fail_on = fail_on\n        self.undo_fails = undo_fails\n    def execute(self):\n        log.append(\"do \" + self.name)\n        if self.fail_on:\n            raise self.fail_on\n    def undo(self):\n        log.append(\"undo \" + self.name)\n        if self.undo_fails:\n            raise OSError(\"undo failed\")\nsteps = [Step(\"a\"), Step(\"b\"), Step(\"c\")]\nm = Macro(steps)",
+    "assert m.is_done() is False",
+    "assert m.run() == 3 and m.is_done() is True",
+    "assert log == [\"do a\", \"do b\", \"do c\"]",
+    "assert raises(RuntimeError, m.run) and log == [\"do a\", \"do b\", \"do c\"]",
+    "m.undo()",
+    "assert log[3:] == [\"undo c\", \"undo b\", \"undo a\"] and m.is_done() is False",
+    "assert raises(RuntimeError, m.undo) and len(log) == 6",
+    "log.clear()",
+    "assert m.run() == 3 and log == [\"do a\", \"do b\", \"do c\"] and m.is_done() is True",
+    "log.clear()\nfailing = Macro([Step(\"a\"), Step(\"b\"), Step(\"c\", fail_on=ValueError(\"disk full\")), Step(\"d\")])\ntry:\n    failing.run()\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"disk full\"",
+    "assert log == [\"do a\", \"do b\", \"do c\", \"undo b\", \"undo a\"]",
+    "assert failing.is_done() is False and raises(RuntimeError, failing.undo)",
+    "log.clear()\nfirst = Macro([Step(\"a\", fail_on=KeyError(\"k\")), Step(\"b\")])",
+    "assert raises(KeyError, first.run) and log == [\"do a\"] and first.is_done() is False",
+    "log.clear()\nmessy = Macro([Step(\"a\", undo_fails=True), Step(\"b\", undo_fails=True), Step(\"c\", fail_on=RuntimeError(\"boom\"))])\ntry:\n    messy.run()\n    raise AssertionError(\"no error\")\nexcept RuntimeError as error:\n    assert str(error) == \"boom\"",
+    "assert log == [\"do a\", \"do b\", \"do c\", \"undo b\", \"undo a\"]",
+    "log.clear()\nsingle = Macro([Step(\"only\")])",
+    "assert single.run() == 1 and log == [\"do only\"]",
+    "items = [Step(\"x\"), Step(\"y\")]\ncopy = Macro(items)\nitems.append(Step(\"z\"))\nlog.clear()",
+    "assert copy.run() == 2 and log == [\"do x\", \"do y\"]",
+    "assert raises(ValueError, Macro, [])",
+    "class OnlyExecute:\n    def execute(self):\n        pass\nclass Broken:\n    execute = \"not callable\"\n    def undo(self):\n        pass\nfor bad in ([OnlyExecute()], [Step(\"a\"), object()], [Broken()], [None], [\"a\"]):\n    assert raises(TypeError, Macro, bad), bad"
+  ],
+  "hints": [
+    "Keep a list of the commands that finished; on an error walk it backwards.",
+    "Wrap each rollback `undo` in its own `try/except` so one failure does not stop the others.",
+    "Set `_done = True` only after the loop succeeded."
+  ],
+  "solution": "class Macro:\n    def __init__(self, commands):\n        commands = list(commands)\n        if not commands:\n            raise ValueError(\"a macro needs at least one command\")\n        for command in commands:\n            if not callable(getattr(command, \"execute\", None)) or not callable(getattr(command, \"undo\", None)):\n                raise TypeError(\"every command needs execute() and undo()\")\n        self._commands = commands\n        self._done = False\n\n    def is_done(self):\n        return self._done\n\n    def run(self):\n        if self._done:\n            raise RuntimeError(\"the macro has already run\")\n        finished = []\n        try:\n            for command in self._commands:\n                command.execute()\n                finished.append(command)\n        except Exception:\n            for command in reversed(finished):\n                try:\n                    command.undo()\n                except Exception:\n                    pass\n            raise\n        self._done = True\n        return len(finished)\n\n    def undo(self):\n        if not self._done:\n            raise RuntimeError(\"the macro has not run\")\n        for command in reversed(self._commands):\n            command.undo()\n        self._done = False\n",
+  "explanation": "A macro groups commands into one unit. The value of the pattern shows in the failure path: because every command knows how to undo itself, the macro can give \"all or nothing\" without knowing what any step does. The rollback walks the **finished** commands in reverse, because later steps may depend on earlier ones (you remove the file before you remove its folder), and it skips the command that failed, since it never completed.\n\nTwo details decide whether this is robust. The rollback must keep going when one `undo` fails, otherwise a single bad undo leaves the rest half done; the original error is the one the caller needs, so it is the one that is raised. And the macro copies the list and flips `_done` only at the very end, so a failed run leaves it clean and ready for another attempt."
+}

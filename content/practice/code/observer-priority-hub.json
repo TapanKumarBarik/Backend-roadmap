@@ -1,0 +1,65 @@
+{
+  "title": "Observer: An Event Hub With Priorities and One-Shot Handlers",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/16-observer/README.md",
+  "description": "Handlers run by priority then by arrival, a once-handler is consumed before it runs, and an emit that triggers another emit stays correct.",
+  "related": [
+    {
+      "slug": "lld-pubsub-broker",
+      "why": "Topics on top of observers."
+    },
+    {
+      "slug": "event-bus",
+      "why": "A plain event bus to compare with."
+    }
+  ],
+  "statement": "Write `EventHub`.\n\n- `on(event, handler, priority=0)` and `once(event, handler, priority=0)` register a handler for the event name and return an **unsubscribe function** (calling it twice is harmless). `event` is a non-empty string (`ValueError`); `handler` is callable (`TypeError`); `priority` is an `int` that is not a `bool` (`ValueError`).\n- `emit(event, payload=None)` calls the handlers of that event as `handler(payload)` and returns **how many** it called (0 when nobody listens). Order: **higher priority first**; handlers with the same priority run in the order they were registered.\n- A `once` handler runs for one emit only: it is removed **before** any handler of that emit runs, so an emit started by a handler (for the same event) does not call it again.\n- `emit` works on a snapshot taken when it starts: handlers added during it wait for the next emit; handlers removed during it still run in this one.\n- Errors raised by a handler pass through to the caller of `emit` and stop that emit; the `once` handlers that were already consumed stay consumed.\n- `listeners(event)` is the number of handlers registered now for that event.\n\n**Example**\n\n```python\nhub = EventHub()\nhub.on(\"save\", audit, priority=5)\nhub.once(\"save\", notify_user)\nhub.emit(\"save\", doc)    # 2\n```",
+  "starter": "class EventHub:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\ndef mk(name):\n    return lambda payload: log.append((name, payload))\nhub = EventHub()",
+    "assert hub.emit(\"none\") == 0 and hub.listeners(\"none\") == 0",
+    "hub.on(\"e\", mk(\"low1\"))\nhub.on(\"e\", mk(\"high\"), priority=5)\nhub.on(\"e\", mk(\"low2\"))\nhub.on(\"e\", mk(\"mid\"), priority=1)\nhub.on(\"e\", mk(\"neg\"), priority=-1)\nhub.on(\"other\", mk(\"other\"))",
+    "assert hub.listeners(\"e\") == 5 and hub.listeners(\"other\") == 1",
+    "assert hub.emit(\"e\", \"p\") == 5",
+    "assert log == [(\"high\", \"p\"), (\"mid\", \"p\"), (\"low1\", \"p\"), (\"low2\", \"p\"), (\"neg\", \"p\")]",
+    "log.clear()",
+    "assert hub.emit(\"e\") == 5 and log[0] == (\"high\", None)",
+    "log.clear()\nh2 = EventHub()\nh2.once(\"e\", mk(\"once\"))\nh2.on(\"e\", mk(\"keep\"))",
+    "assert h2.listeners(\"e\") == 2",
+    "assert h2.emit(\"e\", 1) == 2 and log == [(\"once\", 1), (\"keep\", 1)]",
+    "assert h2.listeners(\"e\") == 1",
+    "log.clear()",
+    "assert h2.emit(\"e\", 2) == 1 and log == [(\"keep\", 2)]",
+    "h3 = EventHub()\ndepth = []\ndef reentrant(payload):\n    depth.append(payload)\n    if payload < 3:\n        h3.emit(\"e\", payload + 1)\nh3.once(\"e\", reentrant)\nh3.on(\"e\", lambda p: depth.append((\"seen\", p)))",
+    "assert h3.emit(\"e\", 1) == 2",
+    "assert depth == [1, (\"seen\", 2), (\"seen\", 1)]",
+    "off_once = EventHub()\nhits = []\noff = off_once.once(\"e\", lambda p: hits.append(p))\noff()\noff()",
+    "assert off_once.emit(\"e\", 1) == 0 and hits == []",
+    "h4 = EventHub()\nlog.clear()\noff_a = h4.on(\"e\", mk(\"a\"))\nh4.on(\"e\", mk(\"b\"))\ndef remover(payload):\n    off_a()\nh4.on(\"e\", remover, priority=9)",
+    "assert h4.emit(\"e\", 1) == 3 and log == [(\"a\", 1), (\"b\", 1)]",
+    "log.clear()",
+    "assert h4.emit(\"e\", 2) == 2 and log == [(\"b\", 2)]",
+    "h5 = EventHub()\nlog.clear()\ndef adder(payload):\n    h5.on(\"e\", mk(\"late\"))\nh5.on(\"e\", adder)",
+    "assert h5.emit(\"e\", 1) == 1 and log == [] and h5.listeners(\"e\") == 2",
+    "assert h5.emit(\"e\", 2) == 2 and (\"late\", 2) in log",
+    "h6 = EventHub()\nlog.clear()\ndef boom(payload):\n    raise ValueError(\"handler failed\")\nh6.once(\"e\", mk(\"first\"), priority=3)\nh6.once(\"e\", boom, priority=2)\nh6.on(\"e\", mk(\"never\"), priority=1)",
+    "assert raises(ValueError, h6.emit, \"e\", 1) and log == [(\"first\", 1)]",
+    "assert h6.listeners(\"e\") == 1",
+    "log.clear()",
+    "assert h6.emit(\"e\", 2) == 1 and log == [(\"never\", 2)]",
+    "h7 = EventHub()\nh7.on(\"e\", mk(\"x\"))\noff = h7.on(\"e\", mk(\"x\"))",
+    "assert h7.listeners(\"e\") == 2",
+    "off()",
+    "assert h7.listeners(\"e\") == 1",
+    "for bad in (\"\", None, 5):\n    assert raises(ValueError, h7.on, bad, mk(\"x\")), bad\n    assert raises(ValueError, h7.once, bad, mk(\"x\")), bad\nfor bad in (None, 5, \"f\"):\n    assert raises(TypeError, h7.on, \"e\", bad), bad\n    assert raises(TypeError, h7.once, \"e\", bad), bad\nfor bad in (1.5, \"1\", None, True):\n    assert raises(ValueError, h7.on, \"e\", mk(\"x\"), bad), bad\n    assert raises(ValueError, h7.once, \"e\", mk(\"x\"), bad), bad",
+    "assert h7.listeners(\"e\") == 1"
+  ],
+  "hints": [
+    "Store `(-priority, sequence, handler, once)` tuples: sorting them gives the run order for free.",
+    "Remove the `once` entries from the registry first, then run the snapshot.",
+    "Unsubscribing should remove that exact entry; check it is still there so a second call does nothing."
+  ],
+  "solution": "class EventHub:\n    def __init__(self):\n        self._entries = {}\n        self._seq = 0\n\n    def _register(self, event, handler, priority, once):\n        if type(event) is not str or not event:\n            raise ValueError(\"event must be a non-empty string\")\n        if not callable(handler):\n            raise TypeError(\"handler must be callable\")\n        if type(priority) is not int:\n            raise ValueError(\"priority must be an int\")\n        self._seq += 1\n        entry = (-priority, self._seq, handler, once)\n        self._entries.setdefault(event, []).append(entry)\n\n        def unsubscribe():\n            entries = self._entries.get(event, [])\n            if entry in entries:\n                entries.remove(entry)\n\n        return unsubscribe\n\n    def on(self, event, handler, priority=0):\n        return self._register(event, handler, priority, False)\n\n    def once(self, event, handler, priority=0):\n        return self._register(event, handler, priority, True)\n\n    def emit(self, event, payload=None):\n        entries = self._entries.get(event, [])\n        snapshot = sorted(entries)\n        for entry in snapshot:\n            if entry[3]:\n                entries.remove(entry)\n        for _, _, handler, _ in snapshot:\n            handler(payload)\n        return len(snapshot)\n\n    def listeners(self, event):\n        return len(self._entries.get(event, []))\n",
+  "explanation": "Ordering is solved by one sort key: `(-priority, sequence)`. Negating the priority puts the highest first, and a global sequence number turns \"same priority\" into \"registered first runs first\", so you never need a stable-sort assumption or a second list.\n\nThe `once` rule is where hand-written hubs break. If the hub removes a one-shot handler **after** calling it, a handler that emits the same event again calls it a second time (the test builds exactly that). Removing the consumed handlers from the registry **before** running anything fixes it, and it also means the handler is gone even when a later handler raises. The snapshot gives the same stability as in the plain subject: handlers added during an emit wait for the next one."
+}

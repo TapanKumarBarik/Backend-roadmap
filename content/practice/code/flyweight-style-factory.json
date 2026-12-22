@@ -1,0 +1,57 @@
+{
+  "title": "Flyweight: Share One Style Across a Whole Document",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/13-flyweight/README.md",
+  "description": "A factory hands out one immutable Style per (font, size, bold); a Document stores only a character and a shared reference.",
+  "related": [
+    {
+      "slug": "lld-glyph-flyweight",
+      "why": "The classic flyweight: shared glyph objects through a factory."
+    },
+    {
+      "slug": "money-value-object",
+      "why": "Why a shared object has to be immutable."
+    }
+  ],
+  "statement": "Write `Style`, `StyleFactory` and `Document`.\n\n- `Style` has the read-only attributes `font`, `size` and `bold`. Setting any attribute (even a new one) raises `AttributeError`.\n- `StyleFactory.get(font, size, bold=False)` returns the **same object** every time it is called with the same three values. Validation, each raising `ValueError`:\n  - `font` is a non-empty string;\n  - `size` is an `int` (not a `bool`) from 1 to 200 inclusive;\n  - `bold` is a `bool`.\n- `StyleFactory.count()` is the number of distinct styles created so far.\n- `Document(factory)` takes a `StyleFactory` (anything else: `TypeError`).\n  - `add(char, font, size, bold=False)` appends one character; `char` must be a string of length 1 (`ValueError`). The style **must come from the factory**, so the document never creates a `Style` itself.\n  - `text()` is the characters joined.\n  - `distinct_styles()` is how many different `Style` objects (by identity) the document refers to.\n  - `usage()` is a dict `{(font, size, bold): number of characters}` with keys in the order they were first used.\n\n**Example**\n\n```python\nf = StyleFactory()\nd = Document(f)\nd.add(\"a\", \"Arial\", 12)\nd.add(\"b\", \"Arial\", 12)\nf.count()            # 1\nd.distinct_styles()  # 1\n```",
+  "starter": "class Style:\n    ...\n\n\nclass StyleFactory:\n    ...\n\n\nclass Document:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nf = StyleFactory()\na = f.get(\"Arial\", 12)",
+    "assert a is f.get(\"Arial\", 12) and a is f.get(\"Arial\", 12, False)",
+    "assert (a.font, a.size, a.bold) == (\"Arial\", 12, False)",
+    "assert f.count() == 1",
+    "assert f.get(\"Arial\", 12, True) is not a and f.get(\"Arial\", 13) is not a and f.get(\"Times\", 12) is not a",
+    "assert f.count() == 4",
+    "assert f.get(\"Arial\", 12, True) is f.get(\"Arial\", 12, True) and f.count() == 4",
+    "assert raises(AttributeError, setattr, a, \"size\", 99) and raises(AttributeError, setattr, a, \"color\", \"red\")",
+    "assert a.size == 12",
+    "assert f.get(\"X\", 1).size == 1 and f.get(\"X\", 200).size == 200",
+    "for bad in ((\"\", 12), (5, 12), (None, 12), (\"A\", 0), (\"A\", 201), (\"A\", -1), (\"A\", 12.0), (\"A\", \"12\"), (\"A\", True), (\"A\", None)):\n    assert raises(ValueError, f.get, *bad), bad\nfor bad in (1, 0, \"yes\", None):\n    assert raises(ValueError, f.get, \"A\", 12, bad), bad",
+    "assert f.count() == 6",
+    "f2 = StyleFactory()",
+    "assert f2.get(\"Arial\", 12) is not a and f2.count() == 1",
+    "f3 = StyleFactory()\nd = Document(f3)",
+    "assert d.text() == \"\" and d.usage() == {} and d.distinct_styles() == 0",
+    "for ch in \"hello\":\n    d.add(ch, \"Arial\", 12)\nd.add(\"!\", \"Arial\", 12, True)\nd.add(\"?\", \"Times\", 10)\nd.add(\"o\", \"Arial\", 12)",
+    "assert d.text() == \"hello!?o\"",
+    "assert f3.count() == 3 and d.distinct_styles() == 3",
+    "assert d.usage() == {(\"Arial\", 12, False): 6, (\"Arial\", 12, True): 1, (\"Times\", 10, False): 1}",
+    "assert list(d.usage()) == [(\"Arial\", 12, False), (\"Arial\", 12, True), (\"Times\", 10, False)]",
+    "e = Document(f3)\ne.add(\"z\", \"Times\", 10)",
+    "assert f3.count() == 3 and e.distinct_styles() == 1",
+    "e.add(\"y\", \"Courier\", 8)",
+    "assert f3.count() == 4 and d.distinct_styles() == 3",
+    "for bad in (\"\", \"ab\", 5, None):\n    assert raises(ValueError, e.add, bad, \"Arial\", 12), bad",
+    "assert raises(ValueError, e.add, \"q\", \"\", 12) and raises(ValueError, e.add, \"q\", \"Arial\", 0)",
+    "assert e.text() == \"zy\"",
+    "for bad in (None, \"factory\", object()):\n    assert raises(TypeError, Document, bad), bad"
+  ],
+  "hints": [
+    "Use a dict keyed by the tuple `(font, size, bold)` and create the `Style` only when the key is missing.",
+    "`type(size) is not int` rejects `True` (a `bool`) and `12.0`.",
+    "Count distinct styles with `len({id(style) for ...})`: identity, not equality."
+  ],
+  "solution": "class Style:\n    __slots__ = (\"font\", \"size\", \"bold\")\n\n    def __init__(self, font, size, bold):\n        object.__setattr__(self, \"font\", font)\n        object.__setattr__(self, \"size\", size)\n        object.__setattr__(self, \"bold\", bold)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"a shared Style cannot be changed\")\n\n\nclass StyleFactory:\n    def __init__(self):\n        self._styles = {}\n\n    def get(self, font, size, bold=False):\n        if type(font) is not str or not font:\n            raise ValueError(\"font must be a non-empty string\")\n        if type(size) is not int or not 1 <= size <= 200:\n            raise ValueError(\"size must be an int from 1 to 200\")\n        if type(bold) is not bool:\n            raise ValueError(\"bold must be a bool\")\n        key = (font, size, bold)\n        if key not in self._styles:\n            self._styles[key] = Style(font, size, bold)\n        return self._styles[key]\n\n    def count(self):\n        return len(self._styles)\n\n\nclass Document:\n    def __init__(self, factory):\n        if not isinstance(factory, StyleFactory):\n            raise TypeError(\"a Document needs a StyleFactory\")\n        self._factory = factory\n        self._cells = []\n\n    def add(self, char, font, size, bold=False):\n        if type(char) is not str or len(char) != 1:\n            raise ValueError(\"char must be a single character\")\n        self._cells.append((char, self._factory.get(font, size, bold)))\n\n    def text(self):\n        return \"\".join(char for char, _ in self._cells)\n\n    def distinct_styles(self):\n        return len({id(style) for _, style in self._cells})\n\n    def usage(self):\n        counts = {}\n        for _, style in self._cells:\n            key = (style.font, style.size, style.bold)\n            counts[key] = counts.get(key, 0) + 1\n        return counts\n",
+  "explanation": "The flyweight is `Style`: the part that repeats (font, size, weight) and never changes. The character is the **extrinsic** part and stays in the document. The factory is what makes the sharing real: `get` looks the key up before it creates anything, so a million characters in one font cost one `Style`.\n\nTwo details carry the pattern. `Style` refuses attribute changes, because if one document could change a shared style, every other document using it would change too. And `Document.add` goes through `factory.get`: a document that built its own `Style` would still work and pass a casual test, but it would quietly stop sharing. The test checks `factory.count()` after two documents use the same factory for exactly that reason."
+}

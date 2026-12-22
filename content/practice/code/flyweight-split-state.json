@@ -1,0 +1,57 @@
+{
+  "title": "Flyweight: Split Intrinsic From Extrinsic State",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/13-flyweight/README.md",
+  "description": "Write the pure function behind the idea: turn a list of records into a table of shared parts plus small per-record references.",
+  "related": [
+    {
+      "slug": "lld-glyph-flyweight",
+      "why": "The same split, done with objects and a factory."
+    },
+    {
+      "slug": "lifetime-container",
+      "why": "Compare sharing one instance with sharing per key."
+    }
+  ],
+  "statement": "A forest has a million trees, but only a few kinds. Write `split_state(items, intrinsic)`.\n\n- `items` is a list of dicts; `intrinsic` is a list or tuple of the field names that are **shared** (the intrinsic state).\n- `intrinsic` must be non-empty, contain only strings, and have no repeated name; otherwise `ValueError`.\n- Every item must be a `dict` (else `TypeError`) and must contain every intrinsic field (else `ValueError`).\n- Return `(shared, refs)`:\n  - `shared` is a list of tuples, one per **distinct** combination of intrinsic values, each tuple in the order of `intrinsic`, listed in the order the combination was first seen;\n  - `refs` has one entry per item, in the item order: `(index, extrinsic)` where `index` is the position of its combination in `shared` and `extrinsic` is a **new** dict with the item's other fields in their original order.\n- The input is not changed. An intrinsic value that cannot be hashed raises `TypeError`.\n\n**Example**\n\n```python\ntrees = [\n    {\"kind\": \"oak\", \"color\": \"green\", \"x\": 1, \"y\": 2},\n    {\"kind\": \"oak\", \"color\": \"green\", \"x\": 5, \"y\": 9},\n]\nsplit_state(trees, [\"kind\", \"color\"])\n# ([('oak', 'green')], [(0, {'x': 1, 'y': 2}), (0, {'x': 5, 'y': 9})])\n```",
+  "starter": "def split_state(items, intrinsic):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ntrees = [\n    {\"kind\": \"oak\", \"color\": \"green\", \"x\": 1, \"y\": 2},\n    {\"kind\": \"pine\", \"color\": \"dark\", \"x\": 3, \"y\": 4},\n    {\"kind\": \"oak\", \"color\": \"green\", \"x\": 5, \"y\": 9},\n    {\"kind\": \"oak\", \"color\": \"gold\", \"x\": 7, \"y\": 1},\n]\nshared, refs = split_state(trees, [\"kind\", \"color\"])",
+    "assert shared == [(\"oak\", \"green\"), (\"pine\", \"dark\"), (\"oak\", \"gold\")]",
+    "assert refs == [(0, {\"x\": 1, \"y\": 2}), (1, {\"x\": 3, \"y\": 4}), (0, {\"x\": 5, \"y\": 9}), (2, {\"x\": 7, \"y\": 1})]",
+    "assert isinstance(shared, list) and isinstance(shared[0], tuple) and isinstance(refs[0], tuple)",
+    "shared, refs = split_state(trees, (\"color\", \"kind\"))",
+    "assert shared == [(\"green\", \"oak\"), (\"dark\", \"pine\"), (\"gold\", \"oak\")]",
+    "assert list(refs[0][1]) == [\"x\", \"y\"]",
+    "assert split_state([], [\"kind\"]) == ([], [])",
+    "assert list(split_state([{\"z\": 1, \"k\": 0, \"a\": 2}], [\"k\"])[1][0][1]) == [\"z\", \"a\"]",
+    "shared, refs = split_state([{\"a\": 1, \"b\": 2, \"c\": 3}], [\"b\"])",
+    "assert shared == [(2,)] and refs == [(0, {\"a\": 1, \"c\": 3})] and list(refs[0][1]) == [\"a\", \"c\"]",
+    "shared, refs = split_state([{\"k\": 1}, {\"k\": 1}, {\"k\": 2}], [\"k\"])",
+    "assert shared == [(1,), (2,)] and refs == [(0, {}), (0, {}), (1, {})]",
+    "assert refs[0][1] is not refs[1][1]",
+    "original = [{\"k\": 1, \"p\": [1, 2]}, {\"k\": 1, \"p\": [3]}]\nshared, refs = split_state(original, [\"k\"])",
+    "assert original == [{\"k\": 1, \"p\": [1, 2]}, {\"k\": 1, \"p\": [3]}]",
+    "refs[0][1][\"new\"] = 1",
+    "assert \"new\" not in original[0]",
+    "shared, refs = split_state([{\"k\": 1, \"v\": 0}, {\"k\": True, \"v\": 1}], [\"k\"])",
+    "assert len(shared) == 1 and refs[1][0] == 0",
+    "shared, refs = split_state([{\"k\": 0, \"v\": 0}, {\"k\": None, \"v\": 1}, {\"k\": \"\", \"v\": 2}], [\"k\"])",
+    "assert shared == [(0,), (None,), (\"\",)] and [r[0] for r in refs] == [0, 1, 2]",
+    "assert raises(TypeError, split_state, [{\"k\": [1]}], [\"k\"])",
+    "assert raises(TypeError, split_state, [{\"k\": 1}, \"oops\"], [\"k\"]) and raises(TypeError, split_state, [(\"k\", 1)], [\"k\"])",
+    "assert raises(ValueError, split_state, [{\"k\": 1}, {\"j\": 2}], [\"k\"])",
+    "assert raises(ValueError, split_state, [{\"k\": 1}], [])",
+    "assert raises(ValueError, split_state, [{\"k\": 1}], [\"k\", \"k\"])",
+    "assert raises(ValueError, split_state, [{\"k\": 1}], [\"k\", 5])",
+    "assert raises(ValueError, split_state, [], [])"
+  ],
+  "hints": [
+    "Build the key with `tuple(item[name] for name in names)`; a dict from key to index gives you first-seen order for free.",
+    "Check the item type and the missing fields before you use the item.",
+    "The extrinsic dict is a comprehension over `item.items()` skipping the intrinsic names."
+  ],
+  "solution": "def split_state(items, intrinsic):\n    names = list(intrinsic)\n    if not names or any(type(name) is not str for name in names) or len(set(names)) != len(names):\n        raise ValueError(\"intrinsic must be a non-empty list of distinct field names\")\n    shared = []\n    index_of = {}\n    refs = []\n    for item in items:\n        if type(item) is not dict:\n            raise TypeError(\"every item must be a dict\")\n        for name in names:\n            if name not in item:\n                raise ValueError(\"missing field: \" + name)\n        key = tuple(item[name] for name in names)\n        if key not in index_of:\n            index_of[key] = len(shared)\n            shared.append(key)\n        extrinsic = {name: value for name, value in item.items() if name not in names}\n        refs.append((index_of[key], extrinsic))\n    return shared, refs\n",
+  "explanation": "This is the whole pattern with the objects removed. Intrinsic state is whatever repeats and stays the same, so it goes into a table once, found through a dict keyed by the combination of values. Extrinsic state is whatever differs from use to use, so it stays with the use and points into the table.\n\nThe first-seen order matters in practice: it makes the table stable, so two runs on the same data give the same indexes. The copy of the extrinsic dict matters too: if `refs` reused the input dicts, changing a reference would change the original data, which is the same bug as a flyweight that can be mutated. Note that `1` and `True` are equal dict keys in Python, so they land in one slot; that is the same rule a real factory follows when it keys on value."
+}

@@ -1,0 +1,55 @@
+{
+  "title": "Proxy: A Lazy Image That Loads on First Use",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/14-proxy/README.md",
+  "description": "A virtual proxy knows its path at once but runs the expensive load only when the content is needed, once, and never caches a failure.",
+  "related": [
+    {
+      "slug": "lld-repository-cache-proxy",
+      "why": "A proxy that stands in front of a slow repository."
+    },
+    {
+      "slug": "singleton-lazy-holder",
+      "why": "Another way to postpone an expensive creation."
+    }
+  ],
+  "statement": "Write `LazyImage`, a **virtual proxy** for an expensive load.\n\n- `LazyImage(path, loader)`: `path` is a non-empty string (`ValueError` otherwise; a string of only spaces counts as empty) and `loader` must be callable (`TypeError`). Creating the proxy **does not call** `loader`.\n- `path` is a read-only property that never triggers a load.\n- `is_loaded()` tells whether the content is held.\n- `render()` returns the content. The first call runs `loader(path)`; later calls return the stored content without calling the loader again. If the loader returns anything but a `str`, raise `ValueError` and keep nothing.\n- `size()` is the length of the content (it loads first if needed).\n- If the loader raises, the error is passed to the caller **unchanged**, nothing is stored, and the next `render()` tries again.\n- `unload()` drops the content so the next use loads again. It is safe to call when nothing is loaded.\n\n**Example**\n\n```python\nimg = LazyImage(\"cat.png\", lambda p: \"pixels of \" + p)\nimg.is_loaded()   # False\nimg.render()      # 'pixels of cat.png'\nimg.is_loaded()   # True\n```",
+  "starter": "class LazyImage:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\ndef loader(path):\n    calls.append(path)\n    return \"pixels of \" + path\nimg = LazyImage(\"cat.png\", loader)",
+    "assert calls == [] and img.path == \"cat.png\" and calls == [] and img.is_loaded() is False",
+    "assert img.render() == \"pixels of cat.png\" and calls == [\"cat.png\"] and img.is_loaded() is True",
+    "assert img.render() == \"pixels of cat.png\" and img.size() == 17 and calls == [\"cat.png\"]",
+    "assert raises(AttributeError, setattr, img, \"path\", \"dog.png\")",
+    "img.unload()",
+    "assert img.is_loaded() is False and calls == [\"cat.png\"]",
+    "assert img.size() == 17 and calls == [\"cat.png\", \"cat.png\"] and img.is_loaded() is True",
+    "img.unload()\nimg.unload()",
+    "assert img.is_loaded() is False",
+    "other = LazyImage(\"a.png\", loader)",
+    "assert other.size() == 15 and calls[-1] == \"a.png\" and img.is_loaded() is False",
+    "attempts = []\ndef flaky(path):\n    attempts.append(path)\n    if len(attempts) < 3:\n        raise ConnectionError(\"down\")\n    return \"ok\"\nf = LazyImage(\"x\", flaky)",
+    "assert raises(ConnectionError, f.render) and f.is_loaded() is False",
+    "try:\n    f.size()\n    raise AssertionError(\"no error\")\nexcept ConnectionError as error:\n    assert str(error) == \"down\"",
+    "assert len(attempts) == 2 and f.is_loaded() is False",
+    "assert f.render() == \"ok\" and len(attempts) == 3 and f.render() == \"ok\" and len(attempts) == 3",
+    "bad = LazyImage(\"b\", lambda p: None)",
+    "assert raises(ValueError, bad.render) and bad.is_loaded() is False and raises(ValueError, bad.size)",
+    "wrong = LazyImage(\"c\", lambda p: 42)",
+    "assert raises(ValueError, wrong.render) and wrong.is_loaded() is False",
+    "assert raises(ValueError, LazyImage(\"c\", lambda p: 42).render) and raises(ValueError, LazyImage(\"c\", lambda p: b\"x\").render)",
+    "assert LazyImage(\"e\", lambda p: \"\").render() == \"\" and LazyImage(\"e\", lambda p: \"\").size() == 0",
+    "empty = []\ne = LazyImage(\"e\", lambda p: empty.append(p) or \"\")\ne.render()\ne.render()\ne.size()",
+    "assert empty == [\"e\"] and e.is_loaded() is True",
+    "for bad_path in (\"\", \"   \", None, 5):\n    assert raises(ValueError, LazyImage, bad_path, loader), bad_path\nfor bad_loader in (None, \"load\", 5):\n    assert raises(TypeError, LazyImage, \"p\", bad_loader), bad_loader",
+    "assert LazyImage(\" p \", loader).path == \" p \""
+  ],
+  "hints": [
+    "Keep `None` for \"not loaded\" and test with `is None`: an empty string is a valid content.",
+    "Assign `self._content` only after the loader returned and the type check passed.",
+    "`size()` can simply be `len(self.render())`."
+  ],
+  "solution": "class LazyImage:\n    def __init__(self, path, loader):\n        if type(path) is not str or not path.strip():\n            raise ValueError(\"path must be a non-empty string\")\n        if not callable(loader):\n            raise TypeError(\"loader must be callable\")\n        self._path = path\n        self._loader = loader\n        self._content = None\n\n    @property\n    def path(self):\n        return self._path\n\n    def is_loaded(self):\n        return self._content is not None\n\n    def render(self):\n        if self._content is None:\n            content = self._loader(self._path)\n            if type(content) is not str:\n                raise ValueError(\"loader must return a string\")\n            self._content = content\n        return self._content\n\n    def size(self):\n        return len(self.render())\n\n    def unload(self):\n        self._content = None\n",
+  "explanation": "A virtual proxy has the same job as the real object, but it postpones the cost. Two lines carry the idea: `render` loads only when `_content` is empty, and `size` goes through `render`, so any use of the content triggers the load while `path` does not.\n\nNote what the code checks with `is None` and not with truthiness. An empty string is a perfectly good loaded value; a test that treats `\"\"` as \"not loaded\" would call the loader again and again. The other rule is what you do on failure: the content is assigned only after the loader returned and was checked, so a failed load leaves the proxy in its unloaded state and the next call retries, instead of caching a failure."
+}

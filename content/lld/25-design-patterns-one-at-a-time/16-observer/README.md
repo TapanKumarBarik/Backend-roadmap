@@ -692,7 +692,13 @@ Mutating the list during iteration breaks it (skipped items or an exception). It
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Observer: A Subject That Survives Its Own Observers](/practice/code/observer-safe-subject/):** notify over a snapshot so callbacks may unsubscribe or subscribe mid-notify, and one failing observer does not stop the rest.
+- **[Observer: An Observable Cell With Derived Cells](/practice/code/observer-observable-cell/):** a value that notifies watchers only on a real change, with derived cells that follow it.
+- **[Observer: An Event Hub With Priorities and One-Shot Handlers](/practice/code/observer-priority-hub/):** handlers run by priority then arrival, and a once-handler is consumed before anything runs.
+
+More practice on the same ideas:
 
 - **[Design Pattern: Observer Event Bus](/practice/code/python-pattern-observer-bus/):** subscribe, publish and unsubscribe safely.
 - **[Price Feed (Observer)](/practice/code/price-feed-observer/):** push updates to subscribers.

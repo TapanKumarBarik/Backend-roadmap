@@ -758,7 +758,13 @@ An optional step with a default (often empty) implementation in the base class t
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Template Method: A Pipeline Skeleton With Required Steps and Hooks](/practice/code/template-etl-pipeline/):** the base class fixes the order, requires three steps, offers hooks, and always cleans up.
+- **[Template Method: Seal the Skeleton So Subclasses Cannot Override It](/practice/code/template-sealed-skeleton/):** Python has no final keyword: reject, at class-creation time, any subclass that redefines a sealed method.
+- **[Template Method: A Mini Test Runner With Setup and Teardown](/practice/code/template-mini-test-runner/):** build the skeleton behind every xUnit framework, with teardown guaranteed and the results classified.
+
+More practice on the same ideas:
 
 - **[Report Template Method](/practice/code/lld-report-template/):** fixed order, subclass steps.
 - **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** shared code in a base class.

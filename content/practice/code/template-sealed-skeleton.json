@@ -1,0 +1,55 @@
+{
+  "title": "Template Method: Seal the Skeleton So Subclasses Cannot Override It",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/18-template-method/README.md",
+  "description": "Python has no final keyword: write a base class that rejects, at class-creation time, any subclass that redefines a sealed method.",
+  "related": [
+    {
+      "slug": "abstract-channel-template",
+      "why": "An abstract channel with a fixed skeleton."
+    },
+    {
+      "slug": "lld-report-template",
+      "why": "The skeleton you would be sealing."
+    }
+  ],
+  "statement": "A template method only protects the algorithm if subclasses cannot replace it. Write `Template`, a base class that seals method names.\n\n- `Template.sealed` is a tuple of method names; on `Template` it is `(\"run\",)`.\n- `Template.run(self)` returns the list `[self.start(), self.work(), self.finish()]`. `start()` returns `\"start\"` and `finish()` returns `\"finish\"` by default (hooks). `work()` raises `NotImplementedError` by default; subclasses define it.\n- **Creating** a subclass (not calling it) that defines, in its own body, a name that any of its **ancestors sealed** raises `TypeError`. So `class Bad(Template): def run(self): ...` fails when the class statement runs.\n- A subclass may declare its own `sealed = (...)`; those names are sealed for **its descendants** (and the subclass itself may define them). Its own `sealed` must be a tuple of strings, else `TypeError`.\n- Names sealed by an ancestor stay sealed for every later generation, whatever a middle class declares.\n- Overriding hooks (`start`, `finish`, `work`) and adding other methods is always allowed.\n\n**Example**\n\n```python\nclass Job(Template):\n    def work(self): return \"W\"\nJob().run()          # ['start', 'W', 'finish']\nclass Bad(Template):\n    def run(self): ...    # TypeError at class creation\n```",
+  "starter": "class Template:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef make(name, bases, body):\n    return type(name, bases, body)\nclass Job(Template):\n    def work(self):\n        return \"W\"",
+    "assert Job().run() == [\"start\", \"W\", \"finish\"]",
+    "assert raises(NotImplementedError, Template().run)",
+    "class Loud(Job):\n    def start(self):\n        return \"START\"\n    def finish(self):\n        return \"FINISH\"\n    def extra(self):\n        return 1",
+    "assert Loud().run() == [\"START\", \"W\", \"FINISH\"] and Loud().extra() == 1",
+    "assert Template.sealed == (\"run\",) and Job.sealed == (\"run\",)",
+    "assert raises(TypeError, make, \"Bad\", (Template,), {\"run\": lambda self: []})",
+    "assert raises(TypeError, make, \"Bad2\", (Job,), {\"run\": lambda self: []})",
+    "assert raises(TypeError, make, \"Bad3\", (Loud,), {\"run\": lambda self: []})",
+    "try:\n    make(\"Bad4\", (Template,), {\"run\": lambda self: []})\n    raise AssertionError(\"no error\")\nexcept TypeError as error:\n    assert \"run\" in str(error)\nclass Report(Job):\n    sealed = (\"render\",)\n    def render(self):\n        return \"report\"",
+    "assert Report().render() == \"report\" and Report.sealed == (\"render\",)",
+    "assert raises(TypeError, make, \"Fancy\", (Report,), {\"render\": lambda self: \"x\"})",
+    "assert raises(TypeError, make, \"Fancy2\", (Report,), {\"run\": lambda self: []})",
+    "class Middle(Report):\n    sealed = (\"other\",)\n    def other(self):\n        return 2",
+    "assert raises(TypeError, make, \"Late\", (Middle,), {\"run\": lambda self: []})",
+    "assert raises(TypeError, make, \"Late2\", (Middle,), {\"other\": lambda self: 3})",
+    "assert raises(TypeError, make, \"Late3\", (Middle,), {\"render\": lambda self: 3})",
+    "class Leaf(Middle):\n    def work(self):\n        return \"leaf\"",
+    "assert Leaf().run() == [\"start\", \"leaf\", \"finish\"] and Leaf().render() == \"report\" and Leaf().other() == 2",
+    "class Fine(Report):\n    sealed = ()\n    def work(self):\n        return \"ok\"",
+    "assert Fine().run() == [\"start\", \"ok\", \"finish\"]",
+    "assert raises(TypeError, make, \"StillSealed\", (Fine,), {\"run\": lambda self: []})",
+    "class Mixin:\n    def run(self):\n        return \"mixin\"\nclass Combined(Job, Mixin):\n    pass",
+    "assert Combined().run() == [\"start\", \"W\", \"finish\"]",
+    "for bad in ([\"run\"], \"run\", (\"run\", 5), 5, None):\n    assert raises(TypeError, make, \"BadSealed\", (Template,), {\"sealed\": bad}), bad",
+    "assert make(\"OkSealed\", (Template,), {\"sealed\": (\"a\", \"b\")}).sealed == (\"a\", \"b\")",
+    "assert make(\"EmptySealed\", (Template,), {\"work\": lambda self: \"w\"})().run() == [\"start\", \"w\", \"finish\"]"
+  ],
+  "hints": [
+    "`__init_subclass__` is called on the base class each time a subclass is defined; raise `TypeError` from it.",
+    "Collect sealed names with `base.__dict__.get(\"sealed\", ())` for every class in `cls.__mro__[1:]`.",
+    "Check `name in cls.__dict__` (what this class defines), not `hasattr`."
+  ],
+  "solution": "class Template:\n    sealed = (\"run\",)\n\n    def __init_subclass__(cls, **kwargs):\n        super().__init_subclass__(**kwargs)\n        if \"sealed\" in cls.__dict__:\n            own = cls.__dict__[\"sealed\"]\n            if type(own) is not tuple or any(type(name) is not str for name in own):\n                raise TypeError(\"sealed must be a tuple of strings\")\n        inherited = set()\n        for base in cls.__mro__[1:]:\n            inherited.update(base.__dict__.get(\"sealed\", ()))\n        for name in inherited:\n            if name in cls.__dict__:\n                raise TypeError(name + \" is sealed and cannot be overridden\")\n\n    def start(self):\n        return \"start\"\n\n    def work(self):\n        raise NotImplementedError\n\n    def finish(self):\n        return \"finish\"\n\n    def run(self):\n        return [self.start(), self.work(), self.finish()]\n",
+  "explanation": "Python trusts you by default, so \"do not override `run`\" is only a comment until you make the language enforce it. `__init_subclass__` runs when a subclass is **created**, which is the earliest moment possible: the mistake fails at import time, not on the first request in production.\n\nTwo choices make the rule behave. The check reads `cls.__dict__`, not `getattr`, so it asks \"did **this** class define the name?\" and a subclass that merely inherits `run` is fine. And the sealed names are collected from **every ancestor's own** declaration (`base.__dict__`), not from `cls.sealed`, because a middle class that writes `sealed = ()` would otherwise unseal `run` for its children. The test with `Fine(Report)` and `StillSealed` is that exact trap. Compare this with `typing.final` and `@final`: those only help a type checker, this one stops the program."
+}

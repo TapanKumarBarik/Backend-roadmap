@@ -887,7 +887,13 @@ Strategy changes *how* a single operation is done. Command packages *an operatio
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Command: A Macro That Rolls Back When a Step Fails](/practice/code/command-atomic-macro/):** run commands as one unit; if step k fails, undo the finished steps in reverse and raise the original error.
+- **[Command: Merge Typing Into One Undo Step](/practice/code/command-coalesce-typing/):** write the pure function that merges adjacent insert and delete commands so one undo removes a whole word.
+- **[Command: A Remote Control That Knows Nothing About Its Devices](/practice/code/command-remote-control/):** the invoker holds commands in slots, runs them on button presses and keeps a one-step undo.
+
+More practice on the same ideas:
 
 - **[Undo and Redo Commands](/practice/code/undo-redo-commands/):** commands with a history stack.
 - **[Text Editor with Undo and Redo](/practice/code/lld-editor-undo-redo/):** undo and redo on a text editor.

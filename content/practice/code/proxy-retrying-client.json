@@ -1,0 +1,55 @@
+{
+  "title": "Proxy: A Proxy That Retries a Flaky Call",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/14-proxy/README.md",
+  "description": "A remote-style proxy that retries only connection failures, passes every other error through, and keeps statistics.",
+  "related": [
+    {
+      "slug": "circuit-breaker-state-machine",
+      "why": "What to add when retrying is not enough."
+    },
+    {
+      "slug": "access-guard-proxy",
+      "why": "Another proxy that wraps every method call."
+    }
+  ],
+  "statement": "Write `RetryProxy(target, attempts)`.\n\n- `attempts` is an `int` of at least 1 (not a `bool`): otherwise `ValueError`.\n- A non-callable attribute of the target is returned as it is; a missing one raises `AttributeError`. A callable attribute comes back wrapped.\n- Calling a wrapped method calls the target with the same arguments (positional and keyword) and returns its result. If it raises `ConnectionError` (or a subclass such as `ConnectionResetError`) it is called again, up to `attempts` calls in all. When the last attempt fails, that last `ConnectionError` is raised. Any **other** exception (for example `TimeoutError` or `ValueError`) is raised at once, with no retry.\n- `stats()` returns a new dict `{\"calls\": ..., \"retries\": ..., \"failures\": ...}`: `calls` is the number of wrapped-method calls made by the user, `retries` the number of extra attempts made, `failures` the number of calls that ended by raising.\n\n**Example**\n\n```python\np = RetryProxy(client, 3)\np.get(\"/x\")     # retried on ConnectionError, at most 3 attempts\np.stats()       # {'calls': 1, 'retries': 2, 'failures': 0}\n```",
+  "starter": "class RetryProxy:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Client:\n    host = \"api.test\"\n    def __init__(self, script):\n        self.script = list(script)\n        self.seen = []\n    def get(self, path, retries=0):\n        self.seen.append((path, retries))\n        step = self.script.pop(0) if self.script else \"ok\"\n        if step == \"ok\":\n            return \"data:\" + path\n        raise step\nc = Client([ConnectionError(\"a\"), ConnectionError(\"b\")])\np = RetryProxy(c, 3)",
+    "assert p.host == \"api.test\" and p.stats() == {\"calls\": 0, \"retries\": 0, \"failures\": 0}",
+    "assert p.get(\"/x\", retries=7) == \"data:/x\"",
+    "assert c.seen == [(\"/x\", 7), (\"/x\", 7), (\"/x\", 7)]",
+    "assert p.stats() == {\"calls\": 1, \"retries\": 2, \"failures\": 0}",
+    "assert p.get(\"/y\") == \"data:/y\" and p.stats() == {\"calls\": 2, \"retries\": 2, \"failures\": 0}",
+    "c = Client([ConnectionError(\"1\"), ConnectionError(\"2\"), ConnectionError(\"3\"), \"ok\"])\np = RetryProxy(c, 3)\ntry:\n    p.get(\"/z\")\n    raise AssertionError(\"no error\")\nexcept ConnectionError as error:\n    assert str(error) == \"3\"",
+    "assert len(c.seen) == 3 and p.stats() == {\"calls\": 1, \"retries\": 2, \"failures\": 1}",
+    "assert p.get(\"/z\") == \"data:/z\" and len(c.seen) == 4",
+    "assert p.stats() == {\"calls\": 2, \"retries\": 2, \"failures\": 1}",
+    "c = Client([TimeoutError(\"slow\"), \"ok\"])\np = RetryProxy(c, 5)",
+    "assert raises(TimeoutError, p.get, \"/t\") and len(c.seen) == 1",
+    "assert p.stats() == {\"calls\": 1, \"retries\": 0, \"failures\": 1}",
+    "c = Client([ValueError(\"bad\")])\np = RetryProxy(c, 5)",
+    "assert raises(ValueError, p.get, \"/v\") and len(c.seen) == 1",
+    "c = Client([ConnectionResetError(\"reset\"), BrokenPipeError(\"pipe\"), \"ok\"])\np = RetryProxy(c, 3)",
+    "assert p.get(\"/s\") == \"data:/s\" and len(c.seen) == 3 and p.stats()[\"retries\"] == 2",
+    "c = Client([ConnectionError(\"x\"), \"ok\"])\np = RetryProxy(c, 1)",
+    "assert raises(ConnectionError, p.get, \"/one\") and len(c.seen) == 1 and p.stats() == {\"calls\": 1, \"retries\": 0, \"failures\": 1}",
+    "c = Client([ConnectionError(\"x\"), ConnectionError(\"y\"), \"ok\"])\np = RetryProxy(c, 2)",
+    "assert raises(ConnectionError, p.get, \"/two\") and len(c.seen) == 2",
+    "stats = p.stats()\nstats[\"calls\"] = 99",
+    "assert p.stats()[\"calls\"] == 1",
+    "assert raises(AttributeError, getattr, p, \"missing\")",
+    "c1, c2 = Client([ConnectionError(\"q\")]), Client([])\npa, pb = RetryProxy(c1, 2), RetryProxy(c2, 2)\npa.get(\"/a\")",
+    "assert pa.stats()[\"retries\"] == 1 and pb.stats() == {\"calls\": 0, \"retries\": 0, \"failures\": 0}",
+    "for bad in (0, -1, 1.5, \"3\", None, True):\n    assert raises(ValueError, RetryProxy, c1, bad), bad"
+  ],
+  "hints": [
+    "Catch `ConnectionError` inside a `for attempt in range(attempts)` loop; on the last attempt re-raise.",
+    "Count `retries` only when you are really going to try again.",
+    "Wrap the whole loop in an outer `try/except Exception` that adds one to `failures` and re-raises."
+  ],
+  "solution": "class RetryProxy:\n    def __init__(self, target, attempts):\n        if type(attempts) is not int or attempts < 1:\n            raise ValueError(\"attempts must be an int of at least 1\")\n        self._target = target\n        self._attempts = attempts\n        self._calls = 0\n        self._retries = 0\n        self._failures = 0\n\n    def stats(self):\n        return {\"calls\": self._calls, \"retries\": self._retries, \"failures\": self._failures}\n\n    def __getattr__(self, name):\n        value = getattr(self._target, name)\n        if not callable(value):\n            return value\n\n        def call(*args, **kwargs):\n            self._calls += 1\n            try:\n                for attempt in range(self._attempts):\n                    try:\n                        return value(*args, **kwargs)\n                    except ConnectionError:\n                        if attempt == self._attempts - 1:\n                            raise\n                        self._retries += 1\n            except Exception:\n                self._failures += 1\n                raise\n\n        return call\n",
+  "explanation": "The proxy is invisible to its caller: same method names, same arguments, same results. What it adds is a policy, and the policy has three rules worth testing separately. Retry only errors that mean \"try again\" (`ConnectionError` and its subclasses), never a `ValueError`, because repeating a bad request only repeats the failure. Stop after `attempts` and raise the **last** error, so the caller sees the real cause. And keep the numbers: a retry count that stays high is the signal that the dependency is sick.\n\nThe counters show one more subtlety: `failures` counts calls, not attempts. A call that needed three attempts and then failed is one failure and two retries, which is why `calls`, `retries` and `failures` can all be told apart in the test."
+}

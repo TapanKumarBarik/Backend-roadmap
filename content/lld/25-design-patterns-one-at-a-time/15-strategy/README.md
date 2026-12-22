@@ -743,7 +743,13 @@ Yes, one selection point remains, but it is a registry/DI lookup in one place (c
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Strategy: A Password Policy Built From Swappable Rules](/practice/code/strategy-password-policy/):** each rule is a small strategy; the policy runs them in order, collects the messages, and adding a rule makes a new policy.
+- **[Strategy: Pick the Strategy by Ordered Rules](/practice/code/strategy-chooser-by-rules/):** choose which strategy runs with a first-match list of conditions, a default, and names checked before anything runs.
+- **[Strategy: Merge Two Records With One Strategy per Field](/practice/code/strategy-merge-records/):** write the pure function where each field has its own merge strategy chosen from a table.
+
+More practice on the same ideas:
 
 - **[Shipping Strategies](/practice/code/lld-shipping-strategies/):** swap shipping algorithms.
 - **[Pricing Strategies](/practice/code/pricing-strategies/):** choose a pricing rule by name.

@@ -1,0 +1,59 @@
+{
+  "title": "Strategy: Merge Two Records With One Strategy per Field",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/15-strategy/README.md",
+  "description": "Write the pure function where each field has its own merge strategy chosen from a table, with a default and an up-front check of the names.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "Look strategies up by name in a registry."
+    },
+    {
+      "slug": "pricing-strategies",
+      "why": "Choose a rule by name."
+    }
+  ],
+  "statement": "Two systems hold a record for the same customer and you must merge them. Write `merge_records(old, new, strategies, default=\"new\")`.\n\nBuilt-in merge strategies, chosen **by name**, each called with the old and the new value of a field that both records have:\n\n| name | result |\n|---|---|\n| `\"new\"` | the new value |\n| `\"old\"` | the old value |\n| `\"sum\"` | `old + new` |\n| `\"max\"` | the larger |\n| `\"min\"` | the smaller |\n| `\"longer\"` | the one with the larger `len`; on a tie the **old** one |\n\nRules:\n\n- `old` and `new` are dicts (`TypeError` otherwise). `strategies` is a dict from field name to strategy name; fields it does not list use `default`.\n- Every strategy name used (in `strategies` and `default`) must be one of the six, else `ValueError`, **even for a field that neither record has**.\n- The result is a **new** dict. Its keys are the keys of `old` in their order, then the keys only `new` has. A field only one record has is copied as it is (no strategy runs). A field in both is merged with its strategy.\n- The inputs are not changed. Errors raised by the operation itself (for example `sum` on a string and a number) pass through.\n\n**Example**\n\n```python\nmerge_records({\"name\": \"Ann\", \"visits\": 3}, {\"name\": \"Anna\", \"visits\": 2}, {\"visits\": \"sum\"})\n# {'name': 'Anna', 'visits': 5}\n```",
+  "starter": "def merge_records(old, new, strategies, default=\"new\"):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert merge_records({\"name\": \"Ann\", \"visits\": 3}, {\"name\": \"Anna\", \"visits\": 2}, {\"visits\": \"sum\"}) == {\"name\": \"Anna\", \"visits\": 5}",
+    "old = {\"a\": 1, \"b\": 2, \"c\": 3}\nnew = {\"c\": 30, \"d\": 40, \"a\": 10}\nresult = merge_records(old, new, {})",
+    "assert result == {\"a\": 10, \"b\": 2, \"c\": 30, \"d\": 40} and list(result) == [\"a\", \"b\", \"c\", \"d\"]",
+    "assert merge_records(old, new, {}, \"old\") == {\"a\": 1, \"b\": 2, \"c\": 3, \"d\": 40}",
+    "assert merge_records(old, new, {\"a\": \"sum\", \"c\": \"max\"}, \"old\") == {\"a\": 11, \"b\": 2, \"c\": 30, \"d\": 40}",
+    "assert merge_records({\"x\": 5}, {\"x\": 9}, {\"x\": \"min\"}) == {\"x\": 5} and merge_records({\"x\": 9}, {\"x\": 5}, {\"x\": \"min\"}) == {\"x\": 5}",
+    "assert merge_records({\"x\": 5}, {\"x\": 9}, {\"x\": \"max\"}) == {\"x\": 9} and merge_records({\"x\": 9}, {\"x\": 5}, {\"x\": \"max\"}) == {\"x\": 9}",
+    "assert type(merge_records({\"x\": 1}, {\"x\": 1.0}, {\"x\": \"max\"})[\"x\"]) is int and type(merge_records({\"x\": 1}, {\"x\": 1.0}, {\"x\": \"min\"})[\"x\"]) is int",
+    "assert merge_records({\"s\": \"ab\"}, {\"s\": \"abc\"}, {\"s\": \"longer\"}) == {\"s\": \"abc\"}",
+    "assert merge_records({\"s\": \"abc\"}, {\"s\": \"ab\"}, {\"s\": \"longer\"}) == {\"s\": \"abc\"}",
+    "assert merge_records({\"s\": \"ab\"}, {\"s\": \"cd\"}, {\"s\": \"longer\"}) == {\"s\": \"ab\"}",
+    "assert merge_records({\"l\": [1]}, {\"l\": [2, 3]}, {\"l\": \"sum\"}) == {\"l\": [1, 2, 3]}",
+    "assert merge_records({\"s\": \"a\"}, {\"s\": \"b\"}, {\"s\": \"sum\"}) == {\"s\": \"ab\"}",
+    "assert merge_records({}, {}, {}) == {} and merge_records({\"a\": 1}, {}, {}) == {\"a\": 1} and merge_records({}, {\"a\": 1}, {\"a\": \"sum\"}) == {\"a\": 1}",
+    "assert merge_records({\"a\": 1}, {}, {\"a\": \"sum\"}) == {\"a\": 1}",
+    "assert merge_records({\"a\": None}, {\"a\": 5}, {}) == {\"a\": 5} and merge_records({\"a\": 5}, {\"a\": None}, {}) == {\"a\": None}",
+    "assert merge_records({\"a\": 0}, {\"a\": 0}, {\"a\": \"sum\"}) == {\"a\": 0}",
+    "merged = merge_records({\"k\": [1]}, {\"j\": [2]}, {})",
+    "assert merged == {\"k\": [1], \"j\": [2]}",
+    "before_old, before_new = {\"a\": 1, \"b\": [1]}, {\"a\": 2, \"c\": 3}\nmerge_records(before_old, before_new, {\"a\": \"sum\"})",
+    "assert before_old == {\"a\": 1, \"b\": [1]} and before_new == {\"a\": 2, \"c\": 3}",
+    "out = merge_records(before_old, before_new, {})\nout[\"z\"] = 1",
+    "assert \"z\" not in before_old and \"z\" not in before_new",
+    "assert raises(ValueError, merge_records, {\"a\": 1}, {\"a\": 2}, {\"a\": \"avg\"})",
+    "assert raises(ValueError, merge_records, {\"a\": 1}, {\"a\": 2}, {\"zzz\": \"avg\"})",
+    "assert raises(ValueError, merge_records, {\"a\": 1}, {\"a\": 2}, {}, \"avg\")",
+    "assert raises(ValueError, merge_records, {}, {}, {\"a\": 5}) and raises(ValueError, merge_records, {}, {}, {}, None)",
+    "assert raises(TypeError, merge_records, [(\"a\", 1)], {}, {}) and raises(TypeError, merge_records, {}, None, {}) and raises(TypeError, merge_records, {}, {}, None)",
+    "assert raises(TypeError, merge_records, {\"a\": \"x\"}, {\"a\": 1}, {\"a\": \"sum\"})",
+    "assert raises(TypeError, merge_records, {\"a\": 1}, {\"a\": \"x\"}, {\"a\": \"max\"})"
+  ],
+  "hints": [
+    "A dict from strategy name to a two-argument function is the strategy table.",
+    "Check every name in `strategies.values()` and the default before you touch the records.",
+    "Walk `old` first (merging when the key is in `new`), then add the keys only `new` has."
+  ],
+  "solution": "STRATEGIES = {\n    \"new\": lambda old, new: new,\n    \"old\": lambda old, new: old,\n    \"sum\": lambda old, new: old + new,\n    \"max\": lambda old, new: new if new > old else old,\n    \"min\": lambda old, new: new if new < old else old,\n    \"longer\": lambda old, new: new if len(new) > len(old) else old,\n}\n\n\ndef merge_records(old, new, strategies, default=\"new\"):\n    if type(old) is not dict or type(new) is not dict or type(strategies) is not dict:\n        raise TypeError(\"old, new and strategies must be dicts\")\n    for name in list(strategies.values()) + [default]:\n        if name not in STRATEGIES:\n            raise ValueError(\"unknown strategy: \" + str(name))\n    merged = {}\n    for key, value in old.items():\n        if key in new:\n            merged[key] = STRATEGIES[strategies.get(key, default)](value, new[key])\n        else:\n            merged[key] = value\n    for key, value in new.items():\n        if key not in old:\n            merged[key] = value\n    return merged\n",
+  "explanation": "The table `STRATEGIES` is the whole pattern: a name maps to a function with one signature, and `merge_records` never says what \"sum\" or \"longer\" means. Adding a seventh strategy is one line in the table and does not touch the merge loop.\n\nLook at the validation order. The names are checked **before** any record is read, so a typo such as `\"avg\"` fails at once, even for a field that is absent today; otherwise the bug would stay hidden until the day a record with that field arrives. Also note that a field present in only one record is copied without running a strategy: there is nothing to merge, and running `sum` on `None` would only fail. The comparison `new > old` and `len(new) > len(old)` (strict) is what makes a tie keep the old value."
+}
