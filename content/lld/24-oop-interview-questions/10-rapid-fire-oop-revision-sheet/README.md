@@ -10,6 +10,64 @@
 > [!TIP]
 > **The One Rule of Rapid-Fire OOP Revision:** In technical screenings and rapid-fire rounds, the difference between a pass and a rejection is **speed and conceptual precision**. Do not ramble with lengthy personal anecdotes; state the core definition in your first sentence, cite the underlying mechanism or trade-off in your second sentence, and provide an idiomatic language example in your third.
 
+> [!sixty]
+> 1. Class attributes are looked up through the class hierarchy; an instance attribute shadows them.
+> 2. `isinstance(child, Base)` is true; `issubclass(Base, Child)` is false.
+> 3. Assignment copies the reference, not the list: `b = a` makes two names for one object.
+> 4. A mutable default argument is created once and shared across calls.
+> 5. Floats do not add exactly: compare with a tolerance or use integers/decimals.
+
+---
+
+## A puzzle: five lines that interviewers love
+
+Predict each printed line before you open the answer: a class attribute overridden in a subclass, `isinstance`/`issubclass`, a shared list, a mutable default argument and a float comparison.
+
+```python
+class Base:
+    x = 1
+
+    def get(self):
+        return self.x
+
+
+class Child(Base):
+    x = 2
+
+
+print(Base().get(), Child().get())
+print(isinstance(Child(), Base), issubclass(Base, Child))
+
+a = [1, 2]
+b = a
+b.append(3)
+print(a, a is b, a == [1, 2, 3])
+
+
+def add(item, bag=[]):
+    bag.append(item)
+    return bag
+
+
+print(add(1), add(2))
+print(0.1 + 0.2 == 0.3, round(0.1 + 0.2, 2) == 0.3)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+1 2
+True False
+[1, 2, 3] True True
+[1, 2] [1, 2]
+False True
+```
+
+`Child().get()` reads `self.x`, which finds `Child.x` first, so it prints `2`. A child **is** a `Base` but a base is not a `Child`. `b = a` makes two names for one list, so appending through `b` shows up in `a`. The default `bag=[]` is built once, so both calls return the **same** list and print `[1, 2]` twice. And `0.1 + 0.2 == 0.3` is `False` because binary floats cannot store those values exactly; rounding makes the comparison `True`.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -769,6 +827,19 @@ Setting width independently of height is valid for a rectangle but not a square,
 No. Timing is not deterministic and it may not run at interpreter shutdown. Use a context manager (`with`) for deterministic cleanup; in C# use `using`/`IDisposable`.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Name the Smell: Smell, Principle, Refactoring](/practice/code/smell-report/):** say the smell, the principle and the fix.
+- **[UML: Choose the Relationship](/practice/code/uml-choose-the-relationship/):** pick association, aggregation, composition or inheritance.
+- **[Class vs Instance Attributes](/practice/code/oop-class-vs-instance-attributes/):** the shadowing trap from the puzzle.
+- **[Multiple Inheritance and MRO](/practice/code/oop-multiple-inheritance-mro/):** predict the walk order.
+
+For more practice, take the full quiz set [OOP interview: rapid-fire revision](/practice/quiz/lld-oop-rapid-fire-revision/) (16 questions).
 
 ---
 

@@ -10,6 +10,72 @@
 > [!TIP]
 > **The One Rule of Coupling, Cohesion, and SOLID:** Aim for **high cohesion** (code that changes for the same business reason stays together) and **low coupling** (modules interact through minimal, stable contracts). The five SOLID principles are not dogmatic laws; they are the concrete tactical patterns that produce high cohesion (SRP) and low coupling (OCP, LSP, ISP, DIP).
 
+> [!sixty]
+> 1. **Coupling** = how much one class must know about another; aim low. **Cohesion** = how well a class's parts belong together; aim high.
+> 2. **S**: one reason to change. **O**: extend by adding, not editing. **L**: subtypes must be substitutable.
+> 3. **I**: small role interfaces. **D**: depend on abstractions, injected from outside.
+> 4. A class that builds its own dependency (`SmtpMailer()` inside) cannot be tested without the network.
+> 5. Answer each letter with a violation, the fix, and the trade-off.
+
+---
+
+## A puzzle: the checkout that needed the network
+
+One checkout builds its own `SmtpMailer`; another receives a mailer. Which can you unit-test, and what do you pass instead?
+
+```python
+class SmtpMailer:
+    def send(self, to, text):
+        raise ConnectionError("no network in a unit test")
+
+
+class Hardwired:                      # high coupling: builds its own dependency
+    def __init__(self):
+        self.mailer = SmtpMailer()
+
+    def checkout(self):
+        self.mailer.send("a@x.com", "thanks")
+        return "done"
+
+
+class Injected:                       # depends on a role, not a class
+    def __init__(self, mailer):
+        self.mailer = mailer
+
+    def checkout(self):
+        self.mailer.send("a@x.com", "thanks")
+        return "done"
+
+
+class FakeMailer:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, to, text):
+        self.sent.append((to, text))
+
+
+try:
+    Hardwired().checkout()
+except ConnectionError as e:
+    print("hardwired:", e)
+
+fake = FakeMailer()
+print(Injected(fake).checkout(), fake.sent)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+hardwired: no network in a unit test
+done [('a@x.com', 'thanks')]
+```
+
+The hardwired version creates the SMTP client itself, so the test fails with a connection error before any logic runs: the class is tightly **coupled** to a concrete dependency. The injected version only needs something with `send()`, so a fake records the message and the test passes. That is the Dependency Inversion Principle in miniature, and it is also why SOLID answers in interviews start from a pain (an untestable class) rather than from the letter.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -823,6 +889,19 @@ In production codebases, OCP manifests in three primary architectural patterns:
 It has three reasons to change (SRP). Split into `ReportRepository`, `ReportFormatter` and `ReportSender`, each behind a small interface, and a thin `ReportService` that composes them. Each piece can then be tested and swapped independently.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID SRP: Split Invoice Calculation, Storage & Formatting](/practice/code/python-solid-srp-invoice-split/):** one class, one reason to change.
+- **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** add behaviour without editing the core.
+- **[SOLID LSP: Immutable Rectangle & Square](/practice/code/python-solid-lsp-shapes/):** keep substitutability.
+- **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** inject collaborators instead of building them.
+
+For more practice, take the full quiz set [OOP interview: coupling, cohesion and SOLID as answers](/practice/quiz/lld-oop-coupling-cohesion-solid/) (16 questions).
 
 ---
 

@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: rapid-fire revision",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/10-rapid-fire-oop-revision-sheet/README.md",
+  "description": "Predict-the-output and one-line answers across the whole OOP track.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `b = a` do for a list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Makes both names point to the same list"
+        },
+        {
+          "id": "b",
+          "text": "Copies the list"
+        },
+        {
+          "id": "c",
+          "text": "Deep-copies the list"
+        },
+        {
+          "id": "d",
+          "text": "Creates a tuple"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mutation through one name shows through the other."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do both calls to `add(item, bag=[])` return the same list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python caches results"
+        },
+        {
+          "id": "b",
+          "text": "Lists are immutable"
+        },
+        {
+          "id": "c",
+          "text": "The bag is global by name"
+        },
+        {
+          "id": "d",
+          "text": "The default is created once at definition time"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Use `None` and build inside."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "`Child().get()` where `Child.x = 2` and `Base.x = 1`. What returns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Lookup finds the nearest class."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "`issubclass(Base, Child)` when Child extends Base is?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False"
+        },
+        {
+          "id": "b",
+          "text": "True"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A base is not an instance of its child."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which is a good definition of polymorphism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many classes in a file"
+        },
+        {
+          "id": "b",
+          "text": "A class with many fields"
+        },
+        {
+          "id": "c",
+          "text": "One interface, many implementations chosen at runtime"
+        },
+        {
+          "id": "d",
+          "text": "A fast loop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Callers do not branch on type."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between a class and a struct in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Struct has methods, class does not"
+        },
+        {
+          "id": "b",
+          "text": "Class is a reference type, struct is a value type"
+        },
+        {
+          "id": "c",
+          "text": "Class is immutable"
+        },
+        {
+          "id": "d",
+          "text": "No difference"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Copy-on-assign versus shared reference."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `final`/`sealed` do to a class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prevents instantiation"
+        },
+        {
+          "id": "b",
+          "text": "Makes it abstract"
+        },
+        {
+          "id": "c",
+          "text": "Prevents inheritance from it"
+        },
+        {
+          "id": "d",
+          "text": "Makes it static"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use it to keep a design closed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is composition preferred over inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When you need a 5-level tree"
+        },
+        {
+          "id": "b",
+          "text": "When classes are tiny"
+        },
+        {
+          "id": "c",
+          "text": "When the relationship is has-a or behaviour must swap at runtime"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Inherit for identity, compose for behaviour."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is an abstract class's main restriction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot have methods"
+        },
+        {
+          "id": "b",
+          "text": "It cannot be instantiated directly"
+        },
+        {
+          "id": "c",
+          "text": "It cannot have fields"
+        },
+        {
+          "id": "d",
+          "text": "It must be static"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Subclasses complete it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a constructor guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A faster object"
+        },
+        {
+          "id": "b",
+          "text": "A valid object before anyone uses it"
+        },
+        {
+          "id": "c",
+          "text": "A public object"
+        },
+        {
+          "id": "d",
+          "text": "A copy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Invariants are established at creation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is encapsulation in one sentence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An object hides its name"
+        },
+        {
+          "id": "b",
+          "text": "An object is private"
+        },
+        {
+          "id": "c",
+          "text": "An object protects its own invariants"
+        },
+        {
+          "id": "d",
+          "text": "An object is static"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Not just private fields."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is abstraction in one sentence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Expose what a thing does, hide how"
+        },
+        {
+          "id": "b",
+          "text": "Hide every field"
+        },
+        {
+          "id": "c",
+          "text": "Use many classes"
+        },
+        {
+          "id": "d",
+          "text": "Avoid interfaces"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A contract for callers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a value object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An object with identity"
+        },
+        {
+          "id": "b",
+          "text": "A singleton"
+        },
+        {
+          "id": "c",
+          "text": "A mutable record"
+        },
+        {
+          "id": "d",
+          "text": "An immutable object compared by value"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Money and dates."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the diamond problem solved by in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Random order"
+        },
+        {
+          "id": "b",
+          "text": "Final classes"
+        },
+        {
+          "id": "c",
+          "text": "Interfaces only"
+        },
+        {
+          "id": "d",
+          "text": "The C3 MRO"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`__mro__` shows it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why avoid mutable static state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It hides coupling and breaks tests and threads"
+        },
+        {
+          "id": "b",
+          "text": "It uses memory"
+        },
+        {
+          "id": "c",
+          "text": "It is slow to read"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be changed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Inject dependencies instead."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the safest closing line in an OOP answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Say it depends"
+        },
+        {
+          "id": "b",
+          "text": "Stop after the definition"
+        },
+        {
+          "id": "c",
+          "text": "List every pattern"
+        },
+        {
+          "id": "d",
+          "text": "Name the trade-off and when you would not use it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Judgement is graded."
+    }
+  ]
+}

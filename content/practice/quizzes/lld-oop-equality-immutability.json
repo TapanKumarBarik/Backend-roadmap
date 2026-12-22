@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: value vs reference equality and immutability",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/08-value-vs-reference-equality-and-immutability/README.md",
+  "description": "== versus is, equals and hashing together, and why value objects should be immutable.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does reference equality test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether fields are equal"
+        },
+        {
+          "id": "b",
+          "text": "Whether two variables point to the same object"
+        },
+        {
+          "id": "c",
+          "text": "Whether types match"
+        },
+        {
+          "id": "d",
+          "text": "Whether hashes match"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In Python that is the `is` operator."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does value equality test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether they share memory"
+        },
+        {
+          "id": "b",
+          "text": "Whether they were created together"
+        },
+        {
+          "id": "c",
+          "text": "Whether the contents are equal"
+        },
+        {
+          "id": "d",
+          "text": "Whether they are in one list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is what `__eq__` defines."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What do two plain `Point(1, 2)` objects give for `==` in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "False, because the default compares identity"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Define `__eq__` to compare values."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens to `__hash__` when you define only `__eq__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays the default"
+        },
+        {
+          "id": "b",
+          "text": "It is set to None, making instances unhashable"
+        },
+        {
+          "id": "c",
+          "text": "It doubles"
+        },
+        {
+          "id": "d",
+          "text": "It becomes private"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Define both together."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the contract between equals and hash code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Equal objects must have different hashes"
+        },
+        {
+          "id": "b",
+          "text": "Hashes must be unique"
+        },
+        {
+          "id": "c",
+          "text": "Hash codes must be positive"
+        },
+        {
+          "id": "d",
+          "text": "Equal objects must have equal hash codes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise sets and dicts break."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Is it legal for two unequal objects to share a hash?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, never"
+        },
+        {
+          "id": "b",
+          "text": "Only for strings"
+        },
+        {
+          "id": "c",
+          "text": "Only in C#"
+        },
+        {
+          "id": "d",
+          "text": "Yes, that is a collision and equals decides"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Hashes narrow the search, equality decides."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is a mutable object a dangerous dict key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dicts reject all objects"
+        },
+        {
+          "id": "b",
+          "text": "It is copied on insert"
+        },
+        {
+          "id": "c",
+          "text": "Changing it after insertion changes its hash and loses it"
+        },
+        {
+          "id": "d",
+          "text": "It becomes read-only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The bucket no longer matches."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `@dataclass(frozen=True)` provide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database table"
+        },
+        {
+          "id": "b",
+          "text": "Value equality, a hash and no assignment after creation"
+        },
+        {
+          "id": "c",
+          "text": "Thread locking"
+        },
+        {
+          "id": "d",
+          "text": "Lazy loading"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assignment raises `FrozenInstanceError`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a C# record's default equality?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reference equality"
+        },
+        {
+          "id": "b",
+          "text": "Always false"
+        },
+        {
+          "id": "c",
+          "text": "Hash only"
+        },
+        {
+          "id": "d",
+          "text": "Value equality across its properties"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Records compare by content."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why are strings safe dict keys?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are small"
+        },
+        {
+          "id": "b",
+          "text": "They are sorted"
+        },
+        {
+          "id": "c",
+          "text": "They are immutable"
+        },
+        {
+          "id": "d",
+          "text": "They are unique per program"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The hash never changes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a value object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An immutable object defined by its values, with no identity"
+        },
+        {
+          "id": "b",
+          "text": "An object with an id column"
+        },
+        {
+          "id": "c",
+          "text": "A singleton"
+        },
+        {
+          "id": "d",
+          "text": "A static class"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Money, dates and email addresses."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is an entity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An object defined by identity that can change over time"
+        },
+        {
+          "id": "b",
+          "text": "An immutable value"
+        },
+        {
+          "id": "c",
+          "text": "A static helper"
+        },
+        {
+          "id": "d",
+          "text": "A hash key"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A `User` is the same user after renaming."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you 'change' an immutable object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create a new one with the changed field"
+        },
+        {
+          "id": "b",
+          "text": "Mutate it with reflection"
+        },
+        {
+          "id": "c",
+          "text": "Delete it first"
+        },
+        {
+          "id": "d",
+          "text": "Lock it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`replace(obj, x=5)` or a with-expression."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does `0.1 + 0.2 == 0.3` fail in many languages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The addition is wrong"
+        },
+        {
+          "id": "b",
+          "text": "Python has a bug"
+        },
+        {
+          "id": "c",
+          "text": "Binary floats cannot store 0.1 or 0.2 exactly"
+        },
+        {
+          "id": "d",
+          "text": "Equality is reference based"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use decimals or integer cents for money."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `a is b` check in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That values are equal"
+        },
+        {
+          "id": "b",
+          "text": "That types are equal"
+        },
+        {
+          "id": "c",
+          "text": "That b is a copy"
+        },
+        {
+          "id": "d",
+          "text": "That both names refer to one object"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Equal values can still be different objects."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner for equality?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Choose identity or value on purpose, override equals and hash together, and prefer immutable values"
+        },
+        {
+          "id": "b",
+          "text": "Always use =="
+        },
+        {
+          "id": "c",
+          "text": "Never override anything"
+        },
+        {
+          "id": "d",
+          "text": "Use reflection"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Add the dict-key bug as the example."
+    }
+  ]
+}

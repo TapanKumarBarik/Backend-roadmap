@@ -10,6 +10,78 @@
 > [!TIP]
 > **The One Rule of Inheritance vs. Composition:** Inherit strictly when an authentic, immutable **is-a** relationship exists and you need to substitute subclasses polymorphically under a contract without modifying base behavior; otherwise, **compose**. Composition turns rigid compile-time coupling into dynamic runtime flexibility, completely eliminating fragile base classes and the diamond problem.
 
+> [!sixty]
+> 1. **Inheritance** is is-a reuse; it couples the child to every detail of the parent.
+> 2. **Composition** is has-a: hold a part and delegate to it. It swaps at runtime and stays flexible.
+> 3. Prefer composition; inherit only for a true, stable is-a with shared behaviour.
+> 4. The **diamond** (D from B and C, both from A) is solved in Python by the C3 MRO; C# avoids it by allowing one base class.
+> 5. Say it as: inherit for identity, compose for behaviour.
+
+---
+
+## A puzzle: the diamond that called everyone once
+
+`D` inherits from `B` and `C`, which both inherit from `A` and call `super().hello()`. How many times does `A` run, and in what order? And what does composition do differently?
+
+```python
+class A:
+    def hello(self):
+        return "A"
+
+
+class B(A):
+    def hello(self):
+        return "B>" + super().hello()
+
+
+class C(A):
+    def hello(self):
+        return "C>" + super().hello()
+
+
+class D(B, C):
+    def hello(self):
+        return "D>" + super().hello()
+
+
+print(D().hello())
+print([k.__name__ for k in D.__mro__])
+
+
+class Engine:
+    def start(self):
+        return "vroom"
+
+
+class Car:                       # composition: a Car HAS an Engine
+    def __init__(self, engine):
+        self.engine = engine
+
+    def start(self):
+        return self.engine.start()
+
+
+class Silent:
+    def start(self):
+        return "hum"
+
+
+print(Car(Engine()).start(), Car(Silent()).start())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+D>B>C>A
+['D', 'B', 'C', 'A', 'object']
+vroom hum
+```
+
+Python builds a **method resolution order** with the C3 rule: `D, B, C, A, object`. Every `super()` call moves to the next class in that list, so `A` runs **once**, last. The output `D>B>C>A` shows that order. Composition avoids the question entirely: `Car` holds an engine and delegates `start()`, so you swap `Engine` for `Silent` without touching `Car` or building a hierarchy.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -614,6 +686,19 @@ Key characteristics of a mixin:
 `Penguin : Bird` with a `Fly()` that throws breaks Liskov. Split the hierarchy: keep `Bird` for shared traits and give flying birds a `Flyer` capability, or compose a `FlyBehavior` (`CanFly`, `CannotFly`). The rule is: inherit only when *every* base promise holds for the subtype.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Multiple Inheritance and MRO](/practice/code/oop-multiple-inheritance-mro/):** predict the order Python walks a diamond.
+- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a chain of three classes sharing and extending state.
+- **[Vehicle, Car and Bike](/practice/code/oop-vehicle-super/):** call `super().__init__` correctly.
+- **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** behaviour added by wrapping instead of subclassing.
+
+For more practice, take the full quiz set [OOP interview: inheritance, composition and the diamond](/practice/quiz/lld-oop-inheritance-composition-diamond/) (16 questions).
 
 ---
 

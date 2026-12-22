@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: static members and static classes",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+  "description": "Class-level state, static versus class methods, and why static hurts testing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'static' mean for a member?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It belongs to the class, with one shared copy"
+        },
+        {
+          "id": "b",
+          "text": "It cannot change"
+        },
+        {
+          "id": "c",
+          "text": "It is private"
+        },
+        {
+          "id": "d",
+          "text": "It is created per object"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No instance is needed to reach it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a Python `@staticmethod` receive automatically?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The instance"
+        },
+        {
+          "id": "b",
+          "text": "The class"
+        },
+        {
+          "id": "c",
+          "text": "The module"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, no self and no cls"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It behaves like a plain function in the class namespace."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a `@classmethod` receive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The instance"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "The parent only"
+        },
+        {
+          "id": "d",
+          "text": "The class as `cls`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "On a subclass it receives the subclass."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is a classmethod useful?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As an alternative constructor that works with subclasses"
+        },
+        {
+          "id": "b",
+          "text": "To store per-object state"
+        },
+        {
+          "id": "c",
+          "text": "To make a field private"
+        },
+        {
+          "id": "d",
+          "text": "To avoid imports"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`cls(...)` builds the right type."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `a.created = 99` do when `created` is a class attribute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changes the class attribute"
+        },
+        {
+          "id": "b",
+          "text": "Raises an error"
+        },
+        {
+          "id": "c",
+          "text": "Changes every instance"
+        },
+        {
+          "id": "d",
+          "text": "Creates an instance attribute that shadows it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The class value stays untouched."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is mutable static state a testing problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes tests faster"
+        },
+        {
+          "id": "b",
+          "text": "It is thread-safe by default"
+        },
+        {
+          "id": "c",
+          "text": "It forces mocks"
+        },
+        {
+          "id": "d",
+          "text": "It leaks between tests and hides dependencies"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Test order starts to matter."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is mutable static state a concurrency problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Threads cannot read it"
+        },
+        {
+          "id": "b",
+          "text": "Many threads touch one shared value without protection"
+        },
+        {
+          "id": "c",
+          "text": "It is copied per thread"
+        },
+        {
+          "id": "d",
+          "text": "It is immutable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It needs synchronization."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a C# static class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class with one object"
+        },
+        {
+          "id": "b",
+          "text": "A class that cannot be instantiated and holds only static members"
+        },
+        {
+          "id": "c",
+          "text": "A sealed instance class"
+        },
+        {
+          "id": "d",
+          "text": "An interface"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Good for helpers such as `Math`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is static a good choice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pure helpers and constants with no dependencies"
+        },
+        {
+          "id": "b",
+          "text": "Database access"
+        },
+        {
+          "id": "c",
+          "text": "Sending email"
+        },
+        {
+          "id": "d",
+          "text": "Reading the clock when you test it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Anything replaceable should be injected."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'static cling'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A CSS problem"
+        },
+        {
+          "id": "b",
+          "text": "A type of cache"
+        },
+        {
+          "id": "c",
+          "text": "Code tied to a static call you cannot replace in tests"
+        },
+        {
+          "id": "d",
+          "text": "A Python decorator"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`EmailSender.Send(...)` inside a service."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you remove static cling?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Introduce an interface and inject it"
+        },
+        {
+          "id": "b",
+          "text": "Make the method longer"
+        },
+        {
+          "id": "c",
+          "text": "Make it private"
+        },
+        {
+          "id": "d",
+          "text": "Use more statics"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Then tests pass a fake."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a singleton's usual risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses too little memory"
+        },
+        {
+          "id": "b",
+          "text": "It cannot be created"
+        },
+        {
+          "id": "c",
+          "text": "Hidden global state that is hard to replace in tests"
+        },
+        {
+          "id": "d",
+          "text": "It is always slow"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Prefer one instance created by the composition root."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the puzzle, why did `Sub.created` equal `Counter.created`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are copies"
+        },
+        {
+          "id": "b",
+          "text": "`Sub` has no attribute of its own, so it reads the inherited one"
+        },
+        {
+          "id": "c",
+          "text": "It is a bug"
+        },
+        {
+          "id": "d",
+          "text": "Sub has a lock"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Attribute lookup walks the MRO."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `type(Sub.make_pair()[0])` show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Counter"
+        },
+        {
+          "id": "b",
+          "text": "object"
+        },
+        {
+          "id": "c",
+          "text": "Sub, because cls was Sub"
+        },
+        {
+          "id": "d",
+          "text": "type"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is the benefit of a classmethod."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which belongs on the instance, not the class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The count of all customers"
+        },
+        {
+          "id": "b",
+          "text": "A per-customer balance"
+        },
+        {
+          "id": "c",
+          "text": "A constant tax rate"
+        },
+        {
+          "id": "d",
+          "text": "A logger name"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each object has its own state."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner on static?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Static is always bad"
+        },
+        {
+          "id": "b",
+          "text": "Static is always faster so use it"
+        },
+        {
+          "id": "c",
+          "text": "Static is shared and global-ish: fine for pure helpers, risky for state and behaviour"
+        },
+        {
+          "id": "d",
+          "text": "Static means constant"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Say the trade-off."
+    }
+  ]
+}

@@ -10,6 +10,63 @@
 > [!TIP]
 > **The One Rule of Static:** Static is reserved for **pure, stateless computation** or **immutable constants**. The moment a static member holds **mutable state** or performs **I/O** (network, disk, clock), it becomes a hidden global variable that destroys testability, violates Dependency Inversion, and causes concurrency race conditions.
 
+> [!sixty]
+> 1. A **static** member belongs to the class, not to any object; there is one copy.
+> 2. Python: `@staticmethod` gets no `self`/`cls`; `@classmethod` gets the class and works with subclasses.
+> 3. Shared mutable static state is a global in disguise: it pollutes tests and threads.
+> 4. Assigning through an instance (`a.created = 99`) creates an instance attribute, it does not change the class one.
+> 5. Use static for pure helpers and constants; inject anything with behaviour you want to replace.
+
+---
+
+## A puzzle: the counter that counted subclasses too
+
+A class counts how many instances were made. `Counter` creates one directly, then two with `make_pair()`, and `Sub` creates two more. What do `Counter.created` and `Sub.created` show, and what does `a.created = 99` do?
+
+```python
+class Counter:
+    created = 0                       # one value, owned by the class
+
+    def __init__(self):
+        Counter.created += 1
+
+    @staticmethod
+    def double(n):                    # no self, no cls
+        return n * 2
+
+    @classmethod
+    def make_pair(cls):               # receives the class itself
+        return cls(), cls()
+
+
+class Sub(Counter):
+    pass
+
+
+Counter()
+Counter.make_pair()
+Sub.make_pair()
+print(Counter.created, Sub.created, Counter.double(4))
+print(type(Sub.make_pair()[0]).__name__)
+
+a = Counter()
+a.created = 99                        # creates an INSTANCE attribute
+print(a.created, Counter.created)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+5 5 8
+Sub
+99 8
+```
+
+`Counter.created += 1` always updates the **class** attribute, so all five instances are counted there (`5 5`), and `Sub.created` just reads the inherited value. `make_pair` is a `classmethod`: on `Sub` it receives `Sub`, so it builds `Sub` objects. The last lines show the trap: `a.created = 99` creates a separate **instance** attribute, and `Counter.created` stays `8`. Static state is shared and easy to misread.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -551,6 +608,19 @@ Static is a severe architectural smell under four primary conditions:
 Hide time behind an injected abstraction (`IClock` / `TimeProvider`, or a `now()` callable in Python). Tests then pass a fixed clock. The principle: static access to the outside world is a hidden dependency.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Static and Class Methods](/practice/code/oop-static-and-class-methods/):** pick staticmethod, classmethod or an instance method.
+- **[Class vs Instance Attributes](/practice/code/oop-class-vs-instance-attributes/):** predict which value you read or write.
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** share one instance on purpose.
+- **[Make the Order Service Testable](/practice/code/lld-testable-order-service/):** replace a hidden global with an injected dependency.
+
+For more practice, take the full quiz set [OOP interview: static members and static classes](/practice/quiz/lld-oop-static-members-classes/) (16 questions).
 
 ---
 

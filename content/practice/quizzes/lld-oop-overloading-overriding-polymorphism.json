@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: overloading, overriding and polymorphism",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/04-overloading-overriding-and-polymorphism/README.md",
+  "description": "Compile-time versus runtime polymorphism, why Python has no overloading, and how overriding dispatches on the real type.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What chooses the method in overloading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number and types of the arguments, at compile time"
+        },
+        {
+          "id": "b",
+          "text": "The runtime type of the object"
+        },
+        {
+          "id": "c",
+          "text": "The file name"
+        },
+        {
+          "id": "d",
+          "text": "The import order"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Overloads are resolved statically in C#."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What chooses the method in overriding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The declared variable type only"
+        },
+        {
+          "id": "b",
+          "text": "The actual object's type, at runtime"
+        },
+        {
+          "id": "c",
+          "text": "The argument count"
+        },
+        {
+          "id": "d",
+          "text": "The compiler flags"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is dynamic dispatch (vtable or MRO)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Does Python support method overloading by signature?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, a later definition with the same name replaces the earlier one"
+        },
+        {
+          "id": "b",
+          "text": "Yes, by argument count"
+        },
+        {
+          "id": "c",
+          "text": "Yes, with @overload at runtime"
+        },
+        {
+          "id": "d",
+          "text": "Only for static methods"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`typing.overload` is for type checkers only."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which tool gives overload-like dispatch on argument type in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "functools.singledispatch"
+        },
+        {
+          "id": "b",
+          "text": "functools.lru_cache"
+        },
+        {
+          "id": "c",
+          "text": "itertools.chain"
+        },
+        {
+          "id": "d",
+          "text": "abc.ABC"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It picks an implementation from the type of the first argument."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In C#, which keywords make a method overridable and override it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "static and sealed"
+        },
+        {
+          "id": "b",
+          "text": "virtual and override"
+        },
+        {
+          "id": "c",
+          "text": "new and abstract"
+        },
+        {
+          "id": "d",
+          "text": "readonly and ref"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The base marks it `virtual`, the subclass says `override`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the `new` modifier do on a derived method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creates a new object"
+        },
+        {
+          "id": "b",
+          "text": "Makes it virtual"
+        },
+        {
+          "id": "c",
+          "text": "Hides the base method instead of overriding it"
+        },
+        {
+          "id": "d",
+          "text": "Deletes the base method"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Through a base-typed variable the base version still runs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A `Base` variable holds a derived object whose method used `new`. Which runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The derived method"
+        },
+        {
+          "id": "b",
+          "text": "Both"
+        },
+        {
+          "id": "c",
+          "text": "The base method"
+        },
+        {
+          "id": "d",
+          "text": "Neither, it is an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Hiding is resolved by the variable's declared type."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is overriding called runtime polymorphism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It happens at compile time"
+        },
+        {
+          "id": "b",
+          "text": "It needs reflection always"
+        },
+        {
+          "id": "c",
+          "text": "It only works with threads"
+        },
+        {
+          "id": "d",
+          "text": "The method runs is chosen when the program runs, from the object"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The same call site can run different code."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the benefit of calling `pet.speak()` through a base type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster than a direct call"
+        },
+        {
+          "id": "b",
+          "text": "It avoids all bugs"
+        },
+        {
+          "id": "c",
+          "text": "Callers do not branch on the concrete type"
+        },
+        {
+          "id": "d",
+          "text": "It removes the need for classes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "New subclasses work without editing callers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Python, what is a polite way to emulate an optional second argument?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Defining the method twice"
+        },
+        {
+          "id": "b",
+          "text": "Using goto"
+        },
+        {
+          "id": "c",
+          "text": "A global variable"
+        },
+        {
+          "id": "d",
+          "text": "A default value such as `y=None`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One function with defaults replaces two overloads."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which rule must an override respect to stay substitutable (LSP)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always take more arguments"
+        },
+        {
+          "id": "b",
+          "text": "Accept at least what the base accepts and promise at least what it promised"
+        },
+        {
+          "id": "c",
+          "text": "Always return None"
+        },
+        {
+          "id": "d",
+          "text": "Throw new exception types freely"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers written against the base must still work."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `super().method()` do in an override?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes the parent"
+        },
+        {
+          "id": "b",
+          "text": "Calls the next implementation in the method resolution order"
+        },
+        {
+          "id": "c",
+          "text": "Copies the object"
+        },
+        {
+          "id": "d",
+          "text": "Starts a thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It lets the override extend instead of replace."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a polymorphic call site?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A call that can run different code depending on the object"
+        },
+        {
+          "id": "b",
+          "text": "A call with many arguments"
+        },
+        {
+          "id": "c",
+          "text": "A call inside a loop"
+        },
+        {
+          "id": "d",
+          "text": "A call to a static method"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`for p in pets: p.speak()`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "An abstract method in the base class forces what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Subclasses to be static"
+        },
+        {
+          "id": "b",
+          "text": "The base to be instantiated"
+        },
+        {
+          "id": "c",
+          "text": "Every concrete subclass to supply an implementation"
+        },
+        {
+          "id": "d",
+          "text": "Overloads to be removed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Instantiation fails until it is overridden."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which statement about overload resolution is true in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It picks by the runtime type of the arguments"
+        },
+        {
+          "id": "b",
+          "text": "It always picks the first overload"
+        },
+        {
+          "id": "c",
+          "text": "It ignores parameter types"
+        },
+        {
+          "id": "d",
+          "text": "It can pick by static types of the arguments"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dynamic types matter only with `dynamic`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the strongest one-line answer to 'overloading vs overriding'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are synonyms"
+        },
+        {
+          "id": "b",
+          "text": "Overloading needs inheritance, overriding does not"
+        },
+        {
+          "id": "c",
+          "text": "Overriding is only for interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Overloading selects by arguments at compile time; overriding selects by object at runtime"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Compile-time versus runtime, arguments versus object."
+    }
+  ]
+}

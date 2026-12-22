@@ -10,6 +10,69 @@
 > [!TIP]
 > **The One Rule of Encapsulation:** Encapsulation is not "making fields private and adding getters and setters." Encapsulation is the protection of **business invariants**. If a caller can bypass your validation or put an object into an invalid state at any point in its lifecycle, encapsulation is broken regardless of how many access modifiers you used.
 
+> [!sixty]
+> 1. C# has real access levels: `private`, `protected`, `internal`, `public`. Python only has conventions.
+> 2. `_name` means "internal, do not touch"; `__name` is name-mangled to `_Class__name` and is still reachable.
+> 3. A **property** looks like a field but runs code: use it to validate on write.
+> 4. A public getter and setter for everything is not encapsulation.
+> 5. Guard invariants; hide the representation so you can change it later.
+
+---
+
+## A puzzle: the private pin that was not private
+
+An account has `_balance` and `__pin`. Can a caller set the balance to -500, and can it see the pin? What does a property setter change?
+
+```python
+class Account:
+    def __init__(self):
+        self._balance = 10        # "protected" by convention only
+        self.__pin = 1234         # name-mangled, not truly private
+
+
+a = Account()
+a._balance = -500                 # nothing stops this
+print(a._balance)
+print(hasattr(a, "__pin"), a._Account__pin)
+
+
+class Temperature:
+    def __init__(self, celsius):
+        self.celsius = celsius    # goes through the setter below
+
+    @property
+    def celsius(self):
+        return self._c
+
+    @celsius.setter
+    def celsius(self, value):
+        if value < -273.15:
+            raise ValueError("below absolute zero")
+        self._c = value
+
+
+t = Temperature(20)
+try:
+    t.celsius = -300
+except ValueError as e:
+    print("rejected:", e)
+print(t.celsius)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+-500
+False 1234
+rejected: below absolute zero
+20
+```
+
+Python does not enforce access: `a._balance = -500` simply works, and `__pin` is only **renamed** to `_Account__pin`, so `hasattr(a, "__pin")` is `False` but the value is still reachable. That is why Python relies on convention and on **properties**: the `Temperature` setter runs on every assignment, rejects values below absolute zero and keeps the old value. In C# the compiler enforces `private`; in Python you enforce the rule in the code.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -607,6 +670,19 @@ Its primary purpose is **subclass namespace isolation**: it prevents a subclass 
 In C# turn it into a property: the call sites recompile unchanged (binary compat aside), and you add the validation in the setter. In Python switch to `@property`; attribute syntax stays the same. That migration path is exactly why properties beat public fields.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/):** guard a balance behind methods.
+- **[Guarded Locker](/practice/code/guarded-locker/):** state changes only through checked operations.
+- **[Strict Percentage](/practice/code/strict-percentage/):** a property that rejects values outside 0 to 100.
+- **[Wallet: Tell, Don't Ask](/practice/code/wallet-tell-dont-ask/):** move the rule into the object instead of reading its fields.
+
+For more practice, take the full quiz set [OOP interview: access modifiers, properties and encapsulation](/practice/quiz/lld-oop-access-properties-encapsulation/) (16 questions).
 
 ---
 

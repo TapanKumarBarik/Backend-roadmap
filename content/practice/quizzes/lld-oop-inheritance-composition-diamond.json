@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: inheritance, composition and the diamond",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/05-inheritance-composition-and-the-diamond-problem/README.md",
+  "description": "Is-a versus has-a, the fragile base class, and how Python resolves a diamond with the MRO.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does inheritance model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A has-a relationship"
+        },
+        {
+          "id": "b",
+          "text": "A uses-a relationship only"
+        },
+        {
+          "id": "c",
+          "text": "An is-a relationship"
+        },
+        {
+          "id": "d",
+          "text": "A file dependency"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A `Car` is a `Vehicle`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does composition model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An is-a relationship"
+        },
+        {
+          "id": "b",
+          "text": "A has-a relationship where a part is held and used"
+        },
+        {
+          "id": "c",
+          "text": "A global variable"
+        },
+        {
+          "id": "d",
+          "text": "A subclass"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A `Car` has an `Engine`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is the fragile base class problem real?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parents cannot change"
+        },
+        {
+          "id": "b",
+          "text": "Subclasses are always slower"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids subclassing"
+        },
+        {
+          "id": "d",
+          "text": "A change in a parent can silently break many subclasses"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Deep trees couple children to parent internals."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the diamond problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class with four methods"
+        },
+        {
+          "id": "b",
+          "text": "A circular import"
+        },
+        {
+          "id": "c",
+          "text": "A class with diamond-shaped fields"
+        },
+        {
+          "id": "d",
+          "text": "A class inherits the same base through two paths, making the resolution ambiguous"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Which `A` method wins for `D(B, C)`?"
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Python resolve the diamond?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With the C3 linearization (MRO)"
+        },
+        {
+          "id": "b",
+          "text": "Random choice"
+        },
+        {
+          "id": "c",
+          "text": "The alphabetical order"
+        },
+        {
+          "id": "d",
+          "text": "It refuses to run"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`D.__mro__` shows the order."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does C# avoid the diamond for classes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class may inherit only one class, but many interfaces"
+        },
+        {
+          "id": "b",
+          "text": "It forbids interfaces"
+        },
+        {
+          "id": "c",
+          "text": "It copies the base"
+        },
+        {
+          "id": "d",
+          "text": "It uses a garbage collector"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Multiple implementation inheritance is not allowed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the example, how many times does class A's `hello` run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Twice"
+        },
+        {
+          "id": "b",
+          "text": "Three times"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "Once"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cooperative `super()` visits each class once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `D.__mro__` list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fields of D"
+        },
+        {
+          "id": "b",
+          "text": "The classes in the order super() will search them"
+        },
+        {
+          "id": "c",
+          "text": "The methods of D alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "The imports of D"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "D, B, C, A, object."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why favour composition over inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It always uses less memory"
+        },
+        {
+          "id": "b",
+          "text": "It needs no classes"
+        },
+        {
+          "id": "c",
+          "text": "It swaps behaviour at runtime and avoids deep hierarchies"
+        },
+        {
+          "id": "d",
+          "text": "It is required by SOLID"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Parts can change without rebuilding a tree."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is inheritance the right tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A true, stable is-a with shared behaviour"
+        },
+        {
+          "id": "b",
+          "text": "To reuse one utility method"
+        },
+        {
+          "id": "c",
+          "text": "To avoid writing a constructor"
+        },
+        {
+          "id": "d",
+          "text": "To share a database connection"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If you only want code reuse, compose."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a mixin?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A kind of database"
+        },
+        {
+          "id": "b",
+          "text": "A small class that adds one capability to others via multiple inheritance"
+        },
+        {
+          "id": "c",
+          "text": "A test double"
+        },
+        {
+          "id": "d",
+          "text": "A final class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It should carry no conflicting state."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the 'Liskov' check for a subclass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The child has more fields"
+        },
+        {
+          "id": "b",
+          "text": "Code written for the parent still works with the child"
+        },
+        {
+          "id": "c",
+          "text": "The child has fewer methods"
+        },
+        {
+          "id": "d",
+          "text": "The child is in the same file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A `Square` that breaks `Rectangle` code fails it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which is a sign of misused inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A subclass adding one method"
+        },
+        {
+          "id": "b",
+          "text": "A base class with a docstring"
+        },
+        {
+          "id": "c",
+          "text": "Two subclasses of one base"
+        },
+        {
+          "id": "d",
+          "text": "A subclass overriding most methods with no-ops or errors"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It claims an is-a that is not true."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `Car(Silent())` demonstrate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A syntax error"
+        },
+        {
+          "id": "b",
+          "text": "Multiple inheritance"
+        },
+        {
+          "id": "c",
+          "text": "Swapping the part without changing Car"
+        },
+        {
+          "id": "d",
+          "text": "A static call"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Composition plus delegation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the decorator pattern prefer over subclassing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wrapping an object to add behaviour"
+        },
+        {
+          "id": "b",
+          "text": "Copying source code"
+        },
+        {
+          "id": "c",
+          "text": "Global flags"
+        },
+        {
+          "id": "d",
+          "text": "Reflection"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Wrappers stack without a class explosion."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the short interview answer for the diamond?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is impossible in any language"
+        },
+        {
+          "id": "b",
+          "text": "Always use final classes"
+        },
+        {
+          "id": "c",
+          "text": "Python uses the C3 MRO and cooperative super; C# disallows multiple class inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Use random order"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Then add: prefer composition so it never arises."
+    }
+  ]
+}

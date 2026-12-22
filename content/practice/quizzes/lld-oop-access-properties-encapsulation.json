@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: access modifiers, properties and encapsulation",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+  "description": "What private really means in C# and Python, and how properties guard invariants.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the goal of encapsulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hide code from other developers"
+        },
+        {
+          "id": "b",
+          "text": "Make fields uppercase"
+        },
+        {
+          "id": "c",
+          "text": "Reduce file size"
+        },
+        {
+          "id": "d",
+          "text": "Keep the object's invariants true"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Private fields are only a means."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a single leading underscore mean in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Truly private"
+        },
+        {
+          "id": "b",
+          "text": "Internal by convention, not enforced"
+        },
+        {
+          "id": "c",
+          "text": "A constant"
+        },
+        {
+          "id": "d",
+          "text": "A static method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The language will not stop access."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `__pin` inside class `Account` become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__pin` in a hidden table"
+        },
+        {
+          "id": "b",
+          "text": "`_Account__pin`"
+        },
+        {
+          "id": "c",
+          "text": "A deleted attribute"
+        },
+        {
+          "id": "d",
+          "text": "A global"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Name mangling avoids clashes, it is not security."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a C# `private` member allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Access from any class in the assembly"
+        },
+        {
+          "id": "b",
+          "text": "Access from derived classes only"
+        },
+        {
+          "id": "c",
+          "text": "Access only inside the declaring class"
+        },
+        {
+          "id": "d",
+          "text": "Access from anywhere"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`protected` adds derived classes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does C# `protected` allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Access from any class"
+        },
+        {
+          "id": "b",
+          "text": "Access only from the same file"
+        },
+        {
+          "id": "c",
+          "text": "Access from the class and its derived classes"
+        },
+        {
+          "id": "d",
+          "text": "No access"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is the inheritance-friendly level."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does C# `internal` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Visible to all assemblies"
+        },
+        {
+          "id": "b",
+          "text": "Visible in one method"
+        },
+        {
+          "id": "c",
+          "text": "Visible within the same assembly"
+        },
+        {
+          "id": "d",
+          "text": "Visible to subclasses only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An assembly is a compiled project."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a property?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A member that looks like a field but runs getter/setter code"
+        },
+        {
+          "id": "b",
+          "text": "A field with a longer name"
+        },
+        {
+          "id": "c",
+          "text": "A static method"
+        },
+        {
+          "id": "d",
+          "text": "A constant"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It lets you validate and compute."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why validate in a setter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So no code path can store an invalid value"
+        },
+        {
+          "id": "b",
+          "text": "To make code longer"
+        },
+        {
+          "id": "c",
+          "text": "To avoid getters"
+        },
+        {
+          "id": "d",
+          "text": "To speed up the program"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The rule lives with the data."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which is NOT encapsulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A private field with a validated method"
+        },
+        {
+          "id": "b",
+          "text": "A public getter and setter on every field"
+        },
+        {
+          "id": "c",
+          "text": "A read-only property"
+        },
+        {
+          "id": "d",
+          "text": "An immutable value object"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It exposes raw state in disguise."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A Python `@property` without a setter does what on assignment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stores the value"
+        },
+        {
+          "id": "b",
+          "text": "Silently ignores it"
+        },
+        {
+          "id": "c",
+          "text": "Raises AttributeError"
+        },
+        {
+          "id": "d",
+          "text": "Calls the getter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That makes it read-only."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why hide the representation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is required by the GC"
+        },
+        {
+          "id": "b",
+          "text": "You can change how data is stored without breaking callers"
+        },
+        {
+          "id": "c",
+          "text": "It makes code run faster"
+        },
+        {
+          "id": "d",
+          "text": "It avoids inheritance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers depend on behaviour, not fields."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'tell, don't ask'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask many questions of an object"
+        },
+        {
+          "id": "b",
+          "text": "Use only getters"
+        },
+        {
+          "id": "c",
+          "text": "Print more logs"
+        },
+        {
+          "id": "d",
+          "text": "Tell the object to do the work instead of reading its state and deciding outside"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Logic moves to the data it uses."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is an anemic domain model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Objects that only hold data, with logic elsewhere"
+        },
+        {
+          "id": "b",
+          "text": "Objects with many methods"
+        },
+        {
+          "id": "c",
+          "text": "Abstract classes"
+        },
+        {
+          "id": "d",
+          "text": "Singletons"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The rules scatter across services."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Python, how do you make a value object read-only?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Name it with two underscores"
+        },
+        {
+          "id": "b",
+          "text": "Use global"
+        },
+        {
+          "id": "c",
+          "text": "Use a lock"
+        },
+        {
+          "id": "d",
+          "text": "A frozen dataclass or properties without setters"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Assignment then raises."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `init`-only setting give in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A property assignable only during object initialization"
+        },
+        {
+          "id": "b",
+          "text": "A static property"
+        },
+        {
+          "id": "c",
+          "text": "A private field"
+        },
+        {
+          "id": "d",
+          "text": "A thread-safe field"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It supports immutable objects."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a good interview line on private in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python has no encapsulation"
+        },
+        {
+          "id": "b",
+          "text": "Underscore makes it secure"
+        },
+        {
+          "id": "c",
+          "text": "Use eval"
+        },
+        {
+          "id": "d",
+          "text": "Private is a convention; invariants are enforced by properties and methods"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Be honest about the language."
+    }
+  ]
+}

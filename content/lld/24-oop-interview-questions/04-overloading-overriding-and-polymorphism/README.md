@@ -10,6 +10,82 @@
 > [!TIP]
 > **The One Rule of Polymorphism:** **Overloading** is static compile-time polymorphism where the compiler selects a method based on static parameter types in the calling scope; **overriding** is dynamic runtime polymorphism where the runtime engine dispatches calls via an object's Virtual Method Table (vtable in C#) or Method Resolution Order (MRO in Python) based on the actual heap type. Never use method hiding (`new`) when polymorphic substitution is intended.
 
+> [!sixty]
+> 1. **Overloading** = same name, different parameters, picked at compile time (C#). Python has no overloading: a later `def` replaces the earlier one.
+> 2. **Overriding** = a subclass replaces a base method; the call is dispatched at runtime on the real object type.
+> 3. In Python use default arguments, `*args` or `functools.singledispatch` for overload-like behaviour.
+> 4. In C#, `virtual`/`override` is polymorphic; `new` hides the method and breaks substitution.
+> 5. Say it as: overloading chooses by argument types, overriding chooses by the object.
+
+---
+
+## A puzzle: the second `show` that ate the first
+
+A class defines `show(x)` and then `show(x, y)`. What does calling `show(1)` do? How do you get overload-like behaviour, and what does a list of mixed animals print?
+
+```python
+from functools import singledispatch
+
+
+class Printer:
+    def show(self, x):
+        return "one argument"
+
+    def show(self, x, y):              # a second def REPLACES the first
+        return "two arguments"
+
+
+try:
+    Printer().show(1)
+except TypeError as e:
+    print("no overloading:", e)
+
+
+@singledispatch
+def describe(x):
+    return "something"
+
+
+@describe.register
+def _(x: int):
+    return "an int"
+
+
+@describe.register
+def _(x: str):
+    return "a string"
+
+
+print(describe(5), describe("a"), describe(2.5))
+
+
+class Animal:
+    def speak(self):
+        return "..."
+
+
+class Dog(Animal):
+    def speak(self):
+        return "woof"
+
+
+pets = [Animal(), Dog()]
+print([p.speak() for p in pets])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+no overloading: Printer.show() missing 1 required positional argument: 'y'
+an int a string something
+['...', 'woof']
+```
+
+Python keeps only the **last** definition of a name in a class body, so `show(1)` fails because `y` is missing: there is no overloading. `singledispatch` chooses the implementation from the argument type, which is the closest Python gets. The last line is overriding: the list holds an `Animal` and a `Dog`, and each `speak()` runs the version of the real object, decided at runtime.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -565,6 +641,19 @@ Dynamic overriding requires runtime virtual dispatch, which depends on an instan
 `Base.Run`. `new` only hides the member; the call is bound by the *static* type, not the runtime type. With `virtual`/`override` the `Derived` version runs. Mixing the two is a classic source of bugs, so prefer `override` and treat the `new` warning as an error.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Overloading in Python](/practice/code/oop-overloading-in-python/):** get overload-like behaviour with defaults and dispatch.
+- **[Animal Sounds](/practice/code/oop-animal-sounds/):** override one method and call it through the base type.
+- **[Discounts and Polymorphism](/practice/code/oop-discount-polymorphism/):** one call, many discount rules.
+- **[Shapes: Inheritance and Polymorphism](/practice/code/shapes-polymorphism/):** area through a shared base.
+
+For more practice, take the full quiz set [OOP interview: overloading, overriding and polymorphism](/practice/quiz/lld-oop-overloading-overriding-polymorphism/) (16 questions).
 
 ---
 

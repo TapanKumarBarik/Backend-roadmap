@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: coupling, cohesion and SOLID as answers",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/09-coupling-cohesion-and-solid-as-answers/README.md",
+  "description": "Low coupling, high cohesion, and how each SOLID letter shows up as a concrete answer.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is coupling?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How many lines a class has"
+        },
+        {
+          "id": "b",
+          "text": "How many tests exist"
+        },
+        {
+          "id": "c",
+          "text": "How fast a class runs"
+        },
+        {
+          "id": "d",
+          "text": "How much one module depends on the details of another"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Lower is easier to change."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is cohesion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How closely the parts of one class belong together"
+        },
+        {
+          "id": "b",
+          "text": "How many classes are in a file"
+        },
+        {
+          "id": "c",
+          "text": "How many objects exist"
+        },
+        {
+          "id": "d",
+          "text": "How many imports a file has"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Higher is better."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the goal for coupling and cohesion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Low coupling and high cohesion"
+        },
+        {
+          "id": "b",
+          "text": "High coupling and high cohesion"
+        },
+        {
+          "id": "c",
+          "text": "Low coupling and low cohesion"
+        },
+        {
+          "id": "d",
+          "text": "No goal"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is the working definition of good modularity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the Single Responsibility Principle say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class should have one method"
+        },
+        {
+          "id": "b",
+          "text": "A class should have one field"
+        },
+        {
+          "id": "c",
+          "text": "A class should have one reason to change"
+        },
+        {
+          "id": "d",
+          "text": "A class should be small"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A reason means one actor or concern."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the Open/Closed Principle say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open for modification only"
+        },
+        {
+          "id": "b",
+          "text": "Closed for extension"
+        },
+        {
+          "id": "c",
+          "text": "Always open the file"
+        },
+        {
+          "id": "d",
+          "text": "Open for extension, closed for modification"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Add a class instead of editing a branch."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the Liskov Substitution Principle say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A subclass must be smaller"
+        },
+        {
+          "id": "b",
+          "text": "A subtype must work wherever its base type is expected"
+        },
+        {
+          "id": "c",
+          "text": "A base class must be abstract"
+        },
+        {
+          "id": "d",
+          "text": "Inheritance is forbidden"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Square-as-Rectangle is the classic break."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the Interface Segregation Principle say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prefer several small interfaces to one fat one"
+        },
+        {
+          "id": "b",
+          "text": "Prefer one big interface"
+        },
+        {
+          "id": "c",
+          "text": "Avoid interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Make interfaces private"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No class should depend on methods it does not use."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the Dependency Inversion Principle say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Depend on concrete classes"
+        },
+        {
+          "id": "b",
+          "text": "Depend on abstractions, not on concrete classes"
+        },
+        {
+          "id": "c",
+          "text": "Invert the inheritance tree"
+        },
+        {
+          "id": "d",
+          "text": "Avoid dependencies entirely"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "High-level code owns the interface."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is dependency injection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creating them inside the class"
+        },
+        {
+          "id": "b",
+          "text": "Using a global"
+        },
+        {
+          "id": "c",
+          "text": "Passing a class its collaborators from outside"
+        },
+        {
+          "id": "d",
+          "text": "A database feature"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A form of DIP in practice."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is `self.mailer = SmtpMailer()` inside a service a smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses memory"
+        },
+        {
+          "id": "b",
+          "text": "The service is hard-wired to one implementation and hard to test"
+        },
+        {
+          "id": "c",
+          "text": "It is slow"
+        },
+        {
+          "id": "d",
+          "text": "It breaks naming rules"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inject a mailer instead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a test double?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second test run"
+        },
+        {
+          "id": "b",
+          "text": "A duplicate class"
+        },
+        {
+          "id": "c",
+          "text": "A fake or stub standing in for a real dependency"
+        },
+        {
+          "id": "d",
+          "text": "A stress test"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`FakeMailer` records sends."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which refactoring fixes a long `if/elif` on type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More elif branches"
+        },
+        {
+          "id": "b",
+          "text": "A bigger function"
+        },
+        {
+          "id": "c",
+          "text": "A global flag"
+        },
+        {
+          "id": "d",
+          "text": "Polymorphism or a strategy registry"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That supports Open/Closed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a God class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class with a long name"
+        },
+        {
+          "id": "b",
+          "text": "A class that does too many unrelated jobs"
+        },
+        {
+          "id": "c",
+          "text": "A singleton"
+        },
+        {
+          "id": "d",
+          "text": "An abstract class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It has low cohesion and breaks SRP."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you answer 'give an example of SRP'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Split an invoice class into calculate, store and format"
+        },
+        {
+          "id": "b",
+          "text": "Make a class final"
+        },
+        {
+          "id": "c",
+          "text": "Write a longer method"
+        },
+        {
+          "id": "d",
+          "text": "Use a static helper"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each part changes for its own reason."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is `Square` extending `Rectangle` an LSP risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Squares have no area"
+        },
+        {
+          "id": "b",
+          "text": "Rectangles are abstract"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance is banned"
+        },
+        {
+          "id": "d",
+          "text": "Setting width must not secretly change height"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Callers expecting independent sides break."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the safest interview shape for a SOLID question?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recite the acronym only"
+        },
+        {
+          "id": "b",
+          "text": "Avoid examples"
+        },
+        {
+          "id": "c",
+          "text": "State the principle, show the violation, show the fix, name the trade-off"
+        },
+        {
+          "id": "d",
+          "text": "Draw only a diagram"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Interviewers grade the example."
+    }
+  ]
+}

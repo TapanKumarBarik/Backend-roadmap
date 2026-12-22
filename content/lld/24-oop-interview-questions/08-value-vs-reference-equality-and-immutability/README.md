@@ -10,6 +10,74 @@
 > [!TIP]
 > **The One Rule of Equality and Immutability:** Two objects that are equal **must** produce identical hash codes, and the state contributing to that hash code **must never mutate** while the object resides in a hash-based collection. If an object is mutable, using it as a dictionary key or set element invites silent data corruption and memory leaks.
 
+> [!sixty]
+> 1. **Reference equality** asks "same object?"; **value equality** asks "same contents?".
+> 2. Override `__eq__` and `__hash__` together (C#: `Equals` and `GetHashCode`). Equal objects must have equal hashes.
+> 3. Python sets `__hash__` to None when you define `__eq__` alone, so the object becomes unhashable.
+> 4. A mutable hash key can get lost in a dict or set; make value objects immutable.
+> 5. A frozen dataclass (or C# record) gives you value equality, hashing and immutability.
+
+---
+
+## A puzzle: the point that was equal to itself only
+
+Two `Point(1, 2)` objects are compared. Then a class defines `__eq__` and goes into a set. Then a frozen dataclass is tried. What happens each time?
+
+```python
+from dataclasses import dataclass
+
+
+class Point:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+
+print(Point(1, 2) == Point(1, 2))     # identity, not value
+
+
+class Pt:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+    def __eq__(self, other):
+        return (self.x, self.y) == (other.x, other.y)
+
+
+print(Pt(1, 2) == Pt(1, 2))
+try:
+    {Pt(1, 2)}
+except TypeError as e:
+    print("unhashable:", e)
+
+
+@dataclass(frozen=True)
+class P:
+    x: int
+    y: int
+
+
+print(P(1, 2) == P(1, 2), len({P(1, 2), P(1, 2)}))
+try:
+    P(1, 2).x = 5
+except Exception as e:
+    print(type(e).__name__)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+False
+True
+unhashable: unhashable type: 'Pt'
+True 1
+FrozenInstanceError
+```
+
+A plain class compares by **identity**, so two equal-looking points are `False`. Defining `__eq__` gives value equality, but Python then removes `__hash__`, so `{Pt(1, 2)}` raises `TypeError: unhashable`. A `frozen=True` dataclass writes `__eq__` and `__hash__` for you (the set keeps one element) and rejects assignment with `FrozenInstanceError`, which is exactly the value-object shape.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -516,6 +584,19 @@ In C# 10, Microsoft also introduced `record struct` to provide the same value-ba
 Its hash changes, so lookups probe the wrong bucket and the entry appears lost (or is stranded). Keys must be immutable, or at least have hash/equality based only on fields that never change. This is why `list` is unhashable in Python.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Money Value Object](/practice/code/money-value-object/):** equality, hashing and arithmetic on an immutable value.
+- **[Fraction Value Object](/practice/code/lld-fraction/):** normalize so equal fractions compare equal.
+- **[Email Value Object](/practice/code/email-value-object/):** a validated, comparable, immutable value.
+- **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** change by copying instead of mutating.
+
+For more practice, take the full quiz set [OOP interview: value vs reference equality and immutability](/practice/quiz/lld-oop-equality-immutability/) (16 questions).
 
 ---
 

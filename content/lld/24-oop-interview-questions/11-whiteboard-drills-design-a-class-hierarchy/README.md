@@ -10,6 +10,72 @@
 > [!TIP]
 > **The One Rule of Whiteboard Class Hierarchy Design:** Never rush into drawing deep inheritance trees; model **nouns as entities**, **varying behaviors as pluggable strategies or interfaces**, and keep inheritance depth to **two levels or fewer**. If an interviewer introduces a new variation, it should be accommodated by adding a new class implementing an interface, never by modifying an existing class.
 
+> [!sixty]
+> 1. Start by naming nouns (entities) and verbs (responsibilities) from the prompt.
+> 2. Put the shared contract in an abstract base; keep subclasses thin and swap behaviour by composition.
+> 3. A manager object (`Mixer`) **has** many parts; each part answers the same call.
+> 4. Say your assumptions and what you will leave out before drawing.
+> 5. Finish with the hot method written out and one trade-off named.
+
+---
+
+## A puzzle: a mixer that holds tracks and a base that cannot be built
+
+You sketch a mixing console: an abstract `Track`, `Audio` and `Midi` subclasses, and a `Mixer` that holds tracks. What does the mixer print, and what happens if someone creates a bare `Track`?
+
+```python
+from abc import ABC, abstractmethod
+
+
+class Track(ABC):
+    def __init__(self, name):
+        self.name = name
+
+    @abstractmethod
+    def render(self):
+        ...
+
+    def label(self):
+        return f"{self.name}: {self.render()}"
+
+
+class Audio(Track):
+    def render(self):
+        return "waveform"
+
+
+class Midi(Track):
+    def render(self):
+        return "notes"
+
+
+class Mixer:
+    def __init__(self, *tracks):
+        self.tracks = list(tracks)       # composition: a mixer HAS tracks
+
+    def labels(self):
+        return [t.label() for t in self.tracks]
+
+
+print(Mixer(Audio("vox"), Midi("keys")).labels())
+try:
+    Track("x")
+except TypeError as e:
+    print("blocked:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['vox: waveform', 'keys: notes']
+blocked: Can't instantiate abstract class Track without an implementation for abstract method 'render'
+```
+
+The mixer loops over its tracks and calls `label()`, which is written once in the base and calls the abstract `render()`; each subclass answers for itself, so the output is `vox: waveform` and `keys: notes`. A bare `Track("x")` is blocked because `render` is abstract. This is the shape to draw on a whiteboard: an abstract contract, small subclasses, and a holder that composes them and never asks what kind each one is.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -688,6 +754,19 @@ Walk through a new requirement end to end: "to add WhatsApp I create `WhatsAppCh
 Rarely: only for a stable, genuinely taxonomic domain with shared state and where every subtype honours the base contract. Otherwise one level of abstraction plus composition (strategy objects) is safer and easier to test.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[The 45-Minute Clock: Split Any Length into Whole Minutes](/practice/code/interview-time-plan/):** budget the whiteboard time.
+- **[Behind Schedule: Pick the Rescue Move](/practice/code/rescue-move/):** decide what to cut when behind.
+- **[Parking Lot, Step 1: Spots and Fees](/practice/code/lld-parking-lot-1/):** a classic class hierarchy prompt.
+- **[The Dry Run: Find the Silent Stretches](/practice/code/silent-stretches/):** practise thinking out loud.
+
+For more practice, take the full quiz set [OOP interview: whiteboard class hierarchy drills](/practice/quiz/lld-oop-whiteboard-class-hierarchy/) (16 questions).
 
 ---
 

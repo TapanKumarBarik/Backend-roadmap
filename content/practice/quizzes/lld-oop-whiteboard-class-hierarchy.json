@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: whiteboard class hierarchy drills",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/11-whiteboard-drills-design-a-class-hierarchy/README.md",
+  "description": "Turn a vague prompt into entities, an abstract contract, composition and a sequence of responsibilities.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do you extract first from a whiteboard prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The longest word"
+        },
+        {
+          "id": "b",
+          "text": "The colors"
+        },
+        {
+          "id": "c",
+          "text": "The nouns as candidate entities and the verbs as responsibilities"
+        },
+        {
+          "id": "d",
+          "text": "The names of patterns"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That gives classes and methods."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What belongs in an abstract base class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every possible field"
+        },
+        {
+          "id": "b",
+          "text": "All subclasses"
+        },
+        {
+          "id": "c",
+          "text": "The main function"
+        },
+        {
+          "id": "d",
+          "text": "The shared contract and any template method"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Subclasses fill the steps."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should a `Mixer` hold tracks instead of inheriting from `Track`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python forbids it"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "A mixer has tracks; it is not a track"
+        },
+        {
+          "id": "d",
+          "text": "Tracks are private"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Has-a means composition."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should you say before drawing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Your assumptions and what you will skip"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "The final answer"
+        },
+        {
+          "id": "d",
+          "text": "A joke"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It shows judgement and sets scope."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does 'thin subclasses' mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Subclasses with no names"
+        },
+        {
+          "id": "b",
+          "text": "Subclasses with many fields"
+        },
+        {
+          "id": "c",
+          "text": "Subclasses only override the parts that differ"
+        },
+        {
+          "id": "d",
+          "text": "Subclasses in many files"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Shared logic stays in the base."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why call `label()` through the base type in `Mixer`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "So the mixer never branches on the track's kind"
+        },
+        {
+          "id": "c",
+          "text": "It saves memory"
+        },
+        {
+          "id": "d",
+          "text": "It avoids imports"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is polymorphism."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What stops `Track('x')` from being created?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A private constructor"
+        },
+        {
+          "id": "b",
+          "text": "A static method"
+        },
+        {
+          "id": "c",
+          "text": "An abstract method that is not implemented"
+        },
+        {
+          "id": "d",
+          "text": "A module name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "TypeError at instantiation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a good first extension question to ask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Which font to use?"
+        },
+        {
+          "id": "b",
+          "text": "How many files?"
+        },
+        {
+          "id": "c",
+          "text": "Who owns the repo?"
+        },
+        {
+          "id": "d",
+          "text": "What new track types might appear?"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It shows where the hierarchy must stay open."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you add a new `Sampler` track type safely?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit Mixer's if/else"
+        },
+        {
+          "id": "b",
+          "text": "Copy Audio"
+        },
+        {
+          "id": "c",
+          "text": "Make Track concrete"
+        },
+        {
+          "id": "d",
+          "text": "Add a subclass without editing Mixer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Open for extension."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a sequence diagram for in this drill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Showing who calls whom for one scenario"
+        },
+        {
+          "id": "b",
+          "text": "Showing every class"
+        },
+        {
+          "id": "c",
+          "text": "Showing file names"
+        },
+        {
+          "id": "d",
+          "text": "Showing tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use it for the hot path."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the risk of a deep hierarchy on a whiteboard?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It looks too short"
+        },
+        {
+          "id": "b",
+          "text": "It becomes rigid and hard to extend"
+        },
+        {
+          "id": "c",
+          "text": "It is cheaper"
+        },
+        {
+          "id": "d",
+          "text": "It avoids bugs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Prefer shallow trees."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When do you introduce an interface instead of a base class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When unrelated classes share only a capability"
+        },
+        {
+          "id": "b",
+          "text": "When a class needs fields"
+        },
+        {
+          "id": "c",
+          "text": "When a class is final"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Can-do versus is-a."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should the final minutes of the drill cover?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Renaming variables"
+        },
+        {
+          "id": "b",
+          "text": "The hot method, a test idea and one trade-off"
+        },
+        {
+          "id": "c",
+          "text": "Adding comments"
+        },
+        {
+          "id": "d",
+          "text": "Starting over"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Judgement beats polish."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What do you do if you are behind schedule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stay silent"
+        },
+        {
+          "id": "b",
+          "text": "Restart"
+        },
+        {
+          "id": "c",
+          "text": "Add more classes"
+        },
+        {
+          "id": "d",
+          "text": "Stub the rest and narrate the flow"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Protect the trade-offs discussion."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why name what you left out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It adds code"
+        },
+        {
+          "id": "b",
+          "text": "It turns an omission into a deliberate decision"
+        },
+        {
+          "id": "c",
+          "text": "It shortens the diagram"
+        },
+        {
+          "id": "d",
+          "text": "It hides bugs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A named simplification is judgement."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best summary of this drill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Contract in an abstract base, behaviour by composition, holder never branches on kind"
+        },
+        {
+          "id": "b",
+          "text": "Many subclasses and flags"
+        },
+        {
+          "id": "c",
+          "text": "One god class"
+        },
+        {
+          "id": "d",
+          "text": "Static helpers only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is the shape interviewers want."
+    }
+  ]
+}
