@@ -1,0 +1,63 @@
+{
+  "title": "Logging: A Level Filter With Per-Logger Overrides",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/36-logging-framework-and-notification-service/01-logging-framework/README.md",
+  "description": "Decide whether a record is kept from a default level and overrides on dotted logger names, where the most specific override wins.",
+  "related": [
+    {
+      "slug": "lld-logger-framework",
+      "why": "The whole logging framework this filter belongs to."
+    },
+    {
+      "slug": "retry-logging-decorators",
+      "why": "Logging around calls."
+    }
+  ],
+  "statement": "Write `LevelFilter`, the gate that runs **before** anything is formatted.\n\nLevels, from least to most severe: `\"DEBUG\"` (10), `\"INFO\"` (20), `\"WARNING\"` (30), `\"ERROR\"` (40). A level argument must be one of these exact strings (`TypeError` if it is not a string, `ValueError` if it is a string that is not a level).\n\nLogger names are dotted paths such as `\"app.db.pool\"`. A name must be a non-empty string with no empty part (`\"a..b\"`, `\".a\"` and `\"a.\"` are invalid): `ValueError` otherwise.\n\n`LevelFilter(default=\"INFO\", overrides=None)`\n\n- `overrides` is an optional dict from logger name to level, applied like `set_level`.\n- `set_level(name, level)`: set the threshold for `name` and everything below it. `level=None` removes the override (removing one that does not exist is fine).\n- `threshold(name)`: the threshold value (10, 20, 30 or 40) that applies to `name`. An override applies to its own name and to every **dotted descendant** (`\"app\"` covers `\"app.db\"` but **not** `\"application\"` or `\"app2\"`). When several overrides apply, the **longest** one (the most specific) wins. With none, the default applies.\n- `enabled(name, level)`: `True` when the level's value is **at least** the threshold.\n\n**Example**\n\n```python\nf = LevelFilter(\"WARNING\", {\"app\": \"INFO\", \"app.db\": \"DEBUG\"})\nf.enabled(\"app.db.pool\", \"DEBUG\")   # True   (app.db wins)\nf.enabled(\"app.web\", \"DEBUG\")       # False  (app: INFO)\nf.enabled(\"other\", \"INFO\")          # False  (default: WARNING)\n```",
+  "starter": "class LevelFilter:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nf = LevelFilter(\"WARNING\", {\"app\": \"INFO\", \"app.db\": \"DEBUG\"})",
+    "assert f.enabled(\"app.db.pool\", \"DEBUG\") is True",
+    "assert f.enabled(\"app.web\", \"DEBUG\") is False and f.enabled(\"app.web\", \"INFO\") is True",
+    "assert f.enabled(\"other\", \"INFO\") is False and f.enabled(\"other\", \"WARNING\") is True and f.enabled(\"other\", \"ERROR\") is True",
+    "assert f.threshold(\"app.db\") == 10 and f.threshold(\"app.db.pool.x\") == 10 and f.threshold(\"app\") == 20 and f.threshold(\"app.web.x\") == 20 and f.threshold(\"other\") == 30",
+    "assert f.threshold(\"application\") == 30 and f.threshold(\"app2.db\") == 30 and f.threshold(\"app.dbx\") == 20 and f.threshold(\"ap\") == 30",
+    "g = LevelFilter()",
+    "assert g.threshold(\"any.name\") == 20 and g.enabled(\"x\", \"DEBUG\") is False and g.enabled(\"x\", \"INFO\") is True and g.enabled(\"x\", \"ERROR\") is True",
+    "h = LevelFilter(\"ERROR\")",
+    "assert h.enabled(\"x\", \"WARNING\") is False and h.enabled(\"x\", \"ERROR\") is True and h.threshold(\"x\") == 40",
+    "d = LevelFilter(\"DEBUG\")",
+    "assert d.enabled(\"x\", \"DEBUG\") is True and d.threshold(\"x\") == 10",
+    "s = LevelFilter(\"INFO\")\ns.set_level(\"svc\", \"ERROR\")",
+    "assert s.threshold(\"svc\") == 40 and s.threshold(\"svc.a.b\") == 40 and s.enabled(\"svc.a\", \"WARNING\") is False",
+    "s.set_level(\"svc.a\", \"DEBUG\")",
+    "assert s.threshold(\"svc.a\") == 10 and s.threshold(\"svc.a.b\") == 10 and s.threshold(\"svc.b\") == 40",
+    "s.set_level(\"svc.a\", None)",
+    "assert s.threshold(\"svc.a\") == 40",
+    "s.set_level(\"svc\", None)",
+    "assert s.threshold(\"svc\") == 20 and s.threshold(\"svc.a\") == 20",
+    "s.set_level(\"never.set\", None)\ns.set_level(\"svc\", \"WARNING\")\ns.set_level(\"svc\", \"DEBUG\")",
+    "assert s.threshold(\"svc\") == 10",
+    "deep = LevelFilter(\"INFO\", {\"a\": \"ERROR\", \"a.b.c\": \"DEBUG\"})",
+    "assert deep.threshold(\"a.b\") == 40 and deep.threshold(\"a.b.c\") == 10 and deep.threshold(\"a.b.c.d\") == 10 and deep.threshold(\"a.b.d\") == 40",
+    "order = LevelFilter(\"INFO\", {\"x.y\": \"WARNING\", \"x\": \"DEBUG\"})",
+    "assert order.threshold(\"x.y.z\") == 30 and order.threshold(\"x.z\") == 10",
+    "assert LevelFilter(\"INFO\", {\"a\": \"ERROR\"}).threshold(\"a\") == 40",
+    "t1, t2 = LevelFilter(\"INFO\"), LevelFilter(\"INFO\")\nt1.set_level(\"only\", \"ERROR\")",
+    "assert t2.threshold(\"only\") == 20 and t1.threshold(\"only\") == 40",
+    "assert raises(TypeError, LevelFilter, 20) and raises(TypeError, LevelFilter, None) and raises(ValueError, LevelFilter, \"info\") and raises(ValueError, LevelFilter, \"TRACE\") and raises(ValueError, LevelFilter, \"\")",
+    "assert raises(ValueError, LevelFilter, \"INFO\", {\"a\": \"loud\"}) and raises(TypeError, LevelFilter, \"INFO\", {\"a\": 5})",
+    "assert raises(ValueError, s.set_level, \"\", \"INFO\") and raises(ValueError, s.set_level, \"a..b\", \"INFO\") and raises(ValueError, s.set_level, \".a\", \"INFO\") and raises(ValueError, s.set_level, \"a.\", \"INFO\") and raises(ValueError, s.set_level, 5, \"INFO\")",
+    "assert raises(ValueError, s.threshold, \"\") and raises(ValueError, s.threshold, \"a..b\") and raises(ValueError, s.enabled, \"\", \"INFO\")",
+    "assert raises(TypeError, s.enabled, \"x\", 20) and raises(ValueError, s.enabled, \"x\", \"debug\") and raises(ValueError, s.set_level, \"x\", \"NOPE\")",
+    "assert s.threshold(\"svc\") == 10"
+  ],
+  "hints": [
+    "A prefix applies when `name == prefix` or `name.startswith(prefix + \".\")`.",
+    "Among all prefixes that apply, keep the longest one.",
+    "Validate a name by splitting on `\".\"` and rejecting any empty part."
+  ],
+  "solution": "LEVELS = {\"DEBUG\": 10, \"INFO\": 20, \"WARNING\": 30, \"ERROR\": 40}\n\n\nclass LevelFilter:\n    def __init__(self, default=\"INFO\", overrides=None):\n        self._default = self._value(default)\n        self._overrides = {}\n        for name, level in (overrides or {}).items():\n            self.set_level(name, level)\n\n    @staticmethod\n    def _value(level):\n        if not isinstance(level, str):\n            raise TypeError(\"a level is a string\")\n        if level not in LEVELS:\n            raise ValueError(\"unknown level \" + level)\n        return LEVELS[level]\n\n    @staticmethod\n    def _check_name(name):\n        if not isinstance(name, str) or not name or \"\" in name.split(\".\"):\n            raise ValueError(\"a logger name is a dotted path with no empty part\")\n\n    def set_level(self, name, level):\n        self._check_name(name)\n        if level is None:\n            self._overrides.pop(name, None)\n        else:\n            self._overrides[name] = self._value(level)\n\n    def threshold(self, name):\n        self._check_name(name)\n        best = None\n        for prefix in self._overrides:\n            if name == prefix or name.startswith(prefix + \".\"):\n                if best is None or len(prefix) > len(best):\n                    best = prefix\n        return self._default if best is None else self._overrides[best]\n\n    def enabled(self, name, level):\n        return self._value(level) >= self.threshold(name)\n",
+  "explanation": "The filter answers one question, \"is this record worth building?\", from the logger's **name** alone. That is why it comes first in the pipeline: a dropped line costs one dictionary scan and nothing else, no formatting and no I/O.\n\nDotted names make overrides inherit, the way every logging library does it. Two details are classic bugs. Matching must be on a **dot boundary** (`name.startswith(prefix + \".\")`), otherwise an override for `app` would also silence `application`. And the **longest** matching prefix must win, otherwise the order in which the overrides were added would decide, and the same configuration would behave differently after a reload."
+}

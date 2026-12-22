@@ -1,0 +1,55 @@
+{
+  "title": "Scheduler: What Is Due, What Was Missed, and When Next",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/37-pub-sub-and-task-scheduler/02-task-scheduler/README.md",
+  "description": "Work out the runs of a fixed-rate recurring job that are due at a given moment, with a policy to catch up on every missed run or to skip to the latest, and the time of the next one.",
+  "related": [
+    {
+      "slug": "lld-cron-scheduler",
+      "why": "Recurring jobs in a full scheduler."
+    },
+    {
+      "slug": "backoff-schedule",
+      "why": "Another schedule computed as arithmetic."
+    }
+  ],
+  "statement": "A recurring job is scheduled at `first`, `first + interval`, `first + 2 * interval`, and so on (**fixed rate**: the times do not drift with how long a run takes). After a pause, the job has to decide what to do about the runs it missed. Write `due_runs(first, interval, last_done, now, policy)`.\n\n- `first`, `now`: integers (not `bool`). `interval`: an integer of at least 1. Wrong types are a `TypeError`; an `interval` below 1 is a `ValueError`.\n- `last_done`: `None` if no run has completed, otherwise the **scheduled time** of the last completed run. It must be one of the scheduled times (`first + k * interval`, `k >= 0`) and not after `now`, otherwise `ValueError`.\n- `policy`: `\"catch_up\"` or `\"skip\"` (`ValueError` otherwise).\n\nThe runs that are **due** are the scheduled times after `last_done` (all of them if `last_done` is `None`) up to and **including** `now`.\n\nReturn `(due, next_time)`:\n\n- `due`: with `\"catch_up\"`, the list of all due times in order; with `\"skip\"`, only the **latest** due time (a list of zero or one element), since the missed ones are dropped.\n- `next_time`: the first scheduled time **strictly after** `now`.\n\n**Example**\n\n```python\ndue_runs(0, 10, 20, 55, \"catch_up\")    # ([30, 40, 50], 60)\ndue_runs(0, 10, 20, 55, \"skip\")        # ([50], 60)\n```",
+  "starter": "def due_runs(first, interval, last_done, now, policy):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert due_runs(0, 10, 20, 55, \"catch_up\") == ([30, 40, 50], 60)",
+    "assert due_runs(0, 10, 20, 55, \"skip\") == ([50], 60)",
+    "assert due_runs(0, 10, None, 25, \"catch_up\") == ([0, 10, 20], 30)",
+    "assert due_runs(0, 10, None, 25, \"skip\") == ([20], 30)",
+    "assert due_runs(5, 10, None, 4, \"catch_up\") == ([], 5) and due_runs(5, 10, None, 4, \"skip\") == ([], 5)",
+    "assert due_runs(5, 10, None, 5, \"catch_up\") == ([5], 15) and due_runs(5, 10, None, 5, \"skip\") == ([5], 15)",
+    "assert due_runs(5, 10, None, 14, \"catch_up\") == ([5], 15)",
+    "assert due_runs(5, 10, None, 15, \"catch_up\") == ([5, 15], 25)",
+    "assert due_runs(0, 10, 50, 55, \"catch_up\") == ([], 60) and due_runs(0, 10, 50, 55, \"skip\") == ([], 60)",
+    "assert due_runs(0, 10, 50, 60, \"catch_up\") == ([60], 70) and due_runs(0, 10, 50, 60, \"skip\") == ([60], 70)",
+    "assert due_runs(0, 10, 50, 50, \"catch_up\") == ([], 60)",
+    "assert due_runs(0, 10, 0, 0, \"catch_up\") == ([], 10)",
+    "assert due_runs(0, 10, 0, 100, \"catch_up\") == ([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], 110)",
+    "assert due_runs(0, 10, 0, 100, \"skip\") == ([100], 110)",
+    "assert due_runs(100, 7, None, 120, \"catch_up\") == ([100, 107, 114], 121)",
+    "assert due_runs(100, 7, 107, 120, \"skip\") == ([114], 121)",
+    "assert due_runs(3, 1, None, 5, \"catch_up\") == ([3, 4, 5], 6) and due_runs(3, 1, 4, 5, \"catch_up\") == ([5], 6)",
+    "assert due_runs(-20, 10, None, -5, \"catch_up\") == ([-20, -10], 0) and due_runs(-20, 10, -10, 0, \"skip\") == ([0], 10)",
+    "assert due_runs(0, 1000, None, 999, \"catch_up\") == ([0], 1000)",
+    "assert due_runs(0, 1000, 0, 999, \"catch_up\") == ([], 1000)",
+    "assert due_runs(2, 5, 7, 7, \"catch_up\") == ([], 12)",
+    "assert raises(TypeError, due_runs, \"0\", 10, None, 5, \"skip\") and raises(TypeError, due_runs, 0, 10.0, None, 5, \"skip\") and raises(TypeError, due_runs, 0, 10, None, 5.5, \"skip\") and raises(TypeError, due_runs, True, 10, None, 5, \"skip\")",
+    "assert raises(TypeError, due_runs, 0, True, None, 5, \"skip\") and raises(TypeError, due_runs, 0, 10, None, True, \"skip\") and raises(TypeError, due_runs, 0, 10, \"20\", 55, \"skip\") and raises(TypeError, due_runs, 0, 10, 20.0, 55, \"skip\")",
+    "assert raises(ValueError, due_runs, 0, 0, None, 5, \"skip\") and raises(ValueError, due_runs, 0, -3, None, 5, \"skip\")",
+    "assert raises(ValueError, due_runs, 0, 10, 25, 55, \"skip\") and raises(ValueError, due_runs, 0, 10, 60, 55, \"skip\") and raises(ValueError, due_runs, 5, 10, 0, 55, \"skip\") and raises(ValueError, due_runs, 5, 10, -5, 55, \"skip\")",
+    "assert raises(ValueError, due_runs, 0, 10, None, 5, \"all\") and raises(ValueError, due_runs, 0, 10, None, 5, \"\") and raises(ValueError, due_runs, 0, 10, None, 5, None)"
+  ],
+  "hints": [
+    "Number the grid points `k = 0, 1, 2, ...`; the last due one is `(now - first) // interval`.",
+    "The first due one is `0` when `last_done` is `None`, otherwise one after `last_done`'s index.",
+    "Handle `now < first` before dividing, since the index would be negative."
+  ],
+  "solution": "def due_runs(first, interval, last_done, now, policy):\n    for value in (first, interval, now):\n        if type(value) is not int:\n            raise TypeError(\"first, interval and now are integers\")\n    if last_done is not None and type(last_done) is not int:\n        raise TypeError(\"last_done is None or an integer\")\n    if interval < 1:\n        raise ValueError(\"interval must be at least 1\")\n    if policy not in (\"catch_up\", \"skip\"):\n        raise ValueError(\"unknown policy\")\n    if last_done is None:\n        start = 0\n    else:\n        if last_done < first or (last_done - first) % interval != 0 or last_done > now:\n            raise ValueError(\"last_done must be a scheduled time that is not after now\")\n        start = (last_done - first) // interval + 1\n    if now < first:\n        return [], first\n    last = (now - first) // interval\n    times = [first + k * interval for k in range(start, last + 1)]\n    if policy == \"skip\":\n        times = times[-1:]\n    return times, first + (last + 1) * interval\n",
+  "explanation": "A fixed-rate job lives on a grid of times, `first + k * interval`, and everything else is counting grid points. The last completed run is a grid point `last_done`, \"now\" falls between two grid points, and the due runs are exactly the grid points in between. Validating that `last_done` really **is** a grid point catches a bug in the caller early: a stored value of 25 on a 10-second grid means the bookkeeping is wrong.\n\nThe policy is a product decision, not a technical one. `catch_up` runs every missed run (right for \"charge each daily subscription that was due\"), `skip` keeps only the latest (right for \"refresh the cache\": running it ten times in a row after downtime helps nobody). `next_time` is computed from the grid, not from `now + interval`, which is what stops a fixed-rate job from drifting."
+}

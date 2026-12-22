@@ -1,0 +1,52 @@
+{
+  "title": "ISP: Hand a Client Only the Methods It Needs",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/04-interface-segregation-principle/README.md",
+  "description": "Wrap a repository in a view that exposes only chosen methods, so a reporting client cannot even see save() or delete().",
+  "related": [
+    {
+      "slug": "python-solid-isp-role-protocols",
+      "why": "Narrow roles instead of a wide interface."
+    },
+    {
+      "slug": "order-processor-di",
+      "why": "Hand each part only what it needs."
+    }
+  ],
+  "statement": "A reporting screen only reads. Giving it the whole repository means it depends on `save` and `delete` too. Write `read_only(repo, allowed=(\"get\", \"all\"))`, which returns a **view** that exposes only the allowed methods of `repo`.\n\n- `allowed` is a tuple or list of method names. A single string is a `TypeError`; an empty collection is a `ValueError`; a name that is not a non-empty string is a `ValueError`; a name for which `repo` has no callable attribute is a `ValueError`.\n- `view.<name>` for an allowed name works like `repo.<name>` and calls through to `repo`, so the view always shows the repository's **current** data.\n- Any other attribute of the view (`save`, `delete`, anything) raises `AttributeError`, so `hasattr(view, \"save\")` is `False`.\n- The view cannot be changed: setting or deleting an attribute on it raises `AttributeError`.\n- The view is not an instance of `repo`'s class.\n\n**Example**\n\n```python\nview = read_only(repo)\nview.get(\"a\")         # same as repo.get(\"a\")\nview.save(\"b\", 1)     # AttributeError\n```",
+  "starter": "def read_only(repo, allowed=(\"get\", \"all\")):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Repo:\n    def __init__(self):\n        self.data = {}\n        self.writes = 0\n\n    def get(self, key):\n        return self.data.get(key)\n\n    def all(self):\n        return dict(self.data)\n\n    def save(self, key, value):\n        self.writes += 1\n        self.data[key] = value\n\n    def delete(self, key):\n        del self.data[key]\nrepo = Repo()\nrepo.save(\"a\", 1)\nview = read_only(repo)",
+    "assert view.get(\"a\") == 1 and view.get(\"zz\") is None and view.all() == {\"a\": 1}",
+    "repo.save(\"b\", 2)",
+    "assert view.get(\"b\") == 2 and view.all() == {\"a\": 1, \"b\": 2}",
+    "assert not hasattr(view, \"save\") and not hasattr(view, \"delete\") and not hasattr(view, \"data\") and not hasattr(view, \"writes\")",
+    "assert raises(AttributeError, getattr, view, \"save\") and raises(AttributeError, getattr, view, \"delete\") and raises(AttributeError, getattr, view, \"nothing\")",
+    "assert repo.writes == 2",
+    "assert raises(AttributeError, setattr, view, \"get\", None) and raises(AttributeError, setattr, view, \"extra\", 1) and raises(AttributeError, delattr, view, \"get\")",
+    "assert view.get(\"a\") == 1",
+    "assert not isinstance(view, Repo)",
+    "v2 = read_only(repo, (\"get\",))",
+    "assert v2.get(\"a\") == 1 and not hasattr(v2, \"all\") and not hasattr(v2, \"save\")",
+    "v3 = read_only(repo, [\"save\", \"all\"])\nv3.save(\"c\", 3)",
+    "assert repo.get(\"c\") == 3 and v3.all()[\"c\"] == 3 and not hasattr(v3, \"get\") and not hasattr(v3, \"delete\")",
+    "v4 = read_only(repo, allowed=(\"delete\", \"get\", \"get\"))\nv4.delete(\"c\")",
+    "assert repo.get(\"c\") is None and v4.get(\"a\") == 1",
+    "first, second = Repo(), Repo()\nfirst.save(\"only\", 1)\nvf, vs = read_only(first), read_only(second)",
+    "assert vf.get(\"only\") == 1 and vs.get(\"only\") is None",
+    "assert raises(TypeError, read_only, repo, \"get\") and raises(TypeError, read_only, repo, None)",
+    "assert raises(ValueError, read_only, repo, ()) and raises(ValueError, read_only, repo, [])",
+    "assert raises(ValueError, read_only, repo, (\"missing\",)) and raises(ValueError, read_only, repo, (\"get\", \"missing\"))",
+    "assert raises(ValueError, read_only, repo, (\"\",)) and raises(ValueError, read_only, repo, (3,)) and raises(ValueError, read_only, repo, (\"data\",))",
+    "assert raises(ValueError, read_only, Repo(), (\"__init__x\",))",
+    "assert raises(ValueError, read_only, object(), (\"get\", \"all\"))"
+  ],
+  "hints": [
+    "Validate `allowed` and each name against `repo` before building anything.",
+    "`__getattr__` is called only when normal lookup fails; return `getattr(repo, name)` for allowed names and raise `AttributeError` otherwise.",
+    "Override `__setattr__` and `__delattr__` to raise `AttributeError`."
+  ],
+  "solution": "def read_only(repo, allowed=(\"get\", \"all\")):\n    if isinstance(allowed, str) or not isinstance(allowed, (list, tuple)):\n        raise TypeError(\"allowed must be a list or a tuple of names\")\n    names = tuple(allowed)\n    if not names:\n        raise ValueError(\"allow at least one method\")\n    for name in names:\n        if not isinstance(name, str) or not name:\n            raise ValueError(\"a method name must be a non-empty string\")\n        if not callable(getattr(repo, name, None)):\n            raise ValueError(name + \" is not a method of the repository\")\n\n    class ReadOnlyView:\n        def __getattr__(self, name):\n            if name in names:\n                return getattr(repo, name)\n            raise AttributeError(name)\n\n        def __setattr__(self, name, value):\n            raise AttributeError(\"a view cannot be changed\")\n\n        def __delattr__(self, name):\n            raise AttributeError(\"a view cannot be changed\")\n\n    return ReadOnlyView()\n",
+  "explanation": "The client gets only the part of the interface it uses, which is Interface Segregation applied at the call site: the reporting code can no longer depend on `save` or `delete`, because it cannot reach them. A mistake such as `view.delete(...)` stops being a design discussion and becomes an `AttributeError`.\n\nThe view **delegates** instead of copying: `view.all()` calls the repository's current method, so it never goes stale. Each name is checked when the view is built, so a typo fails immediately and not on the first request. And because the view blocks `__setattr__`, a client cannot give itself more access by assigning a method onto it."
+}

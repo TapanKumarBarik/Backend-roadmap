@@ -1,0 +1,51 @@
+{
+  "title": "DIP: An Adapter From a Vendor SDK to a Port You Own",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/34-solid-in-depth/05-dependency-inversion-principle/README.md",
+  "description": "The alert policy defines the sender it needs; write the adapter that makes a differently shaped vendor SDK fit that port, translating its replies into the policy errors.",
+  "related": [
+    {
+      "slug": "python-solid-dip-notification-port",
+      "why": "The notification port, without a vendor."
+    },
+    {
+      "slug": "notification-dispatcher",
+      "why": "Sending through several channels."
+    }
+  ],
+  "statement": "The **policy** says what it needs: a sender with `send(user, text)` that returns a message id and raises `DeliveryError` when delivery fails. A vendor SDK has a different shape. Write the adapter, and the policy that uses the port.\n\n**`DeliveryError(Exception)`**: defined by you; part of the port.\n\n**`VendorAdapter(sdk)`**: `sdk.push(payload)` takes a dict and returns a dict.\n\n- `send(user, text)`: `user` and `text` must be non-empty strings (`ValueError`). Call `sdk.push({\"to\": user, \"body\": text})`. If the reply has `\"status\": \"ok\"`, return the reply's `\"id\"`. Any other status raises `DeliveryError` with the reply's `\"reason\"` (or `\"unknown\"`) in the message. If `sdk.push` itself raises any exception, raise `DeliveryError` as well.\n\n**`AlertService(sender)`** (the policy; it knows nothing of the vendor)\n\n- `alert(users, text)`: for each user in order call `sender.send(user, text)`, and return a list of `(user, \"sent\")` or `(user, \"failed\")` pairs. A `DeliveryError` for one user does not stop the others. Any other exception is a bug and is **not** caught. `users` must be a list or tuple (`TypeError`); an empty one gives `[]`.",
+  "starter": "class DeliveryError(Exception):\n    pass\n\n\nclass VendorAdapter:\n    ...\n\n\nclass AlertService:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass FakeSdk:\n    def __init__(self, replies=None):\n        self.payloads = []\n        self.replies = list(replies or [])\n\n    def push(self, payload):\n        self.payloads.append(payload)\n        if self.replies:\n            reply = self.replies.pop(0)\n            if isinstance(reply, Exception):\n                raise reply\n            return reply\n        return {\"status\": \"ok\", \"id\": \"m\" + str(len(self.payloads))}\nsdk = FakeSdk()\nadapter = VendorAdapter(sdk)",
+    "assert adapter.send(\"ann\", \"hi\") == \"m1\" and adapter.send(\"bob\", \"yo\") == \"m2\"",
+    "assert sdk.payloads == [{\"to\": \"ann\", \"body\": \"hi\"}, {\"to\": \"bob\", \"body\": \"yo\"}]",
+    "rej = VendorAdapter(FakeSdk([{\"status\": \"rejected\", \"reason\": \"blocked\"}]))\ntry:\n    rej.send(\"ann\", \"hi\")\n    assert False\nexcept DeliveryError as err:\n    assert \"blocked\" in str(err)\nanon = VendorAdapter(FakeSdk([{\"status\": \"error\"}]))\ntry:\n    anon.send(\"ann\", \"hi\")\n    assert False\nexcept DeliveryError as err:\n    assert \"unknown\" in str(err)",
+    "assert raises(DeliveryError, VendorAdapter(FakeSdk([{\"status\": \"queued\", \"id\": \"q1\"}])).send, \"a\", \"b\")",
+    "assert raises(DeliveryError, VendorAdapter(FakeSdk([{\"id\": \"x\"}])).send, \"a\", \"b\")",
+    "assert raises(DeliveryError, VendorAdapter(FakeSdk([RuntimeError(\"timeout\")])).send, \"a\", \"b\")",
+    "assert raises(DeliveryError, VendorAdapter(FakeSdk([ConnectionError(\"down\")])).send, \"a\", \"b\")",
+    "assert issubclass(DeliveryError, Exception)",
+    "assert raises(ValueError, adapter.send, \"\", \"hi\") and raises(ValueError, adapter.send, \"ann\", \"\") and raises(ValueError, adapter.send, None, \"hi\") and raises(ValueError, adapter.send, \"ann\", 5)",
+    "assert len(sdk.payloads) == 2",
+    "class FakeSender:\n    def __init__(self, fail_for=(), crash_for=()):\n        self.fail_for, self.crash_for, self.calls = fail_for, crash_for, []\n\n    def send(self, user, text):\n        self.calls.append((user, text))\n        if user in self.fail_for:\n            raise DeliveryError(\"no\")\n        if user in self.crash_for:\n            raise KeyError(\"bug\")\n        return \"id-\" + user\nsvc = AlertService(FakeSender())",
+    "assert svc.alert([\"a\", \"b\"], \"fire\") == [(\"a\", \"sent\"), (\"b\", \"sent\")]",
+    "assert svc.alert([], \"fire\") == [] and svc.alert((\"z\",), \"t\") == [(\"z\", \"sent\")]",
+    "sender = FakeSender(fail_for=(\"b\",))\nmixed = AlertService(sender)",
+    "assert mixed.alert([\"a\", \"b\", \"c\"], \"go\") == [(\"a\", \"sent\"), (\"b\", \"failed\"), (\"c\", \"sent\")]",
+    "assert sender.calls == [(\"a\", \"go\"), (\"b\", \"go\"), (\"c\", \"go\")]",
+    "assert AlertService(FakeSender(fail_for=(\"a\", \"b\"))).alert([\"a\", \"b\"], \"x\") == [(\"a\", \"failed\"), (\"b\", \"failed\")]",
+    "assert raises(KeyError, AlertService(FakeSender(crash_for=(\"b\",))).alert, [\"a\", \"b\", \"c\"], \"x\")",
+    "assert raises(TypeError, svc.alert, \"ab\", \"x\") and raises(TypeError, svc.alert, None, \"x\") and raises(TypeError, svc.alert, {\"a\"}, \"x\")",
+    "real = AlertService(VendorAdapter(FakeSdk([{\"status\": \"ok\", \"id\": \"1\"}, {\"status\": \"rejected\", \"reason\": \"x\"}, RuntimeError(\"t\")])))",
+    "assert real.alert([\"u1\", \"u2\", \"u3\"], \"hello\") == [(\"u1\", \"sent\"), (\"u2\", \"failed\"), (\"u3\", \"failed\")]",
+    "assert real.alert([\"u4\"], \"hello\") == [(\"u4\", \"sent\")]"
+  ],
+  "hints": [
+    "`DeliveryError` belongs to the port, so the policy catches it and the adapter raises it.",
+    "Wrap `sdk.push` in `try/except Exception` and re-raise as `DeliveryError`.",
+    "In `alert`, catch only `DeliveryError`; let other exceptions through."
+  ],
+  "solution": "class DeliveryError(Exception):\n    pass\n\n\nclass VendorAdapter:\n    def __init__(self, sdk):\n        self._sdk = sdk\n\n    def send(self, user, text):\n        if not isinstance(user, str) or not user:\n            raise ValueError(\"user must be a non-empty string\")\n        if not isinstance(text, str) or not text:\n            raise ValueError(\"text must be a non-empty string\")\n        try:\n            reply = self._sdk.push({\"to\": user, \"body\": text})\n        except Exception as err:\n            raise DeliveryError(\"vendor failed: \" + str(err))\n        if reply.get(\"status\") != \"ok\":\n            raise DeliveryError(\"rejected: \" + str(reply.get(\"reason\", \"unknown\")))\n        return reply[\"id\"]\n\n\nclass AlertService:\n    def __init__(self, sender):\n        self._sender = sender\n\n    def alert(self, users, text):\n        if not isinstance(users, (list, tuple)):\n            raise TypeError(\"users must be a list or a tuple\")\n        results = []\n        for user in users:\n            try:\n                self._sender.send(user, text)\n                results.append((user, \"sent\"))\n            except DeliveryError:\n                results.append((user, \"failed\"))\n        return results\n",
+  "explanation": "Look at who owns the interface. The vendor's `push(payload)` is shaped by the vendor; if `AlertService` called it directly, the policy would depend on a detail it does not control, and every vendor change would reach the business code. So the **policy** defines what it needs (`send(user, text)` and `DeliveryError`) and the **adapter** bends the vendor to fit. The arrow of dependency points from the detail to the policy, which is the inversion.\n\nThe adapter's other job is translation: the vendor's status strings and arbitrary exceptions become the one error the policy understands. The policy then catches only `DeliveryError`: anything else is a bug in our code and should stay loud, which the `KeyError` test pins down."
+}

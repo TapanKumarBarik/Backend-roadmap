@@ -1,20 +1,9 @@
-# 05 · Dependency Inversion Principle (DIP)
+> **Track:** [34 · SOLID in Depth](../README.md) · **Part 5 of 6**
 
-> **Prerequisites:** [04 · Interface Segregation Principle](../04-interface-segregation-principle/README.md).  
-> **Reading time:** ~35 minutes  
-> **Audience:** developers who `new` their collaborators inside classes and cannot test without a database
+# 34.5 · Dependency Inversion Principle (DIP)
 
-> [!NOTE]
-> **In one line:** **High-level policy must not depend on low-level detail. Both should depend on an abstraction**, and the abstraction is shaped by the high-level code that needs it.
-
-> [!TIP]
-> **Golden rule:** Business code should never name a database, an HTTP client or the system clock. It names an interface it owns, and something at the edge of the program plugs the real one in.
-
-> [!TIP]
-> **Try it:** Take the quiz [DIP: Dependency Inversion Principle](/practice/quiz/dip-dependency-inversion/).
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Dependency Inversion Principle (Python PDF)](/notes/lld-study-pack/solid-05-dependency-inversion-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 34.5 · 35 minutes** · Prerequisites: [04 · Interface Segregation Principle](../04-interface-segregation-principle/README.md).
 
 > [!sixty]
 > 1. **DIP**: high-level code should not depend on low-level details; both depend on an abstraction.
@@ -23,7 +12,25 @@
 > 4. Tests pass a spy; production passes the real mailer.
 > 5. Wire things together in one place near startup.
 
----
+## Roadmap
+
+A class that calls `Database()` or `datetime.now()` inside its business rule cannot be tested without a database or a real clock. DIP says high-level policy and low-level detail should both depend on an abstraction that the **policy** owns. This lecture separates inversion, injection and inversion of control.
+
+After this lecture you will be able to:
+
+- separate inversion, injection and inversion of control
+- define an interface owned by the high-level code
+- inject the clock, randomness and network as dependencies
+- wire real parts only at the edge of the program
+- test business code with a fake instead of a real service
+
+> [!key] **Business code names an interface it owns; something at the edge plugs the real one in.** Time, randomness and the network count as dependencies too.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Dependency Inversion Principle (Python PDF)](/notes/lld-study-pack/solid-05-dependency-inversion-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 
 ## A puzzle: a welcome email that needed the network
 
@@ -89,7 +96,7 @@ The hard-wired class fails in a test with `hard-wired: no network`, because it c
 
 ---
 
-## 1. Roadmap
+## 1. Lesson map
 
 | Step | What you do | Section |
 | :--- | :--- | :--- |
@@ -492,6 +499,10 @@ The unit test passes a fake that implements the same interface, so the rule runs
 
 ---
 
+## What you'd say in two minutes
+
+> "Dependency inversion says policy should not depend on detail; both depend on an abstraction, and the policy owns that abstraction. In practice I give the class a port and inject the real adapter at the composition root. The clock, random numbers and the network are dependencies too, so a test can pass a fake and run in milliseconds."
+
 ## 8. Cheat sheet
 
 | Idea | Remember |
@@ -504,7 +515,13 @@ The unit test passes a fake that implements the same interface, so the rule runs
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[DIP: A Cache That Is Handed the Clock](/practice/code/dip-ttl-cache-clock/):** time as an injected dependency.
+- **[DIP: Wire the Parts at the Edge, Not Inside the Class](/practice/code/dip-composition-root/):** one build function knows the concrete parts.
+- **[DIP: An Adapter From a Vendor SDK to a Port You Own](/practice/code/dip-vendor-sms-adapter/):** the policy owns the interface, the adapter bends the vendor.
+
+More practice on the same ideas:
 
 - **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on an injected port.
 - **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** inject collaborators.
@@ -517,6 +534,22 @@ For more practice, take the full quiz set [SOLID in depth: dependency inversion]
 
 ---
 
+## Check yourself
+
+> [!check]
+> - I can separate inversion, injection and inversion of control
+> - I can define an interface owned by the high-level code
+> - I can inject the clock, randomness and network as dependencies
+> - I can wire real parts only at the edge of the program
+> - I can test business code with a fake instead of a real service
+
+## Go deeper on the site
+
+- [34.4 · Interface Segregation Principle (ISP)](../04-interface-segregation-principle/README.md): the previous lecture
+- [34.6 · SOLID Refactoring Drills](../06-solid-refactoring-drills/README.md): the next lecture
+- [Quiz: DIP, dependency inversion](/practice/quiz/solid-in-depth-dip/)
+- [Track 34 overview](../README.md)
+
 ## Further reading
 
 - Robert C. Martin, *Clean Architecture* (2017), chapter 11, "DIP: The Dependency Inversion Principle".
@@ -524,4 +557,4 @@ For more practice, take the full quiz set [SOLID in depth: dependency inversion]
 
 ## Next
 
-[06 · SOLID Refactoring Drills](../06-solid-refactoring-drills/README.md)
+**[34.6 · SOLID Refactoring Drills](../06-solid-refactoring-drills/README.md)**: refactoring one messy class through all five principles.

@@ -1,0 +1,55 @@
+{
+  "title": "LSP: Find the Inputs Where a Child Breaks the Parent",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/03-liskov-substitution-principle/README.md",
+  "description": "Run a parent and a child function over sample inputs and report where the child raises on input the parent accepts, or breaks the promised result.",
+  "related": [
+    {
+      "slug": "lsp-substitution-checker",
+      "why": "A checker for whole classes."
+    },
+    {
+      "slug": "python-solid-lsp-shapes",
+      "why": "A subtype that breaks a promise."
+    }
+  ],
+  "statement": "A child may accept **more** than its parent and promise **more**, never less. Write a function that finds where it does not.\n\n`find_violations(parent, child, inputs, post=None)`\n\n- `parent` and `child` are callables that take one argument; `inputs` is a list or tuple of sample inputs; `post` is `None` or a callable `post(x, result)` that says whether a result keeps the promise.\n- For each input `x`, in order:\n  - If `parent(x)` **raises**, skip `x`: the parent never promised to handle it, so the child may do anything.\n  - Otherwise call `child(x)`. If it raises, report `(x, \"raises\")`: the child **tightened the precondition**.\n  - If it returns and `post` is given, check `post(x, result)`. If that is falsy (or raises), report `(x, \"postcondition\")`: the child **weakened the promise**.\n- Return the list of reports in input order. One input gives at most one report.\n- `TypeError` if `parent` or `child` is not callable, if `post` is neither `None` nor callable, or if `inputs` is not a list or tuple.\n\n**Example**\n\n```python\ndef parent(n): return n * 2\ndef child(n):\n    if n < 0:\n        raise ValueError(\"no negatives\")\n    return n * 2\nfind_violations(parent, child, [3, -1, 0])    # [(-1, 'raises')]\n```",
+  "starter": "def find_violations(parent, child, inputs, post=None):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef parent(n):\n    return n * 2\ndef strict_child(n):\n    if n < 0:\n        raise ValueError(\"no negatives\")\n    return n * 2\ndef same_child(n):\n    return n * 2\ndef wide_child(n):\n    return n * 2 if isinstance(n, (int, float)) else 0",
+    "assert find_violations(parent, strict_child, [3, -1, 0]) == [(-1, \"raises\")]",
+    "assert find_violations(parent, same_child, [3, -1, 0]) == []",
+    "assert find_violations(parent, strict_child, []) == []",
+    "assert find_violations(parent, strict_child, (-5, 4, -2)) == [(-5, \"raises\"), (-2, \"raises\")]",
+    "def int_only(n):\n    if not isinstance(n, int):\n        raise TypeError(\"ints only\")\n    return n + 1\ndef anything(n):\n    return n + 1 if isinstance(n, int) else \"n/a\"",
+    "assert find_violations(int_only, anything, [1, \"a\", 2.5]) == []",
+    "assert find_violations(anything, int_only, [1, \"a\", 2.5]) == [(\"a\", \"raises\"), (2.5, \"raises\")]",
+    "def positive(x, result):\n    return result > 0\ndef lazy_child(n):\n    return n * 2 if n > 0 else 0\ndef lazy_parent(n):\n    return abs(n * 2) + 1",
+    "assert find_violations(lazy_parent, lazy_child, [2, 0, -3], positive) == [(0, \"postcondition\"), (-3, \"postcondition\")]",
+    "assert find_violations(lazy_parent, lazy_child, [2, 0, -3]) == []",
+    "assert find_violations(lazy_parent, lazy_child, [2], positive) == []",
+    "assert find_violations(parent, same_child, [1, 2], lambda x, r: r == x * 2) == []",
+    "assert find_violations(parent, same_child, [1, 2], lambda x, r: r == x * 3) == [(1, \"postcondition\"), (2, \"postcondition\")]",
+    "def boom_post(x, result):\n    raise RuntimeError(\"bad check\")",
+    "assert find_violations(parent, same_child, [1], boom_post) == [(1, \"postcondition\")]",
+    "def picky_parent(n):\n    if n == 0:\n        raise ZeroDivisionError(\"parent refuses 0\")\n    return 10 // n\ndef reckless_child(n):\n    return 10 // n if n != 0 else None",
+    "assert find_violations(picky_parent, reckless_child, [0, 5]) == []",
+    "assert find_violations(picky_parent, picky_parent, [0, 5]) == []",
+    "def both_fail_child(n):\n    raise ValueError(\"always\")",
+    "assert find_violations(parent, both_fail_child, [1, 2], lambda x, r: False) == [(1, \"raises\"), (2, \"raises\")]",
+    "assert find_violations(picky_parent, both_fail_child, [0]) == []",
+    "calls = []\ndef spy_child(n):\n    calls.append(n)\n    return n\nfind_violations(picky_parent, spy_child, [0, 4])",
+    "assert calls == [4]",
+    "assert raises(TypeError, find_violations, \"x\", same_child, [1]) and raises(TypeError, find_violations, parent, None, [1])",
+    "assert raises(TypeError, find_violations, parent, same_child, [1], \"post\") and raises(TypeError, find_violations, parent, same_child, \"123\") and raises(TypeError, find_violations, parent, same_child, None)",
+    "assert raises(TypeError, find_violations, parent, same_child, {1, 2}) and raises(TypeError, find_violations, parent, same_child, 5)"
+  ],
+  "hints": [
+    "Call the parent first inside `try`; if it raises, `continue` to the next input.",
+    "Wrap both the child call and the `post` call in `try`: a raising `post` means the promise was not kept.",
+    "Validate the arguments before the loop: `inputs` must be a list or a tuple."
+  ],
+  "solution": "def find_violations(parent, child, inputs, post=None):\n    if not callable(parent) or not callable(child):\n        raise TypeError(\"parent and child must be callable\")\n    if post is not None and not callable(post):\n        raise TypeError(\"post must be None or callable\")\n    if not isinstance(inputs, (list, tuple)):\n        raise TypeError(\"inputs must be a list or a tuple\")\n    found = []\n    for x in inputs:\n        try:\n            parent(x)\n        except Exception:\n            continue\n        try:\n            result = child(x)\n        except Exception:\n            found.append((x, \"raises\"))\n            continue\n        if post is not None:\n            try:\n                kept = bool(post(x, result))\n            except Exception:\n                kept = False\n            if not kept:\n                found.append((x, \"postcondition\"))\n    return found\n",
+  "explanation": "This is the contract rule in code. **Preconditions may be weakened, never strengthened**: if the parent accepts `-1` and the child raises, then any caller written against the parent breaks the moment it is handed the child. That is the `\"raises\"` report. **Postconditions may be strengthened, never weakened**: the child may promise more than the parent, but a result that no longer satisfies the agreed check is the `\"postcondition\"` report.\n\nThe one skipped case matters as much as the reports. When the parent itself raises, the input was never inside the contract, so the child is free to handle it any way it likes; reporting it would blame the child for being more tolerant, which is allowed. Notice that `parent(x)` is called only to find out whether the input is in the contract; the child is judged against the promise, not against the parent's exact value."
+}

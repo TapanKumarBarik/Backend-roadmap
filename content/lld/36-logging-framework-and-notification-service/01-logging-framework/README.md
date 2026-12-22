@@ -2,11 +2,8 @@
 
 # 36.1 · Logging Framework (Levels, Appenders & Formatters)
 
-> **Prerequisites:** [06 · Creational](../../06-creational-patterns/README.md), [08 · Behavioral I (Strategy)](../../08-behavioral-patterns-i/README.md), [09 · Behavioral II (Chain of Responsibility)](../../09-behavioral-patterns-ii/README.md)  
-> **Reading time:** ~25 minutes
-
-> [!TIP]
-> **The Golden Rule:** Separate **Level Filtering**, **Formatting (`Strategy`)**, and **Delivery (`Appender` / `Observer`)** so adding a JSON file sink or Kafka sink never touches application code. In high-QPS services, **never perform blocking disk or network I/O on the caller thread**—buffer formatted records in a bounded async queue with explicit backpressure, and guard expensive `DEBUG` payloads with lazy evaluation.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 36.1 · 25 minutes** · Prerequisites: [06 · Creational](../../06-creational-patterns/README.md), [08 · Behavioral I (Strategy)](../../08-behavioral-patterns-i/README.md), [09 · Behavioral II (Chain of Responsibility)](../../09-behavioral-patterns-ii/README.md).
 
 > [!sixty]
 > 1. **Gate first**: compare the level before building anything; a dropped line should cost almost nothing.
@@ -15,7 +12,22 @@
 > 4. Formatters (text, JSON) and appenders (console, file) are separate strategies.
 > 5. Keep a `dropped` counter so loss is visible, not silent.
 
----
+## Roadmap
+
+A logger looks trivial until it sits on a hot path. The interview version is "design a logging framework": levels, formatters, appenders, and the question every strong answer reaches, **what happens when the sink is slow**. This lecture builds the pipeline and gates the cost.
+
+After this lecture you will be able to:
+
+- separate level filtering, formatting and delivery
+- avoid building a message that will be dropped
+- put a bounded queue between the caller and a slow sink
+- count dropped lines so loss is visible
+- add a new sink without touching application code
+
+> [!key] **Gate first, format second, deliver last.** A dropped line should cost almost nothing, and a slow sink must never block the caller.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
 
 ## A puzzle: a debug line that cost nothing, and a queue that said no
 
@@ -366,7 +378,13 @@ public sealed class AppLogger
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Logging: A Level Filter With Per-Logger Overrides](/practice/code/log-level-filter/):** the most specific dotted name wins.
+- **[Logging: Build the Message Only If the Line Is Kept](/practice/code/log-lazy-message-gate/):** gate first, then build the text.
+- **[Logging: A Bounded Buffer That Counts What It Drops](/practice/code/log-bounded-buffer/):** a drop policy and a dropped counter.
+
+More practice on the same ideas:
 
 - **[Logger Framework](/practice/code/lld-logger-framework/):** build levels, formatters and appenders.
 - **[Retry and Logging Decorators](/practice/code/retry-logging-decorators/):** logging around calls.
@@ -377,4 +395,41 @@ For more practice, take the full quiz set [Logging framework: level gate, lazy m
 
 ---
 
-**Next:** [36.2 · Notification Service](../02-notification-service/README.md)
+## What you'd say in two minutes
+
+> "I split a logger into three jobs: a level gate that drops early, a formatter strategy that turns a record into text, and appenders that deliver it. Expensive messages are passed as functions so they are built only if the line is kept. Between the caller and a slow sink I put a bounded queue that drops and counts when it is full, so logging can never stall a request."
+
+## One-page cheat sheet
+
+```text
+LOGGER   gate (level) -> format (strategy) -> deliver (appenders)
+Gate     compare level BEFORE building anything
+Lazy     pass a function for costly messages; call it only when kept
+Queue    bounded; when full drop and count, never block the caller
+Sinks    console, file, json: new sink = new class, no app change
+Visible  keep a dropped counter, never lose lines silently
+```
+
+## Check yourself
+
+> [!check]
+> - I can separate level filtering, formatting and delivery
+> - I can avoid building a message that will be dropped
+> - I can put a bounded queue between the caller and a slow sink
+> - I can count dropped lines so loss is visible
+> - I can add a new sink without touching application code
+
+## Go deeper on the site
+
+- [36.2 · Notification Service (Multi-Channel, Retries & Templates)](../02-notification-service/README.md): the next lecture
+- [Quiz: logging framework](/practice/quiz/lld-logging-framework-lazy-queue/)
+- [Track 36 overview](../README.md)
+
+## Further reading
+
+- [Python documentation: Logging HOWTO](https://docs.python.org/3/howto/logging.html)
+- [Python documentation: logging, Logging facility for Python](https://docs.python.org/3/library/logging.html)
+
+## Next
+
+**[36.2 · Notification Service (Multi-Channel, Retries & Templates)](../02-notification-service/README.md)**: retries, idempotency keys and channels for a notification service.

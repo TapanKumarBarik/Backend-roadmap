@@ -1,0 +1,62 @@
+{
+  "title": "OCP: A Rule Engine Ordered by Priority",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/34-solid-in-depth/02-open-closed-principle/README.md",
+  "description": "Evaluate rules by priority and insertion order, return the first match, and let a new rule slot in anywhere without touching the engine.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "A registry keyed by name instead of by priority."
+    },
+    {
+      "slug": "lld-shipping-strategies",
+      "why": "Choosing between strategies at run time."
+    }
+  ],
+  "statement": "Write a `RuleEngine` where every business rule is a separate entry, so a new rule is added without editing the engine.\n\n- `add(name, when, then, priority=0)`: `name` is a non-empty string (`ValueError`, also for a name already used); `when` and `then` are callables (`TypeError`); `priority` is an `int` that is not a `bool` (`TypeError`). Returns the engine.\n- `remove(name)`: unknown name raises `KeyError`.\n- `order()`: the rule names in evaluation order: **higher priority first**; rules with equal priority in the order they were added.\n- `run(fact, default=None)`: go through the rules in that order; at the first rule whose `when(fact)` is truthy, return `then(fact)`. Later rules are **not** evaluated. If none match, return `default`.\n- A `when` that raises is **not** caught: the error reaches the caller.\n\n**Example**\n\n```python\ne = RuleEngine()\ne.add(\"vip\", lambda c: c[\"vip\"], lambda c: \"10% off\", priority=10)\ne.add(\"any\", lambda c: True, lambda c: \"no discount\")\ne.run({\"vip\": False})    # 'no discount'\ne.run({\"vip\": True})     # '10% off'\n```",
+  "starter": "class RuleEngine:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ne = RuleEngine()",
+    "assert e.run({\"n\": 1}) is None and e.run({\"n\": 1}, default=\"none\") == \"none\" and e.order() == []",
+    "assert e.add(\"vip\", lambda c: c[\"vip\"], lambda c: \"10% off\", priority=10) is e",
+    "e.add(\"any\", lambda c: True, lambda c: \"no discount\")",
+    "assert e.run({\"vip\": False}) == \"no discount\" and e.run({\"vip\": True}) == \"10% off\"",
+    "assert e.order() == [\"vip\", \"any\"]",
+    "e.add(\"bulk\", lambda c: c.get(\"qty\", 0) >= 100, lambda c: \"bulk price\", priority=5)",
+    "assert e.order() == [\"vip\", \"bulk\", \"any\"]",
+    "assert e.run({\"vip\": False, \"qty\": 100}) == \"bulk price\" and e.run({\"vip\": True, \"qty\": 100}) == \"10% off\"",
+    "assert e.run({\"vip\": False, \"qty\": 99}) == \"no discount\"",
+    "t = RuleEngine()\nt.add(\"first\", lambda x: True, lambda x: \"first\")\nt.add(\"second\", lambda x: True, lambda x: \"second\")\nt.add(\"urgent\", lambda x: True, lambda x: \"urgent\", priority=1)\nt.add(\"late\", lambda x: True, lambda x: \"late\", priority=-1)\nt.add(\"third\", lambda x: True, lambda x: \"third\")",
+    "assert t.order() == [\"urgent\", \"first\", \"second\", \"third\", \"late\"] and t.run(0) == \"urgent\"",
+    "t.remove(\"urgent\")",
+    "assert t.order() == [\"first\", \"second\", \"third\", \"late\"] and t.run(0) == \"first\"",
+    "t.remove(\"first\")\nt.remove(\"second\")\nt.remove(\"third\")",
+    "assert t.run(0) == \"late\"",
+    "assert raises(KeyError, t.remove, \"urgent\") and raises(KeyError, RuleEngine().remove, \"x\")",
+    "u = RuleEngine()\nu.add(\"zed\", lambda x: True, lambda x: \"zed\")\nu.add(\"alpha\", lambda x: True, lambda x: \"alpha\")",
+    "assert u.order() == [\"zed\", \"alpha\"] and u.run(0) == \"zed\"",
+    "seen = []\ndef spy(name, result):\n    def when(x):\n        seen.append(name)\n        return result\n    return when\ns = RuleEngine()\ns.add(\"a\", spy(\"a\", False), lambda x: \"A\")\ns.add(\"b\", spy(\"b\", True), lambda x: \"B\")\ns.add(\"c\", spy(\"c\", True), lambda x: \"C\")",
+    "assert s.run(1) == \"B\" and seen == [\"a\", \"b\"]",
+    "calls = []\nr = RuleEngine()\nr.add(\"hit\", lambda x: 1, lambda x: calls.append(x) or \"done\")\nr.add(\"miss\", lambda x: 0, lambda x: calls.append(\"never\"))",
+    "assert r.run(7) == \"done\" and calls == [7]",
+    "z = RuleEngine()\nz.add(\"zero\", lambda x: \"x\", lambda x: 0)",
+    "assert z.run(1, default=\"d\") == 0",
+    "n = RuleEngine()\nn.add(\"never\", lambda x: False, lambda x: \"no\")",
+    "assert n.run(1) is None and n.run(1, default=5) == 5",
+    "bad = RuleEngine()\nbad.add(\"boom\", lambda x: x[\"missing\"], lambda x: \"y\")",
+    "assert raises(KeyError, bad.run, {})",
+    "assert raises(ValueError, bad.add, \"boom\", lambda x: True, lambda x: 1) and bad.order() == [\"boom\"]",
+    "assert raises(ValueError, bad.add, \"\", lambda x: True, lambda x: 1) and raises(ValueError, bad.add, 4, lambda x: True, lambda x: 1)",
+    "assert raises(TypeError, bad.add, \"w\", \"no\", lambda x: 1) and raises(TypeError, bad.add, \"w\", lambda x: 1, None)",
+    "assert raises(TypeError, bad.add, \"w\", lambda x: 1, lambda x: 1, True) and raises(TypeError, bad.add, \"w\", lambda x: 1, lambda x: 1, 1.5) and raises(TypeError, bad.add, \"w\", lambda x: 1, lambda x: 1, \"1\")",
+    "assert bad.order() == [\"boom\"]"
+  ],
+  "hints": [
+    "Store `(name, when, then, priority)` tuples in insertion order.",
+    "`sorted(rules, key=lambda r: -r[3])` is stable, so ties keep their insertion order.",
+    "Return `then(fact)` at the first match; do not wrap `when` in `try`."
+  ],
+  "solution": "class RuleEngine:\n    def __init__(self):\n        self._rules = []\n\n    def add(self, name, when, then, priority=0):\n        if not isinstance(name, str) or not name:\n            raise ValueError(\"a rule needs a non-empty name\")\n        if not callable(when) or not callable(then):\n            raise TypeError(\"when and then must be callable\")\n        if type(priority) is not int:\n            raise TypeError(\"priority must be an int\")\n        if name in self.order():\n            raise ValueError(\"duplicate rule name\")\n        self._rules.append((name, when, then, priority))\n        return self\n\n    def remove(self, name):\n        for index, rule in enumerate(self._rules):\n            if rule[0] == name:\n                del self._rules[index]\n                return\n        raise KeyError(name)\n\n    def _sorted(self):\n        return sorted(self._rules, key=lambda rule: -rule[3])\n\n    def order(self):\n        return [rule[0] for rule in self._sorted()]\n\n    def run(self, fact, default=None):\n        for _, when, then, _ in self._sorted():\n            if when(fact):\n                return then(fact)\n        return default\n",
+  "explanation": "The engine knows nothing about discounts, VIPs or bulk orders. It knows one loop: go through the rules in order and stop at the first that matches. Adding the \"bulk\" rule between \"vip\" and \"any\" is a single `add` with a priority; neither of the other rules, nor `run`, was edited. That is what lets a rule set grow for years without reopening tested code.\n\nOrdering is where the subtle bugs live. Python's `sorted` is **stable**, so sorting by priority alone keeps equal priorities in the order they were added; adding a second sort key would hide that guarantee. And stopping at the first match matters for behaviour: later rules must not even be evaluated, which the test checks by recording which conditions were called."
+}

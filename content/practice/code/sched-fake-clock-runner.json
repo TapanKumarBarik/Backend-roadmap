@@ -1,0 +1,63 @@
+{
+  "title": "Scheduler: Run Tasks in Order on a Clock You Control",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/37-pub-sub-and-task-scheduler/02-task-scheduler/README.md",
+  "description": "Build a scheduler whose time is a number you advance by hand, so tie-breaking, tasks in the past and tasks that schedule more tasks are all testable without sleeping.",
+  "related": [
+    {
+      "slug": "lld-task-scheduler",
+      "why": "The real scheduler with workers."
+    },
+    {
+      "slug": "task-scheduling",
+      "why": "Ordering tasks by time."
+    }
+  ],
+  "statement": "A scheduler tested with `time.sleep` is slow and flaky. Give it a **clock you control**. Write `Scheduler(start=0)`.\n\n- `start` and every time are numbers (`int` or `float`, not `bool`), otherwise `TypeError`. `now` is a plain attribute holding the current time, initially `start`.\n- `schedule(at, task)`: `task` must be callable (`TypeError`). Stores it to run at time `at` and returns its **id**: 1 for the first task, then 2, 3, and so on.\n- `run_until(t)`: `t` must not be before `now` (`ValueError`). Run every task whose time is `<= t`, in order of `(at, id)`: earlier time first, and for the **same time** the earlier id first. Before running a task set `now` to `max(now, at)`, so a task scheduled in the past runs \"now\" and time never goes backwards. A task may schedule more tasks; any that fall due (`<= t`) run in this same call. A task that raises is recorded as an error and does not stop the others. When done, set `now = t`.\n  Return the list of `(ran_at, id, status)` in run order, with `status` `\"ok\"` or `\"error\"`, where `ran_at` is the value of `now` when the task ran.\n- `pending()`: how many tasks have not run yet.\n\n**Example**\n\n```python\ns = Scheduler()\ns.schedule(5, lambda: None); s.schedule(2, lambda: None)\ns.run_until(10)    # [(2, 2, 'ok'), (5, 1, 'ok')]\n```",
+  "starter": "class Scheduler:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Scheduler()",
+    "assert s.now == 0 and s.pending() == 0 and s.run_until(5) == [] and s.now == 5",
+    "a = s.schedule(8, lambda: None)\nb = s.schedule(6, lambda: None)",
+    "assert (a, b) == (1, 2) and s.pending() == 2",
+    "assert s.run_until(7) == [(6, 2, \"ok\")] and s.now == 7 and s.pending() == 1",
+    "assert s.run_until(8) == [(8, 1, \"ok\")] and s.now == 8 and s.pending() == 0",
+    "t = Scheduler(100)",
+    "assert t.now == 100",
+    "seen = []\nfor name in (\"x\", \"y\", \"z\"):\n    t.schedule(110, lambda n=name: seen.append(n))\nt.schedule(105, lambda: seen.append(\"early\"))",
+    "assert t.run_until(109) == [(105, 4, \"ok\")] and seen == [\"early\"] and t.pending() == 3",
+    "assert t.run_until(110) == [(110, 1, \"ok\"), (110, 2, \"ok\"), (110, 3, \"ok\")] and seen == [\"early\", \"x\", \"y\", \"z\"]",
+    "past = Scheduler(50)\npast.schedule(10, lambda: None)\npast.schedule(30, lambda: None)",
+    "assert past.run_until(50) == [(50, 1, \"ok\"), (50, 2, \"ok\")]",
+    "late = Scheduler(0)\nlate.run_until(20)\nlate.schedule(5, lambda: None)",
+    "assert late.run_until(20) == [(20, 1, \"ok\")] and late.now == 20",
+    "future = Scheduler()\nfuture.schedule(10, lambda: None)",
+    "assert future.run_until(9) == [] and future.pending() == 1 and future.now == 9",
+    "order = []\nchain = Scheduler()\ndef first():\n    order.append(\"first\")\n    chain.schedule(3, lambda: order.append(\"child\"))\n    chain.schedule(2, lambda: order.append(\"child-late\"))\nchain.schedule(1, first)\nchain.schedule(4, lambda: order.append(\"four\"))\nchain.schedule(9, lambda: order.append(\"nine\"))",
+    "assert chain.run_until(4) == [(1, 1, \"ok\"), (2, 5, \"ok\"), (3, 4, \"ok\"), (4, 2, \"ok\")]",
+    "assert order == [\"first\", \"child-late\", \"child\", \"four\"] and chain.pending() == 1",
+    "assert chain.run_until(9)[-1][2] == \"ok\" and order[-1] == \"nine\"",
+    "def boom():\n    raise RuntimeError(\"x\")\ne = Scheduler()\nran = []\ne.schedule(1, lambda: ran.append(1))\ne.schedule(2, boom)\ne.schedule(3, lambda: ran.append(3))",
+    "assert e.run_until(5) == [(1, 1, \"ok\"), (2, 2, \"error\"), (3, 3, \"ok\")] and ran == [1, 3] and e.pending() == 0",
+    "f = Scheduler(0.5)\nf.schedule(1.5, lambda: None)\nf.schedule(1, lambda: None)",
+    "assert f.run_until(1.5) == [(1, 2, \"ok\"), (1.5, 1, \"ok\")] and f.now == 1.5",
+    "st = Scheduler()\nst.run_until(10)",
+    "assert raises(ValueError, st.run_until, 9) and st.now == 10",
+    "assert st.run_until(10) == []",
+    "other = Scheduler()",
+    "assert other.schedule(1, lambda: None) == 1 and other.pending() == 1 and st.pending() == 0",
+    "assert raises(TypeError, Scheduler, \"0\") and raises(TypeError, Scheduler, True) and raises(TypeError, Scheduler, None)",
+    "assert raises(TypeError, st.schedule, \"5\", print) and raises(TypeError, st.schedule, True, print) and raises(TypeError, st.schedule, None, print)",
+    "assert raises(TypeError, st.schedule, 5, \"task\") and raises(TypeError, st.schedule, 5, None)",
+    "assert raises(TypeError, st.run_until, \"9\") and raises(TypeError, st.run_until, True) and raises(TypeError, st.run_until, None)",
+    "assert st.pending() == 0"
+  ],
+  "hints": [
+    "Push `(at, id, task)` tuples with `heapq`; the unique id means tasks themselves are never compared.",
+    "Loop while the smallest entry's time is `<= t`, and update `now` with `max(now, at)` before running it.",
+    "Catch `Exception` around the task call and record `\"error\"`; set `now = t` at the end."
+  ],
+  "solution": "import heapq\n\n\ndef _number(value):\n    if type(value) not in (int, float):\n        raise TypeError(\"a time is a number\")\n    return value\n\n\nclass Scheduler:\n    def __init__(self, start=0):\n        self.now = _number(start)\n        self._heap = []\n        self._next = 1\n\n    def schedule(self, at, task):\n        _number(at)\n        if not callable(task):\n            raise TypeError(\"a task must be callable\")\n        task_id = self._next\n        self._next += 1\n        heapq.heappush(self._heap, (at, task_id, task))\n        return task_id\n\n    def run_until(self, t):\n        _number(t)\n        if t < self.now:\n            raise ValueError(\"time cannot go backwards\")\n        ran = []\n        while self._heap and self._heap[0][0] <= t:\n            at, task_id, task = heapq.heappop(self._heap)\n            self.now = max(self.now, at)\n            try:\n                task()\n                status = \"ok\"\n            except Exception:\n                status = \"error\"\n            ran.append((self.now, task_id, status))\n        self.now = t\n        return ran\n\n    def pending(self):\n        return len(self._heap)\n",
+  "explanation": "Everything that makes a scheduler hard to test comes from the real clock, so the clock is replaced by a number. `run_until(t)` is \"let time pass up to `t`\", and the whole behaviour becomes a pure function of what was scheduled: same input, same order, no sleeping, no flakiness.\n\nThe ordering rule is the heart of it: the heap key is `(at, id)`. The **id** is the tie-breaker, so two tasks at the same time run first come, first served, and Python never has to compare two callables (which would raise `TypeError` the day two keys tie). A task scheduled in the past is not run \"back then\": `now = max(now, at)` keeps time monotonic, which is the same reason real schedulers use a monotonic clock. And because a running task may add tasks, the loop re-reads the heap each time instead of working from a precomputed list."
+}

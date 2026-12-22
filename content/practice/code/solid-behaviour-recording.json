@@ -1,0 +1,64 @@
+{
+  "title": "SOLID Drill: Record the Behaviour Before You Refactor",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/06-solid-refactoring-drills/README.md",
+  "description": "Wrap the old function so every call is recorded with its result or its error, then replay those inputs on the refactored version and list where it differs.",
+  "related": [
+    {
+      "slug": "order-processor-di",
+      "why": "A refactored order processor to compare."
+    },
+    {
+      "slug": "smell-report",
+      "why": "The smells that tell you to refactor."
+    }
+  ],
+  "statement": "\"Change the structure, never the behaviour\" needs proof. Write `Recording`, a small tool that records what the old code does and checks that the new code does the same.\n\n`Recording(func)`: `func` must be callable (`TypeError`).\n\n- `call(*args)`: calls `func(*args)` and returns its result, **recording** the call. If `func` raises an exception, record it too and let the **same exception** propagate.\n- `cases()`: a list of the recorded argument tuples, in order (a new list each time).\n- `len(recording)`: the number of recorded calls.\n- `verify(other)`: replays every recorded call on `other` (a callable, else `TypeError`) and returns the list of **indexes** of the recorded calls where `other` behaves differently. Two behaviours are the same when both return equal values (`==`), or both raise an exception of the **same class name**. A call that returned a value is different from one that raised. Replaying does not add to the recording.\n\n**Example**\n\n```python\nrec = Recording(lambda a, b: a + b)\nrec.call(1, 2); rec.call(2, 2)\nrec.verify(lambda a, b: a * b)    # [0]   (2 * 2 == 2 + 2, but 1 * 2 != 1 + 2)\n```",
+  "starter": "class Recording:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nrec = Recording(lambda a, b: a + b)",
+    "assert len(rec) == 0 and rec.cases() == [] and rec.verify(lambda a, b: a + b) == []",
+    "assert rec.call(1, 2) == 3 and rec.call(2, 2) == 4",
+    "assert len(rec) == 2 and rec.cases() == [(1, 2), (2, 2)]",
+    "assert rec.verify(lambda a, b: a * b) == [0]",
+    "assert rec.verify(lambda a, b: b + a) == []",
+    "assert rec.verify(lambda a, b: a - b) == [0, 1]",
+    "assert len(rec) == 2 and rec.cases() == [(1, 2), (2, 2)]",
+    "cs = rec.cases()\ncs.append(\"junk\")",
+    "assert rec.cases() == [(1, 2), (2, 2)]",
+    "def old_price(qty):\n    if qty < 0:\n        raise ValueError(\"negative\")\n    return qty * 10\nr = Recording(old_price)",
+    "assert r.call(2) == 20 and raises(ValueError, r.call, -1) and r.call(0) == 0",
+    "assert len(r) == 3 and r.cases() == [(2,), (-1,), (0,)]",
+    "def same(qty):\n    if qty < 0:\n        raise ValueError(\"different message\")\n    return qty * 10",
+    "assert r.verify(same) == []",
+    "def raises_other(qty):\n    if qty < 0:\n        raise KeyError(\"negative\")\n    return qty * 10",
+    "assert r.verify(raises_other) == [1]",
+    "def never_raises(qty):\n    return qty * 10",
+    "assert r.verify(never_raises) == [1]",
+    "def always_raises(qty):\n    raise ValueError(\"x\")",
+    "assert r.verify(always_raises) == [0, 2]",
+    "def child_error(qty):\n    class Special(ValueError):\n        pass\n    if qty < 0:\n        raise Special(\"sub\")\n    return qty * 10",
+    "assert r.verify(child_error) == [1]",
+    "try:\n    r.call(-5)\n    assert False\nexcept ValueError as err:\n    assert str(err) == \"negative\"",
+    "assert len(r) == 4 and r.cases()[-1] == (-5,)",
+    "kw = Recording(lambda: \"const\")",
+    "assert kw.call() == \"const\" and kw.cases() == [()] and kw.verify(lambda: \"const\") == [] and kw.verify(lambda: \"other\") == [0]",
+    "tup = Recording(lambda x: [x, x])",
+    "assert tup.call(1) == [1, 1] and tup.verify(lambda x: [x, x]) == [] and tup.verify(lambda x: (x, x)) == [0]",
+    "nn = Recording(lambda x: None)\nnn.call(1)",
+    "assert nn.verify(lambda x: None) == [] and nn.verify(lambda x: 0) == [0]",
+    "two = Recording(lambda x: x)",
+    "assert two.call(\"a\") == \"a\"",
+    "other = Recording(lambda x: x)",
+    "assert len(other) == 0 and len(two) == 1",
+    "assert raises(TypeError, Recording, \"f\") and raises(TypeError, Recording, None) and raises(TypeError, rec.verify, 5) and raises(TypeError, rec.verify, None)"
+  ],
+  "hints": [
+    "Store `(args, (\"ok\", result))` or `(args, (\"error\", type(err).__name__))` for each call.",
+    "Use a bare `raise` inside `except` so the original exception continues.",
+    "Build the same pair for the replay and compare the two pairs with `!=`."
+  ],
+  "solution": "class Recording:\n    def __init__(self, func):\n        if not callable(func):\n            raise TypeError(\"func must be callable\")\n        self._func = func\n        self._cases = []\n\n    def call(self, *args):\n        try:\n            result = self._func(*args)\n        except Exception as err:\n            self._cases.append((args, (\"error\", type(err).__name__)))\n            raise\n        self._cases.append((args, (\"ok\", result)))\n        return result\n\n    def cases(self):\n        return [args for args, _ in self._cases]\n\n    def __len__(self):\n        return len(self._cases)\n\n    def verify(self, other):\n        if not callable(other):\n            raise TypeError(\"other must be callable\")\n        different = []\n        for index, (args, expected) in enumerate(self._cases):\n            try:\n                actual = (\"ok\", other(*args))\n            except Exception as err:\n                actual = (\"error\", type(err).__name__)\n            if actual != expected:\n                different.append(index)\n        return different\n",
+  "explanation": "A refactor is only a refactor if behaviour stayed the same, and \"it still looks right\" is not evidence. The recording turns the old code into a set of examples: the inputs people actually used, with what came back, **including the errors**. Replaying them on the new code is the characterization test the lesson calls for, and it takes seconds to run after every step.\n\nTwo details matter. Errors are part of behaviour, so a call that raised `ValueError` must still raise `ValueError` and a call that returned a value must still return it. And the comparison uses the exception **class name**, not the message: reworded messages are allowed in a refactor, but swapping `ValueError` for `KeyError` changes what a caller can catch."
+}

@@ -1,0 +1,55 @@
+{
+  "title": "ISP: Printers, Scanners and an Office That Needs Neither Stub",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/04-interface-segregation-principle/README.md",
+  "description": "Define Printer and Scanner as separate roles, so a plain printer never has to write a scan() that raises, and let an Office find devices by role.",
+  "related": [
+    {
+      "slug": "python-solid-isp-role-protocols",
+      "why": "Role protocols for the same idea."
+    },
+    {
+      "slug": "notification-dispatcher",
+      "why": "Another caller that picks objects by what they can do."
+    }
+  ],
+  "statement": "One fat `Machine` interface with `print_page` and `scan` forces a plain printer to write a `scan` that raises. Use **two roles** instead.\n\n- `Printer` is an abstract base class (use `abc`) with the abstract method `print_page(text)`.\n- `Scanner` is an abstract base class with the abstract method `scan()`.\n- Neither can be created directly, and a subclass that does not implement the abstract method cannot be created either (Python raises `TypeError`). Printer has no `scan`, and Scanner has no `print_page`.\n- `Office` keeps the devices that were added to it:\n  - `add(device)`: the device must be an instance of `Printer`, of `Scanner`, or of both (else `TypeError`). Adding the same object twice raises `ValueError`. Returns the office.\n  - `printers()` and `scanners()`: lists of the devices with that role, in the order they were added. An all-in-one device appears in both.\n  - `print_text(text)`: sends the text to the **first** printer and returns what its `print_page` returned; with no printer raise `LookupError`.\n  - `scan()`: returns what the first scanner's `scan()` returns; `LookupError` with no scanner.\n\n**Example**\n\n```python\nclass Laser(Printer):\n    def print_page(self, text):\n        return \"laser:\" + text\n\nOffice().add(Laser()).print_text(\"hi\")      # 'laser:hi'\n```",
+  "starter": "class Printer:\n    ...\n\n\nclass Scanner:\n    ...\n\n\nclass Office:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Laser(Printer):\n    def print_page(self, text):\n        return \"laser:\" + text\nclass Inkjet(Printer):\n    def print_page(self, text):\n        return \"ink:\" + text\nclass Flatbed(Scanner):\n    def scan(self):\n        return \"flatbed-scan\"\nclass Combo(Printer, Scanner):\n    def print_page(self, text):\n        return \"combo:\" + text\n\n    def scan(self):\n        return \"combo-scan\"\nclass Lazy(Printer):\n    pass\nclass Plain:\n    def print_page(self, text):\n        return \"duck:\" + text",
+    "assert raises(TypeError, Printer) and raises(TypeError, Scanner) and raises(TypeError, Lazy)",
+    "assert issubclass(Laser, Printer) and not issubclass(Laser, Scanner) and issubclass(Combo, Printer) and issubclass(Combo, Scanner)",
+    "assert not hasattr(Laser(), \"scan\") and not hasattr(Flatbed(), \"print_page\") and not hasattr(Printer, \"scan\") and not hasattr(Scanner, \"print_page\")",
+    "laser, ink, flat, combo = Laser(), Inkjet(), Flatbed(), Combo()\no = Office()",
+    "assert o.printers() == [] and o.scanners() == []",
+    "assert raises(LookupError, o.print_text, \"x\") and raises(LookupError, o.scan)",
+    "assert o.add(laser) is o",
+    "assert o.printers() == [laser] and o.scanners() == []",
+    "assert o.print_text(\"hi\") == \"laser:hi\" and raises(LookupError, o.scan)",
+    "o.add(flat).add(combo).add(ink)",
+    "assert o.printers() == [laser, combo, ink] and o.scanners() == [flat, combo]",
+    "assert o.print_text(\"go\") == \"laser:go\" and o.scan() == \"flatbed-scan\"",
+    "p = Office().add(combo)",
+    "assert p.print_text(\"z\") == \"combo:z\" and p.scan() == \"combo-scan\" and p.printers() == [combo] and p.scanners() == [combo]",
+    "q = Office().add(flat).add(ink)",
+    "assert q.print_text(\"t\") == \"ink:t\" and q.scan() == \"flatbed-scan\" and q.printers() == [ink] and q.scanners() == [flat]",
+    "assert raises(ValueError, o.add, laser) and raises(ValueError, o.add, combo) and o.printers() == [laser, combo, ink]",
+    "assert raises(TypeError, Office().add, Plain()) and raises(TypeError, Office().add, \"printer\") and raises(TypeError, Office().add, None) and raises(TypeError, Office().add, Laser)",
+    "r = Office()\nraises(TypeError, r.add, Plain())",
+    "assert r.printers() == [] and raises(LookupError, r.print_text, \"x\")",
+    "two = Office().add(Laser()).add(Laser())",
+    "assert len(two.printers()) == 2",
+    "other = Office()",
+    "assert other.printers() == [] and o.printers() != []",
+    "got = o.printers()\ngot.append(\"junk\")",
+    "assert o.printers() == [laser, combo, ink]"
+  ],
+  "hints": [
+    "Use `ABC` and `@abstractmethod`; a class that skips the method cannot be instantiated.",
+    "Filter one list of devices with `isinstance` to answer `printers()` and `scanners()`.",
+    "Reject an object you already hold by comparing identity (`is`), and return `self` from `add`."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\nclass Printer(ABC):\n    @abstractmethod\n    def print_page(self, text):\n        ...\n\n\nclass Scanner(ABC):\n    @abstractmethod\n    def scan(self):\n        ...\n\n\nclass Office:\n    def __init__(self):\n        self._devices = []\n\n    def add(self, device):\n        if not isinstance(device, (Printer, Scanner)):\n            raise TypeError(\"a device must be a Printer or a Scanner\")\n        if any(device is known for known in self._devices):\n            raise ValueError(\"device already added\")\n        self._devices.append(device)\n        return self\n\n    def printers(self):\n        return [d for d in self._devices if isinstance(d, Printer)]\n\n    def scanners(self):\n        return [d for d in self._devices if isinstance(d, Scanner)]\n\n    def print_text(self, text):\n        found = self.printers()\n        if not found:\n            raise LookupError(\"no printer\")\n        return found[0].print_page(text)\n\n    def scan(self):\n        found = self.scanners()\n        if not found:\n            raise LookupError(\"no scanner\")\n        return found[0].scan()\n",
+  "explanation": "With one fat `Machine` interface the plain printer has to write a `scan` that raises or returns nothing: a promise it cannot keep, which the interface forced on it. Two small roles remove the problem. A printer implements `Printer` only, a flatbed implements `Scanner` only, and an all-in-one implements both, because one class may play several roles.\n\nThe callers gain too. `Office.print_text` needs a `Printer`, so it asks for one and never has to wonder whether `scan` is a real scan or a stub. Using `abc` makes the contract enforceable: forgetting the abstract method fails when the object is created, not later in production."
+}

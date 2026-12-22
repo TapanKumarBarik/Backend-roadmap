@@ -1,0 +1,55 @@
+{
+  "title": "DIP: Wire the Parts at the Edge, Not Inside the Class",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/05-dependency-inversion-principle/README.md",
+  "description": "Write a service that receives its store and notifier, and one build function that picks the real parts by name from a config, the only place that knows the concrete types.",
+  "related": [
+    {
+      "slug": "python-solid-dip-notification-port",
+      "why": "Inject a notification port."
+    },
+    {
+      "slug": "order-processor-di",
+      "why": "A processor built from injected parts."
+    }
+  ],
+  "statement": "Business code should not create its own collaborators. Write the service so it **receives** them, and one function that wires the real parts from a config.\n\n**`App(store, notifier)`**\n\n- `store` must have the methods `has(user)` and `add(user)`; `notifier` must have `notify(user, text)`. If either object lacks a method, raise `TypeError`. `App` never creates a store or a notifier itself.\n- `register(user)`: `user` is a non-empty string (`ValueError`). If the store already `has` the user, raise `ValueError` and send nothing. Otherwise `add` the user to the store, then call `notifier.notify(user, \"welcome \" + user)`, and return `True`.\n- If `notify` raises, the exception reaches the caller, but the user **stays registered**.\n\n**`build_app(config, factories)`**: the composition root.\n\n- `config` is a dict with the keys `\"store\"` and `\"notifier\"`, each a name (`ValueError` if a key is missing).\n- `factories` is `{\"store\": {name: factory}, \"notifier\": {name: factory}}`; a factory is called with no arguments and returns a new part.\n- Return `App(store, notifier)` built from the named factories. A name with no factory raises `ValueError` whose message contains the name. Every call builds **new** parts.",
+  "starter": "class App:\n    ...\n\n\ndef build_app(config, factories):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass MemoryStore:\n    def __init__(self):\n        self.users = []\n\n    def has(self, user):\n        return user in self.users\n\n    def add(self, user):\n        self.users.append(user)\nclass RecordingNotifier:\n    def __init__(self):\n        self.sent = []\n\n    def notify(self, user, text):\n        self.sent.append((user, text))\nclass FailingNotifier:\n    def notify(self, user, text):\n        raise RuntimeError(\"mail down\")\nstore, notifier = MemoryStore(), RecordingNotifier()\napp = App(store, notifier)",
+    "assert app.register(\"ann\") is True",
+    "assert store.users == [\"ann\"] and notifier.sent == [(\"ann\", \"welcome ann\")]",
+    "assert app.register(\"bob\") is True and notifier.sent[-1] == (\"bob\", \"welcome bob\") and store.users == [\"ann\", \"bob\"]",
+    "assert raises(ValueError, app.register, \"ann\") and notifier.sent == [(\"ann\", \"welcome ann\"), (\"bob\", \"welcome bob\")] and store.users == [\"ann\", \"bob\"]",
+    "assert raises(ValueError, app.register, \"\") and raises(ValueError, app.register, None) and raises(ValueError, app.register, 7)",
+    "assert store.users == [\"ann\", \"bob\"] and len(notifier.sent) == 2",
+    "s2 = MemoryStore()\nbad = App(s2, FailingNotifier())",
+    "assert raises(RuntimeError, bad.register, \"cy\") and s2.users == [\"cy\"]",
+    "assert raises(ValueError, bad.register, \"cy\")",
+    "class NoHas:\n    def add(self, user): pass\nclass NoAdd:\n    def has(self, user): return False\nclass NoNotify:\n    pass",
+    "assert raises(TypeError, App, NoHas(), RecordingNotifier()) and raises(TypeError, App, NoAdd(), RecordingNotifier())",
+    "assert raises(TypeError, App, MemoryStore(), NoNotify()) and raises(TypeError, App, MemoryStore(), None) and raises(TypeError, App, None, RecordingNotifier())",
+    "made = []\ndef make_store():\n    made.append(\"store\")\n    return MemoryStore()\ndef make_notifier():\n    made.append(\"notifier\")\n    return RecordingNotifier()\ndef make_quiet():\n    return RecordingNotifier()\nfactories = {\"store\": {\"memory\": make_store}, \"notifier\": {\"recording\": make_notifier, \"failing\": FailingNotifier}}\ncfg = {\"store\": \"memory\", \"notifier\": \"recording\"}\nbuilt = build_app(cfg, factories)",
+    "assert isinstance(built, App) and made == [\"store\", \"notifier\"]",
+    "assert built.register(\"zed\") is True",
+    "again = build_app(cfg, factories)",
+    "assert made == [\"store\", \"notifier\", \"store\", \"notifier\"] and again.register(\"zed\") is True",
+    "failing = build_app({\"store\": \"memory\", \"notifier\": \"failing\"}, factories)",
+    "assert raises(RuntimeError, failing.register, \"q\")",
+    "assert raises(ValueError, build_app, {\"store\": \"disk\", \"notifier\": \"recording\"}, factories)",
+    "assert raises(ValueError, build_app, {\"store\": \"memory\", \"notifier\": \"sms\"}, factories)",
+    "try:\n    build_app({\"store\": \"disk\", \"notifier\": \"recording\"}, factories)\nexcept ValueError as err:\n    assert \"disk\" in str(err)\ntry:\n    build_app({\"store\": \"memory\", \"notifier\": \"sms\"}, factories)\nexcept ValueError as err:\n    assert \"sms\" in str(err)",
+    "assert raises(ValueError, build_app, {\"store\": \"memory\"}, factories) and raises(ValueError, build_app, {\"notifier\": \"recording\"}, factories) and raises(ValueError, build_app, {}, factories)",
+    "assert raises(ValueError, build_app, {\"store\": \"memory\", \"notifier\": \"recording\"}, {\"store\": {\"memory\": make_store}, \"notifier\": {}})",
+    "assert raises(ValueError, build_app, {\"store\": \"memory\", \"notifier\": \"recording\"}, {\"store\": {}, \"notifier\": {\"recording\": make_notifier}})",
+    "assert raises(ValueError, build_app, {\"store\": \"memory\", \"notifier\": \"recording\"}, {})"
+  ],
+  "hints": [
+    "Check the three methods with `callable(getattr(obj, \"name\", None))`.",
+    "Add the user to the store before you notify, so a failing notifier leaves the user registered.",
+    "In `build_app`, loop over `(\"store\", \"notifier\")`, look the factory up by name, and include the name in the error."
+  ],
+  "solution": "class App:\n    def __init__(self, store, notifier):\n        if not (callable(getattr(store, \"has\", None)) and callable(getattr(store, \"add\", None))):\n            raise TypeError(\"store needs has(user) and add(user)\")\n        if not callable(getattr(notifier, \"notify\", None)):\n            raise TypeError(\"notifier needs notify(user, text)\")\n        self._store = store\n        self._notifier = notifier\n\n    def register(self, user):\n        if not isinstance(user, str) or not user:\n            raise ValueError(\"user must be a non-empty string\")\n        if self._store.has(user):\n            raise ValueError(\"already registered\")\n        self._store.add(user)\n        self._notifier.notify(user, \"welcome \" + user)\n        return True\n\n\ndef build_app(config, factories):\n    parts = {}\n    for kind in (\"store\", \"notifier\"):\n        if kind not in config:\n            raise ValueError(\"config needs \" + kind)\n        name = config[kind]\n        factory = factories.get(kind, {}).get(name)\n        if factory is None:\n            raise ValueError(\"unknown \" + kind + \": \" + str(name))\n        parts[kind] = factory()\n    return App(parts[\"store\"], parts[\"notifier\"])\n",
+  "explanation": "`App` is the high-level policy: \"a user registers once and gets a welcome message\". It depends on two **abstractions it defines by use** (`has/add` and `notify`) and never says `MemoryStore()` or `SmtpMailer()`. That is what makes the first group of tests possible: a recording fake stands in for the mail server, and a failing one proves what happens when mail is down.\n\nSomebody still has to create the real parts, and that is the **composition root**: `build_app` is the one place that knows which concrete classes exist. Keeping all of the `new` calls there means the rest of the program never changes when a part is swapped, and a wrong config name fails at start-up with a clear message instead of deep inside a request."
+}

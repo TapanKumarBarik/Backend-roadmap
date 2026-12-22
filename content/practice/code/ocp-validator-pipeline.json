@@ -1,0 +1,61 @@
+{
+  "title": "OCP: A Validator You Extend by Adding a Check",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/02-open-closed-principle/README.md",
+  "description": "Build a validator whose rules are separate named checks, so a new rule is one more add() call and the code that runs the checks is never edited.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "Extension by registering, for discounts."
+    },
+    {
+      "slug": "strict-percentage",
+      "why": "One check of the kind you would register."
+    }
+  ],
+  "statement": "A validator with one big `if` per rule has to be reopened for every new rule. Build it so a new rule is a new check you **add**, and the method that runs them never changes.\n\n`Validator`:\n\n- `add(name, check)`: `name` is a non-empty string (else `ValueError`), `check` is a callable (else `TypeError`). A name already in use raises `ValueError`. Returns the validator, so calls chain.\n- `remove(name)`: removes a check; an unknown name raises `KeyError`.\n- `names()`: the check names in the order they were added.\n- `validate(value, stop_at_first=False)`: runs the checks **in the order added** and returns the list of **names of the checks that failed**. A check passes when it returns something truthy. A check that **raises** any exception counts as failed (the exception does not escape). With `stop_at_first=True`, stop after the first failure.\n\n**Example**\n\n```python\nv = Validator().add(\"not_empty\", lambda s: s != \"\").add(\"short\", lambda s: len(s) <= 5)\nv.validate(\"\")           # ['not_empty']\nv.validate(\"abcdefgh\")   # ['short']\n```",
+  "starter": "class Validator:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nv = Validator()",
+    "assert v.validate(\"anything\") == [] and v.names() == []",
+    "assert v.add(\"not_empty\", lambda s: s != \"\") is v",
+    "v.add(\"short\", lambda s: len(s) <= 5).add(\"ascii\", lambda s: s.isascii())",
+    "assert v.names() == [\"not_empty\", \"short\", \"ascii\"]",
+    "assert v.validate(\"abc\") == []",
+    "assert v.validate(\"\") == [\"not_empty\"]",
+    "assert v.validate(\"abcdefgh\") == [\"short\"]",
+    "assert v.validate(\"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\") == [\"short\", \"ascii\"]",
+    "assert v.validate(\"\", stop_at_first=True) == [\"not_empty\"]",
+    "assert v.validate(\"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\", stop_at_first=True) == [\"short\"]",
+    "assert v.validate(\"abc\", stop_at_first=True) == []",
+    "w = Validator().add(\"zero\", lambda x: 0).add(\"one\", lambda x: 1).add(\"empty_list\", lambda x: []).add(\"text\", lambda x: \"x\")",
+    "assert w.validate(None) == [\"zero\", \"empty_list\"]",
+    "boom = Validator().add(\"first\", lambda x: x > 0).add(\"second\", lambda x: 1 / x).add(\"third\", lambda x: True)",
+    "assert boom.validate(\"text\") == [\"first\", \"second\"]",
+    "assert boom.validate(0) == [\"first\", \"second\"]",
+    "assert boom.validate(2) == []",
+    "assert boom.validate(\"text\", stop_at_first=True) == [\"first\"]",
+    "late = Validator().add(\"a\", lambda x: x == 1)",
+    "assert late.validate(2) == [\"a\"]",
+    "late.add(\"b\", lambda x: x == 3)",
+    "assert late.validate(2) == [\"a\", \"b\"] and late.validate(1) == [\"b\"]",
+    "late.remove(\"a\")",
+    "assert late.names() == [\"b\"] and late.validate(2) == [\"b\"]",
+    "assert raises(KeyError, late.remove, \"a\") and raises(KeyError, Validator().remove, \"x\")",
+    "late.add(\"a\", lambda x: True)",
+    "assert late.names() == [\"b\", \"a\"]",
+    "assert raises(ValueError, late.add, \"a\", lambda x: True) and late.names() == [\"b\", \"a\"]",
+    "assert raises(ValueError, Validator().add, \"\", lambda x: True) and raises(ValueError, Validator().add, 3, lambda x: True)",
+    "assert raises(TypeError, Validator().add, \"n\", \"not callable\") and raises(TypeError, Validator().add, \"n\", None)",
+    "f1 = Validator().add(\"x\", lambda v: False)\nf2 = Validator()",
+    "assert f2.names() == [] and f2.validate(1) == [] and f1.validate(1) == [\"x\"]"
+  ],
+  "hints": [
+    "Keep the checks in a list of `(name, callable)` pairs so order is preserved.",
+    "Wrap each call in `try/except Exception` and treat an exception as a failed check.",
+    "`add` should `return self` so calls can be chained."
+  ],
+  "solution": "class Validator:\n    def __init__(self):\n        self._checks = []\n\n    def add(self, name, check):\n        if not isinstance(name, str) or not name:\n            raise ValueError(\"a check needs a non-empty name\")\n        if not callable(check):\n            raise TypeError(\"a check must be callable\")\n        if name in self.names():\n            raise ValueError(\"duplicate check name\")\n        self._checks.append((name, check))\n        return self\n\n    def remove(self, name):\n        for index, (existing, _) in enumerate(self._checks):\n            if existing == name:\n                del self._checks[index]\n                return\n        raise KeyError(name)\n\n    def names(self):\n        return [name for name, _ in self._checks]\n\n    def validate(self, value, stop_at_first=False):\n        failed = []\n        for name, check in self._checks:\n            try:\n                ok = bool(check(value))\n            except Exception:\n                ok = False\n            if not ok:\n                failed.append(name)\n                if stop_at_first:\n                    break\n        return failed\n",
+  "explanation": "The method that runs the checks, `validate`, is **closed**: it loops over whatever is registered and never mentions a particular rule. The class is **open**: a new rule is one more `add`, so a rule that was already tested and shipped is not touched when another is written.\n\nTwo details make the loop safe to leave alone. A check that raises is treated as a failure instead of crashing the whole run, so one badly written rule cannot hide the others. And order is part of the contract: failures come back in registration order, which keeps messages stable for the caller."
+}

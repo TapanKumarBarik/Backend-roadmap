@@ -1,20 +1,9 @@
-# 03 · Liskov Substitution Principle (LSP)
+> **Track:** [34 · SOLID in Depth](../README.md) · **Part 3 of 6**
 
-> **Prerequisites:** [02 · Open/Closed Principle](../02-open-closed-principle/README.md) and [31 · OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md).  
-> **Reading time:** ~35 minutes  
-> **Audience:** developers who use inheritance and want to know when a subclass is really allowed to replace its parent
+# 34.3 · Liskov Substitution Principle (LSP)
 
-> [!NOTE]
-> **In one line:** If code works with a parent type, it must keep working, **with the same expectations**, when you hand it any subtype. A subtype is a promise-keeper, not just a type with the same method names.
-
-> [!TIP]
-> **Golden rule:** A subclass may **accept more** and **promise more** than its parent. It may never accept less or promise less. If callers must check "which subclass is this?", the hierarchy is wrong.
-
-> [!TIP]
-> **Try it:** Take the quiz [LSP: Liskov Substitution Principle](/practice/quiz/lsp-liskov-substitution/).
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Liskov Substitution Principle (Python PDF)](/notes/lld-study-pack/solid-03-liskov-substitution-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 34.3 · 35 minutes** · Prerequisites: [02 · Open/Closed Principle](../02-open-closed-principle/README.md) and [31 · OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md).
 
 > [!sixty]
 > 1. **LSP**: code written for the parent must keep working with any child.
@@ -23,7 +12,25 @@
 > 4. Look for children that raise `NotImplementedError` or return nonsense.
 > 5. Test the parent's contract against every child.
 
----
+## Roadmap
+
+A subclass that has the same method names is not necessarily a substitute. LSP is about **promises**: the caller wrote code against the parent type and expects the parent contract to hold for any child. This lecture shows the penguin, the rules for contracts and how to test them.
+
+After this lecture you will be able to:
+
+- state the contract rules for preconditions and postconditions
+- spot a subclass that surprises its caller
+- write one contract test that every subtype must pass
+- replace a wrong inheritance with composition
+- explain why `isinstance` checks are a smell
+
+> [!key] **A subtype may accept more and promise more, never less.** If a caller must ask which subclass it holds, the hierarchy is wrong.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Liskov Substitution Principle (Python PDF)](/notes/lld-study-pack/solid-03-liskov-substitution-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 
 ## A puzzle: the penguin that could not fly
 
@@ -89,7 +96,7 @@ With a sparrow the list is `['flies']`. With the penguin the call raises `pengui
 
 ---
 
-## 1. Roadmap
+## 1. Lesson map
 
 | Step | What you do | Section |
 | :--- | :--- | :--- |
@@ -502,6 +509,10 @@ No, it applies to any substitution behind an interface: two implementations of `
 
 ---
 
+## What you'd say in two minutes
+
+> "Liskov says code that works with a parent type must keep working with any subtype. A subclass may accept more and promise more than the parent, never less, so it must not tighten a precondition or weaken a postcondition. I check it with one contract test run against every implementation, and when a subclass cannot keep the promise I stop inheriting and use composition."
+
 ## 8. Cheat sheet
 
 | Rule | Subtype may |
@@ -515,7 +526,13 @@ No, it applies to any substitution behind an interface: two implementations of `
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[LSP: Find the Inputs Where a Child Breaks the Parent](/practice/code/lsp-find-contract-violations/):** report where a child tightens a precondition or weakens a promise.
+- **[LSP: A Bounded Stack That Never Refuses a Push](/practice/code/lsp-bounded-stack/):** subclass without strengthening the contract.
+- **[LSP: Read-Only Base, Editable Child](/practice/code/lsp-readonly-inventory/):** move the write methods down so nothing has to raise.
+
+More practice on the same ideas:
 
 - **[SOLID LSP: Interchangeable Shapes](/practice/code/python-solid-lsp-shapes/):** children that substitute.
 - **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** a healthy hierarchy.
@@ -528,6 +545,22 @@ For more practice, take the full quiz set [SOLID in depth: Liskov substitution](
 
 ---
 
+## Check yourself
+
+> [!check]
+> - I can state the contract rules for preconditions and postconditions
+> - I can spot a subclass that surprises its caller
+> - I can write one contract test that every subtype must pass
+> - I can replace a wrong inheritance with composition
+> - I can explain why `isinstance` checks are a smell
+
+## Go deeper on the site
+
+- [34.2 · Open/Closed Principle (OCP)](../02-open-closed-principle/README.md): the previous lecture
+- [34.4 · Interface Segregation Principle (ISP)](../04-interface-segregation-principle/README.md): the next lecture
+- [Quiz: LSP, substitution](/practice/quiz/solid-in-depth-lsp/)
+- [Track 34 overview](../README.md)
+
 ## Further reading
 
 - Barbara Liskov and Jeannette Wing, [A Behavioral Notion of Subtyping](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf), ACM TOPLAS, 1994.
@@ -535,4 +568,4 @@ For more practice, take the full quiz set [SOLID in depth: Liskov substitution](
 
 ## Next
 
-[04 · Interface Segregation Principle](../04-interface-segregation-principle/README.md)
+**[34.4 · Interface Segregation Principle (ISP)](../04-interface-segregation-principle/README.md)**: keeping an interface to what its callers need.

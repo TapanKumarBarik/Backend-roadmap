@@ -1,0 +1,57 @@
+{
+  "title": "Logging: Build the Message Only If the Line Is Kept",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/36-logging-framework-and-notification-service/01-logging-framework/README.md",
+  "description": "Write a logger that compares the level first and builds the message only afterwards, so a dropped debug line never runs the expensive function, and a bad message cannot break the caller.",
+  "related": [
+    {
+      "slug": "lld-logger-framework",
+      "why": "The full logger with formatters and appenders."
+    },
+    {
+      "slug": "retry-logging-decorators",
+      "why": "Logging around calls."
+    }
+  ],
+  "statement": "Write `Logger(min_level, sink)` where **the gate comes first**.\n\n- `min_level` is one of `\"DEBUG\"`, `\"INFO\"`, `\"WARNING\"`, `\"ERROR\"` (increasing severity). A level that is not a string is a `TypeError`; an unknown string is a `ValueError`. `sink` must be callable (`TypeError`); it receives each finished line.\n- `enabled(level)`: `True` when `level` is at least `min_level`.\n- `log(level, message, *args)`: `level` is checked like above (always, even if the line is dropped). `message` must be a string or a callable that takes no arguments (`TypeError` otherwise).\n  - If the level is below `min_level`, return `False` and do **nothing else**: a callable `message` is **not called** and nothing is formatted.\n  - Otherwise build the text: call `message()` if it is callable, then if there are `args` apply `text % args`. Convert the final text with `str()`.\n  - The line passed to the sink is `LEVEL text` (the level, one space, the text). Return `True`.\n  - If building the text raises any exception, do **not** propagate it: the line is `LEVEL <log error: ExceptionName>` (for example `ERROR <log error: ZeroDivisionError>`).\n- A message with no `args` is used as is, so `\"100%\"` is safe.\n\n**Example**\n\n```python\nlines = []\nlog = Logger(\"INFO\", lines.append)\nlog.log(\"DEBUG\", lambda: expensive())      # False; expensive() never runs\nlog.log(\"INFO\", \"user %s logged in\", \"ann\") # True; sink gets 'INFO user ann logged in'\n```",
+  "starter": "class Logger:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlines = []\nlog = Logger(\"INFO\", lines.append)\nbuilt = []\ndef costly():\n    built.append(1)\n    return \"state dump\"",
+    "assert log.log(\"DEBUG\", costly) is False and built == [] and lines == []",
+    "assert log.log(\"INFO\", costly) is True and built == [1] and lines == [\"INFO state dump\"]",
+    "assert log.log(\"WARNING\", \"disk %s\", \"full\") is True and lines[-1] == \"WARNING disk full\"",
+    "assert log.log(\"ERROR\", \"code %d of %d\", 3, 7) is True and lines[-1] == \"ERROR code 3 of 7\"",
+    "assert log.log(\"INFO\", \"100%\") is True and lines[-1] == \"INFO 100%\"",
+    "assert log.log(\"INFO\", \"plain\") is True and lines[-1] == \"INFO plain\"",
+    "assert log.log(\"DEBUG\", \"never %s\", \"seen\") is False and len(lines) == 5",
+    "assert log.enabled(\"DEBUG\") is False and log.enabled(\"INFO\") is True and log.enabled(\"WARNING\") is True and log.enabled(\"ERROR\") is True",
+    "assert log.log(\"INFO\", lambda: \"n=%d\", 5) is True and lines[-1] == \"INFO n=5\"",
+    "assert log.log(\"INFO\", lambda: 42) is True and lines[-1] == \"INFO 42\"",
+    "assert log.log(\"INFO\", lambda: None) is True and lines[-1] == \"INFO None\"",
+    "n = len(lines)",
+    "assert log.log(\"INFO\", \"%d\", \"text\") is True and lines[-1] == \"INFO <log error: TypeError>\"",
+    "assert log.log(\"INFO\", \"%s %s\", \"one\") is True and lines[-1] == \"INFO <log error: TypeError>\"",
+    "assert log.log(\"ERROR\", lambda: 1 / 0) is True and lines[-1] == \"ERROR <log error: ZeroDivisionError>\"",
+    "assert log.log(\"WARNING\", lambda: {}[\"k\"]) is True and lines[-1] == \"WARNING <log error: KeyError>\"",
+    "assert len(lines) == n + 4",
+    "low = []\nquiet = Logger(\"DEBUG\", low.append)",
+    "assert quiet.log(\"DEBUG\", \"d\") is True and low == [\"DEBUG d\"] and quiet.enabled(\"DEBUG\") is True",
+    "err = []\nstrict = Logger(\"ERROR\", err.append)",
+    "assert strict.log(\"WARNING\", \"w\") is False and strict.log(\"ERROR\", \"e\") is True and err == [\"ERROR e\"] and strict.enabled(\"WARNING\") is False",
+    "counted = []\ndef bomb():\n    counted.append(\"x\")\n    raise RuntimeError(\"never\")",
+    "assert strict.log(\"INFO\", bomb) is False and counted == []",
+    "assert raises(ValueError, log.log, \"TRACE\", \"x\") and raises(ValueError, log.log, \"info\", \"x\") and raises(TypeError, log.log, 20, \"x\") and raises(ValueError, strict.log, \"BAD\", \"x\")",
+    "assert raises(ValueError, log.enabled, \"nope\") and raises(TypeError, log.enabled, None)",
+    "assert raises(TypeError, log.log, \"INFO\", 5) and raises(TypeError, log.log, \"INFO\", None) and raises(TypeError, strict.log, \"DEBUG\", 5)",
+    "assert raises(ValueError, Logger, \"LOUD\", print) and raises(TypeError, Logger, 10, print) and raises(TypeError, Logger, \"INFO\", \"not callable\") and raises(TypeError, Logger, \"INFO\", None)",
+    "assert len(err) == 1"
+  ],
+  "hints": [
+    "Look up the level value first, and return `False` before touching `message`.",
+    "Put the whole text-building step in one `try/except Exception`.",
+    "Only apply `text % args` when `args` is not empty, so a lone `%` is safe."
+  ],
+  "solution": "LEVELS = {\"DEBUG\": 10, \"INFO\": 20, \"WARNING\": 30, \"ERROR\": 40}\n\n\ndef _value(level):\n    if not isinstance(level, str):\n        raise TypeError(\"a level is a string\")\n    if level not in LEVELS:\n        raise ValueError(\"unknown level \" + level)\n    return LEVELS[level]\n\n\nclass Logger:\n    def __init__(self, min_level, sink):\n        self._min = _value(min_level)\n        if not callable(sink):\n            raise TypeError(\"sink must be callable\")\n        self._sink = sink\n\n    def enabled(self, level):\n        return _value(level) >= self._min\n\n    def log(self, level, message, *args):\n        keep = self.enabled(level)\n        if not isinstance(message, str) and not callable(message):\n            raise TypeError(\"message must be a string or a callable\")\n        if not keep:\n            return False\n        try:\n            text = message() if callable(message) else message\n            if args:\n                text = text % args\n            text = str(text)\n        except Exception as err:\n            text = \"<log error: \" + type(err).__name__ + \">\"\n        self._sink(level + \" \" + text)\n        return True\n",
+  "explanation": "Two costs hide in a log call: building the message and delivering it. The gate removes both for a dropped line, and the order of the checks is the whole lesson: **compare the level first**, and only then call the function that builds the text. Passing a callable (or format arguments) instead of a ready string is what makes that possible; `log(\"DEBUG\", \"state: \" + dump())` has already paid for `dump()` before the logger can say no.\n\nThe last rule protects the caller. Logging is a side channel, so a bug in a message (`\"%d\" % \"text\"`, a division by zero inside the lambda) must never turn a working request into a failing one. The logger records the problem as a line and carries on."
+}

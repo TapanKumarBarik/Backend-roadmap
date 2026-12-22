@@ -1,0 +1,67 @@
+{
+  "title": "Notifications: Preferences, Opt-Outs and Quiet Hours",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/36-logging-framework-and-notification-service/02-notification-service/README.md",
+  "description": "Decide whether a notification may be sent: transactional messages always go, marketing needs an opt-in, and everything else respects channels and quiet hours that can wrap past midnight.",
+  "related": [
+    {
+      "slug": "notification-dispatcher",
+      "why": "What happens after the filter says yes."
+    },
+    {
+      "slug": "lld-notification-factory",
+      "why": "Choosing the channel implementation."
+    }
+  ],
+  "statement": "A marketing opt-out must never block a one-time password. Write `should_send(prefs, notification, now_minute)`.\n\n- `prefs` is a dict (`TypeError` otherwise) with optional keys:\n  - `\"channels\"`: a collection of enabled channel names (default: none enabled);\n  - `\"marketing\"`: `True` when the user opted in to marketing (default `False`);\n  - `\"quiet\"`: `None` (no quiet hours) or a pair `(start, end)` of minutes since midnight, each an `int` from 0 to 1439 (`ValueError` otherwise). The quiet period is `start <= now < end`; if `start > end` it wraps past midnight (`now >= start` or `now < end`); if `start == end` it is empty.\n- `notification` is a dict with `\"category\"` (`\"transactional\"`, `\"marketing\"` or `\"social\"`) and `\"channel\"` (a non-empty string); a missing key or a wrong value raises `ValueError`.\n- `now_minute` is an `int` from 0 to 1439 (`ValueError` otherwise; a `bool` is not accepted).\n\nRules, in this order:\n\n1. `transactional`: always `True`, whatever the preferences say.\n2. `marketing` needs `prefs[\"marketing\"]` to be true, otherwise `False`.\n3. For `marketing` and `social`: the channel must be in `prefs[\"channels\"]`, and `now_minute` must **not** be inside the quiet period.\n\nReturn `True` or `False`.",
+  "starter": "def should_send(prefs, notification, now_minute):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef note(category, channel=\"email\"):\n    return {\"category\": category, \"channel\": channel}",
+    "assert should_send({}, note(\"transactional\"), 600) is True",
+    "assert should_send({\"marketing\": False, \"channels\": [], \"quiet\": (0, 1439)}, note(\"transactional\", \"sms\"), 5) is True",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": False}, note(\"marketing\"), 600) is False",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": True}, note(\"marketing\"), 600) is True",
+    "assert should_send({\"channels\": [\"sms\"], \"marketing\": True}, note(\"marketing\"), 600) is False",
+    "assert should_send({\"marketing\": True}, note(\"marketing\"), 600) is False",
+    "assert should_send({\"channels\": {\"email\", \"push\"}, \"marketing\": True}, note(\"marketing\", \"push\"), 0) is True",
+    "assert should_send({\"channels\": [\"email\"]}, note(\"marketing\"), 600) is False",
+    "assert should_send({\"channels\": [\"email\"]}, note(\"social\"), 600) is True",
+    "assert should_send({\"channels\": [\"email\"]}, note(\"social\", \"push\"), 600) is False",
+    "assert should_send({}, note(\"social\"), 600) is False",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": False}, note(\"social\"), 600) is True",
+    "day = {\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (540, 1020)}",
+    "assert should_send(day, note(\"marketing\"), 539) is True and should_send(day, note(\"marketing\"), 540) is False and should_send(day, note(\"marketing\"), 1019) is False and should_send(day, note(\"marketing\"), 1020) is True",
+    "assert should_send(day, note(\"social\"), 700) is False and should_send(day, note(\"social\"), 100) is True",
+    "assert should_send(day, note(\"transactional\"), 700) is True",
+    "night = {\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (1320, 360)}",
+    "assert should_send(night, note(\"marketing\"), 1319) is True and should_send(night, note(\"marketing\"), 1320) is False",
+    "assert should_send(night, note(\"marketing\"), 1439) is False and should_send(night, note(\"marketing\"), 0) is False and should_send(night, note(\"marketing\"), 359) is False",
+    "assert should_send(night, note(\"marketing\"), 360) is True and should_send(night, note(\"marketing\"), 720) is True",
+    "assert should_send(night, note(\"social\"), 30) is False and should_send(night, note(\"transactional\"), 30) is True",
+    "empty = {\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (600, 600)}",
+    "assert should_send(empty, note(\"marketing\"), 600) is True and should_send(empty, note(\"marketing\"), 599) is True",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": True, \"quiet\": None}, note(\"marketing\"), 0) is True",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (0, 60)}, note(\"marketing\"), 0) is False",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (0, 60)}, note(\"marketing\"), 60) is True",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (1380, 1439)}, note(\"marketing\"), 1438) is False",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (1380, 1439)}, note(\"marketing\"), 1439) is True",
+    "assert should_send({\"channels\": [\"email\"], \"marketing\": 1}, note(\"marketing\"), 600) is True",
+    "assert should_send({\"channels\": (\"email\",), \"marketing\": True}, note(\"marketing\"), 600) is True",
+    "p = {\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (100, 200)}\nshould_send(p, note(\"marketing\"), 150)",
+    "assert p == {\"channels\": [\"email\"], \"marketing\": True, \"quiet\": (100, 200)}",
+    "assert raises(TypeError, should_send, [], note(\"marketing\"), 0) and raises(TypeError, should_send, None, note(\"marketing\"), 0)",
+    "assert raises(ValueError, should_send, {}, \"marketing\", 0) and raises(ValueError, should_send, {}, None, 0) and raises(ValueError, should_send, {}, {\"channel\": \"email\"}, 0) and raises(ValueError, should_send, {}, {\"category\": \"marketing\"}, 0)",
+    "assert raises(ValueError, should_send, {}, note(\"spam\"), 0) and raises(ValueError, should_send, {}, note(\"marketing\", \"\"), 0) and raises(ValueError, should_send, {}, note(\"marketing\", 5), 0)",
+    "assert raises(ValueError, should_send, {}, note(\"transactional\"), -1) and raises(ValueError, should_send, {}, note(\"transactional\"), 1440) and raises(ValueError, should_send, {}, note(\"transactional\"), True) and raises(ValueError, should_send, {}, note(\"transactional\"), \"600\") and raises(ValueError, should_send, {}, note(\"transactional\"), 1.5)",
+    "assert raises(ValueError, should_send, {\"quiet\": (0, 1440)}, note(\"social\"), 0) and raises(ValueError, should_send, {\"quiet\": (-1, 5)}, note(\"social\"), 0) and raises(ValueError, should_send, {\"quiet\": (1,)}, note(\"social\"), 0) and raises(ValueError, should_send, {\"quiet\": \"ab\"}, note(\"social\"), 0) and raises(ValueError, should_send, {\"quiet\": (True, 5)}, note(\"social\"), 0) and raises(ValueError, should_send, {\"quiet\": (1.0, 5)}, note(\"social\"), 0)",
+    "assert raises(ValueError, should_send, {\"quiet\": (5, 6, 7)}, note(\"transactional\"), 0)"
+  ],
+  "hints": [
+    "Validate everything first, then decide: the transactional rule comes before the channel and quiet checks.",
+    "For a window that wraps midnight (`start > end`), \"inside\" is `now >= start or now < end`.",
+    "Use `prefs.get(\"channels\", ())` and `prefs.get(\"marketing\", False)` so missing keys have safe defaults."
+  ],
+  "solution": "def should_send(prefs, notification, now_minute):\n    if not isinstance(prefs, dict):\n        raise TypeError(\"prefs must be a dict\")\n    if not isinstance(notification, dict):\n        raise ValueError(\"notification must be a dict\")\n    category = notification.get(\"category\")\n    channel = notification.get(\"channel\")\n    if category not in (\"transactional\", \"marketing\", \"social\"):\n        raise ValueError(\"unknown category\")\n    if not isinstance(channel, str) or not channel:\n        raise ValueError(\"channel must be a non-empty string\")\n    if type(now_minute) is not int or not 0 <= now_minute <= 1439:\n        raise ValueError(\"now_minute must be an int from 0 to 1439\")\n    quiet = prefs.get(\"quiet\")\n    if quiet is not None:\n        if not isinstance(quiet, (tuple, list)) or len(quiet) != 2:\n            raise ValueError(\"quiet must be a (start, end) pair\")\n        for edge in quiet:\n            if type(edge) is not int or not 0 <= edge <= 1439:\n                raise ValueError(\"a quiet edge is an int from 0 to 1439\")\n    if category == \"transactional\":\n        return True\n    if category == \"marketing\" and not prefs.get(\"marketing\", False):\n        return False\n    if channel not in prefs.get(\"channels\", ()):\n        return False\n    if quiet is not None:\n        start, end = quiet\n        if start < end and start <= now_minute < end:\n            return False\n        if start > end and (now_minute >= start or now_minute < end):\n            return False\n    return True\n",
+  "explanation": "The order of the rules is the design. A transactional message (a one-time password, a receipt) is the reason the user is on the service right now, so it is decided **first** and nothing the user said about newsletters can block it. Only then do the optional categories meet their gates: marketing needs an explicit opt-in, and both marketing and social messages respect the enabled channels and the quiet period.\n\nQuiet hours are where this goes wrong in practice. `22:00` to `06:00` is `start > end`, so \"inside\" is `now >= start or now < end`, not `start <= now < end`; written the obvious way, a night-time window is never quiet at all. The end is exclusive, so a message at exactly `06:00` goes out, and `start == end` is an empty window rather than \"all day\". Validating the quiet pair even for a transactional message makes a corrupt preference fail loudly instead of surfacing later at 2 a.m."
+}

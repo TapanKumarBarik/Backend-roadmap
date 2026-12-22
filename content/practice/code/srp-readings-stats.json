@@ -1,0 +1,56 @@
+{
+  "title": "SRP: Readings That Compute, a Formatter That Prints",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/01-single-responsibility-principle/README.md",
+  "description": "Split one class that stores readings, computes a summary and prints it into a class that computes and a class that formats, so a change to the output never touches the maths.",
+  "related": [
+    {
+      "slug": "python-solid-srp-invoice-split",
+      "why": "The same split on an invoice."
+    },
+    {
+      "slug": "smell-report",
+      "why": "Spot the smell before you split."
+    }
+  ],
+  "statement": "A first version had one class that stored readings, worked out a summary and printed it, so the person who owns the report layout and the person who owns the maths edited the same file. Split it into two classes that each have one reason to change.\n\n`Summary` is given: `Summary(count, total, low, high)`, a `namedtuple`.\n\n**`Readings`** (the maths)\n\n- `add(value)`: `value` must be an `int` that is not a `bool` (otherwise `TypeError`) and not negative (otherwise `ValueError`). Zero is fine.\n- `summary()`: returns a `Summary` of what has been added (`count`, `total`, `low`, `high`). With no readings, raise `ValueError`.\n- `Readings` must not know how a summary is printed: it has no `format` method.\n\n**`SummaryFormatter(style)`** (the layout)\n\n- `style` is `\"line\"` or `\"csv\"`; anything else raises `ValueError` at construction.\n- `format(summary)` returns text, and raises `TypeError` unless `summary` is a `Summary`:\n  - `\"line\"`: `n=3 total=12 low=2 high=7`\n  - `\"csv\"`: `3,12,2,7`\n- The formatter works on a `Summary` you build by hand; it never needs a `Readings`.\n\n**Example**\n\n```python\nr = Readings()\nfor v in (2, 3, 7):\n    r.add(v)\nSummaryFormatter(\"line\").format(r.summary())    # 'n=3 total=12 low=2 high=7'\n```",
+  "starter": "from collections import namedtuple\n\nSummary = namedtuple(\"Summary\", \"count total low high\")\n\n\nclass Readings:\n    ...\n\n\nclass SummaryFormatter:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nr = Readings()\nfor v in (2, 3, 7):\n    r.add(v)\ns = r.summary()",
+    "assert s == Summary(3, 12, 2, 7) and s.count == 3 and s.total == 12 and s.low == 2 and s.high == 7",
+    "u = Readings()\nfor v in (9, 4, 4, 1, 6):\n    u.add(v)",
+    "assert u.summary() == Summary(5, 24, 1, 9)",
+    "w = Readings()\nfor v in (5, 5, 5):\n    w.add(v)",
+    "assert w.summary() == Summary(3, 15, 5, 5)",
+    "z = Readings()\nz.add(0)",
+    "assert z.summary() == Summary(1, 0, 0, 0)",
+    "first = Readings()\nsecond = Readings()\nfirst.add(8)",
+    "assert raises(ValueError, second.summary) and second.summary is not None",
+    "second.add(1)",
+    "assert second.summary() == Summary(1, 1, 1, 1) and first.summary() == Summary(1, 8, 8, 8)",
+    "before = first.summary()\nfirst.add(2)",
+    "assert before == Summary(1, 8, 8, 8) and first.summary() == Summary(2, 10, 2, 8)",
+    "assert raises(ValueError, Readings().summary)",
+    "assert raises(TypeError, Readings().add, True) and raises(TypeError, Readings().add, 2.5) and raises(TypeError, Readings().add, \"3\") and raises(TypeError, Readings().add, None)",
+    "assert raises(ValueError, Readings().add, -1)",
+    "bad = Readings()\nraises(TypeError, bad.add, 2.5)\nraises(ValueError, bad.add, -4)",
+    "assert raises(ValueError, bad.summary)",
+    "assert not hasattr(Readings, \"format\") and not hasattr(Readings(), \"format\")",
+    "line = SummaryFormatter(\"line\")\ncsv = SummaryFormatter(\"csv\")",
+    "assert line.format(Summary(3, 12, 2, 7)) == \"n=3 total=12 low=2 high=7\"",
+    "assert csv.format(Summary(3, 12, 2, 7)) == \"3,12,2,7\"",
+    "assert line.format(Summary(1, 0, 0, 0)) == \"n=1 total=0 low=0 high=0\" and csv.format(Summary(10, 99, 1, 40)) == \"10,99,1,40\"",
+    "assert csv.format(s) == \"3,12,2,7\"",
+    "assert raises(ValueError, SummaryFormatter, \"xml\") and raises(ValueError, SummaryFormatter, \"\")",
+    "assert raises(TypeError, line.format, (3, 12, 2, 7)) and raises(TypeError, line.format, None) and raises(TypeError, csv.format, r)",
+    "assert not hasattr(SummaryFormatter(\"csv\"), \"add\") and not hasattr(SummaryFormatter(\"csv\"), \"summary\")"
+  ],
+  "hints": [
+    "`Readings` should return a `Summary`, never a string.",
+    "`bool` is a subclass of `int`: compare with `type(value) is not int`.",
+    "Keep the two layouts in a dict from style name to template, and validate the style in `__init__`."
+  ],
+  "solution": "from collections import namedtuple\n\nSummary = namedtuple(\"Summary\", \"count total low high\")\n\n\nclass Readings:\n    def __init__(self):\n        self._values = []\n\n    def add(self, value):\n        if type(value) is not int:\n            raise TypeError(\"a reading must be an int\")\n        if value < 0:\n            raise ValueError(\"a reading cannot be negative\")\n        self._values.append(value)\n\n    def summary(self):\n        if not self._values:\n            raise ValueError(\"no readings\")\n        return Summary(len(self._values), sum(self._values), min(self._values), max(self._values))\n\n\nclass SummaryFormatter:\n    _STYLES = {\"line\": \"n={} total={} low={} high={}\", \"csv\": \"{},{},{},{}\"}\n\n    def __init__(self, style):\n        if style not in self._STYLES:\n            raise ValueError(\"unknown style\")\n        self._style = style\n\n    def format(self, summary):\n        if not isinstance(summary, Summary):\n            raise TypeError(\"format needs a Summary\")\n        return self._STYLES[self._style].format(*summary)\n",
+  "explanation": "Ask who would change each class. The person who owns the maths (what counts as a reading, what a summary holds) edits `Readings`; the person who owns the layout (a new CSV column, a different label) edits `SummaryFormatter`. In the first version both edited one class, and a layout tweak could break the arithmetic.\n\nThe seam is the `Summary` value. `Readings` hands out plain data and never builds text, and the formatter takes plain data and never stores readings. That is why each can be tested alone: the formatter test builds a `Summary` by hand and needs no readings at all."
+}

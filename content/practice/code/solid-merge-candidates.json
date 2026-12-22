@@ -1,0 +1,58 @@
+{
+  "title": "SOLID Drill: Which Classes Were Split Too Far",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/06-solid-refactoring-drills/README.md",
+  "description": "From a history of which classes each commit changed, find the pairs that always change together; those are over-split and should be merged back.",
+  "related": [
+    {
+      "slug": "srp-team-hot-spots",
+      "why": "The opposite smell: a file too many teams edit."
+    },
+    {
+      "slug": "smell-report",
+      "why": "More design smells."
+    }
+  ],
+  "statement": "The last drill of the lesson is about **over-engineering**: tiny classes that always change together should be one class. Find them from history.\n\nWrite `merge_candidates(history, min_commits=2)`.\n\n- `history` is a list of commits; each commit is a list, tuple or set of class names (non-empty strings) that the commit changed.\n- Two classes are a **pair to merge** when the set of commits that touched one is **exactly** the set of commits that touched the other, and that set has at least `min_commits` commits. (A class that is never changed is in no commit, so it is never a candidate.)\n- Return the pairs as `(a, b)` tuples with `a < b`, sorted.\n- `min_commits` must be an `int` of at least 1 and not a `bool` (`ValueError`). `history` must be a list and every commit a list, tuple or set (`TypeError`); a class name that is not a non-empty string raises `ValueError`.\n\n**Example**\n\n```python\nhistory = [[\"Tax\", \"TaxRule\"], [\"Tax\", \"TaxRule\", \"Invoice\"], [\"Invoice\"]]\nmerge_candidates(history)    # [('Tax', 'TaxRule')]\n```",
+  "starter": "def merge_candidates(history, min_commits=2):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nh = [[\"Tax\", \"TaxRule\"], [\"Tax\", \"TaxRule\", \"Invoice\"], [\"Invoice\"]]",
+    "assert merge_candidates(h) == [(\"Tax\", \"TaxRule\")]",
+    "assert merge_candidates([]) == [] and merge_candidates([[]]) == [] and merge_candidates([[\"A\"]]) == []",
+    "assert merge_candidates([[\"A\", \"B\"]]) == []",
+    "assert merge_candidates([[\"A\", \"B\"]], min_commits=1) == [(\"A\", \"B\")]",
+    "assert merge_candidates([[\"B\", \"A\"], [\"A\", \"B\"]]) == [(\"A\", \"B\")]",
+    "assert merge_candidates([[\"A\", \"B\"], [\"A\"]]) == []",
+    "assert merge_candidates([[\"A\", \"B\"], [\"B\"]]) == []",
+    "assert merge_candidates([[\"A\", \"B\"], [\"A\", \"B\"], [\"B\"]]) == []",
+    "three = [[\"C\", \"A\", \"B\"], [\"B\", \"C\", \"A\"]]",
+    "assert merge_candidates(three) == [(\"A\", \"B\"), (\"A\", \"C\"), (\"B\", \"C\")]",
+    "assert merge_candidates([[\"A\", \"B\", \"C\"], [\"A\", \"B\"], [\"A\", \"B\"]]) == [(\"A\", \"B\")]",
+    "assert merge_candidates([[\"A\", \"B\"], [\"A\", \"B\"], [\"C\", \"D\"], [\"C\", \"D\"]]) == [(\"A\", \"B\"), (\"C\", \"D\")]",
+    "assert merge_candidates([[\"x\", \"y\"], [\"x\", \"y\"], [\"z\"], [\"z\"]]) == [(\"x\", \"y\")]",
+    "assert merge_candidates([[\"x\", \"y\"], [\"x\", \"y\"], [\"z\"], [\"z\"]], min_commits=2) == [(\"x\", \"y\")]",
+    "assert merge_candidates([[\"x\", \"y\"], [\"x\", \"y\"], [\"x\", \"y\"]], min_commits=3) == [(\"x\", \"y\")]",
+    "assert merge_candidates([[\"x\", \"y\"], [\"x\", \"y\"], [\"x\", \"y\"]], min_commits=4) == []",
+    "assert merge_candidates([[\"x\", \"x\", \"y\"], [\"y\", \"x\"]]) == [(\"x\", \"y\")]",
+    "assert merge_candidates([{\"a\", \"b\"}, (\"b\", \"a\")]) == [(\"a\", \"b\")]",
+    "assert merge_candidates([[\"a\", \"b\"], [\"a\", \"b\"], [\"c\"], [\"d\"]]) == [(\"a\", \"b\")]",
+    "assert merge_candidates([[\"b\", \"a\"], [\"a\", \"b\"], [\"c\", \"d\"], [\"d\", \"c\"]], 1) == [(\"a\", \"b\"), (\"c\", \"d\")]",
+    "assert merge_candidates([[\"Zed\", \"Alpha\"], [\"Alpha\", \"Zed\"]]) == [(\"Alpha\", \"Zed\")]",
+    "assert merge_candidates([[\"a1\", \"a2\"], [\"a1\", \"a2\"]], min_commits=2) == [(\"a1\", \"a2\")]",
+    "assert merge_candidates([[\"p\", \"q\"], [\"r\"], [\"p\", \"q\"], [\"s\"]]) == [(\"p\", \"q\")]",
+    "orig = [[\"A\", \"B\"], [\"A\", \"B\"]]\nmerge_candidates(orig)",
+    "assert orig == [[\"A\", \"B\"], [\"A\", \"B\"]]",
+    "assert raises(ValueError, merge_candidates, h, 0) and raises(ValueError, merge_candidates, h, -1) and raises(ValueError, merge_candidates, h, True) and raises(ValueError, merge_candidates, h, 2.0) and raises(ValueError, merge_candidates, h, \"2\")",
+    "assert raises(TypeError, merge_candidates, \"ab\") and raises(TypeError, merge_candidates, None) and raises(TypeError, merge_candidates, ([\"A\"],))",
+    "assert raises(TypeError, merge_candidates, [\"AB\"]) and raises(TypeError, merge_candidates, [5]) and raises(TypeError, merge_candidates, [None]) and raises(TypeError, merge_candidates, [{\"a\": 1}, 3])",
+    "assert raises(ValueError, merge_candidates, [[\"\"]]) and raises(ValueError, merge_candidates, [[3]]) and raises(ValueError, merge_candidates, [[\"A\", None]])"
+  ],
+  "hints": [
+    "For each class name, collect the set of commit indexes that touched it.",
+    "Compare the sets with `==` and require at least `min_commits` entries.",
+    "Go through the sorted names with two nested loops so each pair appears once as `(a, b)` with `a < b`."
+  ],
+  "solution": "def merge_candidates(history, min_commits=2):\n    if type(min_commits) is not int or min_commits < 1:\n        raise ValueError(\"min_commits must be an int of at least 1\")\n    if not isinstance(history, list):\n        raise TypeError(\"history must be a list\")\n    where = {}\n    for index, commit in enumerate(history):\n        if not isinstance(commit, (list, tuple, set)):\n            raise TypeError(\"a commit must be a list, a tuple or a set\")\n        for name in commit:\n            if not isinstance(name, str) or not name:\n                raise ValueError(\"a class name must be a non-empty string\")\n            where.setdefault(name, set()).add(index)\n    names = sorted(where)\n    pairs = []\n    for i in range(len(names)):\n        for j in range(i + 1, len(names)):\n            a, b = names[i], names[j]\n            if where[a] == where[b] and len(where[a]) >= min_commits:\n                pairs.append((a, b))\n    return pairs\n",
+  "explanation": "Splitting a class is a cost: another file, another name, another thing to open. It pays only when the pieces change for different reasons. If two classes were touched by exactly the same commits, every time, they have behaved as **one** reason to change, and the split has bought nothing but indirection: the \"shotgun surgery\" of the lesson.\n\n\"Exactly the same set of commits\" is the strict test: if `A` also changes alone sometimes, it has a reason of its own and stays separate. The `min_commits` guard keeps one lucky commit from looking like a pattern. Treat the output as a list of questions for a human, not a command: a pair that changes together today may be split on purpose for a team boundary."
+}

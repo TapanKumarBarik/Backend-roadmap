@@ -1,20 +1,9 @@
-# 01 · Single Responsibility Principle (SRP)
+> **Track:** [34 · SOLID in Depth](../README.md) · **Part 1 of 6**
 
-> **Prerequisites:** [01 · Classes & Objects](../../01-classes-objects-and-oop-building-blocks/README.md) and the one-page [SOLID overview](../../04-solid-principles/README.md).  
-> **Reading time:** ~30 minutes  
-> **Audience:** developers who have heard "a class should do one thing" and want the real rule, with code to refactor and drills to practise
+# 34.1 · Single Responsibility Principle (SRP)
 
-> [!NOTE]
-> **In one line:** A class should have **one reason to change**. A reason to change is a person or team who can ask for a change, so *"who would ask for this to change?"* is the question that finds the seams.
-
-> [!TIP]
-> **Golden rule:** Do not count methods. Count the **groups of people** who would edit the class. Finance, operations and design should not be editing the same file.
-
-> [!TIP]
-> **Try it:** Take the quiz [SRP: Single Responsibility Principle](/practice/quiz/srp-single-responsibility/) first, without reading on. Then read this lesson and take it again.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Single Responsibility Principle (Python PDF)](/notes/lld-study-pack/solid-01-single-responsibility-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 34.1 · 30 minutes** · Prerequisites: [01 · Classes & Objects](../../01-classes-objects-and-oop-building-blocks/README.md) and the one-page [SOLID overview](../../04-solid-principles/README.md).
 
 > [!sixty]
 > 1. **SRP**: a class should have one reason to change.
@@ -23,7 +12,25 @@
 > 4. A good split makes each piece testable on its own.
 > 5. Do not split just to have small classes; split when reasons differ.
 
----
+## Roadmap
+
+SRP is the most quoted and most misread principle. "A class does one thing" is not the rule; the rule is **one reason to change**, and a reason to change is a person or team who can ask for it. This lecture shows how to find the seams in a class and when to stop cutting.
+
+After this lecture you will be able to:
+
+- name the actors who would change a class
+- split a class along its reasons to change
+- tell a real split from over-splitting into tiny classes
+- explain how SRP makes tests need fewer fakes
+- review a class for an SRP problem in an interview
+
+> [!key] **Count the groups of people who would edit the class, not the methods.** One actor per class is the target.
+
+> [!tip] **Try it:** Take the quiz [SRP: Single Responsibility Principle](/practice/quiz/srp-single-responsibility/) first, without reading on, then read this lecture and take it again.
+
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Single Responsibility Principle (Python PDF)](/notes/lld-study-pack/solid-01-single-responsibility-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 
 ## A puzzle: an invoice that did three jobs
 
@@ -88,7 +95,7 @@ Both designs produce the same result: the god class saved `[250]` and printed `T
 
 ---
 
-## 1. Roadmap
+## 1. Lesson map
 
 | Step | What you do | Section |
 | :--- | :--- | :--- |
@@ -505,6 +512,10 @@ A controller method that parses the request, applies business rules, runs SQL an
 
 ---
 
+## What you'd say in two minutes
+
+> "A class should have one reason to change, which means one actor who can ask for a change. I find the responsibilities by listing who would edit the class: finance, operations, design. If it is more than one group I split along those lines, but I do not split by method count, because tiny classes that always change together are shotgun surgery."
+
 ## 8. Cheat sheet
 
 | Idea | Remember |
@@ -517,7 +528,13 @@ A controller method that parses the request, applies business rules, runs SQL an
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[SRP: Readings That Compute, a Formatter That Prints](/practice/code/srp-readings-stats/):** split a class so the maths and the layout change separately.
+- **[SRP: Find the Hidden Classes by the Fields They Share](/practice/code/srp-cohesion-groups/):** group the methods of a class by the state they share.
+- **[SRP: Which Files Do Two Teams Keep Editing](/practice/code/srp-team-hot-spots/):** find the files that hold more than one reason to change.
+
+More practice on the same ideas:
 
 - **[SOLID SRP: Split Invoice Calculation, Storage & Formatting](/practice/code/python-solid-srp-invoice-split/):** split a god class.
 - **[Design Smell Report](/practice/code/smell-report/):** spot the smells.
@@ -530,6 +547,21 @@ For more practice, take the full quiz set [SOLID in depth: single responsibility
 
 ---
 
+## Check yourself
+
+> [!check]
+> - I can name the actors who would change a class
+> - I can split a class along its reasons to change
+> - I can tell a real split from over-splitting into tiny classes
+> - I can explain how SRP makes tests need fewer fakes
+> - I can review a class for an SRP problem in an interview
+
+## Go deeper on the site
+
+- [34.2 · Open/Closed Principle (OCP)](../02-open-closed-principle/README.md): the next lecture
+- [Quiz: SRP, single responsibility](/practice/quiz/solid-in-depth-srp/)
+- [Track 34 overview](../README.md)
+
 ## Further reading
 
 - Robert C. Martin, *Clean Architecture* (2017), chapter 7, "SRP: The Single Responsibility Principle".
@@ -537,4 +569,4 @@ For more practice, take the full quiz set [SOLID in depth: single responsibility
 
 ## Next
 
-[02 · Open/Closed Principle](../02-open-closed-principle/README.md)
+**[34.2 · Open/Closed Principle (OCP)](../02-open-closed-principle/README.md)**: adding a case without reopening tested code.

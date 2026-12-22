@@ -1,20 +1,9 @@
-# 02 · Open/Closed Principle (OCP)
+> **Track:** [34 · SOLID in Depth](../README.md) · **Part 2 of 6**
 
-> **Prerequisites:** [01 · Single Responsibility Principle](../01-single-responsibility-principle/README.md).  
-> **Reading time:** ~30 minutes  
-> **Audience:** developers who keep adding `else if` branches to the same method and want to know how to stop
+# 34.2 · Open/Closed Principle (OCP)
 
-> [!NOTE]
-> **In one line:** Code should be **open for extension and closed for modification**: a new case is a new class you add, not a stable, tested method you reopen.
-
-> [!TIP]
-> **Golden rule:** If adding the next variant means editing a method that already works, ask whether the variants could sit behind one interface. If the next variant will probably never come, leave the code alone.
-
-> [!TIP]
-> **Try it:** Take the quiz [OCP: Open/Closed Principle](/practice/quiz/ocp-open-closed/) before and after this lesson.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Open-Closed Principle (Python PDF)](/notes/lld-study-pack/solid-02-open-closed-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 34.2 · 30 minutes** · Prerequisites: [01 · Single Responsibility Principle](../01-single-responsibility-principle/README.md).
 
 > [!sixty]
 > 1. **OCP**: open for extension, closed for modification.
@@ -23,7 +12,25 @@
 > 4. Decide how an unknown kind fails.
 > 5. Do not build the extension point before you see variation.
 
----
+## Roadmap
+
+Every sprint someone adds one more `elif` to the same method, and the method that worked yesterday is reopened and retested. OCP says the next case should be code you **add**, not code you edit. This lecture shows the registry and strategy fixes and the price of them.
+
+After this lecture you will be able to:
+
+- spot the method that grows with every new case
+- add a case by adding a class or a registry entry
+- say what "open" and "closed" each mean
+- name the cost of an abstraction built too early
+- decide when a plain `if` is the better answer
+
+> [!key] **A new case should be a new class or entry, not an edit to tested code.** Only open the variation that really changes.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Open-Closed Principle (Python PDF)](/notes/lld-study-pack/solid-02-open-closed-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 
 ## A puzzle: adding half-price without editing
 
@@ -71,7 +78,7 @@ Both give `180` for ten percent of 200. After `RULES["half"] = ...` the table ve
 
 ---
 
-## 1. Roadmap
+## 1. Lesson map
 
 | Step | What you do | Section |
 | :--- | :--- | :--- |
@@ -438,6 +445,10 @@ SRP separates the reasons to change into classes. OCP makes it cheap to add a ne
 
 ---
 
+## What you'd say in two minutes
+
+> "Open/closed means a module is open for extension and closed for modification: a new case is something I add, not a tested method I reopen. I put the varying behaviour behind one interface or a registry. The cost is more indirection, so I do it for the variation that has already changed twice and leave a stable `if` alone."
+
 ## 8. Cheat sheet
 
 | Idea | Remember |
@@ -450,7 +461,13 @@ SRP separates the reasons to change into classes. OCP makes it cheap to add a ne
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[OCP: A Validator You Extend by Adding a Check](/practice/code/ocp-validator-pipeline/):** a new rule is one more `add`, never an edit.
+- **[OCP: Exporters That Register Themselves](/practice/code/ocp-auto-register-exporters/):** a new format is a new subclass, with no list to edit.
+- **[OCP: A Rule Engine Ordered by Priority](/practice/code/ocp-priority-rule-engine/):** rules slot in anywhere without touching the engine.
+
+More practice on the same ideas:
 
 - **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** extend by registering.
 - **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** strategies instead of a ladder.
@@ -463,6 +480,22 @@ For more practice, take the full quiz set [SOLID in depth: open/closed](/practic
 
 ---
 
+## Check yourself
+
+> [!check]
+> - I can spot the method that grows with every new case
+> - I can add a case by adding a class or a registry entry
+> - I can say what "open" and "closed" each mean
+> - I can name the cost of an abstraction built too early
+> - I can decide when a plain `if` is the better answer
+
+## Go deeper on the site
+
+- [34.1 · Single Responsibility Principle (SRP)](../01-single-responsibility-principle/README.md): the previous lecture
+- [34.3 · Liskov Substitution Principle (LSP)](../03-liskov-substitution-principle/README.md): the next lecture
+- [Quiz: OCP, open and closed](/practice/quiz/solid-in-depth-ocp/)
+- [Track 34 overview](../README.md)
+
 ## Further reading
 
 - Bertrand Meyer, *Object-Oriented Software Construction* (1988), the original statement of the principle.
@@ -470,4 +503,4 @@ For more practice, take the full quiz set [SOLID in depth: open/closed](/practic
 
 ## Next
 
-[03 · Liskov Substitution Principle](../03-liskov-substitution-principle/README.md)
+**[34.3 · Liskov Substitution Principle (LSP)](../03-liskov-substitution-principle/README.md)**: when a subclass may stand in for its parent.

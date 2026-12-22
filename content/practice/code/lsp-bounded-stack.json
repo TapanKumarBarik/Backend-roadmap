@@ -1,0 +1,52 @@
+{
+  "title": "LSP: A Bounded Stack That Never Refuses a Push",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/03-liskov-substitution-principle/README.md",
+  "description": "Subclass Stack as BoundedStack without strengthening the contract: push never raises, so a full stack drops its oldest item instead of refusing.",
+  "related": [
+    {
+      "slug": "lsp-substitution-checker",
+      "why": "Check a subclass against a contract."
+    },
+    {
+      "slug": "lru-cache",
+      "why": "Another structure that drops its oldest entry."
+    }
+  ],
+  "statement": "Code written for `Stack` calls `push` and expects it to work. A `BoundedStack` that **raises when full** would break that code, which is exactly what Liskov forbids. Write both classes so the child keeps the parent's promises.\n\n**`Stack`**\n\n- `push(x)`: adds `x` (any value, including `None`); it never raises.\n- `pop()`: removes and returns the most recently pushed item; on an empty stack raise `IndexError`.\n- `peek()`: returns the top without removing it; `IndexError` when empty.\n- `size()`: the number of items.\n\n**`BoundedStack(Stack)`**\n\n- `BoundedStack(limit)`: `limit` must be an `int` that is not a `bool` (`TypeError`) and at least 1 (`ValueError`).\n- It is a `Stack` in every other respect. When a push would make the stack larger than `limit`, it **drops the oldest item** (the bottom) so the newest `limit` items remain. `push` still never raises.\n\n**Example**\n\n```python\nb = BoundedStack(2)\nfor x in (1, 2, 3):\n    b.push(x)\nb.size(), b.pop(), b.pop()      # (2, 3, 2)\n```",
+  "starter": "class Stack:\n    ...\n\n\nclass BoundedStack(Stack):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef contract(s):\n    assert s.size() == 0\n    assert raises(IndexError, s.pop) and raises(IndexError, s.peek)\n    s.push(1)\n    s.push(2)\n    assert s.size() == 2 and s.peek() == 2 and s.size() == 2\n    assert s.pop() == 2 and s.size() == 1 and s.peek() == 1\n    s.push(None)\n    assert s.peek() is None and s.size() == 2\n    assert s.pop() is None and s.pop() == 1\n    assert s.size() == 0 and raises(IndexError, s.pop)\n    assert s.push(\"again\") is None and s.pop() == \"again\"\ncontract(Stack())\ncontract(BoundedStack(5))\ncontract(BoundedStack(2))",
+    "assert isinstance(BoundedStack(3), Stack)",
+    "b = BoundedStack(3)\nfor x in range(1, 6):\n    assert b.push(x) is None",
+    "assert b.size() == 3 and b.peek() == 5",
+    "assert [b.pop(), b.pop(), b.pop()] == [5, 4, 3]",
+    "assert b.size() == 0 and raises(IndexError, b.pop)",
+    "one = BoundedStack(1)\none.push(\"a\")\none.push(\"b\")",
+    "assert one.size() == 1 and one.peek() == \"b\" and one.pop() == \"b\" and raises(IndexError, one.pop)",
+    "c = BoundedStack(3)\nc.push(1)\nc.push(2)",
+    "assert c.size() == 2",
+    "c.push(3)",
+    "assert c.size() == 3",
+    "c.pop()\nc.push(9)",
+    "assert c.size() == 3 and c.pop() == 9 and c.pop() == 2 and c.pop() == 1",
+    "d = BoundedStack(2)\nd.push(\"x\")\nd.push(\"y\")\nd.push(\"z\")\nd.pop()",
+    "assert d.size() == 1 and d.peek() == \"y\"",
+    "s1, s2 = Stack(), Stack()\ns1.push(1)",
+    "assert s2.size() == 0 and s1.size() == 1",
+    "t1, t2 = BoundedStack(2), BoundedStack(2)\nt1.push(1)",
+    "assert t2.size() == 0",
+    "assert raises(ValueError, BoundedStack, 0) and raises(ValueError, BoundedStack, -3)",
+    "assert raises(TypeError, BoundedStack, True) and raises(TypeError, BoundedStack, 2.5) and raises(TypeError, BoundedStack, \"3\") and raises(TypeError, BoundedStack, None)",
+    "big = Stack()\nfor x in range(1000):\n    big.push(x)",
+    "assert big.size() == 1000 and big.pop() == 999"
+  ],
+  "hints": [
+    "The child only needs to override `push`: call the parent's `push`, then trim.",
+    "Trim from the bottom of the list (`del self._items[0]`) so the newest items stay.",
+    "Validate `limit` with `type(limit) is not int` first, so `True` is rejected."
+  ],
+  "solution": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, x):\n        self._items.append(x)\n\n    def pop(self):\n        if not self._items:\n            raise IndexError(\"pop from an empty stack\")\n        return self._items.pop()\n\n    def peek(self):\n        if not self._items:\n            raise IndexError(\"peek at an empty stack\")\n        return self._items[-1]\n\n    def size(self):\n        return len(self._items)\n\n\nclass BoundedStack(Stack):\n    def __init__(self, limit):\n        if type(limit) is not int:\n            raise TypeError(\"limit must be an int\")\n        if limit < 1:\n            raise ValueError(\"limit must be at least 1\")\n        super().__init__()\n        self._limit = limit\n\n    def push(self, x):\n        super().push(x)\n        if len(self._items) > self._limit:\n            del self._items[0]\n",
+  "explanation": "The base class made a promise: `push` always works. A bounded child that raises `OverflowError` when full would **strengthen the precondition** (callers must now check capacity first), and every function written against `Stack` would need an `isinstance` check to stay safe. Dropping the oldest item keeps the promise that `push` succeeds and the newest item is on top.\n\nIt is an honest trade: the child is allowed to forget old items because \"keep everything\" was never in the parent's contract, only \"pop returns the latest push\". If a caller truly needs everything kept, a bounded stack is the wrong type for that caller, and the fix is not to subclass but to ask for a type with a different promise."
+}

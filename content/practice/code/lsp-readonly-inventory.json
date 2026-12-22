@@ -1,0 +1,62 @@
+{
+  "title": "LSP: Read-Only Base, Editable Child",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/34-solid-in-depth/03-liskov-substitution-principle/README.md",
+  "description": "Put the read methods in the base class and the write methods in the child, so code that only reads works with both and nothing has to raise NotImplementedError.",
+  "related": [
+    {
+      "slug": "python-solid-lsp-shapes",
+      "why": "Another hierarchy fixed by moving methods down."
+    },
+    {
+      "slug": "python-solid-isp-role-protocols",
+      "why": "Roles instead of one fat base."
+    }
+  ],
+  "statement": "If an `Inventory` base class had `add` and a read-only snapshot subclass raised in `add`, every caller would have to ask which kind it holds. Fix the hierarchy by putting only the **read** operations in the base.\n\n**`Inventory`** (read only)\n\n- `Inventory(counts=None)`: `counts` is `None` or a dict from item name (non-empty string, else `ValueError`) to a count (an `int`, not a `bool`, else `TypeError`; at least 1, else `ValueError`). The constructor copies what it is given.\n- `count(item)`: how many of `item`; `0` for an item that is not there.\n- `items()`: the item names, sorted.\n- `total()`: the sum of all counts.\n\n**`EditableInventory(Inventory)`**\n\n- `add(item, n=1)`: `item` a non-empty string (`ValueError`), `n` an `int` that is not a `bool` (`TypeError`), at least 1 (`ValueError`).\n- `remove(item, n=1)`: same checks on `n`; removing more than is there raises `ValueError` and changes nothing. An item whose count reaches 0 disappears from `items()`.\n- `snapshot()`: returns a plain `Inventory` copy that later edits do **not** change.\n\n**`summary(inv)`**: takes any `Inventory` and returns a sorted list of `\"item:count\"` strings, using only the base class's read methods.\n\n`Inventory` itself must not have `add` or `remove`.",
+  "starter": "class Inventory:\n    ...\n\n\nclass EditableInventory(Inventory):\n    ...\n\n\ndef summary(inv):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nbase = Inventory({\"pear\": 1, \"apple\": 2})",
+    "assert base.count(\"apple\") == 2 and base.count(\"pear\") == 1 and base.count(\"fig\") == 0",
+    "assert base.items() == [\"apple\", \"pear\"] and base.total() == 3",
+    "assert Inventory().items() == [] and Inventory().total() == 0 and Inventory(None).count(\"x\") == 0 and Inventory({}).items() == []",
+    "src = {\"a\": 1}\ncopy_of = Inventory(src)\nsrc[\"a\"] = 99\nsrc[\"b\"] = 5",
+    "assert copy_of.count(\"a\") == 1 and copy_of.items() == [\"a\"]",
+    "assert not hasattr(Inventory, \"add\") and not hasattr(Inventory(), \"remove\") and not hasattr(Inventory, \"snapshot\")",
+    "assert summary(base) == [\"apple:2\", \"pear:1\"] and summary(Inventory()) == []",
+    "e = EditableInventory({\"apple\": 2})",
+    "assert isinstance(e, Inventory) and e.count(\"apple\") == 2",
+    "e.add(\"pear\")\ne.add(\"pear\", 3)\ne.add(\"fig\", 2)",
+    "assert e.count(\"pear\") == 4 and e.items() == [\"apple\", \"fig\", \"pear\"] and e.total() == 8",
+    "assert summary(e) == [\"apple:2\", \"fig:2\", \"pear:4\"]",
+    "e.remove(\"pear\", 3)",
+    "assert e.count(\"pear\") == 1",
+    "e.add(\"pear\", 3)\ne.remove(\"pear\", 4)",
+    "assert e.items() == [\"apple\", \"fig\"] and e.count(\"pear\") == 0 and e.total() == 4",
+    "e.remove(\"apple\")",
+    "assert e.count(\"apple\") == 1",
+    "assert raises(ValueError, e.remove, \"apple\", 2) and e.count(\"apple\") == 1",
+    "assert raises(ValueError, e.remove, \"kiwi\") and raises(ValueError, e.remove, \"kiwi\", 1) and e.items() == [\"apple\", \"fig\"]",
+    "snap = e.snapshot()\ne.add(\"apple\", 10)\ne.remove(\"fig\", 2)",
+    "assert type(snap) is Inventory and snap.items() == [\"apple\", \"fig\"] and snap.count(\"apple\") == 1 and snap.count(\"fig\") == 2",
+    "assert summary(snap) == [\"apple:1\", \"fig:2\"] and summary(e) == [\"apple:11\"]",
+    "assert not hasattr(snap, \"add\")",
+    "e2 = EditableInventory()\ne2.add(\"x\")",
+    "assert EditableInventory().total() == 0 and e2.total() == 1",
+    "assert raises(ValueError, Inventory, {\"\": 1}) and raises(ValueError, Inventory, {3: 1}) and raises(ValueError, Inventory, {\"a\": 0}) and raises(ValueError, Inventory, {\"a\": -2})",
+    "assert raises(TypeError, Inventory, {\"a\": True}) and raises(TypeError, Inventory, {\"a\": 1.5}) and raises(TypeError, Inventory, {\"a\": \"2\"})",
+    "assert raises(ValueError, e.add, \"\", 1) and raises(ValueError, e.add, 5, 1) and raises(ValueError, e.add, \"z\", 0) and raises(ValueError, e.add, \"z\", -1)",
+    "assert raises(TypeError, e.add, \"z\", True) and raises(TypeError, e.add, \"z\", 1.0) and raises(TypeError, e.add, \"z\", \"1\")",
+    "assert raises(ValueError, e.remove, \"apple\", 0) and raises(TypeError, e.remove, \"apple\", True) and raises(TypeError, e.remove, \"apple\", 0.5)",
+    "assert e.count(\"z\") == 0 and e.count(\"apple\") == 11",
+    "assert [summary(x) for x in (Inventory({\"k\": 1}), EditableInventory({\"k\": 1}))] == [[\"k:1\"], [\"k:1\"]]"
+  ],
+  "hints": [
+    "Only the read methods go in `Inventory`; `add`, `remove` and `snapshot` belong to the child.",
+    "Copy the dict you are given, and again in `snapshot`, so nobody shares your storage.",
+    "Check `n > have` before changing anything, so a failed `remove` changes nothing."
+  ],
+  "solution": "class Inventory:\n    def __init__(self, counts=None):\n        self._counts = {}\n        for item, n in (counts or {}).items():\n            self._check_item(item)\n            self._check_n(n)\n            self._counts[item] = n\n\n    @staticmethod\n    def _check_item(item):\n        if not isinstance(item, str) or not item:\n            raise ValueError(\"item must be a non-empty string\")\n\n    @staticmethod\n    def _check_n(n):\n        if type(n) is not int:\n            raise TypeError(\"count must be an int\")\n        if n < 1:\n            raise ValueError(\"count must be at least 1\")\n\n    def count(self, item):\n        return self._counts.get(item, 0)\n\n    def items(self):\n        return sorted(self._counts)\n\n    def total(self):\n        return sum(self._counts.values())\n\n\nclass EditableInventory(Inventory):\n    def add(self, item, n=1):\n        self._check_item(item)\n        self._check_n(n)\n        self._counts[item] = self.count(item) + n\n\n    def remove(self, item, n=1):\n        self._check_item(item)\n        self._check_n(n)\n        have = self.count(item)\n        if n > have:\n            raise ValueError(\"not enough \" + item)\n        if n == have:\n            del self._counts[item]\n        else:\n            self._counts[item] = have - n\n\n    def snapshot(self):\n        return Inventory(self._counts)\n\n\ndef summary(inv):\n    return [item + \":\" + str(inv.count(item)) for item in inv.items()]\n",
+  "explanation": "The unsafe design is a base class with `add` and `remove` and a \"frozen\" child that raises in them. Any function that takes an `Inventory` might hit that exception, so callers start writing `isinstance` checks, which is the smell Liskov warns about. The fix is to **put in the base only what every child can honour**: reading. `summary` accepts an `Inventory` and works for the editable child and for the plain snapshot, because it uses nothing but `count` and `items`.\n\nWriting is a stronger capability, so it lives in the child that can really do it, and `snapshot` hands back the weaker type. Moving methods down the hierarchy costs nothing at run time and removes every `NotImplementedError` from the design."
+}

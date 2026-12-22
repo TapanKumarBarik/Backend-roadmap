@@ -1,0 +1,68 @@
+{
+  "title": "DIP: A Cache That Is Handed the Clock",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/05-dependency-inversion-principle/README.md",
+  "description": "Build a time-to-live cache that never calls time.time() itself: it takes a clock function, so a test moves time by assigning a number.",
+  "related": [
+    {
+      "slug": "static-injected-clock",
+      "why": "Another class that is handed its clock."
+    },
+    {
+      "slug": "di-rate-limiter-injected-clock",
+      "why": "The same idea in a rate limiter."
+    }
+  ],
+  "statement": "A cache that calls `time.time()` inside cannot be tested without sleeping. Make time a **dependency**: the cache is given a `clock`, a function that returns the current time as a number.\n\n`TtlCache(clock, ttl)`\n\n- `clock` must be callable (`TypeError`). `ttl` must be an `int` or `float` that is not a `bool` (`TypeError`) and greater than 0 (`ValueError`).\n- `set(key, value, ttl=None)`: stores the value, which expires `ttl` after **now**. A `ttl` given here replaces the default for this key, with the same checks. Setting a key again replaces the value and restarts its time.\n- `get(key, default=None)`: the value, or `default` if the key is missing or **expired**. An entry is expired when `clock() >= stored_at + ttl` (the exact moment of expiry already counts as expired). Reading an expired key removes it.\n- `len(cache)`: the number of entries that are **not** expired.\n- `purge()`: removes every expired entry and returns how many it removed.\n\nThe cache must use only the `clock` it was given.\n\n**Example**\n\n```python\nnow = [0]\ncache = TtlCache(lambda: now[0], ttl=10)\ncache.set(\"a\", 1)\nnow[0] = 9;  cache.get(\"a\")     # 1\nnow[0] = 10; cache.get(\"a\")     # None\n```",
+  "starter": "class TtlCache:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Clock:\n    def __init__(self, now=0):\n        self.now = now\n\n    def __call__(self):\n        return self.now\nclock = Clock()\nc = TtlCache(clock, ttl=10)",
+    "assert len(c) == 0 and c.get(\"a\") is None and c.get(\"a\", \"d\") == \"d\" and c.purge() == 0",
+    "assert c.set(\"a\", 1) is None",
+    "assert c.get(\"a\") == 1 and len(c) == 1",
+    "clock.now = 9",
+    "assert c.get(\"a\") == 1 and len(c) == 1",
+    "clock.now = 10",
+    "assert c.get(\"a\") is None and c.get(\"a\", \"gone\") == \"gone\" and len(c) == 0",
+    "clock.now = 20\nc.set(\"b\", 2)\nclock.now = 25\nc.set(\"b\", 22)\nclock.now = 31",
+    "assert c.get(\"b\") == 22",
+    "clock.now = 35",
+    "assert c.get(\"b\") is None",
+    "clock.now = 100\nc.set(\"short\", \"s\", ttl=2)\nc.set(\"long\", \"l\", ttl=50)\nc.set(\"plain\", \"p\")\nclock.now = 101",
+    "assert c.get(\"short\") == \"s\" and c.get(\"long\") == \"l\" and c.get(\"plain\") == \"p\" and len(c) == 3",
+    "clock.now = 102",
+    "assert c.get(\"short\") is None and c.get(\"long\") == \"l\" and c.get(\"plain\") == \"p\" and len(c) == 2",
+    "clock.now = 110",
+    "assert c.get(\"plain\") is None and c.get(\"long\") == \"l\"",
+    "c.set(\"zero\", 0)\nc.set(\"none\", None)\nc.set(\"empty\", \"\")",
+    "assert c.get(\"zero\", \"d\") == 0 and c.get(\"empty\", \"d\") == \"\" and c.get(\"none\", \"d\") is None",
+    "assert len(c) == 4",
+    "clock.now = 150\nc.set(\"p1\", 1)\nc.set(\"p2\", 2)\nc.set(\"p3\", 3, ttl=100)\nclock.now = 160",
+    "assert c.purge() == 6 and c.purge() == 0",
+    "assert len(c) == 1 and c.get(\"p3\") == 3",
+    "d = TtlCache(Clock(5), ttl=1.5)\nd.set(\"k\", \"v\")",
+    "assert d.get(\"k\") == \"v\"",
+    "e_clock = Clock(0)\ne = TtlCache(e_clock, 0.5)\ne.set(\"k\", 1)\ne_clock.now = 0.5",
+    "assert e.get(\"k\") is None",
+    "f_clock = Clock(0)\nf = TtlCache(f_clock, 10)\nf.set(\"x\", 1)\nf.set(\"y\", 2, ttl=3)\nf_clock.now = 5",
+    "assert f.purge() == 1 and f.get(\"x\") == 1 and len(f) == 1",
+    "assert f.purge() == 0",
+    "h_clock = Clock(0)\nh = TtlCache(h_clock, 50)\nh.set(\"a\", 1, ttl=5)\nh.set(\"b\", 2)\nh_clock.now = 10",
+    "assert len(h) == 1 and h.get(\"b\") == 2",
+    "g_clock = Clock(0)\ng1, g2 = TtlCache(g_clock, 10), TtlCache(g_clock, 10)\ng1.set(\"only\", 1)",
+    "assert g2.get(\"only\") is None and len(g2) == 0 and len(g1) == 1",
+    "assert raises(TypeError, TtlCache, \"clock\", 10) and raises(TypeError, TtlCache, None, 10)",
+    "assert raises(TypeError, TtlCache, clock, \"10\") and raises(TypeError, TtlCache, clock, True) and raises(TypeError, TtlCache, clock, None)",
+    "assert raises(ValueError, TtlCache, clock, 0) and raises(ValueError, TtlCache, clock, -1) and raises(ValueError, TtlCache, clock, 0.0)",
+    "assert raises(ValueError, c.set, \"k\", 1, 0) and raises(ValueError, c.set, \"k\", 1, -5) and raises(TypeError, c.set, \"k\", 1, \"9\") and raises(TypeError, c.set, \"k\", 1, True)",
+    "assert c.get(\"k\") is None"
+  ],
+  "hints": [
+    "Store the expiry time (`clock() + ttl`) with each value, and compare `clock() >= expiry`.",
+    "Make one helper that returns a live entry or removes an expired one; `get`, `len` and `purge` can all use it.",
+    "Validate `ttl` in one place and use it both in the constructor and in `set`."
+  ],
+  "solution": "class TtlCache:\n    def __init__(self, clock, ttl):\n        if not callable(clock):\n            raise TypeError(\"clock must be callable\")\n        self._clock = clock\n        self._ttl = self._check_ttl(ttl)\n        self._data = {}\n\n    @staticmethod\n    def _check_ttl(ttl):\n        if type(ttl) not in (int, float):\n            raise TypeError(\"ttl must be a number\")\n        if ttl <= 0:\n            raise ValueError(\"ttl must be positive\")\n        return ttl\n\n    def set(self, key, value, ttl=None):\n        life = self._ttl if ttl is None else self._check_ttl(ttl)\n        self._data[key] = (value, self._clock() + life)\n\n    def _live(self, key):\n        entry = self._data.get(key)\n        if entry is None:\n            return None\n        if self._clock() >= entry[1]:\n            del self._data[key]\n            return None\n        return entry\n\n    def get(self, key, default=None):\n        entry = self._live(key)\n        return default if entry is None else entry[0]\n\n    def __len__(self):\n        return sum(1 for key in list(self._data) if self._live(key) is not None)\n\n    def purge(self):\n        removed = 0\n        for key in list(self._data):\n            if self._live(key) is None:\n                removed += 1\n        return removed\n",
+  "explanation": "If the cache called `time.time()` itself, the only way to test expiry would be `sleep(10)`, and the result would depend on how loaded the machine is. The cache needs **time**, not the module that happens to provide it, so it asks for a `clock` function in the constructor. In production you pass `time.monotonic`; in a test you pass a few lines that return a number you control, and a ten-second expiry takes a microsecond.\n\nThat is the whole of Dependency Inversion for this class: the policy (\"an entry lives for `ttl`\") depends on an abstraction it defines (\"something I can call to get the time\"), and the real clock is plugged in from outside. Note the boundary rule is part of the policy and needs a test of its own: an entry is dead **at** `stored_at + ttl`, not after it."
+}

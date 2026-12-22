@@ -1,0 +1,49 @@
+{
+  "title": "ISP: Cut a Fat Interface by Who Uses Each Method",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/04-interface-segregation-principle/README.md",
+  "description": "Given an interface and which methods each client calls, group the methods used by exactly the same clients into roles, and list the methods nobody uses.",
+  "related": [
+    {
+      "slug": "python-solid-isp-role-protocols",
+      "why": "Write the role interfaces this function suggests."
+    },
+    {
+      "slug": "smell-report",
+      "why": "Another report about design smells."
+    }
+  ],
+  "statement": "A fat interface is cut by its **callers**, not by taste: methods that are used by exactly the same set of clients belong in one role.\n\nWrite `segregate(interface, usage)`.\n\n- `interface` is a list or tuple of method names (non-empty strings, no repeats).\n- `usage` is a dict from a client name (non-empty string) to the collection of method names that client calls.\n- Return a list of roles. Each role is a pair `(methods, clients)`: `methods` is a sorted list of the methods in that role, `clients` is a sorted list of the clients that use **all** of them. Two methods are in the same role exactly when the same set of clients uses them.\n- A method nobody uses forms a role with `clients == []` (and it shares that role with every other unused method).\n- Order the roles by their first (smallest) method name.\n\nRaise `TypeError` if `interface` is not a list or tuple, `usage` is not a dict, or a client's methods are given as one string. Raise `ValueError` for a repeated or non-string or empty name, or for a method in `usage` that is not in `interface`.\n\n**Example**\n\n```python\niface = [\"read\", \"write\", \"delete\", \"export\"]\nuse = {\"viewer\": [\"read\"], \"editor\": [\"read\", \"write\"], \"admin\": [\"read\", \"write\", \"delete\"]}\nsegregate(iface, use)\n# [(['delete'], ['admin']), (['export'], []), (['read'], ['admin', 'editor', 'viewer']), (['write'], ['admin', 'editor'])]\n```",
+  "starter": "def segregate(interface, usage):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\niface = [\"read\", \"write\", \"delete\", \"export\"]\nuse = {\"viewer\": [\"read\"], \"editor\": [\"read\", \"write\"], \"admin\": [\"read\", \"write\", \"delete\"]}",
+    "assert segregate(iface, use) == [([\"delete\"], [\"admin\"]), ([\"export\"], []), ([\"read\"], [\"admin\", \"editor\", \"viewer\"]), ([\"write\"], [\"admin\", \"editor\"])]",
+    "assert segregate([], {}) == []",
+    "assert segregate([\"a\"], {}) == [([\"a\"], [])]",
+    "assert segregate([\"a\", \"b\"], {\"c1\": [\"a\", \"b\"], \"c2\": [\"a\", \"b\"]}) == [([\"a\", \"b\"], [\"c1\", \"c2\"])]",
+    "assert segregate([\"b\", \"a\"], {\"c\": [\"a\", \"b\"]}) == [([\"a\", \"b\"], [\"c\"])]",
+    "assert segregate([\"z\", \"y\", \"x\", \"w\"], {\"p\": [\"z\", \"y\"], \"q\": [\"z\"]}) == [([\"w\", \"x\"], []), ([\"y\"], [\"p\"]), ([\"z\"], [\"p\", \"q\"])]",
+    "assert segregate([\"m\", \"n\"], {\"b\": [\"m\"], \"a\": [\"n\"]}) == [([\"m\"], [\"b\"]), ([\"n\"], [\"a\"])]",
+    "assert segregate([\"m\", \"n\", \"o\"], {\"a\": [\"m\", \"o\"], \"b\": [\"m\", \"o\"], \"c\": [\"n\"]}) == [([\"m\", \"o\"], [\"a\", \"b\"]), ([\"n\"], [\"c\"])]",
+    "assert segregate((\"a\", \"b\"), {\"x\": (\"a\",)}) == [([\"a\"], [\"x\"]), ([\"b\"], [])]",
+    "assert segregate([\"a\", \"b\"], {\"x\": [\"a\", \"a\"]}) == [([\"a\"], [\"x\"]), ([\"b\"], [])]",
+    "assert segregate([\"a\", \"b\"], {\"idle\": []}) == [([\"a\", \"b\"], [])]",
+    "assert segregate([\"a\", \"b\", \"c\"], {\"x\": {\"c\", \"a\"}, \"y\": {\"a\"}}) == [([\"a\"], [\"x\", \"y\"]), ([\"b\"], []), ([\"c\"], [\"x\"])]",
+    "big = [\"f1\", \"f2\", \"f3\", \"f4\"]",
+    "assert segregate(big, {\"s1\": [\"f1\", \"f2\"], \"s2\": [\"f3\"], \"s3\": [\"f2\", \"f3\"]}) == [([\"f1\"], [\"s1\"]), ([\"f2\"], [\"s1\", \"s3\"]), ([\"f3\"], [\"s2\", \"s3\"]), ([\"f4\"], [])]",
+    "assert raises(TypeError, segregate, \"ab\", {}) and raises(TypeError, segregate, None, {}) and raises(TypeError, segregate, {\"a\"}, {})",
+    "assert raises(TypeError, segregate, [\"a\"], [(\"c\", [\"a\"])]) and raises(TypeError, segregate, [\"a\"], None)",
+    "assert raises(TypeError, segregate, [\"a\", \"b\"], {\"c\": \"ab\"})",
+    "assert raises(ValueError, segregate, [\"a\", \"a\"], {}) and raises(ValueError, segregate, [\"a\", \"\"], {}) and raises(ValueError, segregate, [\"a\", 3], {})",
+    "assert raises(ValueError, segregate, [\"a\"], {\"\": [\"a\"]}) and raises(ValueError, segregate, [\"a\"], {3: [\"a\"]})",
+    "assert raises(ValueError, segregate, [\"a\"], {\"c\": [\"zzz\"]}) and raises(ValueError, segregate, [\"a\"], {\"c\": [\"a\", \"zzz\"]})"
+  ],
+  "hints": [
+    "Build `users[method] = set of clients` first.",
+    "Group methods in a dict keyed by `frozenset(users[method])`.",
+    "Sort the methods and the clients inside each role, then sort the roles by their first method."
+  ],
+  "solution": "def segregate(interface, usage):\n    if not isinstance(interface, (list, tuple)):\n        raise TypeError(\"interface must be a list or a tuple\")\n    if not isinstance(usage, dict):\n        raise TypeError(\"usage must be a dict\")\n    for name in interface:\n        if not isinstance(name, str) or not name:\n            raise ValueError(\"a method name must be a non-empty string\")\n    if len(set(interface)) != len(interface):\n        raise ValueError(\"a method name is repeated\")\n    users = {name: set() for name in interface}\n    for client, methods in usage.items():\n        if not isinstance(client, str) or not client:\n            raise ValueError(\"a client name must be a non-empty string\")\n        if isinstance(methods, str):\n            raise TypeError(\"a client's methods must be a collection of names\")\n        for method in methods:\n            if method not in users:\n                raise ValueError(\"unknown method \" + str(method))\n            users[method].add(client)\n    groups = {}\n    for name in interface:\n        groups.setdefault(frozenset(users[name]), []).append(name)\n    roles = [(sorted(methods), sorted(clients)) for clients, methods in groups.items()]\n    roles.sort(key=lambda role: role[0][0])\n    return roles\n",
+  "explanation": "This is Interface Segregation as a computation. A client that calls only `read` depends on `write` and `delete` for nothing if they live in the same interface, and it breaks when they change. The cut that removes every unnecessary dependency is: **methods used by exactly the same clients stay together**; any other split would leave some client depending on a method it never calls.\n\nGrouping by the *set of users* does that in one pass: build, for each method, the set of clients that call it, then group methods whose sets are equal. The unused methods all have the empty set, so they land in one role with no clients: a prompt to ask whether they should exist at all. The roles you get (`read`, `write`, `delete`) can still be composed back on one class, so segregating costs the implementer nothing."
+}

@@ -2,11 +2,8 @@
 
 # 37.1 · In-Memory Pub-Sub Broker (Topics, Subscribers & Offsets)
 
-> **Prerequisites:** [10 · Concurrency-Safe Design](../../10-concurrency-safe-design/README.md)  
-> **Reading time:** ~25 minutes
-
-> [!TIP]
-> **The Golden Rule:** Decouple **Publishers** from **Subscribers** using **per-subscriber bounded queues** and isolated worker loops so a slow or crashing consumer never blocks `publish()` or starves healthy subscribers. Snapshot subscriber lists under a short lock, deliver *outside* the lock, and track integer **offsets** against an append-only topic log if replay is required.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 37.1 · 25 minutes** · Prerequisites: [10 · Concurrency-Safe Design](../../10-concurrency-safe-design/README.md).
 
 > [!sixty]
 > 1. A bus maps a **topic** to a list of subscribers; `publish` calls each one.
@@ -15,7 +12,22 @@
 > 4. Publishing to a topic with no subscribers is not an error.
 > 5. For slow handlers, give each subscriber its own queue so one cannot hold up the rest.
 
----
+## Roadmap
+
+Pub-sub decouples the code that says something happened from the code that reacts. The interview risk is not the happy path, it is **one slow or failing subscriber**. This lecture builds topics and delivery, then isolates consumers so one bad handler cannot hurt the rest.
+
+After this lecture you will be able to:
+
+- map topics to subscribers and publish to each
+- iterate over a copy so handlers can unsubscribe safely
+- isolate a failing subscriber and keep delivering
+- give slow consumers their own bounded queue
+- replay from an append-only log with offsets
+
+> [!key] **Publishers know topics, not subscribers; one bad subscriber must not stop the others.** Deliver from a snapshot, outside the lock.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
 
 ## A puzzle: a subscriber that raised
 
@@ -363,7 +375,13 @@ public sealed class InMemoryBroker
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Pub-Sub: Match a Topic Against a Wildcard Pattern](/practice/code/pubsub-topic-matcher/):** `*` is one segment, `#` is any number.
+- **[Pub-Sub: An Append-Only Log With Consumer Offsets](/practice/code/pubsub-offset-log/):** poll, commit, seek and lag.
+- **[Pub-Sub: Deliver From a Snapshot and Keep the Errors Apart](/practice/code/pubsub-snapshot-delivery/):** a handler may unsubscribe during delivery.
+
+More practice on the same ideas:
 
 - **[Publish-Subscribe Broker](/practice/code/lld-pubsub-broker/):** topics, subscribe and publish.
 - **[Publish-Subscribe Event Bus](/practice/code/observer-event-bus/):** the Observer pattern.
@@ -374,4 +392,41 @@ For more practice, take the full quiz set [In-memory pub/sub: topics and subscri
 
 ---
 
-**Next:** [37.2 · Task Scheduler](../02-task-scheduler/README.md)
+## What you'd say in two minutes
+
+> "A broker maps a topic to subscribers and publish calls each one. I loop over a copy of the list so a handler can subscribe or unsubscribe while delivery runs, and I catch errors per subscriber so one failure does not stop the rest. For slow consumers I give each its own bounded queue, and for replay I keep an append-only log with an offset per consumer."
+
+## One-page cheat sheet
+
+```text
+PUBSUB   topic -> [subscribers]; publish(topic, msg)
+Safe     iterate a COPY; deliver outside the lock
+Isolate  try/except per subscriber, record, continue
+Slow     one bounded queue + worker per subscriber
+Replay   append-only log + integer offset per consumer
+Empty    publish with no subscribers is not an error
+```
+
+## Check yourself
+
+> [!check]
+> - I can map topics to subscribers and publish to each
+> - I can iterate over a copy so handlers can unsubscribe safely
+> - I can isolate a failing subscriber and keep delivering
+> - I can give slow consumers their own bounded queue
+> - I can replay from an append-only log with offsets
+
+## Go deeper on the site
+
+- [37.2 · Delayed & Recurring Task Scheduler](../02-task-scheduler/README.md): the next lecture
+- [Quiz: in-memory pub-sub](/practice/quiz/lld-pubsub-isolation/)
+- [Track 37 overview](../README.md)
+
+## Further reading
+
+- [Microsoft Azure Architecture Center: Publisher-Subscriber pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/publisher-subscriber)
+- [RabbitMQ tutorial: Topics](https://www.rabbitmq.com/tutorials/tutorial-five-python)
+
+## Next
+
+**[37.2 · Delayed & Recurring Task Scheduler](../02-task-scheduler/README.md)**: a heap of timed tasks and a dispatcher.

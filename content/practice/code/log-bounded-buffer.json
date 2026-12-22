@@ -1,0 +1,62 @@
+{
+  "title": "Logging: A Bounded Buffer That Counts What It Drops",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/36-logging-framework-and-notification-service/01-logging-framework/README.md",
+  "description": "Put a fixed-size queue between the caller and a slow sink, with a policy for what to drop when it is full and a counter so the loss is visible.",
+  "related": [
+    {
+      "slug": "lld-logger-framework",
+      "why": "The logger that uses such a queue."
+    },
+    {
+      "slug": "lru-cache",
+      "why": "Another fixed-size structure that evicts."
+    }
+  ],
+  "statement": "When the sink is slow, the queue in front of it must be **bounded** and must **never block** the caller. Write `BoundedLogBuffer(capacity, policy=\"drop_new\")`.\n\n- `capacity` must be an `int` that is not a `bool` (`TypeError`) and at least 1 (`ValueError`). `policy` is `\"drop_new\"` or `\"drop_oldest\"` (`ValueError` otherwise).\n- `offer(line)`: `line` must be a string (`TypeError`). If there is room, store it and return `True`. If the buffer is full, count one dropped line and then:\n  - `\"drop_new\"`: refuse the new line and return `False`;\n  - `\"drop_oldest\"`: discard the oldest stored line, store the new one and return `True`.\n- `dropped`: the number of lines dropped so far (a plain attribute, starting at 0).\n- `drain(n=None)`: remove and return up to `n` lines **oldest first** (all of them when `n` is `None`). `n` must be an `int` of at least 0 (and not a `bool`), else `TypeError` / `ValueError`.\n- `len(buffer)`: the number of stored lines.\n\n**Example**\n\n```python\nb = BoundedLogBuffer(2, \"drop_oldest\")\nfor line in (\"a\", \"b\", \"c\"):\n    b.offer(line)\nb.drain(), b.dropped          # (['b', 'c'], 1)\n```",
+  "starter": "class BoundedLogBuffer:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nb = BoundedLogBuffer(2)",
+    "assert len(b) == 0 and b.dropped == 0 and b.drain() == []",
+    "assert b.offer(\"a\") is True and b.offer(\"b\") is True and len(b) == 2 and b.dropped == 0",
+    "assert b.offer(\"c\") is False and b.dropped == 1 and len(b) == 2",
+    "assert b.offer(\"d\") is False and b.dropped == 2",
+    "assert b.drain() == [\"a\", \"b\"] and len(b) == 0 and b.dropped == 2",
+    "assert b.offer(\"e\") is True and b.drain() == [\"e\"]",
+    "o = BoundedLogBuffer(2, \"drop_oldest\")",
+    "assert o.offer(\"a\") is True and o.offer(\"b\") is True and o.dropped == 0",
+    "assert o.offer(\"c\") is True and o.dropped == 1 and len(o) == 2",
+    "assert o.offer(\"d\") is True and o.dropped == 2",
+    "assert o.drain() == [\"c\", \"d\"] and o.dropped == 2 and len(o) == 0",
+    "one = BoundedLogBuffer(1, \"drop_oldest\")\none.offer(\"x\")\none.offer(\"y\")",
+    "assert one.drain() == [\"y\"] and one.dropped == 1",
+    "keep = BoundedLogBuffer(1)\nkeep.offer(\"x\")\nkeep.offer(\"y\")",
+    "assert keep.drain() == [\"x\"] and keep.dropped == 1",
+    "p = BoundedLogBuffer(5)\nfor i in range(5):\n    p.offer(\"l\" + str(i))",
+    "assert p.drain(2) == [\"l0\", \"l1\"] and len(p) == 3",
+    "assert p.drain(0) == [] and len(p) == 3",
+    "assert p.offer(\"l5\") is True and p.offer(\"l6\") is True and p.offer(\"l7\") is False and p.dropped == 1",
+    "assert p.drain(10) == [\"l2\", \"l3\", \"l4\", \"l5\", \"l6\"] and len(p) == 0",
+    "assert p.drain(3) == [] and p.drain() == []",
+    "q = BoundedLogBuffer(3, \"drop_oldest\")\nfor i in range(10):\n    q.offer(str(i))",
+    "assert q.dropped == 7 and q.drain(2) == [\"7\", \"8\"]",
+    "assert q.offer(\"a\") is True and q.offer(\"b\") is True and q.dropped == 7 and q.drain() == [\"9\", \"a\", \"b\"]",
+    "e = BoundedLogBuffer(2)",
+    "assert e.offer(\"\") is True and e.drain() == [\"\"]",
+    "x, y = BoundedLogBuffer(1), BoundedLogBuffer(1)\nx.offer(\"only\")\nx.offer(\"more\")",
+    "assert y.dropped == 0 and len(y) == 0 and x.dropped == 1",
+    "assert raises(TypeError, BoundedLogBuffer, \"3\") and raises(TypeError, BoundedLogBuffer, True) and raises(TypeError, BoundedLogBuffer, 2.0) and raises(TypeError, BoundedLogBuffer, None)",
+    "assert raises(ValueError, BoundedLogBuffer, 0) and raises(ValueError, BoundedLogBuffer, -1)",
+    "assert raises(ValueError, BoundedLogBuffer, 2, \"block\") and raises(ValueError, BoundedLogBuffer, 2, \"\") and raises(ValueError, BoundedLogBuffer, 2, None)",
+    "assert raises(TypeError, b.offer, 5) and raises(TypeError, b.offer, None) and raises(TypeError, b.offer, b\"x\") and len(b) == 0 and b.dropped == 2",
+    "assert raises(ValueError, p.drain, -1) and raises(TypeError, p.drain, \"1\") and raises(TypeError, p.drain, True) and raises(TypeError, p.drain, 1.5)"
+  ],
+  "hints": [
+    "Count the drop before you decide what to do with the new line.",
+    "For `drop_oldest`, delete the first stored line, then append the new one.",
+    "`drain` takes the first `count` lines and removes them in one step."
+  ],
+  "solution": "class BoundedLogBuffer:\n    def __init__(self, capacity, policy=\"drop_new\"):\n        if type(capacity) is not int:\n            raise TypeError(\"capacity must be an int\")\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        if policy not in (\"drop_new\", \"drop_oldest\"):\n            raise ValueError(\"unknown policy\")\n        self._capacity = capacity\n        self._policy = policy\n        self._lines = []\n        self.dropped = 0\n\n    def offer(self, line):\n        if not isinstance(line, str):\n            raise TypeError(\"a line is a string\")\n        if len(self._lines) >= self._capacity:\n            self.dropped += 1\n            if self._policy == \"drop_new\":\n                return False\n            del self._lines[0]\n        self._lines.append(line)\n        return True\n\n    def drain(self, n=None):\n        if n is None:\n            count = len(self._lines)\n        else:\n            if type(n) is not int:\n                raise TypeError(\"n must be an int\")\n            if n < 0:\n                raise ValueError(\"n cannot be negative\")\n            count = n\n        taken = self._lines[:count]\n        del self._lines[:count]\n        return taken\n\n    def __len__(self):\n        return len(self._lines)\n",
+  "explanation": "A queue with no limit turns a slow disk into an out-of-memory crash, and a `put` that waits turns a slow disk into a slow request. The bounded buffer chooses the third option on purpose: **bounded, never blocking, and loud about loss**. When it is full something must give, and the policy says what: `drop_new` keeps the oldest evidence (good for finding the start of an incident), `drop_oldest` keeps the freshest (good for a live view).\n\nThe `dropped` counter is what makes this honest. A log line that vanishes without a trace is a bug that looks like silence; a counter you can graph shows exactly when the sink fell behind and by how much."
+}

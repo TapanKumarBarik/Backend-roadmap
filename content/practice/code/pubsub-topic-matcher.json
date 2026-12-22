@@ -1,0 +1,55 @@
+{
+  "title": "Pub-Sub: Match a Topic Against a Wildcard Pattern",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/37-pub-sub-and-task-scheduler/01-in-memory-pub-sub/README.md",
+  "description": "Decide whether a dotted topic matches a subscription pattern where * is exactly one segment and # is any number of segments, including none.",
+  "related": [
+    {
+      "slug": "lld-pubsub-broker",
+      "why": "The broker that uses the matcher to route."
+    },
+    {
+      "slug": "wildcard-matching",
+      "why": "The same recursion on characters."
+    }
+  ],
+  "statement": "A subscriber often wants a whole family of topics: `orders.*` or `orders.#`. Write `matches(pattern, topic)`.\n\nTopics and patterns are dotted paths such as `\"orders.eu.created\"`; the parts between dots are **segments**. In a **pattern**:\n\n- a plain segment matches exactly the same segment (case-sensitive);\n- `*` matches **exactly one** segment;\n- `#` matches **zero or more** segments, anywhere in the pattern.\n\nThe whole topic must be matched (no partial matches).\n\nValidation: both arguments must be strings (`TypeError`), non-empty, with no empty segment (`\"a..b\"`, `\".a\"`, `\"a.\"` are `ValueError`). A **topic** is concrete: a segment that is exactly `*` or `#` in a topic is a `ValueError`.\n\n**Examples**\n\n```python\nmatches(\"orders.*\", \"orders.created\")        # True\nmatches(\"orders.*\", \"orders.eu.created\")     # False\nmatches(\"orders.#\", \"orders\")                # True\nmatches(\"#.created\", \"orders.eu.created\")    # True\n```",
+  "starter": "def matches(pattern, topic):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert matches(\"a.b\", \"a.b\") is True and matches(\"a\", \"a\") is True",
+    "assert matches(\"a.b\", \"a.c\") is False and matches(\"a.b\", \"a\") is False and matches(\"a\", \"a.b\") is False and matches(\"a.b\", \"b.a\") is False",
+    "assert matches(\"a\", \"ab\") is False and matches(\"a.b\", \"ab.b\") is False and matches(\"orders\", \"orders2\") is False",
+    "assert matches(\"A\", \"a\") is False and matches(\"orders\", \"Orders\") is False",
+    "assert matches(\"orders.*\", \"orders.created\") is True and matches(\"orders.*\", \"orders.eu.created\") is False and matches(\"orders.*\", \"orders\") is False",
+    "assert matches(\"*.b\", \"a.b\") is True and matches(\"*.b\", \"a.c\") is False and matches(\"*.b\", \"b\") is False",
+    "assert matches(\"*\", \"a\") is True and matches(\"*\", \"a.b\") is False",
+    "assert matches(\"a.*.c\", \"a.x.c\") is True and matches(\"a.*.c\", \"a.c\") is False and matches(\"a.*.c\", \"a.x.y.c\") is False and matches(\"a.*.c\", \"a.x.d\") is False",
+    "assert matches(\"*.*\", \"a.b\") is True and matches(\"*.*\", \"a\") is False and matches(\"*.*\", \"a.b.c\") is False",
+    "assert matches(\"#\", \"a\") is True and matches(\"#\", \"a.b.c\") is True",
+    "assert matches(\"orders.#\", \"orders\") is True and matches(\"orders.#\", \"orders.eu.created\") is True and matches(\"orders.#\", \"orders.x\") is True",
+    "assert matches(\"orders.#\", \"payments\") is False and matches(\"orders.#\", \"payments.orders\") is False and matches(\"orders.#\", \"order\") is False",
+    "assert matches(\"#.created\", \"orders.eu.created\") is True and matches(\"#.created\", \"created\") is True and matches(\"#.created\", \"orders.eu\") is False and matches(\"#.created\", \"created.orders\") is False",
+    "assert matches(\"a.#.c\", \"a.c\") is True and matches(\"a.#.c\", \"a.x.c\") is True and matches(\"a.#.c\", \"a.x.y.c\") is True and matches(\"a.#.c\", \"a.x.y\") is False and matches(\"a.#.c\", \"x.c\") is False",
+    "assert matches(\"#.#\", \"a\") is True and matches(\"a.#.#\", \"a\") is True and matches(\"#.a.#\", \"x.a.y\") is True and matches(\"#.a.#\", \"x.y\") is False",
+    "assert matches(\"*.#\", \"a\") is True and matches(\"*.#\", \"a.b.c\") is True and matches(\"*.*.#\", \"a\") is False and matches(\"*.*.#\", \"a.b\") is True",
+    "assert matches(\"#.b.#\", \"a.b.b.c\") is True and matches(\"a.#.a\", \"a.a\") is True and matches(\"a.#.a\", \"a.a.a\") is True and matches(\"a.#.a\", \"a\") is False",
+    "assert matches(\"a.#.b.#.c\", \"a.b.c\") is True and matches(\"a.#.b.#.c\", \"a.x.b.y.c\") is True and matches(\"a.#.b.#.c\", \"a.x.y.c\") is False",
+    "assert matches(\"a.*.#.z\", \"a.b.z\") is True and matches(\"a.*.#.z\", \"a.z\") is False and matches(\"a.*.#.z\", \"a.b.c.d.z\") is True",
+    "assert matches(\"x*\", \"x*\") is True and matches(\"x*\", \"xy\") is False",
+    "assert matches(\"a.b.c.d.e.f\", \"a.b.c.d.e.f\") is True and matches(\"#.#.#.#.#.x\", \"a.b.c.d.e.f.g\") is False",
+    "assert raises(TypeError, matches, 5, \"a\") and raises(TypeError, matches, \"a\", None) and raises(TypeError, matches, None, None) and raises(TypeError, matches, b\"a\", \"a\")",
+    "assert raises(ValueError, matches, \"\", \"a\") and raises(ValueError, matches, \"a\", \"\") and raises(ValueError, matches, \"a..b\", \"a.b\") and raises(ValueError, matches, \"a.b\", \"a..b\")",
+    "assert raises(ValueError, matches, \".a\", \"a\") and raises(ValueError, matches, \"a.\", \"a\") and raises(ValueError, matches, \"a\", \".a\") and raises(ValueError, matches, \"a\", \"a.\")",
+    "assert raises(ValueError, matches, \"a.*\", \"a.*\") and raises(ValueError, matches, \"#\", \"#\") and raises(ValueError, matches, \"a.#\", \"a.#.b\") and raises(ValueError, matches, \"*\", \"*\")",
+    "assert matches(\"*\", \"ab\") is True"
+  ],
+  "hints": [
+    "Split both strings on `\".\"` and walk them with two indexes.",
+    "For `#`, try to continue the pattern from every possible position in the topic, from the current one to the end.",
+    "The match succeeds only when the pattern and the topic are both used up."
+  ],
+  "solution": "def _parts(text, allow_wildcards):\n    if not isinstance(text, str):\n        raise TypeError(\"a topic and a pattern are strings\")\n    parts = text.split(\".\")\n    if \"\" in parts:\n        raise ValueError(\"no empty segment allowed\")\n    if not allow_wildcards and any(part in (\"*\", \"#\") for part in parts):\n        raise ValueError(\"a topic cannot contain a wildcard\")\n    return parts\n\n\ndef matches(pattern, topic):\n    pat = _parts(pattern, True)\n    top = _parts(topic, False)\n\n    def walk(i, j):\n        if i == len(pat):\n            return j == len(top)\n        if pat[i] == \"#\":\n            return any(walk(i + 1, k) for k in range(j, len(top) + 1))\n        if j == len(top):\n            return False\n        if pat[i] == \"*\" or pat[i] == top[j]:\n            return walk(i + 1, j + 1)\n        return False\n\n    return walk(0, 0)\n",
+  "explanation": "The two wildcards differ in one important way. `*` consumes exactly one segment, so it is a one-step move. `#` can consume **any number**, including none, so it has to try every possible length: that is the `any(...)` over `range(j, len(top) + 1)`, and it is why `orders.#` matches plain `orders`. The recursion walks the pattern and the topic together and succeeds only when both end at the same moment, which is what \"match the whole topic\" means.\n\nReal brokers compile patterns into a tree to avoid trying every subscriber on every publish, but the rule they implement is exactly this one. The validation matters too: a topic that contains a wildcard would be a pattern in disguise, and an empty segment (`a..b`) is nearly always a bug in the caller that should be caught at the door."
+}

@@ -1,0 +1,63 @@
+{
+  "title": "Pub-Sub: Deliver From a Snapshot and Keep the Errors Apart",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/37-pub-sub-and-task-scheduler/01-in-memory-pub-sub/README.md",
+  "description": "Publish to a snapshot of the subscribers so a handler may unsubscribe or subscribe during delivery, and report which handlers failed without stopping the rest.",
+  "related": [
+    {
+      "slug": "lld-pubsub-broker",
+      "why": "The broker without the delivery report."
+    },
+    {
+      "slug": "observer-event-bus",
+      "why": "The Observer pattern behind it."
+    }
+  ],
+  "statement": "Write `Bus`, a small in-memory publish-subscribe bus where one bad subscriber cannot hurt the others.\n\n- `subscribe(topic, handler)`: `topic` is a non-empty string (`ValueError`), `handler` a callable (`TypeError`). Returns a **token**: an `int`, 1 for the first subscription, then 2, 3, and so on across all topics.\n- `unsubscribe(token)`: removes that subscription and returns `True`; an unknown or already removed token returns `False`.\n- `publish(topic, message)`: calls `handler(message)` for each subscriber of exactly `topic`, in the order they subscribed, and returns a report `{\"delivered\": n, \"errors\": [(token, \"ExceptionName\"), ...]}`.\n  - Delivery goes through a **snapshot** of the subscribers taken when `publish` starts: a handler that unsubscribes someone (even itself) does not stop that subscriber from getting **this** message, and a handler that subscribes someone does not make them receive this message.\n  - An exception from a handler is caught, recorded as `(token, type name)` in call order, and does not stop the others. `delivered` counts the handlers that returned normally.\n  - Publishing to a topic with no subscribers is not an error: `{\"delivered\": 0, \"errors\": []}`.",
+  "starter": "class Bus:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nbus = Bus()\ngot = []\nt1 = bus.subscribe(\"news\", lambda m: got.append((\"a\", m)))\nt2 = bus.subscribe(\"news\", lambda m: got.append((\"b\", m)))\nt3 = bus.subscribe(\"sport\", lambda m: got.append((\"c\", m)))",
+    "assert (t1, t2, t3) == (1, 2, 3)",
+    "assert bus.publish(\"news\", \"hello\") == {\"delivered\": 2, \"errors\": []} and got == [(\"a\", \"hello\"), (\"b\", \"hello\")]",
+    "assert bus.publish(\"sport\", 7) == {\"delivered\": 1, \"errors\": []} and got[-1] == (\"c\", 7)",
+    "assert bus.publish(\"weather\", \"x\") == {\"delivered\": 0, \"errors\": []}",
+    "assert bus.publish(\"new\", \"x\") == {\"delivered\": 0, \"errors\": []} and bus.publish(\"newss\", \"x\") == {\"delivered\": 0, \"errors\": []}",
+    "assert bus.unsubscribe(t1) is True and bus.unsubscribe(t1) is False and bus.unsubscribe(999) is False",
+    "got.clear()",
+    "assert bus.publish(\"news\", \"again\") == {\"delivered\": 1, \"errors\": []} and got == [(\"b\", \"again\")]",
+    "assert bus.subscribe(\"news\", lambda m: None) == 4",
+    "def bad(m):\n    raise KeyError(\"boom\")\ndef worse(m):\n    raise RuntimeError(\"worse\")\norder = []\ne = Bus()\ne.subscribe(\"t\", lambda m: order.append(\"first\"))\ntb = e.subscribe(\"t\", bad)\ne.subscribe(\"t\", lambda m: order.append(\"third\"))\ntw = e.subscribe(\"t\", worse)\ne.subscribe(\"t\", lambda m: order.append(\"fifth\"))",
+    "assert e.publish(\"t\", 1) == {\"delivered\": 3, \"errors\": [(tb, \"KeyError\"), (tw, \"RuntimeError\")]}",
+    "assert order == [\"first\", \"third\", \"fifth\"]",
+    "only = Bus()\nob = only.subscribe(\"x\", bad)",
+    "assert only.publish(\"x\", 1) == {\"delivered\": 0, \"errors\": [(ob, \"KeyError\")]}",
+    "assert only.publish(\"x\", 1) == {\"delivered\": 0, \"errors\": [(ob, \"KeyError\")]}",
+    "s = Bus()\nseen = []\nholder = {}\ndef self_removing(m):\n    seen.append(\"self\")\n    s.unsubscribe(holder[\"self\"])\nholder[\"self\"] = s.subscribe(\"t\", self_removing)\nholder[\"other\"] = s.subscribe(\"t\", lambda m: seen.append(\"other\"))",
+    "assert s.publish(\"t\", 1) == {\"delivered\": 2, \"errors\": []} and seen == [\"self\", \"other\"]",
+    "seen.clear()",
+    "assert s.publish(\"t\", 2) == {\"delivered\": 1, \"errors\": []} and seen == [\"other\"]",
+    "k = Bus()\nlog = []\nholder2 = {}\ndef kill_next(m):\n    log.append(\"killer\")\n    k.unsubscribe(holder2[\"victim\"])\nk.subscribe(\"t\", kill_next)\nholder2[\"victim\"] = k.subscribe(\"t\", lambda m: log.append(\"victim\"))",
+    "assert k.publish(\"t\", 1) == {\"delivered\": 2, \"errors\": []} and log == [\"killer\", \"victim\"]",
+    "log.clear()",
+    "assert k.publish(\"t\", 2) == {\"delivered\": 1, \"errors\": []} and log == [\"killer\"]",
+    "g = Bus()\nlate = []\ndef adder(m):\n    late.append(\"adder\")\n    g.subscribe(\"t\", lambda x: late.append(\"newcomer\"))\ng.subscribe(\"t\", adder)",
+    "assert g.publish(\"t\", 1) == {\"delivered\": 1, \"errors\": []} and late == [\"adder\"]",
+    "assert g.publish(\"t\", 2) == {\"delivered\": 2, \"errors\": []} and late == [\"adder\", \"adder\", \"newcomer\"]",
+    "msgs = []\nm = Bus()\nm.subscribe(\"t\", msgs.append)\nm.publish(\"t\", {\"k\": [1, 2]})\nm.publish(\"t\", None)",
+    "assert msgs == [{\"k\": [1, 2]}, None]",
+    "n1, n2 = Bus(), Bus()",
+    "assert n1.subscribe(\"t\", print) == 1 and n2.subscribe(\"t\", print) == 1",
+    "assert n2.publish(\"other\", 1) == {\"delivered\": 0, \"errors\": []}",
+    "assert raises(ValueError, bus.subscribe, \"\", print) and raises(ValueError, bus.subscribe, None, print) and raises(ValueError, bus.subscribe, 5, print)",
+    "assert raises(TypeError, bus.subscribe, \"t\", \"handler\") and raises(TypeError, bus.subscribe, \"t\", None)",
+    "assert bus.subscribe(\"t\", print) == 5"
+  ],
+  "hints": [
+    "Copy the matching subscriptions into a new list before calling any handler.",
+    "Wrap each handler call in `try/except Exception` and record `(token, type(err).__name__)`.",
+    "Hand out tokens from a counter that starts at 1 and never goes back."
+  ],
+  "solution": "class Bus:\n    def __init__(self):\n        self._subs = []\n        self._next = 1\n\n    def subscribe(self, topic, handler):\n        if not isinstance(topic, str) or not topic:\n            raise ValueError(\"topic must be a non-empty string\")\n        if not callable(handler):\n            raise TypeError(\"handler must be callable\")\n        token = self._next\n        self._next += 1\n        self._subs.append((token, topic, handler))\n        return token\n\n    def unsubscribe(self, token):\n        for index, entry in enumerate(self._subs):\n            if entry[0] == token:\n                del self._subs[index]\n                return True\n        return False\n\n    def publish(self, topic, message):\n        snapshot = [(token, handler) for token, t, handler in self._subs if t == topic]\n        delivered = 0\n        errors = []\n        for token, handler in snapshot:\n            try:\n                handler(message)\n                delivered += 1\n            except Exception as err:\n                errors.append((token, type(err).__name__))\n        return {\"delivered\": delivered, \"errors\": errors}\n",
+  "explanation": "If `publish` looped over the live list, a handler that unsubscribes itself (a one-shot subscriber, very common) would shift the list under the loop and silently **skip** the next subscriber. Looping over a **snapshot** taken at the start fixes that and also gives a clear rule: the set of recipients is decided when the message is published, not while it is being delivered.\n\nThe second rule is isolation. One handler raising must not stop the rest, so each call is wrapped, the failure is recorded with its token and exception name, and the caller gets a report instead of an exception. A broker that lets a bad subscriber break `publish` has made every publisher depend on the least reliable consumer, which is the exact coupling pub-sub exists to remove."
+}

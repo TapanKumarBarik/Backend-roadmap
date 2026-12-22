@@ -2,11 +2,8 @@
 
 # 37.2 · Delayed & Recurring Task Scheduler
 
-> **Prerequisites:** [37.1 · In-Memory Pub-Sub](../01-in-memory-pub-sub/README.md)  
-> **Reading time:** ~25 minutes
-
-> [!TIP]
-> **The Golden Rule:** Store pending jobs in a **Min-Heap (`PriorityQueue`) ordered by monotonic `run_at`**, wake the dispatcher thread with a **`Condition` variable** (`wait(timeout)`), and execute due jobs on a **bounded `ThreadPoolExecutor`**—never on the dispatcher thread itself and never by spawning unbounded OS threads.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 37.2 · 25 minutes** · Prerequisites: [37.1 · In-Memory Pub-Sub](../01-in-memory-pub-sub/README.md).
 
 > [!sixty]
 > 1. Keep tasks in a **min-heap** keyed by run time; the next task is always the first.
@@ -15,7 +12,22 @@
 > 4. A task scheduled in the past runs on the next pass.
 > 5. Use a monotonic clock, not wall time, so a clock jump does not fire everything.
 
----
+## Roadmap
+
+A scheduler runs a job later, or again and again. The core is small, a **min-heap keyed by run time**, but the interview follow-ups are not: two jobs at the same time, a job in the past, cancelling one, and a clock that jumps. This lecture builds the heap and the dispatcher.
+
+After this lecture you will be able to:
+
+- keep pending tasks in a min-heap keyed by run time
+- break ties with a counter so equal times run in order
+- cancel a task without scanning the heap
+- use a monotonic clock so a time jump does not fire everything
+- run due tasks on a bounded worker pool
+
+> [!key] **A min-heap on `(run_at, counter)` gives the next task in order.** The counter breaks ties and the clock must be monotonic.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
 
 ## A puzzle: two tasks at the same time
 
@@ -361,7 +373,13 @@ public sealed class SimpleTaskScheduler
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Scheduler: Run Tasks in Order on a Clock You Control](/practice/code/sched-fake-clock-runner/):** ties, tasks in the past and tasks that schedule tasks.
+- **[Scheduler: What Is Due, What Was Missed, and When Next](/practice/code/sched-fixed-rate-plan/):** catch up or skip after a pause.
+- **[Scheduler: Cancel in O(1) With Tombstones and Compaction](/practice/code/sched-lazy-cancel-queue/):** mark dead, skip at the top, rebuild when needed.
+
+More practice on the same ideas:
 
 - **[Task Scheduler](/practice/code/lld-task-scheduler/):** build the heap and workers.
 - **[Job Scheduler](/practice/code/lld-cron-scheduler/):** recurring jobs.
@@ -372,4 +390,42 @@ For more practice, take the full quiz set [Task scheduler: the min-heap and the 
 
 ---
 
-**Back to track:** [37 · In-Memory Pub-Sub & Task Scheduler](../README.md)
+## What you'd say in two minutes
+
+> "I keep tasks in a min-heap keyed by run time, with an increasing counter so equal times run first come, first served and Python never has to compare the payloads. The dispatcher waits on a condition variable until the next due time and hands jobs to a bounded worker pool. I use a monotonic clock, and cancel by marking a task and discarding it when it reaches the top."
+
+## One-page cheat sheet
+
+```text
+SCHEDULER  heap of (run_at, counter, task)
+Tie        counter keeps equal times first come, first served
+Past       a task due already runs on the next pass
+Wait       Condition.wait(timeout) until the next run_at
+Run        bounded worker pool, never on the dispatcher thread
+Cancel     mark it, discard it when it reaches the top
+Clock      monotonic, not wall time
+```
+
+## Check yourself
+
+> [!check]
+> - I can keep pending tasks in a min-heap keyed by run time
+> - I can break ties with a counter so equal times run in order
+> - I can cancel a task without scanning the heap
+> - I can use a monotonic clock so a time jump does not fire everything
+> - I can run due tasks on a bounded worker pool
+
+## Go deeper on the site
+
+- [37.1 · In-Memory Pub-Sub Broker (Topics, Subscribers & Offsets)](../01-in-memory-pub-sub/README.md): the previous lecture
+- [Quiz: task scheduler](/practice/quiz/lld-task-scheduler-heap-ties/)
+- [Track 37 overview](../README.md)
+
+## Further reading
+
+- [Python documentation: heapq, Heap queue algorithm](https://docs.python.org/3/library/heapq.html)
+- [Amazon Builders' Library: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

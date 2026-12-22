@@ -1,20 +1,9 @@
-# 04 · Interface Segregation Principle (ISP)
+> **Track:** [34 · SOLID in Depth](../README.md) · **Part 4 of 6**
 
-> **Prerequisites:** [03 · Liskov Substitution Principle](../03-liskov-substitution-principle/README.md) and [30 · OOP Pillar 2: Abstraction](../../30-oop-pillar-2-abstraction/README.md).  
-> **Reading time:** ~25 minutes  
-> **Audience:** developers who write interfaces and meet classes that implement half of them
+# 34.4 · Interface Segregation Principle (ISP)
 
-> [!NOTE]
-> **In one line:** No client should be **forced to depend on methods it does not use**. Prefer several small interfaces shaped by what callers need over one large interface shaped by what the implementation has.
-
-> [!TIP]
-> **Golden rule:** If an implementing class has to write `raise NotImplementedError` or return nothing for a method, the interface asks for more than that class can honestly give.
-
-> [!TIP]
-> **Try it:** Take the quiz [ISP: Interface Segregation Principle](/practice/quiz/isp-interface-segregation/).
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Interface Segregation Principle (Python PDF)](/notes/lld-study-pack/solid-04-interface-segregation-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 34.4 · 25 minutes** · Prerequisites: [03 · Liskov Substitution Principle](../03-liskov-substitution-principle/README.md) and [30 · OOP Pillar 2: Abstraction](../../30-oop-pillar-2-abstraction/README.md).
 
 > [!sixty]
 > 1. **ISP**: no class should be forced to depend on methods it does not use.
@@ -23,7 +12,25 @@
 > 4. In Python, small Protocols make this cheap.
 > 5. A caller should type its argument as the smallest role it uses.
 
----
+## Roadmap
+
+A class that has to write `raise NotImplementedError` for half of an interface is telling you the interface is too big. ISP says no client should depend on methods it does not use. This lecture shows how to cut a fat interface by what callers need, and how small is small enough.
+
+After this lecture you will be able to:
+
+- recognise a fat interface by the methods that are stubbed
+- cut an interface into roles shaped by its callers
+- show how a fat interface hurts the callers too
+- decide how small an interface should be
+- compose roles on one class that does several jobs
+
+> [!key] **Shape interfaces by what callers need, not by what one class has.** If an implementer stubs a method, the interface asks too much.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [Interface Segregation Principle (Python PDF)](/notes/lld-study-pack/solid-04-interface-segregation-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 
 ## A puzzle: a printer forced to scan
 
@@ -93,7 +100,7 @@ The old printer is forced to carry methods it cannot support, so `scan` raises `
 
 ---
 
-## 1. Roadmap
+## 1. Lesson map
 
 | Step | What you do | Section |
 | :--- | :--- | :--- |
@@ -459,6 +466,10 @@ No. I group methods that clients use together. Go's `io.Reader` has one method b
 
 ---
 
+## What you'd say in two minutes
+
+> "Interface segregation means no client should be forced to depend on methods it does not use. If an implementing class writes `raise NotImplementedError` or an empty method, the interface is too big. I split it into small roles shaped by the callers, and one class can implement several roles. I stop splitting when the roles are one method each and nobody uses them separately."
+
 ## 8. Cheat sheet
 
 | Idea | Remember |
@@ -471,7 +482,13 @@ No. I group methods that clients use together. Go's `io.Reader` has one method b
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[ISP: Cut a Fat Interface by Who Uses Each Method](/practice/code/isp-segregate-by-usage/):** group methods used by exactly the same clients into roles.
+- **[ISP: Printers, Scanners and an Office That Needs Neither Stub](/practice/code/isp-device-roles/):** two small roles instead of one fat interface.
+- **[ISP: Hand a Client Only the Methods It Needs](/practice/code/isp-read-only-view/):** a view that exposes only the allowed methods.
+
+More practice on the same ideas:
 
 - **[SOLID ISP: Segregated Printer & Scanner Roles](/practice/code/python-solid-isp-role-protocols/):** split a fat interface.
 - **[Abstract Payment Methods](/practice/code/oop-abstract-payment/):** a focused contract.
@@ -484,6 +501,22 @@ For more practice, take the full quiz set [SOLID in depth: interface segregation
 
 ---
 
+## Check yourself
+
+> [!check]
+> - I can recognise a fat interface by the methods that are stubbed
+> - I can cut an interface into roles shaped by its callers
+> - I can show how a fat interface hurts the callers too
+> - I can decide how small an interface should be
+> - I can compose roles on one class that does several jobs
+
+## Go deeper on the site
+
+- [34.3 · Liskov Substitution Principle (LSP)](../03-liskov-substitution-principle/README.md): the previous lecture
+- [34.5 · Dependency Inversion Principle (DIP)](../05-dependency-inversion-principle/README.md): the next lecture
+- [Quiz: ISP, interface segregation](/practice/quiz/solid-in-depth-isp/)
+- [Track 34 overview](../README.md)
+
 ## Further reading
 
 - Robert C. Martin, *Clean Architecture* (2017), chapter 10, "ISP: The Interface Segregation Principle".
@@ -491,4 +524,4 @@ For more practice, take the full quiz set [SOLID in depth: interface segregation
 
 ## Next
 
-[05 · Dependency Inversion Principle](../05-dependency-inversion-principle/README.md)
+**[34.5 · Dependency Inversion Principle (DIP)](../05-dependency-inversion-principle/README.md)**: depending on an interface you own.

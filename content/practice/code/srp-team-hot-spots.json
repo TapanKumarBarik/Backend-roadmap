@@ -1,0 +1,51 @@
+{
+  "title": "SRP: Which Files Do Two Teams Keep Editing",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/01-single-responsibility-principle/README.md",
+  "description": "Read a commit history of (team, files) and report the files touched by several different teams, the places most likely to hold more than one responsibility.",
+  "related": [
+    {
+      "slug": "smell-report",
+      "why": "A report of smells, like this one."
+    },
+    {
+      "slug": "python-solid-srp-invoice-split",
+      "why": "The usual fix: split the file by team."
+    }
+  ],
+  "statement": "One sign that a class has several reasons to change is that several teams keep editing it. Turn a commit history into a report of those files.\n\nWrite `hot_spots(history, min_teams=2)`.\n\n- `history` is a list of commits; each commit is a `(team, files)` pair, where `team` is a non-empty string and `files` is a list of non-empty strings.\n- A file's **teams** are the distinct teams that touched it in any commit. The same team editing a file ten times counts once.\n- Return a list of `(file, teams)` for every file touched by at least `min_teams` teams. `teams` is a sorted list of team names. Sort the result by the number of teams, **most first**, and for equal counts by file name.\n- `min_teams` must be an `int` of at least 1 (and not a `bool`), otherwise `ValueError`.\n- Raise `ValueError` for a commit that is not a pair, an empty team name or an empty file name, and `TypeError` if `history` is not a list or `files` is not a list.\n\n**Example**\n\n```python\nhistory = [(\"billing\", [\"invoice.py\", \"tax.py\"]), (\"ops\", [\"invoice.py\"]), (\"billing\", [\"invoice.py\"])]\nhot_spots(history)    # [('invoice.py', ['billing', 'ops'])]\n```",
+  "starter": "def hot_spots(history, min_teams=2):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nh = [(\"billing\", [\"invoice.py\", \"tax.py\"]), (\"ops\", [\"invoice.py\"]), (\"billing\", [\"invoice.py\"])]",
+    "assert hot_spots(h) == [(\"invoice.py\", [\"billing\", \"ops\"])]",
+    "assert hot_spots([]) == []",
+    "assert hot_spots([(\"a\", [\"x.py\"])]) == []",
+    "assert hot_spots([(\"a\", [\"x.py\"]), (\"a\", [\"x.py\"]), (\"a\", [\"x.py\"])]) == []",
+    "h2 = [(\"web\", [\"page.py\", \"cart.py\"]), (\"pay\", [\"cart.py\", \"pay.py\"]), (\"ops\", [\"cart.py\", \"page.py\"]), (\"pay\", [\"page.py\"])]",
+    "assert hot_spots(h2) == [(\"cart.py\", [\"ops\", \"pay\", \"web\"]), (\"page.py\", [\"ops\", \"pay\", \"web\"])]",
+    "h3 = [(\"b\", [\"z.py\", \"m.py\"]), (\"a\", [\"z.py\"]), (\"c\", [\"m.py\", \"z.py\"]), (\"a\", [\"m.py\"])]",
+    "assert hot_spots(h3) == [(\"m.py\", [\"a\", \"b\", \"c\"]), (\"z.py\", [\"a\", \"b\", \"c\"])]",
+    "h4 = [(\"a\", [\"one.py\", \"two.py\"]), (\"b\", [\"one.py\", \"two.py\"]), (\"c\", [\"two.py\"])]",
+    "assert hot_spots(h4) == [(\"two.py\", [\"a\", \"b\", \"c\"]), (\"one.py\", [\"a\", \"b\"])]",
+    "assert hot_spots(h4, min_teams=3) == [(\"two.py\", [\"a\", \"b\", \"c\"])]",
+    "assert hot_spots(h4, min_teams=4) == []",
+    "assert hot_spots(h4, min_teams=1) == [(\"two.py\", [\"a\", \"b\", \"c\"]), (\"one.py\", [\"a\", \"b\"])]",
+    "assert hot_spots([(\"a\", [\"q.py\"]), (\"b\", [\"p.py\"])], min_teams=1) == [(\"p.py\", [\"b\"]), (\"q.py\", [\"a\"])]",
+    "assert hot_spots([(\"a\", []), (\"b\", [\"f\"])], min_teams=1) == [(\"f\", [\"b\"])]",
+    "assert hot_spots([(\"b\", [\"f\", \"f\"]), (\"a\", [\"f\"])]) == [(\"f\", [\"a\", \"b\"])]",
+    "assert hot_spots(h) == hot_spots(h) and h[0] == (\"billing\", [\"invoice.py\", \"tax.py\"])",
+    "assert raises(ValueError, hot_spots, h, 0) and raises(ValueError, hot_spots, h, -1) and raises(ValueError, hot_spots, h, True) and raises(ValueError, hot_spots, h, 1.5) and raises(ValueError, hot_spots, h, \"2\")",
+    "assert raises(TypeError, hot_spots, (\"a\", [\"x\"])) and raises(TypeError, hot_spots, None)",
+    "assert raises(TypeError, hot_spots, [(\"a\", \"x.py\")])",
+    "assert raises(ValueError, hot_spots, [(\"a\",)]) and raises(ValueError, hot_spots, [(\"a\", [\"x\"], 3)]) and raises(ValueError, hot_spots, [(\"\", [\"x\"])])",
+    "assert raises(ValueError, hot_spots, [(\"a\", [\"\"])]) and raises(ValueError, hot_spots, [(\"a\", [3])]) and raises(ValueError, hot_spots, [\"ab\"])"
+  ],
+  "hints": [
+    "Keep a `set` of teams for each file name.",
+    "Validate every commit before you use it, including each file name.",
+    "Sort with a key of `(-number_of_teams, file_name)`."
+  ],
+  "solution": "def hot_spots(history, min_teams=2):\n    if type(min_teams) is not int or min_teams < 1:\n        raise ValueError(\"min_teams must be an int of at least 1\")\n    if not isinstance(history, list):\n        raise TypeError(\"history must be a list\")\n    teams_of = {}\n    for commit in history:\n        if not isinstance(commit, (tuple, list)) or len(commit) != 2:\n            raise ValueError(\"a commit is a (team, files) pair\")\n        team, files = commit\n        if not isinstance(team, str) or not team:\n            raise ValueError(\"a team name must be a non-empty string\")\n        if not isinstance(files, list):\n            raise TypeError(\"files must be a list\")\n        for name in files:\n            if not isinstance(name, str) or not name:\n                raise ValueError(\"a file name must be a non-empty string\")\n            teams_of.setdefault(name, set()).add(team)\n    rows = [(name, sorted(teams)) for name, teams in teams_of.items() if len(teams) >= min_teams]\n    rows.sort(key=lambda row: (-len(row[1]), row[0]))\n    return rows\n",
+  "explanation": "\"Merge conflicts between teams\" is the most honest signal of an SRP problem, because it comes from history instead of opinion. A file two teams keep editing probably holds two reasons to change.\n\nCount **distinct teams**, not commits: one team editing a file a hundred times is one actor and not a problem. A set per file does that. The report orders the worst offenders first (most teams), then by name so the output is stable. The usual fix is the one in the lesson: split the file along the teams, so each owns a piece."
+}

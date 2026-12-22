@@ -1,0 +1,54 @@
+{
+  "title": "Notifications: Retry Only What Can Succeed Later",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/36-logging-framework-and-notification-service/02-notification-service/README.md",
+  "description": "Run a send with a list of waits between attempts: retry a transient failure, stop at once on a permanent one, and give up with an error that says how many tries were made.",
+  "related": [
+    {
+      "slug": "backoff-schedule",
+      "why": "How the waits themselves are computed."
+    },
+    {
+      "slug": "lld-testable-retry-client",
+      "why": "A retry client with an injected sleep."
+    }
+  ],
+  "statement": "A provider that is briefly down deserves another try; a provider that says \"this address does not exist\" does not. Write the runner and the three error types.\n\nDefine `TransientError(Exception)`, `PermanentError(Exception)` and `GaveUp(Exception)`. A `GaveUp` has an attribute `attempts` (how many times `send` was called).\n\n`send_with_retry(send, delays, sleep)`\n\n- `send` and `sleep` are callables (`TypeError`); `delays` is a list or tuple (`TypeError`) of numbers (`int` or `float`, not `bool`) that are not negative (`ValueError`).\n- Call `send()`. If it returns, return the pair `(result, attempts)`.\n- `delays[0]` is the wait after the first failure, `delays[1]` after the second, and so on, so there are at most `len(delays) + 1` attempts. After a `TransientError` that is **not** the last allowed attempt, call `sleep(delay)` and try again. After a transient failure on the last attempt, raise `GaveUp` (with `attempts` set), chained from the transient error (`raise ... from err`).\n- A `PermanentError`, or any other exception, is **not retried**: it propagates at once and `sleep` is not called.",
+  "starter": "class TransientError(Exception):\n    pass\n\n\nclass PermanentError(Exception):\n    pass\n\n\nclass GaveUp(Exception):\n    pass\n\n\ndef send_with_retry(send, delays, sleep):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef flaky(failures, result=\"sent\", error=TransientError):\n    state = {\"calls\": 0}\n    def send():\n        state[\"calls\"] += 1\n        if state[\"calls\"] <= failures:\n            raise error(\"fail \" + str(state[\"calls\"]))\n        return result\n    send.state = state\n    return send\nnaps = []",
+    "assert send_with_retry(flaky(0), [1, 2, 4], naps.append) == (\"sent\", 1) and naps == []",
+    "s = flaky(2)",
+    "assert send_with_retry(s, [1, 2, 4], naps.append) == (\"sent\", 3) and naps == [1, 2] and s.state[\"calls\"] == 3",
+    "naps = []\ns = flaky(3)",
+    "assert send_with_retry(s, [1, 2, 4], naps.append) == (\"sent\", 4) and naps == [1, 2, 4]",
+    "naps = []\ns = flaky(4)\ntry:\n    send_with_retry(s, [1, 2, 4], naps.append)\n    assert False\nexcept GaveUp as err:\n    assert err.attempts == 4 and isinstance(err.__cause__, TransientError) and str(err.__cause__) == \"fail 4\"",
+    "assert naps == [1, 2, 4] and s.state[\"calls\"] == 4",
+    "naps = []\ns = flaky(1)\ntry:\n    send_with_retry(s, [], naps.append)\n    assert False\nexcept GaveUp as err:\n    assert err.attempts == 1",
+    "assert naps == [] and s.state[\"calls\"] == 1",
+    "assert send_with_retry(flaky(0), [], naps.append) == (\"sent\", 1)",
+    "naps = []\np = flaky(5, error=PermanentError)",
+    "assert raises(PermanentError, send_with_retry, p, [1, 2], naps.append) and p.state[\"calls\"] == 1 and naps == []",
+    "naps = []\nlate = {\"n\": 0}\ndef transient_then_permanent():\n    late[\"n\"] += 1\n    if late[\"n\"] == 1:\n        raise TransientError(\"blip\")\n    raise PermanentError(\"bad address\")",
+    "assert raises(PermanentError, send_with_retry, transient_then_permanent, [1, 2, 3], naps.append) and late[\"n\"] == 2 and naps == [1]",
+    "naps = []\no = flaky(2, error=KeyError)",
+    "assert raises(KeyError, send_with_retry, o, [1, 2], naps.append) and o.state[\"calls\"] == 1 and naps == []",
+    "assert not issubclass(PermanentError, TransientError) and not issubclass(TransientError, PermanentError) and issubclass(GaveUp, Exception)",
+    "naps = []",
+    "assert send_with_retry(flaky(1), (0.5, 1.5), naps.append) == (\"sent\", 2) and naps == [0.5]",
+    "naps = []",
+    "assert send_with_retry(flaky(1, result=None), [0], naps.append) == (None, 2) and naps == [0]",
+    "assert raises(TypeError, send_with_retry, \"x\", [1], print) and raises(TypeError, send_with_retry, flaky(0), [1], None) and raises(TypeError, send_with_retry, flaky(0), \"12\", print) and raises(TypeError, send_with_retry, flaky(0), None, print) and raises(TypeError, send_with_retry, flaky(0), {1}, print)",
+    "assert raises(ValueError, send_with_retry, flaky(0), [-1], print) and raises(ValueError, send_with_retry, flaky(0), [1, \"2\"], print) and raises(ValueError, send_with_retry, flaky(0), [True], print) and raises(ValueError, send_with_retry, flaky(0), [None], print)",
+    "chk = flaky(0)\nraises(ValueError, send_with_retry, chk, [-1], print)",
+    "assert chk.state[\"calls\"] == 0"
+  ],
+  "hints": [
+    "Catch only `TransientError`; do not write a bare `except`.",
+    "Count attempts from 1; the wait after attempt `k` is `delays[k - 1]`, and there is no wait after the last one.",
+    "Use `raise GaveUp(attempts) from err` so the cause is chained."
+  ],
+  "solution": "class TransientError(Exception):\n    pass\n\n\nclass PermanentError(Exception):\n    pass\n\n\nclass GaveUp(Exception):\n    def __init__(self, attempts):\n        super().__init__(\"gave up after \" + str(attempts) + \" attempts\")\n        self.attempts = attempts\n\n\ndef send_with_retry(send, delays, sleep):\n    if not callable(send) or not callable(sleep):\n        raise TypeError(\"send and sleep must be callable\")\n    if not isinstance(delays, (list, tuple)):\n        raise TypeError(\"delays must be a list or a tuple\")\n    for delay in delays:\n        if type(delay) not in (int, float) or delay < 0:\n            raise ValueError(\"a delay is a number that is not negative\")\n    attempts = 0\n    while True:\n        attempts += 1\n        try:\n            return send(), attempts\n        except TransientError as err:\n            if attempts > len(delays):\n                raise GaveUp(attempts) from err\n            sleep(delays[attempts - 1])\n",
+  "explanation": "Retrying is only safe when the failure can go away by itself. A timeout or a `503` may succeed on the next try; \"unknown recipient\" never will, and retrying it only delays the answer and wastes the provider's quota. Splitting the errors into **transient** and **permanent** types is the design decision: the runner retries one and lets the other, and any bug-shaped exception, pass straight through.\n\nThe waits are data (`delays`), not logic, and `sleep` is injected, so the whole schedule is tested in microseconds with a list instead of a clock. `GaveUp` carries the attempt count and chains the last transient error, so the person reading the log sees both how hard it tried and what finally failed."
+}

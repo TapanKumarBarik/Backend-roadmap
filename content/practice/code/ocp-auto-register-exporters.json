@@ -1,0 +1,47 @@
+{
+  "title": "OCP: Exporters That Register Themselves",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/02-open-closed-principle/README.md",
+  "description": "Use __init_subclass__ so a new export format is just a new subclass, with no registry list or if chain to edit.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "The explicit registry version of the same idea."
+    },
+    {
+      "slug": "lld-shipping-strategies",
+      "why": "Another set of interchangeable strategies."
+    }
+  ],
+  "statement": "Make adding an export format a matter of **writing one new class**. Nobody edits a list or an `if` chain.\n\nWrite the base class `Exporter` so that every subclass **registers itself** by its `name`:\n\n- A subclass must define a class attribute `name` **in its own body**: a non-empty string. If it is missing, raise `TypeError` when the class is defined; if it is not a non-empty string, `ValueError`. (Inheriting a parent's `name` does not count.)\n- Two subclasses with the same `name` raise `ValueError` when the second is defined.\n- Names are matched exactly (`\"csv\"` and `\"CSV\"` are different).\n- `Exporter.names()` returns the registered names, sorted.\n- `Exporter.create(name)` returns a **new instance** of the subclass registered under `name` each time; an unknown name raises `KeyError`.\n- Subclasses implement `export(rows)` themselves; `Exporter` does not.\n\n**Example**\n\n```python\nclass Csv(Exporter):\n    name = \"csv\"\n    def export(self, rows):\n        return \"\\n\".join(\",\".join(r) for r in rows)\n\nExporter.create(\"csv\").export([[\"a\", \"b\"]])    # 'a,b'\n```",
+  "starter": "class Exporter:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert Exporter.names() == []",
+    "class Csv(Exporter):\n    name = \"csv\"\n\n    def export(self, rows):\n        return \"\\n\".join(\",\".join(r) for r in rows)\nclass Tsv(Exporter):\n    name = \"tsv\"\n\n    def export(self, rows):\n        return \"\\n\".join(\"\\t\".join(r) for r in rows)\nclass Json(Exporter):\n    name = \"json\"\n\n    def export(self, rows):\n        return \"[\" + \",\".join('[\"' + '\",\"'.join(r) + '\"]' for r in rows) + \"]\"",
+    "assert Exporter.names() == [\"csv\", \"json\", \"tsv\"]",
+    "assert Exporter.create(\"csv\").export([[\"a\", \"b\"], [\"c\", \"d\"]]) == \"a,b\\nc,d\"",
+    "assert Exporter.create(\"tsv\").export([[\"a\", \"b\"]]) == \"a\\tb\"",
+    "assert Exporter.create(\"json\").export([[\"x\"]]) == '[[\"x\"]]'",
+    "assert isinstance(Exporter.create(\"csv\"), Csv) and isinstance(Exporter.create(\"tsv\"), Tsv)",
+    "assert Exporter.create(\"csv\") is not Exporter.create(\"csv\")",
+    "assert raises(KeyError, Exporter.create, \"xml\") and raises(KeyError, Exporter.create, \"CSV\") and raises(KeyError, Exporter.create, \"\")",
+    "def make_duplicate():\n    class Again(Exporter):\n        name = \"csv\"\n        def export(self, rows):\n            return \"\"\ndef make_nameless():\n    class Nameless(Exporter):\n        def export(self, rows):\n            return \"\"\ndef make_inherited():\n    class Child(Csv):\n        def export(self, rows):\n            return \"\"\ndef make_blank():\n    class Blank(Exporter):\n        name = \"\"\ndef make_number():\n    class Number(Exporter):\n        name = 5\ndef make_none():\n    class Nothing(Exporter):\n        name = None",
+    "assert raises(ValueError, make_duplicate)",
+    "assert raises(TypeError, make_nameless) and raises(TypeError, make_inherited)",
+    "assert raises(ValueError, make_blank) and raises(ValueError, make_number) and raises(ValueError, make_none)",
+    "assert Exporter.names() == [\"csv\", \"json\", \"tsv\"] and type(Exporter.create(\"csv\")) is Csv",
+    "class Upper(Exporter):\n    name = \"upper\"\n\n    def export(self, rows):\n        return \"|\".join(c.upper() for r in rows for c in r)",
+    "assert Exporter.names() == [\"csv\", \"json\", \"tsv\", \"upper\"]",
+    "assert Exporter.create(\"upper\").export([[\"a\", \"b\"]]) == \"A|B\"",
+    "assert not hasattr(Exporter, \"export\")"
+  ],
+  "hints": [
+    "`__init_subclass__(cls)` is called each time a subclass is created; keep a dict on the base class.",
+    "Look in `cls.__dict__` for `name` instead of `cls.name`, so an inherited name does not count.",
+    "Reject a duplicate before you store the new class, and make `create` build a new instance each call."
+  ],
+  "solution": "class Exporter:\n    _registry = {}\n\n    def __init_subclass__(cls, **kwargs):\n        super().__init_subclass__(**kwargs)\n        if \"name\" not in cls.__dict__:\n            raise TypeError(\"a subclass must define its own name\")\n        name = cls.__dict__[\"name\"]\n        if not isinstance(name, str) or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        if name in Exporter._registry:\n            raise ValueError(\"duplicate exporter name\")\n        Exporter._registry[name] = cls\n\n    @staticmethod\n    def names():\n        return sorted(Exporter._registry)\n\n    @staticmethod\n    def create(name):\n        return Exporter._registry[name]()\n",
+  "explanation": "The registry is filled by Python itself: `__init_subclass__` runs when a subclass is **defined**, so adding a format means writing one class and nothing else. No list of formats exists to edit, and `create` never changes when a format is added. That is \"open for extension, closed for modification\" in a very literal shape.\n\nTwo guards keep the openness honest. A subclass must declare its own `name` (checking `cls.__dict__`, not an inherited value), otherwise a child of `Csv` would silently look like `csv`. And a duplicate name is an error at definition time, because a second `csv` quietly replacing the first is exactly the kind of change that breaks callers who never edited anything."
+}

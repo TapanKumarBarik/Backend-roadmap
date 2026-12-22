@@ -1,0 +1,58 @@
+{
+  "title": "Notifications: The Second Request With the Same Key Sends Nothing",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/36-logging-framework-and-notification-service/02-notification-service/README.md",
+  "description": "Wrap a send function so a repeated idempotency key returns the first result without sending again, and so a failed send leaves the key free to retry.",
+  "related": [
+    {
+      "slug": "notification-dispatcher",
+      "why": "The dispatcher this sender would sit behind."
+    },
+    {
+      "slug": "lld-testable-retry-client",
+      "why": "Retries are what make idempotency necessary."
+    }
+  ],
+  "statement": "A client may send the same request twice (a retry after a timeout). With an **idempotency key**, the second one must not reach the user again. Write `IdempotentSender(send)`.\n\n- `send` is a callable (`TypeError`).\n- `send_once(key, *args)`: `key` is a non-empty string (`ValueError`).\n  - If `key` was already **completed**, return the result of the first send and do **not** call `send` again.\n  - Otherwise call `send(*args)`, remember its result under `key` **only after it returned**, and return it.\n  - If `send` raises, the exception propagates and `key` is **not** remembered, so a later call with the same key tries again.\n- `seen(key)`: whether the key has completed.\n- `forget(key)`: forget a key (forgetting an unknown key is fine).\n- `len(sender)`: the number of completed keys.\n\nA `send` that returns `None` still counts as completed.\n\n**Example**\n\n```python\nsender = IdempotentSender(lambda to: \"sent to \" + to)\nsender.send_once(\"k1\", \"ann\")    # 'sent to ann'\nsender.send_once(\"k1\", \"bob\")    # 'sent to ann'   (no second send)\n```",
+  "starter": "class IdempotentSender:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\ndef send(to, text=\"hi\"):\n    calls.append((to, text))\n    return \"sent:\" + to\ns = IdempotentSender(send)",
+    "assert len(s) == 0 and s.seen(\"k1\") is False",
+    "assert s.send_once(\"k1\", \"ann\") == \"sent:ann\" and calls == [(\"ann\", \"hi\")] and s.seen(\"k1\") is True and len(s) == 1",
+    "assert s.send_once(\"k1\", \"ann\") == \"sent:ann\" and calls == [(\"ann\", \"hi\")] and len(s) == 1",
+    "assert s.send_once(\"k1\", \"bob\") == \"sent:ann\" and calls == [(\"ann\", \"hi\")]",
+    "assert s.send_once(\"k2\", \"bob\", \"yo\") == \"sent:bob\" and calls[-1] == (\"bob\", \"yo\") and len(s) == 2",
+    "assert s.send_once(\"k2\", \"bob\", \"yo\") == \"sent:bob\" and len(calls) == 2",
+    "assert s.seen(\"k1\") and s.seen(\"k2\") and not s.seen(\"k3\") and not s.seen(\"K1\")",
+    "state = {\"fail\": True, \"n\": 0}\ndef flaky(to):\n    state[\"n\"] += 1\n    if state[\"fail\"]:\n        raise ConnectionError(\"down\")\n    return \"ok:\" + to\nf = IdempotentSender(flaky)",
+    "assert raises(ConnectionError, f.send_once, \"k\", \"ann\") and f.seen(\"k\") is False and len(f) == 0 and state[\"n\"] == 1",
+    "assert raises(ConnectionError, f.send_once, \"k\", \"ann\") and state[\"n\"] == 2",
+    "state[\"fail\"] = False",
+    "assert f.send_once(\"k\", \"ann\") == \"ok:ann\" and state[\"n\"] == 3 and f.seen(\"k\") is True",
+    "assert f.send_once(\"k\", \"ann\") == \"ok:ann\" and state[\"n\"] == 3",
+    "seen_inside = []\ndef spy(to):\n    seen_inside.append(spy_sender.seen(\"k\"))\n    return 1\nspy_sender = IdempotentSender(spy)\nspy_sender.send_once(\"k\", \"x\")",
+    "assert seen_inside == [False] and spy_sender.seen(\"k\") is True",
+    "nones = []\ndef returns_none():\n    nones.append(1)\n    return None\nn = IdempotentSender(returns_none)",
+    "assert n.send_once(\"a\") is None and n.send_once(\"a\") is None and nones == [1] and n.seen(\"a\") is True and len(n) == 1",
+    "zeros = []\ndef returns_zero():\n    zeros.append(1)\n    return 0\nz = IdempotentSender(returns_zero)",
+    "assert z.send_once(\"a\") == 0 and z.send_once(\"a\") == 0 and zeros == [1]",
+    "s.forget(\"k1\")",
+    "assert s.seen(\"k1\") is False and len(s) == 1",
+    "assert s.send_once(\"k1\", \"cy\") == \"sent:cy\" and calls[-1] == (\"cy\", \"hi\")",
+    "s.forget(\"never\")",
+    "assert len(s) == 2",
+    "a, b = IdempotentSender(send), IdempotentSender(send)\na.send_once(\"same\", \"x\")",
+    "assert b.seen(\"same\") is False and len(b) == 0",
+    "assert raises(ValueError, s.send_once, \"\", \"x\") and raises(ValueError, s.send_once, None, \"x\") and raises(ValueError, s.send_once, 5, \"x\") and raises(ValueError, s.send_once, b\"k\", \"x\")",
+    "assert raises(TypeError, IdempotentSender, \"send\") and raises(TypeError, IdempotentSender, None)",
+    "assert len(calls) == 4"
+  ],
+  "hints": [
+    "Check `key in self._done` first and return the stored result without calling `send`.",
+    "Store the result only after `self._send(*args)` returned.",
+    "Use `in`, not `get`, so a result of `None` still counts as done."
+  ],
+  "solution": "class IdempotentSender:\n    def __init__(self, send):\n        if not callable(send):\n            raise TypeError(\"send must be callable\")\n        self._send = send\n        self._done = {}\n\n    def send_once(self, key, *args):\n        if not isinstance(key, str) or not key:\n            raise ValueError(\"key must be a non-empty string\")\n        if key in self._done:\n            return self._done[key]\n        result = self._send(*args)\n        self._done[key] = result\n        return result\n\n    def seen(self, key):\n        return key in self._done\n\n    def forget(self, key):\n        self._done.pop(key, None)\n\n    def __len__(self):\n        return len(self._done)\n",
+  "explanation": "The key is recorded **after** the send returns, never before. If it were written first and the send then failed, the client's retry would be told \"already done\" and the user would never get the message. If it were never written, a retried request would deliver twice. Recording after success gives the useful middle: at most one delivery per key, and a failed attempt leaves the key free.\n\nLook-ups use `key in self._done`, not `self._done.get(key)`, because a send may legitimately return `None` or `0`; treating a falsy result as \"not done\" would resend. (A real service also has to worry about two requests with the same key in flight at once, which needs a lock or an atomic \"claim\" in the store; this exercise is the single-caller core.)"
+}

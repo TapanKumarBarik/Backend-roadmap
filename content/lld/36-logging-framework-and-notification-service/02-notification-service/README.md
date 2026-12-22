@@ -2,11 +2,8 @@
 
 # 36.2 · Notification Service (Multi-Channel, Retries & Templates)
 
-> **Prerequisites:** [36.1 · Logging Framework](../01-logging-framework/README.md)  
-> **Reading time:** ~25 minutes
-
-> [!TIP]
-> **The Golden Rule:** Route `Notification` requests through **Preference Filters** (never block `TRANSACTIONAL` OTPs for `MARKETING` opt-outs), render via a **Template Engine**, deduplicate via an **`idempotency_key`**, and dispatch to **Channel Strategies** (`Email`, `SMS`, `Push`) with **exponential-backoff + jitter** and a Dead-Letter Queue (DLQ).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 36.2 · 25 minutes** · Prerequisites: [36.1 · Logging Framework](../01-logging-framework/README.md).
 
 > [!sixty]
 > 1. A provider can fail briefly, so **retry** a few times with a growing wait (1, 2, 4 ...).
@@ -15,7 +12,22 @@
 > 4. Give up after a limit and report it; never loop forever.
 > 5. Channels (email, SMS, push) sit behind one `send` contract.
 
----
+## Roadmap
+
+A notification service looks like three `send` calls until a provider fails halfway and the client retries. The strong answer covers channels behind one contract, **retry with backoff**, an **idempotency key** so the user gets the OTP once, and a preference filter that never blocks a transactional message.
+
+After this lecture you will be able to:
+
+- put channels behind one `send` contract
+- retry transient failures with growing waits and a limit
+- make a duplicate request a no-op with an idempotency key
+- record the key only after a successful send
+- filter by user preference without blocking transactional messages
+
+> [!key] **Retry the transient, dedupe by key, and record the key only after success.** Give up at a limit and report it.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
 
 ## A puzzle: an OTP that must go out once
 
@@ -361,7 +373,13 @@ public sealed class NotificationDispatcher
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Notifications: Retry Only What Can Succeed Later](/practice/code/notify-retry-runner/):** transient errors retry, permanent ones stop.
+- **[Notifications: The Second Request With the Same Key Sends Nothing](/practice/code/notify-idempotent-sender/):** record the key only after success.
+- **[Notifications: Preferences, Opt-Outs and Quiet Hours](/practice/code/notify-preference-filter/):** transactional always goes; quiet hours can wrap midnight.
+
+More practice on the same ideas:
 
 - **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose a channel by key.
 - **[Notification Dispatcher](/practice/code/notification-dispatcher/):** send through several channels.
@@ -372,4 +390,42 @@ For more practice, take the full quiz set [Notification service: retries with ba
 
 ---
 
-**Back to track:** [36 · Logging Framework & Notification Service](../README.md)
+## What you'd say in two minutes
+
+> "Each channel sits behind one send contract. A failed send is retried a few times with exponential backoff, and permanent errors are not retried. A client may send the same request twice, so an idempotency key makes the second one a no-op, and I record the key only after the send succeeds. Marketing respects opt-outs, transactional messages such as OTPs do not."
+
+## One-page cheat sheet
+
+```text
+NOTIFY   request -> preferences -> template -> channel.send (retry)
+Channel  Email / SMS / Push behind one send(user, text)
+Retry    transient only, waits 1,2,4... with a cap; stop at a limit
+Dedupe   idempotency key; record it AFTER a successful send
+Prefs    marketing obeys opt-out, transactional (OTP) is never blocked
+DLQ      give up -> dead-letter queue, never loop forever
+```
+
+## Check yourself
+
+> [!check]
+> - I can put channels behind one `send` contract
+> - I can retry transient failures with growing waits and a limit
+> - I can make a duplicate request a no-op with an idempotency key
+> - I can record the key only after a successful send
+> - I can filter by user preference without blocking transactional messages
+
+## Go deeper on the site
+
+- [36.1 · Logging Framework (Levels, Appenders & Formatters)](../01-logging-framework/README.md): the previous lecture
+- [Quiz: notification service](/practice/quiz/lld-notification-retry-idempotency/)
+- [Track 36 overview](../README.md)
+
+## Further reading
+
+- [Microsoft Azure Architecture Center: Retry pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/retry)
+- [Amazon Builders' Library: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+- [Stripe API documentation: Idempotent requests](https://stripe.com/docs/api/idempotent_requests)
+
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

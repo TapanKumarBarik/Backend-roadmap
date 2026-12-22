@@ -1,20 +1,9 @@
-# 06 · SOLID Refactoring Drills
+> **Track:** [34 · SOLID in Depth](../README.md) · **Part 6 of 6**
 
-> **Prerequisites:** lessons [01](../01-single-responsibility-principle/README.md) to [05](../05-dependency-inversion-principle/README.md) of this track.  
-> **Reading time:** ~45 minutes  
-> **Audience:** developers who know the five principles by name and need practice telling which one a piece of code breaks, and fixing it without changing what the code does
+# 34.6 · SOLID Refactoring Drills
 
-> [!NOTE]
-> **In one line:** Reading about SOLID teaches the words. **Refactoring** one messy class, step by step, with a check after each step, teaches the skill.
-
-> [!TIP]
-> **Golden rule:** Change the structure, never the behaviour. Run the same check before and after every step. If the output changes, you did not refactor, you edited.
-
-> [!TIP]
-> **Try it:** Take the five quizzes, [SRP](/practice/quiz/srp-single-responsibility/), [OCP](/practice/quiz/ocp-open-closed/), [LSP](/practice/quiz/lsp-liskov-substitution/), [ISP](/practice/quiz/isp-interface-segregation/) and [DIP](/practice/quiz/dip-dependency-inversion/), then the longer [SOLID design principles](/practice/quiz/solid-design-principles/) quiz.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [SOLID Refactoring Drills (Python PDF)](/notes/lld-study-pack/solid-06-solid-refactoring-drills.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 34.6 · 45 minutes** · Prerequisites: lessons [01](../01-single-responsibility-principle/README.md) to [05](../05-dependency-inversion-principle/README.md) of this track.
 
 > [!sixty]
 > 1. Start with one class that prices, discounts and stores an order.
@@ -23,7 +12,25 @@
 > 4. **DIP**: let the order service receive pricing and storage instead of creating them.
 > 5. Check that the old and new code give the same answers before you celebrate.
 
----
+## Roadmap
+
+Knowing the five names is not the skill; the skill is to read messy code, say which principle it breaks and fix it without changing what it does. This lecture records the behaviour of one messy class, refactors it in five steps and checks after every step.
+
+After this lecture you will be able to:
+
+- diagnose which principle a smell points to
+- record behaviour before refactoring
+- fix a class in a safe order: SRP, DIP, OCP, then ISP and LSP
+- prove after each step that nothing changed
+- keep the result from being over-engineered
+
+> [!key] **Change the structure, never the behaviour.** Record the output first and run the same check after every step.
+
+> [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
+
+> [!TIP]
+> **PDF Study Pack (Python Edition):** Download [SOLID Refactoring Drills (Python PDF)](/notes/lld-study-pack/solid-06-solid-refactoring-drills.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
+
 
 ## A puzzle: the same order before and after the refactor
 
@@ -95,7 +102,7 @@ Both give `order total 270` for three items at 100 with ten percent off. With th
 
 ---
 
-## 1. Roadmap
+## 1. Lesson map
 
 | Step | What you do | Section |
 | :--- | :--- | :--- |
@@ -477,6 +484,10 @@ Yes. Interfaces for pure helpers and one-method classes everywhere create indire
 
 ---
 
+## What you'd say in two minutes
+
+> "I do not refactor without a recording, so I run the messy class on a few inputs and save the output. Then I fix it in a safe order: split by actor for SRP, inject collaborators for DIP, replace the switch with a registry for OCP, and slim interfaces and add a contract test for ISP and LSP. After every step I run the recording again."
+
 ## 8. Cheat sheet
 
 | Step | Principle | Move |
@@ -511,7 +522,13 @@ public sealed class CheckoutService
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[SOLID Drill: Diagnose the Principle From the Source](/practice/code/solid-smell-scan/):** name the principles a piece of code breaks, in fix order.
+- **[SOLID Drill: Record the Behaviour Before You Refactor](/practice/code/solid-behaviour-recording/):** replay recorded calls on the refactored version.
+- **[SOLID Drill: Which Classes Were Split Too Far](/practice/code/solid-merge-candidates/):** find classes that always change together.
+
+More practice on the same ideas:
 
 - **[SOLID SRP: Split Invoice Calculation, Storage & Formatting](/practice/code/python-solid-srp-invoice-split/):** split responsibilities.
 - **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** extend by registering.
@@ -524,6 +541,21 @@ For more practice, take the full quiz set [SOLID in depth: refactoring drills](/
 
 ---
 
+## Check yourself
+
+> [!check]
+> - I can diagnose which principle a smell points to
+> - I can record behaviour before refactoring
+> - I can fix a class in a safe order: SRP, DIP, OCP, then ISP and LSP
+> - I can prove after each step that nothing changed
+> - I can keep the result from being over-engineered
+
+## Go deeper on the site
+
+- [34.5 · Dependency Inversion Principle (DIP)](../05-dependency-inversion-principle/README.md): the previous lecture
+- [Quiz: SOLID refactoring drills](/practice/quiz/solid-in-depth-refactoring-drills/)
+- [Track 34 overview](../README.md)
+
 ## Further reading
 
 - Martin Fowler, *Refactoring*, 2nd ed. (2018): the catalogue of small behaviour-preserving steps.
@@ -531,4 +563,4 @@ For more practice, take the full quiz set [SOLID in depth: refactoring drills](/
 
 ## Next
 
-Practise on real problems: [Practice → Low-level design](/practice/), or continue with [25 · Design Patterns, One at a Time](../../25-design-patterns-one-at-a-time/README.md), where the same ideas appear as named patterns.
+Practise on real problems: [Practice: Low-level design](/practice/), or continue with [25 · Design Patterns, One at a Time](../../25-design-patterns-one-at-a-time/README.md), where the same ideas appear as named patterns.
