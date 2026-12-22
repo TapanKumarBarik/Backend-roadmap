@@ -1,0 +1,54 @@
+{
+  "title": "Coupling: A Signup Service You Can Test",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/09-coupling-cohesion-and-solid-as-answers/README.md",
+  "description": "Write a signup service that is handed its store and its mailer, so tests use fakes, and a failing mailer does not undo the signup.",
+  "related": [
+    {
+      "slug": "python-solid-dip-notification-port",
+      "why": "Also depending on an injected port."
+    },
+    {
+      "slug": "order-processor-di",
+      "why": "Also injecting collaborators."
+    }
+  ],
+  "statement": "A class that builds its own `SmtpMailer()` cannot be tested without a network. Build the version that **receives** what it uses.\n\n`SignupService(store, mailer)`:\n\n- `store` must have callable `has(email)` and `add(email)`, and `mailer` a callable `send(to, text)`; otherwise `ValueError`.\n- `signup(email)`: `email` must be a string that, after `strip()` and lower-casing, has exactly one `\"@\"` with text before and after it and no spaces, otherwise `ValueError`. If the store already has that (normalised) address, raise `ValueError` and send **nothing**. Otherwise add it to the store, then call `mailer.send(address, \"welcome\")`.\n- If the mailer **raises any `Exception`**, the signup is still valid: remember the address in `failed` and carry on. `signup` returns `True` whenever the address was registered.\n- `failed` is a read-only property returning a tuple of the addresses whose welcome mail failed, in order.\n\nThe service must use **only** the two objects it was given.\n\n**Examples**\n\n```python\nsvc = SignupService(store, mailer)\nsvc.signup(\"  Ann@Example.com \")   # True; mailer got (\"ann@example.com\", \"welcome\")\nsvc.signup(\"ann@example.com\")      # ValueError (already registered), no mail\n```",
+  "starter": "class SignupService:\n    def __init__(self, store, mailer):\n        ...\n\n    @property\n    def failed(self):\n        ...\n\n    def signup(self, email):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Store:\n    def __init__(self):\n        self.items = []\n\n    def has(self, email):\n        return email in self.items\n\n    def add(self, email):\n        self.items.append(email)\nclass Mailer:\n    def __init__(self, fail=()):\n        self.sent = []\n        self.fail = set(fail)\n\n    def send(self, to, text):\n        if to in self.fail:\n            raise ConnectionError(\"down\")\n        self.sent.append((to, text))\nstore, mailer = Store(), Mailer()\nsvc = SignupService(store, mailer)",
+    "assert svc.failed == ()",
+    "assert svc.signup(\"  Ann@Example.com \") is True",
+    "assert store.items == [\"ann@example.com\"] and mailer.sent == [(\"ann@example.com\", \"welcome\")]",
+    "assert raises(ValueError, svc.signup, \"ann@example.com\") and raises(ValueError, svc.signup, \"ANN@EXAMPLE.COM\")",
+    "assert store.items == [\"ann@example.com\"] and mailer.sent == [(\"ann@example.com\", \"welcome\")]",
+    "assert svc.signup(\"bob@x.io\") is True and store.items == [\"ann@example.com\", \"bob@x.io\"] and len(mailer.sent) == 2",
+    "for bad in (\"\", \"no-at\", \"a@@b\", \"@x.com\", \"a@\", \"a b@x.com\", \"a@x .com\", \"a@b@c\", 5, None, [\"a@b.c\"]):\n    assert raises(ValueError, svc.signup, bad), bad",
+    "assert store.items == [\"ann@example.com\", \"bob@x.io\"] and len(mailer.sent) == 2",
+    "m2 = Mailer(fail=[\"cy@x.io\"])\ns2 = SignupService(Store(), m2)",
+    "assert s2.signup(\"cy@x.io\") is True and s2.failed == (\"cy@x.io\",)",
+    "assert s2.signup(\"di@x.io\") is True and s2.failed == (\"cy@x.io\",) and m2.sent == [(\"di@x.io\", \"welcome\")]",
+    "assert type(s2.failed) is tuple and raises(AttributeError, setattr, s2, 'failed', ())",
+    "st3 = Store()\ns3 = SignupService(st3, Mailer(fail=[\"e@x.io\"]))\ns3.signup(\"e@x.io\")",
+    "assert st3.items == [\"e@x.io\"] and raises(ValueError, s3.signup, \"e@x.io\")",
+    "class Boom:\n    def send(self, to, text):\n        raise KeyError(\"odd\")\ns4 = SignupService(Store(), Boom())",
+    "assert s4.signup(\"f@x.io\") is True and s4.failed == (\"f@x.io\",)",
+    "class Spy:\n    def __init__(self):\n        self.log = []\n\n    def has(self, email):\n        self.log.append((\"has\", email))\n        return False\n\n    def add(self, email):\n        self.log.append((\"add\", email))\nsp = Spy()\nSignupService(sp, Mailer()).signup(\"g@x.io\")",
+    "assert sp.log == [(\"has\", \"g@x.io\"), (\"add\", \"g@x.io\")]",
+    "assert raises(ValueError, SignupService, None, Mailer()) and raises(ValueError, SignupService, Store(), None) and raises(ValueError, SignupService, object(), Mailer()) and raises(ValueError, SignupService, Store(), object())",
+    "class Order:\n    def __init__(self, store):\n        self.store = store\n        self.seen = None\n\n    def send(self, to, text):\n        self.seen = self.store.has(to)\no_store = Store()\no_mail = Order(o_store)\nSignupService(o_store, o_mail).signup(\"h@x.io\")",
+    "assert o_mail.seen is True",
+    "class Attr:\n    has = None\n    add = None\n    send = \"not callable\"",
+    "assert raises(ValueError, SignupService, Store(), Attr()) and raises(ValueError, SignupService, Attr(), Mailer())",
+    "class HalfStore:\n    def has(self, email):\n        return False",
+    "assert raises(ValueError, SignupService, HalfStore(), Mailer())"
+  ],
+  "hints": [
+    "Check `callable(getattr(obj, name, None))` for each required method.",
+    "Normalise first, then check the store, then add, then send.",
+    "Wrap only the `mailer.send` call in `try/except Exception`."
+  ],
+  "solution": "def _can(obj, *names):\n    return all(callable(getattr(obj, name, None)) for name in names)\n\n\nclass SignupService:\n    def __init__(self, store, mailer):\n        if not _can(store, \"has\", \"add\") or not _can(mailer, \"send\"):\n            raise ValueError(\"store needs has/add and mailer needs send\")\n        self._store = store\n        self._mailer = mailer\n        self._failed = []\n\n    @property\n    def failed(self):\n        return tuple(self._failed)\n\n    def signup(self, email):\n        address = self._normalise(email)\n        if self._store.has(address):\n            raise ValueError(\"already registered\")\n        self._store.add(address)\n        try:\n            self._mailer.send(address, \"welcome\")\n        except Exception:\n            self._failed.append(address)\n        return True\n\n    @staticmethod\n    def _normalise(email):\n        if type(email) is not str:\n            raise ValueError(\"email must be a string\")\n        address = email.strip().lower()\n        parts = address.split(\"@\")\n        if len(parts) != 2 or not parts[0] or not parts[1] or \" \" in address:\n            raise ValueError(\"not a valid email address\")\n        return address\n",
+  "explanation": "`SignupService` knows only two **roles**, \"something that stores addresses\" and \"something that sends mail\", and it is given both. In production you pass the real ones; the tests pass the `Store`, `Mailer`, `Boom` and `Spy` fakes, which is why a failing mail server can be tested at all. That is dependency inversion: the service depends on the shape it needs, not on SMTP.\n\nThe order is deliberate: check, then **store**, then mail. A failing mailer cannot undo the signup, because the address is already saved; the failure is recorded in `failed` so something else can retry. Duplicates raise **before** anything is sent, so no second welcome mail goes out."
+}

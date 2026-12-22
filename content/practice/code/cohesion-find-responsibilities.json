@@ -1,0 +1,48 @@
+{
+  "title": "Cohesion: Find the Hidden Classes",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/24-oop-interview-questions/09-coupling-cohesion-and-solid-as-answers/README.md",
+  "description": "Given which fields each method of a class uses, find the groups of methods that belong together; more than one group means the class has more than one job.",
+  "related": [
+    {
+      "slug": "python-solid-srp-invoice-split",
+      "why": "Also splitting a class by reason to change."
+    },
+    {
+      "slug": "smell-report",
+      "why": "Also spotting a design smell."
+    }
+  ],
+  "statement": "Low cohesion has a simple signal: some methods of a class never touch the same fields as the others. Write `cohesion_groups(methods)`.\n\n`methods` is a dict that maps a method name to the collection of field names that method uses. Two methods are **connected** if they share at least one field, and connection is **transitive** (if `a` shares with `b` and `b` with `c`, all three are in one group). Return the groups as a list of sorted lists of method names, ordered by the first name in each group. A method that uses no fields is a group of its own.\n\n- `methods` must be a dict whose keys are non-empty strings and whose values are lists, tuples or sets of strings, otherwise `ValueError`. The input is not changed.\n- A class is \"cohesive\" when the result has one group (or none, for an empty dict); more than one group is a hint to split it.\n\n**Examples**\n\n```python\ncohesion_groups({\n    \"total\":  {\"items\", \"tax\"},\n    \"add\":    {\"items\"},\n    \"render\": {\"template\"},\n    \"title\":  {\"template\"},\n})\n# [['add', 'total'], ['render', 'title']]   -> two jobs: money and presentation\n```",
+  "starter": "def cohesion_groups(methods):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert cohesion_groups({\"total\": {\"items\", \"tax\"}, \"add\": {\"items\"}, \"render\": {\"template\"}, \"title\": {\"template\"}}) == [[\"add\", \"total\"], [\"render\", \"title\"]]",
+    "assert cohesion_groups({}) == []",
+    "assert cohesion_groups({\"only\": {\"x\"}}) == [[\"only\"]]",
+    "assert cohesion_groups({\"a\": {\"x\"}, \"b\": {\"x\"}, \"c\": {\"x\"}}) == [[\"a\", \"b\", \"c\"]]",
+    "assert cohesion_groups({\"a\": {\"x\"}, \"b\": {\"x\", \"y\"}, \"c\": {\"y\", \"z\"}, \"d\": {\"z\"}}) == [[\"a\", \"b\", \"c\", \"d\"]]",
+    "assert cohesion_groups({\"a\": {\"x\"}, \"b\": {\"y\"}, \"c\": {\"z\"}}) == [[\"a\"], [\"b\"], [\"c\"]]",
+    "assert cohesion_groups({\"a\": set(), \"b\": {\"x\"}, \"c\": {\"x\"}}) == [[\"a\"], [\"b\", \"c\"]]",
+    "assert cohesion_groups({\"z\": set(), \"y\": set()}) == [[\"y\"], [\"z\"]]",
+    "assert cohesion_groups({\"b\": [\"x\"], \"a\": (\"x\",), \"c\": [\"y\"]}) == [[\"a\", \"b\"], [\"c\"]]",
+    "assert cohesion_groups({\"save\": {\"db\"}, \"load\": {\"db\"}, \"print\": {\"printer\"}, \"scan\": {\"scanner\"}, \"fax\": {\"printer\", \"scanner\"}}) == [[\"fax\", \"print\", \"scan\"], [\"load\", \"save\"]]",
+    "assert cohesion_groups({\"m1\": {\"f1\", \"f2\"}, \"m2\": {\"f3\"}, \"m3\": {\"f2\", \"f3\"}}) == [[\"m1\", \"m2\", \"m3\"]]",
+    "assert cohesion_groups({\"d\": {\"p\"}, \"c\": {\"q\"}, \"b\": {\"p\"}, \"a\": {\"q\"}}) == [[\"a\", \"c\"], [\"b\", \"d\"]]",
+    "src = {\"a\": {\"x\"}, \"b\": {\"x\"}}\ncohesion_groups(src)",
+    "assert src == {\"a\": {\"x\"}, \"b\": {\"x\"}}",
+    "assert len(cohesion_groups({\"a\": {\"x\"}, \"b\": {\"y\"}})) == 2",
+    "assert raises(ValueError, cohesion_groups, [(\"a\", {\"x\"})]) and raises(ValueError, cohesion_groups, None) and raises(ValueError, cohesion_groups, \"abc\")",
+    "assert raises(ValueError, cohesion_groups, {\"\": {\"x\"}}) and raises(ValueError, cohesion_groups, {5: {\"x\"}}) and raises(ValueError, cohesion_groups, {\"a\": \"x\"}) and raises(ValueError, cohesion_groups, {\"a\": {1}}) and raises(ValueError, cohesion_groups, {\"a\": None})",
+    "big = {f\"m{i:02d}\": {f\"f{i // 2}\"} for i in range(10)}",
+    "assert cohesion_groups(big) == [[\"m00\", \"m01\"], [\"m02\", \"m03\"], [\"m04\", \"m05\"], [\"m06\", \"m07\"], [\"m08\", \"m09\"]]"
+  ],
+  "hints": [
+    "Give each method its own group and merge two groups whenever they share a field.",
+    "Remember the first method that used each field, and union later users with it.",
+    "Sort each group, then sort the groups by their first name."
+  ],
+  "solution": "def cohesion_groups(methods):\n    if not isinstance(methods, dict):\n        raise ValueError(\"methods must be a dict\")\n    for name, fields in methods.items():\n        if type(name) is not str or not name:\n            raise ValueError(\"method names must be non-empty strings\")\n        if not isinstance(fields, (list, tuple, set, frozenset)) or any(type(f) is not str for f in fields):\n            raise ValueError(\"fields must be a collection of strings\")\n\n    parent = {name: name for name in methods}\n\n    def find(name):\n        while parent[name] != name:\n            parent[name] = parent[parent[name]]\n            name = parent[name]\n        return name\n\n    owner = {}\n    for name, fields in methods.items():\n        for field in fields:\n            if field in owner:\n                parent[find(name)] = find(owner[field])\n            else:\n                owner[field] = name\n\n    groups = {}\n    for name in methods:\n        groups.setdefault(find(name), []).append(name)\n    result = [sorted(members) for members in groups.values()]\n    return sorted(result, key=lambda members: members[0])\n",
+  "explanation": "This is **union-find** (a disjoint-set): every method starts alone, and whenever two methods use the same field their groups are merged. `owner` remembers the first method seen for each field, so each later method that uses it is joined to that one, which makes the connection transitive without comparing every pair.\n\nThe result answers the interview question \"what does low cohesion look like?\" concretely: in the example the class has one group about money (`add`, `total`) and one about presentation (`render`, `title`), so it has **two reasons to change** and should be two classes. A real tool (an LCOM metric) does exactly this on real code."
+}

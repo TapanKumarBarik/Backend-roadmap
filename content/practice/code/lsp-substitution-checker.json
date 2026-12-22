@@ -1,0 +1,48 @@
+{
+  "title": "Liskov: A Substitution Checker",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/24-oop-interview-questions/09-coupling-cohesion-and-solid-as-answers/README.md",
+  "description": "Write a checker that runs the same script of calls on a parent and on a child and reports the scripts where the child breaks what the parent promised.",
+  "related": [
+    {
+      "slug": "python-solid-lsp-shapes",
+      "why": "Also substitutable shapes."
+    },
+    {
+      "slug": "oop-multilevel-inheritance",
+      "why": "Also a chain of subclasses."
+    }
+  ],
+  "statement": "\"A child must work wherever the parent is expected\" can be **tested**. Write `violations(make_parent, make_child, scripts)`.\n\n- `make_parent` and `make_child` are functions with no arguments that return a **fresh** object each time.\n- `scripts` is a list of `(label, steps)`; `steps` is a list of `(method_name, args)` where `args` is a tuple.\n- For each script, build a new parent and a new child and run the steps **in order** on both, comparing each step:\n  - the parent returns a value and the child **raises** an exception: violation;\n  - both return a value but the values are **different** (`!=`): violation;\n  - the parent **raises** and the child returns: fine (a child may accept more);\n  - both raise: fine.\n- As soon as a script has a violation, stop that script (no later step is run) and record its label.\n- Return the labels of the violating scripts, in the order of `scripts`.\n\n**Examples**\n\n```python\n# Rect.set_width, set_height, area  versus  Square (which keeps both sides equal)\nviolations(Rect, Square, [(\"independent sides\", [(\"set_width\", (5,)), (\"set_height\", (3,)), (\"area\", ())])])\n# ['independent sides']   (15 for the rectangle, 9 for the square)\n```",
+  "starter": "def violations(make_parent, make_child, scripts):\n    ...\n",
+  "tests": [
+    "class Rect:\n    def __init__(self):\n        self.w, self.h = 1, 1\n\n    def set_width(self, w):\n        self.w = w\n\n    def set_height(self, h):\n        self.h = h\n\n    def area(self):\n        return self.w * self.h\nclass Square(Rect):\n    def set_width(self, w):\n        self.w = self.h = w\n\n    def set_height(self, h):\n        self.w = self.h = h\nclass Fine(Rect):\n    def area(self):\n        return self.w * self.h\nclass Strict(Rect):\n    def set_width(self, w):\n        if w < 0:\n            raise ValueError(\"negative\")\n        self.w = w\nclass Lax:\n    def __init__(self):\n        self.w = 1\n\n    def set_width(self, w):\n        if w < 0:\n            raise ValueError(\"no\")\n        self.w = w\n\n    def area(self):\n        return self.w\nclass LaxChild(Lax):\n    def set_width(self, w):\n        self.w = w\nscript = [(\"independent sides\", [(\"set_width\", (5,)), (\"set_height\", (3,)), (\"area\", ())])]",
+    "assert violations(Rect, Square, script) == [\"independent sides\"]",
+    "assert violations(Rect, Fine, script) == []",
+    "assert violations(Rect, Rect, script) == []",
+    "assert violations(Rect, Square, [(\"same sides\", [(\"set_width\", (4,)), (\"set_height\", (4,)), (\"area\", ())])]) == []",
+    "multi = [(\"a\", [(\"area\", ())]), (\"b\", [(\"set_width\", (5,)), (\"set_height\", (3,)), (\"area\", ())]), (\"c\", [(\"set_height\", (1,)), (\"area\", ())]), (\"d\", [(\"set_width\", (2,)), (\"set_height\", (2,)), (\"area\", ())])]",
+    "assert violations(Rect, Square, multi) == [\"b\"]",
+    "assert violations(Rect, Strict, [(\"neg\", [(\"set_width\", (-1,)), (\"area\", ())])]) == [\"neg\"]",
+    "assert violations(Rect, Strict, [(\"pos\", [(\"set_width\", (4,)), (\"area\", ())])]) == []",
+    "assert violations(Lax, LaxChild, [(\"neg\", [(\"set_width\", (-1,))])]) == []",
+    "assert violations(LaxChild, Lax, [(\"neg\", [(\"set_width\", (-1,))])]) == [\"neg\"]",
+    "assert violations(Rect, Square, []) == [] and violations(Rect, Square, [(\"empty\", [])]) == []",
+    "class Counter:\n    made = 0\n\n    def __init__(self):\n        Counter.made += 1\n        self.n = 0\n\n    def inc(self):\n        self.n += 1\n        return self.n\nclass CounterChild(Counter):\n    pass\ntwice = [(\"one\", [(\"inc\", ())]), (\"two\", [(\"inc\", ()), (\"inc\", ())])]",
+    "assert violations(Counter, CounterChild, twice) == []",
+    "class Lister:\n    def items(self):\n        return [1, 2]\nclass ListerChild(Lister):\n    def items(self):\n        return [1, 2]",
+    "assert violations(Lister, ListerChild, [(\"equal lists\", [(\"items\", ())])]) == []",
+    "class Stops(Rect):\n    def set_width(self, w):\n        raise RuntimeError(\"no\")",
+    "assert violations(Rect, Stops, [(\"first\", [(\"set_width\", (1,)), (\"area\", ())]), (\"second\", [(\"area\", ())])]) == [\"first\"]",
+    "class Different(Rect):\n    def area(self):\n        return -1",
+    "assert violations(Rect, Different, [(\"x\", [(\"area\", ())]), (\"y\", [(\"set_width\", (2,)), (\"area\", ())])]) == [\"x\", \"y\"]"
+  ],
+  "hints": [
+    "Run each step on both objects and record \"value\" or \"error\" plus the result.",
+    "Only a parent value can be violated: the child raising or returning something different.",
+    "Use a fresh parent and child for every script and `break` at the first violation."
+  ],
+  "solution": "def violations(make_parent, make_child, scripts):\n    broken = []\n    for label, steps in scripts:\n        parent, child = make_parent(), make_child()\n        for method, args in steps:\n            parent_result = _call(parent, method, args)\n            child_result = _call(child, method, args)\n            if parent_result[0] == \"value\" and (child_result[0] == \"error\" or child_result[1] != parent_result[1]):\n                broken.append(label)\n                break\n    return broken\n\n\ndef _call(obj, method, args):\n    try:\n        return (\"value\", getattr(obj, method)(*args))\n    except Exception as error:\n        return (\"error\", error)\n",
+  "explanation": "The rule is the **Liskov substitution principle** turned into a test: run the *same script* on the parent and on the child, and anything the parent did that the child cannot repeat is a violation. The asymmetry is deliberate: a child that **accepts more** (the parent raised, the child returned) is fine, because callers written for the parent never rely on that error, but a child that refuses what the parent accepted (`Strict`) or returns something different (`Square`) breaks callers.\n\nEach script gets **fresh** objects, so one script cannot affect another, and the checker stops at the first bad step of a script, because after a divergence the objects are no longer comparable. A real contract test works the same way: write the checks once against the parent and run them against every child."
+}

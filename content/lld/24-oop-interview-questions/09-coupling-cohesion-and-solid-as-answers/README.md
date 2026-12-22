@@ -904,7 +904,13 @@ It has three reasons to change (SRP). Split into `ReportRepository`, `ReportForm
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Coupling: A Signup Service You Can Test](/practice/code/coupling-signup-service/):** inject the store and the mailer, and survive a mail server that is down.
+- **[Cohesion: Find the Hidden Classes](/practice/code/cohesion-find-responsibilities/):** group methods by the fields they share and see how many jobs a class has.
+- **[Liskov: A Substitution Checker](/practice/code/lsp-substitution-checker/):** run one script on parent and child and report where the child breaks the promise.
+
+More practice on the same ideas:
 
 - **[SOLID SRP: Split Invoice Calculation, Storage & Formatting](/practice/code/python-solid-srp-invoice-split/):** one class, one reason to change.
 - **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** add behaviour without editing the core.
