@@ -10,6 +10,64 @@
 > [!TIP]
 > **The One Rule of Abstract Classes vs. Interfaces:** Use an **interface** to define a **capability or contract** (*"what an object can do"*, e.g., `IDisposable`, `IComparable`, `Iterable`); use an **abstract class** to define an **identity and reusable foundation** (*"what an object is"*, e.g., `Stream`, `DbConnection`, `Channel`), especially when subclasses must share mutable state, constructors, or template method algorithms.
 
+> [!sixty]
+> 1. **Interface / Protocol** = a capability ("can do"): no state, no constructor, any number per class.
+> 2. **Abstract class** = a core identity ("is a"): shared fields, constructor invariants and a template method, one base only in C#.
+> 3. Prefer the interface; reach for an abstract class only when subclasses really share state or an algorithm.
+> 4. Python checks `Protocol` by shape and `ABC` by inheritance; an ABC with a missing method cannot be instantiated.
+> 5. Do not answer with keywords: C# 8 added default interface methods, so say coupling and evolution.
+
+---
+
+## A puzzle: the notifier that was never a Channel
+
+`Slack` has a `notify()` method but inherits nothing. `Email` inherits `Channel` but forgot `deliver()`. What does each check say?
+
+```python
+from abc import ABC, abstractmethod
+from typing import Protocol, runtime_checkable
+
+
+@runtime_checkable
+class Notifier(Protocol):
+    def notify(self, message: str) -> None: ...
+
+
+class Channel(ABC):
+    @abstractmethod
+    def deliver(self, message: str) -> None: ...
+
+
+class Slack:                       # no base class, but it has notify()
+    def notify(self, message):
+        print("slack:", message)
+
+
+class Email(Channel):              # inherits, but forgot deliver()
+    pass
+
+
+print(isinstance(Slack(), Notifier))        # structural: the shape is enough
+print(isinstance(Slack(), Channel))         # nominal: it never inherited
+try:
+    Email()
+except TypeError as e:
+    print("blocked:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True
+False
+blocked: Can't instantiate abstract class Email without an implementation for abstract method 'deliver'
+```
+
+A `Protocol` is checked by **shape**, so `Slack` counts as a `Notifier` without inheriting anything; it is not a `Channel` because that is a base class it never inherited. The ABC is enforced at **instantiation**: `Email()` fails until it implements `deliver`. That is the whole difference in one run: an interface says what you can do, an abstract class says what you are and what you must fill in.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -443,6 +501,19 @@ An abstract class exists solely as an incomplete blueprint that must be derived 
 Adding a member breaks every implementer. In C# use a default interface method, or introduce a new `IFooV2 : IFoo`. With an abstract class you can add a virtual method with a default body safely. This evolution cost is the main practical argument for abstract classes in libraries.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** shared fields and a template in a base class.
+- **[Report Template Method](/practice/code/lld-report-template/):** the base fixes the order, subclasses fill the steps.
+- **[SOLID ISP: Segregated Printer & Scanner Roles](/practice/code/python-solid-isp-role-protocols/):** small capability protocols instead of one fat contract.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** callers depend on a capability, not a concrete channel.
+
+For more practice, take the full quiz set [OOP interview: abstract class vs interface](/practice/quiz/lld-oop-abstract-class-vs-interface/) (16 questions).
 
 ---
 

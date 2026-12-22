@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: abstract class vs interface",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+  "description": "Can-do versus is-a: when to choose an interface, an abstract class or a protocol, and how to say it in an interview.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does an interface describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A core identity with shared state"
+        },
+        {
+          "id": "b",
+          "text": "A capability: what an object can do"
+        },
+        {
+          "id": "c",
+          "text": "A database table"
+        },
+        {
+          "id": "d",
+          "text": "A file format"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Interface = can-do; abstract class = is-a."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is an abstract class the better choice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whenever you want multiple inheritance"
+        },
+        {
+          "id": "b",
+          "text": "When subclasses genuinely share fields, constructors or a template algorithm"
+        },
+        {
+          "id": "c",
+          "text": "When there is no shared code at all"
+        },
+        {
+          "id": "d",
+          "text": "Only in Python"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shared state and a template workflow are what an interface cannot hold."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Can a C# class inherit from two abstract classes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, always"
+        },
+        {
+          "id": "b",
+          "text": "Yes, with the `multi` keyword"
+        },
+        {
+          "id": "c",
+          "text": "No, only one base class, but any number of interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Only if both are empty"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is why capabilities are interfaces."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Python, what does `isinstance(obj, SomeProtocol)` check for a `@runtime_checkable` Protocol?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That obj inherits from the Protocol"
+        },
+        {
+          "id": "b",
+          "text": "That obj is a singleton"
+        },
+        {
+          "id": "c",
+          "text": "That the methods return None"
+        },
+        {
+          "id": "d",
+          "text": "That the required methods exist, not that obj inherited anything"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Structural typing: the shape is enough."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when you instantiate an ABC subclass that skipped an abstract method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "TypeError: Can't instantiate abstract class"
+        },
+        {
+          "id": "b",
+          "text": "It works and returns None"
+        },
+        {
+          "id": "c",
+          "text": "It silently calls the base method"
+        },
+        {
+          "id": "d",
+          "text": "A warning is printed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The check happens at instantiation, not at class definition."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can the 'abstract class vs interface = only keywords' answer cost you points?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is outdated: C# 8 allows default interface methods and Python has Protocols"
+        },
+        {
+          "id": "b",
+          "text": "Interfaces cannot have methods"
+        },
+        {
+          "id": "c",
+          "text": "Abstract classes cannot have methods"
+        },
+        {
+          "id": "d",
+          "text": "Both are identical"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Answer with coupling and evolution, not syntax."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A `SlackWebhook` has no SMTP host. Why is inheriting `NotificationSender` (with `smtpHost`) a smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is too fast"
+        },
+        {
+          "id": "b",
+          "text": "Slack needs a database"
+        },
+        {
+          "id": "c",
+          "text": "It violates naming rules"
+        },
+        {
+          "id": "d",
+          "text": "It carries dead fields and no-op overrides"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A capability interface avoids the dead state."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which belongs behind an interface in a design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every private helper"
+        },
+        {
+          "id": "b",
+          "text": "Every constant"
+        },
+        {
+          "id": "c",
+          "text": "Anything callers should be able to swap, such as a notifier or a clock"
+        },
+        {
+          "id": "d",
+          "text": "Every loop variable"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Interfaces mark the seams where substitution is useful."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What can an abstract class hold that an interface cannot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Method names"
+        },
+        {
+          "id": "b",
+          "text": "Instance fields and a constructor enforcing invariants"
+        },
+        {
+          "id": "c",
+          "text": "Documentation"
+        },
+        {
+          "id": "d",
+          "text": "A return type"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Interfaces have no instance state and no constructors."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Adding a method to an interface historically broke what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The compiler"
+        },
+        {
+          "id": "b",
+          "text": "Every implementer, until default interface methods"
+        },
+        {
+          "id": "c",
+          "text": "The garbage collector"
+        },
+        {
+          "id": "d",
+          "text": "Only static classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Adding a concrete method to an abstract class does not break subclasses."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a template method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A method with a generic type"
+        },
+        {
+          "id": "b",
+          "text": "A method with no body"
+        },
+        {
+          "id": "c",
+          "text": "A method that copies objects"
+        },
+        {
+          "id": "d",
+          "text": "A concrete method in a base class that calls abstract steps subclasses fill in"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The base fixes the order; subclasses supply the steps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Go there are no abstract classes. What replaces them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Macros"
+        },
+        {
+          "id": "b",
+          "text": "Inheritance chains"
+        },
+        {
+          "id": "c",
+          "text": "Reflection"
+        },
+        {
+          "id": "d",
+          "text": "Small interfaces plus struct embedding"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Interfaces for contracts, embedding for shared mechanics."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A class needs to be both a notifier and health-checkable. What fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inherit two abstract classes"
+        },
+        {
+          "id": "b",
+          "text": "Copy the code twice"
+        },
+        {
+          "id": "c",
+          "text": "Use a global variable"
+        },
+        {
+          "id": "d",
+          "text": "Implement two small interfaces"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A class can implement unlimited interfaces."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How deep should inheritance trees usually be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As deep as possible"
+        },
+        {
+          "id": "b",
+          "text": "One or two levels"
+        },
+        {
+          "id": "c",
+          "text": "Exactly five"
+        },
+        {
+          "id": "d",
+          "text": "Never above ten"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Deep trees are fragile; compose capabilities."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is interface dispatch described as slightly slower than class dispatch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It copies the object"
+        },
+        {
+          "id": "b",
+          "text": "It goes through an interface table lookup rather than a direct vtable slot"
+        },
+        {
+          "id": "c",
+          "text": "It calls the network"
+        },
+        {
+          "id": "d",
+          "text": "It forces a GC"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A minor indirection cost that rarely decides a design."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best shape of an interview answer to 'abstract class vs interface'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Recite the keywords"
+        },
+        {
+          "id": "b",
+          "text": "State can-do vs is-a, then name a real example and the trade-off"
+        },
+        {
+          "id": "c",
+          "text": "Say it depends and stop"
+        },
+        {
+          "id": "d",
+          "text": "Draw only a diagram"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Say what each is for, with an example such as Stream vs IDisposable."
+    }
+  ]
+}
