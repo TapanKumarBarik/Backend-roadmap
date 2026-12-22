@@ -1,0 +1,59 @@
+{
+  "title": "Whiteboard: Add a Type Without Editing the Core",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/24-oop-interview-questions/11-whiteboard-drills-design-a-class-hierarchy/README.md",
+  "description": "Build a registry that creates parts by name, so a new part type is one registration and no edit to the code that uses it.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "Also an open/closed registry."
+    },
+    {
+      "slug": "abstract-evolving-exporter",
+      "why": "Also adding formats without edits."
+    }
+  ],
+  "statement": "The final step of the whiteboard loop is \"show one extension\". Build the piece that makes it a one-liner.\n\n`Registry(base)`: `base` must be a class (else `ValueError`).\n\n- `register(name, cls)`: `name` is a non-empty string; `cls` must be a **subclass of `base`** (else `ValueError`); a name already used raises `ValueError`. It returns `cls` unchanged.\n- `create(name, *args, **kwargs)` builds `cls(*args, **kwargs)`; an unknown name raises `KeyError`.\n- `names` is a sorted tuple of the registered names.\n- `register_as(name)` returns a decorator that registers the class under `name` and returns the class.\n- `unregister(name)` removes a name (`KeyError` if unknown). Names can then be reused.\n\n**Examples**\n\n```python\nreg = Registry(Shape)\n@reg.register_as(\"square\")\nclass Square(Shape): ...\nreg.create(\"square\", 3)\n```",
+  "starter": "class Registry:\n    def __init__(self, base):\n        ...\n\n    @property\n    def names(self):\n        ...\n\n    def register(self, name, cls):\n        ...\n\n    def register_as(self, name):\n        ...\n\n    def create(self, name, *args, **kwargs):\n        ...\n\n    def unregister(self, name):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Shape:\n    pass\nclass Square(Shape):\n    def __init__(self, side=1):\n        self.side = side\nclass Circle(Shape):\n    def __init__(self, r, unit=\"cm\"):\n        self.r, self.unit = r, unit\nclass Other:\n    pass\nfor bad in (5, \"Shape\", None, Shape()):\n    assert raises(ValueError, Registry, bad), bad\nreg = Registry(Shape)",
+    "assert reg.names == () and type(reg.names) is tuple",
+    "assert reg.register(\"square\", Square) is Square",
+    "assert reg.register(\"circle\", Circle) is Circle",
+    "assert reg.names == (\"circle\", \"square\")",
+    "s = reg.create(\"square\", 3)",
+    "assert isinstance(s, Square) and s.side == 3",
+    "assert reg.create(\"square\").side == 1",
+    "c = reg.create(\"circle\", 2, unit=\"mm\")",
+    "assert isinstance(c, Circle) and c.r == 2 and c.unit == \"mm\"",
+    "assert reg.create(\"square\") is not reg.create(\"square\")",
+    "assert raises(KeyError, reg.create, \"ghost\")",
+    "assert raises(ValueError, reg.register, \"square\", Circle) and reg.create(\"square\").side == 1",
+    "assert raises(ValueError, reg.register, \"other\", Other) and raises(ValueError, reg.register, \"inst\", Square()) and raises(ValueError, reg.register, \"str\", \"Square\")",
+    "assert raises(ValueError, reg.register, \"\", Square) and raises(ValueError, reg.register, 5, Square) and raises(ValueError, reg.register, None, Square)",
+    "assert reg.names == (\"circle\", \"square\")",
+    "assert reg.register(\"shape\", Shape) is Shape and isinstance(reg.create(\"shape\"), Shape)",
+    "@reg.register_as(\"tri\")\nclass Tri(Shape):\n    def __init__(self, a=3):\n        self.a = a",
+    "assert Tri.__name__ == \"Tri\" and reg.create(\"tri\", 4).a == 4 and \"tri\" in reg.names",
+    "assert raises(ValueError, reg.register_as(\"tri\"), Tri) and raises(ValueError, reg.register_as(\"bad\"), Other)",
+    "reg.unregister(\"tri\")",
+    "assert \"tri\" not in reg.names and raises(KeyError, reg.create, \"tri\") and raises(KeyError, reg.unregister, \"tri\")",
+    "reg.register(\"tri\", Square)",
+    "assert isinstance(reg.create(\"tri\"), Square)",
+    "other = Registry(Shape)",
+    "assert other.names == () and \"square\" in reg.names",
+    "class Wide(Shape):\n    pass\nclass Wider(Wide):\n    pass\nreg.register(\"wider\", Wider)",
+    "assert isinstance(reg.create(\"wider\"), Wider)",
+    "assert raises(TypeError, reg.create, \"square\", 1, 2, 3)",
+    "assert Registry(object).register(\"o\", Other) is Other",
+    "assert Registry(Shape).register_as(\"zz\")(Square) is Square"
+  ],
+  "hints": [
+    "Store `name -> class` in a dict; `create` is just `self._classes[name](*args, **kwargs)`.",
+    "Check `isinstance(cls, type)` before `issubclass`, which raises for non-classes.",
+    "`register_as` returns a function that calls `register` and returns the class."
+  ],
+  "solution": "class Registry:\n    def __init__(self, base):\n        if not isinstance(base, type):\n            raise ValueError(\"base must be a class\")\n        self._base = base\n        self._classes = {}\n\n    @property\n    def names(self):\n        return tuple(sorted(self._classes))\n\n    def register(self, name, cls):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        if not isinstance(cls, type) or not issubclass(cls, self._base):\n            raise ValueError(\"cls must be a subclass of the base\")\n        if name in self._classes:\n            raise ValueError(\"name already registered\")\n        self._classes[name] = cls\n        return cls\n\n    def register_as(self, name):\n        def decorator(cls):\n            return self.register(name, cls)\n        return decorator\n\n    def create(self, name, *args, **kwargs):\n        return self._classes[name](*args, **kwargs)\n\n    def unregister(self, name):\n        del self._classes[name]\n",
+  "explanation": "This is the **open/closed principle** as a data structure: the code that creates parts calls `create(\"tri\")` and is closed to change, while the system is open to extension because a new type is one `register` call (or one decorator line), not an edit to an `if/elif` chain.\n\nThe checks are where interviews probe: only subclasses of the base are accepted, so a typo can not put a random class into the system; duplicate names are refused instead of silently replacing a part; and `register` returns the class unchanged, which is what lets the decorator form leave `Tri` a normal class. The trade-off to name: names are strings, so a misspelled name fails at runtime (`KeyError`), not when the code is written."
+}

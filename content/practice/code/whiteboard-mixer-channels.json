@@ -1,0 +1,62 @@
+{
+  "title": "Whiteboard: A Mixer With Many Channels",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/11-whiteboard-drills-design-a-class-hierarchy/README.md",
+  "description": "Build the prompt from the lecture: an abstract Channel, thin subclasses, and a Mixer that holds many channels and treats them all the same.",
+  "related": [
+    {
+      "slug": "abstract-channel-template",
+      "why": "Also an abstract channel base."
+    },
+    {
+      "slug": "lld-gradebook",
+      "why": "Also a manager holding many parts."
+    }
+  ],
+  "statement": "\"Design a mixer with several channels.\" Write the classes you would draw.\n\n- `Channel(name)` is **abstract**: `Channel(\"x\")` raises `TypeError`. `name` must be a non-empty string (`ValueError`). `process(sample)` is the abstract method; it takes a number and returns a number.\n- `Gain(name, factor)`: `sample * factor`.\n- `Clip(name, limit)`: the sample limited to `-limit .. limit`; `limit` must be a number above 0 (`ValueError`).\n- `Mute(name)`: always `0.0`.\n- `Mixer()`:\n  - `add(channel)` accepts only a `Channel` (else `ValueError`) with a name not used yet (else `ValueError`) and returns the mixer.\n  - `remove(name)` removes it, or raises `KeyError` if there is none.\n  - `names` is a tuple of the channel names in the order they were added.\n  - `mix(inputs)`: `inputs` is a dict from channel name to a sample. Every channel processes **its own** sample (`0.0` if the name is missing from `inputs`) and the results are **added**. An input name that is not a channel raises `KeyError`.\n\n`Mixer` must not know which kinds of channel exist.\n\n**Examples**\n\n```python\nm = Mixer().add(Gain(\"vocals\", 0.5)).add(Clip(\"drums\", 1.0)).add(Mute(\"old\"))\nm.mix({\"vocals\": 4.0, \"drums\": 3.0, \"old\": 9.0})   # 2.0 + 1.0 + 0.0 = 3.0\n```",
+  "starter": "class Channel:\n    ...\n\n\nclass Gain(Channel):\n    ...\n\n\nclass Clip(Channel):\n    ...\n\n\nclass Mute(Channel):\n    ...\n\n\nclass Mixer:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Channel, \"x\")",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, Gain, bad, 1.0) and raises(ValueError, Mute, bad)",
+    "assert raises(ValueError, Clip, \"c\", 0) and raises(ValueError, Clip, \"c\", -1) and raises(ValueError, Clip, \"c\", \"1\")",
+    "assert issubclass(Gain, Channel) and issubclass(Clip, Channel) and issubclass(Mute, Channel)",
+    "assert Gain(\"g\", 0.5).process(4.0) == 2.0 and Gain(\"g\", -2).process(3) == -6",
+    "c = Clip(\"c\", 1.0)",
+    "assert c.process(3.0) == 1.0 and c.process(-3.0) == -1.0 and c.process(0.25) == 0.25 and c.process(1.0) == 1.0 and c.process(-1.0) == -1.0",
+    "assert Mute(\"m\").process(9.0) == 0.0",
+    "assert Gain(\"vocals\", 1).name == \"vocals\"",
+    "m = Mixer()",
+    "assert m.names == () and m.mix({}) == 0.0",
+    "assert m.add(Gain(\"vocals\", 0.5)) is m",
+    "m.add(Clip(\"drums\", 1.0)).add(Mute(\"old\"))",
+    "assert m.names == (\"vocals\", \"drums\", \"old\") and type(m.names) is tuple",
+    "assert m.mix({\"vocals\": 4.0, \"drums\": 3.0, \"old\": 9.0}) == 3.0",
+    "assert m.mix({\"vocals\": 4.0}) == 2.0 and m.mix({}) == 0.0",
+    "assert raises(KeyError, m.mix, {\"ghost\": 1.0}) and raises(KeyError, m.mix, {\"vocals\": 1.0, \"ghost\": 1.0})",
+    "assert raises(ValueError, m.add, Gain(\"vocals\", 2)) and m.names == (\"vocals\", \"drums\", \"old\")",
+    "assert raises(ValueError, m.add, \"vocals\") and raises(ValueError, m.add, None) and raises(ValueError, m.add, Gain)",
+    "m.remove(\"vocals\")",
+    "assert m.names == (\"drums\", \"old\") and m.mix({\"drums\": 5.0}) == 1.0",
+    "assert raises(KeyError, m.remove, \"vocals\")",
+    "m.add(Gain(\"vocals\", 3))",
+    "assert m.names == (\"drums\", \"old\", \"vocals\") and m.mix({\"vocals\": 1.0}) == 3.0",
+    "class Echo(Channel):\n    def process(self, sample):\n        return sample * 2 + 1\nm.add(Echo(\"echo\"))",
+    "assert m.mix({\"echo\": 1.0}) == 3.0 and m.mix({\"echo\": 0.0, \"drums\": 0.5}) == 1.5",
+    "class Broken(Channel):\n    pass",
+    "assert raises(TypeError, Broken, \"b\")",
+    "assert m.mix({}) == 1.0",
+    "other = Mixer().add(Mute(\"only\"))",
+    "assert other.names == (\"only\",) and m.names != other.names",
+    "src = {\"drums\": 0.5}\nm.mix(src)",
+    "assert src == {\"drums\": 0.5}"
+  ],
+  "hints": [
+    "Put the name check in `Channel.__init__` and mark only `process` abstract.",
+    "Keep channels in a dict keyed by name: it keeps order, forbids duplicates and makes `remove` easy.",
+    "In `mix`, validate every input name first, then sum `channel.process(inputs.get(name, 0.0))`."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\ndef _is_number(value):\n    return type(value) in (int, float)\n\n\nclass Channel(ABC):\n    def __init__(self, name):\n        if type(name) is not str or not name:\n            raise ValueError(\"a channel needs a non-empty name\")\n        self.name = name\n\n    @abstractmethod\n    def process(self, sample):\n        \"\"\"Return the processed sample.\"\"\"\n\n\nclass Gain(Channel):\n    def __init__(self, name, factor):\n        super().__init__(name)\n        self._factor = factor\n\n    def process(self, sample):\n        return sample * self._factor\n\n\nclass Clip(Channel):\n    def __init__(self, name, limit):\n        super().__init__(name)\n        if not _is_number(limit) or limit <= 0:\n            raise ValueError(\"limit must be a number above 0\")\n        self._limit = limit\n\n    def process(self, sample):\n        return max(-self._limit, min(self._limit, sample))\n\n\nclass Mute(Channel):\n    def process(self, sample):\n        return 0.0\n\n\nclass Mixer:\n    def __init__(self):\n        self._channels = {}\n\n    @property\n    def names(self):\n        return tuple(self._channels)\n\n    def add(self, channel):\n        if not isinstance(channel, Channel):\n            raise ValueError(\"only a Channel can be added\")\n        if channel.name in self._channels:\n            raise ValueError(\"duplicate channel name\")\n        self._channels[channel.name] = channel\n        return self\n\n    def remove(self, name):\n        del self._channels[name]\n\n    def mix(self, inputs):\n        for name in inputs:\n            if name not in self._channels:\n                raise KeyError(name)\n        return sum(channel.process(inputs.get(name, 0.0)) for name, channel in self._channels.items())\n",
+  "explanation": "This is the loop from the lecture applied to the prompt. **Nouns:** mixer, channel. **What varies:** how a channel changes a sample, so that is the one abstract method; the name and the validation live once in the base. **Subclasses stay thin:** each is one line of behaviour.\n\n`Mixer` only ever calls `channel.process(...)`, so the test's `Echo` class, which the mixer has never seen, works without editing the mixer: that is the extension demo an interviewer waits for. The trade-off to say aloud: a dict keyed by name gives fast lookup and unique names, but it fixes mixing to one input per channel."
+}

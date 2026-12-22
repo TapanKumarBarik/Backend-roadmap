@@ -1,0 +1,64 @@
+{
+  "title": "Whiteboard: A Thin Vehicle Hierarchy",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/11-whiteboard-drills-design-a-class-hierarchy/README.md",
+  "description": "Model a vehicle fleet with one abstract base, subclasses that only supply rates, and a fleet that prices trips without checking types.",
+  "related": [
+    {
+      "slug": "lld-employee-payroll",
+      "why": "Also a hierarchy priced by one method."
+    },
+    {
+      "slug": "abstract-capabilities-by-shape",
+      "why": "Also abstract classes with capabilities."
+    }
+  ],
+  "statement": "\"Model a vehicle fleet.\" Keep the base class doing the common work and the subclasses thin.\n\n- `Vehicle(plate)` is **abstract**: `Vehicle(\"A\")` raises `TypeError`. `plate` must be a non-empty string (`ValueError`).\n- The abstract methods are `base_fee()` and `rate_per_km()`.\n- `cost(km)` is **shared** (defined once in `Vehicle`): `base_fee() + rate_per_km() * km`. `km` must be a number that is not negative (`ValueError`).\n- `Car(plate)`: base fee 5, rate 2. `Bike(plate)`: base fee 1, rate 1. `Truck(plate, tons)`: base fee 20, rate `5 + tons`; `tons` must be a number above 0 (`ValueError`).\n- `Fleet()`:\n  - `add(vehicle)` takes a `Vehicle` (else `ValueError`) with an unused plate (else `ValueError`) and returns the fleet.\n  - `total_cost(trips)`: `trips` is a list of `(plate, km)`; the sum of each vehicle's `cost(km)`. An unknown plate raises `KeyError`.\n  - `cheapest(km)`: the plate with the lowest `cost(km)`, ties broken by the smaller plate; `ValueError` if the fleet is empty.\n\n**Examples**\n\n```python\nf = Fleet().add(Car(\"C1\")).add(Bike(\"B1\")).add(Truck(\"T1\", 3))\nf.total_cost([(\"C1\", 10), (\"T1\", 2)])   # 25 + 36 = 61\nf.cheapest(10)                          # 'B1'  (11)\n```",
+  "starter": "class Vehicle:\n    ...\n\n\nclass Car(Vehicle):\n    ...\n\n\nclass Bike(Vehicle):\n    ...\n\n\nclass Truck(Vehicle):\n    ...\n\n\nclass Fleet:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Vehicle, \"A\")",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, Car, bad) and raises(ValueError, Bike, bad) and raises(ValueError, Truck, bad, 2)",
+    "assert raises(ValueError, Truck, \"T\", 0) and raises(ValueError, Truck, \"T\", -1) and raises(ValueError, Truck, \"T\", \"2\")",
+    "assert issubclass(Car, Vehicle) and issubclass(Bike, Vehicle) and issubclass(Truck, Vehicle)",
+    "assert Car(\"C\").cost(10) == 25 and Car(\"C\").cost(0) == 5",
+    "assert Bike(\"B\").cost(10) == 11 and Bike(\"B\").cost(0) == 1",
+    "assert Truck(\"T\", 3).cost(2) == 36 and Truck(\"T\", 1).cost(1) == 26 and Truck(\"T\", 0.5).cost(2) == 31.0",
+    "assert Car(\"C\").base_fee() == 5 and Car(\"C\").rate_per_km() == 2 and Truck(\"T\", 3).rate_per_km() == 8 and Truck(\"T\", 3).base_fee() == 20",
+    "assert Car(\"C\").plate == \"C\"",
+    "for bad in (-1, \"5\", None, True):\n    assert raises(ValueError, Car(\"C\").cost, bad), bad",
+    "assert \"cost\" not in Car.__dict__ and \"cost\" not in Bike.__dict__ and \"cost\" not in Truck.__dict__ and \"cost\" in Vehicle.__dict__",
+    "f = Fleet()",
+    "assert f.add(Car(\"C1\")) is f",
+    "f.add(Bike(\"B1\")).add(Truck(\"T1\", 3))",
+    "assert f.total_cost([(\"C1\", 10), (\"T1\", 2)]) == 61 and f.total_cost([]) == 0",
+    "assert f.total_cost([(\"B1\", 1), (\"B1\", 1)]) == 4",
+    "assert raises(KeyError, f.total_cost, [(\"C1\", 1), (\"X\", 1)])",
+    "assert f.cheapest(10) == \"B1\" and f.cheapest(0) == \"B1\"",
+    "assert raises(ValueError, f.add, Car(\"C1\")) and raises(ValueError, f.add, \"C9\") and raises(ValueError, f.add, None) and raises(ValueError, f.add, Car)",
+    "assert raises(ValueError, Fleet().cheapest, 5)",
+    "g = Fleet().add(Car(\"Z\")).add(Car(\"A\"))",
+    "assert g.cheapest(7) == \"A\"",
+    "h = Fleet().add(Bike(\"B\")).add(Car(\"C\"))",
+    "assert h.cheapest(4) == \"B\" and h.cheapest(0) == \"B\"",
+    "assert raises(ValueError, h.cheapest, -1)",
+    "class Boat(Vehicle):\n    def base_fee(self):\n        return 100\n\n    def rate_per_km(self):\n        return 0",
+    "assert Boat(\"W\").cost(50) == 100 and Fleet().add(Boat(\"W\")).total_cost([(\"W\", 9)]) == 100",
+    "class Half(Vehicle):\n    def base_fee(self):\n        return 1",
+    "assert raises(TypeError, Half, \"H\")",
+    "class Half2(Vehicle):\n    def rate_per_km(self):\n        return 1",
+    "assert raises(TypeError, Half2, \"H\")",
+    "t = Fleet().add(Truck(\"T9\", 1))",
+    "assert t.cheapest(1) == \"T9\" and t.total_cost([(\"T9\", 1)]) == 26",
+    "tie = Fleet().add(Bike(\"b2\")).add(Bike(\"b1\"))",
+    "assert tie.cheapest(3) == \"b1\""
+  ],
+  "hints": [
+    "Mark `base_fee` and `rate_per_km` abstract and write `cost` once, in `Vehicle`.",
+    "`Truck` is the only subclass with its own constructor: call `super().__init__(plate)` first.",
+    "`cheapest` is `min` with the key `(cost, plate)`."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\ndef _number(value):\n    return type(value) in (int, float)\n\n\nclass Vehicle(ABC):\n    def __init__(self, plate):\n        if type(plate) is not str or not plate:\n            raise ValueError(\"a vehicle needs a plate\")\n        self.plate = plate\n\n    @abstractmethod\n    def base_fee(self):\n        \"\"\"Fixed fee for any trip.\"\"\"\n\n    @abstractmethod\n    def rate_per_km(self):\n        \"\"\"Price of one kilometre.\"\"\"\n\n    def cost(self, km):\n        if not _number(km) or km < 0:\n            raise ValueError(\"km must be a number that is not negative\")\n        return self.base_fee() + self.rate_per_km() * km\n\n\nclass Car(Vehicle):\n    def base_fee(self):\n        return 5\n\n    def rate_per_km(self):\n        return 2\n\n\nclass Bike(Vehicle):\n    def base_fee(self):\n        return 1\n\n    def rate_per_km(self):\n        return 1\n\n\nclass Truck(Vehicle):\n    def __init__(self, plate, tons):\n        super().__init__(plate)\n        if not _number(tons) or tons <= 0:\n            raise ValueError(\"tons must be a number above 0\")\n        self._tons = tons\n\n    def base_fee(self):\n        return 20\n\n    def rate_per_km(self):\n        return 5 + self._tons\n\n\nclass Fleet:\n    def __init__(self):\n        self._vehicles = {}\n\n    def add(self, vehicle):\n        if not isinstance(vehicle, Vehicle):\n            raise ValueError(\"only a Vehicle can be added\")\n        if vehicle.plate in self._vehicles:\n            raise ValueError(\"duplicate plate\")\n        self._vehicles[vehicle.plate] = vehicle\n        return self\n\n    def total_cost(self, trips):\n        return sum(self._vehicles[plate].cost(km) for plate, km in trips)\n\n    def cheapest(self, km):\n        if not self._vehicles:\n            raise ValueError(\"the fleet is empty\")\n        return min(self._vehicles.values(), key=lambda v: (v.cost(km), v.plate)).plate\n",
+  "explanation": "The base class owns everything common: the plate, the validation and `cost`, a **template method** that calls two abstract hooks. Subclasses only answer \"what is your fee and your rate\", so adding `Boat` in the tests needs no change anywhere else, and a subclass that forgets a hook cannot even be built (`Half`).\n\n`Fleet` never asks what kind a vehicle is; it calls `cost`. That is composition over type checks. The trade-off to name: a rate that depends on more than one number (weight, season) would make the two hooks too small, and you would move to a pricing strategy object that the vehicle holds."
+}

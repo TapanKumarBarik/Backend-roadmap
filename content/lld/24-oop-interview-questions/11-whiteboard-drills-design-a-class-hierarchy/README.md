@@ -769,7 +769,13 @@ Rarely: only for a stable, genuinely taxonomic domain with shared state and wher
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Whiteboard: A Mixer With Many Channels](/practice/code/whiteboard-mixer-channels/):** the lecture prompt: abstract channel, thin subclasses, a manager that treats them all alike.
+- **[Whiteboard: A Thin Vehicle Hierarchy](/practice/code/whiteboard-fleet-hierarchy/):** one shared cost method, subclasses that only give rates.
+- **[Whiteboard: Add a Type Without Editing the Core](/practice/code/whiteboard-plugin-registry/):** a registry so the extension demo is one line.
+
+More practice on the same ideas:
 
 - **[The 45-Minute Clock: Split Any Length into Whole Minutes](/practice/code/interview-time-plan/):** budget the whiteboard time.
 - **[Behind Schedule: Pick the Rescue Move](/practice/code/rescue-move/):** decide what to cut when behind.
