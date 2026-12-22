@@ -393456,6 +393456,174 @@
    "solution": "class StandardScaler:\n    def __init__(self):\n        self.means = None\n        self.stds = None\n\n    def fit(self, rows):\n        columns = list(zip(*rows))\n        self.means = [sum(col) / len(col) for col in columns]\n        self.stds = [(sum((v - m) ** 2 for v in col) / len(col)) ** 0.5 for col, m in zip(columns, self.means)]\n        return self\n\n    def transform(self, rows):\n        if self.means is None:\n            raise RuntimeError(\"call fit before transform\")\n        return [\n            [(v - m) / s if s else 0.0 for v, m, s in zip(row, self.means, self.stds)]\n            for row in rows\n        ]\n\n    def fit_transform(self, rows):\n        return self.fit(rows).transform(rows)\n",
    "explanation": "**The idea.** `fit` computes per-column statistics once and stores them. `transform` only reads them. That separation is the whole lesson: the statistics describe the **training** data, and every later row (validation, test, or a request to your model server) is scaled with those same numbers.\n\n**What goes wrong otherwise.** If you call `fit` on all the data before splitting, the test rows have influenced the mean and spread your model trains on. Scores look better than they will in production. It is called *data leakage*, and it is one of the most common reasons a model that looked great offline disappoints live. The same applies to any learned preprocessing: imputers, encoders, PCA.\n\n**Complexity.** O(rows x columns) for each method.\n\n**Usual mistakes.** Dividing by zero on a constant column; using `n - 1` (the sample standard deviation) when the statement says `n`; modifying the rows in place; recomputing the statistics inside `transform`."
   },
+  "static-injected-clock": {
+   "title": "Static: Replace the Clock You Cannot Control",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+   "description": "Write a session that gets \"now\" from a clock it is given instead of calling a global one, so its expiry can be tested without waiting.",
+   "related": [
+    {
+     "slug": "lld-testable-token-service",
+     "why": "Also a service made testable by injecting a clock."
+    },
+    {
+     "slug": "order-processor-di",
+     "why": "Also injecting what you want to replace."
+    }
+   ],
+   "statement": "A call such as `time.time()` inside a class is a hidden **static** dependency: the test has to wait. The fix is to take the clock as an argument. Build a session.\n\n- `Session(ttl, clock)`: `ttl` is a whole number of at least 1 (seconds, a `bool` is not accepted) and `clock` is a callable returning the current time as a number, otherwise `ValueError`. The session starts \"now\": it remembers `clock()`.\n- `touch()` remembers `clock()` as the last activity. If the session was closed it raises `RuntimeError`. It returns `None`.\n- `remaining()` returns `ttl - (clock() - last)`, but never less than `0`.\n- `is_active()` is `True` while the session is not closed and `clock() - last < ttl` (so exactly `ttl` seconds after the last activity it is **already** inactive).\n- `close()` closes it for good (`is_active()` is `False` afterwards, even if time has not passed) and returns `None`; closing twice is fine.\n\n**Examples**\n\n```python\nnow = [100]\ns = Session(30, lambda: now[0])\nnow[0] = 129\ns.is_active()      # True\nnow[0] = 130\ns.is_active()      # False\n```",
+   "starter": "class Session:\n    def __init__(self, ttl, clock):\n        ...\n\n    def touch(self):\n        ...\n\n    def remaining(self):\n        ...\n\n    def is_active(self):\n        ...\n\n    def close(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Clock:\n    def __init__(self, now):\n        self.now = now\n\n    def __call__(self):\n        return self.now\nclock = Clock(100)\ns = Session(30, clock)",
+    "assert s.is_active() is True and s.remaining() == 30",
+    "clock.now = 129",
+    "assert s.is_active() is True and s.remaining() == 1",
+    "clock.now = 130",
+    "assert s.is_active() is False and s.remaining() == 0",
+    "clock.now = 500",
+    "assert s.is_active() is False and s.remaining() == 0",
+    "t = Session(10, clock)\nclock.now = 505",
+    "assert t.is_active() is True and t.remaining() == 5",
+    "assert t.touch() is None and t.remaining() == 10",
+    "clock.now = 514",
+    "assert t.is_active() is True",
+    "clock.now = 515",
+    "assert t.is_active() is False",
+    "clock.now = 600\nu = Session(10, clock)\nclock.now = 603",
+    "assert u.remaining() == 7",
+    "u.touch()",
+    "assert u.remaining() == 10",
+    "clock.now = 612",
+    "assert u.remaining() == 1 and u.is_active() is True",
+    "assert u.close() is None and u.is_active() is False and u.remaining() == 0",
+    "assert raises(RuntimeError, u.touch)",
+    "assert u.close() is None and u.is_active() is False",
+    "v = Session(5, clock)\nv.close()",
+    "assert v.is_active() is False",
+    "assert raises(RuntimeError, v.touch)",
+    "w = Session(1, lambda: 0.0)",
+    "assert w.is_active() is True",
+    "fl = Clock(10.5)\nf = Session(2, fl)\nfl.now = 12.25",
+    "assert f.is_active() is True and f.remaining() == 0.25",
+    "fl.now = 12.5",
+    "assert f.is_active() is False",
+    "other = Session(30, Clock(0))",
+    "assert other.remaining() == 30",
+    "assert raises(ValueError, Session, 0, clock) and raises(ValueError, Session, -1, clock) and raises(ValueError, Session, 1.5, clock) and raises(ValueError, Session, True, clock)",
+    "assert raises(ValueError, Session, 10, None) and raises(ValueError, Session, 10, 5) and raises(ValueError, Session, 10, \"now\")"
+   ],
+   "hints": [
+    "Store the clock in `self._clock` and call it every time you need the time.",
+    "Active means `clock() - last < ttl`, so exactly `ttl` seconds later it is already over.",
+    "Clamp `remaining()` with `max(0, ...)`."
+   ],
+   "solution": "class Session:\n    def __init__(self, ttl, clock):\n        if type(ttl) is not int or ttl < 1:\n            raise ValueError(\"ttl must be a whole number of at least 1\")\n        if not callable(clock):\n            raise ValueError(\"clock must be callable\")\n        self._ttl = ttl\n        self._clock = clock\n        self._last = clock()\n        self._closed = False\n\n    def touch(self):\n        if self._closed:\n            raise RuntimeError(\"the session is closed\")\n        self._last = self._clock()\n\n    def remaining(self):\n        if self._closed:\n            return 0\n        return max(0, self._ttl - (self._clock() - self._last))\n\n    def is_active(self):\n        return not self._closed and self._clock() - self._last < self._ttl\n\n    def close(self):\n        self._closed = True\n",
+   "explanation": "The only thing that knows the time is the `clock` that was **handed in**. In production you would pass `time.time`; in the test you pass a `Clock` object you can move by hand, so \"30 seconds later\" takes no time at all. If the class called `time.time()` itself, the test would have to sleep, or patch a global.\n\nThe comparison is `< ttl`, so the session is inactive **exactly** at `ttl` seconds; that boundary is the usual off-by-one an interviewer will probe. `remaining()` is clamped at 0, and a closed session reports `0` too, so the two methods always agree with `is_active()`."
+  },
+  "static-isolated-registry": {
+   "title": "Static: Global State You Can Put Back",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+   "description": "Write a static registry (a class that is never instantiated) with a context manager that restores it, so one test cannot pollute the next.",
+   "related": [
+    {
+     "slug": "sender-registry",
+     "why": "Also a registry of named things."
+    },
+    {
+     "slug": "lld-testable-feature-flags",
+     "why": "Also global-looking state made safe to test."
+    }
+   ],
+   "statement": "A static class holds **global state**, which is exactly why tests that share it break each other. Build a registry plus the tool that makes it safe to test.\n\n- `Registry` is never instantiated: `Registry()` raises `TypeError`.\n- `Registry.register(name, item)` is a class method: `name` must be a non-empty string (after `strip()`), otherwise `ValueError`; registering a name that already exists raises `KeyError`. It returns `None`.\n- `Registry.get(name)` returns the item or raises `KeyError`.\n- `Registry.names()` returns the registered names as a **sorted list**.\n- `Registry.isolated()` is a class method used as a context manager (`with Registry.isolated():`). Whatever happens to the registry inside the block (names added, or everything cleared) is **undone** when the block ends, normally **or** with an exception, and an exception from the block is not hidden. Blocks can be nested.\n- `Registry.clear()` removes everything.\n\n**Examples**\n\n```python\nRegistry.register(\"a\", 1)\nwith Registry.isolated():\n    Registry.register(\"b\", 2)\n    Registry.names()      # ['a', 'b']\nRegistry.names()          # ['a']\n```",
+   "starter": "from contextlib import contextmanager\n\n\nclass Registry:\n    def __init__(self):\n        ...\n\n    @classmethod\n    def register(cls, name, item):\n        ...\n\n    @classmethod\n    def get(cls, name):\n        ...\n\n    @classmethod\n    def names(cls):\n        ...\n\n    @classmethod\n    def clear(cls):\n        ...\n\n    @classmethod\n    @contextmanager\n    def isolated(cls):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Registry)",
+    "Registry.clear()",
+    "assert Registry.names() == []",
+    "assert Registry.register(\"a\", 1) is None",
+    "assert Registry.get(\"a\") == 1 and Registry.names() == [\"a\"]",
+    "assert raises(KeyError, Registry.register, \"a\", 2) and Registry.get(\"a\") == 1",
+    "assert raises(KeyError, Registry.get, \"zzz\")",
+    "assert raises(ValueError, Registry.register, \"\", 1) and raises(ValueError, Registry.register, \"  \", 1) and raises(ValueError, Registry.register, 5, 1) and raises(ValueError, Registry.register, None, 1)",
+    "with Registry.isolated():\n    Registry.register(\"b\", 2)\n    assert Registry.names() == [\"a\", \"b\"] and Registry.get(\"b\") == 2",
+    "assert Registry.names() == [\"a\"] and raises(KeyError, Registry.get, \"b\")",
+    "try:\n    with Registry.isolated():\n        Registry.register(\"c\", 3)\n        raise RuntimeError(\"boom\")\nexcept RuntimeError:\n    survived = True\nelse:\n    survived = False",
+    "assert survived is True and Registry.names() == [\"a\"]",
+    "with Registry.isolated():\n    Registry.register(\"m\", 1)\n    with Registry.isolated():\n        Registry.register(\"n\", 2)\n        assert Registry.names() == [\"a\", \"m\", \"n\"]\n    assert Registry.names() == [\"a\", \"m\"]",
+    "assert Registry.names() == [\"a\"]",
+    "with Registry.isolated():\n    Registry.clear()\n    assert Registry.names() == []\n    Registry.register(\"only\", 0)",
+    "assert Registry.names() == [\"a\"] and Registry.get(\"a\") == 1",
+    "Registry.register(\"z\", 26)\nRegistry.register(\"m\", 13)",
+    "assert Registry.names() == [\"a\", \"m\", \"z\"]",
+    "Registry.clear()",
+    "assert Registry.names() == []",
+    "Registry.register(\"keep\", 1)\nwith Registry.isolated() as shown:\n    assert shown is None",
+    "assert Registry.names() == [\"keep\"]",
+    "Registry.clear()"
+   ],
+   "hints": [
+    "Make a copy of the dict before `yield` and restore it in a `finally`.",
+    "Restore in place (`clear()` then `update(saved)`) so every reference to the dict stays valid.",
+    "`__init__` can just raise `TypeError`."
+   ],
+   "solution": "from contextlib import contextmanager\n\n\nclass Registry:\n    _items = {}\n\n    def __init__(self):\n        raise TypeError(\"Registry is a static class and cannot be instantiated\")\n\n    @classmethod\n    def register(cls, name, item):\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        if name in cls._items:\n            raise KeyError(name)\n        cls._items[name] = item\n\n    @classmethod\n    def get(cls, name):\n        return cls._items[name]\n\n    @classmethod\n    def names(cls):\n        return sorted(cls._items)\n\n    @classmethod\n    def clear(cls):\n        cls._items.clear()\n\n    @classmethod\n    @contextmanager\n    def isolated(cls):\n        saved = dict(cls._items)\n        try:\n            yield\n        finally:\n            cls._items.clear()\n            cls._items.update(saved)\n",
+   "explanation": "The registry is global state by design (`_items` lives on the class), and `isolated()` is the tool that makes that tolerable in tests: it **copies** the dict on the way in and puts the copy back in a `finally`, so the restore also happens when the block raises, and the exception is not swallowed (a `try/finally` has no `except`). Each nested block saves and restores its own copy.\n\nRestoring with `clear()` and `update()` (instead of rebinding `_items`) matters: other code might already hold a reference to the same dict. Note what is *not* here: nobody calls `Registry()`, which is what \"static class\" means in Python."
+  },
+  "static-ticket-ids": {
+   "title": "Static: A Counter for Each Class",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+   "description": "Write tickets that number themselves with a class-level counter, where every subclass counts on its own and refused tickets use no number.",
+   "related": [
+    {
+     "slug": "oop-static-and-class-methods",
+     "why": "Also static methods and class methods."
+    },
+    {
+     "slug": "oop-class-vs-instance-attributes",
+     "why": "Also what is shared and what is per object."
+    }
+   ],
+   "statement": "A class-level counter is shared by **every** instance, and also by every subclass unless you stop it. Build tickets where each class counts separately.\n\n- `Ticket(title)`: `title` must be a non-empty string (after `strip()`), otherwise `ValueError`. Each successful ticket gets the next id of **its own class**, starting at `1`. `id` is a read-only property. A refused ticket uses **no** number.\n- `Ticket.create(title)` is a **class method**: it returns `cls(title)` (so on a subclass it returns that subclass).\n- `Ticket.issued()` is a class method returning how many ids this class has handed out.\n- `Ticket.reset()` is a class method that sets this class's counter back to the start. It does not touch other classes.\n- Every subclass (such as `class Bug(Ticket)`) starts its own counter at 1, independent of `Ticket` and of its siblings. Use `__init_subclass__`.\n\n**Examples**\n\n```python\nclass Bug(Ticket): pass\n\nTicket(\"a\").id, Ticket(\"b\").id   # 1, 2\nBug(\"x\").id                      # 1   (its own counter)\nTicket.issued(), Bug.issued()    # 2, 1\n```",
+   "starter": "class Ticket:\n    def __init_subclass__(cls, **kwargs):\n        ...\n\n    def __init__(self, title):\n        ...\n\n    @property\n    def id(self):\n        ...\n\n    @classmethod\n    def create(cls, title):\n        ...\n\n    @classmethod\n    def issued(cls):\n        ...\n\n    @classmethod\n    def reset(cls):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Bug(Ticket):\n    pass\nclass Task(Ticket):\n    pass\nclass Crash(Bug):\n    pass\na, b = Ticket(\"a\"), Ticket(\"b\")",
+    "assert a.id == 1 and b.id == 2 and Ticket.issued() == 2",
+    "x = Bug(\"x\")",
+    "assert x.id == 1 and Bug.issued() == 1 and Ticket.issued() == 2",
+    "y, z = Task(\"y\"), Task(\"z\")",
+    "assert y.id == 1 and z.id == 2 and Task.issued() == 2 and Bug.issued() == 1",
+    "c = Crash(\"c\")",
+    "assert c.id == 1 and Crash.issued() == 1 and Bug.issued() == 1 and Bug(\"x2\").id == 2",
+    "assert raises(ValueError, Ticket, \"\") and raises(ValueError, Ticket, \"  \") and raises(ValueError, Ticket, 5) and raises(ValueError, Ticket, None)",
+    "assert Ticket.issued() == 2 and Ticket(\"c\").id == 3",
+    "assert raises(ValueError, Bug, \"\") and Bug.issued() == 2",
+    "made = Bug.create(\"m\")",
+    "assert type(made) is Bug and made.id == 3 and Bug.issued() == 3",
+    "tm = Ticket.create(\"t\")",
+    "assert type(tm) is Ticket and tm.id == 4",
+    "assert raises(ValueError, Ticket.create, \" \")",
+    "assert raises(AttributeError, setattr, a, 'id', 9)",
+    "Bug.reset()",
+    "assert Bug.issued() == 0 and Bug(\"again\").id == 1 and Ticket.issued() == 4 and Task.issued() == 2 and Crash.issued() == 1",
+    "Ticket.reset()",
+    "assert Ticket.issued() == 0 and Ticket(\"n\").id == 1 and Task.issued() == 2 and Bug.issued() == 1",
+    "class Fresh(Ticket):\n    pass",
+    "assert Fresh.issued() == 0 and Fresh(\"f\").id == 1"
+   ],
+   "hints": [
+    "`__init_subclass__` runs when a subclass is defined; set `cls._next = 1` there.",
+    "In `__init__`, use `type(self)` so the right class's counter is used, and increase it only after the checks.",
+    "`issued()` is `cls._next - 1`."
+   ],
+   "solution": "class Ticket:\n    _next = 1\n\n    def __init_subclass__(cls, **kwargs):\n        super().__init_subclass__(**kwargs)\n        cls._next = 1\n\n    def __init__(self, title):\n        if type(title) is not str or not title.strip():\n            raise ValueError(\"title must be a non-empty string\")\n        cls = type(self)\n        self._id = cls._next\n        cls._next += 1\n        self.title = title\n\n    @property\n    def id(self):\n        return self._id\n\n    @classmethod\n    def create(cls, title):\n        return cls(title)\n\n    @classmethod\n    def issued(cls):\n        return cls._next - 1\n\n    @classmethod\n    def reset(cls):\n        cls._next = 1\n",
+   "explanation": "If `_next` lived only on `Ticket`, then `Bug` would read **and write** it through inheritance: `cls._next += 1` on a subclass creates a new attribute on the subclass the first time, but it starts from the parent's current value, so the counts would not be independent. `__init_subclass__` runs when each subclass is **defined** and gives it its own `_next = 1`, so every class counts on its own.\n\nThe increment comes **after** the title check, so a refused ticket uses no number. `create` is a class method (`cls(title)`), which is what makes it work for subclasses; a static method could not know which class called it."
+  },
   "stay-date-range": {
    "title": "DateRange: The Half-Open Stay Value Object",
    "topic": "python-fundamentals",

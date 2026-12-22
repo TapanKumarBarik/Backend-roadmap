@@ -623,7 +623,13 @@ Hide time behind an injected abstraction (`IClock` / `TimeProvider`, or a `now()
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Static: A Counter for Each Class](/practice/code/static-ticket-ids/):** a class-level counter that every subclass keeps on its own, and a class method factory.
+- **[Static: Replace the Clock You Cannot Control](/practice/code/static-injected-clock/):** take "now" as an argument so expiry can be tested without waiting.
+- **[Static: Global State You Can Put Back](/practice/code/static-isolated-registry/):** a static registry with a context manager that undoes what a test did.
+
+More practice on the same ideas:
 
 - **[Static and Class Methods](/practice/code/oop-static-and-class-methods/):** pick staticmethod, classmethod or an instance method.
 - **[Class vs Instance Attributes](/practice/code/oop-class-vs-instance-attributes/):** predict which value you read or write.

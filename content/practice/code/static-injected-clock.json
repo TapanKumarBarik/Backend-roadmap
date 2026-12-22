@@ -1,0 +1,65 @@
+{
+  "title": "Static: Replace the Clock You Cannot Control",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+  "description": "Write a session that gets \"now\" from a clock it is given instead of calling a global one, so its expiry can be tested without waiting.",
+  "related": [
+    {
+      "slug": "lld-testable-token-service",
+      "why": "Also a service made testable by injecting a clock."
+    },
+    {
+      "slug": "order-processor-di",
+      "why": "Also injecting what you want to replace."
+    }
+  ],
+  "statement": "A call such as `time.time()` inside a class is a hidden **static** dependency: the test has to wait. The fix is to take the clock as an argument. Build a session.\n\n- `Session(ttl, clock)`: `ttl` is a whole number of at least 1 (seconds, a `bool` is not accepted) and `clock` is a callable returning the current time as a number, otherwise `ValueError`. The session starts \"now\": it remembers `clock()`.\n- `touch()` remembers `clock()` as the last activity. If the session was closed it raises `RuntimeError`. It returns `None`.\n- `remaining()` returns `ttl - (clock() - last)`, but never less than `0`.\n- `is_active()` is `True` while the session is not closed and `clock() - last < ttl` (so exactly `ttl` seconds after the last activity it is **already** inactive).\n- `close()` closes it for good (`is_active()` is `False` afterwards, even if time has not passed) and returns `None`; closing twice is fine.\n\n**Examples**\n\n```python\nnow = [100]\ns = Session(30, lambda: now[0])\nnow[0] = 129\ns.is_active()      # True\nnow[0] = 130\ns.is_active()      # False\n```",
+  "starter": "class Session:\n    def __init__(self, ttl, clock):\n        ...\n\n    def touch(self):\n        ...\n\n    def remaining(self):\n        ...\n\n    def is_active(self):\n        ...\n\n    def close(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Clock:\n    def __init__(self, now):\n        self.now = now\n\n    def __call__(self):\n        return self.now\nclock = Clock(100)\ns = Session(30, clock)",
+    "assert s.is_active() is True and s.remaining() == 30",
+    "clock.now = 129",
+    "assert s.is_active() is True and s.remaining() == 1",
+    "clock.now = 130",
+    "assert s.is_active() is False and s.remaining() == 0",
+    "clock.now = 500",
+    "assert s.is_active() is False and s.remaining() == 0",
+    "t = Session(10, clock)\nclock.now = 505",
+    "assert t.is_active() is True and t.remaining() == 5",
+    "assert t.touch() is None and t.remaining() == 10",
+    "clock.now = 514",
+    "assert t.is_active() is True",
+    "clock.now = 515",
+    "assert t.is_active() is False",
+    "clock.now = 600\nu = Session(10, clock)\nclock.now = 603",
+    "assert u.remaining() == 7",
+    "u.touch()",
+    "assert u.remaining() == 10",
+    "clock.now = 612",
+    "assert u.remaining() == 1 and u.is_active() is True",
+    "assert u.close() is None and u.is_active() is False and u.remaining() == 0",
+    "assert raises(RuntimeError, u.touch)",
+    "assert u.close() is None and u.is_active() is False",
+    "v = Session(5, clock)\nv.close()",
+    "assert v.is_active() is False",
+    "assert raises(RuntimeError, v.touch)",
+    "w = Session(1, lambda: 0.0)",
+    "assert w.is_active() is True",
+    "fl = Clock(10.5)\nf = Session(2, fl)\nfl.now = 12.25",
+    "assert f.is_active() is True and f.remaining() == 0.25",
+    "fl.now = 12.5",
+    "assert f.is_active() is False",
+    "other = Session(30, Clock(0))",
+    "assert other.remaining() == 30",
+    "assert raises(ValueError, Session, 0, clock) and raises(ValueError, Session, -1, clock) and raises(ValueError, Session, 1.5, clock) and raises(ValueError, Session, True, clock)",
+    "assert raises(ValueError, Session, 10, None) and raises(ValueError, Session, 10, 5) and raises(ValueError, Session, 10, \"now\")"
+  ],
+  "hints": [
+    "Store the clock in `self._clock` and call it every time you need the time.",
+    "Active means `clock() - last < ttl`, so exactly `ttl` seconds later it is already over.",
+    "Clamp `remaining()` with `max(0, ...)`."
+  ],
+  "solution": "class Session:\n    def __init__(self, ttl, clock):\n        if type(ttl) is not int or ttl < 1:\n            raise ValueError(\"ttl must be a whole number of at least 1\")\n        if not callable(clock):\n            raise ValueError(\"clock must be callable\")\n        self._ttl = ttl\n        self._clock = clock\n        self._last = clock()\n        self._closed = False\n\n    def touch(self):\n        if self._closed:\n            raise RuntimeError(\"the session is closed\")\n        self._last = self._clock()\n\n    def remaining(self):\n        if self._closed:\n            return 0\n        return max(0, self._ttl - (self._clock() - self._last))\n\n    def is_active(self):\n        return not self._closed and self._clock() - self._last < self._ttl\n\n    def close(self):\n        self._closed = True\n",
+  "explanation": "The only thing that knows the time is the `clock` that was **handed in**. In production you would pass `time.time`; in the test you pass a `Clock` object you can move by hand, so \"30 seconds later\" takes no time at all. If the class called `time.time()` itself, the test would have to sleep, or patch a global.\n\nThe comparison is `< ttl`, so the session is inactive **exactly** at `ttl` seconds; that boundary is the usual off-by-one an interviewer will probe. `remaining()` is clamped at 0, and a closed session reports `0` too, so the two methods always agree with `is_active()`."
+}

@@ -1,0 +1,52 @@
+{
+  "title": "Static: Global State You Can Put Back",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+  "description": "Write a static registry (a class that is never instantiated) with a context manager that restores it, so one test cannot pollute the next.",
+  "related": [
+    {
+      "slug": "sender-registry",
+      "why": "Also a registry of named things."
+    },
+    {
+      "slug": "lld-testable-feature-flags",
+      "why": "Also global-looking state made safe to test."
+    }
+  ],
+  "statement": "A static class holds **global state**, which is exactly why tests that share it break each other. Build a registry plus the tool that makes it safe to test.\n\n- `Registry` is never instantiated: `Registry()` raises `TypeError`.\n- `Registry.register(name, item)` is a class method: `name` must be a non-empty string (after `strip()`), otherwise `ValueError`; registering a name that already exists raises `KeyError`. It returns `None`.\n- `Registry.get(name)` returns the item or raises `KeyError`.\n- `Registry.names()` returns the registered names as a **sorted list**.\n- `Registry.isolated()` is a class method used as a context manager (`with Registry.isolated():`). Whatever happens to the registry inside the block (names added, or everything cleared) is **undone** when the block ends, normally **or** with an exception, and an exception from the block is not hidden. Blocks can be nested.\n- `Registry.clear()` removes everything.\n\n**Examples**\n\n```python\nRegistry.register(\"a\", 1)\nwith Registry.isolated():\n    Registry.register(\"b\", 2)\n    Registry.names()      # ['a', 'b']\nRegistry.names()          # ['a']\n```",
+  "starter": "from contextlib import contextmanager\n\n\nclass Registry:\n    def __init__(self):\n        ...\n\n    @classmethod\n    def register(cls, name, item):\n        ...\n\n    @classmethod\n    def get(cls, name):\n        ...\n\n    @classmethod\n    def names(cls):\n        ...\n\n    @classmethod\n    def clear(cls):\n        ...\n\n    @classmethod\n    @contextmanager\n    def isolated(cls):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Registry)",
+    "Registry.clear()",
+    "assert Registry.names() == []",
+    "assert Registry.register(\"a\", 1) is None",
+    "assert Registry.get(\"a\") == 1 and Registry.names() == [\"a\"]",
+    "assert raises(KeyError, Registry.register, \"a\", 2) and Registry.get(\"a\") == 1",
+    "assert raises(KeyError, Registry.get, \"zzz\")",
+    "assert raises(ValueError, Registry.register, \"\", 1) and raises(ValueError, Registry.register, \"  \", 1) and raises(ValueError, Registry.register, 5, 1) and raises(ValueError, Registry.register, None, 1)",
+    "with Registry.isolated():\n    Registry.register(\"b\", 2)\n    assert Registry.names() == [\"a\", \"b\"] and Registry.get(\"b\") == 2",
+    "assert Registry.names() == [\"a\"] and raises(KeyError, Registry.get, \"b\")",
+    "try:\n    with Registry.isolated():\n        Registry.register(\"c\", 3)\n        raise RuntimeError(\"boom\")\nexcept RuntimeError:\n    survived = True\nelse:\n    survived = False",
+    "assert survived is True and Registry.names() == [\"a\"]",
+    "with Registry.isolated():\n    Registry.register(\"m\", 1)\n    with Registry.isolated():\n        Registry.register(\"n\", 2)\n        assert Registry.names() == [\"a\", \"m\", \"n\"]\n    assert Registry.names() == [\"a\", \"m\"]",
+    "assert Registry.names() == [\"a\"]",
+    "with Registry.isolated():\n    Registry.clear()\n    assert Registry.names() == []\n    Registry.register(\"only\", 0)",
+    "assert Registry.names() == [\"a\"] and Registry.get(\"a\") == 1",
+    "Registry.register(\"z\", 26)\nRegistry.register(\"m\", 13)",
+    "assert Registry.names() == [\"a\", \"m\", \"z\"]",
+    "Registry.clear()",
+    "assert Registry.names() == []",
+    "Registry.register(\"keep\", 1)\nwith Registry.isolated() as shown:\n    assert shown is None",
+    "assert Registry.names() == [\"keep\"]",
+    "Registry.clear()"
+  ],
+  "hints": [
+    "Make a copy of the dict before `yield` and restore it in a `finally`.",
+    "Restore in place (`clear()` then `update(saved)`) so every reference to the dict stays valid.",
+    "`__init__` can just raise `TypeError`."
+  ],
+  "solution": "from contextlib import contextmanager\n\n\nclass Registry:\n    _items = {}\n\n    def __init__(self):\n        raise TypeError(\"Registry is a static class and cannot be instantiated\")\n\n    @classmethod\n    def register(cls, name, item):\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        if name in cls._items:\n            raise KeyError(name)\n        cls._items[name] = item\n\n    @classmethod\n    def get(cls, name):\n        return cls._items[name]\n\n    @classmethod\n    def names(cls):\n        return sorted(cls._items)\n\n    @classmethod\n    def clear(cls):\n        cls._items.clear()\n\n    @classmethod\n    @contextmanager\n    def isolated(cls):\n        saved = dict(cls._items)\n        try:\n            yield\n        finally:\n            cls._items.clear()\n            cls._items.update(saved)\n",
+  "explanation": "The registry is global state by design (`_items` lives on the class), and `isolated()` is the tool that makes that tolerable in tests: it **copies** the dict on the way in and puts the copy back in a `finally`, so the restore also happens when the block raises, and the exception is not swallowed (a `try/finally` has no `except`). Each nested block saves and restores its own copy.\n\nRestoring with `clear()` and `update()` (instead of rebinding `_items`) matters: other code might already hold a reference to the same dict. Note what is *not* here: nobody calls `Registry()`, which is what \"static class\" means in Python."
+}

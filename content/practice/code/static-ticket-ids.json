@@ -1,0 +1,51 @@
+{
+  "title": "Static: A Counter for Each Class",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+  "description": "Write tickets that number themselves with a class-level counter, where every subclass counts on its own and refused tickets use no number.",
+  "related": [
+    {
+      "slug": "oop-static-and-class-methods",
+      "why": "Also static methods and class methods."
+    },
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "Also what is shared and what is per object."
+    }
+  ],
+  "statement": "A class-level counter is shared by **every** instance, and also by every subclass unless you stop it. Build tickets where each class counts separately.\n\n- `Ticket(title)`: `title` must be a non-empty string (after `strip()`), otherwise `ValueError`. Each successful ticket gets the next id of **its own class**, starting at `1`. `id` is a read-only property. A refused ticket uses **no** number.\n- `Ticket.create(title)` is a **class method**: it returns `cls(title)` (so on a subclass it returns that subclass).\n- `Ticket.issued()` is a class method returning how many ids this class has handed out.\n- `Ticket.reset()` is a class method that sets this class's counter back to the start. It does not touch other classes.\n- Every subclass (such as `class Bug(Ticket)`) starts its own counter at 1, independent of `Ticket` and of its siblings. Use `__init_subclass__`.\n\n**Examples**\n\n```python\nclass Bug(Ticket): pass\n\nTicket(\"a\").id, Ticket(\"b\").id   # 1, 2\nBug(\"x\").id                      # 1   (its own counter)\nTicket.issued(), Bug.issued()    # 2, 1\n```",
+  "starter": "class Ticket:\n    def __init_subclass__(cls, **kwargs):\n        ...\n\n    def __init__(self, title):\n        ...\n\n    @property\n    def id(self):\n        ...\n\n    @classmethod\n    def create(cls, title):\n        ...\n\n    @classmethod\n    def issued(cls):\n        ...\n\n    @classmethod\n    def reset(cls):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Bug(Ticket):\n    pass\nclass Task(Ticket):\n    pass\nclass Crash(Bug):\n    pass\na, b = Ticket(\"a\"), Ticket(\"b\")",
+    "assert a.id == 1 and b.id == 2 and Ticket.issued() == 2",
+    "x = Bug(\"x\")",
+    "assert x.id == 1 and Bug.issued() == 1 and Ticket.issued() == 2",
+    "y, z = Task(\"y\"), Task(\"z\")",
+    "assert y.id == 1 and z.id == 2 and Task.issued() == 2 and Bug.issued() == 1",
+    "c = Crash(\"c\")",
+    "assert c.id == 1 and Crash.issued() == 1 and Bug.issued() == 1 and Bug(\"x2\").id == 2",
+    "assert raises(ValueError, Ticket, \"\") and raises(ValueError, Ticket, \"  \") and raises(ValueError, Ticket, 5) and raises(ValueError, Ticket, None)",
+    "assert Ticket.issued() == 2 and Ticket(\"c\").id == 3",
+    "assert raises(ValueError, Bug, \"\") and Bug.issued() == 2",
+    "made = Bug.create(\"m\")",
+    "assert type(made) is Bug and made.id == 3 and Bug.issued() == 3",
+    "tm = Ticket.create(\"t\")",
+    "assert type(tm) is Ticket and tm.id == 4",
+    "assert raises(ValueError, Ticket.create, \" \")",
+    "assert raises(AttributeError, setattr, a, 'id', 9)",
+    "Bug.reset()",
+    "assert Bug.issued() == 0 and Bug(\"again\").id == 1 and Ticket.issued() == 4 and Task.issued() == 2 and Crash.issued() == 1",
+    "Ticket.reset()",
+    "assert Ticket.issued() == 0 and Ticket(\"n\").id == 1 and Task.issued() == 2 and Bug.issued() == 1",
+    "class Fresh(Ticket):\n    pass",
+    "assert Fresh.issued() == 0 and Fresh(\"f\").id == 1"
+  ],
+  "hints": [
+    "`__init_subclass__` runs when a subclass is defined; set `cls._next = 1` there.",
+    "In `__init__`, use `type(self)` so the right class's counter is used, and increase it only after the checks.",
+    "`issued()` is `cls._next - 1`."
+  ],
+  "solution": "class Ticket:\n    _next = 1\n\n    def __init_subclass__(cls, **kwargs):\n        super().__init_subclass__(**kwargs)\n        cls._next = 1\n\n    def __init__(self, title):\n        if type(title) is not str or not title.strip():\n            raise ValueError(\"title must be a non-empty string\")\n        cls = type(self)\n        self._id = cls._next\n        cls._next += 1\n        self.title = title\n\n    @property\n    def id(self):\n        return self._id\n\n    @classmethod\n    def create(cls, title):\n        return cls(title)\n\n    @classmethod\n    def issued(cls):\n        return cls._next - 1\n\n    @classmethod\n    def reset(cls):\n        cls._next = 1\n",
+  "explanation": "If `_next` lived only on `Ticket`, then `Bug` would read **and write** it through inheritance: `cls._next += 1` on a subclass creates a new attribute on the subclass the first time, but it starts from the parent's current value, so the counts would not be independent. `__init_subclass__` runs when each subclass is **defined** and gives it its own `_next = 1`, so every class counts on its own.\n\nThe increment comes **after** the title check, so a refused ticket uses no number. `create` is a class method (`cls(title)`), which is what makes it work for subclasses; a static method could not know which class called it."
+}
