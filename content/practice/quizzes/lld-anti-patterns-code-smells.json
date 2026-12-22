@@ -1,0 +1,441 @@
+{
+  "title": "LLD: anti-patterns and code smells",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/20-anti-patterns-and-code-smells/README.md",
+  "description": "God Object, anemic model, train wreck, primitive obsession and flag arguments: naming the principle and choosing the smallest refactoring.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a code smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A surface symptom of a deeper design problem"
+        },
+        {
+          "id": "b",
+          "text": "A compiler error"
+        },
+        {
+          "id": "c",
+          "text": "A failing test"
+        },
+        {
+          "id": "d",
+          "text": "A security hole"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Name the principle it breaks, then fix it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three beats of a good smell answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bug, patch, deploy"
+        },
+        {
+          "id": "b",
+          "text": "Smell, principle, refactoring"
+        },
+        {
+          "id": "c",
+          "text": "Test, build, ship"
+        },
+        {
+          "id": "d",
+          "text": "Class, method, field"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For example: God Object, SRP, Extract Class."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A 40-method `UserManager` that validates, hashes, saves and emails is which smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Anemic Domain Model"
+        },
+        {
+          "id": "b",
+          "text": "Flag Argument"
+        },
+        {
+          "id": "c",
+          "text": "God Object"
+        },
+        {
+          "id": "d",
+          "text": "Train Wreck"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Four reasons to change; use Extract Class."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which principle does a God Object violate most directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Liskov Substitution"
+        },
+        {
+          "id": "b",
+          "text": "Interface Segregation"
+        },
+        {
+          "id": "c",
+          "text": "Open/Closed"
+        },
+        {
+          "id": "d",
+          "text": "Single Responsibility"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Many reasons to change in one class."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is an Anemic Domain Model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Entities hold data while services hold the rules"
+        },
+        {
+          "id": "b",
+          "text": "Entities with too many methods"
+        },
+        {
+          "id": "c",
+          "text": "Entities that are immutable"
+        },
+        {
+          "id": "d",
+          "text": "A class with no fields"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Any caller can set any state."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the fix for an anemic model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add more setters"
+        },
+        {
+          "id": "b",
+          "text": "Move the behaviour onto the entity"
+        },
+        {
+          "id": "c",
+          "text": "Add a bigger service"
+        },
+        {
+          "id": "d",
+          "text": "Make fields public"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`order.ship()` checks `PAID` itself."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "`order.customer.profile.address.zip` is which smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "God Object"
+        },
+        {
+          "id": "b",
+          "text": "Flag Argument"
+        },
+        {
+          "id": "c",
+          "text": "Train Wreck"
+        },
+        {
+          "id": "d",
+          "text": "Shotgun Surgery"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A chain through several collaborators."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which refactoring flattens a train wreck?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hide Delegate"
+        },
+        {
+          "id": "b",
+          "text": "Extract Class"
+        },
+        {
+          "id": "c",
+          "text": "Inline Method"
+        },
+        {
+          "id": "d",
+          "text": "Replace Constant"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Add `order.delivery_zip()`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which chain is NOT a Law of Demeter violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`text.strip().split()` over the same type"
+        },
+        {
+          "id": "b",
+          "text": "`a.b.c.d.zip` through four classes"
+        },
+        {
+          "id": "c",
+          "text": "`order.customer.profile.address`"
+        },
+        {
+          "id": "d",
+          "text": "`user.team.lead.manager.email`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Demeter is about different collaborators, not fluent APIs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does Tell, Don't Ask mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask for state, then decide"
+        },
+        {
+          "id": "b",
+          "text": "Tell an object what to do instead of reading its state"
+        },
+        {
+          "id": "c",
+          "text": "Use getters everywhere"
+        },
+        {
+          "id": "d",
+          "text": "Never call methods"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The rule stays in one place."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Using `str` for an email in five places is which smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "God Object"
+        },
+        {
+          "id": "b",
+          "text": "Feature Envy"
+        },
+        {
+          "id": "c",
+          "text": "Primitive Obsession"
+        },
+        {
+          "id": "d",
+          "text": "Train Wreck"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The fix is a value object."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a value object give you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster arithmetic"
+        },
+        {
+          "id": "b",
+          "text": "Shared mutable state"
+        },
+        {
+          "id": "c",
+          "text": "A global registry"
+        },
+        {
+          "id": "d",
+          "text": "Validation in one place and comparison by value"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Holding one proves it was checked."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "`process(user, is_vip)` with `if is_vip` in eight places is which smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Flag Argument"
+        },
+        {
+          "id": "b",
+          "text": "Feature Envy"
+        },
+        {
+          "id": "c",
+          "text": "Primitive Obsession"
+        },
+        {
+          "id": "d",
+          "text": "Speculative Generality"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The method does two things; split it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When may a class be anemic without being a smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A payment aggregate"
+        },
+        {
+          "id": "b",
+          "text": "A DTO or read model that only carries data"
+        },
+        {
+          "id": "c",
+          "text": "An order state machine"
+        },
+        {
+          "id": "d",
+          "text": "Any class with setters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The smell is domain rules living outside the entity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the first step when refactoring untested code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rewrite from scratch"
+        },
+        {
+          "id": "b",
+          "text": "Delete the dead code"
+        },
+        {
+          "id": "c",
+          "text": "Write a characterisation test"
+        },
+        {
+          "id": "d",
+          "text": "Rename every class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Pin today's behaviour before changing it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Renaming a God Object to a Facade without moving any responsibility achieves what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: coupling and reasons to change are unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Better cohesion"
+        },
+        {
+          "id": "c",
+          "text": "Lower coupling"
+        },
+        {
+          "id": "d",
+          "text": "Easier testing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Move responsibilities, not just names."
+    }
+  ]
+}

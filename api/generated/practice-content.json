@@ -173386,6 +173386,447 @@
     }
    ]
   },
+  "lld-anti-patterns-code-smells": {
+   "title": "LLD: anti-patterns and code smells",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/20-anti-patterns-and-code-smells/README.md",
+   "description": "God Object, anemic model, train wreck, primitive obsession and flag arguments: naming the principle and choosing the smallest refactoring.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is a code smell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A surface symptom of a deeper design problem"
+      },
+      {
+       "id": "b",
+       "text": "A compiler error"
+      },
+      {
+       "id": "c",
+       "text": "A failing test"
+      },
+      {
+       "id": "d",
+       "text": "A security hole"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Name the principle it breaks, then fix it."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What are the three beats of a good smell answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bug, patch, deploy"
+      },
+      {
+       "id": "b",
+       "text": "Smell, principle, refactoring"
+      },
+      {
+       "id": "c",
+       "text": "Test, build, ship"
+      },
+      {
+       "id": "d",
+       "text": "Class, method, field"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "For example: God Object, SRP, Extract Class."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A 40-method `UserManager` that validates, hashes, saves and emails is which smell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Anemic Domain Model"
+      },
+      {
+       "id": "b",
+       "text": "Flag Argument"
+      },
+      {
+       "id": "c",
+       "text": "God Object"
+      },
+      {
+       "id": "d",
+       "text": "Train Wreck"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Four reasons to change; use Extract Class."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which principle does a God Object violate most directly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Liskov Substitution"
+      },
+      {
+       "id": "b",
+       "text": "Interface Segregation"
+      },
+      {
+       "id": "c",
+       "text": "Open/Closed"
+      },
+      {
+       "id": "d",
+       "text": "Single Responsibility"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Many reasons to change in one class."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is an Anemic Domain Model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Entities hold data while services hold the rules"
+      },
+      {
+       "id": "b",
+       "text": "Entities with too many methods"
+      },
+      {
+       "id": "c",
+       "text": "Entities that are immutable"
+      },
+      {
+       "id": "d",
+       "text": "A class with no fields"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Any caller can set any state."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the fix for an anemic model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Add more setters"
+      },
+      {
+       "id": "b",
+       "text": "Move the behaviour onto the entity"
+      },
+      {
+       "id": "c",
+       "text": "Add a bigger service"
+      },
+      {
+       "id": "d",
+       "text": "Make fields public"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`order.ship()` checks `PAID` itself."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "`order.customer.profile.address.zip` is which smell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "God Object"
+      },
+      {
+       "id": "b",
+       "text": "Flag Argument"
+      },
+      {
+       "id": "c",
+       "text": "Train Wreck"
+      },
+      {
+       "id": "d",
+       "text": "Shotgun Surgery"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A chain through several collaborators."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which refactoring flattens a train wreck?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hide Delegate"
+      },
+      {
+       "id": "b",
+       "text": "Extract Class"
+      },
+      {
+       "id": "c",
+       "text": "Inline Method"
+      },
+      {
+       "id": "d",
+       "text": "Replace Constant"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Add `order.delivery_zip()`."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which chain is NOT a Law of Demeter violation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`text.strip().split()` over the same type"
+      },
+      {
+       "id": "b",
+       "text": "`a.b.c.d.zip` through four classes"
+      },
+      {
+       "id": "c",
+       "text": "`order.customer.profile.address`"
+      },
+      {
+       "id": "d",
+       "text": "`user.team.lead.manager.email`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Demeter is about different collaborators, not fluent APIs."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does Tell, Don't Ask mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ask for state, then decide"
+      },
+      {
+       "id": "b",
+       "text": "Tell an object what to do instead of reading its state"
+      },
+      {
+       "id": "c",
+       "text": "Use getters everywhere"
+      },
+      {
+       "id": "d",
+       "text": "Never call methods"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The rule stays in one place."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Using `str` for an email in five places is which smell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "God Object"
+      },
+      {
+       "id": "b",
+       "text": "Feature Envy"
+      },
+      {
+       "id": "c",
+       "text": "Primitive Obsession"
+      },
+      {
+       "id": "d",
+       "text": "Train Wreck"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The fix is a value object."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does a value object give you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster arithmetic"
+      },
+      {
+       "id": "b",
+       "text": "Shared mutable state"
+      },
+      {
+       "id": "c",
+       "text": "A global registry"
+      },
+      {
+       "id": "d",
+       "text": "Validation in one place and comparison by value"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Holding one proves it was checked."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "`process(user, is_vip)` with `if is_vip` in eight places is which smell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Flag Argument"
+      },
+      {
+       "id": "b",
+       "text": "Feature Envy"
+      },
+      {
+       "id": "c",
+       "text": "Primitive Obsession"
+      },
+      {
+       "id": "d",
+       "text": "Speculative Generality"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The method does two things; split it."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "When may a class be anemic without being a smell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A payment aggregate"
+      },
+      {
+       "id": "b",
+       "text": "A DTO or read model that only carries data"
+      },
+      {
+       "id": "c",
+       "text": "An order state machine"
+      },
+      {
+       "id": "d",
+       "text": "Any class with setters"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The smell is domain rules living outside the entity."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the first step when refactoring untested code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rewrite from scratch"
+      },
+      {
+       "id": "b",
+       "text": "Delete the dead code"
+      },
+      {
+       "id": "c",
+       "text": "Write a characterisation test"
+      },
+      {
+       "id": "d",
+       "text": "Rename every class"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Pin today's behaviour before changing it."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Renaming a God Object to a Facade without moving any responsibility achieves what?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing: coupling and reasons to change are unchanged"
+      },
+      {
+       "id": "b",
+       "text": "Better cohesion"
+      },
+      {
+       "id": "c",
+       "text": "Lower coupling"
+      },
+      {
+       "id": "d",
+       "text": "Easier testing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Move responsibilities, not just names."
+    }
+   ]
+  },
   "lld-api-library-design-di": {
    "title": "LLD: public API and dependency injection",
    "topic": "object-oriented-design",
@@ -339667,6 +340108,38 @@
    "solution": "from collections import deque\ndef reverse_first(a, b):\n    queue = deque(a)\n    stack = []\n    for _ in range(b):\n        stack.append(queue.popleft())\n    while stack:\n        queue.append(stack.pop())\n    for _ in range(len(a) - b):\n        queue.append(queue.popleft())\n    return list(queue)\n",
    "explanation": "**The slow way.** Copy the first `b` items to a list, reverse it, and write it back with the rest. In Python a slice does it in one line, `a[:b][::-1] + a[b:]`, and that is a fine answer for a list. The problem asks how you would do it when all you may do is take an item off the **front** of a queue and put one at the **back**.\n\n**The observation.** A **stack** turns the order round: take the first `b` items off the front and push them, and they come off the stack in the opposite order. Put them back at the **back** of the queue: they are now in front of nothing but the `n - b` items that were behind them, but at the back. So take the other `n - b` items from the front and put them at the back too: they go round behind the reversed ones, and the queue is in the right order. Each item moves a fixed number of times: `n + b` operations in all (2,700 for 2,000 items and `b = 700`).\n\n**Checking it.** The tests compare with the slice on 300 small random queues, and use queues of 200,000 items.\n\n**Complexity.** O(n) time and O(b) extra memory for the stack. Mistakes to avoid: forgetting to send the other `n - b` items round (the result is then the reversed part first and the rest after it, which is the right set of items in the wrong order), and sending them round when `b` is 0."
   },
+  "rich-order-lifecycle": {
+   "title": "Anemic to Rich: An Order That Owns Its Rules",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/20-anti-patterns-and-code-smells/README.md",
+   "description": "Move the status rules into the Order so that no caller can force an invalid state: pay, ship and cancel are methods that check, not fields anyone can set.",
+   "related": [
+    {
+     "slug": "strict-email-address",
+     "why": "The first smell: primitive obsession."
+    },
+    {
+     "slug": "smell-report",
+     "why": "Naming the anemic model as a smell."
+    }
+   ],
+   "statement": "In an **anemic** model any caller can write `order.status = \"SHIPPED\"`. A **rich** model makes invalid states unrepresentable. Write:\n\n```python\nclass IllegalState(Exception): ...\n\nclass Order:\n    def __init__(self, items): ...\n```\n\n- `items` is a non-empty list of `(name, price_cents, quantity)` tuples: `name` a non-empty string, `price_cents` a whole number `> 0`, `quantity` a whole number `>= 1` (`bool` is not a number). Otherwise `ValueError`. The order keeps its **own copy**.\n- Properties (read-only; assigning raises `AttributeError`): `status`, `total` (sum of `price * quantity`), `refund_due` (cents, `0` unless cancelled after payment), `items` (a new list of tuples each time) and `history` (a new list of the statuses visited, starting with `\"NEW\"`).\n- `pay(amount)`: allowed only from `NEW`; `amount` must equal `total` exactly, otherwise `ValueError(\"wrong amount\")`; then status `PAID`.\n- `ship()`: allowed only from `PAID`; then `SHIPPED`.\n- `cancel()`: from `NEW` gives `CANCELLED` with no refund; from `PAID` gives `CANCELLED` and `refund_due = total`; from `SHIPPED` or `CANCELLED` is illegal.\n- Any call from a state that does not allow it raises `IllegalState` and **changes nothing** (the history stays as it was).\n\n**Example**\n\n```python\no = Order([(\"pen\", 150, 2), (\"ink\", 400, 1)])\no.pay(700); o.ship()\no.status        # 'SHIPPED'\no.cancel()      # IllegalState\n```",
+   "starter": "class IllegalState(Exception):\n    pass\n\n\nclass Order:\n    def __init__(self, items):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    o = Order([(\"pen\", 150, 2), (\"ink\", 400, 1)])\n    assert (o.status, o.total, o.refund_due, o.history) == (\"NEW\", 700, 0, [\"NEW\"])\n    assert o.items == [(\"pen\", 150, 2), (\"ink\", 400, 1)]\n    o.pay(700)\n    assert o.status == \"PAID\" and o.history == [\"NEW\", \"PAID\"]\n    o.ship()\n    assert o.status == \"SHIPPED\" and o.history == [\"NEW\", \"PAID\", \"SHIPPED\"] and o.refund_due == 0\n    return True\ndef part2():\n    one = Order([(\"a\", 1, 1)])\n    assert raises(ValueError, one.pay, True) and raises(ValueError, one.pay, 1.0) and one.status == \"NEW\"\n    o = Order([(\"a\", 100, 1)])\n    assert raises(IllegalState, o.ship)\n    assert raises(ValueError, o.pay, 99) and raises(ValueError, o.pay, 101) and raises(ValueError, o.pay, \"100\")\n    assert o.status == \"NEW\" and o.history == [\"NEW\"]\n    o.pay(100)\n    assert raises(IllegalState, o.pay, 100)\n    assert raises(IllegalState, o.pay, 5)\n    assert o.status == \"PAID\" and o.history == [\"NEW\", \"PAID\"]\n    o.ship()\n    for call in (o.ship, o.cancel, lambda: o.pay(100)):\n        assert raises(IllegalState, call)\n    assert o.status == \"SHIPPED\" and o.history == [\"NEW\", \"PAID\", \"SHIPPED\"]\n    return True\ndef part3():\n    o = Order([(\"a\", 100, 3)])\n    o.cancel()\n    assert o.status == \"CANCELLED\" and o.refund_due == 0 and o.history == [\"NEW\", \"CANCELLED\"]\n    for call in (o.cancel, o.ship, lambda: o.pay(300)):\n        assert raises(IllegalState, call)\n    assert o.history == [\"NEW\", \"CANCELLED\"]\n    p = Order([(\"a\", 250, 2)])\n    p.pay(500)\n    p.cancel()\n    assert p.status == \"CANCELLED\" and p.refund_due == 500 and p.history == [\"NEW\", \"PAID\", \"CANCELLED\"]\n    assert raises(IllegalState, p.ship)\n    return True\ndef part4():\n    o = Order([(\"a\", 100, 1)])\n    for name in (\"status\", \"total\", \"refund_due\", \"items\", \"history\"):\n        assert raises(AttributeError, setattr, o, name, 1)\n    h = o.history\n    h.append(\"HACKED\")\n    assert o.history == [\"NEW\"]\n    it = o.items\n    it.append((\"x\", 1, 1))\n    assert o.items == [(\"a\", 100, 1)]\n    src = [(\"a\", 100, 1)]\n    o2 = Order(src)\n    src.append((\"b\", 5, 5))\n    src[0] = (\"z\", 1, 1)\n    assert o2.total == 100 and o2.items == [(\"a\", 100, 1)]\n    for bad in ([], None, \"abc\", ((\"a\", 1, 1),), [(\"a\", 1)], [(\"a\", 1, 1, 1)], [(\"\", 1, 1)], [(5, 1, 1)], [(\"a\", 0, 1)],\n                [(\"a\", -1, 1)], [(\"a\", 1.5, 1)], [(\"a\", True, 1)], [(\"a\", 1, 0)], [(\"a\", 1, 1.5)], [(\"a\", 1, True)], [\"ab\"], [[\"a\", 1, 1]]):\n        assert raises(ValueError, Order, bad)\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Keep `_status` private and expose read-only properties. One private `_move(allowed, new)` checks the state, then changes it and records the history.",
+    "In `cancel`, compute the refund (`total` if paid) before the move, and store it only after the move succeeded."
+   ],
+   "solution": "class IllegalState(Exception):\n    pass\n\n\ndef _whole(x):\n    return type(x) is int\n\n\nclass Order:\n    def __init__(self, items):\n        if type(items) is not list or not items:\n            raise ValueError(\"items must be a non-empty list\")\n        clean = []\n        for item in items:\n            if type(item) is not tuple or len(item) != 3:\n                raise ValueError(\"an item is (name, price_cents, quantity)\")\n            name, price, qty = item\n            if type(name) is not str or name == \"\" or not _whole(price) or price <= 0 or not _whole(qty) or qty < 1:\n                raise ValueError(\"bad item\")\n            clean.append((name, price, qty))\n        self._items = clean\n        self._total = sum(p * q for _, p, q in clean)\n        self._status = \"NEW\"\n        self._history = [\"NEW\"]\n        self._refund_due = 0\n\n    @property\n    def status(self):\n        return self._status\n\n    @property\n    def total(self):\n        return self._total\n\n    @property\n    def refund_due(self):\n        return self._refund_due\n\n    @property\n    def items(self):\n        return list(self._items)\n\n    @property\n    def history(self):\n        return list(self._history)\n\n    def _move(self, allowed, new):\n        if self._status not in allowed:\n            raise IllegalState(\"cannot go from %s to %s\" % (self._status, new))\n        self._status = new\n        self._history.append(new)\n\n    def pay(self, amount):\n        if self._status != \"NEW\":\n            raise IllegalState(\"cannot pay in state %s\" % self._status)\n        if not _whole(amount) or amount != self._total:\n            raise ValueError(\"wrong amount\")\n        self._move((\"NEW\",), \"PAID\")\n\n    def ship(self):\n        self._move((\"PAID\",), \"SHIPPED\")\n\n    def cancel(self):\n        refund = self._total if self._status == \"PAID\" else 0\n        self._move((\"NEW\", \"PAID\"), \"CANCELLED\")\n        self._refund_due = refund\n",
+   "explanation": "The status rules live **next to the data they protect**. There is no public setter, so the only way to change state is a method that checks the current state first: `ship()` is legal only from `PAID`, `cancel()` only before shipping, and a refund is owed exactly when a paid order is cancelled. That is \"tell, don't ask\": the caller says `order.ship()`, instead of reading `status`, deciding, and writing it back, which duplicates the rule in every caller.\n\nAn illegal call raises `IllegalState` **before** anything changes, so a rejected request leaves the history exactly as it was. The order copies its items on the way in and returns fresh lists on the way out, so neither the constructor argument nor a returned list can be used to reach the internals. The order of the checks in `pay` is a contract: state first (an `IllegalState`), then the amount (a `ValueError`). A data transfer object may stay a bag of fields; the smell is **domain rules living outside the entity**."
+  },
   "right-aligned-triangle-pattern": {
    "title": "Pattern Printing: Right-Aligned Triangle",
    "topic": "arrays-and-hashing",
@@ -343433,6 +343906,38 @@
    "solution": "def smallest_xor(a, b):\n    x = 0\n    for bit in range(31, -1, -1):          # cancel a's highest 1s first\n        if b and (a >> bit) & 1:\n            x |= 1 << bit\n            b -= 1\n    for bit in range(32):                  # 1s left: the lowest free bits\n        if b and ((x >> bit) & 1) == 0:\n            x |= 1 << bit\n            b -= 1\n    return x\n",
    "explanation": "**The idea.** Greedy from the top. Bit k is worth 2ᵏ, more than bits 0 to k - 1 together (2ᵏ - 1), so any choice that clears a higher 1 of `a ^ X` beats every saving below it. That gives two passes:\n\n1. From bit 31 down, wherever `a` has a 1, give `X` a 1 too (it becomes a 0 in `a ^ X`), until `X` has `b` ones.\n2. If ones are left, `a ^ X` must gain new 1s; place them in the lowest positions where `X` is still 0.\n\n**Complexity.** Two passes over 32 bits: O(1).\n\n**Why it is unique.** The smallest `a ^ X` is one number `m`, and then `X = a ^ m`.\n\n**Mistakes to avoid.** Covering `a`'s **lowest** 1s first (13 and 1 would give `X` = 1 and `a ^ X` = 12, not 5). Filling the extra 1s from the top. Returning `a ^ X` instead of `X`."
   },
+  "smell-report": {
+   "title": "Name the Smell: Smell, Principle, Refactoring",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/20-anti-patterns-and-code-smells/README.md",
+   "description": "Turn class metrics into the three-beat answer interviewers want: the smell, the principle it breaks and the refactoring, with DTOs excused.",
+   "related": [
+    {
+     "slug": "rich-order-lifecycle",
+     "why": "The fix for an anemic model."
+    },
+    {
+     "slug": "strict-email-address",
+     "why": "The fix for primitive obsession."
+    }
+   ],
+   "statement": "\"This is messy\" is not an answer. Write `smell_report(classes)` that names each smell, the principle it breaks and the refactoring.\n\n`classes` is a list of dicts with the keys `name` (unique string), `kind` (`\"entity\"`, `\"dto\"` or `\"service\"`), and the non-negative whole numbers `methods`, `setters`, `behaviour_methods`, `responsibilities`, `max_chain` (the longest `a.b().c().d()` chain), `primitive_fields` and `flag_params`.\n\nCheck each class for these smells, **in this order**:\n\n1. **God Object**: `methods >= 30` **or** `responsibilities >= 4` → principle `SRP` → `Extract Class`.\n2. **Anemic Domain Model**: `kind` is `\"entity\"` **and** `setters >= 3` **and** `behaviour_methods == 0` → `Encapsulation` → `Move Method`. (A `\"dto\"` is allowed to be a data bag.)\n3. **Train Wreck**: `max_chain >= 4` → `Law of Demeter` → `Hide Delegate`.\n4. **Primitive Obsession**: `primitive_fields >= 3` → `Type safety` → `Value Object`.\n5. **Flag Argument**: `flag_params >= 1` → `SRP` → `Split Method`.\n\nReturn a list of strings `\"<name>: <smell> (<principle>) -> <refactoring>\"`, classes in input order and each class's smells in the order above. Classes with no smell are left out.\n\n`ValueError` for bad input: a non-list, a non-dict item, a missing or extra key, a duplicate or non-string name, an unknown `kind`, or a count that is negative, not a whole number or a `bool`.\n\n**Example**\n\n```python\nsmell_report([{\"name\": \"UserManager\", \"kind\": \"service\", \"methods\": 34, \"setters\": 0, \"behaviour_methods\": 34,\n               \"responsibilities\": 4, \"max_chain\": 1, \"primitive_fields\": 5, \"flag_params\": 0}])\n# ['UserManager: God Object (SRP) -> Extract Class', 'UserManager: Primitive Obsession (Type safety) -> Value Object']\n```",
+   "starter": "def smell_report(classes):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef c(name, kind=\"service\", methods=5, setters=0, behaviour=5, resp=1, chain=1, prim=0, flags=0):\n    return {\"name\": name, \"kind\": kind, \"methods\": methods, \"setters\": setters, \"behaviour_methods\": behaviour,\n            \"responsibilities\": resp, \"max_chain\": chain, \"primitive_fields\": prim, \"flag_params\": flags}\ndef part1():\n    assert smell_report([]) == []\n    assert smell_report([c(\"Clean\")]) == []\n    got = smell_report([c(\"UserManager\", methods=34, behaviour=34, resp=4, prim=5)])\n    assert got == [\"UserManager: God Object (SRP) -> Extract Class\", \"UserManager: Primitive Obsession (Type safety) -> Value Object\"]\n    assert smell_report([c(\"A\", methods=30)]) == [\"A: God Object (SRP) -> Extract Class\"]\n    assert smell_report([c(\"A\", methods=29)]) == []\n    assert smell_report([c(\"A\", resp=4)]) == [\"A: God Object (SRP) -> Extract Class\"]\n    assert smell_report([c(\"A\", resp=3)]) == []\n    assert smell_report([c(\"A\", methods=40, resp=9)]) == [\"A: God Object (SRP) -> Extract Class\"]\n    return True\ndef part2():\n    assert smell_report([c(\"Order\", \"entity\", setters=3, behaviour=0)]) == [\"Order: Anemic Domain Model (Encapsulation) -> Move Method\"]\n    assert smell_report([c(\"Order\", \"entity\", setters=2, behaviour=0)]) == []\n    assert smell_report([c(\"Order\", \"entity\", setters=3, behaviour=1)]) == []\n    assert smell_report([c(\"OrderDto\", \"dto\", setters=9, behaviour=0)]) == []\n    assert smell_report([c(\"OrderService\", \"service\", setters=9, behaviour=0)]) == []\n    assert smell_report([c(\"T\", chain=4)]) == [\"T: Train Wreck (Law of Demeter) -> Hide Delegate\"]\n    assert smell_report([c(\"T\", chain=3)]) == []\n    assert smell_report([c(\"P\", prim=3)]) == [\"P: Primitive Obsession (Type safety) -> Value Object\"]\n    assert smell_report([c(\"P\", prim=2)]) == []\n    assert smell_report([c(\"F\", flags=1)]) == [\"F: Flag Argument (SRP) -> Split Method\"]\n    assert smell_report([c(\"F\", flags=0)]) == []\n    assert smell_report([c(\"F\", flags=5)]) == [\"F: Flag Argument (SRP) -> Split Method\"]\n    return True\ndef part3():\n    everything = c(\"Blob\", \"entity\", methods=31, setters=4, behaviour=0, resp=5, chain=6, prim=7, flags=2)\n    assert smell_report([everything]) == [\n        \"Blob: God Object (SRP) -> Extract Class\",\n        \"Blob: Anemic Domain Model (Encapsulation) -> Move Method\",\n        \"Blob: Train Wreck (Law of Demeter) -> Hide Delegate\",\n        \"Blob: Primitive Obsession (Type safety) -> Value Object\",\n        \"Blob: Flag Argument (SRP) -> Split Method\",\n    ]\n    mixed = [c(\"Zed\", flags=1), c(\"Clean\"), c(\"Amy\", chain=4, prim=3), c(\"Bob\", \"entity\", setters=3, behaviour=0)]\n    assert smell_report(mixed) == [\n        \"Zed: Flag Argument (SRP) -> Split Method\",\n        \"Amy: Train Wreck (Law of Demeter) -> Hide Delegate\",\n        \"Amy: Primitive Obsession (Type safety) -> Value Object\",\n        \"Bob: Anemic Domain Model (Encapsulation) -> Move Method\",\n    ]\n    snap = [dict(x) for x in mixed]\n    smell_report(mixed)\n    assert mixed == snap\n    return True\ndef part4():\n    for bad in (None, \"x\", (c(\"A\"),), [5], [\"A\"], [c(\"A\"), c(\"A\")], [{\"name\": \"A\"}]):\n        assert raises(ValueError, smell_report, bad)\n    extra = c(\"A\")\n    extra[\"colour\"] = 1\n    assert raises(ValueError, smell_report, [extra])\n    missing = c(\"A\")\n    del missing[\"flag_params\"]\n    assert raises(ValueError, smell_report, [missing])\n    assert raises(ValueError, smell_report, [c(5)])\n    assert raises(ValueError, smell_report, [c(\"A\", kind=\"module\")])\n    for key, value in ((\"methods\", -1), (\"setters\", 1.5), (\"behaviour_methods\", True), (\"responsibilities\", \"2\"),\n                       (\"max_chain\", None), (\"primitive_fields\", -3), (\"flag_params\", 0.0)):\n        bad = c(\"A\")\n        bad[key] = value\n        assert raises(ValueError, smell_report, [bad]), key\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Validate every record first. Then for each class build a list of `(smell, principle, refactoring)` in the fixed order and format each one.",
+    "The anemic rule needs all three conditions: `entity`, `setters >= 3`, and `behaviour_methods == 0`."
+   ],
+   "solution": "_KEYS = {\"name\", \"kind\", \"methods\", \"setters\", \"behaviour_methods\", \"responsibilities\",\n         \"max_chain\", \"primitive_fields\", \"flag_params\"}\n_COUNTS = (\"methods\", \"setters\", \"behaviour_methods\", \"responsibilities\", \"max_chain\", \"primitive_fields\", \"flag_params\")\n\n\ndef smell_report(classes):\n    if type(classes) is not list:\n        raise ValueError(\"classes must be a list\")\n    seen = set()\n    for item in classes:\n        if type(item) is not dict or set(item) != _KEYS:\n            raise ValueError(\"bad class description\")\n        if type(item[\"name\"]) is not str or item[\"name\"] in seen:\n            raise ValueError(\"names must be unique strings\")\n        seen.add(item[\"name\"])\n        if item[\"kind\"] not in (\"entity\", \"dto\", \"service\"):\n            raise ValueError(\"unknown kind\")\n        for key in _COUNTS:\n            if type(item[key]) is not int or item[key] < 0:\n                raise ValueError(\"counts must be whole numbers >= 0\")\n    lines = []\n    for item in classes:\n        name = item[\"name\"]\n        found = []\n        if item[\"methods\"] >= 30 or item[\"responsibilities\"] >= 4:\n            found.append((\"God Object\", \"SRP\", \"Extract Class\"))\n        if item[\"kind\"] == \"entity\" and item[\"setters\"] >= 3 and item[\"behaviour_methods\"] == 0:\n            found.append((\"Anemic Domain Model\", \"Encapsulation\", \"Move Method\"))\n        if item[\"max_chain\"] >= 4:\n            found.append((\"Train Wreck\", \"Law of Demeter\", \"Hide Delegate\"))\n        if item[\"primitive_fields\"] >= 3:\n            found.append((\"Primitive Obsession\", \"Type safety\", \"Value Object\"))\n        if item[\"flag_params\"] >= 1:\n            found.append((\"Flag Argument\", \"SRP\", \"Split Method\"))\n        for smell, principle, fix in found:\n            lines.append(\"%s: %s (%s) -> %s\" % (name, smell, principle, fix))\n    return lines\n",
+   "explanation": "The function encodes the three-beat answer from the lecture: **smell, principle, refactoring**. Each rule is a measurable symptom that can be spotted in ten seconds (thirty methods or four reasons to change, a data bag with no behaviour, a chain four hops long, three raw primitives, a boolean flag), mapped to the principle it breaks and to the standard fix. The order is fixed so the report is stable and testable.\n\nTwo points are the interview content. A **DTO is excused** from the anemic-model rule: a data bag is fine at a boundary, and the smell is only *domain rules living outside an entity*, which is why the rule requires `kind == \"entity\"`. And thresholds like `>= 30` are judgment calls: say that out loud, and say what you would **not** touch yet. Validating the whole input first (including that a `bool` is not a count) means a bad record fails loudly before any partial report is returned."
+  },
   "smooth-weighted-round-robin": {
    "title": "Smooth Weighted Round-Robin",
    "topic": "backend-coding",
@@ -344392,6 +344897,38 @@
    ],
    "solution": "def strange_equality(a):\n    length = a.bit_length()\n    x = (1 << length) - 1 ^ a\n    y = 1 << length\n    return x ^ y\n",
    "explanation": "**The idea.** `a ^ x` is `a + x` with every **carry** forgotten, and a carry is made in a bit position where **both** numbers have a 1. So `a + x == a ^ x` exactly when there is no carry: when `a` and `x` have **no 1 bit in common**, `a & x == 0`.\n\n**X below A.** Let `L` be the number of bits of `a`: its top 1 bit is bit `L - 1`. A number `x` with no bit in common can have a 1 only where `a` has a 0. The largest `x` below `a` takes **all** of those positions: `x = (2**L - 1) ^ a` (the zeros of `a` under its top bit, turned into ones). It is below `a` because it has a 0 where `a` has its top 1.\n\n**Y above A.** A number above `a` with the same `L` bits would have the top bit of `a`, a common bit. So `y` has more bits, and the smallest such number is `2**L`, a single 1 above everything in `a`. Then `x ^ y` is `x + 2**L`.\n\n**Checking it.** The tests compare with searching away from `a` (the slow way) for every `a` below 1,500 and six larger values, and use the known answers for `a = 5`, 12, 100, all ones (`1023`, where `X = 0`), powers of two and `10**9`.\n\n**Complexity.** O(1). Mistakes to avoid: using `~a` (it flips the bits above the top one too), taking `y = a + 1` or the next number with a 0, and forgetting the all-ones `a`, where `x = 0`."
+  },
+  "strict-email-address": {
+   "title": "Primitive Obsession: An EmailAddress Value Object",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/20-anti-patterns-and-code-smells/README.md",
+   "description": "Replace a raw string with a small immutable value object that validates once, normalises, and compares by value.",
+   "related": [
+    {
+     "slug": "rich-order-lifecycle",
+     "why": "The second smell: rules that belong inside the entity."
+    },
+    {
+     "slug": "immutable-client-options",
+     "why": "Another frozen, validated value."
+    }
+   ],
+   "statement": "A raw `str` for an email is **primitive obsession**: it gets re-validated in five places and nothing stops a bad one travelling. Write a class `EmailAddress`:\n\n`EmailAddress(text)` validates **once**, at construction, and raises `ValueError` otherwise.\n\nRules (after stripping surrounding whitespace):\n\n- `text` must be a string, with **exactly one** `\"@\"`.\n- The **local** part (before `@`) is 1 to 64 characters from letters, digits and `. _ + -`; it must not start or end with `.` and must not contain `..`.\n- The **domain** (after `@`) has **at least two** dot-separated labels; each label is 1 to 63 characters of letters, digits and `-`, and does not start or end with `-`. The whole domain is at most 253 characters.\n\nThe address is **normalised to lower case**. Attributes: `local`, `domain`, and `str(email)` returns `\"local@domain\"`.\n\nIt is **immutable** (assigning to an attribute raises `AttributeError`), compares **by value** (`EmailAddress(\"Ann@Example.com\") == EmailAddress(\"ann@example.com\")`), is hashable, and is never equal to a plain string.\n\n**Example**\n\n```python\ne = EmailAddress(\"  Ann.Lee+news@Example.COM \")\n(e.local, e.domain, str(e))       # ('ann.lee+news', 'example.com', 'ann.lee+news@example.com')\n```",
+   "starter": "class EmailAddress:\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    e = EmailAddress(\"  Ann.Lee+news@Example.COM \")\n    assert (e.local, e.domain, str(e)) == (\"ann.lee+news\", \"example.com\", \"ann.lee+news@example.com\")\n    assert str(EmailAddress(\"a@b.co\")) == \"a@b.co\"\n    assert EmailAddress(\"Ann@Example.com\") == EmailAddress(\"ann@example.com\")\n    assert EmailAddress(\"a@b.co\") != EmailAddress(\"a@b.com\")\n    assert EmailAddress(\"a@b.co\") != \"a@b.co\" and EmailAddress(\"a@b.co\") != None\n    assert hash(EmailAddress(\"A@B.co\")) == hash(EmailAddress(\"a@b.co\"))\n    assert len({EmailAddress(\"A@B.co\"), EmailAddress(\"a@b.co\"), EmailAddress(\"c@d.co\")}) == 2\n    assert str(EmailAddress(\"a_b-c.d@sub.example-site.org\")) == \"a_b-c.d@sub.example-site.org\"\n    assert str(EmailAddress(\"1@2.io\")) == \"1@2.io\"\n    assert EmailAddress(\"x@y.zz\").domain == \"y.zz\"\n    assert str(EmailAddress(\"\\tbob@mail.example.com\\n\")) == \"bob@mail.example.com\"\n    return True\ndef part2():\n    e = EmailAddress(\"a@b.co\")\n    for name in (\"local\", \"domain\", \"extra\", \"_local\", \"_domain\"):\n        assert raises(AttributeError, setattr, e, name, \"x\")\n    assert str(e) == \"a@b.co\"\n    return True\ndef part3():\n    bad = [\"\", \" \", \"ann\", \"ann@\", \"@example.com\", \"ann@@example.com\", \"a@b@example.com\", \"ann@example\", \"ann@.com\", \"ann@example.\",\n           \"ann@exa mple.com\", \"an n@example.com\", \"ann@-example.com\", \"ann@example-.com\", \"ann@exa..mple.com\", \".ann@example.com\",\n           \"ann.@example.com\", \"an..n@example.com\", \"ann!@example.com\", \"ann@exa_mple.com\", \"ann@exämple.com\", \"añn@example.com\"]\n    for text in bad:\n        assert raises(ValueError, EmailAddress, text), text\n    for text in (None, 5, b\"a@b.co\", [\"a@b.co\"], 1.5):\n        assert raises(ValueError, EmailAddress, text)\n    return True\ndef part4():\n    assert str(EmailAddress(\"a\" * 64 + \"@b.co\")) == \"a\" * 64 + \"@b.co\"\n    assert raises(ValueError, EmailAddress, \"a\" * 65 + \"@b.co\")\n    label = \"x\" * 63\n    assert str(EmailAddress(\"a@\" + label + \".co\")) == \"a@\" + label + \".co\"\n    assert raises(ValueError, EmailAddress, \"a@\" + \"x\" * 64 + \".co\")\n    long_ok = \".\".join([\"a\" * 61] * 4) + \".bc\"\n    assert len(long_ok) == 4 * 61 + 3 + 3 == 250 and str(EmailAddress(\"a@\" + long_ok)) == \"a@\" + long_ok\n    too_long = \".\".join([\"a\" * 63] * 4)\n    assert len(too_long) == 255 and raises(ValueError, EmailAddress, \"a@\" + too_long)\n    just = \".\".join([\"a\" * 63, \"a\" * 63, \"a\" * 63, \"a\" * 61])\n    assert len(just) == 253 and str(EmailAddress(\"a@\" + just)) == \"a@\" + just\n    over = \".\".join([\"a\" * 63, \"a\" * 63, \"a\" * 63, \"a\" * 62])\n    assert len(over) == 254 and raises(ValueError, EmailAddress, \"a@\" + over)\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Strip and lower-case first, then require exactly one `@`; validate the local part and each domain label with a regular expression.",
+    "Store the two parts and block assignment in `__setattr__`; define `__eq__` and `__hash__` on the normalised string."
+   ],
+   "solution": "import re\n\n_LOCAL = re.compile(r\"[A-Za-z0-9._+-]{1,64}\")\n_LABEL = re.compile(r\"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\")\n\n\nclass EmailAddress:\n    __slots__ = (\"_local\", \"_domain\")\n\n    def __init__(self, text):\n        if type(text) is not str:\n            raise ValueError(\"email must be a string\")\n        text = text.strip().lower()\n        if text.count(\"@\") != 1:\n            raise ValueError(\"exactly one @ required\")\n        local, domain = text.split(\"@\")\n        if not _LOCAL.fullmatch(local) or local[0] == \".\" or local[-1] == \".\" or \"..\" in local:\n            raise ValueError(\"bad local part\")\n        labels = domain.split(\".\")\n        if len(domain) > 253 or len(labels) < 2 or not all(_LABEL.fullmatch(x) for x in labels):\n            raise ValueError(\"bad domain\")\n        object.__setattr__(self, \"_local\", local)\n        object.__setattr__(self, \"_domain\", domain)\n\n    @property\n    def local(self):\n        return self._local\n\n    @property\n    def domain(self):\n        return self._domain\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"EmailAddress is immutable\")\n\n    def __str__(self):\n        return self._local + \"@\" + self._domain\n\n    def __eq__(self, other):\n        return isinstance(other, EmailAddress) and str(self) == str(other)\n\n    def __hash__(self):\n        return hash(str(self))\n",
+   "explanation": "A value object turns \"a string that is hopefully an email\" into a **type that is always valid**. Validation happens once, in the constructor, so every function that receives an `EmailAddress` can trust it and none needs its own regular expression: the five scattered checks of the smell become one. Normalising to lower case at construction also means `Ann@Example.com` and `ann@example.com` are the same value, which is what a user-facing system wants for lookups.\n\nThe class is **immutable** (the properties have no setters and `__setattr__` refuses writes), compares and hashes **by value** (so it works in sets and as a dictionary key) and is deliberately not equal to a plain string, so a raw `str` cannot silently stand in for a validated email. The labels are matched with a strict pattern (letters, digits, inner hyphens, at most 63 characters), and the length limits (64 for the local part, 253 for the domain) are tested at their exact boundaries."
   },
   "strict-percentage": {
    "title": "Strict Percentage",
