@@ -493,7 +493,7 @@ Deadlock       fixed lock order, with-blocks, no I/O under locks
 
 Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
 
-- **[Concurrency: A Round-Robin Scheduler with Locks and Deadlock Detection](/practice/code/gil-lock-scheduler/):** lost updates, locks and deadlock detection on simulated threads.
+- **[Concurrency: Round-Robin Locks With Deadlock Detection](/practice/code/gil-lock-scheduler/):** lost updates, locks and deadlock detection on simulated threads.
 - **[Concurrency: Pick Threads, Processes or asyncio](/practice/code/gil-choose-concurrency/):** pick threads, processes or asyncio from what the work waits on.
 - **[Concurrency: A Small Executor with Futures](/practice/code/gil-mini-executor/):** a Future and an executor that runs work in waves.
 

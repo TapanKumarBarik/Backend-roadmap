@@ -1,5 +1,5 @@
 {
-  "title": "State: Check a Transition Table for Dead Ends and Unreachable States",
+  "title": "State: Check a Transition Table for Dead and Unreachable States",
   "topic": "python-fundamentals",
   "difficulty": "advanced",
   "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",

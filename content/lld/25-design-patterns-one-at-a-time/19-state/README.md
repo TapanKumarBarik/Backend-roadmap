@@ -1061,7 +1061,7 @@ Typically the states (they return or set the next state), keeping the context sm
 Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
 
 - **[State: A Turnstile Whose Behaviour Lives in State Objects](/practice/code/state-turnstile-objects/):** each state is its own class that decides what a coin and a push mean; the turnstile just forwards the call.
-- **[State: Check a Transition Table for Dead Ends and Unreachable States](/practice/code/state-machine-checker/):** write the pure function that audits a transition table for unreachable, dead-end and undefined states.
+- **[State: Check a Transition Table for Dead and Unreachable States](/practice/code/state-machine-checker/):** write the pure function that audits a transition table for unreachable, dead-end and undefined states.
 - **[State: A Connection Lifecycle With Enter and Exit Hooks](/practice/code/state-connection-lifecycle/):** a table-driven machine that rejects illegal events, calls exit then enter hooks, and keeps a history.
 
 More practice on the same ideas:

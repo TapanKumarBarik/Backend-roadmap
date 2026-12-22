@@ -182,7 +182,7 @@ Two decisions the tests pin down. Parsing finishes before evaluation starts, so 
     ],
 ),
 P(
-    slug='interpreter-arithmetic', title='Interpreter: An Integer Calculator With Precedence and Right-Associative ^', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
+    slug='interpreter-arithmetic', title='Interpreter: A Calculator With Precedence and Right-Associative ^', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
     description='Parse integer expressions with + - * // ^, unary minus and parentheses into a tree, report syntax errors before any arithmetic, and evaluate.',
     related=[
         {'slug': 'lld-expression-visitor', 'why': 'Evaluate and print an expression tree.'},

@@ -1,5 +1,5 @@
 {
-  "title": "Concurrency: A Round-Robin Scheduler with Locks and Deadlock Detection",
+  "title": "Concurrency: Round-Robin Locks With Deadlock Detection",
   "topic": "python-fundamentals",
   "difficulty": "advanced",
   "module": "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/README.md",

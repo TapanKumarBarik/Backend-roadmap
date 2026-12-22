@@ -1,5 +1,5 @@
 {
-  "title": "Storage Abstraction: A Harness That Tests Whether a Store Keeps the Contract",
+  "title": "Storage Abstraction: A Harness That Checks the Contract",
   "topic": "python-fundamentals",
   "difficulty": "advanced",
   "module": "lld/30-oop-pillar-2-abstraction/03-worked-storage-abstraction/README.md",

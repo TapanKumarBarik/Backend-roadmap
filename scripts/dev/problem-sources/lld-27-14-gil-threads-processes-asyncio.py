@@ -4,7 +4,7 @@ LECTURE = 'lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/READ
 
 PROBLEMS = [
 P(
-    slug='gil-lock-scheduler', title='Concurrency: A Round-Robin Scheduler with Locks and Deadlock Detection', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
+    slug='gil-lock-scheduler', title='Concurrency: Round-Robin Locks With Deadlock Detection', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
     description='Run generator "threads" in turns, give them locks, show how a lost update happens without a lock, and report a deadlock instead of hanging.',
     related=[
         {'slug': 'lost-update-interleavings', 'why': 'The same lost update, listed by hand.'},

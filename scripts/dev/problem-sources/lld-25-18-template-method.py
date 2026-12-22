@@ -197,7 +197,7 @@ The `try/finally` is what turns a skeleton into a guarantee. Without it every su
     ],
 ),
 P(
-    slug='template-sealed-skeleton', title='Template Method: Seal the Skeleton So Subclasses Cannot Override It', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
+    slug='template-sealed-skeleton', title='Template Method: Seal the Skeleton Against Overrides', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
     description='Python has no final keyword: write a base class that rejects, at class-creation time, any subclass that redefines a sealed method.',
     related=[
         {'slug': 'abstract-channel-template', 'why': 'An abstract channel with a fixed skeleton.'},

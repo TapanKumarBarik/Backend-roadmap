@@ -1,5 +1,5 @@
 {
-  "title": "Interpreter: An Integer Calculator With Precedence and Right-Associative ^",
+  "title": "Interpreter: A Calculator With Precedence and Right-Associative ^",
   "topic": "python-fundamentals",
   "difficulty": "advanced",
   "module": "lld/25-design-patterns-one-at-a-time/25-interpreter/README.md",

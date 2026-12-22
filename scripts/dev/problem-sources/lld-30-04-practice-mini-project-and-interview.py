@@ -255,7 +255,7 @@ The details are where interviews go deep. CSV quoting follows the rule "quote wh
     ],
 ),
 P(
-    slug='abs-format-registry', title='Mini-Project: A Format Registry, Add a Format Without Editing the Caller', topic='python-fundamentals', difficulty='intermediate', module=LECTURE,
+    slug='abs-format-registry', title='Mini-Project: A Format Registry With No Caller Edits', topic='python-fundamentals', difficulty='intermediate', module=LECTURE,
     description='A registry maps format names to classes. Registering is one decorator; the code that exports never changes, and an unknown name gets a clear error listing the known ones.',
     related=[
         {'slug': 'sender-registry', 'why': 'Register senders by name.'},

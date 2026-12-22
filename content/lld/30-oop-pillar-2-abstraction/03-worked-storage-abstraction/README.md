@@ -502,7 +502,7 @@ Smells  : interface for everything, god interface, leaky signature, NotImplement
 Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
 
 - **[Storage Abstraction: A BlobStore With a Template Method and a Fake](/practice/code/abs-blobstore-template/):** validate once in the base class, implement three steps in a fake, and call it through the abstract type.
-- **[Storage Abstraction: A Harness That Tests Whether a Store Keeps the Contract](/practice/code/abs-store-contract-harness/):** seven contract rules run against any store, reporting the ones it breaks.
+- **[Storage Abstraction: A Harness That Checks the Contract](/practice/code/abs-store-contract-harness/):** seven contract rules run against any store, reporting the ones it breaks.
 - **[Storage Abstraction: A Namespace Wrapper That Keeps the Contract](/practice/code/abs-namespaced-store/):** prefix every key with a tenant name and never let the prefix leak back.
 
 More practice on the same ideas:

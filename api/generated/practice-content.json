@@ -357611,7 +357611,7 @@
    "explanation": "This is the lesson's mini project in its smallest honest form. `Exporter.export` is the **template method**: it alone knows the layout (optional header, then rows, joined by newlines, one trailing newline) and it alone validates the records, so every format gets the same checks and none can skip them. A format supplies only `extension`, `header` and `row`, and the fixture `Fake` in the tests shows that `export` really calls them in the order header, rows (the `seen` log). `save_report` is the other half of the lesson: it knows `Exporter` and anything with `save`, never `CsvExporter` or a file path, so adding a fourth format is **one new class** and `save_report` does not change. If you had to edit it to add a format, the abstraction would have leaked.\n\nThe details are where interviews go deep. CSV quoting follows the rule \"quote when the field has a comma, a quote or a newline, and double the quotes inside\". The Markdown cell escapes `|` because an unescaped pipe would split the cell. JSON lines uses compact separators and `ensure_ascii=False` so the output is the readable text, which `save_report` encodes as UTF-8. And `save_report` calls `export` **before** `store.save`, so a bad record or a bad name saves nothing (the test compares the store before and after). The name pattern excludes `/` and `.` so a name can never reach a different folder or add a second extension."
   },
   "abs-format-registry": {
-   "title": "Mini-Project: A Format Registry, Add a Format Without Editing the Caller",
+   "title": "Mini-Project: A Format Registry With No Caller Edits",
    "topic": "python-fundamentals",
    "difficulty": "intermediate",
    "module": "lld/30-oop-pillar-2-abstraction/04-practice-mini-project-and-interview/README.md",
@@ -357787,7 +357787,7 @@
    "explanation": "`Shape` is the contract: two abstract members, and everything else is written in terms of them. `describe()` is concrete, but it only calls `self.name` and `self.area()`, which is why every subclass gets it for free and why a class that forgets either abstract member cannot be created at all (`TypeError`, the `ABC` rule from the lesson). The abstract **property** is declared with `@property` on top of `@abstractmethod`, in that order; the tests check that a subclass with only `area()` or only `name` fails.\n\nComparing areas is also part of the contract, so it lives in the base class and works between *different* implementations, which is what polymorphism buys (`Rect(1, 1) < Circle(1)`). Returning `NotImplemented` for a non-shape makes Python raise `TypeError` for `shape < 5` instead of comparing nonsense. `largest` never asks what kind of shape it holds: it uses only `isinstance(shape, Shape)` and `>`, so a new `Square` that the author never saw (it is defined in the tests) works unchanged. Keeping the **first** one on a tie follows from using a strict `>`."
   },
   "abs-store-contract-harness": {
-   "title": "Storage Abstraction: A Harness That Tests Whether a Store Keeps the Contract",
+   "title": "Storage Abstraction: A Harness That Checks the Contract",
    "topic": "python-fundamentals",
    "difficulty": "advanced",
    "module": "lld/30-oop-pillar-2-abstraction/03-worked-storage-abstraction/README.md",
@@ -362470,7 +362470,7 @@
    "explanation": "`__exit__` is called with the exception details, so it can undo the work and decide whether the exception goes on. Restoring **in place** (`clear` then `update`) keeps the dict that callers already hold. The snapshot is a deep copy, otherwise a shared inner list would keep the new items after a rollback. Returning `issubclass(kind, self.swallow)` is `False` for an empty tuple, so the default lets every exception propagate, which is almost always what you want."
   },
   "cmp-decorator-proxy-adapter-store": {
-   "title": "Comparison Drill: Decorator, Proxy and Adapter Around One Interface",
+   "title": "Comparison Drill: Decorator, Proxy and Adapter Compared",
    "topic": "python-fundamentals",
    "difficulty": "advanced",
    "module": "lld/25-design-patterns-one-at-a-time/29-pattern-comparison-drills/README.md",
@@ -374523,7 +374523,7 @@
    "explanation": "The rule behind the code is the one in the lecture: ask what the work waits on. Waiting on I/O with a few tasks is simplest with threads, because the GIL is released while blocked. With many waits and an async client, one event loop scales better than thousands of threads, but if the only library blocks you are back to a thread pool. CPU-bound pure Python needs processes, since threads share one GIL; native code that releases the GIL (NumPy) can use threads. Mixed work puts asyncio in front and a process pool behind."
   },
   "gil-lock-scheduler": {
-   "title": "Concurrency: A Round-Robin Scheduler with Locks and Deadlock Detection",
+   "title": "Concurrency: Round-Robin Locks With Deadlock Detection",
    "topic": "python-fundamentals",
    "difficulty": "advanced",
    "module": "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/README.md",
@@ -376264,7 +376264,7 @@
    "explanation": "**The idea.** A move replaces `x` and `y` by `x ^ y`. The XOR of the whole list is `x ^ y ^ (the rest)` before the move and `(x ^ y) ^ (the rest)` after it: **the same**, because XOR is associative. A quantity that no move can change is an **invariant**. At the end the list has one item, so that item is the XOR of the original list, **whatever order the moves are made in**.\n\n**So the answer is yes exactly when the XOR of the list is 0.** One pass, one number of memory.\n\n**The search is hopeless.** Trying every pair, then every pair of the shorter list, and so on, visits as many different lists as there are ways to split the items into groups (each group's XOR being one item): the Bell numbers, 115,975 for 10 items and over 5 × 10¹³ for 20.\n\n**Checking it.** The tests compare with that search (remembering the lists already seen) for 400 random lists of up to 7 items, and use large lists with known XORs: 100,000 equal items (the XOR is 0 exactly when the count is even), and `1, 2, ..., n` (whose XOR is 0 when `n` leaves the remainder 3 when divided by 4).\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: searching, answering `True` for a one-item list that is not 0, and using a sum instead of XOR."
   },
   "interpreter-arithmetic": {
-   "title": "Interpreter: An Integer Calculator With Precedence and Right-Associative ^",
+   "title": "Interpreter: A Calculator With Precedence and Right-Associative ^",
    "topic": "python-fundamentals",
    "difficulty": "advanced",
    "module": "lld/25-design-patterns-one-at-a-time/25-interpreter/README.md",
@@ -407909,7 +407909,7 @@
    "explanation": "This is the table-driven face of the State pattern: the legal moves are data, one dict, and `fire` is a few lines that never change when a transition is added. Splitting errors in two is useful for callers: `ValueError` means \"you sent something that is not an event at all\" (a bug), and `IllegalTransition` means \"a real event, wrong moment\" (often a race you should handle).\n\nThe hook order is the part to learn. Exit runs **before** the change and can veto it, because a hook that has not finished its cleanup should keep the machine where it is. Enter runs **after** the change and cannot undo it: by then the machine really is in the new state, and the test for the exploding `on_enter` shows the state and history already moved. Writing down this rule, and testing both directions, is what makes a lifecycle safe to build on."
   },
   "state-machine-checker": {
-   "title": "State: Check a Transition Table for Dead Ends and Unreachable States",
+   "title": "State: Check a Transition Table for Dead and Unreachable States",
    "topic": "python-fundamentals",
    "difficulty": "advanced",
    "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
@@ -409888,7 +409888,7 @@
    "explanation": "This is the skeleton behind `unittest`, JUnit and pytest fixtures: the framework owns the order (set up, run, tear down) and the user only fills in the pieces. The rules are the subtle part, and each one is a decision you can defend. If `setup` fails there is nothing to tear down, so neither the test nor `teardown` runs. Once the test body has started, `teardown` always runs, in a `finally`, so a failing test cannot leak a file or a connection.\n\nThe status rules protect the signal: a failing test that also fails in teardown is still reported as the failure it was, but a passing test whose teardown breaks must not be reported as `\"ok\"`, because the resource problem is real. The summary is rebuilt on every `run_all` rather than added to, so running twice does not double the counts, and the summary returns a copy so a caller cannot edit the framework's numbers."
   },
   "template-sealed-skeleton": {
-   "title": "Template Method: Seal the Skeleton So Subclasses Cannot Override It",
+   "title": "Template Method: Seal the Skeleton Against Overrides",
    "topic": "python-fundamentals",
    "difficulty": "advanced",
    "module": "lld/25-design-patterns-one-at-a-time/18-template-method/README.md",

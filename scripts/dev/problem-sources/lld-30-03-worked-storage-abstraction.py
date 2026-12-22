@@ -220,7 +220,7 @@ The caller functions `archive_report` and `read_report` show the point of the wh
     ],
 ),
 P(
-    slug='abs-store-contract-harness', title='Storage Abstraction: A Harness That Tests Whether a Store Keeps the Contract', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
+    slug='abs-store-contract-harness', title='Storage Abstraction: A Harness That Checks the Contract', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
     description='Every implementation must behave the same, not just have the same method names. Write the checker that runs the seven contract rules against any store and reports which ones it breaks.',
     related=[
         {'slug': 'gateway-contract-check', 'why': 'The same idea for payment gateways.'},

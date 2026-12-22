@@ -299,7 +299,7 @@ A base class defines a fixed algorithm in a concrete method (`generate()`) and l
 Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
 
 - **[Mini-Project: A Pluggable Exporter With a Template Method](/practice/code/abs-exporter-template/):** one export() fixes the layout, three formats fill in the steps, and save_report works with any exporter and store.
-- **[Mini-Project: A Format Registry, Add a Format Without Editing the Caller](/practice/code/abs-format-registry/):** register classes by name with a decorator and fail clearly for an unknown name.
+- **[Mini-Project: A Format Registry With No Caller Edits](/practice/code/abs-format-registry/):** register classes by name with a decorator and fail clearly for an unknown name.
 - **[Interview Q&A: A Linter That Spots a Leaky Contract](/practice/code/abs-contract-leak-linter/):** flag vendor-specific parameters, very wide methods and god interfaces.
 
 More practice on the same ideas:

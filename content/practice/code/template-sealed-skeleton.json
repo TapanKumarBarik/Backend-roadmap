@@ -1,5 +1,5 @@
 {
-  "title": "Template Method: Seal the Skeleton So Subclasses Cannot Override It",
+  "title": "Template Method: Seal the Skeleton Against Overrides",
   "topic": "python-fundamentals",
   "difficulty": "advanced",
   "module": "lld/25-design-patterns-one-at-a-time/18-template-method/README.md",

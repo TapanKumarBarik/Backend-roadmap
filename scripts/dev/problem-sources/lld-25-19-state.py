@@ -194,7 +194,7 @@ Notice two small decisions. The coin value is validated in `Turnstile.coin` **be
     ],
 ),
 P(
-    slug='state-machine-checker', title='State: Check a Transition Table for Dead Ends and Unreachable States', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
+    slug='state-machine-checker', title='State: Check a Transition Table for Dead and Unreachable States', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
     description='Write the pure function that audits a state machine written as a table: which states can never be reached, which are dead ends, and which are used but never defined.',
     related=[
         {'slug': 'lld-order-state-machine', 'why': 'Legal order transitions.'},

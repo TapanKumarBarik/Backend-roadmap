@@ -126,7 +126,7 @@ The validation is part of the drill too: a misspelt reason must be an error rath
     ],
 ),
 P(
-    slug='cmp-decorator-proxy-adapter-store', title='Comparison Drill: Decorator, Proxy and Adapter Around One Interface', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
+    slug='cmp-decorator-proxy-adapter-store', title='Comparison Drill: Decorator, Proxy and Adapter Compared', topic='python-fundamentals', difficulty='advanced', module=LECTURE,
     description='Wrap the same fetch(key) interface three ways: a decorator that logs, a lazy proxy that guards access, and an adapter over a legacy lookup.',
     related=[
         {'slug': 'lld-text-decorators', 'why': 'Stacking decorators.'},
