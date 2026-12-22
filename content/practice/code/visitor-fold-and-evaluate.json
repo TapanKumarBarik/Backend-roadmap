@@ -1,0 +1,68 @@
+{
+  "title": "Visitor: Fold Constants Into a New Tree, Then Evaluate",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/24-visitor/README.md",
+  "description": "Write two visitors for a closed expression tree: one that builds a simplified new tree (the old one stays untouched) and one that computes a value.",
+  "related": [
+    {
+      "slug": "lld-expression-visitor",
+      "why": "More visitors on an expression tree."
+    },
+    {
+      "slug": "lld-spreadsheet",
+      "why": "Cells that evaluate expressions."
+    }
+  ],
+  "statement": "The starter holds expression nodes `Num(value)` (an int), `Var(name)`, `Add(left, right)` and `Mul(left, right)`. They are finished, compare equal when their type and fields are equal, and each has `accept(visitor)` calling `visit_num`, `visit_var`, `visit_add` or `visit_mul`. Do not change them. Write two visitors:\n\n- **`Folder`**: `node.accept(Folder())` returns a **new** simplified tree. It simplifies bottom-up (children first) and then applies, to the result:\n  - `Add` of two `Num` becomes one `Num` with the sum; `Mul` of two `Num` becomes their product;\n  - `Add(Num(0), x)` and `Add(x, Num(0))` become `x`;\n  - `Mul(Num(1), x)` and `Mul(x, Num(1))` become `x`;\n  - `Mul(Num(0), x)` and `Mul(x, Num(0))` become `Num(0)`.\n  `Num` and `Var` stay as they are. The tree you were given must not be changed.\n- **`Evaluator(env)`**: `env` is a dict of variable values (each an `int`; anything else raises `TypeError` when the evaluator is created). Evaluating a `Var` that is not in `env` raises `ValueError(\"unbound: <name>\")`. `Num` gives its value, `Add` the sum, `Mul` the product.\n\n**Examples**\n\n```python\ntree = Add(Mul(Num(2), Num(3)), Mul(Num(1), Var(\"x\")))\ntree.accept(Folder())            # Add(Num(6), Var('x'))\ntree.accept(Evaluator({\"x\": 4})) # 10\n```",
+  "starter": "class Expr:\n    def accept(self, visitor):\n        raise NotImplementedError\n\n    def __eq__(self, other):\n        return type(self) is type(other) and self.__dict__ == other.__dict__\n\n    def __repr__(self):\n        return type(self).__name__ + \"(\" + \", \".join(repr(v) for v in self.__dict__.values()) + \")\"\n\n\nclass Num(Expr):\n    def __init__(self, value):\n        if type(value) is not int:\n            raise TypeError(\"a number is an int\")\n        self.value = value\n\n    def accept(self, visitor):\n        return visitor.visit_num(self)\n\n\nclass Var(Expr):\n    def __init__(self, name):\n        if type(name) is not str or not name:\n            raise TypeError(\"a variable has a name\")\n        self.name = name\n\n    def accept(self, visitor):\n        return visitor.visit_var(self)\n\n\nclass Add(Expr):\n    def __init__(self, left, right):\n        if not isinstance(left, Expr) or not isinstance(right, Expr):\n            raise TypeError(\"operands are expressions\")\n        self.left = left\n        self.right = right\n\n    def accept(self, visitor):\n        return visitor.visit_add(self)\n\n\nclass Mul(Expr):\n    def __init__(self, left, right):\n        if not isinstance(left, Expr) or not isinstance(right, Expr):\n            raise TypeError(\"operands are expressions\")\n        self.left = left\n        self.right = right\n\n    def accept(self, visitor):\n        return visitor.visit_mul(self)\n\n\nclass Folder:\n    ...\n\n\nclass Evaluator:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef fold(t):\n    return t.accept(Folder())\nx, y = Var(\"x\"), Var(\"y\")",
+    "assert fold(Num(5)) == Num(5) and fold(x) == x",
+    "assert fold(Add(Num(2), Num(3))) == Num(5) and fold(Mul(Num(2), Num(3))) == Num(6)",
+    "assert fold(Add(Num(0), x)) == x and fold(Add(x, Num(0))) == x",
+    "assert fold(Mul(Num(1), x)) == x and fold(Mul(x, Num(1))) == x",
+    "assert fold(Mul(Num(0), x)) == Num(0) and fold(Mul(x, Num(0))) == Num(0)",
+    "assert fold(Add(x, y)) == Add(x, y) and fold(Mul(x, y)) == Mul(x, y)",
+    "assert fold(Add(Num(2), x)) == Add(Num(2), x) and fold(Mul(x, Num(3))) == Mul(x, Num(3))",
+    "assert fold(Add(Mul(Num(2), Num(3)), Mul(Num(1), x))) == Add(Num(6), x)",
+    "assert fold(Add(Add(Num(1), Num(2)), Add(x, Num(0)))) == Add(Num(3), x)",
+    "assert fold(Mul(Add(Num(1), Num(-1)), x)) == Num(0)",
+    "assert fold(Add(Mul(x, Num(0)), Num(7))) == Num(7)",
+    "assert fold(Add(Mul(Num(0), Add(x, y)), Mul(Num(1), Mul(Num(1), y)))) == y",
+    "assert fold(Mul(Add(Num(2), Num(3)), Add(Num(0), Add(x, Num(0))))) == Mul(Num(5), x)",
+    "assert fold(Add(Num(0), Num(0))) == Num(0) and fold(Mul(Num(1), Num(1))) == Num(1) and fold(Mul(Num(0), Num(0))) == Num(0)",
+    "assert fold(Add(Num(-2), Num(2))) == Num(0) and fold(Mul(Num(-2), Num(3))) == Num(-6)",
+    "assert fold(Add(Num(1), Add(Num(2), x))) == Add(Num(1), Add(Num(2), x))",
+    "assert fold(Add(Add(x, Num(0)), Add(y, Num(0)))) == Add(x, y)",
+    "tree = Add(Mul(Num(2), Num(3)), Mul(Num(1), Var(\"x\")))\ncopy_before = repr(tree)\nresult = fold(tree)",
+    "assert repr(tree) == copy_before and tree == Add(Mul(Num(2), Num(3)), Mul(Num(1), Var(\"x\")))",
+    "assert result == Add(Num(6), Var(\"x\")) and result is not tree",
+    "assert tree.left == Mul(Num(2), Num(3)) and tree.right == Mul(Num(1), Var(\"x\"))",
+    "shared = Add(Num(1), Num(1))\nboth = Add(shared, shared)",
+    "assert fold(both) == Num(4) and both.left is shared and shared == Add(Num(1), Num(1))",
+    "assert fold(fold(tree)) == fold(tree)",
+    "env = {\"x\": 4, \"y\": -3}\nev = Evaluator(env)",
+    "assert Num(7).accept(ev) == 7 and x.accept(ev) == 4 and y.accept(ev) == -3",
+    "assert tree.accept(Evaluator({\"x\": 4})) == 10",
+    "big = Add(Mul(Add(x, Num(2)), y), Mul(x, Mul(y, Num(5))))",
+    "assert big.accept(ev) == (4 + 2) * -3 + 4 * (-3 * 5) == -78",
+    "assert big.accept(ev) == fold(big).accept(ev)",
+    "assert Mul(Num(0), x).accept(Evaluator({\"x\": 9})) == 0",
+    "assert fold(Mul(Num(0), x)).accept(Evaluator({})) == 0",
+    "for expr in (tree, big, Add(Mul(Num(0), x), Num(3)), Mul(Add(Num(1), Num(2)), Add(x, Num(0)))):\n    assert expr.accept(ev) == fold(expr).accept(ev)\ntry:\n    Add(x, Num(1)).accept(Evaluator({}))\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"unbound: x\", str(error)\ntry:\n    Add(Num(1), Mul(Num(2), Var(\"zed\"))).accept(Evaluator({\"x\": 1}))\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"unbound: zed\"",
+    "assert Num(3).accept(Evaluator({})) == 3",
+    "assert raises(ValueError, x.accept, Evaluator({\"y\": 1}))",
+    "for bad in ({\"x\": 1.5}, {\"x\": \"1\"}, {\"x\": None}, {\"x\": True}, {\"a\": 1, \"x\": [1]}):\n    assert raises(TypeError, Evaluator, bad), bad\ne2 = Evaluator({\"x\": 1})",
+    "assert x.accept(e2) == 1 and Add(x, x).accept(e2) == 2 and Add(x, x).accept(e2) == 2",
+    "env2 = {\"x\": 1}\ne3 = Evaluator(env2)\nenv2[\"x\"] = 100",
+    "assert x.accept(e3) == 1"
+  ],
+  "hints": [
+    "Fold the children first by calling `child.accept(self)`, then decide about the node itself.",
+    "Apply the \"two numbers\" rule before the 0 and 1 rules.",
+    "Copy `env` in `Evaluator.__init__` and check each value's type with `type(v) is int`."
+  ],
+  "solution": "class Expr:\n    def accept(self, visitor):\n        raise NotImplementedError\n\n    def __eq__(self, other):\n        return type(self) is type(other) and self.__dict__ == other.__dict__\n\n    def __repr__(self):\n        return type(self).__name__ + \"(\" + \", \".join(repr(v) for v in self.__dict__.values()) + \")\"\n\n\nclass Num(Expr):\n    def __init__(self, value):\n        if type(value) is not int:\n            raise TypeError(\"a number is an int\")\n        self.value = value\n\n    def accept(self, visitor):\n        return visitor.visit_num(self)\n\n\nclass Var(Expr):\n    def __init__(self, name):\n        if type(name) is not str or not name:\n            raise TypeError(\"a variable has a name\")\n        self.name = name\n\n    def accept(self, visitor):\n        return visitor.visit_var(self)\n\n\nclass Add(Expr):\n    def __init__(self, left, right):\n        if not isinstance(left, Expr) or not isinstance(right, Expr):\n            raise TypeError(\"operands are expressions\")\n        self.left = left\n        self.right = right\n\n    def accept(self, visitor):\n        return visitor.visit_add(self)\n\n\nclass Mul(Expr):\n    def __init__(self, left, right):\n        if not isinstance(left, Expr) or not isinstance(right, Expr):\n            raise TypeError(\"operands are expressions\")\n        self.left = left\n        self.right = right\n\n    def accept(self, visitor):\n        return visitor.visit_mul(self)\n\n\nclass Folder:\n    def visit_num(self, node):\n        return node\n\n    def visit_var(self, node):\n        return node\n\n    def visit_add(self, node):\n        left = node.left.accept(self)\n        right = node.right.accept(self)\n        if isinstance(left, Num) and isinstance(right, Num):\n            return Num(left.value + right.value)\n        if left == Num(0):\n            return right\n        if right == Num(0):\n            return left\n        return Add(left, right)\n\n    def visit_mul(self, node):\n        left = node.left.accept(self)\n        right = node.right.accept(self)\n        if isinstance(left, Num) and isinstance(right, Num):\n            return Num(left.value * right.value)\n        if left == Num(0) or right == Num(0):\n            return Num(0)\n        if left == Num(1):\n            return right\n        if right == Num(1):\n            return left\n        return Mul(left, right)\n\n\nclass Evaluator:\n    def __init__(self, env):\n        for value in env.values():\n            if type(value) is not int:\n                raise TypeError(\"values are ints\")\n        self._env = dict(env)\n\n    def visit_num(self, node):\n        return node.value\n\n    def visit_var(self, node):\n        if node.name not in self._env:\n            raise ValueError(\"unbound: \" + node.name)\n        return self._env[node.name]\n\n    def visit_add(self, node):\n        return node.left.accept(self) + node.right.accept(self)\n\n    def visit_mul(self, node):\n        return node.left.accept(self) * node.right.accept(self)\n",
+  "explanation": "Both visitors return something different from the same tree: `Folder` returns a **tree**, `Evaluator` returns a **number**. That is what a visitor buys you; the four node classes were written once and neither operation touches them.\n\n`Folder` builds new nodes instead of editing old ones, so the caller's tree (and any subtree shared between two parents, like `shared` in the test) stays exactly as it was. The order inside `visit_mul` matters: two numbers are multiplied first, and a zero is checked before a one, so `Mul(Num(0), Num(1))` is `Num(0)` through the first rule and `Mul(x, Num(0))` never returns `x`. The final check in the tests (a tree and its folded version evaluate the same) is the property that justifies every rewrite rule."
+}

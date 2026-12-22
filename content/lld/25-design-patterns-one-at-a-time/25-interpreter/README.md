@@ -914,7 +914,13 @@ Terminals are leaves that evaluate directly (a number, a variable); non-terminal
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Interpreter: A Boolean Rule Language With and, or, not](/practice/code/interpreter-boolean-rules/):** parse text into a tree and evaluate it against named flags, with the right precedence and short-circuiting.
+- **[Interpreter: An Integer Calculator With Precedence and Right-Associative ^](/practice/code/interpreter-arithmetic/):** parse + - * // ^, unary minus and parentheses into a tree; report syntax errors before any arithmetic.
+- **[Interpreter: Compile a JSON Rule Once, Reject Bad Rules Up Front](/practice/code/interpreter-rule-compiler/):** turn a dict-shaped rule into a function; every mistake is found when compiling, and nothing is eval()ed.
+
+More practice on the same ideas:
 
 - **[Expression Tree Visitors](/practice/code/lld-expression-visitor/):** evaluate and print an expression tree.
 - **[Autocomplete Suggestions](/practice/code/lld-autocomplete-trie/):** another small text-processing problem.

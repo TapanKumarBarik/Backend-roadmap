@@ -1,0 +1,46 @@
+{
+  "title": "Chain: Approvals That Escalate Until the Limit Fits",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/20-chain-of-responsibility-and-middleware/README.md",
+  "description": "Build a chain of approvers with rising limits, reject a badly built chain at once, and report who was asked.",
+  "related": [
+    {
+      "slug": "lld-approval-chain",
+      "why": "The classic version of the same chain."
+    },
+    {
+      "slug": "lld-request-middleware",
+      "why": "Another chain of handlers."
+    }
+  ],
+  "statement": "Write `ApprovalChain(levels)`; `levels` is a list of `(name, limit)` pairs in the order the request escalates.\n\nConstruction raises `ValueError` if:\n\n- `levels` is empty, or an item is not a tuple of exactly two values;\n- a name is not a non-empty `str`, or a name appears twice;\n- a limit is not a number (`int` or `float`, not `bool`) greater than 0;\n- the limits do not strictly **increase** along the list.\n\n`approve(amount)` asks the approvers in order and returns `(approver, asked)`:\n\n- `approver` is the name of the first level whose limit is at least `amount`, or `None` if even the last one is too small;\n- `asked` is a new list of the names that were consulted, ending with the approver (or all of them if nobody could approve).\n\n`amount` must be a number (not `bool`) greater than 0, else `ValueError`.\n\n**Examples**\n\n```python\nchain = ApprovalChain([(\"lead\", 100), (\"manager\", 1000)])\nchain.approve(500)    # ('manager', ['lead', 'manager'])\nchain.approve(5000)   # (None, ['lead', 'manager'])\n```",
+  "starter": "class ApprovalChain:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nchain = ApprovalChain([(\"lead\", 100), (\"manager\", 1000), (\"director\", 10000)])",
+    "assert chain.approve(50) == (\"lead\", [\"lead\"])",
+    "assert chain.approve(100) == (\"lead\", [\"lead\"])",
+    "assert chain.approve(100.5) == (\"manager\", [\"lead\", \"manager\"])",
+    "assert chain.approve(1000) == (\"manager\", [\"lead\", \"manager\"])",
+    "assert chain.approve(1000.01) == (\"director\", [\"lead\", \"manager\", \"director\"])",
+    "assert chain.approve(10000) == (\"director\", [\"lead\", \"manager\", \"director\"])",
+    "assert chain.approve(10000.01) == (None, [\"lead\", \"manager\", \"director\"])",
+    "assert chain.approve(0.5) == (\"lead\", [\"lead\"])",
+    "first = chain.approve(150)\nfirst[1].append(\"intruder\")",
+    "assert chain.approve(150) == (\"manager\", [\"lead\", \"manager\"])",
+    "single = ApprovalChain([(\"solo\", 10.5)])",
+    "assert single.approve(10.5) == (\"solo\", [\"solo\"]) and single.approve(11) == (None, [\"solo\"])",
+    "assert ApprovalChain([(\"a\", 1), (\"b\", 1.5)]).approve(1.2) == (\"b\", [\"a\", \"b\"])",
+    "for bad in (0, -5, True, False, \"10\", None, [5]):\n    assert raises(ValueError, chain.approve, bad), bad\nfor levels in ([], [(\"a\",)], [(\"a\", 1, 2)], [\"ab\"], [[\"a\", 1]], [(\"\", 1)], [(5, 1)], [(None, 1)],\n               [(\"a\", 0)], [(\"a\", -1)], [(\"a\", True)], [(\"a\", \"5\")], [(\"a\", None)],\n               [(\"a\", 5), (\"a\", 9)], [(\"a\", 5), (\"b\", 5)], [(\"a\", 5), (\"b\", 4)], [(\"a\", 1), (\"b\", 3), (\"c\", 2)]):\n    assert raises(ValueError, ApprovalChain, levels), levels",
+    "assert raises(ValueError, ApprovalChain, None)",
+    "levels = [(\"a\", 1), (\"b\", 2)]\nkept = ApprovalChain(levels)\nlevels.append((\"c\", 3))",
+    "assert kept.approve(3) == (None, [\"a\", \"b\"])"
+  ],
+  "hints": [
+    "Walk the levels in order and return at the first one with `amount <= limit`.",
+    "Reject `bool` explicitly: `isinstance(True, int)` is `True`.",
+    "Compare each limit with the previous one while validating."
+  ],
+  "solution": "def _is_number(value):\n    return isinstance(value, (int, float)) and not isinstance(value, bool)\n\n\nclass ApprovalChain:\n    def __init__(self, levels):\n        if not levels:\n            raise ValueError(\"a chain needs at least one level\")\n        names = set()\n        previous = None\n        for item in levels:\n            if type(item) is not tuple or len(item) != 2:\n                raise ValueError(\"each level is (name, limit)\")\n            name, limit = item\n            if type(name) is not str or not name:\n                raise ValueError(\"a name must be a non-empty string\")\n            if name in names:\n                raise ValueError(\"duplicate name\")\n            if not _is_number(limit) or limit <= 0:\n                raise ValueError(\"a limit must be a number above 0\")\n            if previous is not None and limit <= previous:\n                raise ValueError(\"limits must increase\")\n            names.add(name)\n            previous = limit\n        self._levels = tuple(levels)\n\n    def approve(self, amount):\n        if not _is_number(amount) or amount <= 0:\n            raise ValueError(\"amount must be a number above 0\")\n        asked = []\n        for name, limit in self._levels:\n            asked.append(name)\n            if amount <= limit:\n                return name, asked\n        return None, asked\n",
+  "explanation": "The chain's contract is that each link can answer for a range and passes the rest on. That only works if the ranges are ordered, so the check that limits strictly increase belongs in the constructor: a chain built with `[(\"a\", 5), (\"b\", 4)]` would silently make `b` unreachable.\n\nBoundaries matter: a limit is inclusive (`amount <= limit`), so 100 stays with the lead and 100.5 escalates. `asked` is built fresh per call and returned as a list the caller can keep or change without touching the chain, and the constructor copies `levels` into a tuple so the caller's list cannot change the chain later."
+}

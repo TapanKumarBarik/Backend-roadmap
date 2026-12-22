@@ -1,0 +1,61 @@
+{
+  "title": "Mediator: One Handler per Request, Many for an Event",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/22-mediator/README.md",
+  "description": "Route a request to its single handler and publish an event to every subscriber, so the code that sends never names the code that answers.",
+  "related": [
+    {
+      "slug": "lld-chat-mediator",
+      "why": "A mediator that routes messages between users."
+    },
+    {
+      "slug": "lld-pubsub-broker",
+      "why": "The one-to-many half, by topic."
+    }
+  ],
+  "statement": "Write `Mediator`, the object that senders and handlers both talk to instead of talking to each other.\n\n- `register(request_type, handler)`: `request_type` must be a class (else `TypeError`), `handler` a callable (else `TypeError`). A request type has **one** handler: registering a second raises `ValueError`. Returns the mediator.\n- `subscribe(event_type, handler)`: same checks, but an event type may have **many** handlers, kept in subscription order. Returns the mediator.\n- `send(request)`: finds the handler for `type(request)` **exactly** (a subclass is not matched by its parent's handler), calls it with the request and returns its result. If there is none raise `LookupError(\"no handler for <ClassName>\")`.\n- `publish(event)`: calls every subscriber of `type(event)` exactly, in order, and returns how many ran. If a subscriber raises, the others **still run**; afterwards the **first** exception is re-raised. With no subscribers it returns 0.\n\n**Examples**\n\n```python\nclass Ping: pass\nbus = Mediator().register(Ping, lambda p: \"pong\")\nbus.send(Ping())    # 'pong'\n```",
+  "starter": "class Mediator:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Ping:\n    pass\nclass LoudPing(Ping):\n    pass\nclass Order:\n    def __init__(self, n):\n        self.n = n\nclass Placed:\n    pass\nbus = Mediator()",
+    "assert bus.register(Ping, lambda p: \"pong\") is bus",
+    "assert bus.send(Ping()) == \"pong\"",
+    "bus.register(Order, lambda o: o.n * 2)",
+    "assert bus.send(Order(21)) == 42",
+    "seen = []\nbus.register(LoudPing, lambda p: seen.append(\"loud\") or \"LOUD\")",
+    "assert bus.send(LoudPing()) == \"LOUD\" and seen == [\"loud\"]",
+    "bare = Mediator().register(Ping, lambda p: \"base\")\ntry:\n    bare.send(LoudPing())\n    raise AssertionError(\"no error\")\nexcept LookupError as error:\n    assert str(error) == \"no handler for LoudPing\", str(error)",
+    "assert raises(LookupError, Mediator().send, Ping())",
+    "assert raises(LookupError, Mediator().send, 5) and raises(LookupError, Mediator().send, None)",
+    "assert raises(LookupError, Mediator().subscribe(Placed, lambda e: 1).send, Placed())",
+    "assert Mediator().register(Placed, lambda e: 1).publish(Placed()) == 0",
+    "assert raises(ValueError, bus.register, Ping, lambda p: \"again\")",
+    "assert bus.send(Ping()) == \"pong\"",
+    "for bad in (\"Ping\", 5, None, Ping()):\n    assert raises(TypeError, bus.register, bad, lambda p: 1), bad\n    assert raises(TypeError, bus.subscribe, bad, lambda p: 1), bad\nfor bad in (5, None, \"f\"):\n    assert raises(TypeError, bus.register, Placed, bad), bad\n    assert raises(TypeError, bus.subscribe, Placed, bad), bad\nevents = Mediator()\nlog = []",
+    "assert events.publish(Placed()) == 0",
+    "assert events.subscribe(Placed, lambda e: log.append(\"mail\")) is events",
+    "events.subscribe(Placed, lambda e: log.append(\"stock\")).subscribe(Placed, lambda e: log.append(\"audit\"))",
+    "assert events.publish(Placed()) == 3 and log == [\"mail\", \"stock\", \"audit\"]",
+    "events.subscribe(Ping, lambda e: log.append(\"ping\"))\nlog.clear()",
+    "assert events.publish(LoudPing()) == 0 and log == []",
+    "assert events.publish(Ping()) == 1 and log == [\"ping\"]",
+    "class Boom(Exception):\n    pass\nclass Bang(Exception):\n    pass\ndef fail(exc):\n    def handler(event):\n        log.append(\"fail \" + exc.__name__)\n        raise exc(\"x\")\n    return handler\nshaky = Mediator()\nlog.clear()\nshaky.subscribe(Placed, lambda e: log.append(\"a\")).subscribe(Placed, fail(Boom)).subscribe(Placed, lambda e: log.append(\"c\")).subscribe(Placed, fail(Bang))",
+    "assert raises(Boom, shaky.publish, Placed())",
+    "assert log == [\"a\", \"fail Boom\", \"c\", \"fail Bang\"]",
+    "single = Mediator().subscribe(Placed, fail(Bang))",
+    "assert raises(Bang, single.publish, Placed())",
+    "assert raises(KeyError, Mediator().register(Ping, lambda p: {}[\"x\"]).send, Ping())",
+    "assert Mediator().register(Ping, lambda p: None).send(Ping()) is None",
+    "two = Mediator().register(Ping, lambda p: 1)\nother = Mediator()",
+    "assert raises(LookupError, other.send, Ping()) and two.send(Ping()) == 1",
+    "dup = Mediator().subscribe(Placed, log.append).subscribe(Placed, log.append)\nlog.clear()",
+    "assert dup.publish(Placed()) == 2 and len(log) == 2"
+  ],
+  "hints": [
+    "Keep one dict `type -> handler` for requests and another `type -> list` for events.",
+    "In `publish`, catch each exception, remember only the first, and raise it after the loop.",
+    "Look the handler up with `type(request)`, not `isinstance`."
+  ],
+  "solution": "class Mediator:\n    def __init__(self):\n        self._handlers = {}\n        self._subscribers = {}\n\n    @staticmethod\n    def _check(kind, handler):\n        if not isinstance(kind, type):\n            raise TypeError(\"the type must be a class\")\n        if not callable(handler):\n            raise TypeError(\"the handler must be callable\")\n\n    def register(self, request_type, handler):\n        self._check(request_type, handler)\n        if request_type in self._handlers:\n            raise ValueError(\"a handler is already registered for \" + request_type.__name__)\n        self._handlers[request_type] = handler\n        return self\n\n    def subscribe(self, event_type, handler):\n        self._check(event_type, handler)\n        self._subscribers.setdefault(event_type, []).append(handler)\n        return self\n\n    def send(self, request):\n        handler = self._handlers.get(type(request))\n        if handler is None:\n            raise LookupError(\"no handler for \" + type(request).__name__)\n        return handler(request)\n\n    def publish(self, event):\n        first_error = None\n        ran = 0\n        for handler in list(self._subscribers.get(type(event), [])):\n            ran += 1\n            try:\n                handler(event)\n            except Exception as error:\n                if first_error is None:\n                    first_error = error\n        if first_error is not None:\n            raise first_error\n        return ran\n",
+  "explanation": "The senders in this design know only the mediator and the message class, never the handler. That is the pattern: many-to-many links turn into many-to-one-to-many, and the rules for routing live in one place.\n\nThe two verbs differ on purpose. A **request** has exactly one owner, so a second registration is a bug that must fail loudly, and a missing owner is a `LookupError` rather than a silent `None`. An **event** has any number of listeners, so one broken subscriber must not stop the others from hearing it; the mediator finishes the round and then re-raises the first error so the failure is not hidden. Dispatch is by exact type: a `LoudPing` handler is not found for a `Ping` and vice versa, which keeps routing predictable."
+}

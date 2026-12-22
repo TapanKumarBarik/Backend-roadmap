@@ -1,0 +1,57 @@
+{
+  "title": "Iterator: A Span You Can Loop Over Again and Again",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/21-iterator/README.md",
+  "description": "Write an iterable (not an iterator) for an arithmetic sequence: every loop starts fresh, and length, membership and indexing use arithmetic instead of a list.",
+  "related": [
+    {
+      "slug": "python-generators-and-iterators",
+      "why": "Generators and iterators in plain Python."
+    },
+    {
+      "slug": "lld-tree-iterator",
+      "why": "Another iterable that never builds the whole list."
+    }
+  ],
+  "statement": "Write `Span(start, stop, step=1)`: the numbers `start, start + step, ...` that stay before `stop` (after it, if `step` is negative). Like `range`, the `stop` itself is excluded.\n\n- `start`, `stop` and `step` must be `int` (not `bool`) and `step` must not be 0, else `ValueError`.\n- **Iterable, not iterator:** `iter(span)` returns a **new** iterator each time, so two loops over the same span, or two loops running at once, each see every number. A span is not consumed by looping.\n- `len(span)`, `x in span` (an `int` that is in the sequence; anything else is `False`), `span[i]` and `reversed(span)` must **not** build a list: they use arithmetic, so `Span(0, 10**15, 3)` is instant.\n- `span[i]` takes an `int` index (a negative one counts from the end); out of range raises `IndexError`, a non-int (slices included) raises `TypeError`.\n\n**Examples**\n\n```python\ns = Span(10, 0, -3)\nlist(s)           # [10, 7, 4, 1]\nlen(s), 4 in s    # (4, True)\ns[-1]             # 1\nlist(reversed(s)) # [1, 4, 7, 10]\n```",
+  "starter": "class Span:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Span(10, 0, -3)",
+    "assert list(s) == [10, 7, 4, 1] and list(s) == [10, 7, 4, 1]",
+    "assert len(s) == 4 and 4 in s and 7 in s and 10 in s and 1 in s",
+    "assert 0 not in s and 5 not in s and 13 not in s and -2 not in s and 11 not in s",
+    "assert [s[0], s[1], s[3], s[-1], s[-4]] == [10, 7, 1, 1, 10]",
+    "assert list(reversed(s)) == [1, 4, 7, 10]",
+    "up = Span(2, 11, 3)",
+    "assert list(up) == [2, 5, 8] and len(up) == 3 and 8 in up and 11 not in up and 11 - 3 in up and 3 not in up",
+    "assert list(reversed(up)) == [8, 5, 2]",
+    "assert list(Span(0, 5)) == [0, 1, 2, 3, 4] and len(Span(0, 5)) == 5",
+    "assert list(Span(5, 0)) == [] and len(Span(5, 0)) == 0 and 5 not in Span(5, 0) and list(reversed(Span(5, 0))) == []",
+    "assert list(Span(0, 5, -1)) == [] and len(Span(0, 5, -1)) == 0 and 0 not in Span(0, 5, -1) and list(reversed(Span(0, 5, -2))) == []",
+    "assert list(Span(3, 3)) == [] and len(Span(3, 3)) == 0",
+    "assert list(Span(0, 10, 10)) == [0] and list(Span(0, 11, 10)) == [0, 10] and len(Span(0, 10, 10)) == 1",
+    "assert list(Span(0, 9, 3)) == [0, 3, 6] and len(Span(0, 9, 3)) == 3 and 9 not in Span(0, 9, 3)",
+    "assert list(Span(-3, 4, 2)) == [-3, -1, 1, 3] and len(Span(-3, 4, 2)) == 4 and -1 in Span(-3, 4, 2)",
+    "assert list(Span(0, -9, -3)) == [0, -3, -6] and -9 not in Span(0, -9, -3) and len(Span(0, -9, -3)) == 3",
+    "assert list(Span(0, -1, -5)) == [0] and len(Span(0, -1, -5)) == 1",
+    "big = Span(0, 10**15, 3)",
+    "assert len(big) == 333333333333334 and 3 * 10**14 in big and 3 * 10**14 + 1 not in big and big[10**14] == 3 * 10**14",
+    "assert big[-1] == 10**15 - 1 and next(reversed(big)) == 10**15 - 1",
+    "down = Span(10**15, 0, -7)",
+    "assert len(down) == 142857142857143 and down[1] == 10**15 - 7 and (10**15 - 7 * 5) in down and (10**15 - 6) not in down",
+    "sp = Span(0, 4)\nfirst, second = iter(sp), iter(sp)",
+    "assert first is not second and next(first) == 0 and next(first) == 1 and next(second) == 0 and next(first) == 2",
+    "assert [(a, b) for a in sp for b in sp][:5] == [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0)] and len([(a, b) for a in sp for b in sp]) == 16",
+    "assert iter(sp) is not iter(sp)",
+    "assert 2.0 not in sp and \"1\" not in sp and None not in sp and True not in Span(5, 9)",
+    "for i in (4, -5, 100, -100):\n    assert raises(IndexError, sp.__getitem__, i), i\nfor i in (1.0, \"0\", None, slice(0, 2)):\n    assert raises(TypeError, sp.__getitem__, i), i\nfor args in ((0, 5, 0), (0.5, 3), (0, 3.0), (0, 3, 1.0), (\"0\", 3), (None, 3), (True, 3), (0, True), (0, 3, True), (0, 3, None)):\n    assert raises(ValueError, Span, *args), args"
+  ],
+  "hints": [
+    "For a positive step the length is `ceil((stop - start) / step)`, never below 0; do the negative step by flipping the sign.",
+    "Make `__iter__` a generator function with `yield`, so every call starts a new walk.",
+    "`value` is in the span if `(value - start)` divides by `step` and the quotient is between 0 and `len - 1`."
+  ],
+  "solution": "def _is_int(value):\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\nclass Span:\n    def __init__(self, start, stop, step=1):\n        if not (_is_int(start) and _is_int(stop) and _is_int(step)) or step == 0:\n            raise ValueError(\"start, stop and step must be ints and step cannot be 0\")\n        self._start = start\n        self._stop = stop\n        self._step = step\n        if step > 0:\n            self._len = max(0, (stop - start + step - 1) // step)\n        else:\n            self._len = max(0, (start - stop - step - 1) // -step)\n\n    def __len__(self):\n        return self._len\n\n    def __iter__(self):\n        for k in range(self._len):\n            yield self._start + k * self._step\n\n    def __reversed__(self):\n        for k in range(self._len - 1, -1, -1):\n            yield self._start + k * self._step\n\n    def __contains__(self, value):\n        if not _is_int(value):\n            return False\n        offset = value - self._start\n        if offset % self._step != 0:\n            return False\n        return 0 <= offset // self._step < self._len\n\n    def __getitem__(self, index):\n        if not _is_int(index):\n            raise TypeError(\"index must be an int\")\n        if index < 0:\n            index += self._len\n        if not 0 <= index < self._len:\n            raise IndexError(\"span index out of range\")\n        return self._start + index * self._step\n",
+  "explanation": "Python separates two roles. An **iterable** (`__iter__`) can hand out an iterator whenever it is asked; an **iterator** (`__next__`) is one walk that is used up. `Span` is the iterable, so `__iter__` is a generator function: every call creates a fresh walk, which is why nested loops over the same span give all 16 pairs. If `Span` returned `self` from `__iter__`, the inner loop would eat the outer loop's numbers.\n\nThe other methods show that an iterator-based collection need not store its items: the length comes from one integer division, membership from a modulo and a range test, and indexing from `start + i * step`. The `range(self._len)` inside the generator is lazy as well, so nothing is built even for 10**15 numbers."
+}

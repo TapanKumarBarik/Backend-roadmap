@@ -1,0 +1,63 @@
+{
+  "title": "Memento: An Undo/Redo History for Any Object",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/23-memento/README.md",
+  "description": "A caretaker that stores mementos from any originator with save() and restore(), with undo, redo, a size limit, and a redo list that a new edit discards.",
+  "related": [
+    {
+      "slug": "bounded-undo-editor",
+      "why": "The same idea inside an editor."
+    },
+    {
+      "slug": "undo-redo-commands",
+      "why": "Compare with storing actions instead of states."
+    }
+  ],
+  "statement": "Write `History(originator, limit)`, a caretaker that knows nothing about what the originator holds.\n\nThe originator is any object with `save()` (returns a memento) and `restore(memento)`. If either is missing or not callable raise `TypeError`. `limit` is the largest number of undo steps to keep: it must be an `int` of at least 1 (not `bool`), else `ValueError`.\n\n- On creation the history takes a first snapshot of the originator.\n- `commit()`: call it **after** a change. It discards any redo states, stores a new snapshot, and drops the oldest snapshot if more than `limit` undo steps would be kept.\n- `undo()`: if there is an earlier snapshot, restore it and return `True`; otherwise return `False` and change nothing.\n- `redo()`: the same in the other direction.\n- `can_undo()` and `can_redo()` return `True` or `False`.\n\n**Examples**\n\n```python\ndoc = Doc(\"a\"); h = History(doc, 3)\ndoc.text = \"ab\"; h.commit()\nh.undo()   # True, doc.text == \"a\"\nh.redo()   # True, doc.text == \"ab\"\n```",
+  "starter": "class History:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Doc:\n    def __init__(self, text=\"\"):\n        self.text = text\n        self.saves = 0\n        self.restores = 0\n    def save(self):\n        self.saves += 1\n        return self.text\n    def restore(self, memento):\n        self.restores += 1\n        self.text = memento\ndef edit(doc, history, text):\n    doc.text = text\n    history.commit()\ndoc = Doc(\"a\")\nh = History(doc, 3)",
+    "assert doc.saves == 1 and doc.restores == 0",
+    "assert h.can_undo() is False and h.can_redo() is False",
+    "assert h.undo() is False and h.redo() is False and doc.text == \"a\" and doc.restores == 0",
+    "edit(doc, h, \"ab\")",
+    "assert h.can_undo() is True and h.can_redo() is False and doc.saves == 2",
+    "assert h.undo() is True and doc.text == \"a\" and h.can_undo() is False and h.can_redo() is True",
+    "assert h.redo() is True and doc.text == \"ab\" and h.can_redo() is False and h.can_undo() is True",
+    "assert h.redo() is False and doc.text == \"ab\"",
+    "edit(doc, h, \"abc\")\nedit(doc, h, \"abcd\")",
+    "assert h.undo() and h.undo() and h.undo() and doc.text == \"a\"",
+    "assert h.undo() is False and doc.text == \"a\"",
+    "assert h.redo() and doc.text == \"ab\" and h.redo() and doc.text == \"abc\" and h.redo() and doc.text == \"abcd\" and h.redo() is False",
+    "assert h.undo() and doc.text == \"abc\"",
+    "edit(doc, h, \"abX\")",
+    "assert h.can_redo() is False and h.redo() is False and doc.text == \"abX\"",
+    "assert h.undo() and doc.text == \"abc\" and h.undo() and doc.text == \"ab\" and h.undo() and doc.text == \"a\" and h.undo() is False",
+    "d2 = Doc(\"0\")\nh2 = History(d2, 2)\nfor text in (\"1\", \"2\", \"3\", \"4\"):\n    edit(d2, h2, text)",
+    "assert h2.undo() and d2.text == \"3\" and h2.undo() and d2.text == \"2\"",
+    "assert h2.undo() is False and d2.text == \"2\" and h2.can_undo() is False",
+    "assert h2.redo() and h2.redo() and d2.text == \"4\" and h2.redo() is False",
+    "d3 = Doc(\"x\")\nh3 = History(d3, 1)\nedit(d3, h3, \"y\")\nedit(d3, h3, \"z\")",
+    "assert h3.undo() and d3.text == \"y\" and h3.undo() is False and h3.redo() and d3.text == \"z\"",
+    "d4 = Doc(\"p\")\nh4 = History(d4, 5)\nedit(d4, h4, \"q\")",
+    "assert h4.undo() and h4.undo() is False",
+    "before = d4.restores",
+    "assert h4.undo() is False and d4.restores == before",
+    "assert h4.redo() and h4.redo() is False and d4.restores == before + 1",
+    "d5 = Doc(\"a\")\nh5 = History(d5, 3)\nedit(d5, h5, \"b\")\nh5.undo()\nedit(d5, h5, \"c\")\nedit(d5, h5, \"d\")",
+    "assert h5.undo() and h5.undo() and d5.text == \"a\" and h5.undo() is False",
+    "assert h5.redo() and d5.text == \"c\" and h5.redo() and d5.text == \"d\" and h5.redo() is False",
+    "d6 = Doc(\"m\")\nh6 = History(d6, 2)\nedit(d6, h6, \"n\")\nedit(d6, h6, \"o\")\nedit(d6, h6, \"p\")\nedit(d6, h6, \"q\")",
+    "assert h6.undo() and h6.undo() and d6.text == \"o\" and h6.can_undo() is False and h6.can_redo() is True",
+    "class RestoreOnly:\n    def restore(self, memento):\n        pass\nclass Half:\n    def save(self):\n        return 1\nclass Bare:\n    pass\nclass NotCallable:\n    save = 1\n    restore = 2\nfor bad in (Half(), RestoreOnly(), Bare(), NotCallable(), None, 5):\n    assert raises(TypeError, History, bad, 3), bad\nfor limit in (0, -1, 2.0, True, \"3\", None):\n    assert raises(ValueError, History, Doc(), limit), limit",
+    "assert History(Doc(), 1).can_undo() is False"
+  ],
+  "hints": [
+    "Keep a list of mementos and an index of the current one.",
+    "In `commit`, delete everything after the current index before appending.",
+    "To keep `limit` undo steps you need `limit + 1` stored snapshots."
+  ],
+  "solution": "class History:\n    def __init__(self, originator, limit):\n        if not callable(getattr(originator, \"save\", None)) or not callable(getattr(originator, \"restore\", None)):\n            raise TypeError(\"the originator needs save() and restore()\")\n        if type(limit) is not int or limit < 1:\n            raise ValueError(\"limit must be an int of at least 1\")\n        self._originator = originator\n        self._limit = limit\n        self._states = [originator.save()]\n        self._pos = 0\n\n    def commit(self):\n        del self._states[self._pos + 1:]\n        self._states.append(self._originator.save())\n        if len(self._states) > self._limit + 1:\n            del self._states[0]\n        self._pos = len(self._states) - 1\n\n    def can_undo(self):\n        return self._pos > 0\n\n    def can_redo(self):\n        return self._pos < len(self._states) - 1\n\n    def undo(self):\n        if not self.can_undo():\n            return False\n        self._pos -= 1\n        self._originator.restore(self._states[self._pos])\n        return True\n\n    def redo(self):\n        if not self.can_redo():\n            return False\n        self._pos += 1\n        self._originator.restore(self._states[self._pos])\n        return True\n",
+  "explanation": "The caretaker keeps a list of mementos and a position in it, and never looks inside them: all it needs from the originator is `save` and `restore`. That is why the same `History` works for a text editor, a drawing or a game.\n\nTwo rules are the classic mistakes. A new `commit` after an undo must cut off the old future (`del states[pos + 1:]`), otherwise redo would bring back a state that no longer follows from the current one. And the limit counts **undo steps**, so `limit` steps need `limit + 1` stored snapshots (the current one plus the ones to go back to). Dropping the oldest one keeps memory bounded."
+}

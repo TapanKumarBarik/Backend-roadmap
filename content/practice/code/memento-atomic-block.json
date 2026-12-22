@@ -1,0 +1,55 @@
+{
+  "title": "Memento: A Block That Rolls Back When It Fails",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/23-memento/README.md",
+  "description": "A context manager that snapshots several objects on entry and restores all of them if the block raises, without hiding the error.",
+  "related": [
+    {
+      "slug": "bounded-undo-editor",
+      "why": "Another use of saved state."
+    },
+    {
+      "slug": "lld-game-save",
+      "why": "Restoring a state from a snapshot."
+    }
+  ],
+  "statement": "Write `Atomic(*objects)`, a context manager for all-or-nothing changes.\n\n- Every object must have callable `save()` and `restore(memento)`, else `TypeError`; with no objects at all raise `ValueError`.\n- On `__enter__` it takes a snapshot of every object, **at that moment** (not when `Atomic` was created) and returns itself.\n- If the block ends normally, nothing is restored.\n- If the block raises (any exception), `__exit__` restores every object to its snapshot, in the **reverse** order of the arguments, and lets the exception continue (`__exit__` returns a false value).\n- The same `Atomic` can be used again: each `with` takes new snapshots.\n\n**Examples**\n\n```python\nwith Atomic(a, b):\n    a.balance -= 50\n    raise RuntimeError(\"b is frozen\")\n# a.balance is back to its old value and the RuntimeError still propagates\n```",
+  "starter": "class Atomic:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\norder = []\nclass Account:\n    def __init__(self, name, balance):\n        self.name = name\n        self.balance = balance\n    def save(self):\n        return self.balance\n    def restore(self, memento):\n        order.append(self.name)\n        self.balance = memento\na, b = Account(\"a\", 100), Account(\"b\", 20)\ndef transfer(src, dst, amount, fail=False):\n    with Atomic(src, dst):\n        src.balance -= amount\n        if fail:\n            raise RuntimeError(\"dst is frozen\")\n        dst.balance += amount\ntransfer(a, b, 30)",
+    "assert (a.balance, b.balance) == (70, 50) and order == []",
+    "assert raises(RuntimeError, transfer, a, b, 30, True)",
+    "assert (a.balance, b.balance) == (70, 50) and order == [\"b\", \"a\"]",
+    "order.clear()\nc = Account(\"c\", 1)\nd = Account(\"d\", 2)\ne = Account(\"e\", 3)\ntry:\n    with Atomic(c, d, e):\n        c.balance, d.balance, e.balance = 10, 20, 30\n        raise KeyError(\"boom\")\nexcept KeyError as error:\n    assert error.args == (\"boom\",)",
+    "assert (c.balance, d.balance, e.balance) == (1, 2, 3) and order == [\"e\", \"d\", \"c\"]",
+    "order.clear()\nwith Atomic(c):\n    c.balance = 99",
+    "assert c.balance == 99 and order == []",
+    "late = Account(\"late\", 5)\nblock = Atomic(late)\nlate.balance = 6\ntry:\n    with block:\n        late.balance = 7\n        raise ValueError(\"x\")\nexcept ValueError:\n    pass",
+    "assert late.balance == 6",
+    "block2 = Atomic(late)\nwith block2:\n    late.balance = 10",
+    "assert late.balance == 10",
+    "try:\n    with block2:\n        late.balance = 11\n        raise ValueError(\"y\")\nexcept ValueError:\n    pass",
+    "assert late.balance == 10",
+    "with block2 as same:\n    assert same is block2",
+    "assert block2.__exit__(None, None, None) in (None, False)",
+    "class Boom(BaseException):\n    pass\nf = Account(\"f\", 1)\ntry:\n    with Atomic(f):\n        f.balance = 2\n        raise Boom()\nexcept Boom:\n    pass",
+    "assert f.balance == 1",
+    "class Stop(Exception):\n    pass\ndef swallowed():\n    with Atomic(f):\n        f.balance = 5\n        raise Stop()",
+    "assert raises(Stop, swallowed) and f.balance == 1",
+    "g = Account(\"g\", 7)\nwith Atomic(g):\n    pass",
+    "assert g.balance == 7",
+    "class RestoreOnly:\n    def restore(self, memento):\n        pass\nclass Half:\n    def save(self):\n        return 1\nclass NotCallable:\n    save = 1\n    restore = 2\nfor bad in (Half(), RestoreOnly(), object(), NotCallable(), None, 5):\n    assert raises(TypeError, Atomic, bad), bad",
+    "assert raises(TypeError, Atomic, a, bad) and raises(ValueError, Atomic)",
+    "class Slow:\n    def __init__(self):\n        self.value = 1\n        self.saves = 0\n    def save(self):\n        self.saves += 1\n        return self.value\n    def restore(self, memento):\n        self.value = memento\ns = Slow()\nat = Atomic(s)",
+    "assert s.saves == 0",
+    "with at:\n    assert s.saves == 1\nwith at:\n    assert s.saves == 2"
+  ],
+  "hints": [
+    "Take the snapshots in `__enter__`, as a list of `(object, memento)` pairs.",
+    "In `__exit__`, restore only when `exc_type is not None`, walking the list backwards.",
+    "Return `False` (or `None`) from `__exit__` so the exception continues."
+  ],
+  "solution": "class Atomic:\n    def __init__(self, *objects):\n        if not objects:\n            raise ValueError(\"give at least one object\")\n        for obj in objects:\n            if not callable(getattr(obj, \"save\", None)) or not callable(getattr(obj, \"restore\", None)):\n                raise TypeError(\"every object needs save() and restore()\")\n        self._objects = objects\n        self._snapshots = []\n\n    def __enter__(self):\n        self._snapshots = [(obj, obj.save()) for obj in self._objects]\n        return self\n\n    def __exit__(self, exc_type, exc, traceback):\n        if exc_type is not None:\n            for obj, memento in reversed(self._snapshots):\n                obj.restore(memento)\n        self._snapshots = []\n        return False\n",
+  "explanation": "This is the memento used as a transaction. The `with` block is the caretaker: it takes the snapshots when the block starts and either throws them away (success) or hands them back (failure). The objects do not know they are in a transaction; they only provide `save` and `restore`.\n\nThree details matter. Snapshots are taken in `__enter__`, so a block that is reused, or created long before it is entered, always protects the state of **now**. Restoring in reverse order is the safe habit when later objects may depend on earlier ones. And `__exit__` returns a false value so the original error keeps travelling up; an atomic block that swallowed errors would hide the failure it just undid."
+}

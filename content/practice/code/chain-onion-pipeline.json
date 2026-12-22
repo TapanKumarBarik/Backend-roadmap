@@ -1,0 +1,55 @@
+{
+  "title": "Chain: A Middleware Pipeline With a Guarded next()",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/20-chain-of-responsibility-and-middleware/README.md",
+  "description": "Compose middleware around an endpoint so each one runs before and after the rest, can stop the request, and cannot call next() twice.",
+  "related": [
+    {
+      "slug": "lld-request-middleware",
+      "why": "The same idea with a fixed request type."
+    },
+    {
+      "slug": "python-pattern-chain-middleware",
+      "why": "Another way to compose the chain."
+    }
+  ],
+  "statement": "Write `Pipeline`.\n\n- `Pipeline(endpoint)`: `endpoint` is a callable taking the request and returning the response; anything else raises `TypeError`.\n- `use(middleware)`: adds a middleware (a callable `middleware(request, next_)`) at the **end** and returns the pipeline so calls chain. A non-callable raises `TypeError`.\n- `handle(request)`: runs the request through the middleware in the order they were added, then the endpoint, and returns the response. A middleware calls `next_(request)` to pass control inward; it may pass a changed request and may change the response it gets back. If it never calls `next_`, the inner middleware and the endpoint do not run (a short circuit) and its own return value is the response.\n\nRules:\n\n- Calling `next_` a **second** time inside the same middleware call raises `RuntimeError(\"next called twice\")`.\n- An exception raised anywhere inside travels outward through the middleware that are still running (so their `try/finally` code runs).\n- `handle` works on the list of middleware as it was when `handle` began: a middleware that calls `use` during a run changes only later runs.\n- The pipeline can be used again and again; the `next_` guard starts fresh for every call.\n\n**Examples**\n\n```python\ndef tag(label):\n    def middleware(request, next_):\n        return \"<\" + label + next_(request) + \">\"\n    return middleware\n\nPipeline(lambda r: r).use(tag(\"a\")).use(tag(\"b\")).handle(\"x\")   # '<a<bx>>'\n```",
+  "starter": "class Pipeline:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\ndef named(name):\n    def middleware(request, next_):\n        log.append(\"in \" + name)\n        response = next_(request + name)\n        log.append(\"out \" + name)\n        return response + name\n    return middleware\np = Pipeline(lambda r: \"end:\" + r)",
+    "assert p.use(named(\"A\")) is p",
+    "p.use(named(\"B\"))",
+    "assert p.handle(\"x\") == \"end:xABBA\"",
+    "assert log == [\"in A\", \"in B\", \"out B\", \"out A\"]",
+    "assert Pipeline(lambda r: r * 2).handle(\"ab\") == \"abab\"",
+    "def tag(label):\n    def middleware(request, next_):\n        return \"<\" + label + next_(request) + \">\"\n    return middleware",
+    "assert Pipeline(lambda r: r).use(tag(\"a\")).use(tag(\"b\")).handle(\"x\") == \"<a<bx>>\"",
+    "assert Pipeline(lambda r: r).use(tag(\"b\")).use(tag(\"a\")).handle(\"x\") == \"<b<ax>>\"",
+    "calls = []\ndef gate(request, next_):\n    if request == \"bad\":\n        return \"denied\"\n    return next_(request)\ndef inner(request, next_):\n    calls.append(\"inner\")\n    return next_(request)\nwrapped = Pipeline(lambda r: calls.append(\"end\") or \"ok\").use(tag(\"o\")).use(gate).use(inner)",
+    "assert wrapped.handle(\"bad\") == \"<odenied>\" and calls == []",
+    "assert wrapped.handle(\"good\") == \"<ook>\" and calls == [\"inner\", \"end\"]",
+    "def twice(request, next_):\n    next_(request)\n    return next_(request)",
+    "assert raises(RuntimeError, Pipeline(lambda r: r).use(twice).handle, \"x\")",
+    "counter = []\ndef counting(request, next_):\n    counter.append(1)\n    return next_(request)\nguarded = Pipeline(lambda r: r).use(counting).use(twice)\ntry:\n    guarded.handle(\"x\")\n    raise AssertionError(\"no error\")\nexcept RuntimeError as error:\n    assert str(error) == \"next called twice\"",
+    "assert len(counter) == 1",
+    "assert raises(RuntimeError, guarded.handle, \"y\") and len(counter) == 2",
+    "assert Pipeline(lambda r: r).use(lambda r, n: n(r)).use(lambda r, n: n(r)).handle(\"z\") == \"z\"",
+    "seen = []\ndef watcher(request, next_):\n    try:\n        return next_(request)\n    finally:\n        seen.append(\"cleanup\")\ndef boom(request):\n    raise KeyError(\"missing\")",
+    "assert raises(KeyError, Pipeline(boom).use(watcher).handle, \"x\") and seen == [\"cleanup\"]",
+    "def adder(request, next_):\n    pipe.use(tag(\"late\"))\n    return next_(request)\npipe = Pipeline(lambda r: r).use(adder)",
+    "assert pipe.handle(\"x\") == \"x\"",
+    "assert pipe.handle(\"x\") == \"<latex>\"",
+    "assert pipe.handle(\"x\") == \"<late<latex>>\"",
+    "fresh = Pipeline(lambda r: r)",
+    "assert fresh.handle(\"same\") == \"same\" and fresh.handle(\"same\") == \"same\"",
+    "for bad in (5, None, \"f\"):\n    assert raises(TypeError, Pipeline, bad), bad\n    assert raises(TypeError, Pipeline(lambda r: r).use, bad), bad"
+  ],
+  "hints": [
+    "Build the step for index `i` so that its `next_` builds the step for `i + 1`; the last one is the endpoint.",
+    "Make a fresh `called` list each time a step is built, and check it inside `next_`.",
+    "Copy the middleware list at the start of `handle`."
+  ],
+  "solution": "class Pipeline:\n    def __init__(self, endpoint):\n        if not callable(endpoint):\n            raise TypeError(\"endpoint must be callable\")\n        self._endpoint = endpoint\n        self._middleware = []\n\n    def use(self, middleware):\n        if not callable(middleware):\n            raise TypeError(\"middleware must be callable\")\n        self._middleware.append(middleware)\n        return self\n\n    def handle(self, request):\n        chain = list(self._middleware)\n\n        def build(index):\n            if index == len(chain):\n                return self._endpoint\n            called = []\n\n            def next_(req):\n                if called:\n                    raise RuntimeError(\"next called twice\")\n                called.append(True)\n                return build(index + 1)(req)\n\n            def step(req):\n                return chain[index](req, next_)\n\n            return step\n\n        return build(0)(request)\n",
+  "explanation": "A chain of responsibility hands the request along until someone deals with it. Middleware is the version where **every** link may act before and after the rest, so each link receives `next_` instead of knowing its neighbour. That is why the order of `use` calls is the order of the \"in\" lines and the reverse of the \"out\" lines.\n\nThree details are the interview points. Not calling `next_` is how a gate stops a request. Calling it twice would run the whole inner chain twice (two charges, two writes), so it is an error, not a feature. And `handle` copies the middleware list first, so a link that registers another link in the middle of a request cannot change what that request does."
+}

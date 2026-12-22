@@ -933,7 +933,13 @@ Observer broadcasts from one subject to unknown subscribers. Mediator is a two-w
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Mediator: One Handler per Request, Many for an Event](/practice/code/mediator-request-bus/):** route a request to its single handler and publish an event to every subscriber, so the sender never names the receiver.
+- **[Mediator: A Form That Keeps Its Own Fields in Step](/practice/code/mediator-form-rules/):** fields never touch each other; rules cascade, no-op changes are ignored and rules that never settle are stopped.
+- **[Mediator: A Control Tower That Decides Who Lands Next](/practice/code/mediator-control-tower/):** planes only talk to the tower: one runway, emergencies first in the line, the next plane cleared when it frees.
+
+More practice on the same ideas:
 
 - **[Chat Room Mediator](/practice/code/lld-chat-mediator/):** route messages through a room.
 - **[Publish-Subscribe Broker](/practice/code/lld-pubsub-broker/):** compare with topic-based routing.

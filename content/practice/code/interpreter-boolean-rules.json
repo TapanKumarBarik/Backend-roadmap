@@ -1,0 +1,66 @@
+{
+  "title": "Interpreter: A Boolean Rule Language With and, or, not",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/25-interpreter/README.md",
+  "description": "Parse text such as \"admin or (member and not banned)\" into a tree and evaluate it against named flags, with the right precedence and short-circuiting.",
+  "related": [
+    {
+      "slug": "lld-product-filters",
+      "why": "Rules that combine and evaluate."
+    },
+    {
+      "slug": "lld-expression-visitor",
+      "why": "Another small expression tree."
+    }
+  ],
+  "statement": "Write `evaluate(text, env)`, an interpreter for a tiny rule language.\n\nGrammar (lowest to highest precedence):\n\n```\nexpr   := term (\"or\" term)*\nterm   := factor (\"and\" factor)*\nfactor := \"not\" factor | \"(\" expr \")\" | \"true\" | \"false\" | NAME\n```\n\n`NAME` is letters, digits and underscores, not starting with a digit. Words are whole names: `android` and `notable` are names, not `and` and `not`. Whitespace between tokens is ignored. The keywords are `and`, `or`, `not`, `true`, `false`.\n\n- `env` is a `dict` (else `TypeError`) mapping names to `bool`.\n- The text is **parsed completely before anything is evaluated**, so a syntax error (empty text, a missing operand, an unbalanced parenthesis, a stray character, two names in a row) raises `ValueError` even in a part that would never run. `text` that is not a `str` also raises `ValueError`.\n- Evaluation **short-circuits**: in `a or b`, if `a` is true then `b` is not looked at; in `a and b`, if `a` is false then `b` is not looked at.\n- A name that is looked at but missing from `env` raises `ValueError(\"unknown name: <name>\")`; a looked-at value that is not a `bool` raises `TypeError`.\n\nReturn `True` or `False`.\n\n**Examples**\n\n```python\nevaluate(\"admin or (member and not banned)\", {\"admin\": False, \"member\": True, \"banned\": False})   # True\nevaluate(\"a or missing\", {\"a\": True})                                                             # True\n```",
+  "starter": "def evaluate(text, env):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nT, F = True, False",
+    "assert evaluate(\"a\", {\"a\": T}) is True and evaluate(\"a\", {\"a\": F}) is False",
+    "assert evaluate(\"true\", {}) is True and evaluate(\"false\", {}) is False",
+    "assert evaluate(\"not a\", {\"a\": F}) is True and evaluate(\"not not a\", {\"a\": T}) is True and evaluate(\"not not not a\", {\"a\": T}) is False",
+    "assert evaluate(\"a and b\", {\"a\": T, \"b\": T}) is True and evaluate(\"a and b\", {\"a\": T, \"b\": F}) is False",
+    "assert evaluate(\"a or b\", {\"a\": F, \"b\": F}) is False and evaluate(\"a or b\", {\"a\": F, \"b\": T}) is True",
+    "assert evaluate(\"a or b and c\", {\"a\": T, \"b\": F, \"c\": F}) is True",
+    "assert evaluate(\"a and b or c\", {\"a\": F, \"b\": T, \"c\": T}) is True",
+    "assert evaluate(\"a or b and c\", {\"a\": F, \"b\": T, \"c\": F}) is False",
+    "assert evaluate(\"(a or b) and c\", {\"a\": T, \"b\": F, \"c\": F}) is False and evaluate(\"(a or b) and c\", {\"a\": T, \"b\": F, \"c\": T}) is True",
+    "assert evaluate(\"not a and b\", {\"a\": F, \"b\": T}) is True and evaluate(\"not (a and b)\", {\"a\": T, \"b\": F}) is True",
+    "assert evaluate(\"not a or b\", {\"a\": T, \"b\": F}) is False",
+    "assert evaluate(\"not a and b\", {\"a\": T, \"b\": F}) is False and evaluate(\"not a and b\", {\"a\": F, \"b\": F}) is False",
+    "assert evaluate(\"a and b and c or d\", {\"a\": T, \"b\": T, \"c\": F, \"d\": T}) is True",
+    "assert evaluate(\"admin or (member and not banned)\", {\"admin\": F, \"member\": T, \"banned\": F}) is True",
+    "assert evaluate(\"admin or (member and not banned)\", {\"admin\": F, \"member\": T, \"banned\": T}) is False",
+    "assert evaluate(\"((((a))))\", {\"a\": T}) is True and evaluate(\"  a   and\\tb \\n\", {\"a\": T, \"b\": T}) is True",
+    "assert evaluate(\"android or notable\", {\"android\": F, \"notable\": T}) is True",
+    "assert evaluate(\"a_1 and _b2\", {\"a_1\": T, \"_b2\": T}) is True and evaluate(\"true and x\", {\"x\": T}) is True",
+    "assert evaluate(\"not true or false\", {}) is False and evaluate(\"x and true\", {\"x\": F}) is False",
+    "assert evaluate(\"a or missing\", {\"a\": T}) is True and evaluate(\"a and missing\", {\"a\": F}) is False",
+    "assert evaluate(\"a or b or missing\", {\"a\": F, \"b\": T}) is True",
+    "assert evaluate(\"not (a or missing)\", {\"a\": T}) is False and evaluate(\"(a and missing) or b\", {\"a\": F, \"b\": T}) is True",
+    "assert evaluate(\"a or (b and missing)\", {\"a\": T, \"b\": F}) is True and evaluate(\"a or (b and missing)\", {\"a\": F, \"b\": F}) is False",
+    "assert evaluate(\"x or true\", {\"x\": T}) is True",
+    "try:\n    evaluate(\"missing or a\", {\"a\": T})\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"unknown name: missing\", str(error)",
+    "assert raises(ValueError, evaluate, \"a and missing\", {\"a\": T}) and raises(ValueError, evaluate, \"not zzz\", {})",
+    "assert raises(ValueError, evaluate, \"a or (b and zed)\", {\"a\": F, \"b\": T})",
+    "assert raises(TypeError, evaluate, \"a\", {\"a\": 1}) and raises(TypeError, evaluate, \"a and b\", {\"a\": T, \"b\": \"yes\"})",
+    "assert raises(TypeError, evaluate, \"a\", {\"a\": None}) and evaluate(\"a or b\", {\"a\": T, \"b\": 5}) is True",
+    "assert raises(TypeError, evaluate, \"a\", []) and raises(TypeError, evaluate, \"a\", None) and raises(TypeError, evaluate, \"true\", \"x\")",
+    "for bad in (\"\", \"   \", \"a and\", \"or a\", \"a or or b\", \"and\", \"not\", \"a b\", \"(a\", \"a)\", \"(a))\", \"((a)\", \"()\", \"a and (b or)\", \"not and a\",\n            \"a & b\", \"a && b\", \"1\", \"a and 1\", \"a.b\", \"a,b\", \"!a\", \"a or (b and c\", \"true false\", \"a not b\", \"(a b\", \"(a and b c\", \"(a) (b)\", \"(a)b\", \"a (b)\"):\n    assert raises(ValueError, evaluate, bad, {\"a\": T, \"b\": T, \"c\": T}), bad\nfor word in (\"and\", \"or\", \"not\"):\n    assert raises(ValueError, evaluate, word, {word: T}), word",
+    "assert raises(ValueError, evaluate, \"!\", {\"!\": T}) and raises(ValueError, evaluate, \"1\", {\"1\": T}) and raises(ValueError, evaluate, \")\", {\")\": T})",
+    "assert raises(ValueError, evaluate, \"a b\", {\"a\": 1}) and raises(ValueError, evaluate, \"a )\", {\"a\": \"x\"})",
+    "assert raises(ValueError, evaluate, \"a or (\", {\"a\": T}) and raises(ValueError, evaluate, \"a or b b\", {\"a\": T, \"b\": T})",
+    "assert raises(ValueError, evaluate, None, {}) and raises(ValueError, evaluate, 5, {}) and raises(ValueError, evaluate, [\"a\"], {\"a\": T})",
+    "env = {\"a\": T}\nevaluate(\"a\", env)",
+    "assert env == {\"a\": T}"
+  ],
+  "hints": [
+    "Tokenise with `re.findall(r\"[A-Za-z_][A-Za-z0-9_]*|\\S\", text)` and treat unknown tokens as syntax errors.",
+    "Write `expr`, `term` and `factor`; `expr` calls `term`, `term` calls `factor`, and parentheses call `expr` again.",
+    "Build a tuple tree first, then walk it with a function that uses Python's `and` / `or` so it short-circuits."
+  ],
+  "solution": "import re\n\n_NAME = re.compile(r\"[A-Za-z_][A-Za-z0-9_]*\")\n_KEYWORDS = (\"and\", \"or\", \"not\", \"true\", \"false\")\n\n\nclass _Parser:\n    def __init__(self, tokens):\n        self.tokens = tokens\n        self.pos = 0\n\n    def peek(self):\n        return self.tokens[self.pos] if self.pos < len(self.tokens) else None\n\n    def take(self):\n        token = self.peek()\n        self.pos += 1\n        return token\n\n    def expr(self):\n        node = self.term()\n        while self.peek() == \"or\":\n            self.take()\n            node = (\"or\", node, self.term())\n        return node\n\n    def term(self):\n        node = self.factor()\n        while self.peek() == \"and\":\n            self.take()\n            node = (\"and\", node, self.factor())\n        return node\n\n    def factor(self):\n        token = self.take()\n        if token is None:\n            raise ValueError(\"syntax error\")\n        if token == \"not\":\n            return (\"not\", self.factor())\n        if token == \"(\":\n            node = self.expr()\n            if self.take() != \")\":\n                raise ValueError(\"syntax error\")\n            return node\n        if token in (\"true\", \"false\"):\n            return (\"const\", token == \"true\")\n        if token not in _KEYWORDS and token != \")\" and _NAME.fullmatch(token):\n            return (\"name\", token)\n        raise ValueError(\"syntax error\")\n\n\ndef _run(node, env):\n    kind = node[0]\n    if kind == \"const\":\n        return node[1]\n    if kind == \"name\":\n        if node[1] not in env:\n            raise ValueError(\"unknown name: \" + node[1])\n        value = env[node[1]]\n        if type(value) is not bool:\n            raise TypeError(\"values must be bool\")\n        return value\n    if kind == \"not\":\n        return not _run(node[1], env)\n    if kind == \"and\":\n        return _run(node[1], env) and _run(node[2], env)\n    return _run(node[1], env) or _run(node[2], env)\n\n\ndef evaluate(text, env):\n    if type(env) is not dict:\n        raise TypeError(\"env must be a dict\")\n    if type(text) is not str:\n        raise ValueError(\"text must be a string\")\n    parser = _Parser(re.findall(r\"[A-Za-z_][A-Za-z0-9_]*|\\S\", text))\n    tree = parser.expr()\n    if parser.pos != len(parser.tokens):\n        raise ValueError(\"syntax error\")\n    return _run(tree, env)\n",
+  "explanation": "The interpreter pattern is a grammar turned into classes or, here, into functions: one function per rule (`expr`, `term`, `factor`), each calling the next-tighter rule. Precedence comes from that nesting, not from a table: `or` is parsed outside `and`, so `a or b and c` is `a or (b and c)` without any extra code.\n\nTwo decisions the tests pin down. Parsing finishes before evaluation starts, so a typo is reported even in a branch short-circuiting would skip, instead of being found only when some input reaches it. And evaluation short-circuits with Python's own `and` / `or`, so a name that is never looked at may be missing from `env`, and a value that is never looked at may have the wrong type. Tokenising by whole names (`[A-Za-z_]\\w*`) is what keeps `android` from being read as `and` + `roid`."
+}

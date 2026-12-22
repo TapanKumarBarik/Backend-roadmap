@@ -929,7 +929,13 @@ When operations are small and reversible and full state is large (reverse the ac
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Memento: A Snapshot Nothing Can Reach Into](/practice/code/memento-sealed-snapshot/):** a deep-copied, read-only memento that only its own object can restore, and that stays intact after later edits.
+- **[Memento: An Undo/Redo History for Any Object](/practice/code/memento-undo-history/):** a caretaker for any originator with save() and restore(): undo, redo, a size limit, and a new edit discarding the redo list.
+- **[Memento: A Block That Rolls Back When It Fails](/practice/code/memento-atomic-block/):** a context manager that snapshots several objects on entry and restores them all, in reverse order, if the block raises.
+
+More practice on the same ideas:
 
 - **[Bounded Undo Editor (Memento)](/practice/code/bounded-undo-editor/):** snapshots with a history limit.
 - **[Game Save Snapshots](/practice/code/lld-game-save/):** save and load a game state.

@@ -1,0 +1,61 @@
+{
+  "title": "Memento: A Snapshot Nothing Can Reach Into",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/23-memento/README.md",
+  "description": "Save the state of an object that holds nested lists as a sealed memento: later edits cannot change it, it cannot be edited, and only its own object can restore it.",
+  "related": [
+    {
+      "slug": "lld-game-save",
+      "why": "Saving and loading a state."
+    },
+    {
+      "slug": "lld-prototype-document",
+      "why": "Copying nested state safely."
+    }
+  ],
+  "statement": "Write `Settings`, an object that holds named values (which may be lists or dicts), and its memento.\n\n- `Settings(**values)`: starts with a **copy** of the values (changing the lists you passed in afterwards must not change the object).\n- `set(key, value)`: `key` must be a non-empty `str`, else `ValueError`; stores the value as given.\n- `get(key, default=None)`: the stored value itself (so a nested list can be changed in place).\n- `save()` returns a memento holding a **deep copy** of everything. Later changes to the object, including in-place changes to its nested lists, must not change the memento.\n- `restore(memento)`: puts the saved state back. A memento made by a **different** `Settings` object raises `ValueError`; something that is not a memento raises `TypeError`. After a restore the object must not share nested values with the memento, so the same memento can be restored again later, and changes after one restore never leak into it.\n- A memento cannot be changed: setting or adding an attribute on it raises `AttributeError`.\n\n**Examples**\n\n```python\ns = Settings(tags=[\"a\"])\nm = s.save()\ns.get(\"tags\").append(\"b\")\ns.restore(m)\ns.get(\"tags\")   # ['a']\n```",
+  "starter": "class Settings:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Settings(tags=[\"a\"], theme=\"dark\")\nm = s.save()\ns.get(\"tags\").append(\"b\")\ns.set(\"theme\", \"light\")",
+    "assert s.get(\"tags\") == [\"a\", \"b\"] and s.get(\"theme\") == \"light\"",
+    "s.restore(m)",
+    "assert s.get(\"tags\") == [\"a\"] and s.get(\"theme\") == \"dark\"",
+    "s.get(\"tags\").append(\"c\")\ns.set(\"theme\", \"blue\")\ns.restore(m)",
+    "assert s.get(\"tags\") == [\"a\"] and s.get(\"theme\") == \"dark\"",
+    "source = [\"x\"]\nt = Settings(items=source)\nsource.append(\"y\")",
+    "assert t.get(\"items\") == [\"x\"]",
+    "assert t.get(\"missing\") is None and t.get(\"missing\", 5) == 5 and t.get(\"items\", 5) == [\"x\"]",
+    "assert Settings().get(\"a\") is None",
+    "u = Settings(cfg={\"a\": [1, 2], \"b\": {\"c\": 3}})\nbefore = u.save()\nu.get(\"cfg\")[\"a\"].append(3)\nu.get(\"cfg\")[\"b\"][\"c\"] = 4\nafter = u.save()\nu.restore(before)",
+    "assert u.get(\"cfg\") == {\"a\": [1, 2], \"b\": {\"c\": 3}}",
+    "u.restore(after)",
+    "assert u.get(\"cfg\") == {\"a\": [1, 2, 3], \"b\": {\"c\": 4}}",
+    "u.restore(before)",
+    "assert u.get(\"cfg\") == {\"a\": [1, 2], \"b\": {\"c\": 3}}",
+    "w = Settings(a=1)\nw.set(\"b\", 2)\nsaved = w.save()\nw.set(\"a\", 10)\nw.set(\"c\", 3)\nw.restore(saved)",
+    "assert w.get(\"a\") == 1 and w.get(\"b\") == 2 and w.get(\"c\") is None",
+    "v = Settings(a=1)\nsnap = v.save()\nv.set(\"late\", 1)\nv.restore(snap)",
+    "assert v.get(\"late\") is None",
+    "assert raises(AttributeError, setattr, m, \"x\", 1)",
+    "for name in dir(m):\n    if not name.startswith(\"__\"):\n        assert raises(AttributeError, setattr, m, name, 1), name",
+    "assert raises(AttributeError, setattr, m, \"_state\", {}) and raises(AttributeError, setattr, m, \"_owner\", None)",
+    "other = Settings(a=1)",
+    "assert raises(ValueError, other.restore, m) and raises(ValueError, s.restore, other.save())",
+    "for bad in (None, {\"a\": 1}, \"m\", 5, s):\n    assert raises(TypeError, s.restore, bad), bad",
+    "assert s.get(\"theme\") == \"dark\"",
+    "k = Settings(a=1)\nsnapshot = k.save()\nk.restore(snapshot)\nk.set(\"a\", 2)\nk.restore(snapshot)",
+    "assert k.get(\"a\") == 1",
+    "for key in (\"\", 5, None):\n    assert raises(ValueError, k.set, key, 1), key",
+    "assert raises(ValueError, k.set, \"\", 1) and k.get(\"a\") == 1",
+    "lst = [1]\nk.set(\"l\", lst)\nlst.append(2)",
+    "assert k.get(\"l\") == [1, 2] and k.get(\"l\") is lst"
+  ],
+  "hints": [
+    "Use `copy.deepcopy` both when saving and when restoring.",
+    "Give the memento `__slots__` and a `__setattr__` that always raises; fill it with `object.__setattr__`.",
+    "Store the owner in the memento and compare it with `is` in `restore`."
+  ],
+  "solution": "from copy import deepcopy\n\n\nclass _Memento:\n    __slots__ = (\"_owner\", \"_state\")\n\n    def __init__(self, owner, state):\n        object.__setattr__(self, \"_owner\", owner)\n        object.__setattr__(self, \"_state\", state)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"a memento cannot be changed\")\n\n\nclass Settings:\n    def __init__(self, **values):\n        self._data = deepcopy(values)\n\n    def set(self, key, value):\n        if type(key) is not str or not key:\n            raise ValueError(\"a key must be a non-empty string\")\n        self._data[key] = value\n\n    def get(self, key, default=None):\n        return self._data.get(key, default)\n\n    def save(self):\n        return _Memento(self, deepcopy(self._data))\n\n    def restore(self, memento):\n        if not isinstance(memento, _Memento):\n            raise TypeError(\"not a memento\")\n        if memento._owner is not self:\n            raise ValueError(\"this memento belongs to another object\")\n        self._data = deepcopy(memento._state)\n",
+  "explanation": "A memento has three jobs. It must **freeze** the state: a shallow copy would keep pointing at the same nested list, so `save` uses `deepcopy`. It must stay **sealed**: the outside gets an object it can hold and hand back but not edit, so every attribute assignment raises. And it must be **one-way**: `restore` copies out of the memento again, otherwise the object would keep working on the saved lists and quietly rewrite the snapshot.\n\nThe `_owner` check is the small design decision a reviewer asks about: handing a snapshot of one object to another would make that object's state a copy of someone else's, so it is refused with a `ValueError`, while a `TypeError` says \"this is not a memento at all\"."
+}

@@ -849,7 +849,13 @@ A decorator always delegates and adds behaviour. A chain link may stop the reque
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Chain: A Middleware Pipeline With a Guarded next()](/practice/code/chain-onion-pipeline/):** compose middleware around an endpoint; each runs before and after the rest, can stop the request, and cannot call next() twice.
+- **[Chain: Approvals That Escalate Until the Limit Fits](/practice/code/chain-approval-limits/):** build a chain with rising limits, reject a badly built chain at once, and report who was asked.
+- **[Chain: Loggers That May Stop the Message](/practice/code/chain-log-levels/):** a logger handles a message when its level is high enough, and only a logger that handled it can stop the chain.
+
+More practice on the same ideas:
 
 - **[Design Pattern: Middleware Chain of Responsibility](/practice/code/python-pattern-chain-middleware/):** compose a middleware chain.
 - **[Request Middleware Pipeline](/practice/code/lld-request-middleware/):** a pipeline of request handlers.

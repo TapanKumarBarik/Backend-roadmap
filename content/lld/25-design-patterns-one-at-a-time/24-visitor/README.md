@@ -976,7 +976,13 @@ You can easily extend either operations (Visitor) or data types (subclasses), bu
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Visitor: Three New Operations on a Fixed Document Tree](/practice/code/visitor-document-renderers/):** the node classes stay closed; write an HTML renderer, a text renderer and a link collector as visitors.
+- **[Visitor: A visit() That Finds the Method by Class Name](/practice/code/visitor-dispatch-by-class/):** the base class behind ast.NodeVisitor: visit_<ClassName>, fall back along the class hierarchy, and a hook when nothing matches.
+- **[Visitor: Fold Constants Into a New Tree, Then Evaluate](/practice/code/visitor-fold-and-evaluate/):** one visitor builds a simplified new tree (the old one untouched), another computes a value.
+
+More practice on the same ideas:
 
 - **[Expression Tree Visitors](/practice/code/lld-expression-visitor/):** several visitors on one expression tree.
 - **[Cart Visitors](/practice/code/cart-visitors/):** price and describe a cart with visitors.

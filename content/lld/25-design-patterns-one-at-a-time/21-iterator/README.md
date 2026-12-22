@@ -750,7 +750,13 @@ In Python, elements may be skipped; in C# `List<T>` throws `InvalidOperationExce
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Iterator: A Span You Can Loop Over Again and Again](/practice/code/iterator-span-reiterable/):** an iterable, not an iterator: every loop starts fresh, and length, membership and indexing use arithmetic instead of a list.
+- **[Iterator: Look at the Next Item Without Taking It](/practice/code/iterator-peekable/):** wrap any iterable so you can peek, ask whether there is a next item, and still read each item exactly once.
+- **[Iterator: Flatten Nested Data Lazily](/practice/code/iterator-lazy-flatten/):** one leaf at a time, strings kept whole, a depth limit, and bad arguments reported at the call.
+
+More practice on the same ideas:
 
 - **[Tree Iterator](/practice/code/lld-tree-iterator/):** walk a tree one node at a time.
 - **[Paginated Iterator](/practice/code/paginated-iterator/):** fetch pages lazily as the caller asks.

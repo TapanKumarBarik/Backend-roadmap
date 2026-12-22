@@ -1,0 +1,56 @@
+{
+  "title": "Iterator: Look at the Next Item Without Taking It",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/21-iterator/README.md",
+  "description": "Wrap any iterable so you can peek at the next item, ask whether there is one, and still read it exactly once.",
+  "related": [
+    {
+      "slug": "python-generators-and-iterators",
+      "why": "The protocol this wraps."
+    },
+    {
+      "slug": "paginated-iterator",
+      "why": "Another iterator that pulls only what it needs."
+    }
+  ],
+  "statement": "Write `Peekable(iterable)`.\n\n- It is an **iterator**: `iter(p) is p`, and `next(p)` returns items in order, then raises `StopIteration` for good.\n- `peek()` returns the next item **without consuming it**: calling it again, or `next(p)`, gives the same item. If there is no next item, `peek()` raises `StopIteration`; `peek(default)` returns `default` instead.\n- `has_next()` returns `True` or `False`.\n- The source is **lazy**: creating the wrapper reads nothing, `peek` and `has_next` read at most one item from the source, and each item is read from the source exactly once.\n- Once the source has run out the wrapper stays finished, even if the source could produce more.\n- A non-iterable argument raises `TypeError` when the wrapper is created.\n\n**Examples**\n\n```python\np = Peekable([1, 2])\np.peek()      # 1\nnext(p)       # 1\np.peek(None)  # 2\nnext(p)       # 2\np.peek(None)  # None\n```",
+  "starter": "class Peekable:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\np = Peekable([1, 2])",
+    "assert iter(p) is p",
+    "assert p.peek() == 1 and p.peek() == 1 and next(p) == 1 and p.peek(None) == 2 and next(p) == 2",
+    "assert p.peek(None) is None and p.peek(\"d\") == \"d\" and p.has_next() is False",
+    "assert raises(StopIteration, p.peek) and raises(StopIteration, next, p)",
+    "assert list(Peekable(\"abc\")) == [\"a\", \"b\", \"c\"] and list(Peekable([])) == []",
+    "assert Peekable([]).peek(0) == 0 and Peekable([]).has_next() is False",
+    "q = Peekable([None, 0, \"\"])",
+    "assert q.has_next() is True and q.peek() is None and q.peek(5) is None and next(q) is None",
+    "assert q.peek(5) == 0 and next(q) == 0 and next(q) == \"\" and q.has_next() is False",
+    "pulled = []\ndef source():\n    for i in range(4):\n        pulled.append(i)\n        yield i\nr = Peekable(source())",
+    "assert pulled == []",
+    "assert r.has_next() is True and pulled == [0]",
+    "assert r.peek() == 0 and r.peek() == 0 and r.has_next() is True and pulled == [0]",
+    "assert next(r) == 0 and pulled == [0]",
+    "assert next(r) == 1 and pulled == [0, 1]",
+    "assert r.peek() == 2 and pulled == [0, 1, 2]",
+    "assert next(r) == 2 and next(r) == 3 and pulled == [0, 1, 2, 3]",
+    "assert r.has_next() is False and raises(StopIteration, next, r)",
+    "s = Peekable(source())\npulled.clear()",
+    "assert [x for x in s] == [0, 1, 2, 3] and pulled == [0, 1, 2, 3]",
+    "class Refill:\n    def __init__(self):\n        self.batch = [1]\n    def __iter__(self):\n        return self\n    def __next__(self):\n        if self.batch:\n            return self.batch.pop()\n        raise StopIteration\nsrc = Refill()\nt = Peekable(src)",
+    "assert next(t) == 1 and t.has_next() is False",
+    "src.batch.append(2)",
+    "assert t.has_next() is False and t.peek(\"done\") == \"done\" and raises(StopIteration, next, t)",
+    "u = Peekable(iter([10, 20, 30]))\nseen = []\nwhile u.has_next():\n    if u.peek() == 20:\n        seen.append(\"skip\")\n        next(u)\n        continue\n    seen.append(next(u))",
+    "assert seen == [10, \"skip\", 30]",
+    "for bad in (5, None, 3.5):\n    assert raises(TypeError, Peekable, bad), bad"
+  ],
+  "hints": [
+    "Use one private sentinel object for \"nothing buffered\", not `None`.",
+    "Write a `_fill` helper that reads from the source only if the buffer is empty and the source is not done.",
+    "`peek` and `has_next` call `_fill` but never empty the buffer."
+  ],
+  "solution": "_MISSING = object()\n\n\nclass Peekable:\n    def __init__(self, iterable):\n        self._source = iter(iterable)\n        self._buffer = _MISSING\n        self._done = False\n\n    def __iter__(self):\n        return self\n\n    def _fill(self):\n        if self._buffer is _MISSING and not self._done:\n            try:\n                self._buffer = next(self._source)\n            except StopIteration:\n                self._done = True\n\n    def peek(self, default=_MISSING):\n        self._fill()\n        if self._buffer is _MISSING:\n            if default is _MISSING:\n                raise StopIteration\n            return default\n        return self._buffer\n\n    def has_next(self):\n        self._fill()\n        return self._buffer is not _MISSING\n\n    def __next__(self):\n        self._fill()\n        if self._buffer is _MISSING:\n            raise StopIteration\n        item = self._buffer\n        self._buffer = _MISSING\n        return item\n",
+  "explanation": "A tokenizer or a merge needs to look one item ahead, but an iterator can only move forward. The wrapper keeps **one** item in a buffer: `peek` and `has_next` fill it if empty, `next` empties it. Everything else (laziness, each item read once) follows from \"fill only when empty\".\n\nTwo details are the usual traps. A buffer that uses `None` as \"empty\" breaks on a source that really contains `None` (the `q` test), so the code uses a private `_MISSING` object. And after the source raised `StopIteration` once, the wrapper records `_done`, so a source that wrongly starts producing again does not bring the wrapper back to life."
+}

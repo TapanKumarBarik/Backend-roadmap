@@ -1,0 +1,55 @@
+{
+  "title": "Visitor: A visit() That Finds the Method by Class Name",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/24-visitor/README.md",
+  "description": "Build the base class behind ast.NodeVisitor: find visit_<ClassName>, fall back along the class hierarchy, and call a hook when nothing matches.",
+  "related": [
+    {
+      "slug": "lld-expression-visitor",
+      "why": "Visitors that dispatch on node type."
+    },
+    {
+      "slug": "cart-visitors",
+      "why": "Another set of visitors."
+    }
+  ],
+  "statement": "Write `Visitor`, a base class whose `visit(node)` picks the method by the node's class, so the nodes need no `accept` at all.\n\n- For `node`, look at `type(node).__mro__` in order (the class itself first, then its parents, ending with `object`). For the first class `C` for which the visitor has a **callable** attribute named `\"visit_\" + C.__name__`, call it with the node and return its result.\n- If no class matches, call `self.generic_visit(node)` and return its result. The default `generic_visit` raises `TypeError(\"no visit method for <ClassName>\")`; a subclass may override it.\n- Attributes that are not callable (for example `visit_Circle = 5`) are skipped.\n- A subclass of the visitor may add or override `visit_...` methods; nothing is cached across calls.\n\n**Examples**\n\n```python\nclass Area(Visitor):\n    def visit_Circle(self, c): return 3 * c.r * c.r\n    def visit_Shape(self, s): return 0\n\nArea().visit(Circle(2))    # 12\nArea().visit(Square(2))    # 0   (Square is a Shape)\n```",
+  "starter": "class Visitor:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Shape:\n    pass\nclass Circle(Shape):\n    def __init__(self, r):\n        self.r = r\nclass Square(Shape):\n    def __init__(self, s):\n        self.s = s\nclass Cube(Square):\n    pass\nclass Other:\n    pass\nclass Area(Visitor):\n    def visit_Circle(self, c):\n        return 3 * c.r * c.r\n    def visit_Square(self, s):\n        return s.s * s.s\n    def visit_Shape(self, s):\n        return 0\na = Area()",
+    "assert a.visit(Circle(2)) == 12 and a.visit(Square(3)) == 9",
+    "assert a.visit(Cube(4)) == 16",
+    "assert a.visit(Shape()) == 0",
+    "try:\n    a.visit(Other())\n    raise AssertionError(\"no error\")\nexcept TypeError as error:\n    assert str(error) == \"no visit method for Other\", str(error)",
+    "assert raises(TypeError, a.visit, 5) and raises(TypeError, a.visit, None)",
+    "try:\n    Visitor().visit(Circle(1))\n    raise AssertionError(\"no error\")\nexcept TypeError as error:\n    assert str(error) == \"no visit method for Circle\"\nclass Names(Visitor):\n    def visit_int(self, n):\n        return \"int\"\n    def visit_object(self, o):\n        return \"object\"\n    def visit_NoneType(self, n):\n        return \"none\"\n    def visit_bool(self, b):\n        return \"bool\"\nn = Names()",
+    "assert n.visit(3) == \"int\" and n.visit(\"s\") == \"object\" and n.visit(None) == \"none\"",
+    "assert n.visit(True) == \"bool\" and n.visit(2.5) == \"object\" and n.visit(Circle(1)) == \"object\"",
+    "class Fallback(Visitor):\n    def generic_visit(self, node):\n        return \"default:\" + type(node).__name__\n    def visit_Circle(self, c):\n        return \"circle\"\nf = Fallback()",
+    "assert f.visit(Circle(1)) == \"circle\" and f.visit(Square(1)) == \"default:Square\" and f.visit(7) == \"default:int\"",
+    "class Skip(Visitor):\n    visit_Circle = 5\n    visit_Shape = None\n    def visit_object(self, o):\n        return \"object\"",
+    "assert Skip().visit(Circle(1)) == \"object\"",
+    "class Mixed(Visitor):\n    visit_Circle = 5\n    def visit_Shape(self, s):\n        return \"shape\"",
+    "assert Mixed().visit(Circle(1)) == \"shape\"",
+    "class Counter(Visitor):\n    def __init__(self):\n        self.seen = []\n    def visit_Circle(self, c):\n        self.seen.append(\"circle\")\n        return len(self.seen)\n    def visit_Shape(self, s):\n        self.seen.append(\"shape\")\n        return -len(self.seen)\nc = Counter()",
+    "assert c.visit(Circle(1)) == 1 and c.visit(Square(1)) == -2 and c.visit(Circle(1)) == 3 and c.seen == [\"circle\", \"shape\", \"circle\"]",
+    "class Tree(Visitor):\n    def visit_list(self, items):\n        return sum(self.visit(i) for i in items)\n    def visit_int(self, n):\n        return n\n    def visit_tuple(self, items):\n        return max(self.visit(i) for i in items)",
+    "assert Tree().visit([1, [2, (3, 9)], 4]) == 16",
+    "class Late(Visitor):\n    pass\nlate = Late()",
+    "assert raises(TypeError, late.visit, Circle(1))",
+    "Late.visit_Circle = lambda self, c: \"added\"",
+    "assert late.visit(Circle(1)) == \"added\"",
+    "del Late.visit_Circle",
+    "assert raises(TypeError, late.visit, Circle(1))",
+    "class Returns(Visitor):\n    def visit_Circle(self, c):\n        return None",
+    "assert Returns().visit(Circle(1)) is None"
+  ],
+  "hints": [
+    "Loop over `type(node).__mro__` and build the name with `\"visit_\" + cls.__name__`.",
+    "Use `getattr(self, name, None)` and `callable` so a non-method attribute is skipped.",
+    "Call `self.generic_visit(node)` after the loop, and make the default raise `TypeError`."
+  ],
+  "solution": "class Visitor:\n    def visit(self, node):\n        for cls in type(node).__mro__:\n            method = getattr(self, \"visit_\" + cls.__name__, None)\n            if callable(method):\n                return method(node)\n        return self.generic_visit(node)\n\n    def generic_visit(self, node):\n        raise TypeError(\"no visit method for \" + type(node).__name__)\n",
+  "explanation": "This is `ast.NodeVisitor` in six lines. Instead of each node having `accept`, the visitor looks at the node's class and finds the method by name. Walking `__mro__` gives inheritance for free: `Cube` has no `visit_Cube`, so the walk reaches `Square` and uses `visit_Square`; a plain `Shape` falls back to `visit_Shape`; `visit_object` would catch everything.\n\nThe `callable` check and the lack of a cache are deliberate. A class attribute that is not a method must not hide a parent's real handler, and a visitor that gains a method later (as `Late` does) must start using it at once. `generic_visit` is the extension point: it raises by default so a forgotten node type is a loud error, and a subclass can override it to ignore unknown nodes or to walk their children."
+}

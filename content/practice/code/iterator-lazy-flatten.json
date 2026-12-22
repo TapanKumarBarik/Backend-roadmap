@@ -1,0 +1,62 @@
+{
+  "title": "Iterator: Flatten Nested Data Lazily",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/21-iterator/README.md",
+  "description": "Walk nested lists one leaf at a time, keep strings whole, stop at a depth, and report bad arguments at the call instead of at the first next().",
+  "related": [
+    {
+      "slug": "lld-tree-iterator",
+      "why": "Walking a nested structure one node at a time."
+    },
+    {
+      "slug": "file-tree-composite",
+      "why": "A nested structure worth iterating."
+    }
+  ],
+  "statement": "Write `flatten(nested, depth=None)` that returns an **iterator** over the leaves of a nested structure.\n\n- A **container** is any iterable that is not a `str` or `bytes` (lists, tuples, sets, generators, ...). Everything else, strings included, is a **leaf**.\n- `depth` is how many levels are opened: `None` opens all of them; `0` opens none, so the top-level items come back unchanged; `1` opens the top-level containers only; and so on.\n- It must be **lazy**: it pulls one item from the source only when the caller asks for the next leaf, and it never builds a list of everything.\n- It must **validate at the call**, not at the first `next`: `nested` that is not a container raises `TypeError`; `depth` that is neither `None` nor an `int` (not `bool`) at least 0 raises `ValueError`.\n\n**Examples**\n\n```python\nlist(flatten([1, [2, [3, \"ab\"]], (4,)]))    # [1, 2, 3, 'ab', 4]\nlist(flatten([1, [2, [3]]], depth=1))       # [1, 2, [3]]\n```",
+  "starter": "def flatten(nested, depth=None):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert list(flatten([1, [2, [3, \"ab\"]], (4,)])) == [1, 2, 3, \"ab\", 4]",
+    "assert list(flatten([1, [2, [3]]], depth=1)) == [1, 2, [3]]",
+    "assert list(flatten([1, [2, [3]]], depth=0)) == [1, [2, [3]]]",
+    "assert list(flatten([1, [2, [3]]], depth=2)) == [1, 2, 3]",
+    "assert list(flatten([1, [2, [3]]], depth=50)) == [1, 2, 3]",
+    "assert list(flatten([])) == [] and list(flatten([[], [[]], ()])) == []",
+    "assert list(flatten([\"abc\", [b\"xy\", \"d\"]])) == [\"abc\", b\"xy\", \"d\"]",
+    "assert list(flatten([[1, 2], [3, [4, 5]]], 1)) == [1, 2, 3, [4, 5]]",
+    "assert list(flatten(((1, 2), (3,)))) == [1, 2, 3]",
+    "assert list(flatten([{\"k\": 1}, [{\"a\": [1]}]])) == [\"k\", \"a\"]",
+    "assert list(flatten([1, (x * x for x in range(3)), [iter([7, 8])]])) == [1, 0, 1, 4, 7, 8]",
+    "assert sorted(flatten([{3}, [{1, 2}]])) == [1, 2, 3]",
+    "assert list(flatten([None, [None, 0], False])) == [None, None, 0, False]",
+    "assert list(flatten([[[[[1]]]]], depth=3)) == [[1]]",
+    "deep = [1]\nfor _ in range(200):\n    deep = [deep]",
+    "assert list(flatten(deep)) == [1]",
+    "pulled = []\ndef source():\n    for item in (1, [2, 3], 4, [5]):\n        pulled.append(item)\n        yield item\nit = flatten(source())",
+    "assert iter(it) is it",
+    "assert pulled == []",
+    "assert next(it) == 1 and pulled == [1]",
+    "assert next(it) == 2 and pulled == [1, [2, 3]]",
+    "assert next(it) == 3 and pulled == [1, [2, 3]]",
+    "assert next(it) == 4 and pulled == [1, [2, 3], 4]",
+    "assert next(it) == 5 and pulled == [1, [2, 3], 4, [5]]",
+    "assert raises(StopIteration, next, it)",
+    "inner_pulled = []\ndef inner():\n    for i in range(1000):\n        inner_pulled.append(i)\n        yield i\nfirst = next(flatten([inner(), 9]))",
+    "assert first == 0 and inner_pulled == [0]",
+    "assert list(zip(range(3), flatten([inner()]))) == [(0, 0), (1, 1), (2, 2)] and len(inner_pulled) <= 5",
+    "limited = flatten(source(), depth=0)\npulled.clear()",
+    "assert next(limited) == 1 and next(limited) == [2, 3] and pulled == [1, [2, 3]]",
+    "for bad in (5, None, 3.5, object()):\n    assert raises(TypeError, flatten, bad), bad\nfor bad in (-1, 1.0, \"1\", True, False, [1]):\n    assert raises(ValueError, flatten, [1, [2]], bad), bad",
+    "assert raises(TypeError, flatten, \"abc\") and raises(TypeError, flatten, b\"ab\")",
+    "assert list(flatten([1], None)) == [1] and list(flatten([[1]], 0)) == [[1]]"
+  ],
+  "hints": [
+    "Do the checks in a plain function and `return` a generator from a second function.",
+    "Treat `str` and `bytes` as leaves before looking for `__iter__`.",
+    "Pass `None if depth is None else depth - 1` into the recursive call and stop opening containers when `depth == 0`."
+  ],
+  "solution": "def _is_container(item):\n    return not isinstance(item, (str, bytes)) and hasattr(item, \"__iter__\")\n\n\ndef _walk(items, depth):\n    for item in items:\n        if depth != 0 and _is_container(item):\n            yield from _walk(item, None if depth is None else depth - 1)\n        else:\n            yield item\n\n\ndef flatten(nested, depth=None):\n    if depth is not None and (type(depth) is not int or depth < 0):\n        raise ValueError(\"depth must be None or an int that is 0 or more\")\n    if not _is_container(nested):\n        raise TypeError(\"nested must be a container\")\n    return _walk(nested, depth)\n",
+  "explanation": "Two functions are needed because of one Python rule: a function with `yield` in it is a generator, and its body (including argument checks) does not run until the first `next`. `flatten` is therefore an ordinary function that checks its arguments **now** and then returns `_walk(...)`, the generator. That is the difference between an error at the line that made the mistake and an error some loops later.\n\nThe generator itself is the iterator pattern in its shortest form: `yield from` hands the work of an inner container to a recursive walk and the caller still receives one leaf at a time. A string must be treated as a leaf explicitly, because a string is an iterable of one-character strings and would otherwise recurse for ever."
+}

@@ -1,0 +1,57 @@
+{
+  "title": "Mediator: A Control Tower That Decides Who Lands Next",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/22-mediator/README.md",
+  "description": "Planes only talk to the tower: one runway, a waiting line where emergencies go first, and the next plane cleared when the runway frees.",
+  "related": [
+    {
+      "slug": "lld-chat-mediator",
+      "why": "Participants that only know the mediator."
+    },
+    {
+      "slug": "lld-smart-home-facade",
+      "why": "Compare a mediator with a one-way facade."
+    }
+  ],
+  "statement": "Write `Tower`, a mediator for planes that want to land on **one** runway.\n\n- `request(plane_id, emergency=False)`: `plane_id` is a non-empty `str`, `emergency` a `bool`, else `ValueError`; a plane already on the runway or waiting raises `ValueError`. If the runway is free the plane takes it and the result is `\"cleared\"`; otherwise the plane joins the waiting line and the result is `\"hold\"`.\n- The waiting line is first come, first served, **except** that an emergency plane goes ahead of every non-emergency plane (but behind emergencies that arrived earlier).\n- `landed(plane_id)`: the plane on the runway has landed (any other plane raises `ValueError`). The first plane in the waiting line, if any, now takes the runway. Returns that plane's id, or `None` if nobody was waiting.\n- `position(plane_id)`: `0` for the plane on the runway, `1`, `2`, ... for the waiting line, `None` for an unknown plane.\n- `waiting()`: a new list of the waiting plane ids in order.\n\n**Examples**\n\n```python\nt = Tower()\nt.request(\"A\")            # 'cleared'\nt.request(\"B\")            # 'hold'\nt.request(\"C\", True)      # 'hold'\nt.waiting()               # ['C', 'B']\nt.landed(\"A\")             # 'C'\n```",
+  "starter": "class Tower:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nt = Tower()",
+    "assert t.request(\"A\") == \"cleared\" and t.position(\"A\") == 0 and t.waiting() == []",
+    "assert t.request(\"B\") == \"hold\" and t.request(\"C\", True) == \"hold\" and t.request(\"D\") == \"hold\"",
+    "assert t.waiting() == [\"C\", \"B\", \"D\"]",
+    "assert [t.position(p) for p in \"ABCD\"] == [0, 2, 1, 3] and t.position(\"Z\") is None",
+    "assert t.request(\"E\", True) == \"hold\" and t.waiting() == [\"C\", \"E\", \"B\", \"D\"]",
+    "assert t.request(\"F\", emergency=False) == \"hold\" and t.waiting() == [\"C\", \"E\", \"B\", \"D\", \"F\"]",
+    "assert t.landed(\"A\") == \"C\" and t.position(\"A\") is None and t.position(\"C\") == 0 and t.waiting() == [\"E\", \"B\", \"D\", \"F\"]",
+    "assert t.landed(\"C\") == \"E\" and t.landed(\"E\") == \"B\" and t.waiting() == [\"D\", \"F\"]",
+    "assert t.request(\"G\", True) == \"hold\" and t.waiting() == [\"G\", \"D\", \"F\"]",
+    "assert t.landed(\"B\") == \"G\" and t.landed(\"G\") == \"D\" and t.landed(\"D\") == \"F\"",
+    "assert t.landed(\"F\") is None and t.waiting() == [] and t.position(\"F\") is None",
+    "assert t.request(\"H\") == \"cleared\" and t.position(\"H\") == 0",
+    "w = t.waiting()\nw.append(\"hack\")",
+    "assert t.waiting() == []",
+    "t.request(\"I\")\nt.request(\"J\")\nsnap = t.waiting()\nsnap.clear()",
+    "assert t.waiting() == [\"I\", \"J\"]",
+    "assert raises(ValueError, t.request, \"H\") and raises(ValueError, t.request, \"I\") and raises(ValueError, t.request, \"J\", True)",
+    "assert t.waiting() == [\"I\", \"J\"]",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, t.request, bad), bad\nfor bad in (1, 0, None, \"yes\"):\n    assert raises(ValueError, t.request, \"new\", bad), bad",
+    "assert t.position(\"new\") is None",
+    "assert raises(ValueError, Tower().landed, None) and Tower().position(None) is None and t.position(None) is None",
+    "assert raises(ValueError, t.landed, \"I\") and raises(ValueError, t.landed, \"nobody\") and raises(ValueError, Tower().landed, \"A\")",
+    "assert t.landed(\"H\") == \"I\" and t.landed(\"I\") == \"J\" and t.landed(\"J\") is None",
+    "again = Tower()",
+    "assert again.request(\"X\") == \"cleared\" and again.landed(\"X\") is None and again.request(\"X\") == \"cleared\"",
+    "e = Tower()\ne.request(\"run\")\nfor name in (\"e1\", \"n1\", \"e2\", \"n2\"):\n    e.request(name, name.startswith(\"e\"))",
+    "assert e.waiting() == [\"e1\", \"e2\", \"n1\", \"n2\"]",
+    "assert [e.landed(p) for p in (\"run\", \"e1\", \"e2\", \"n1\")] == [\"e1\", \"e2\", \"n1\", \"n2\"]"
+  ],
+  "hints": [
+    "Store each waiting plane with its emergency flag, for example as a `(id, emergency)` tuple.",
+    "For an emergency, walk past the entries that are already emergencies and insert there.",
+    "In `landed`, pop the first waiting plane onto the runway, or empty the runway if the line is empty."
+  ],
+  "solution": "class Tower:\n    def __init__(self):\n        self._runway = None\n        self._line = []\n\n    def request(self, plane_id, emergency=False):\n        if type(plane_id) is not str or not plane_id:\n            raise ValueError(\"a plane id must be a non-empty string\")\n        if type(emergency) is not bool:\n            raise ValueError(\"emergency must be a bool\")\n        if plane_id == self._runway or any(p == plane_id for p, _ in self._line):\n            raise ValueError(\"plane already known\")\n        if self._runway is None:\n            self._runway = plane_id\n            return \"cleared\"\n        if emergency:\n            index = 0\n            while index < len(self._line) and self._line[index][1]:\n                index += 1\n            self._line.insert(index, (plane_id, True))\n        else:\n            self._line.append((plane_id, False))\n        return \"hold\"\n\n    def landed(self, plane_id):\n        if plane_id != self._runway or plane_id is None:\n            raise ValueError(\"that plane is not on the runway\")\n        if self._line:\n            self._runway = self._line.pop(0)[0]\n        else:\n            self._runway = None\n        return self._runway\n\n    def position(self, plane_id):\n        if plane_id == self._runway and plane_id is not None:\n            return 0\n        for index, (name, _) in enumerate(self._line):\n            if name == plane_id:\n                return index + 1\n        return None\n\n    def waiting(self):\n        return [name for name, _ in self._line]\n",
+  "explanation": "Planes in this design have no reference to each other: they ask the tower and the tower decides. All the scheduling rules (one runway, the line, emergencies first) live in one class, so changing \"emergencies first\" to \"medical emergencies first\" touches only the tower.\n\nThe ordering rule is the part worth practising: an emergency is inserted **after the emergencies already waiting** and before the first ordinary plane, which keeps first come, first served inside each group. `landed` is the tower's other job, handing the free runway to the head of the line, and it returns who was cleared so the caller can notify that plane."
+}

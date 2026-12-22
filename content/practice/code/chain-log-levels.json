@@ -1,0 +1,52 @@
+{
+  "title": "Chain: Loggers That May Stop the Message",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/20-chain-of-responsibility-and-middleware/README.md",
+  "description": "Offer each message to loggers in order; a logger handles it if the level is high enough, and a stopping logger ends the chain.",
+  "related": [
+    {
+      "slug": "lld-approval-chain",
+      "why": "Another handler chain that can stop early."
+    },
+    {
+      "slug": "lld-request-middleware",
+      "why": "Handlers that pass a request along."
+    }
+  ],
+  "statement": "Write `LogChain`.\n\nLevels, from least to most severe: `DEBUG`, `INFO`, `WARN`, `ERROR`.\n\n- `add(name, threshold, stop=False)`: appends a logger at the end and returns the chain. `name` is a non-empty `str` not used before; `threshold` is one of the four level names; `stop` is a `bool`. Anything else raises `ValueError`.\n- `log(level, message)`: offers the message to the loggers in order. A logger **handles** it when `level` is at least its threshold; each handling logger adds `(name, \"LEVEL: message\")` to the result. If a logger that handled the message has `stop=True`, the rest of the chain is skipped. A logger that does not handle the message never stops anything. Returns the list of deliveries (empty if nobody handled it).\n- `level` must be one of the four names and `message` a `str`, else `ValueError`.\n\n**Examples**\n\n```python\nchain = LogChain().add(\"console\", \"INFO\").add(\"file\", \"DEBUG\")\nchain.log(\"WARN\", \"disk low\")   # [('console', 'WARN: disk low'), ('file', 'WARN: disk low')]\nchain.log(\"DEBUG\", \"tick\")      # [('file', 'DEBUG: tick')]\n```",
+  "starter": "class LogChain:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nchain = LogChain().add(\"console\", \"INFO\").add(\"file\", \"DEBUG\")",
+    "assert chain.log(\"WARN\", \"disk low\") == [(\"console\", \"WARN: disk low\"), (\"file\", \"WARN: disk low\")]",
+    "assert chain.log(\"DEBUG\", \"tick\") == [(\"file\", \"DEBUG: tick\")]",
+    "assert chain.log(\"INFO\", \"x\") == [(\"console\", \"INFO: x\"), (\"file\", \"INFO: x\")]",
+    "assert chain.log(\"ERROR\", \"\") == [(\"console\", \"ERROR: \"), (\"file\", \"ERROR: \")]",
+    "assert LogChain().log(\"ERROR\", \"nobody\") == []",
+    "assert LogChain().add(\"only-errors\", \"ERROR\").log(\"WARN\", \"no\") == []",
+    "assert LogChain().add(\"only-errors\", \"ERROR\").log(\"ERROR\", \"yes\") == [(\"only-errors\", \"ERROR: yes\")]",
+    "tiers = LogChain().add(\"pager\", \"ERROR\", stop=True).add(\"mail\", \"WARN\", stop=True).add(\"file\", \"DEBUG\")",
+    "assert tiers.log(\"ERROR\", \"down\") == [(\"pager\", \"ERROR: down\")]",
+    "assert tiers.log(\"WARN\", \"slow\") == [(\"mail\", \"WARN: slow\")]",
+    "assert tiers.log(\"INFO\", \"ok\") == [(\"file\", \"INFO: ok\")]",
+    "mixed = LogChain().add(\"a\", \"INFO\").add(\"b\", \"DEBUG\", stop=True).add(\"c\", \"DEBUG\")",
+    "assert mixed.log(\"INFO\", \"m\") == [(\"a\", \"INFO: m\"), (\"b\", \"INFO: m\")]",
+    "assert mixed.log(\"DEBUG\", \"m\") == [(\"b\", \"DEBUG: m\")]",
+    "skipped = LogChain().add(\"strict\", \"ERROR\", stop=True).add(\"loose\", \"DEBUG\")",
+    "assert skipped.log(\"INFO\", \"m\") == [(\"loose\", \"INFO: m\")]",
+    "order = LogChain().add(\"z\", \"DEBUG\").add(\"a\", \"DEBUG\").add(\"m\", \"DEBUG\")",
+    "assert [n for n, _ in order.log(\"INFO\", \"q\")] == [\"z\", \"a\", \"m\"]",
+    "c = LogChain()",
+    "assert c.add(\"x\", \"DEBUG\") is c",
+    "for bad in ((\"\", \"INFO\"), (5, \"INFO\"), (None, \"INFO\"), (\"n\", \"info\"), (\"n\", \"TRACE\"), (\"n\", 20), (\"n\", None), (\"x\", \"INFO\")):\n    assert raises(ValueError, c.add, *bad), bad\nfor bad_stop in (1, 0, None, \"yes\"):\n    assert raises(ValueError, c.add, \"fresh\", \"INFO\", bad_stop), bad_stop",
+    "assert c.log(\"DEBUG\", \"still works\") == [(\"x\", \"DEBUG: still works\")]",
+    "for bad in ((\"TRACE\", \"m\"), (\"info\", \"m\"), (3, \"m\"), (None, \"m\"), (\"INFO\", 5), (\"INFO\", None)):\n    assert raises(ValueError, c.log, *bad), bad"
+  ],
+  "hints": [
+    "Store each logger's threshold as its number from `LEVELS` so you can compare with `>=`.",
+    "Only check `stop` inside the branch where the logger handled the message.",
+    "Use `type(stop) is bool` so `1` is rejected."
+  ],
+  "solution": "LEVELS = {\"DEBUG\": 10, \"INFO\": 20, \"WARN\": 30, \"ERROR\": 40}\n\n\nclass LogChain:\n    def __init__(self):\n        self._loggers = []\n\n    def add(self, name, threshold, stop=False):\n        if type(name) is not str or not name:\n            raise ValueError(\"a name must be a non-empty string\")\n        if any(existing[0] == name for existing in self._loggers):\n            raise ValueError(\"duplicate name\")\n        if type(threshold) is not str or threshold not in LEVELS:\n            raise ValueError(\"unknown level\")\n        if type(stop) is not bool:\n            raise ValueError(\"stop must be a bool\")\n        self._loggers.append((name, LEVELS[threshold], stop))\n        return self\n\n    def log(self, level, message):\n        if type(level) is not str or level not in LEVELS:\n            raise ValueError(\"unknown level\")\n        if type(message) is not str:\n            raise ValueError(\"message must be a string\")\n        delivered = []\n        for name, threshold, stop in self._loggers:\n            if LEVELS[level] >= threshold:\n                delivered.append((name, level + \": \" + message))\n                if stop:\n                    break\n        return delivered\n",
+  "explanation": "This is the plain form of the pattern: each handler decides for itself whether the message is its business, and a handler may also decide that nobody after it should see the message. Two separate switches, `handled` and `stop`, are easy to blur; the important line is that **only a logger that handled the message can stop the chain**. A strict `ERROR` logger with `stop=True` must let an `INFO` message fall through to the next link.\n\nValidation sits in `add` and `log` so a typo such as `\"info\"` fails where it is written instead of silently matching nothing."
+}
