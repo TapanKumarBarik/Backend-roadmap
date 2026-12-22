@@ -1,0 +1,441 @@
+{
+  "title": "OOP interview: classes, objects, constructors and lifetime",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/02-classes-objects-constructors-and-lifetime/README.md",
+  "description": "Class versus object, two-phase construction, constructor chaining, factories, and releasing resources deterministically.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the difference between a class and an object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class is the blueprint, an object is one instance with its own state"
+        },
+        {
+          "id": "b",
+          "text": "They are the same thing"
+        },
+        {
+          "id": "c",
+          "text": "An object is the blueprint"
+        },
+        {
+          "id": "d",
+          "text": "A class exists only at runtime"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One class, many objects, each with its own field values."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "`class Cart: items = []` then two carts call `add`. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each cart has its own list"
+        },
+        {
+          "id": "b",
+          "text": "Both carts share one list, because it belongs to the class"
+        },
+        {
+          "id": "c",
+          "text": "Python raises an error"
+        },
+        {
+          "id": "d",
+          "text": "The second add is ignored"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Create the list in `__init__` so every object gets its own."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the two phases of constructing an object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compile, then link"
+        },
+        {
+          "id": "b",
+          "text": "Import, then export"
+        },
+        {
+          "id": "c",
+          "text": "Allocation, then initialization"
+        },
+        {
+          "id": "d",
+          "text": "Read, then write"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In Python `__new__` allocates and `__init__` initializes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is calling an overridable method from a base constructor risky?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The subclass override runs before the subclass fields are set"
+        },
+        {
+          "id": "b",
+          "text": "It is slower"
+        },
+        {
+          "id": "c",
+          "text": "It is a syntax error"
+        },
+        {
+          "id": "d",
+          "text": "It deletes the object"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Our example printed `name is not set yet`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is constructor chaining?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling many objects in a row"
+        },
+        {
+          "id": "b",
+          "text": "One constructor delegating to another to avoid repeating setup"
+        },
+        {
+          "id": "c",
+          "text": "Constructors in different files"
+        },
+        {
+          "id": "d",
+          "text": "A constructor that never ends"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`this(...)` in C#, `super().__init__` or defaults in Python."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why make a constructor private and add a static factory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make it faster"
+        },
+        {
+          "id": "b",
+          "text": "To hide the class name"
+        },
+        {
+          "id": "c",
+          "text": "To control how and when instances are created and to name the intent"
+        },
+        {
+          "id": "d",
+          "text": "Python requires it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`HttpRequest.authenticated(token)` reads better than a flag argument."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does it mean to leak `this`/`self` in a constructor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Handing out a reference before construction finishes"
+        },
+        {
+          "id": "b",
+          "text": "Forgetting to call super"
+        },
+        {
+          "id": "c",
+          "text": "Using too much memory"
+        },
+        {
+          "id": "d",
+          "text": "Printing the object"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Another thread or callback may see a half-built object."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why avoid heavy I/O in a constructor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Constructors cannot print"
+        },
+        {
+          "id": "b",
+          "text": "It can fail, block, and cannot be awaited; use a factory instead"
+        },
+        {
+          "id": "c",
+          "text": "Constructors must be short by law"
+        },
+        {
+          "id": "d",
+          "text": "It uses more RAM"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An async factory can `await` and report errors cleanly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Does garbage collection release files and sockets deterministically?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, immediately after the last use"
+        },
+        {
+          "id": "b",
+          "text": "Yes, at the end of each line"
+        },
+        {
+          "id": "c",
+          "text": "Only in C#"
+        },
+        {
+          "id": "d",
+          "text": "No, use `with`/`using` or an explicit close"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "GC reclaims memory at an unpredictable time; resources need deterministic cleanup."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you not rely on `__del__` for critical cleanup?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It may run late, in any order, or never"
+        },
+        {
+          "id": "b",
+          "text": "It is deprecated syntax"
+        },
+        {
+          "id": "c",
+          "text": "It is always called twice"
+        },
+        {
+          "id": "d",
+          "text": "It cannot access self"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use a context manager for anything that must be released."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a context manager (`with`) guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The body never raises"
+        },
+        {
+          "id": "b",
+          "text": "The exit code runs even when the body raises"
+        },
+        {
+          "id": "c",
+          "text": "The object is copied"
+        },
+        {
+          "id": "d",
+          "text": "The GC runs first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It is the Python form of C#'s `using`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a singleton via `__new__` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Blocks subclassing"
+        },
+        {
+          "id": "b",
+          "text": "Creates one instance per thread"
+        },
+        {
+          "id": "c",
+          "text": "Returns the same instance every time the class is called"
+        },
+        {
+          "id": "d",
+          "text": "Deletes old instances"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Allocation is where identity is decided."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which is a value that belongs to the object, not the class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A field set in `__init__` as `self.items`"
+        },
+        {
+          "id": "b",
+          "text": "`items = []` in the class body"
+        },
+        {
+          "id": "c",
+          "text": "A module constant"
+        },
+        {
+          "id": "d",
+          "text": "A `@staticmethod`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Per-object state is bound to `self`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A bounded object pool with a private constructor protects what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The method names"
+        },
+        {
+          "id": "b",
+          "text": "The limit on how many instances ever exist"
+        },
+        {
+          "id": "c",
+          "text": "The import order"
+        },
+        {
+          "id": "d",
+          "text": "The garbage collector"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only the pool can create instances, so the limit holds."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a default argument like `def f(x, items=[])` a bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "Only in C#"
+        },
+        {
+          "id": "c",
+          "text": "When it is mutated, because the same list is reused across calls"
+        },
+        {
+          "id": "d",
+          "text": "When x is an int"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use `None` and create the list inside the function."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview answer shape for 'how are objects created?'",
+      "options": [
+        {
+          "id": "a",
+          "text": "Allocate, initialize to a valid state, then publish the reference"
+        },
+        {
+          "id": "b",
+          "text": "Declare, compile, run"
+        },
+        {
+          "id": "c",
+          "text": "Import, call, return"
+        },
+        {
+          "id": "d",
+          "text": "Copy, paste, rename"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Invariants are established before the reference escapes."
+    }
+  ]
+}

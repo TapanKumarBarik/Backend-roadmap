@@ -10,6 +10,78 @@
 > [!TIP]
 > **The One Rule of Object Lifetime:** Object construction is a strict two-phase contract: **allocation** reserves memory and establishes type identity, while **initialization** validates and binds state to enforce invariants before a reference escapes. Never leak references (`this` / `self`) before initialization finishes, and never delegate cleanup to non-deterministic garbage collector finalizers (`__del__` / `~Class()`)—always manage critical unmanaged resources deterministically using disposal scopes (`using` / `with`).
 
+> [!sixty]
+> 1. A **class** is the blueprint; an **object** is one instance with its own field values.
+> 2. Construction has two phases: **allocate**, then **initialize** to a valid state before the reference escapes.
+> 3. State that belongs to each object goes on `self` in `__init__`; a list in the class body is shared by all.
+> 4. Never call an overridable method or leak `self` from a constructor; use a factory for I/O.
+> 5. The garbage collector frees memory, not files or sockets: release those with `with` / `using`.
+
+---
+
+## A puzzle: the cart everyone shared
+
+Two customers each get their own `Cart`. One adds a TV. What does the other customer's cart hold, and what happens when a base constructor calls a method the subclass overrides?
+
+```python
+class SharedCart:
+    items = []                      # one list, owned by the CLASS
+
+    def add(self, item):
+        self.items.append(item)
+
+
+a, b = SharedCart(), SharedCart()
+a.add("tv")
+print(b.items, a.items is b.items)
+
+
+class Cart:
+    def __init__(self):
+        self.items = []             # a new list for every OBJECT
+
+    def add(self, item):
+        self.items.append(item)
+
+
+c, d = Cart(), Cart()
+c.add("tv")
+print(d.items, c.items is d.items)
+
+
+class Base:
+    def __init__(self):
+        self.describe()             # calls an overridable method too early
+
+    def describe(self):
+        print("base")
+
+
+class Child(Base):
+    def __init__(self):
+        super().__init__()
+        self.name = "child"
+
+    def describe(self):
+        print("name is", getattr(self, "name", "not set yet"))
+
+
+Child()
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['tv'] True
+[] False
+name is not set yet
+```
+
+`items = []` in the class body creates **one list owned by the class**, so `a` and `b` share it (`a.items is b.items` is `True`). Creating the list in `__init__` gives every object its own. The last line shows the second trap: the base constructor ran `describe()` before `Child.__init__` set `name`, so the override saw a half-built object. Initialize fields first, and keep overridable calls out of constructors.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -698,6 +770,19 @@ You use private constructors in three major architectural scenarios:
 Do not rely on the finalizer or `__del__`; timing is non-deterministic. Implement `IDisposable` + `using` in C#, or `__enter__`/`__exit__` + `with` in Python, so cleanup runs at a known point even when exceptions happen.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Server Config Builder](/practice/code/lld-config-builder/):** build a valid object step by step and fail on a bad one (construction and validation).
+- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose what to create in one place instead of at every call site (factories).
+- **[Notification Builder](/practice/code/notification-builder/):** a chained construction with defaults (chaining).
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** decide when an instance is created and shared (object lifetime).
+
+For more practice, take the full quiz set [OOP interview: classes, objects, constructors and lifetime](/practice/quiz/lld-oop-classes-objects-lifetime/) (16 questions).
 
 ---
 
