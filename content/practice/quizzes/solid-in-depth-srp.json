@@ -1,0 +1,441 @@
+{
+  "title": "SOLID in depth: single responsibility",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/01-single-responsibility-principle/README.md",
+  "description": "One class, one reason to change.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does SRP say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class has one method"
+        },
+        {
+          "id": "b",
+          "text": "A class has one reason to change"
+        },
+        {
+          "id": "c",
+          "text": "A class has one field"
+        },
+        {
+          "id": "d",
+          "text": "A class is small"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reason, not size."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What was wrong with the invoice class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It computed, saved and rendered"
+        },
+        {
+          "id": "b",
+          "text": "It was long"
+        },
+        {
+          "id": "c",
+          "text": "It was public"
+        },
+        {
+          "id": "d",
+          "text": "It was a loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Three reasons."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the three reasons?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Name, age, size"
+        },
+        {
+          "id": "b",
+          "text": "Read, write, print"
+        },
+        {
+          "id": "c",
+          "text": "Business rule, storage, presentation"
+        },
+        {
+          "id": "d",
+          "text": "Class, object, method"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Different actors."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did both designs print?",
+      "options": [
+        {
+          "id": "a",
+          "text": "TOTAL: 100"
+        },
+        {
+          "id": "b",
+          "text": "TOTAL: 250"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same output."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does SRP change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The result"
+        },
+        {
+          "id": "b",
+          "text": "The speed"
+        },
+        {
+          "id": "c",
+          "text": "The language"
+        },
+        {
+          "id": "d",
+          "text": "What you must edit when something changes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Not behaviour."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a reason to change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A line of code"
+        },
+        {
+          "id": "b",
+          "text": "A method"
+        },
+        {
+          "id": "c",
+          "text": "A test"
+        },
+        {
+          "id": "d",
+          "text": "A person or need that asks for a change"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An actor."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which change would hit only the repository?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changing a discount"
+        },
+        {
+          "id": "b",
+          "text": "Changing the layout"
+        },
+        {
+          "id": "c",
+          "text": "Switching the database"
+        },
+        {
+          "id": "d",
+          "text": "Renaming the invoice"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Storage."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the cost of mixing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slower code"
+        },
+        {
+          "id": "b",
+          "text": "More memory"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "A change in one area risks breaking another"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Coupling."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does the split help testing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No tests needed"
+        },
+        {
+          "id": "b",
+          "text": "Each piece is tested alone"
+        },
+        {
+          "id": "c",
+          "text": "Slower tests"
+        },
+        {
+          "id": "d",
+          "text": "More mocks always"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unit tests."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Is a class with ten methods always bad?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, if they share one reason"
+        },
+        {
+          "id": "b",
+          "text": "Always"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "Only in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Cohesion."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is over-splitting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One class"
+        },
+        {
+          "id": "b",
+          "text": "A mixin"
+        },
+        {
+          "id": "c",
+          "text": "A module"
+        },
+        {
+          "id": "d",
+          "text": "Many tiny classes with no distinct reasons"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Noise."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is cohesion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How big it is"
+        },
+        {
+          "id": "b",
+          "text": "How fast it is"
+        },
+        {
+          "id": "c",
+          "text": "How closely the parts of a class belong together"
+        },
+        {
+          "id": "d",
+          "text": "How private it is"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "SRP's relative."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where would formatting go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A separate function or class"
+        },
+        {
+          "id": "b",
+          "text": "Inside Invoice"
+        },
+        {
+          "id": "c",
+          "text": "In the database"
+        },
+        {
+          "id": "d",
+          "text": "In a test only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Presentation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a repository do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Saves and loads"
+        },
+        {
+          "id": "b",
+          "text": "Computes totals"
+        },
+        {
+          "id": "c",
+          "text": "Draws pages"
+        },
+        {
+          "id": "d",
+          "text": "Sends mail"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Storage."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a smell of an SRP violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A short name"
+        },
+        {
+          "id": "b",
+          "text": "A private field"
+        },
+        {
+          "id": "c",
+          "text": "The class name contains 'And' or 'Manager'"
+        },
+        {
+          "id": "d",
+          "text": "A docstring"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A hint, not proof."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One class one method"
+        },
+        {
+          "id": "b",
+          "text": "One class, one reason to change; split by who asks for changes"
+        },
+        {
+          "id": "c",
+          "text": "Small classes always"
+        },
+        {
+          "id": "d",
+          "text": "Split everything"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show the invoice."
+    }
+  ]
+}

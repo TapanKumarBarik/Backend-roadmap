@@ -2,6 +2,67 @@
 
 # 29.3 · Tell, Don't Ask & Hiding Representation
 
+> [!sixty]
+> 1. **Ask**: the caller reads fields and decides. **Tell**: the caller says what it wants and the object decides.
+> 2. Rules scattered across callers get copied wrong; rules inside the object exist once.
+> 3. Hide the representation: callers should not know whether a balance is cents, a decimal or a ledger.
+> 4. The **Law of Demeter**: talk to your direct collaborators, not to their internals.
+> 5. Expose behaviour (`pay`) and read-only facts (`balance`), not raw setters.
+
+---
+
+## A puzzle: a wallet that anyone could set to minus five
+
+An ask-style wallet lets a caller check and subtract the balance. A tell-style wallet has `pay()`. What do they show, and what can a careless caller do to each?
+
+```python
+class AskWallet:
+    def __init__(self, cents):
+        self.cents = cents
+
+
+def ask_style(w, price):                   # the caller reads state and decides
+    if w.cents >= price:
+        w.cents -= price
+        return True
+    return False
+
+
+class TellWallet:
+    def __init__(self, cents):
+        self._cents = cents
+
+    def pay(self, price):                  # the object decides for itself
+        if price > self._cents:
+            return False
+        self._cents -= price
+        return True
+
+    @property
+    def balance(self):
+        return self._cents
+
+
+a, t = AskWallet(100), TellWallet(100)
+print(ask_style(a, 30), a.cents, t.pay(30), t.balance)
+a.cents = -5                               # any caller can break the rule
+print(a.cents)
+print(t.pay(1000), t.balance)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True 70 True 70
+-5
+False 70
+```
+
+The ask-style code works while every caller remembers the rule, but `a.cents = -5` goes through because the field is public. The tell-style wallet refuses `pay(1000)` itself and the balance stays `70`: the rule exists in one place and cannot be skipped. Callers say what they want; the wallet decides whether it is allowed.
+
+</details>
+
 ## 9. Tell, don't ask, and the Law of Demeter
 
 ### Tell, don't ask
@@ -303,6 +364,18 @@ flowchart TD
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Wallet: Tell, Don't Ask](/practice/code/wallet-tell-dont-ask/):** move the rule into the wallet.
+- **[Anemic to Rich: An Order That Owns Its Rules](/practice/code/rich-order-lifecycle/):** give an order its own behaviour.
+- **[Order Status Door](/practice/code/order-status-door/):** status changes through one door.
+- **[Shopping Cart Class](/practice/code/lld-shopping-cart/):** a cart that guards itself.
+
+For more practice, take the full quiz set [OOP pillar 1: tell, don't ask and hiding representation](/practice/quiz/oop-encapsulation-tell-dont-ask/) (16 questions).
 
 ---
 

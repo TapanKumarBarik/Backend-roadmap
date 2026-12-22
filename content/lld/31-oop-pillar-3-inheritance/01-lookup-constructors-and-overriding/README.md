@@ -2,6 +2,62 @@
 
 # 31.1 · Lookup, Constructors & Overriding
 
+> [!sixty]
+> 1. Python looks up an attribute on the object, then each class in the **MRO** order.
+> 2. A child class that defines `__init__` must call `super().__init__()` or the parent setup never runs.
+> 3. An override replaces the parent method; `super().method()` extends it instead.
+> 4. Setting a name on an instance shadows the class value for that instance only.
+> 5. `Child.__mro__` shows the exact lookup order.
+
+---
+
+## A puzzle: the parent setup that never ran
+
+A child forgets to call `super().__init__()`. It prints values from class and instance, then shadows `kind` on one instance. What shows up?
+
+```python
+class Base:
+    kind = "base"
+
+    def __init__(self):
+        self.base_ready = True
+
+    def hello(self):
+        return "base hello"
+
+
+class Child(Base):
+    kind = "child"
+
+    def __init__(self):
+        self.child_ready = True            # forgot super().__init__()
+
+    def hello(self):
+        return "child hello > " + super().hello()
+
+
+c = Child()
+print(c.kind, Base.kind, c.hello())
+print(hasattr(c, "base_ready"), hasattr(c, "child_ready"))
+c.kind = "instance"
+print(c.kind, Child.kind)
+print([k.__name__ for k in Child.__mro__])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+child base child hello > base hello
+False True
+instance child
+['Child', 'Base', 'object']
+```
+
+The child reports `child` for `kind` while `Base.kind` is still `base`, and `hello()` joins both messages through `super()`. Because `__init__` skipped the parent, `base_ready` was never set (`False True`). Setting `c.kind = "instance"` changes only that object (`instance child`). The lookup order is `['Child', 'Base', 'object']`.
+
+</details>
+
 ## 1. Roadmap
 
 Here is the path through this chapter. Each step builds on the one before it.
@@ -521,6 +577,18 @@ Prefer `isinstance` to `type(x) is ...` because it respects subclasses. And if y
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a chain of constructors and methods.
+- **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** extend the parent with super().
+- **[Multiple Inheritance and MRO](/practice/code/oop-multiple-inheritance-mro/):** read the lookup order.
+- **[Employees and Payroll](/practice/code/oop-employee-payroll/):** override one method in subclasses.
+
+For more practice, take the full quiz set [OOP pillar 3: lookup, constructors and overriding](/practice/quiz/oop-inheritance-lookup-constructors/) (16 questions).
 
 ---
 

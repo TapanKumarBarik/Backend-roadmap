@@ -2,6 +2,68 @@
 
 # 32.1 · Concepts & Side-by-Side Polymorphic Code
 
+> [!sixty]
+> 1. **Polymorphism**: the same call (`shape.area()`) does the right thing for each kind of object.
+> 2. Python uses **duck typing**: if it has the method, it works; no common base is needed.
+> 3. A function written once (`total_area`) keeps working when a new type appears.
+> 4. Built-ins are polymorphic too: `len()` works on strings, lists and dicts.
+> 5. The opposite smell is an `if isinstance` ladder in the caller.
+
+---
+
+## A puzzle: adding a shape without touching the caller
+
+`total_area` sums `s.area()` for circles and rectangles. A triangle class is added later. What happens, and what does `len` do on different objects?
+
+```python
+class Circle:
+    def __init__(self, r):
+        self.r = r
+
+    def area(self):
+        return round(3.14159 * self.r ** 2, 2)
+
+
+class Rect:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+
+    def area(self):
+        return self.w * self.h
+
+
+def total_area(shapes):
+    return sum(s.area() for s in shapes)          # no type checks
+
+
+print(total_area([Circle(1), Rect(2, 3)]))
+
+
+class Triangle:                                     # new type: total_area unchanged
+    def __init__(self, b, h):
+        self.b, self.h = b, h
+
+    def area(self):
+        return self.b * self.h / 2
+
+
+print(total_area([Circle(1), Rect(2, 3), Triangle(4, 5)]))
+print(len("abc"), len([1, 2]), len({1: 2}))        # len() is polymorphic too
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+9.14
+19.14
+3 2 1
+```
+
+The first total is `9.14` (3.14 + 6). Adding `Triangle` required no change to `total_area`; the total becomes `19.14`. The function relied only on the `area()` method, not on the type. `len("abc")`, `len([1, 2])` and `len({1: 2})` print `3 2 1`: one built-in, three different objects.
+
+</details>
+
 ## The smell: the `if/elif` ladder
 
 Prompt: *"Add a Black Friday discount without touching checkout."*
@@ -781,6 +843,18 @@ Beep / Hello!
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Shapes with Polymorphism](/practice/code/shapes-polymorphism/):** one call, many shapes.
+- **[Animal Sounds](/practice/code/oop-animal-sounds/):** the classic polymorphic call.
+- **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** behaviour chosen by the object.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** one call, many channels.
+
+For more practice, take the full quiz set [OOP pillar 4: polymorphism concepts and code](/practice/quiz/oop-polymorphism-concepts/) (16 questions).
 
 ---
 

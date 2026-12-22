@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 3: diamond, mixins and C# inheritance",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/31-oop-pillar-3-inheritance/02-diamond-mixins-and-csharp-inheritance/README.md",
+  "description": "Mixins add one ability; the C3 order resolves a diamond.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a mixin?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database"
+        },
+        {
+          "id": "b",
+          "text": "A full application"
+        },
+        {
+          "id": "c",
+          "text": "A small class that adds one ability"
+        },
+        {
+          "id": "d",
+          "text": "An interface only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Not used on its own."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the diamond problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two classes with one name"
+        },
+        {
+          "id": "b",
+          "text": "Two parents share a grandparent, so which one wins is unclear"
+        },
+        {
+          "id": "c",
+          "text": "A file cycle"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python solves it with C3."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does C3 guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Random order"
+        },
+        {
+          "id": "b",
+          "text": "A single consistent order where a class precedes its parents"
+        },
+        {
+          "id": "c",
+          "text": "Alphabetical order"
+        },
+        {
+          "id": "d",
+          "text": "Newest first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each class appears once."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What was the diamond output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "B>A"
+        },
+        {
+          "id": "b",
+          "text": "C>B>A"
+        },
+        {
+          "id": "c",
+          "text": "A>B>C"
+        },
+        {
+          "id": "d",
+          "text": "B>C>A"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "B, then C, then A."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does A run only once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A is cached"
+        },
+        {
+          "id": "b",
+          "text": "A is a mixin"
+        },
+        {
+          "id": "c",
+          "text": "Python skips it"
+        },
+        {
+          "id": "d",
+          "text": "super() follows the MRO, not each parent separately"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cooperative calls."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the MRO of User(LogMixin, SaveMixin)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "User, SaveMixin, LogMixin, object"
+        },
+        {
+          "id": "b",
+          "text": "User, LogMixin, SaveMixin, object"
+        },
+        {
+          "id": "c",
+          "text": "LogMixin, User, object"
+        },
+        {
+          "id": "d",
+          "text": "object, User"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Left to right."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many base classes may a C# class have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two"
+        },
+        {
+          "id": "b",
+          "text": "Any number"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "One"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Plus any number of interfaces."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a C# interface carry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Instance fields"
+        },
+        {
+          "id": "b",
+          "text": "Constructors"
+        },
+        {
+          "id": "c",
+          "text": "Private data"
+        },
+        {
+          "id": "d",
+          "text": "A contract with no state"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "So no state diamond."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `type(self).__name__` give in the log?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mixin name"
+        },
+        {
+          "id": "b",
+          "text": "The module"
+        },
+        {
+          "id": "c",
+          "text": "The runtime class name"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "'User'."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is a mixin a bad idea?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When it needs hidden state from the host class"
+        },
+        {
+          "id": "b",
+          "text": "When it is small"
+        },
+        {
+          "id": "c",
+          "text": "When it logs"
+        },
+        {
+          "id": "d",
+          "text": "When it has one method"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tight coupling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `getattr(self, 'logs', [])` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reads logs or uses an empty list"
+        },
+        {
+          "id": "b",
+          "text": "Creates a class"
+        },
+        {
+          "id": "c",
+          "text": "Deletes logs"
+        },
+        {
+          "id": "d",
+          "text": "Raises"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Safe default."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is cooperative inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No class calls super"
+        },
+        {
+          "id": "b",
+          "text": "Only the child calls it"
+        },
+        {
+          "id": "c",
+          "text": "Every class calls super() so the whole chain runs"
+        },
+        {
+          "id": "d",
+          "text": "Classes use globals"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each plays its part."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a safer alternative to deep trees?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More subclasses"
+        },
+        {
+          "id": "b",
+          "text": "Globals"
+        },
+        {
+          "id": "c",
+          "text": "Composition"
+        },
+        {
+          "id": "d",
+          "text": "Copying code"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Has-a instead of is-a."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `D.__mro__` list first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "D"
+        },
+        {
+          "id": "b",
+          "text": "A"
+        },
+        {
+          "id": "c",
+          "text": "object"
+        },
+        {
+          "id": "d",
+          "text": "B"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A class comes before its parents."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you resolve a clash between two parents' methods?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete one parent"
+        },
+        {
+          "id": "b",
+          "text": "Order the bases or define the method in the child"
+        },
+        {
+          "id": "c",
+          "text": "Rename the module"
+        },
+        {
+          "id": "d",
+          "text": "Use eval"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Make the choice explicit."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mixins add one ability; C3 gives one lookup order so a diamond runs each class once"
+        },
+        {
+          "id": "b",
+          "text": "Diamonds crash Python"
+        },
+        {
+          "id": "c",
+          "text": "Mixins are interfaces"
+        },
+        {
+          "id": "d",
+          "text": "C# has the same diamond"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Show B>C>A."
+    }
+  ]
+}

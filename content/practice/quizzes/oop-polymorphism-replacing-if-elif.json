@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 4: diagrams and replacing if/elif",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/32-oop-pillar-4-polymorphism/02-diagrams-and-replacing-if-elif/README.md",
+  "description": "Turning a type ladder into classes or a table of rules.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is wrong with a long if/elif on type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "It is private"
+        },
+        {
+          "id": "c",
+          "text": "It is long only"
+        },
+        {
+          "id": "d",
+          "text": "It must be edited for every new type"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Violates Open/Closed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What replaces the ladder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More branches"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "Classes with one method or a table of rules"
+        },
+        {
+          "id": "d",
+          "text": "A comment"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both extend by adding."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How is `member` added to the table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One new dict entry"
+        },
+        {
+          "id": "b",
+          "text": "A new branch"
+        },
+        {
+          "id": "c",
+          "text": "A new file"
+        },
+        {
+          "id": "d",
+          "text": "A new loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`RULES['member'] = 0.9`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the student price show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100.0"
+        },
+        {
+          "id": "b",
+          "text": "70.0"
+        },
+        {
+          "id": "c",
+          "text": "50.0"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "100 x 0.5."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens for an unknown key `vip`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KeyError, so the caller sees it"
+        },
+        {
+          "id": "b",
+          "text": "It returns the base"
+        },
+        {
+          "id": "c",
+          "text": "It returns 0"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fail loudly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is silently returning the base price risky?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "A missing rule goes unnoticed"
+        },
+        {
+          "id": "c",
+          "text": "It is cheap"
+        },
+        {
+          "id": "d",
+          "text": "It is shorter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hidden bugs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a ladder fine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "For classes"
+        },
+        {
+          "id": "d",
+          "text": "For two or three stable cases"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Do not over-engineer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When are classes better than a table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When values are numbers"
+        },
+        {
+          "id": "b",
+          "text": "When there are two keys"
+        },
+        {
+          "id": "c",
+          "text": "When each case needs its own data or behaviour"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Richer variation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a UML diagram show overriding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A dotted line"
+        },
+        {
+          "id": "b",
+          "text": "A circle"
+        },
+        {
+          "id": "c",
+          "text": "A table"
+        },
+        {
+          "id": "d",
+          "text": "The method appears in the parent and the child"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The child's version wins."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global"
+        },
+        {
+          "id": "b",
+          "text": "An interchangeable object that holds one rule"
+        },
+        {
+          "id": "c",
+          "text": "A singleton"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pick one at runtime."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `RULES.get(kind)` allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "A custom default instead of KeyError"
+        },
+        {
+          "id": "c",
+          "text": "Sorting"
+        },
+        {
+          "id": "d",
+          "text": "Copying"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "But decide on purpose."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should the unknown case do for payments?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Charge anyway"
+        },
+        {
+          "id": "b",
+          "text": "Refuse clearly"
+        },
+        {
+          "id": "c",
+          "text": "Charge zero"
+        },
+        {
+          "id": "d",
+          "text": "Guess"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Never guess with money."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What changes in the caller when a rule is added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new if"
+        },
+        {
+          "id": "b",
+          "text": "A new import"
+        },
+        {
+          "id": "c",
+          "text": "A rewrite"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is the goal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does base * 0.7 mean here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 30% discount"
+        },
+        {
+          "id": "b",
+          "text": "A 70% discount"
+        },
+        {
+          "id": "c",
+          "text": "A tax"
+        },
+        {
+          "id": "d",
+          "text": "A bonus"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "You pay 70%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where do the rules live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Together in one registry or in their classes"
+        },
+        {
+          "id": "b",
+          "text": "Scattered in callers"
+        },
+        {
+          "id": "c",
+          "text": "In comments"
+        },
+        {
+          "id": "d",
+          "text": "In tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One place."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add more elif"
+        },
+        {
+          "id": "b",
+          "text": "Use isinstance"
+        },
+        {
+          "id": "c",
+          "text": "Replace a type ladder with classes or a rule table so new cases are added, not edited in"
+        },
+        {
+          "id": "d",
+          "text": "Hard-code prices"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show the KeyError."
+    }
+  ]
+}

@@ -16,6 +16,83 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [SOLID Refactoring Drills (Python PDF)](/notes/lld-study-pack/solid-06-solid-refactoring-drills.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
 
+> [!sixty]
+> 1. Start with one class that prices, discounts and stores an order.
+> 2. **SRP**: split pricing and storage.
+> 3. **OCP**: replace the discount ladder with a table of rules.
+> 4. **DIP**: let the order service receive pricing and storage instead of creating them.
+> 5. Check that the old and new code give the same answers before you celebrate.
+
+---
+
+## A puzzle: the same order before and after the refactor
+
+An order class does pricing, discount and storage in one method. The refactored version has a pricing class, a store and a service that receives both. A new discount is added afterwards. What do the totals show?
+
+```python
+class OrderGod:
+    def __init__(self):
+        self.rows = []
+
+    def place(self, price, qty, kind):
+        total = price * qty
+        if kind == "ten":
+            total = total * 90 // 100
+        elif kind == "half":
+            total = total // 2
+        self.rows.append(total)
+        return f"order total {total}"
+
+
+DISCOUNTS = {"none": lambda t: t, "ten": lambda t: t * 90 // 100, "half": lambda t: t // 2}
+
+
+class Pricing:                                    # SRP + OCP
+    def total(self, price, qty, kind="none"):
+        return DISCOUNTS[kind](price * qty)
+
+
+class Store:                                      # SRP: storage
+    def __init__(self):
+        self.rows = []
+
+    def save(self, total):
+        self.rows.append(total)
+
+
+class OrderService:                               # DIP: collaborators injected
+    def __init__(self, pricing, store):
+        self.pricing, self.store = pricing, store
+
+    def place(self, price, qty, kind="none"):
+        total = self.pricing.total(price, qty, kind)
+        self.store.save(total)
+        return f"order total {total}"
+
+
+print(OrderGod().place(100, 3, "ten"))
+store = Store()
+svc = OrderService(Pricing(), store)
+print(svc.place(100, 3, "ten"), svc.place(100, 3, "half"), store.rows)
+DISCOUNTS["fifth"] = lambda t: t * 80 // 100
+print(svc.place(100, 3, "fifth"))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+order total 270
+order total 270 order total 150 [270, 150]
+order total 240
+```
+
+Both give `order total 270` for three items at 100 with ten percent off. With the new service, `half` gives `150`, and the store holds `[270, 150]`. Adding a `fifth` rule (80%) later needs one new dictionary entry and gives `240`; no existing class changes. Same behaviour, but each change now lands in one place.
+
+</details>
+
+---
+
 ---
 
 ## 1. Roadmap
@@ -431,6 +508,19 @@ public sealed class CheckoutService
         _rules.TryGetValue(tier, out var rule) ? rule.Apply(subtotal) : subtotal;
 }
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID SRP: Split Invoice Calculation, Storage & Formatting](/practice/code/python-solid-srp-invoice-split/):** split responsibilities.
+- **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** extend by registering.
+- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** inject a port.
+- **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** all three together.
+
+For more practice, take the full quiz set [SOLID in depth: refactoring drills](/practice/quiz/solid-in-depth-refactoring-drills/) (16 questions).
+
+---
 
 ---
 

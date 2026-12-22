@@ -2,6 +2,73 @@
 
 # 30.2 · Designing Abstractions & Dependency Inversion
 
+> [!sixty]
+> 1. **Dependency inversion**: high-level code depends on an abstraction it owns, and details implement it.
+> 2. The service says "I need something that can `send`", not "I need SMTP".
+> 3. Inject the implementation from outside, so a fake can replace it in tests.
+> 4. Design the abstraction from the **caller's needs**, not from one vendor's API.
+> 5. Do not abstract until there is a second implementation or a test that needs a fake.
+
+---
+
+## A puzzle: one service, three notifiers
+
+An order service receives a notifier. It is wired with email, then SMS, then a fake. What happens each time?
+
+```python
+class Notifier:                            # the abstraction owned by the high-level code
+    def send(self, to, text):
+        raise NotImplementedError
+
+
+class EmailNotifier(Notifier):
+    def send(self, to, text):
+        return f"email to {to}: {text}"
+
+
+class SmsNotifier(Notifier):
+    def send(self, to, text):
+        return f"sms to {to}: {text}"
+
+
+class OrderService:                        # depends on the abstraction, not a vendor
+    def __init__(self, notifier):
+        self.notifier = notifier
+
+    def place(self, user):
+        return self.notifier.send(user, "order placed")
+
+
+print(OrderService(EmailNotifier()).place("ann"))
+print(OrderService(SmsNotifier()).place("ann"))
+
+
+class FakeNotifier(Notifier):
+    def __init__(self):
+        self.sent = []
+
+    def send(self, to, text):
+        self.sent.append((to, text))
+
+
+fake = FakeNotifier()
+OrderService(fake).place("bob")
+print(fake.sent)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+email to ann: order placed
+sms to ann: order placed
+[('bob', 'order placed')]
+```
+
+The same `OrderService` code produces an email message, then an SMS message, then records the call in the fake (`[('bob', 'order placed')]`). The service never names a vendor class and never changes. The abstraction (`Notifier.send`) is owned by the service side, and each implementation adapts to it.
+
+</details>
+
 ## 6. Designing a good abstraction
 
 ### 6.1 Five habits
@@ -370,6 +437,18 @@ A useful rule: **wait for the second real case**. One example tells you nothing 
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on an injected port.
+- **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** inject collaborators.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** dispatch through an abstraction.
+- **[Billing Service: Injected Gateway, Retries, Idempotency Key](/practice/code/constructor-injection-billing/):** inject a gateway.
+
+For more practice, take the full quiz set [OOP pillar 2: designing abstractions and dependency inversion](/practice/quiz/oop-abstraction-designing-dip/) (16 questions).
 
 ---
 

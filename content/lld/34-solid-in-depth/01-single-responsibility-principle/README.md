@@ -16,6 +16,76 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [Single Responsibility Principle (Python PDF)](/notes/lld-study-pack/solid-01-single-responsibility-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
 
+> [!sixty]
+> 1. **SRP**: a class should have one reason to change.
+> 2. A class that computes, stores and formats changes whenever any of the three does.
+> 3. Split by reason: business rule, storage, presentation.
+> 4. A good split makes each piece testable on its own.
+> 5. Do not split just to have small classes; split when reasons differ.
+
+---
+
+## A puzzle: an invoice that did three jobs
+
+One class computes a total, saves it and renders it. The same work is done with three small pieces. What do both produce?
+
+```python
+class InvoiceGod:
+    def __init__(self, items):
+        self.items = items
+
+    def total(self):
+        return sum(p * q for p, q in self.items)
+
+    def save(self, db):
+        db.append(self.total())
+
+    def render(self):
+        return f"TOTAL: {self.total()}"
+
+
+class Invoice:                              # one reason to change: the business rule
+    def __init__(self, items):
+        self.items = items
+
+    def total(self):
+        return sum(p * q for p, q in self.items)
+
+
+class InvoiceRepository:                    # one reason to change: storage
+    def __init__(self):
+        self.rows = []
+
+    def save(self, invoice):
+        self.rows.append(invoice.total())
+
+
+def render(invoice):                        # one reason to change: presentation
+    return f"TOTAL: {invoice.total()}"
+
+
+items = [(100, 2), (50, 1)]
+db = []
+InvoiceGod(items).save(db)
+repo = InvoiceRepository()
+inv = Invoice(items)
+repo.save(inv)
+print(db, repo.rows, render(inv), InvoiceGod(items).render())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[250] [250] TOTAL: 250 TOTAL: 250
+```
+
+Both designs produce the same result: the god class saved `[250]` and printed `TOTAL: 250`, and the split version saved `[250]` and printed `TOTAL: 250`. SRP does not change what the code does; it changes **what must be edited** when the business rule, the database or the layout changes.
+
+</details>
+
+---
+
 ---
 
 ## 1. Roadmap
@@ -444,6 +514,19 @@ A controller method that parses the request, applies business rules, runs SQL an
 | Smells | Many unrelated constructor dependencies, merge conflicts between teams, tests that need many fakes |
 | Over-splitting | Tiny classes that always change together: merge them back |
 | Related | Cohesion (belongs together), shotgun surgery (the over-split cost) |
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID SRP: Split Invoice Calculation, Storage & Formatting](/practice/code/python-solid-srp-invoice-split/):** split a god class.
+- **[Design Smell Report](/practice/code/smell-report/):** spot the smells.
+- **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** pieces wired together.
+- **[Shopping Cart Class](/practice/code/lld-shopping-cart/):** a class with one job.
+
+For more practice, take the full quiz set [SOLID in depth: single responsibility](/practice/quiz/solid-in-depth-srp/) (16 questions).
+
+---
 
 ---
 

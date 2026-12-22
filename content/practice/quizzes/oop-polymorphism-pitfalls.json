@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 4: pitfalls and the spoken answer",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/32-oop-pillar-4-polymorphism/03-pitfalls-and-spoken-answer/README.md",
+  "description": "Type ladders that miss new types and overrides with a narrower signature.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What did the ladder return for a Bird?",
+      "options": [
+        {
+          "id": "a",
+          "text": "?"
+        },
+        {
+          "id": "b",
+          "text": "tweet"
+        },
+        {
+          "id": "c",
+          "text": "woof"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It never knew Bird."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What did `Bird().speak()` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "?"
+        },
+        {
+          "id": "b",
+          "text": "woof"
+        },
+        {
+          "id": "c",
+          "text": "..."
+        },
+        {
+          "id": "d",
+          "text": "tweet"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The object knew its own sound."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Birds are special"
+        },
+        {
+          "id": "b",
+          "text": "Ladders are fast"
+        },
+        {
+          "id": "c",
+          "text": "Behaviour belongs to the object, not a ladder"
+        },
+        {
+          "id": "d",
+          "text": "Python is dynamic"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Polymorphism."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What must an override accept?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fewer arguments"
+        },
+        {
+          "id": "b",
+          "text": "At least what the parent accepts"
+        },
+        {
+          "id": "c",
+          "text": "No arguments"
+        },
+        {
+          "id": "d",
+          "text": "Only positional"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same or wider."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What error did the narrow child raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KeyError"
+        },
+        {
+          "id": "b",
+          "text": "TypeError for an unexpected keyword argument"
+        },
+        {
+          "id": "c",
+          "text": "ValueError"
+        },
+        {
+          "id": "d",
+          "text": "IndexError"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "retries was refused."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which call worked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Child().save('d', retries=3)`"
+        },
+        {
+          "id": "b",
+          "text": "Both"
+        },
+        {
+          "id": "c",
+          "text": "Neither"
+        },
+        {
+          "id": "d",
+          "text": "`Base().save('d', retries=3)`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The child dropped retries."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does that break?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Imports"
+        },
+        {
+          "id": "b",
+          "text": "Speed"
+        },
+        {
+          "id": "c",
+          "text": "Printing"
+        },
+        {
+          "id": "d",
+          "text": "Substitutability"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A caller written for Base fails."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a safe override signature?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Same parameters, with extras optional"
+        },
+        {
+          "id": "b",
+          "text": "Fewer parameters"
+        },
+        {
+          "id": "c",
+          "text": "A renamed method"
+        },
+        {
+          "id": "d",
+          "text": "A static method"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`def save(self, data, retries=1, **extra)`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a type checker like mypy report here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "A speed warning"
+        },
+        {
+          "id": "c",
+          "text": "A style hint"
+        },
+        {
+          "id": "d",
+          "text": "An incompatible override"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Catch it early."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should a spoken answer start with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A long code dump"
+        },
+        {
+          "id": "b",
+          "text": "SOLID"
+        },
+        {
+          "id": "c",
+          "text": "A one-line definition"
+        },
+        {
+          "id": "d",
+          "text": "A joke"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Then an example."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a good example of polymorphism to give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global"
+        },
+        {
+          "id": "b",
+          "text": "Different shapes answering `area()`"
+        },
+        {
+          "id": "c",
+          "text": "A constant"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Short and clear."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a benefit to name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "New types without editing callers"
+        },
+        {
+          "id": "b",
+          "text": "Smaller files"
+        },
+        {
+          "id": "c",
+          "text": "Faster code"
+        },
+        {
+          "id": "d",
+          "text": "No tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Extensibility."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a pitfall to name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using classes"
+        },
+        {
+          "id": "b",
+          "text": "Using methods"
+        },
+        {
+          "id": "c",
+          "text": "Overrides that narrow the parent's contract"
+        },
+        {
+          "id": "d",
+          "text": "Using names"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "LSP."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Should callers branch on `type(x)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Avoid it; let the object decide"
+        },
+        {
+          "id": "b",
+          "text": "Always"
+        },
+        {
+          "id": "c",
+          "text": "Only in C#"
+        },
+        {
+          "id": "d",
+          "text": "Never use objects"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Leave variation to polymorphism."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is `NotImplementedError` for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A real error"
+        },
+        {
+          "id": "b",
+          "text": "A warning only"
+        },
+        {
+          "id": "c",
+          "text": "Marking a method subclasses must provide"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A contract."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use isinstance"
+        },
+        {
+          "id": "b",
+          "text": "The same call, each object's behaviour; keep overrides compatible with the parent"
+        },
+        {
+          "id": "c",
+          "text": "Narrow signatures"
+        },
+        {
+          "id": "d",
+          "text": "Overload by type"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show the TypeError."
+    }
+  ]
+}

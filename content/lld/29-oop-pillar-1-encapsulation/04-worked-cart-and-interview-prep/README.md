@@ -2,6 +2,75 @@
 
 # 29.4 · Worked Cart, Wallet Mini-Project & Interview Q&A
 
+> [!sixty]
+> 1. A cart owns its lines; callers add and remove only through methods.
+> 2. Store money as **integer cents** and compute the total from the lines.
+> 3. Reject bad input (`qty < 1`, negative price, removing more than exists).
+> 4. Return copies of internal data so editing the result cannot change the cart.
+> 5. Explain it in order: invariants, the methods that guard them, what is exposed.
+
+---
+
+## A puzzle: a cart that did not change when you edited its lines
+
+A cart takes lines for two products, removes some, and rejects an impossible removal. Then the caller edits the lines it was given. What do the totals show?
+
+```python
+class Cart:
+    def __init__(self):
+        self._lines = {}                   # sku -> [unit_cents, qty]
+
+    def add(self, sku, unit_cents, qty=1):
+        if qty < 1 or unit_cents < 0:
+            raise ValueError("bad line")
+        line = self._lines.setdefault(sku, [unit_cents, 0])
+        line[1] += qty
+
+    def remove(self, sku, qty=1):
+        if sku not in self._lines or qty > self._lines[sku][1]:
+            raise ValueError("cannot remove")
+        self._lines[sku][1] -= qty
+        if self._lines[sku][1] == 0:
+            del self._lines[sku]
+
+    @property
+    def total(self):
+        return sum(u * q for u, q in self._lines.values())
+
+    @property
+    def lines(self):
+        return {sku: tuple(v) for sku, v in self._lines.items()}
+
+
+c = Cart()
+c.add("pen", 150, 2)
+c.add("pad", 400)
+c.add("pen", 150)
+print(c.total, c.lines)
+c.remove("pen", 3)
+print(c.total, c.lines)
+try:
+    c.remove("pen")
+except ValueError as e:
+    print("rejected:", e)
+c.lines["pad"] = (0, 0)                    # a copy: the cart is unchanged
+print(c.total)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+850 {'pen': (150, 3), 'pad': (400, 1)}
+400 {'pad': (400, 1)}
+rejected: cannot remove
+400
+```
+
+Adding the pen twice merges into one line of quantity 3, so the total is `850` cents (`3 x 150 + 400`). After removing three pens the line disappears and the total is `400`. Removing a pen that is no longer there raises `cannot remove`. Editing the dict returned by `lines` changes nothing, because the cart returned a **copy**.
+
+</details>
+
 ## 15. Full worked example: a shopping `Cart`
 
 **Requirements (small):** add items (merging repeats), remove items, show the total, show the lines and history safely, and check out once.
@@ -588,6 +657,19 @@ When the object is a *value*: money, coordinates, dates, ids, ledger entries, co
 No. It protects against *invalid* state, not against *concurrent* access. Two threads can both pass a balance check before either subtracts. Thread safety needs a lock, an atomic operation or immutability, placed inside the class so callers cannot forget it. Encapsulation makes this possible because there is one place to put the lock.
 
 </details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Shopping Cart](/practice/code/shopping-cart/):** lines, totals and removal.
+- **[Shopping Cart Class](/practice/code/lld-shopping-cart/):** a cart class with rules.
+- **[Order with Lines](/practice/code/order-with-lines/):** lines owned by an order.
+- **[Bank Account With Overdraft and Freeze](/practice/code/lld-bank-account/):** another guarded object.
+
+For more practice, take the full quiz set [OOP pillar 1: worked cart and interview prep](/practice/quiz/oop-encapsulation-worked-cart/) (16 questions).
+
+---
 
 ---
 

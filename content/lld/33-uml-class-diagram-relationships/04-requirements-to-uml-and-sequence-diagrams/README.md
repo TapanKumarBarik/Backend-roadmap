@@ -2,6 +2,70 @@
 
 # 33.4 · Requirements to UML & Sequence Diagrams
 
+> [!sixty]
+> 1. Read the requirements: **nouns** become classes, **verbs** become methods, "has" becomes a relationship.
+> 2. Keep only what the requirements mention; extra classes are noise.
+> 3. A **sequence diagram** shows one scenario: who calls whom, in order.
+> 4. Class diagrams show structure; sequence diagrams show behaviour over time.
+> 5. Mermaid text can be generated from a simple model, so the diagram stays honest.
+
+---
+
+## A puzzle: a diagram generated from the requirements
+
+A small model lists classes, attributes, methods and "has" links for a library. A function turns it into Mermaid class syntax, and a list holds a borrow scenario. What is printed?
+
+```python
+requirements = {
+    "Library": {"attrs": [], "methods": ["lend", "return_book"], "has": ["Book", "Member"]},
+    "Book": {"attrs": ["title"], "methods": [], "has": []},
+    "Member": {"attrs": ["name"], "methods": ["borrow"], "has": []},
+}
+
+
+def to_mermaid(model):
+    lines = ["classDiagram"]
+    for name, spec in model.items():
+        lines.append(f"  class {name} {{")
+        lines += [f"    +{a}" for a in spec["attrs"]]
+        lines += [f"    +{m}()" for m in spec["methods"]]
+        lines.append("  }")
+    for name, spec in model.items():
+        for part in spec["has"]:
+            lines.append(f"  {name} o-- {part}")
+    return "\n".join(lines)
+
+
+print(to_mermaid(requirements))
+sequence = ["Member->Library: borrow(book)", "Library->Book: check_available()", "Book-->Library: ok", "Library-->Member: loan"]
+print(len(sequence), sequence[0].split(":")[0])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+classDiagram
+  class Library {
+    +lend()
+    +return_book()
+  }
+  class Book {
+    +title
+  }
+  class Member {
+    +name
+    +borrow()
+  }
+  Library o-- Book
+  Library o-- Member
+4 Member->Library
+```
+
+The generator prints a `classDiagram` with `Library` (methods `lend`, `return_book`), `Book` (attribute `title`) and `Member` (attribute `name`, method `borrow`), plus two aggregation lines (`Library o-- Book` and `Library o-- Member`). The sequence has `4` messages and the first one is sent by `Member->Library`. The diagram is derived from the same model, so it cannot drift from it.
+
+</details>
+
 ## 13. From a requirements paragraph to a diagram (the noun and verb method)
 
 **Method.**
@@ -453,6 +517,18 @@ Every arrow in the sequence diagram must match a **method** on the class diagram
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[UML Capstone: Library System](/practice/code/uml-library-capstone/):** requirements to a whole diagram.
+- **[UML: Pick the Right Relationship](/practice/code/uml-choose-the-relationship/):** choose the arrow.
+- **[UML: One Class, Two Objects](/practice/code/uml-class-and-objects/):** the class box.
+- **[UML Multiplicity: Orders and Lines](/practice/code/uml-multiplicity-order-lines/):** counts and rules.
+
+For more practice, take the full quiz set [UML: from requirements to class and sequence diagrams](/practice/quiz/uml-requirements-to-class-sequence/) (16 questions).
 
 ---
 

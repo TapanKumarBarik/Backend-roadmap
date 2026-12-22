@@ -16,6 +16,59 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [Open-Closed Principle (Python PDF)](/notes/lld-study-pack/solid-02-open-closed-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
 
+> [!sixty]
+> 1. **OCP**: open for extension, closed for modification.
+> 2. A ladder of `if kind == ...` must be edited for every new kind; a table or strategy objects need only a new entry.
+> 3. The stable function (`apply_discount`) never changes.
+> 4. Decide how an unknown kind fails.
+> 5. Do not build the extension point before you see variation.
+
+---
+
+## A puzzle: adding half-price without editing
+
+A ladder and a table both compute the ten percent discount. A `half` rule is added to the table, and the ladder is asked for `half` too. What happens?
+
+```python
+def discount_ladder(kind, amount):
+    if kind == "none":
+        return amount
+    if kind == "ten":
+        return amount * 90 // 100
+    raise ValueError(kind)
+
+
+RULES = {"none": lambda a: a, "ten": lambda a: a * 90 // 100}
+
+
+def apply_discount(kind, amount):
+    return RULES[kind](amount)
+
+
+print(discount_ladder("ten", 200), apply_discount("ten", 200))
+RULES["half"] = lambda a: a // 2                  # extension: no existing line edited
+print(apply_discount("half", 200))
+try:
+    discount_ladder("half", 200)
+except ValueError as e:
+    print("ladder had to be edited for:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+180 180
+100
+ladder had to be edited for: half
+```
+
+Both give `180` for ten percent of 200. After `RULES["half"] = ...` the table version gives `100` without touching any existing line. The ladder raises `ValueError`: it **had to be edited** for `half`. That edit is the risk OCP avoids, because every edit to working code can break it.
+
+</details>
+
+---
+
 ---
 
 ## 1. Roadmap
@@ -394,6 +447,19 @@ SRP separates the reasons to change into classes. OCP makes it cheap to add a ne
 | The wiring | A registry, a factory or the DI container, outside the stable logic |
 | The smell | A `switch` or `if/else` over a type, repeated in several places |
 | The warning | Abstract after the second or third variant, not before |
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** extend by registering.
+- **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** strategies instead of a ladder.
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** add senders by name.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** extend with new channels.
+
+For more practice, take the full quiz set [SOLID in depth: open/closed](/practice/quiz/solid-in-depth-ocp/) (16 questions).
+
+---
 
 ---
 

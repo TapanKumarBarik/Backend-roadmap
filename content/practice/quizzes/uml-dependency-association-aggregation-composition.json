@@ -1,0 +1,441 @@
+{
+  "title": "UML: dependency, association, aggregation and composition",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/33-uml-class-diagram-relationships/02-dependency-association-aggregation-composition/README.md",
+  "description": "Four relationships and how long each part lives.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a dashed arrow mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inheritance"
+        },
+        {
+          "id": "b",
+          "text": "Dependency"
+        },
+        {
+          "id": "c",
+          "text": "Composition"
+        },
+        {
+          "id": "d",
+          "text": "Aggregation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Uses briefly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is an association?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A structural link: one object holds another"
+        },
+        {
+          "id": "b",
+          "text": "A parameter only"
+        },
+        {
+          "id": "c",
+          "text": "An inheritance"
+        },
+        {
+          "id": "d",
+          "text": "An import"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A plain line."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a hollow diamond mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Aggregation"
+        },
+        {
+          "id": "b",
+          "text": "Composition"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Dependency"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Whole and parts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a filled diamond mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Aggregation"
+        },
+        {
+          "id": "b",
+          "text": "Realization"
+        },
+        {
+          "id": "c",
+          "text": "Association"
+        },
+        {
+          "id": "d",
+          "text": "Composition"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Strong ownership."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happened to the room when the house was deleted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It survived"
+        },
+        {
+          "id": "b",
+          "text": "It was collected"
+        },
+        {
+          "id": "c",
+          "text": "It moved"
+        },
+        {
+          "id": "d",
+          "text": "It was copied"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No other owner."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happened to the player when the team was deleted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It survived"
+        },
+        {
+          "id": "b",
+          "text": "It was deleted"
+        },
+        {
+          "id": "c",
+          "text": "It moved"
+        },
+        {
+          "id": "d",
+          "text": "It became None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It lived elsewhere."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the test to choose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Do the parts outlive the whole?"
+        },
+        {
+          "id": "b",
+          "text": "Is the class big?"
+        },
+        {
+          "id": "c",
+          "text": "Is it public?"
+        },
+        {
+          "id": "d",
+          "text": "Is it a loop?"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lifetime."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which is composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Team and Player"
+        },
+        {
+          "id": "b",
+          "text": "House and Room"
+        },
+        {
+          "id": "c",
+          "text": "Teacher and Student"
+        },
+        {
+          "id": "d",
+          "text": "Order and Customer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rooms die with the house."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which is aggregation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "House and Room"
+        },
+        {
+          "id": "b",
+          "text": "Car and Engine inside it"
+        },
+        {
+          "id": "c",
+          "text": "Team and Player"
+        },
+        {
+          "id": "d",
+          "text": "Page and Paragraph"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Players exist without the team."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is an example of dependency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Car has an Engine"
+        },
+        {
+          "id": "b",
+          "text": "A Team has Players"
+        },
+        {
+          "id": "c",
+          "text": "A function takes a Printer as an argument"
+        },
+        {
+          "id": "d",
+          "text": "A House has Rooms"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Short use."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where does the diamond sit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On the part's end"
+        },
+        {
+          "id": "b",
+          "text": "In the middle"
+        },
+        {
+          "id": "c",
+          "text": "Nowhere"
+        },
+        {
+          "id": "d",
+          "text": "On the whole's end"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Next to the owner."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What can a part belong to in aggregation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only one"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "Only a subclass"
+        },
+        {
+          "id": "d",
+          "text": "Several wholes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Shared parts."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What can a part belong to in composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many wholes"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "A module"
+        },
+        {
+          "id": "d",
+          "text": "One whole"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Exclusive."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `weakref.ref` help show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its size"
+        },
+        {
+          "id": "b",
+          "text": "Its type"
+        },
+        {
+          "id": "c",
+          "text": "Whether an object is still alive"
+        },
+        {
+          "id": "d",
+          "text": "Its name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Does not keep it alive."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Are aggregation and association different in code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Often not; the difference is intent"
+        },
+        {
+          "id": "d",
+          "text": "Only in C#"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A design statement."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All four are the same"
+        },
+        {
+          "id": "b",
+          "text": "Composition owns its parts, aggregation only holds them, association links, dependency uses"
+        },
+        {
+          "id": "c",
+          "text": "Aggregation owns parts"
+        },
+        {
+          "id": "d",
+          "text": "Composition shares parts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use the delete test."
+    }
+  ]
+}

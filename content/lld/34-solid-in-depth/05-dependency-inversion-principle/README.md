@@ -16,6 +16,77 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [Dependency Inversion Principle (Python PDF)](/notes/lld-study-pack/solid-05-dependency-inversion-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
 
+> [!sixty]
+> 1. **DIP**: high-level code should not depend on low-level details; both depend on an abstraction.
+> 2. A class that builds `SmtpMailer()` inside itself cannot be tested without a network.
+> 3. Depend on a small port (`send`) and receive the implementation in the constructor.
+> 4. Tests pass a spy; production passes the real mailer.
+> 5. Wire things together in one place near startup.
+
+---
+
+## A puzzle: a welcome email that needed the network
+
+One class creates its own mailer; another receives a port. The first is run, and the second is run with a spy. What do you see?
+
+```python
+class SmtpMailer:
+    def send(self, to, text):
+        raise ConnectionError("no network")
+
+
+class Welcome:                                    # depends on a concrete class
+    def __init__(self):
+        self.mailer = SmtpMailer()
+
+    def run(self, to):
+        return self.mailer.send(to, "welcome")
+
+
+class Port:
+    def send(self, to, text):
+        raise NotImplementedError
+
+
+class WelcomeDI:                                  # depends on an abstraction, injected
+    def __init__(self, port):
+        self.port = port
+
+    def run(self, to):
+        return self.port.send(to, "welcome")
+
+
+class Spy(Port):
+    def __init__(self):
+        self.sent = []
+
+    def send(self, to, text):
+        self.sent.append(to)
+        return "ok"
+
+
+try:
+    Welcome().run("ann")
+except ConnectionError as e:
+    print("hard-wired:", e)
+spy = Spy()
+print(WelcomeDI(spy).run("ann"), spy.sent)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+hard-wired: no network
+ok ['ann']
+```
+
+The hard-wired class fails in a test with `hard-wired: no network`, because it created `SmtpMailer` itself. The injected one works with a spy: it returns `ok` and the spy recorded `['ann']`. Nothing in `WelcomeDI` changed; only the object it was given did.
+
+</details>
+
+---
+
 ---
 
 ## 1. Roadmap
@@ -430,6 +501,19 @@ The unit test passes a fake that implements the same interface, so the rule runs
 | What to wrap | Databases, clocks, network, files, randomness |
 | What not to wrap | Pure helpers and stable internal code |
 | The smell | `new ConcreteThing()` inside business code, `datetime.now()` in rules |
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on an injected port.
+- **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** inject collaborators.
+- **[Billing Service: Injected Gateway, Retries, Idempotency Key](/practice/code/constructor-injection-billing/):** inject a gateway.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** depend on an abstraction.
+
+For more practice, take the full quiz set [SOLID in depth: dependency inversion](/practice/quiz/solid-in-depth-dip/) (16 questions).
+
+---
 
 ---
 

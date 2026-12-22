@@ -1,0 +1,441 @@
+{
+  "title": "SOLID in depth: Liskov substitution",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/03-liskov-substitution-principle/README.md",
+  "description": "A child that cannot do what the parent promised.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does LSP say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A child must be smaller"
+        },
+        {
+          "id": "b",
+          "text": "A parent must be abstract"
+        },
+        {
+          "id": "c",
+          "text": "A child must work wherever the parent is expected"
+        },
+        {
+          "id": "d",
+          "text": "Classes must be public"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Substitutability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What broke in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A penguin that cannot fly"
+        },
+        {
+          "id": "b",
+          "text": "The sparrow"
+        },
+        {
+          "id": "c",
+          "text": "The list"
+        },
+        {
+          "id": "d",
+          "text": "The print"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The child broke the promise."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What error did it raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KeyError"
+        },
+        {
+          "id": "b",
+          "text": "ValueError"
+        },
+        {
+          "id": "c",
+          "text": "NotImplementedError"
+        },
+        {
+          "id": "d",
+          "text": "IndexError"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A refusal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Birds are broken"
+        },
+        {
+          "id": "b",
+          "text": "Python is slow"
+        },
+        {
+          "id": "c",
+          "text": "Lists are slow"
+        },
+        {
+          "id": "d",
+          "text": "Callers cannot trust Bird.fly"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The contract failed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the redesign?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Penguin catches the error"
+        },
+        {
+          "id": "b",
+          "text": "Penguin returns None"
+        },
+        {
+          "id": "c",
+          "text": "Only Flyer has `fly`"
+        },
+        {
+          "id": "d",
+          "text": "No Bird class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Split the contract."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What can every Bird2 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "fly"
+        },
+        {
+          "id": "b",
+          "text": "swim only"
+        },
+        {
+          "id": "c",
+          "text": "nothing"
+        },
+        {
+          "id": "d",
+          "text": "move"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The shared capability."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Is 'is-a in English' enough?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, the behaviour must match"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        },
+        {
+          "id": "c",
+          "text": "Only for animals"
+        },
+        {
+          "id": "d",
+          "text": "Only in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A penguin is a bird but not a Flyer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What smell points to an LSP violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A long name"
+        },
+        {
+          "id": "b",
+          "text": "A docstring"
+        },
+        {
+          "id": "c",
+          "text": "A child that raises NotImplementedError"
+        },
+        {
+          "id": "d",
+          "text": "A property"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Refused methods."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What else breaks LSP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A child that adds a method"
+        },
+        {
+          "id": "b",
+          "text": "A child that returns surprising values"
+        },
+        {
+          "id": "c",
+          "text": "A child with a docstring"
+        },
+        {
+          "id": "d",
+          "text": "A child in another file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Contract change."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does an extra method in a child do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Breaks LSP"
+        },
+        {
+          "id": "b",
+          "text": "Breaks Python"
+        },
+        {
+          "id": "c",
+          "text": "Breaks ISP"
+        },
+        {
+          "id": "d",
+          "text": "Nothing wrong; the parent contract holds"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Adding is fine."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a test for LSP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run the parent's tests against each child"
+        },
+        {
+          "id": "b",
+          "text": "Read the child"
+        },
+        {
+          "id": "c",
+          "text": "Count methods"
+        },
+        {
+          "id": "d",
+          "text": "Lint"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Contract tests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is often a better tool than inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition"
+        },
+        {
+          "id": "b",
+          "text": "More inheritance"
+        },
+        {
+          "id": "c",
+          "text": "Globals"
+        },
+        {
+          "id": "d",
+          "text": "Copying"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Has-a."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a precondition mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "What a method returns"
+        },
+        {
+          "id": "b",
+          "text": "What a caller must provide"
+        },
+        {
+          "id": "c",
+          "text": "A class name"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A child may not demand more."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a postcondition mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A caller's duty"
+        },
+        {
+          "id": "b",
+          "text": "What a method promises"
+        },
+        {
+          "id": "c",
+          "text": "A class name"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A child may not promise less."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does ISP help LSP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It does not"
+        },
+        {
+          "id": "b",
+          "text": "Smaller contracts are easier to satisfy"
+        },
+        {
+          "id": "c",
+          "text": "It makes interfaces bigger"
+        },
+        {
+          "id": "d",
+          "text": "It hides bugs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Split Flyer from Bird."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Children may refuse methods"
+        },
+        {
+          "id": "b",
+          "text": "Always subclass"
+        },
+        {
+          "id": "c",
+          "text": "Catch the error in the caller"
+        },
+        {
+          "id": "d",
+          "text": "Subtypes must honour the parent's promise; redesign if a child cannot"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the penguin."
+    }
+  ]
+}

@@ -1,0 +1,441 @@
+{
+  "title": "UML: mini library practice and interview",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/33-uml-class-diagram-relationships/05-practice-mini-library-and-interview/README.md",
+  "description": "Implementing a small library model with a loan limit.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Library hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Books and members"
+        },
+        {
+          "id": "b",
+          "text": "Only books"
+        },
+        {
+          "id": "c",
+          "text": "Only members"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Aggregation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the loan limit in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`Member.LIMIT`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What did Bob's first lend of A give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ok"
+        },
+        {
+          "id": "b",
+          "text": "limit reached"
+        },
+        {
+          "id": "c",
+          "text": "unavailable"
+        },
+        {
+          "id": "d",
+          "text": "an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A was on loan."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did Ann's third book give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ok"
+        },
+        {
+          "id": "b",
+          "text": "unavailable"
+        },
+        {
+          "id": "c",
+          "text": "limit reached"
+        },
+        {
+          "id": "d",
+          "text": "an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "She already had two."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In what order are the checks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Limit then availability"
+        },
+        {
+          "id": "b",
+          "text": "Availability then limit"
+        },
+        {
+          "id": "c",
+          "text": "No order"
+        },
+        {
+          "id": "d",
+          "text": "Random"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "As coded."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `give_back` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Frees the book and removes the loan"
+        },
+        {
+          "id": "b",
+          "text": "Deletes the book"
+        },
+        {
+          "id": "c",
+          "text": "Adds a loan"
+        },
+        {
+          "id": "d",
+          "text": "Raises"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both sides updated."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did Bob get after the return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "unavailable"
+        },
+        {
+          "id": "b",
+          "text": "limit reached"
+        },
+        {
+          "id": "c",
+          "text": "an error"
+        },
+        {
+          "id": "d",
+          "text": "ok"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A was free."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does Ann still hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "['A']"
+        },
+        {
+          "id": "b",
+          "text": "['B']"
+        },
+        {
+          "id": "c",
+          "text": "[]"
+        },
+        {
+          "id": "d",
+          "text": "['A', 'B']"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A was returned."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why return a status string?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "The caller can show the reason"
+        },
+        {
+          "id": "c",
+          "text": "It is shorter"
+        },
+        {
+          "id": "d",
+          "text": "It is required"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Better than a bare False."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What could be better than strings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "An enum of results"
+        },
+        {
+          "id": "d",
+          "text": "A float"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Safer comparisons."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should the limit live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In every call"
+        },
+        {
+          "id": "b",
+          "text": "In a comment"
+        },
+        {
+          "id": "c",
+          "text": "In a test"
+        },
+        {
+          "id": "d",
+          "text": "On Member or as a policy"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One place."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What UML link joins Library and Book?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inheritance"
+        },
+        {
+          "id": "b",
+          "text": "Dependency"
+        },
+        {
+          "id": "c",
+          "text": "Realization"
+        },
+        {
+          "id": "d",
+          "text": "Aggregation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Books exist apart from the library."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should you check before `remove(b)` in `give_back`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The class name"
+        },
+        {
+          "id": "c",
+          "text": "The file"
+        },
+        {
+          "id": "d",
+          "text": "That the member really has it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Else ValueError."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a sequence diagram of lend show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class fields"
+        },
+        {
+          "id": "b",
+          "text": "The file layout"
+        },
+        {
+          "id": "c",
+          "text": "Member to Library to Book checks"
+        },
+        {
+          "id": "d",
+          "text": "Inheritance"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Behaviour."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What edge case should be tested?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unknown member or title"
+        },
+        {
+          "id": "b",
+          "text": "Only the happy path"
+        },
+        {
+          "id": "c",
+          "text": "Only the limit"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "KeyError handling."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Model classes and links first, then enforce lend rules in one method with clear statuses"
+        },
+        {
+          "id": "b",
+          "text": "Code first, no model"
+        },
+        {
+          "id": "c",
+          "text": "One god class"
+        },
+        {
+          "id": "d",
+          "text": "No rules"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Show the four statuses."
+    }
+  ]
+}

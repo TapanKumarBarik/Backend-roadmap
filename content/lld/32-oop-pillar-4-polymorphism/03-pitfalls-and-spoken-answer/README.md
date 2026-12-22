@@ -5,6 +5,83 @@
 > [!TIP]
 > **The Golden Rule:** Polymorphism only works when callers depend on a **behavioral contract** (Liskov Substitution), never on concrete type checks (`isinstance` / `is`). Never call an overridable method from a constructor, never use C# `new` to silence compiler warnings instead of `override`, and treat compiler warning `CS0108` as a build-breaking error.
 
+> [!sixty]
+> 1. An `isinstance` ladder silently mishandles a new subclass (it returned `?` for a bird).
+> 2. An override must accept everything the parent accepts: same or wider arguments, never narrower.
+> 3. A narrower signature fails only when a caller uses the parent's full interface.
+> 4. Do not rely on the runtime type of an argument to branch behaviour unless necessary.
+> 5. Spoken answer: define it, give one example, name the benefit, name one pitfall.
+
+---
+
+## A puzzle: a bird the ladder did not know
+
+A function with `isinstance` checks sees a new `Bird` class, while the object itself says `speak()`. A child also narrows the parent's `save` signature. What happens?
+
+```python
+class Animal:
+    def speak(self):
+        return "..."
+
+
+class Dog(Animal):
+    def speak(self):
+        return "woof"
+
+
+class Cat(Animal):
+    def speak(self):
+        return "meow"
+
+
+def bad(a):
+    if isinstance(a, Dog):
+        return "woof"
+    elif isinstance(a, Cat):
+        return "meow"
+    return "?"
+
+
+class Bird(Animal):
+    def speak(self):
+        return "tweet"
+
+
+print(bad(Bird()), Bird().speak())                 # the ladder missed the new type
+
+
+class Base:
+    def save(self, data, retries=1):
+        return f"base save {data} x{retries}"
+
+
+class Child(Base):
+    def save(self, data):                          # narrower signature
+        return f"child save {data}"
+
+
+for obj in (Base(), Child()):
+    try:
+        print(obj.save("d", retries=3))
+    except TypeError as e:
+        print("TypeError:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+? tweet
+base save d x3
+TypeError: Child.save() got an unexpected keyword argument 'retries'
+```
+
+The ladder returns `?` for the bird while `Bird().speak()` gives `tweet`: new types are only right if each carries its own behaviour. The parent accepts `retries`, so `Base().save("d", retries=3)` works (`base save d x3`), but the child dropped that argument and the same call raises `TypeError: Child.save() got an unexpected keyword argument 'retries'`. A child that cannot be called like its parent breaks polymorphism.
+
+</details>
+
+---
+
 ---
 
 ## 1. Visual Mental Model: How Dispatch Breaks vs. Works
@@ -227,6 +304,18 @@ public static class TaxDemo
 
 **Answer:** Callers typed against `MutableList` expect `append()` to succeed (postcondition: length increases by 1). Raising an exception weakens the postcondition and breaks callers. Instead, make `ReadOnlySequence` the base/protocol (with `__getitem__`, `__len__`) and `MutableList(ReadOnlySequence)` the subtype that *adds* `append()`.
 </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Animal Sounds](/practice/code/oop-animal-sounds/):** polymorphism without checks.
+- **[Shapes with Polymorphism](/practice/code/shapes-polymorphism/):** one call, many shapes.
+- **[SOLID LSP: Interchangeable Shapes](/practice/code/python-solid-lsp-shapes/):** children that substitute.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** dispatch by object.
+
+For more practice, take the full quiz set [OOP pillar 4: pitfalls and the spoken answer](/practice/quiz/oop-polymorphism-pitfalls/) (16 questions).
 
 ---
 

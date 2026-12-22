@@ -2,6 +2,75 @@
 
 # 31.4 · Worked Payroll, Practice & Interview Q&A
 
+> [!sixty]
+> 1. The base class defines the shared part (`name`, `summary`) and the one varying method (`pay`).
+> 2. Each subclass overrides only `pay`; callers loop over employees without type checks.
+> 3. `Manager` extends `Salaried` with `super().pay() + 500`.
+> 4. Use integer money (here whole units) to avoid float rounding.
+> 5. Explain: base, what varies, the loop that does not change.
+
+---
+
+## A puzzle: one loop over three kinds of employee
+
+A salaried, an hourly (with overtime) and a manager employee are put in one list. What does the loop print and what is the total?
+
+```python
+class Employee:
+    def __init__(self, name):
+        self.name = name
+
+    def pay(self):
+        raise NotImplementedError
+
+    def summary(self):
+        return f"{self.name}: {self.pay()}"
+
+
+class Salaried(Employee):
+    def __init__(self, name, annual):
+        super().__init__(name)
+        self.annual = annual
+
+    def pay(self):
+        return self.annual // 12
+
+
+class Hourly(Employee):
+    def __init__(self, name, rate, hours):
+        super().__init__(name)
+        self.rate, self.hours = rate, hours
+
+    def pay(self):
+        overtime = max(0, self.hours - 160)
+        return (self.hours - overtime) * self.rate + overtime * self.rate * 3 // 2
+
+
+class Manager(Salaried):
+    def pay(self):
+        return super().pay() + 500
+
+
+team = [Salaried("ann", 60000), Hourly("bob", 20, 170), Manager("cy", 72000)]
+for e in team:
+    print(e.summary())
+print(sum(e.pay() for e in team))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+ann: 5000
+bob: 3500
+cy: 6500
+15000
+```
+
+The same `summary()` works for all of them. Ann earns `60000 // 12 = 5000`, Bob worked 170 hours at 20 with 10 hours of overtime at 1.5 times (`160 x 20 + 10 x 30 = 3500`), and Cy earns `72000 // 12 + 500 = 6500`. The total is `15000`. Adding a new employee type means adding a class; the loop never changes.
+
+</details>
+
 ## 16. Full worked walkthrough: employees and payroll
 
 Requirement: three kinds of employee. Everyone has a name and base salary. A manager gets a bonus per report. An engineer gets a level multiplier. An intern has a fixed stipend. A `Payroll` totals everything and does not care which kind it holds.
@@ -451,6 +520,19 @@ Practise out loud with the interview sets [Inheritance, Abstraction and Polymorp
 - [Microsoft Learn: Inheritance in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/inheritance), the official C# guide.
 - [Microsoft Learn: `sealed` modifier](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/sealed) and [`base` keyword](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/base).
 - [Wikipedia: Liskov substitution principle](https://en.wikipedia.org/wiki/Liskov_substitution_principle) and [Fragile base class](https://en.wikipedia.org/wiki/Fragile_base_class).
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Employees and Payroll](/practice/code/oop-employee-payroll/):** a payroll hierarchy.
+- **[Employee Payroll Class Hierarchy](/practice/code/lld-employee-payroll/):** the full interview version.
+- **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** extend with super().
+- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a Manager built on a Salaried.
+
+For more practice, take the full quiz set [OOP pillar 3: worked payroll and interview prep](/practice/quiz/oop-inheritance-worked-payroll/) (16 questions).
+
+---
 
 ---
 

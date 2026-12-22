@@ -1,0 +1,441 @@
+{
+  "title": "SOLID in depth: interface segregation",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/04-interface-segregation-principle/README.md",
+  "description": "Small interfaces so nobody implements what they do not use.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does ISP say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use one big interface"
+        },
+        {
+          "id": "b",
+          "text": "Avoid interfaces"
+        },
+        {
+          "id": "c",
+          "text": "Use private methods"
+        },
+        {
+          "id": "d",
+          "text": "Do not force classes to depend on methods they do not use"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Small roles."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a fat interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One with many unrelated methods"
+        },
+        {
+          "id": "b",
+          "text": "One with a docstring"
+        },
+        {
+          "id": "c",
+          "text": "One with a property"
+        },
+        {
+          "id": "d",
+          "text": "One with a loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A smell."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What did the old printer do on `scan`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Scanned"
+        },
+        {
+          "id": "b",
+          "text": "Returned None"
+        },
+        {
+          "id": "c",
+          "text": "Raised NotImplementedError"
+        },
+        {
+          "id": "d",
+          "text": "Printed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It could not scan."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add more methods"
+        },
+        {
+          "id": "b",
+          "text": "Catch the error"
+        },
+        {
+          "id": "c",
+          "text": "Delete scan"
+        },
+        {
+          "id": "d",
+          "text": "Split into Printer and Scanner roles"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Small contracts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did `print_job(SmallPrinter(), 'x')` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "x"
+        },
+        {
+          "id": "b",
+          "text": "printed x"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It needs only print."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Does SmallPrinter have `scan`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "Sometimes"
+        },
+        {
+          "id": "c",
+          "text": "Only in tests"
+        },
+        {
+          "id": "d",
+          "text": "No"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It never claimed to."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What type should `print_job` accept?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A FatMachine"
+        },
+        {
+          "id": "b",
+          "text": "Any object"
+        },
+        {
+          "id": "c",
+          "text": "A string"
+        },
+        {
+          "id": "d",
+          "text": "A Printer role"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The smallest role."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a Protocol?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A network call"
+        },
+        {
+          "id": "b",
+          "text": "A decorator"
+        },
+        {
+          "id": "c",
+          "text": "A structural contract"
+        },
+        {
+          "id": "d",
+          "text": "A module"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No inheritance."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which smell shows an ISP violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A short class"
+        },
+        {
+          "id": "b",
+          "text": "Methods that raise NotImplementedError"
+        },
+        {
+          "id": "c",
+          "text": "A docstring"
+        },
+        {
+          "id": "d",
+          "text": "A property"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Forced stubs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does ISP relate to LSP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It does not"
+        },
+        {
+          "id": "b",
+          "text": "It is the opposite"
+        },
+        {
+          "id": "c",
+          "text": "Small roles make substitution easier"
+        },
+        {
+          "id": "d",
+          "text": "It is the same"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fewer promises."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does ISP help testing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No tests"
+        },
+        {
+          "id": "b",
+          "text": "More mocks"
+        },
+        {
+          "id": "c",
+          "text": "Fakes are tiny"
+        },
+        {
+          "id": "d",
+          "text": "Slower"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One method to fake."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a role interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A small interface named for one capability"
+        },
+        {
+          "id": "b",
+          "text": "A big interface"
+        },
+        {
+          "id": "c",
+          "text": "A class"
+        },
+        {
+          "id": "d",
+          "text": "A module"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Printer, Scanner."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the downside of too many roles?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slower hardware"
+        },
+        {
+          "id": "b",
+          "text": "Hard to find and combine"
+        },
+        {
+          "id": "c",
+          "text": "No downside"
+        },
+        {
+          "id": "d",
+          "text": "More memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Balance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does a multifunction device fit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It subclasses one fat class"
+        },
+        {
+          "id": "b",
+          "text": "It implements several roles"
+        },
+        {
+          "id": "c",
+          "text": "It is impossible"
+        },
+        {
+          "id": "d",
+          "text": "It uses a global"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both Printer and Scanner."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a C# interface split look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`IPrinter` and `IScanner`"
+        },
+        {
+          "id": "b",
+          "text": "`IMachine` only"
+        },
+        {
+          "id": "c",
+          "text": "`Machine`"
+        },
+        {
+          "id": "d",
+          "text": "`Printer`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same idea."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many small role interfaces beat one fat one; clients depend only on what they use"
+        },
+        {
+          "id": "b",
+          "text": "One interface for all"
+        },
+        {
+          "id": "c",
+          "text": "Implement and ignore"
+        },
+        {
+          "id": "d",
+          "text": "Hide the methods"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Show OldPrinter."
+    }
+  ]
+}

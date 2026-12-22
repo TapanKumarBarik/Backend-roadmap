@@ -13,6 +13,53 @@
 > [!TIP]
 > **Try it:** Open any Python prompt (type `python` in a terminal) and paste the small examples one by one. Change a number and run it again. Nothing here can break your computer.
 
+> [!sixty]
+> 1. A comprehension builds a new list, set or dict from any iterable in one readable line.
+> 2. A trailing `if` **filters**; an `if/else` in front **chooses a value**.
+> 3. Use `( ... )` for a lazy generator expression when you do not need all items at once.
+> 4. The loop variable of a comprehension does not leak into the surrounding scope.
+> 5. If a comprehension needs three levels or side effects, write a loop.
+
+---
+
+## A puzzle: two kinds of if
+
+The same list is filtered with a trailing `if` and mapped with an `if/else`. Then dict and set comprehensions, a nested loop and a lazy generator are tried. What does each print, and what happens to the loop variable?
+
+```python
+nums = [1, 2, 3, 4, 5, 6]
+print([n * n for n in nums if n % 2 == 0])               # the if filters
+print([n if n % 2 == 0 else -n for n in nums])           # the if/else picks a value
+print({n: n * n for n in nums[:3]}, {n % 3 for n in nums})
+print([(a, b) for a in "ab" for b in (1, 2)])
+
+squares = (n * n for n in range(1000000))               # lazy: no million-item list
+print(next(squares), next(squares))
+
+try:
+    print(i)                                            # comprehension variables do not leak
+except NameError as e:
+    print("NameError:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[4, 16, 36]
+[-1, 2, -3, 4, -5, 6]
+{1: 1, 2: 4, 3: 9} {0, 1, 2}
+[('a', 1), ('a', 2), ('b', 1), ('b', 2)]
+0 1
+NameError: name 'i' is not defined
+```
+
+A trailing `if` drops items (`[4, 16, 36]`) while `x if cond else y` in front keeps every item and picks a value (`[-1, 2, -3, 4, -5, 6]`). The dict and set comprehensions use braces, the nested loop reads left to right like nested `for`s, and the generator hands out `0` and `1` without ever building a million squares. After the comprehension the name `i` does not exist, because its loop variable stays inside.
+
+</details>
+
+---
+
 ---
 
 ## 1. Roadmap
@@ -740,6 +787,19 @@ itertools: chain islice product groupby (sort first!) count cycle
 Generators save memory: sum(x*x for x in xs) - no list needed
 Too clever? write the loop.
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Lambda, Comprehensions & Pipeline Transform](/practice/code/python-lambda-and-comprehensions/):** transform data in one expression.
+- **[Lazy Generator Batching](/practice/code/python-generators-and-iterators/):** process a stream lazily.
+- **[List Ops, Slicing & Stable Deduplication](/practice/code/python-list-and-slicing-ops/):** slice and dedupe a list.
+- **[Keep the First Appearance](/practice/code/keep-first-appearance/):** filter while keeping order.
+
+For more practice, take the full quiz set [Python basics: comprehensions and iteration](/practice/quiz/python-basics-comprehensions-iteration/) (16 questions).
+
+---
 
 ---
 

@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 4: notification hub mini project",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/32-oop-pillar-4-polymorphism/04-practice-notification-hub-and-interview/README.md",
+  "description": "One hub, many channels, one failing channel that must not stop the others.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the channel contract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A file path"
+        },
+        {
+          "id": "b",
+          "text": "A `send(user, text)` method"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every channel has it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the hub know about channels?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only that they have `send`"
+        },
+        {
+          "id": "b",
+          "text": "Their vendor"
+        },
+        {
+          "id": "c",
+          "text": "Their class names"
+        },
+        {
+          "id": "d",
+          "text": "Their passwords"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is polymorphism."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What did the sent list contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only email"
+        },
+        {
+          "id": "b",
+          "text": "The email and the push messages"
+        },
+        {
+          "id": "c",
+          "text": "The broken message"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two successes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did the failed list contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[]"
+        },
+        {
+          "id": "b",
+          "text": "['Broken: down']"
+        },
+        {
+          "id": "c",
+          "text": "['Email: down']"
+        },
+        {
+          "id": "d",
+          "text": "['Push: down']"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One failure."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why catch the exception in the hub?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To hide bugs"
+        },
+        {
+          "id": "b",
+          "text": "To speed up"
+        },
+        {
+          "id": "c",
+          "text": "So one channel cannot stop the others"
+        },
+        {
+          "id": "d",
+          "text": "To sort"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Isolation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why catch `Exception` rather than everything?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So system exits are not swallowed"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "It is faster"
+        },
+        {
+          "id": "d",
+          "text": "It is private"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Avoid bare except."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why return both lists?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The caller can retry or log failures"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "It uses less memory"
+        },
+        {
+          "id": "d",
+          "text": "It is required"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Visible failures."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you add SMS?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new class with `send`"
+        },
+        {
+          "id": "b",
+          "text": "Edit the hub"
+        },
+        {
+          "id": "c",
+          "text": "Edit every caller"
+        },
+        {
+          "id": "d",
+          "text": "A new loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Open/Closed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the risk of swallowing errors silently?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slower code"
+        },
+        {
+          "id": "b",
+          "text": "More memory"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Failures go unnoticed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Record them."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `type(ch).__name__` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The module"
+        },
+        {
+          "id": "b",
+          "text": "The method"
+        },
+        {
+          "id": "c",
+          "text": "The class name of the channel"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "'Broken'."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should be tested?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only success"
+        },
+        {
+          "id": "b",
+          "text": "A failing channel and the others still sending"
+        },
+        {
+          "id": "c",
+          "text": "Only the hub"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Edge cases."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a fake channel used for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Speed"
+        },
+        {
+          "id": "b",
+          "text": "Sorting"
+        },
+        {
+          "id": "c",
+          "text": "Testing the hub without real sends"
+        },
+        {
+          "id": "d",
+          "text": "Printing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Inject a spy."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What if order matters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a set"
+        },
+        {
+          "id": "b",
+          "text": "Use a dict key order"
+        },
+        {
+          "id": "c",
+          "text": "Sort alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "Keep channels in a list in the wanted order"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A list keeps it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the base `Channel.send` raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "ValueError"
+        },
+        {
+          "id": "c",
+          "text": "NotImplementedError"
+        },
+        {
+          "id": "d",
+          "text": "KeyError"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A contract marker."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What principle does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Prototype"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Open/Closed with polymorphism"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Extend by adding."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One class per message"
+        },
+        {
+          "id": "b",
+          "text": "isinstance per channel"
+        },
+        {
+          "id": "c",
+          "text": "Stop on first error"
+        },
+        {
+          "id": "d",
+          "text": "One contract, a hub that loops, failures collected and not fatal"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the two lists."
+    }
+  ]
+}

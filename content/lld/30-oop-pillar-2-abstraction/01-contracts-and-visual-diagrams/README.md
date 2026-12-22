@@ -2,6 +2,79 @@
 
 # 30.1 · Contracts, Side-by-Side Code & Visual Diagrams
 
+> [!sixty]
+> 1. An **abstraction** is a contract: what callers can do, without how.
+> 2. An **ABC** enforces the contract when you try to create an object.
+> 3. A **Protocol** describes the contract by shape; any class with the methods qualifies.
+> 4. Callers write `store.load(uid)`; they never name `MemoryStorage`.
+> 5. Keep contracts small: a Protocol with one method is easy to satisfy and to fake.
+
+---
+
+## A puzzle: a storage that forgot to load
+
+An abstract `Storage` needs `save` and `load`. One class implements only `save`. A function needs only `load`. What happens?
+
+```python
+from abc import ABC, abstractmethod
+from typing import Protocol
+
+
+class Storage(ABC):                        # a contract with required methods
+    @abstractmethod
+    def save(self, key, value): ...
+
+    @abstractmethod
+    def load(self, key): ...
+
+
+class MemoryStorage(Storage):
+    def __init__(self):
+        self.d = {}
+
+    def save(self, key, value):
+        self.d[key] = value
+
+    def load(self, key):
+        return self.d.get(key)
+
+
+class Half(Storage):
+    def save(self, key, value):
+        pass
+
+
+try:
+    Half()
+except TypeError:
+    print("contract broken: load() missing")
+
+
+class Loader(Protocol):
+    def load(self, key): ...
+
+
+def read_user(store: Loader, uid):
+    return store.load(uid) or "unknown"
+
+
+m = MemoryStorage()
+m.save("u1", "ann")
+print(read_user(m, "u1"), read_user(m, "u2"))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+contract broken: load() missing
+ann unknown
+```
+
+The half-implemented class cannot be created: `TypeError`, because `load` is still abstract. The function `read_user` asks for something with `load` only (a one-method Protocol), so `MemoryStorage` works and an unknown id falls back to `unknown`. The caller depends on the contract and never on the concrete class.
+
+</details>
+
 ## 1. Roadmap: what you will learn
 
 You will go through the chapter in this order. Each step builds on the one before.
@@ -548,6 +621,18 @@ The last box is important. Not every class needs an interface in front of it.
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Abstract Payment Methods](/practice/code/oop-abstract-payment/):** an abstract contract with implementations.
+- **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** a contract plus shared code.
+- **[Gateway Contract Check](/practice/code/gateway-contract-check/):** check that an implementation obeys a contract.
+- **[SOLID ISP: Segregated Printer & Scanner Roles](/practice/code/python-solid-isp-role-protocols/):** small protocols.
+
+For more practice, take the full quiz set [OOP pillar 2: contracts and visual diagrams](/practice/quiz/oop-abstraction-contracts/) (16 questions).
 
 ---
 

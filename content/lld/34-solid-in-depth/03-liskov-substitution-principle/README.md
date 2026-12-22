@@ -16,6 +16,77 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [Liskov Substitution Principle (Python PDF)](/notes/lld-study-pack/solid-03-liskov-substitution-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
 
+> [!sixty]
+> 1. **LSP**: code written for the parent must keep working with any child.
+> 2. A `Penguin` that raises on `fly()` breaks every caller of `Bird.fly`.
+> 3. The fix is a better hierarchy: only `Flyer` has `fly`.
+> 4. Look for children that raise `NotImplementedError` or return nonsense.
+> 5. Test the parent's contract against every child.
+
+---
+
+## A puzzle: the penguin that could not fly
+
+A function migrates a list of birds by calling `fly()` on each. First with a sparrow, then with a sparrow and a penguin. Then the hierarchy is redesigned. What happens?
+
+```python
+class Bird:
+    def fly(self):
+        return "flies"
+
+
+class Sparrow(Bird):
+    pass
+
+
+class Penguin(Bird):
+    def fly(self):
+        raise NotImplementedError("penguins cannot fly")
+
+
+def migrate(birds):
+    return [b.fly() for b in birds]
+
+
+print(migrate([Sparrow()]))
+try:
+    migrate([Sparrow(), Penguin()])
+except NotImplementedError as e:
+    print("LSP broken:", e)
+
+
+class Bird2:
+    def move(self):
+        return "moves"
+
+
+class Flyer(Bird2):
+    def fly(self):
+        return "flies"
+
+
+class Penguin2(Bird2):
+    pass
+
+
+print(Penguin2().move(), Flyer().fly())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['flies']
+LSP broken: penguins cannot fly
+moves flies
+```
+
+With a sparrow the list is `['flies']`. With the penguin the call raises `penguins cannot fly` (printed as `LSP broken: penguins cannot fly`): the function trusted `Bird.fly` and the child broke the promise. In the redesign `Penguin2` only has `move`, and `Flyer` has `fly`, so no caller can ask a penguin to fly (`moves flies`).
+
+</details>
+
+---
+
 ---
 
 ## 1. Roadmap
@@ -441,6 +512,19 @@ No, it applies to any substitution behind an interface: two implementations of `
 | Exceptions | Not add types callers do not expect |
 | Smell | `isinstance` in callers, empty or throwing overrides |
 | Defence | One contract test, run on every subtype |
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID LSP: Interchangeable Shapes](/practice/code/python-solid-lsp-shapes/):** children that substitute.
+- **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** a healthy hierarchy.
+- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** check each level.
+- **[Shapes with Polymorphism](/practice/code/shapes-polymorphism/):** safe polymorphism.
+
+For more practice, take the full quiz set [SOLID in depth: Liskov substitution](/practice/quiz/solid-in-depth-lsp/) (16 questions).
+
+---
 
 ---
 

@@ -2,6 +2,74 @@
 
 # 30.4 · Practice, Pluggable Exporter & Interview Q&A
 
+> [!sixty]
+> 1. A registry maps a format name to an exporter; one `export(rows, fmt)` function uses it.
+> 2. Adding a format is adding a function and registering it, with no edit to `export`.
+> 3. Unknown formats must raise a clear error, not return `None`.
+> 4. A decorator can register exporters when the module loads.
+> 5. In the interview: contract, registry, error handling, test per exporter.
+
+---
+
+## A puzzle: two exporters and a missing format
+
+Two exporters register themselves with a decorator. The same rows are exported as CSV and JSON, and then as XML. What do you see?
+
+```python
+import json
+
+EXPORTERS = {}
+
+
+def exporter(name):
+    def register(fn):
+        EXPORTERS[name] = fn
+        return fn
+    return register
+
+
+@exporter("csv")
+def to_csv(rows):
+    return "\n".join(",".join(str(v) for v in r.values()) for r in rows)
+
+
+@exporter("json")
+def to_json(rows):
+    return json.dumps(rows)
+
+
+def export(rows, fmt):
+    try:
+        return EXPORTERS[fmt](rows)
+    except KeyError:
+        raise ValueError(f"unknown format {fmt!r}") from None
+
+
+rows = [{"a": 1, "b": 2}, {"a": 3, "b": 4}]
+print(export(rows, "csv"))
+print(export(rows, "json"))
+try:
+    export(rows, "xml")
+except ValueError as e:
+    print(e)
+print(sorted(EXPORTERS))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+1,2
+3,4
+[{"a": 1, "b": 2}, {"a": 3, "b": 4}]
+unknown format 'xml'
+['csv', 'json']
+```
+
+Both registered functions turn the same rows into different text (`1,2` / `3,4` and a JSON array), found by name in the `EXPORTERS` registry. XML was never registered, so the lookup fails and `export` raises a clear `unknown format 'xml'` error (using `from None` to hide the internal KeyError). The registry holds exactly `csv` and `json`.
+
+</details>
+
 ## 14. Practice
 
 Try each one before you open the answer. Then do the hands-on problems:
@@ -227,6 +295,18 @@ A base class defines a fixed algorithm in a concrete method (`generate()`) and l
 
 Previous: [OOP Pillar 1: Encapsulation](../../29-oop-pillar-1-encapsulation/README.md) · Next: [OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md)
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** register senders by name.
+- **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** extend by registering.
+- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose an implementation by key.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** route through one interface.
+
+For more practice, take the full quiz set [OOP pillar 2: pluggable exporter mini project](/practice/quiz/oop-abstraction-pluggable-exporter/) (16 questions).
 
 ---
 

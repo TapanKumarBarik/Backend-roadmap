@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 1: worked cart and interview prep",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/29-oop-pillar-1-encapsulation/04-worked-cart-and-interview-prep/README.md",
+  "description": "A shopping cart that protects its lines and totals, and how to explain it.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should a cart expose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its internal dict for writing"
+        },
+        {
+          "id": "b",
+          "text": "Its constructor only"
+        },
+        {
+          "id": "c",
+          "text": "Methods to add, remove and read totals"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Behaviour plus read-only facts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why store money as integer cents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "To avoid float rounding errors"
+        },
+        {
+          "id": "c",
+          "text": "It is required"
+        },
+        {
+          "id": "d",
+          "text": "It is faster only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.1 + 0.2 is not 0.3."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does adding the same SKU twice do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creates two lines"
+        },
+        {
+          "id": "b",
+          "text": "Merges into one line with a bigger quantity"
+        },
+        {
+          "id": "c",
+          "text": "Raises"
+        },
+        {
+          "id": "d",
+          "text": "Replaces it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Easier totals."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the total equal in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "550"
+        },
+        {
+          "id": "b",
+          "text": "400"
+        },
+        {
+          "id": "c",
+          "text": "1000"
+        },
+        {
+          "id": "d",
+          "text": "850"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "3 x 150 + 400."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should removing an item not in the cart do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return success"
+        },
+        {
+          "id": "b",
+          "text": "Add it"
+        },
+        {
+          "id": "c",
+          "text": "Raise a clear error"
+        },
+        {
+          "id": "d",
+          "text": "Delete the cart"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Reject impossible actions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when the last unit of a line is removed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The line is deleted"
+        },
+        {
+          "id": "b",
+          "text": "It stays with 0"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "It turns negative"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keep the data clean."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why return a copy from `lines`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So callers cannot change the cart through it"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "To sort it"
+        },
+        {
+          "id": "d",
+          "text": "To print it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Defensive copy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did `c.lines['pad'] = (0, 0)` do to the total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Set it to 0"
+        },
+        {
+          "id": "b",
+          "text": "Raised"
+        },
+        {
+          "id": "c",
+          "text": "Deleted pad"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, it edited a copy"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Still 400."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which inputs are invalid for `add`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "qty of 5"
+        },
+        {
+          "id": "b",
+          "text": "A positive price"
+        },
+        {
+          "id": "c",
+          "text": "qty below 1 or a negative price"
+        },
+        {
+          "id": "d",
+          "text": "A new SKU"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Guard at the door."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is derived rather than stored?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The SKU"
+        },
+        {
+          "id": "b",
+          "text": "The total"
+        },
+        {
+          "id": "c",
+          "text": "The quantity"
+        },
+        {
+          "id": "d",
+          "text": "The price"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Computed from lines each time."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why derive the total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It uses less memory"
+        },
+        {
+          "id": "c",
+          "text": "It is shorter"
+        },
+        {
+          "id": "d",
+          "text": "It cannot drift out of sync with the lines"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One source of truth."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the first step when explaining a class in an interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Show every method"
+        },
+        {
+          "id": "b",
+          "text": "Draw every field"
+        },
+        {
+          "id": "c",
+          "text": "State the invariants"
+        },
+        {
+          "id": "d",
+          "text": "Recite SOLID"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Then show who guards them."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What test checks encapsulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit the returned data and verify the object is unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Print the object"
+        },
+        {
+          "id": "c",
+          "text": "Read the code"
+        },
+        {
+          "id": "d",
+          "text": "Check the size"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A leak test."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What can discounts be added with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More ifs in add()"
+        },
+        {
+          "id": "b",
+          "text": "A separate strategy, not edits inside add()"
+        },
+        {
+          "id": "c",
+          "text": "A global"
+        },
+        {
+          "id": "d",
+          "text": "Subclasses of dict"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keep the cart small."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a good error message say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "Only 'error'"
+        },
+        {
+          "id": "c",
+          "text": "A joke"
+        },
+        {
+          "id": "d",
+          "text": "What was wrong and with which input"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Helps the caller fix it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cart owns its lines, guards them with methods, derives totals and returns copies"
+        },
+        {
+          "id": "b",
+          "text": "The cart is a dict"
+        },
+        {
+          "id": "c",
+          "text": "Callers set totals"
+        },
+        {
+          "id": "d",
+          "text": "Totals are stored separately"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Show the leak test."
+    }
+  ]
+}

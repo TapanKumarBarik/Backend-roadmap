@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 2: pluggable exporter mini project",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/30-oop-pillar-2-abstraction/04-practice-mini-project-and-interview/README.md",
+  "description": "A registry of exporters behind one function and how to explain it.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a registry map?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class to a file"
+        },
+        {
+          "id": "b",
+          "text": "A method to a thread"
+        },
+        {
+          "id": "c",
+          "text": "A name to an implementation"
+        },
+        {
+          "id": "d",
+          "text": "A number to a string"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`'csv'` to the CSV exporter."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you add a new format?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit `export`"
+        },
+        {
+          "id": "b",
+          "text": "Write a function and register it"
+        },
+        {
+          "id": "c",
+          "text": "Edit every caller"
+        },
+        {
+          "id": "d",
+          "text": "Restart the OS"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Open/Closed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should an unknown format do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise a clear error"
+        },
+        {
+          "id": "b",
+          "text": "Return None"
+        },
+        {
+          "id": "c",
+          "text": "Return an empty string"
+        },
+        {
+          "id": "d",
+          "text": "Guess"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fail loudly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the decorator do here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Registers the function under a name"
+        },
+        {
+          "id": "b",
+          "text": "Runs it"
+        },
+        {
+          "id": "c",
+          "text": "Deletes it"
+        },
+        {
+          "id": "d",
+          "text": "Sorts rows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At module load."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `from None` do in `raise ... from None`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Chains it"
+        },
+        {
+          "id": "b",
+          "text": "Retries"
+        },
+        {
+          "id": "c",
+          "text": "Deletes it"
+        },
+        {
+          "id": "d",
+          "text": "Hides the original KeyError from the traceback"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A cleaner message."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `sorted(EXPORTERS)` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "['json', 'csv']"
+        },
+        {
+          "id": "b",
+          "text": "[]"
+        },
+        {
+          "id": "c",
+          "text": "['csv', 'json']"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Names in order."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the contract of an exporter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Writes a file"
+        },
+        {
+          "id": "b",
+          "text": "Takes a path"
+        },
+        {
+          "id": "c",
+          "text": "Returns a number"
+        },
+        {
+          "id": "d",
+          "text": "Takes rows and returns text"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One shape for all."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why return text instead of writing files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It is easy to test and compose"
+        },
+        {
+          "id": "c",
+          "text": "Files are banned"
+        },
+        {
+          "id": "d",
+          "text": "It uses less memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No disk in tests."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you test each exporter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Call it on known rows and compare the output"
+        },
+        {
+          "id": "c",
+          "text": "Read it"
+        },
+        {
+          "id": "d",
+          "text": "Use production"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Table-driven."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which principle does a registry support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "Open/Closed"
+        },
+        {
+          "id": "d",
+          "text": "Only Liskov"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Extension by adding."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the risk of a global registry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Less memory"
+        },
+        {
+          "id": "c",
+          "text": "Shared state and import-order surprises"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Reset it in tests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does this design avoid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Functions"
+        },
+        {
+          "id": "b",
+          "text": "Dicts"
+        },
+        {
+          "id": "c",
+          "text": "Tests"
+        },
+        {
+          "id": "d",
+          "text": "A growing if/elif on the format name"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The ladder disappears."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What if two exporters register the same name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both run"
+        },
+        {
+          "id": "b",
+          "text": "An error always"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "The later one replaces the earlier, so guard it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Raise on duplicates if you care."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the JSON exporter use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`eval`"
+        },
+        {
+          "id": "b",
+          "text": "`json.dumps`"
+        },
+        {
+          "id": "c",
+          "text": "`str`"
+        },
+        {
+          "id": "d",
+          "text": "`pickle`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A safe serialiser."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should an interview answer cover?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Contract, registry, errors and tests"
+        },
+        {
+          "id": "b",
+          "text": "Only the registry"
+        },
+        {
+          "id": "c",
+          "text": "Only SOLID"
+        },
+        {
+          "id": "d",
+          "text": "Only code"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In that order."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A registry lets you add formats without editing the exporter function"
+        },
+        {
+          "id": "b",
+          "text": "Exporters are classes only"
+        },
+        {
+          "id": "c",
+          "text": "Formats are hard-coded"
+        },
+        {
+          "id": "d",
+          "text": "Registries are loops"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Show the missing XML."
+    }
+  ]
+}

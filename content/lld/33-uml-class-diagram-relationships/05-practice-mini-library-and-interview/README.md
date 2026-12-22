@@ -2,6 +2,80 @@
 
 # 33.5 · Practice, Mini Library & Interview Q&A
 
+> [!sixty]
+> 1. Model it before coding: `Library` holds `Book` and `Member`; `Member` has a loan limit.
+> 2. `lend` refuses a book already on loan and a member at the limit.
+> 3. Return the reason as a short status so the caller can show it.
+> 4. `give_back` frees the book and removes it from the member's loans.
+> 5. Explain it from the diagram: classes, relationships, one scenario.
+
+---
+
+## A puzzle: a book on loan and a member at the limit
+
+Ann and Bob join a library with three books and a loan limit of 2. Several lend calls are made, then one book is returned. What is the status of each?
+
+```python
+class Book:
+    def __init__(self, title):
+        self.title, self.on_loan = title, False
+
+
+class Member:
+    LIMIT = 2
+
+    def __init__(self, name):
+        self.name, self.loans = name, []
+
+
+class Library:
+    def __init__(self):
+        self.books, self.members = {}, {}
+
+    def add(self, book):
+        self.books[book.title] = book
+
+    def join(self, name):
+        self.members[name] = Member(name)
+
+    def lend(self, name, title):
+        m, b = self.members[name], self.books[title]
+        if b.on_loan:
+            return "unavailable"
+        if len(m.loans) >= Member.LIMIT:
+            return "limit reached"
+        b.on_loan = True
+        m.loans.append(b)
+        return "ok"
+
+    def give_back(self, name, title):
+        m, b = self.members[name], self.books[title]
+        m.loans.remove(b)
+        b.on_loan = False
+
+
+lib = Library()
+for t in ("A", "B", "C"):
+    lib.add(Book(t))
+lib.join("ann")
+lib.join("bob")
+print(lib.lend("ann", "A"), lib.lend("bob", "A"), lib.lend("ann", "B"), lib.lend("ann", "C"))
+lib.give_back("ann", "A")
+print(lib.lend("bob", "A"), [b.title for b in lib.members["ann"].loans])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+ok unavailable ok limit reached
+ok ['B']
+```
+
+Ann gets A (`ok`), Bob cannot take A while it is out (`unavailable`), Ann gets B (`ok`), and a third book for Ann is refused (`limit reached`). After Ann returns A, Bob can lend it (`ok`) and Ann still holds `['B']`. The checks run in a fixed order: availability first, then the member's limit.
+
+</details>
+
 ## 19. Practice: eight exercises
 
 Do each one on paper first. Then open the answer.
@@ -314,6 +388,19 @@ Inherit for a true is-a where the child can replace the parent anywhere (Liskov)
 
 Nouns: Library, Book, Member. Verb: lends, which is a `Loan` with a due date, so an association class between Member and Book. Library holds books and members passed in: aggregation, `Library "1" o-- "*" Book`. Member to Loan to Book is association. I add multiplicity (`Member "1" --> "0..3" Loan`) and read each line aloud to check it.
 </details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[UML Capstone: Library System](/practice/code/uml-library-capstone/):** the full library model.
+- **[UML: Pick the Right Relationship](/practice/code/uml-choose-the-relationship/):** choose each arrow.
+- **[Address Book](/practice/code/lld-address-book/):** a small container class.
+- **[Bank Account With Overdraft and Freeze](/practice/code/lld-bank-account/):** rules guarded by methods.
+
+For more practice, take the full quiz set [UML: mini library practice and interview](/practice/quiz/uml-mini-library-practice/) (16 questions).
+
+---
 
 ---
 

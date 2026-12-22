@@ -2,6 +2,68 @@
 
 # 30.3 · Worked Storage Abstraction & Anti-Patterns
 
+> [!sixty]
+> 1. A good storage abstraction speaks the caller's language: save, load, with an opaque handle.
+> 2. Do **not** leak details such as file paths, SQL or HTTP status codes through it.
+> 3. Every implementation must keep the same behaviour (the contract), not just the same method names.
+> 4. A decorator or subclass may adapt behaviour as long as the contract holds.
+> 5. Anti-patterns: a god interface, a leaky return value, a type check on the implementation.
+
+---
+
+## A puzzle: a save that returned a file path
+
+One storage returns a file path from `save`. Another returns an opaque handle and offers `load`. A third normalises names before saving. What do the callers get?
+
+```python
+class LeakyStorage:
+    def save(self, name, data):
+        path = f"/tmp/{name}.txt"          # callers now depend on a file path
+        return path
+
+
+class CleanStorage:
+    def __init__(self):
+        self._d = {}
+
+    def save(self, name, data):
+        self._d[name] = data
+        return name                        # an opaque handle
+
+    def load(self, handle):
+        return self._d[handle]
+
+
+leaky = LeakyStorage().save("a", "x")
+print(leaky.endswith(".txt"), leaky.startswith("/tmp"))   # leaked detail
+
+clean = CleanStorage()
+h = clean.save("a", "x")
+print(h, clean.load(h))
+
+
+class ThrottledStorage(CleanStorage):      # a swap that keeps the contract
+    def save(self, name, data):
+        return super().save(name.lower(), data)
+
+
+t = ThrottledStorage()
+print(t.load(t.save("ABC", 1)))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True True
+a x
+1
+```
+
+The leaky storage forces callers to learn it is a file store: they can now call `.endswith(".txt")` and depend on `/tmp`. The clean storage returns a handle (`a`) and loads the value back (`x`). A subclass that lowercases names still honours the contract: saving `ABC` and loading with the handle returns `1`. Swapping implementations is safe only while the contract stays the same.
+
+</details>
+
 ## 9. Worked walkthrough: a storage abstraction
 
 **Problem.** A reporting tool must archive reports. Today they go to disk, next month to a cloud bucket. We also want a cache layer, and tests must not touch the disk or the network.
@@ -422,6 +484,18 @@ Smells  : interface for everything, god interface, leaky signature, NotImplement
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Gateway Contract Check](/practice/code/gateway-contract-check/):** verify every implementation obeys one contract.
+- **[Payment Gateway Adapters](/practice/code/lld-payment-adapters/):** several vendors behind one port.
+- **[Payment Adapter](/practice/code/payment-adapter/):** translate a vendor to your port.
+- **[Caching Repository Proxy](/practice/code/lld-repository-cache-proxy/):** wrap storage without changing the contract.
+
+For more practice, take the full quiz set [OOP pillar 2: worked storage abstraction and anti-patterns](/practice/quiz/oop-abstraction-worked-storage/) (16 questions).
 
 ---
 

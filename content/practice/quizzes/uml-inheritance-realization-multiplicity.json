@@ -1,0 +1,441 @@
+{
+  "title": "UML: inheritance, realization and multiplicity",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/33-uml-class-diagram-relationships/03-inheritance-realization-and-multiplicity/README.md",
+  "description": "Is-a arrows, interface arrows and counts such as 1..*.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What arrow shows inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dashed line with a filled head"
+        },
+        {
+          "id": "b",
+          "text": "Solid line with a hollow triangle to the parent"
+        },
+        {
+          "id": "c",
+          "text": "Line with a diamond"
+        },
+        {
+          "id": "d",
+          "text": "A plain line"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Child to parent."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What arrow shows realization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Solid line with a diamond"
+        },
+        {
+          "id": "b",
+          "text": "Dashed line with a hollow triangle to the interface"
+        },
+        {
+          "id": "c",
+          "text": "A plain arrow"
+        },
+        {
+          "id": "d",
+          "text": "A wavy line"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Implements."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which way does the triangle point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At the child"
+        },
+        {
+          "id": "b",
+          "text": "At the note"
+        },
+        {
+          "id": "c",
+          "text": "Nowhere"
+        },
+        {
+          "id": "d",
+          "text": "At the parent or interface"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The general side."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `1..*` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Zero or one"
+        },
+        {
+          "id": "b",
+          "text": "Exactly one"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "One or more"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At least one."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `0..1` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Optional, at most one"
+        },
+        {
+          "id": "b",
+          "text": "At least one"
+        },
+        {
+          "id": "c",
+          "text": "Many"
+        },
+        {
+          "id": "d",
+          "text": "Exactly two"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "May be absent."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `*` alone mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One or more"
+        },
+        {
+          "id": "b",
+          "text": "Zero or more"
+        },
+        {
+          "id": "c",
+          "text": "Exactly one"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Any number."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Is a Vehicle a Car?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Not necessarily"
+        },
+        {
+          "id": "b",
+          "text": "Always"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "Only in C#"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Inheritance is one-way."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What rule does `1..*` turn into in code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Allow empty orders"
+        },
+        {
+          "id": "b",
+          "text": "Validate that an order has at least one line"
+        },
+        {
+          "id": "c",
+          "text": "Limit to one line"
+        },
+        {
+          "id": "d",
+          "text": "Remove lines"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A real check."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What message did the empty order give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ok"
+        },
+        {
+          "id": "b",
+          "text": "empty"
+        },
+        {
+          "id": "c",
+          "text": "an order needs at least 1 line"
+        },
+        {
+          "id": "d",
+          "text": "no error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A ValueError."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Report realize Printable in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By inheriting it"
+        },
+        {
+          "id": "b",
+          "text": "By importing it"
+        },
+        {
+          "id": "c",
+          "text": "By having the method (structural typing)"
+        },
+        {
+          "id": "d",
+          "text": "By decorating it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A Protocol."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the interface stereotype?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`<<loop>>`"
+        },
+        {
+          "id": "b",
+          "text": "`<<final>>`"
+        },
+        {
+          "id": "c",
+          "text": "`<<interface>>`"
+        },
+        {
+          "id": "d",
+          "text": "`<<module>>`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Above the name."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is inheritance the wrong arrow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the class is small"
+        },
+        {
+          "id": "b",
+          "text": "When it is public"
+        },
+        {
+          "id": "c",
+          "text": "When the child cannot stand in for the parent"
+        },
+        {
+          "id": "d",
+          "text": "When it has one method"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use composition."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you check an arrow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Count the lines"
+        },
+        {
+          "id": "b",
+          "text": "Colour it"
+        },
+        {
+          "id": "c",
+          "text": "Skip it"
+        },
+        {
+          "id": "d",
+          "text": "Read it aloud as a sentence"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "'A Car is a Vehicle'."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where is multiplicity written?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Near the end of the line it describes"
+        },
+        {
+          "id": "b",
+          "text": "In the class box"
+        },
+        {
+          "id": "c",
+          "text": "In a note only"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Beside the class."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Can a class realize several interfaces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "No"
+        },
+        {
+          "id": "c",
+          "text": "Only one"
+        },
+        {
+          "id": "d",
+          "text": "Only in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Multiple dashed arrows."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dashed means is-a"
+        },
+        {
+          "id": "b",
+          "text": "Multiplicity is decoration"
+        },
+        {
+          "id": "c",
+          "text": "Realization is composition"
+        },
+        {
+          "id": "d",
+          "text": "Solid triangle is is-a, dashed triangle is implements, multiplicity is a count your code enforces"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the Order rule."
+    }
+  ]
+}

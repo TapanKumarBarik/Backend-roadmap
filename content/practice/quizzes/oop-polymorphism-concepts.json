@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 4: polymorphism concepts and code",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/32-oop-pillar-4-polymorphism/01-polymorphism-concepts-and-code/README.md",
+  "description": "One call, many behaviours, chosen by the object.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is polymorphism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many classes with one name"
+        },
+        {
+          "id": "b",
+          "text": "A loop"
+        },
+        {
+          "id": "c",
+          "text": "A decorator"
+        },
+        {
+          "id": "d",
+          "text": "One call that behaves differently by object"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The object chooses."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is duck typing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Checking exact types"
+        },
+        {
+          "id": "b",
+          "text": "Casting"
+        },
+        {
+          "id": "c",
+          "text": "If it has the method, it works"
+        },
+        {
+          "id": "d",
+          "text": "Inheritance only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No base class needed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `total_area` depend on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class names"
+        },
+        {
+          "id": "b",
+          "text": "A base class"
+        },
+        {
+          "id": "c",
+          "text": "A global"
+        },
+        {
+          "id": "d",
+          "text": "Each object having `area()`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only the method."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What was the first total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9.14"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "3.14"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "3.14 + 6."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What was the second total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9.14"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "19.14"
+        },
+        {
+          "id": "d",
+          "text": "29.14"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Adds a triangle of 10."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did adding Triangle require in `total_area`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new branch"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "A new import"
+        },
+        {
+          "id": "d",
+          "text": "A rewrite"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is the point."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which built-in is polymorphic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`int`"
+        },
+        {
+          "id": "b",
+          "text": "`len`"
+        },
+        {
+          "id": "c",
+          "text": "`True`"
+        },
+        {
+          "id": "d",
+          "text": "`def`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Works on many types."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the opposite smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A growing `isinstance` ladder"
+        },
+        {
+          "id": "b",
+          "text": "A short method"
+        },
+        {
+          "id": "c",
+          "text": "A mixin"
+        },
+        {
+          "id": "d",
+          "text": "A property"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every new type edits it."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What are the two kinds in OOP terms?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fast and slow"
+        },
+        {
+          "id": "b",
+          "text": "Public and private"
+        },
+        {
+          "id": "c",
+          "text": "Compile-time (overloading) and run-time (overriding)"
+        },
+        {
+          "id": "d",
+          "text": "Static and global"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Python mostly uses run-time."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Does Python support method overloading by signature?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes always"
+        },
+        {
+          "id": "b",
+          "text": "Only for init"
+        },
+        {
+          "id": "c",
+          "text": "Only with ABC"
+        },
+        {
+          "id": "d",
+          "text": "Not directly; a later def replaces the earlier"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Use defaults or singledispatch."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is overriding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two methods with one name in a class"
+        },
+        {
+          "id": "b",
+          "text": "Hiding a field"
+        },
+        {
+          "id": "c",
+          "text": "A child replaces the parent's method"
+        },
+        {
+          "id": "d",
+          "text": "Deleting a class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Run-time polymorphism."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does an ABC add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Speed"
+        },
+        {
+          "id": "b",
+          "text": "Duck typing"
+        },
+        {
+          "id": "c",
+          "text": "Memory"
+        },
+        {
+          "id": "d",
+          "text": "A checked common contract"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Fails early if missing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `round(3.14159, 2)` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.14"
+        },
+        {
+          "id": "b",
+          "text": "3.1"
+        },
+        {
+          "id": "c",
+          "text": "3.142"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two decimals."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why avoid type checks in callers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are slow"
+        },
+        {
+          "id": "b",
+          "text": "They block new types"
+        },
+        {
+          "id": "c",
+          "text": "They are private"
+        },
+        {
+          "id": "d",
+          "text": "They use memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Open/Closed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where is polymorphism most useful?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Where behaviour varies by kind"
+        },
+        {
+          "id": "b",
+          "text": "Where nothing varies"
+        },
+        {
+          "id": "c",
+          "text": "In constants"
+        },
+        {
+          "id": "d",
+          "text": "In imports"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shapes, payments, channels."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many names for one thing"
+        },
+        {
+          "id": "b",
+          "text": "The same call dispatches to each object's own behaviour, so callers do not change"
+        },
+        {
+          "id": "c",
+          "text": "Overloading only"
+        },
+        {
+          "id": "d",
+          "text": "Casting"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show Triangle added."
+    }
+  ]
+}

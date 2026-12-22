@@ -5,6 +5,78 @@
 > [!TIP]
 > **The Golden Rule:** Never return a mutable internal `list` or `dict` directly from a getter—return a **defensive copy** (`tuple` / `IReadOnlyList<T>`) or make value objects **immutable** (`@dataclass(frozen=True)` / C# `record`).
 
+> [!sixty]
+> 1. Returning an internal list lets callers change it behind your back.
+> 2. Return a **tuple** (read-only view) or a **copy** so changes cannot reach the object.
+> 3. Take a copy of mutable arguments you store, too.
+> 4. A `frozen=True` dataclass cannot be changed after creation.
+> 5. Immutable values are safe to share and to use as dict keys.
+
+---
+
+## A puzzle: the list that anyone could edit
+
+One class returns its internal list, another returns a tuple and a copy. A frozen dataclass is also tried. What does each show?
+
+```python
+from dataclasses import dataclass
+
+
+class Leaky:
+    def __init__(self):
+        self._items = ["a"]
+
+    def items(self):
+        return self._items                 # hands out the internal list
+
+
+class Safe:
+    def __init__(self):
+        self._items = ["a"]
+
+    def items(self):
+        return tuple(self._items)          # an immutable view
+
+    def items_copy(self):
+        return list(self._items)           # a defensive copy
+
+
+l, s = Leaky(), Safe()
+l.items().append("hacked")
+print(l.items())
+copy = s.items_copy()
+copy.append("hacked")
+print(s.items(), copy)
+
+
+@dataclass(frozen=True)
+class Point:
+    x: int
+    y: int
+
+
+p = Point(1, 2)
+try:
+    p.x = 9
+except Exception as e:
+    print(type(e).__name__)
+print(Point(1, 2) == p, p)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['a', 'hacked']
+('a',) ['a', 'hacked']
+FrozenInstanceError
+True Point(x=1, y=2)
+```
+
+The leaky class returned its own list, so appending to the result changed the object (`['a', 'hacked']`). The safe class returns a tuple (`('a',)`) and a separate copy, so editing the copy leaves the original untouched. The frozen dataclass refuses assignment (`FrozenInstanceError`) while still comparing equal by value.
+
+</details>
+
 ## 6. Properties: controlled access with validation
 
 ```mermaid
@@ -309,6 +381,18 @@ sequenceDiagram
    <details><summary>Show Answer</summary>Callers keep using `t.celsius = 100` syntax while the setter enforces `>= -273.15` on every write.</details>
 3. **When should you choose `@dataclass(frozen=True)` / C# `record` over a mutable class?**
    <details><summary>Show Answer</summary>For small value objects like `Money`, `DateRange`, `Coordinate`, or `OrderId` where equality is by value and instances should never change after creation.</details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** change by copying.
+- **[Order with Lines](/practice/code/order-with-lines/):** expose lines without exposing the list.
+- **[Money Value Object](/practice/code/money-value-object/):** an immutable value.
+- **[Time Interval](/practice/code/lld-time-interval/):** a small immutable record.
+
+For more practice, take the full quiz set [OOP pillar 1: properties, defensive copies and immutability](/practice/quiz/oop-encapsulation-properties-copies-immutability/) (16 questions).
 
 ---
 

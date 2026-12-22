@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 1: invariants and access control",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/29-oop-pillar-1-encapsulation/01-invariants-and-access-control/README.md",
+  "description": "What an invariant is and how Python and C# protect it.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A constant"
+        },
+        {
+          "id": "b",
+          "text": "A rule that must always hold for an object"
+        },
+        {
+          "id": "c",
+          "text": "A method name"
+        },
+        {
+          "id": "d",
+          "text": "A comment"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For example reserved <= on_hand."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Who may change an object's guarded state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only its own methods"
+        },
+        {
+          "id": "b",
+          "text": "Any caller"
+        },
+        {
+          "id": "c",
+          "text": "Any module"
+        },
+        {
+          "id": "d",
+          "text": "A global"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Methods check the rule."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Does Python enforce `private`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, it relies on convention and properties"
+        },
+        {
+          "id": "b",
+          "text": "Yes always"
+        },
+        {
+          "id": "c",
+          "text": "Only with decorators"
+        },
+        {
+          "id": "d",
+          "text": "Only in classes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`_name` is a hint."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does C# `private` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The compiler blocks access from outside the class"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Encrypts the field"
+        },
+        {
+          "id": "d",
+          "text": "Deletes the field"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Real enforcement."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a read-only property do on assignment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stores the value"
+        },
+        {
+          "id": "b",
+          "text": "Ignores it"
+        },
+        {
+          "id": "c",
+          "text": "Raises AttributeError"
+        },
+        {
+          "id": "d",
+          "text": "Copies it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No setter defined."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What broke the invariant in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The method"
+        },
+        {
+          "id": "b",
+          "text": "A direct write to a public field"
+        },
+        {
+          "id": "c",
+          "text": "The constructor"
+        },
+        {
+          "id": "d",
+          "text": "The property"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`s.reserved = 99`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should `reserve()` do for a too-large request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clamp the value"
+        },
+        {
+          "id": "b",
+          "text": "Change on_hand"
+        },
+        {
+          "id": "c",
+          "text": "Refuse and leave state unchanged"
+        },
+        {
+          "id": "d",
+          "text": "Raise a syntax error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Check before changing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why write the invariant down first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "It is required by Python"
+        },
+        {
+          "id": "c",
+          "text": "It avoids classes"
+        },
+        {
+          "id": "d",
+          "text": "It tells you which methods must guard it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Design from the rule."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a defensive check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loop"
+        },
+        {
+          "id": "b",
+          "text": "Validating input at the boundary of a method"
+        },
+        {
+          "id": "c",
+          "text": "A decorator"
+        },
+        {
+          "id": "d",
+          "text": "A test"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fail early."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `_name` signal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A constant"
+        },
+        {
+          "id": "b",
+          "text": "A private method for sure"
+        },
+        {
+          "id": "c",
+          "text": "A deleted name"
+        },
+        {
+          "id": "d",
+          "text": "Internal use, please do not touch"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Convention only."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does name mangling `__x` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hides it totally"
+        },
+        {
+          "id": "b",
+          "text": "Encrypts it"
+        },
+        {
+          "id": "c",
+          "text": "Renames to `_Class__x` to avoid clashes"
+        },
+        {
+          "id": "d",
+          "text": "Deletes it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Not real privacy."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is `protected` in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Anyone"
+        },
+        {
+          "id": "b",
+          "text": "Only the file"
+        },
+        {
+          "id": "c",
+          "text": "Nobody"
+        },
+        {
+          "id": "d",
+          "text": "Access from the class and its subclasses"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Between private and public."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `internal` mean in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Visible everywhere"
+        },
+        {
+          "id": "b",
+          "text": "Visible in one class"
+        },
+        {
+          "id": "c",
+          "text": "Visible to subclasses only"
+        },
+        {
+          "id": "d",
+          "text": "Visible within the same assembly"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An assembly is a compiled project."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the cost of a public mutable field?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slower code"
+        },
+        {
+          "id": "b",
+          "text": "Any code can break the object"
+        },
+        {
+          "id": "c",
+          "text": "More memory"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rules cannot be enforced."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tests prove an invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Try the illegal action and expect refusal"
+        },
+        {
+          "id": "b",
+          "text": "Only happy paths"
+        },
+        {
+          "id": "c",
+          "text": "Print the object"
+        },
+        {
+          "id": "d",
+          "text": "Read the code"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Edge cases matter."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes fields private only"
+        },
+        {
+          "id": "b",
+          "text": "It hides code"
+        },
+        {
+          "id": "c",
+          "text": "Encapsulation keeps invariants true by routing every change through checked methods"
+        },
+        {
+          "id": "d",
+          "text": "It is inheritance"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show a broken public field."
+    }
+  ]
+}

@@ -16,6 +16,81 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [Interface Segregation Principle (Python PDF)](/notes/lld-study-pack/solid-04-interface-segregation-principle.pdf) or get the [Complete Study Guide](/notes/lld-study-pack/solid-complete-guide.pdf).
 
+> [!sixty]
+> 1. **ISP**: no class should be forced to depend on methods it does not use.
+> 2. A fat interface (`print`, `scan`, `fax`) forces a simple printer to implement empty or failing methods.
+> 3. Split into small roles (`Printer`, `Scanner`); callers ask only for the role they need.
+> 4. In Python, small Protocols make this cheap.
+> 5. A caller should type its argument as the smallest role it uses.
+
+---
+
+## A puzzle: a printer forced to scan
+
+An old printer inherits a fat machine class and must implement `scan`. A small printer implements only the printer role. What happens when each is used?
+
+```python
+class FatMachine:
+    def print(self, doc): ...
+    def scan(self, doc): ...
+    def fax(self, doc): ...
+
+
+class OldPrinter(FatMachine):
+    def print(self, doc):
+        return f"printed {doc}"
+
+    def scan(self, doc):
+        raise NotImplementedError("no scanner")
+
+    def fax(self, doc):
+        raise NotImplementedError("no fax")
+
+
+try:
+    OldPrinter().scan("x")
+except NotImplementedError as e:
+    print("forced to implement:", e)
+
+from typing import Protocol
+
+
+class Printer(Protocol):
+    def print(self, doc): ...
+
+
+class Scanner(Protocol):
+    def scan(self, doc): ...
+
+
+class SmallPrinter:
+    def print(self, doc):
+        return f"printed {doc}"
+
+
+def print_job(p: Printer, doc):
+    return p.print(doc)
+
+
+print(print_job(SmallPrinter(), "x"))
+print(hasattr(SmallPrinter(), "scan"))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+forced to implement: no scanner
+printed x
+False
+```
+
+The old printer is forced to carry methods it cannot support, so `scan` raises `forced to implement: no scanner`. The small printer works with `print_job(p, doc)` (`printed x`) and has no `scan` at all (`False`). The caller depends on the one role it uses.
+
+</details>
+
+---
+
 ---
 
 ## 1. Roadmap
@@ -393,6 +468,19 @@ No. I group methods that clients use together. Go's `io.Reader` has one method b
 | The smell | `NotImplementedError`, empty methods, fakes with many stubs |
 | The limit | Group methods that callers use together |
 | Related | A fat interface often causes an LSP violation too |
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID ISP: Segregated Printer & Scanner Roles](/practice/code/python-solid-isp-role-protocols/):** split a fat interface.
+- **[Abstract Payment Methods](/practice/code/oop-abstract-payment/):** a focused contract.
+- **[Gateway Contract Check](/practice/code/gateway-contract-check/):** check a contract.
+- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** a one-method port.
+
+For more practice, take the full quiz set [SOLID in depth: interface segregation](/practice/quiz/solid-in-depth-isp/) (16 questions).
+
+---
 
 ---
 

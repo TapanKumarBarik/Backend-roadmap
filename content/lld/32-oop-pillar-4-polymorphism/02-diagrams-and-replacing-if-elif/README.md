@@ -2,6 +2,70 @@
 
 # 32.2 · Visual Diagrams & Replacing if/elif Ladders
 
+> [!sixty]
+> 1. A ladder that switches on a type name must be edited for every new case.
+> 2. Replace it with **classes** that each answer the same method, or with a **table** mapping a key to a rule.
+> 3. Adding a case is then adding one entry, not changing a branch.
+> 4. Always decide what happens for an unknown key; make it a clear error.
+> 5. A UML class diagram shows the shared method on the parent and each override in a child.
+
+---
+
+## A puzzle: a discount ladder versus a table
+
+A ladder and a set of classes both price the student rate. A table of rules is then extended with a new entry, and an unknown key is read. What do you see?
+
+```python
+def price_ladder(kind, base):
+    if kind == "student":
+        return base * 0.5
+    elif kind == "senior":
+        return base * 0.7
+    elif kind == "member":
+        return base * 0.9
+    return base
+
+
+class Student:
+    def price(self, base):
+        return base * 0.5
+
+
+class Senior:
+    def price(self, base):
+        return base * 0.7
+
+
+class Regular:
+    def price(self, base):
+        return base
+
+
+print(price_ladder("student", 100), Student().price(100))
+RULES = {"student": 0.5, "senior": 0.7}
+print({k: 100 * v for k, v in RULES.items()})
+RULES["member"] = 0.9                               # one new entry, no new branch
+print(100 * RULES["member"])
+try:
+    RULES["vip"]
+except KeyError as e:
+    print("unknown:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+50.0 50.0
+{'student': 50.0, 'senior': 70.0}
+90.0
+unknown: 'vip'
+```
+
+Both the ladder and the class give `50.0` for a student. The table holds `{student: 50.0, senior: 70.0}` for a base of 100. Adding `member` is one new entry (`90.0`), with no new `elif`. An unknown key `vip` raises `KeyError` immediately (`unknown: 'vip'`), which is better than silently returning the base price.
+
+</details>
+
 ## 5. Visual diagrams
 
 ### 5.1 The class model
@@ -273,6 +337,18 @@ Walk through it step by step:
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** replace a ladder with strategy objects.
+- **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** a table of rules.
+- **[Shapes with Polymorphism](/practice/code/shapes-polymorphism/):** no type checks.
+- **[Animal Sounds](/practice/code/oop-animal-sounds/):** dispatch by object.
+
+For more practice, take the full quiz set [OOP pillar 4: diagrams and replacing if/elif](/practice/quiz/oop-polymorphism-replacing-if-elif/) (16 questions).
 
 ---
 

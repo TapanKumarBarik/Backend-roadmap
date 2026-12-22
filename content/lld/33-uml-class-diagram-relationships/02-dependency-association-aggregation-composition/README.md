@@ -2,6 +2,68 @@
 
 # 33.2 · Dependency, Association, Aggregation & Composition
 
+> [!sixty]
+> 1. **Dependency** (dashed arrow): uses another class briefly, such as a parameter.
+> 2. **Association** (line): one object holds a reference to another over time.
+> 3. **Aggregation** (hollow diamond): the whole holds parts that **outlive** it.
+> 4. **Composition** (filled diamond): the whole **owns** the parts; they die with it.
+> 5. Test with one question: if the whole is deleted, do the parts still exist?
+
+---
+
+## A puzzle: which parts survive when the whole is deleted
+
+A `House` creates its own rooms (composition). A `Team` holds players created elsewhere (aggregation). Each whole is deleted and the garbage collector runs. What survives?
+
+```python
+import gc
+import weakref
+
+
+class Room:
+    pass
+
+
+class House:                                   # composition: owns its rooms
+    def __init__(self):
+        self.rooms = [Room(), Room()]
+
+
+class Player:
+    pass
+
+
+class Team:                                    # aggregation: holds players that live elsewhere
+    def __init__(self, players):
+        self.players = players
+
+
+house = House()
+room_ref = weakref.ref(house.rooms[0])
+del house
+gc.collect()
+print("room after house deleted:", room_ref())
+
+p = Player()
+player_ref = weakref.ref(p)
+team = Team([p])
+del team
+gc.collect()
+print("player after team deleted:", player_ref() is p)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+room after house deleted: None
+player after team deleted: True
+```
+
+The room had no other owner, so after the house is deleted the weak reference is dead (`room after house deleted: None`). The player still has an owner outside the team, so it survives (`player after team deleted: True`). That is the difference: **composition owns the lifetime of its parts, aggregation only holds them**.
+
+</details>
+
 ## 4. Dependency: "A uses B for a moment"
 
 | | |
@@ -390,6 +452,18 @@ public class House
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[UML Composition: House and Rooms](/practice/code/uml-composition-house-rooms/):** parts that die with the whole.
+- **[UML Aggregation: Team and Players](/practice/code/uml-aggregation-team-players/):** parts that outlive the whole.
+- **[UML Association: Students and Courses](/practice/code/uml-association-students-courses/):** objects that know each other.
+- **[UML Dependency: Report and Printer](/practice/code/uml-dependency-report-printer/):** a short-lived use.
+
+For more practice, take the full quiz set [UML: dependency, association, aggregation and composition](/practice/quiz/uml-dependency-association-aggregation-composition/) (16 questions).
 
 ---
 

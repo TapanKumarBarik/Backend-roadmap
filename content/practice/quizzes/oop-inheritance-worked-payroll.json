@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 3: worked payroll and interview prep",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/31-oop-pillar-3-inheritance/04-worked-payroll-and-interview-prep/README.md",
+  "description": "A small hierarchy where each subclass overrides one method.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the base class `Employee` hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All the pay rules"
+        },
+        {
+          "id": "b",
+          "text": "Shared data and a `pay` that subclasses must provide"
+        },
+        {
+          "id": "c",
+          "text": "Only the name"
+        },
+        {
+          "id": "d",
+          "text": "A database"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Template."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What should `Employee.pay` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise NotImplementedError"
+        },
+        {
+          "id": "b",
+          "text": "Return 0"
+        },
+        {
+          "id": "c",
+          "text": "Return None"
+        },
+        {
+          "id": "d",
+          "text": "Print"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Subclasses must override it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Ann earn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "60000"
+        },
+        {
+          "id": "b",
+          "text": "6000"
+        },
+        {
+          "id": "c",
+          "text": "720000"
+        },
+        {
+          "id": "d",
+          "text": "5000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "60000 // 12."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Bob earn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3400"
+        },
+        {
+          "id": "b",
+          "text": "3000"
+        },
+        {
+          "id": "c",
+          "text": "3500"
+        },
+        {
+          "id": "d",
+          "text": "4000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "160 x 20 + 10 x 30."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does Cy earn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6000"
+        },
+        {
+          "id": "b",
+          "text": "6500"
+        },
+        {
+          "id": "c",
+          "text": "7000"
+        },
+        {
+          "id": "d",
+          "text": "500"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "6000 + 500."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14500"
+        },
+        {
+          "id": "b",
+          "text": "16000"
+        },
+        {
+          "id": "c",
+          "text": "15000"
+        },
+        {
+          "id": "d",
+          "text": "15500"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "5000 + 3500 + 6500."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `super().pay()` do in Manager?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calls itself"
+        },
+        {
+          "id": "b",
+          "text": "Reuses the Salaried calculation"
+        },
+        {
+          "id": "c",
+          "text": "Calls Hourly"
+        },
+        {
+          "id": "d",
+          "text": "Raises"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Then adds 500."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the loop need no type checks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every employee has `pay`"
+        },
+        {
+          "id": "b",
+          "text": "Python skips them"
+        },
+        {
+          "id": "c",
+          "text": "They are strings"
+        },
+        {
+          "id": "d",
+          "text": "They are lists"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Polymorphism."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you add a Contractor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add an if in the loop"
+        },
+        {
+          "id": "b",
+          "text": "Edit Employee"
+        },
+        {
+          "id": "c",
+          "text": "Add a class that overrides `pay`"
+        },
+        {
+          "id": "d",
+          "text": "Edit every class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Open/Closed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why integer division `//` for money?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It rounds up"
+        },
+        {
+          "id": "c",
+          "text": "It is required"
+        },
+        {
+          "id": "d",
+          "text": "To avoid fractional units here"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In real systems use cents or Decimal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does overtime at 1.5 mean here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "rate * 15"
+        },
+        {
+          "id": "b",
+          "text": "rate + 1.5"
+        },
+        {
+          "id": "c",
+          "text": "rate / 2"
+        },
+        {
+          "id": "d",
+          "text": "`rate * 3 // 2` per extra hour"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Integer arithmetic."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Is Manager a Salaried?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Only in C#"
+        },
+        {
+          "id": "c",
+          "text": "Only in tests"
+        },
+        {
+          "id": "d",
+          "text": "Yes, it earns a salary plus a bonus"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A valid is-a."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a risk of deep inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slower Python"
+        },
+        {
+          "id": "b",
+          "text": "Hard to follow and change"
+        },
+        {
+          "id": "c",
+          "text": "More memory only"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Prefer shallow."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What if Manager needed a different payment model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Consider composition (a pay policy object)"
+        },
+        {
+          "id": "b",
+          "text": "More subclasses"
+        },
+        {
+          "id": "c",
+          "text": "A global flag"
+        },
+        {
+          "id": "d",
+          "text": "Copy code"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Strategy."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What test checks the hierarchy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same checks run for each subclass"
+        },
+        {
+          "id": "b",
+          "text": "Only Manager"
+        },
+        {
+          "id": "c",
+          "text": "Only the base"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Contract test."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One giant class"
+        },
+        {
+          "id": "b",
+          "text": "Type checks in a loop"
+        },
+        {
+          "id": "c",
+          "text": "Shared base, one overridden method per type, one loop that never changes"
+        },
+        {
+          "id": "d",
+          "text": "Copy per employee"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show the total 15000."
+    }
+  ]
+}

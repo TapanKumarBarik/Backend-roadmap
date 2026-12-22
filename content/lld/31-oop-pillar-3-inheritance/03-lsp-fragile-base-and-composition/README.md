@@ -2,6 +2,103 @@
 
 # 31.3 · LSP, Fragile Base Class & Composition
 
+> [!sixty]
+> 1. **Liskov**: code written for the parent must still work with any child.
+> 2. A `Square` that keeps width equal to height breaks a caller who sets width and expects area `w * h`.
+> 3. The **fragile base class** problem: a child that relies on how the parent works internally breaks when the parent changes.
+> 4. Subclassing `list` and overriding `append` misses `extend`, which does not call `append`.
+> 5. When in doubt, **compose**: hold a list inside, expose only what you want.
+
+---
+
+## A puzzle: a rectangle that stopped being a rectangle
+
+A counting list subclasses `list` and overrides `append`. A second version also overrides `extend`. A `Square` extends `Rect` and keeps both sides equal. What happens?
+
+```python
+class CountingList(list):
+    def __init__(self):
+        super().__init__()
+        self.adds = 0
+
+    def append(self, x):
+        self.adds += 1
+        super().append(x)
+
+    def extend(self, items):
+        for i in items:
+            self.append(i)                 # reuses append: count stays right
+
+
+class Fragile(list):
+    def __init__(self):
+        super().__init__()
+        self.adds = 0
+
+    def append(self, x):
+        self.adds += 1
+        super().append(x)
+
+
+f = Fragile()
+f.extend([1, 2, 3])                        # list.extend does not call append
+print(len(f), f.adds)
+c = CountingList()
+c.extend([1, 2, 3])
+print(len(c), c.adds)
+
+
+class Rect:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+
+    def area(self):
+        return self.w * self.h
+
+
+class Square(Rect):
+    def __init__(self, s):
+        super().__init__(s, s)
+
+    @property
+    def w(self):
+        return self._w
+
+    @w.setter
+    def w(self, v):
+        self._w = self._h = v
+
+    @property
+    def h(self):
+        return self._h
+
+    @h.setter
+    def h(self, v):
+        self._w = self._h = v
+
+
+r = Rect(2, 3)
+r.w = 5
+print(r.area())
+s = Square(3)
+s.w = 5
+print(s.area(), "(a rectangle caller expected 15)")
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+3 0
+3 3
+15
+25 (a rectangle caller expected 15)
+```
+
+With only `append` overridden, `extend([1, 2, 3])` adds three items but the count stays `0` (`3 0`), because `list.extend` does not call `append`. The version that overrides `extend` counts `3` (`3 3`). A plain rectangle with width 5 and height 3 has area `15`, but a square told to set width 5 gives `25`: code that expected a rectangle gets a surprise, so `Square` is not a safe `Rect`.
+
+</details>
+
 ## 13. The Liskov Substitution Principle (LSP)
 
 > If `S` is a subtype of `T`, you should be able to use an `S` anywhere a `T` is expected **without the program breaking**.
@@ -288,6 +385,18 @@ except PaymentError as e:           # catches the whole family
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[SOLID LSP: Interchangeable Shapes](/practice/code/python-solid-lsp-shapes/):** shapes that really substitute.
+- **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** a hierarchy where the child honours the parent.
+- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** inheritance that behaves.
+- **[Employee Payroll Class Hierarchy](/practice/code/lld-employee-payroll/):** a hierarchy tested by substitution.
+
+For more practice, take the full quiz set [OOP pillar 3: LSP, the fragile base class and composition](/practice/quiz/oop-inheritance-lsp-fragile-base/) (16 questions).
 
 ---
 

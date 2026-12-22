@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 2: worked storage abstraction and anti-patterns",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/30-oop-pillar-2-abstraction/03-worked-storage-abstraction/README.md",
+  "description": "Designing a storage interface that does not leak and can be swapped.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an opaque handle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A file path"
+        },
+        {
+          "id": "b",
+          "text": "A value callers pass back without interpreting it"
+        },
+        {
+          "id": "c",
+          "text": "A SQL string"
+        },
+        {
+          "id": "d",
+          "text": "A password"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "They must not parse it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the leaky storage expose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That it uses files and paths"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Only a handle"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Implementation detail."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is leaking a path harmful?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses memory"
+        },
+        {
+          "id": "b",
+          "text": "It is slow"
+        },
+        {
+          "id": "c",
+          "text": "It is long"
+        },
+        {
+          "id": "d",
+          "text": "Callers depend on it and swapping storage breaks them"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Hidden coupling."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What must every implementation share?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same file"
+        },
+        {
+          "id": "b",
+          "text": "The same names only"
+        },
+        {
+          "id": "c",
+          "text": "The behavioural contract"
+        },
+        {
+          "id": "d",
+          "text": "The same author"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Not just method names."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the lowercasing storage keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The contract: load with the handle returns the value"
+        },
+        {
+          "id": "c",
+          "text": "A path"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A valid substitution."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a god interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A small interface"
+        },
+        {
+          "id": "b",
+          "text": "An abstract class"
+        },
+        {
+          "id": "c",
+          "text": "One interface with many unrelated methods"
+        },
+        {
+          "id": "d",
+          "text": "A Protocol"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Split it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a type check on the implementation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A feature"
+        },
+        {
+          "id": "b",
+          "text": "An anti-pattern such as `if isinstance(store, FileStore)`"
+        },
+        {
+          "id": "c",
+          "text": "A decorator"
+        },
+        {
+          "id": "d",
+          "text": "A test"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Breaks substitution."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What returns from `save` in the clean storage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The name as a handle"
+        },
+        {
+          "id": "b",
+          "text": "A path"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "A dict"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Opaque to callers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `load(handle)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The path"
+        },
+        {
+          "id": "b",
+          "text": "A new handle"
+        },
+        {
+          "id": "c",
+          "text": "The stored value"
+        },
+        {
+          "id": "d",
+          "text": "None always"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Round trip."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you test several implementations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Test one only"
+        },
+        {
+          "id": "b",
+          "text": "Skip tests"
+        },
+        {
+          "id": "c",
+          "text": "Read them"
+        },
+        {
+          "id": "d",
+          "text": "Run the same contract tests on each"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That catches leaks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a caching wrapper allowed to change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The contract"
+        },
+        {
+          "id": "b",
+          "text": "The return values"
+        },
+        {
+          "id": "c",
+          "text": "The errors"
+        },
+        {
+          "id": "d",
+          "text": "Speed, not results"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A proxy keeps behaviour."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to errors across implementations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Anything goes"
+        },
+        {
+          "id": "b",
+          "text": "They are ignored"
+        },
+        {
+          "id": "c",
+          "text": "They are hidden"
+        },
+        {
+          "id": "d",
+          "text": "They should be the same kinds, mapped by each adapter"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Callers handle one set."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is YAGNI?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A pattern"
+        },
+        {
+          "id": "b",
+          "text": "You aren't gonna need it: do not abstract early"
+        },
+        {
+          "id": "c",
+          "text": "A library"
+        },
+        {
+          "id": "d",
+          "text": "A bug"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Add an interface when a second case appears."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the Liskov test for storage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Code using the base contract works with any implementation"
+        },
+        {
+          "id": "b",
+          "text": "Subclass has more fields"
+        },
+        {
+          "id": "c",
+          "text": "Fewer methods"
+        },
+        {
+          "id": "d",
+          "text": "Same file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Substitutability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should a swap require from callers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "A rewrite"
+        },
+        {
+          "id": "c",
+          "text": "A new import everywhere"
+        },
+        {
+          "id": "d",
+          "text": "A restart of all tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is the goal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Expose the file path"
+        },
+        {
+          "id": "b",
+          "text": "One giant interface"
+        },
+        {
+          "id": "c",
+          "text": "Make the interface speak in the caller's terms, keep the contract identical across implementations"
+        },
+        {
+          "id": "d",
+          "text": "Check the type"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show the leaky return."
+    }
+  ]
+}

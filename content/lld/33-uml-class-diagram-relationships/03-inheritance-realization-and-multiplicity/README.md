@@ -2,6 +2,81 @@
 
 # 33.3 · Inheritance, Realization & Multiplicity
 
+> [!sixty]
+> 1. **Inheritance**: solid line with a hollow triangle pointing at the parent (`Car` is a `Vehicle`).
+> 2. **Realization**: dashed line with a hollow triangle pointing at an interface.
+> 3. **Multiplicity** says how many: `1`, `0..1`, `*`, `1..*`.
+> 4. A multiplicity is a rule your code must enforce, for example an order needs at least one line.
+> 5. Read an arrow aloud as a sentence to check it.
+
+---
+
+## A puzzle: a rule that came from a number on a line
+
+A `Car` extends `Vehicle`. A `Report` has a `print_me` method and is tested against a Protocol. An `Order` with multiplicity `1..*` is validated empty and then with a line. What do you see?
+
+```python
+from typing import Protocol, runtime_checkable
+
+
+class Vehicle:
+    pass
+
+
+class Car(Vehicle):
+    pass
+
+
+@runtime_checkable
+class Printable(Protocol):
+    def print_me(self) -> str: ...
+
+
+class Report:                                   # realizes Printable without inheriting it
+    def print_me(self):
+        return "report"
+
+
+print(issubclass(Car, Vehicle), issubclass(Vehicle, Car))
+print(isinstance(Report(), Printable))
+
+
+class Order:
+    def __init__(self):
+        self.lines = []                         # multiplicity: 1 order has 1..* lines
+
+    def add_line(self, line):
+        self.lines.append(line)
+
+    def validate(self):
+        if len(self.lines) < 1:
+            raise ValueError("an order needs at least 1 line")
+        return True
+
+
+o = Order()
+try:
+    o.validate()
+except ValueError as e:
+    print(e)
+o.add_line("pen")
+print(o.validate())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True False
+True
+an order needs at least 1 line
+True
+```
+
+Inheritance goes one way: a car is a vehicle (`True`) but a vehicle is not necessarily a car (`False`). `Report` realizes `Printable` without inheriting it, so the check is `True`. The multiplicity `1..*` becomes a rule: the empty order raises `an order needs at least 1 line`, and after adding one line it validates (`True`).
+
+</details>
+
 ## 8. Inheritance (generalisation): "A is a kind of B"
 
 | | |
@@ -338,6 +413,18 @@ If you cannot say the sentence, the line is wrong or missing something.
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[UML Inheritance: Vehicles](/practice/code/uml-inheritance-vehicles/):** draw an is-a hierarchy.
+- **[UML Realization: Printable](/practice/code/uml-realization-printable/):** a class that meets an interface.
+- **[UML Multiplicity: Orders and Lines](/practice/code/uml-multiplicity-order-lines/):** turn a count into a rule.
+- **[UML: Pick the Right Relationship](/practice/code/uml-choose-the-relationship/):** choose between all six.
+
+For more practice, take the full quiz set [UML: inheritance, realization and multiplicity](/practice/quiz/uml-inheritance-realization-multiplicity/) (16 questions).
 
 ---
 

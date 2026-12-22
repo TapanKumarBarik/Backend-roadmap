@@ -1,0 +1,441 @@
+{
+  "title": "SOLID in depth: refactoring drills",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/06-solid-refactoring-drills/README.md",
+  "description": "Taking one tangled class apart with SRP, OCP and DIP in turn.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What was the starting class's problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was short"
+        },
+        {
+          "id": "b",
+          "text": "It had no tests"
+        },
+        {
+          "id": "c",
+          "text": "It was public"
+        },
+        {
+          "id": "d",
+          "text": "It did pricing, discount and storage together"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Three reasons to change."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does SRP split here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pricing and storage"
+        },
+        {
+          "id": "b",
+          "text": "Names"
+        },
+        {
+          "id": "c",
+          "text": "Files"
+        },
+        {
+          "id": "d",
+          "text": "Imports"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Different reasons."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does OCP replace?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The discount ladder with a table"
+        },
+        {
+          "id": "b",
+          "text": "The class"
+        },
+        {
+          "id": "c",
+          "text": "The store"
+        },
+        {
+          "id": "d",
+          "text": "The test"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Add entries."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does DIP change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The service receives its collaborators"
+        },
+        {
+          "id": "b",
+          "text": "The service builds them"
+        },
+        {
+          "id": "c",
+          "text": "They become global"
+        },
+        {
+          "id": "d",
+          "text": "They are deleted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Injection."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What was the first total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "order total 300"
+        },
+        {
+          "id": "b",
+          "text": "order total 90"
+        },
+        {
+          "id": "c",
+          "text": "order total 150"
+        },
+        {
+          "id": "d",
+          "text": "order total 270"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "300 x 90 // 100."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did `half` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "order total 270"
+        },
+        {
+          "id": "b",
+          "text": "order total 300"
+        },
+        {
+          "id": "c",
+          "text": "order total 150"
+        },
+        {
+          "id": "d",
+          "text": "order total 100"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "300 // 2."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the store hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[270]"
+        },
+        {
+          "id": "b",
+          "text": "[270, 150]"
+        },
+        {
+          "id": "c",
+          "text": "[150]"
+        },
+        {
+          "id": "d",
+          "text": "[]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both orders."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did `fifth` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "order total 270"
+        },
+        {
+          "id": "b",
+          "text": "order total 60"
+        },
+        {
+          "id": "c",
+          "text": "order total 240"
+        },
+        {
+          "id": "d",
+          "text": "order total 80"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "300 x 80 // 100."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did adding `fifth` require?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new class"
+        },
+        {
+          "id": "b",
+          "text": "One new dict entry"
+        },
+        {
+          "id": "c",
+          "text": "A new branch"
+        },
+        {
+          "id": "d",
+          "text": "A rewrite"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "OCP."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why check that totals match before and after?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A refactor must not change behaviour"
+        },
+        {
+          "id": "b",
+          "text": "To make it slow"
+        },
+        {
+          "id": "c",
+          "text": "To add features"
+        },
+        {
+          "id": "d",
+          "text": "To remove tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Safety."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should come first in a refactor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A rewrite"
+        },
+        {
+          "id": "b",
+          "text": "Tests that pin the current behaviour"
+        },
+        {
+          "id": "c",
+          "text": "A new library"
+        },
+        {
+          "id": "d",
+          "text": "A rename"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Safety net."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which principle is hardest to apply early?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SRP"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "All equal"
+        },
+        {
+          "id": "d",
+          "text": "OCP, before you see real variation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Do not predict."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the store test need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The service"
+        },
+        {
+          "id": "b",
+          "text": "The network"
+        },
+        {
+          "id": "c",
+          "text": "The UI"
+        },
+        {
+          "id": "d",
+          "text": "Only the store, no pricing"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Isolated."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the service test need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The network"
+        },
+        {
+          "id": "b",
+          "text": "A fake store and fake pricing"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "A server"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Injected fakes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many reasons should each class have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two"
+        },
+        {
+          "id": "b",
+          "text": "Three"
+        },
+        {
+          "id": "c",
+          "text": "One"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "SRP."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rewrite from scratch"
+        },
+        {
+          "id": "b",
+          "text": "Add more ifs"
+        },
+        {
+          "id": "c",
+          "text": "Split by reason, extend by table or strategy, inject the pieces, and prove behaviour is unchanged"
+        },
+        {
+          "id": "d",
+          "text": "Share globals"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show 270, 150, 240."
+    }
+  ]
+}

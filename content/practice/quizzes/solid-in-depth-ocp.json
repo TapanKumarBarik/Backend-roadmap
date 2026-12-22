@@ -1,0 +1,441 @@
+{
+  "title": "SOLID in depth: open/closed",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/02-open-closed-principle/README.md",
+  "description": "Add behaviour by adding code, not by editing old code.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does OCP say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Extend behaviour without modifying existing code"
+        },
+        {
+          "id": "b",
+          "text": "Never change code"
+        },
+        {
+          "id": "c",
+          "text": "Open all fields"
+        },
+        {
+          "id": "d",
+          "text": "Close all classes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Add, do not edit."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What was 10% of 200?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20"
+        },
+        {
+          "id": "b",
+          "text": "180"
+        },
+        {
+          "id": "c",
+          "text": "190"
+        },
+        {
+          "id": "d",
+          "text": "160"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "200 x 90 // 100."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What did `half` give in the table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "180"
+        },
+        {
+          "id": "b",
+          "text": "100"
+        },
+        {
+          "id": "c",
+          "text": "50"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "200 // 2."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happened in the ladder for `half`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ValueError"
+        },
+        {
+          "id": "b",
+          "text": "100"
+        },
+        {
+          "id": "c",
+          "text": "180"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The branch did not exist."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It is private"
+        },
+        {
+          "id": "c",
+          "text": "Python is dynamic"
+        },
+        {
+          "id": "d",
+          "text": "The ladder had to be edited"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A modification."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What stays unchanged when a rule is added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`apply_discount`"
+        },
+        {
+          "id": "b",
+          "text": "The table"
+        },
+        {
+          "id": "c",
+          "text": "The ladder"
+        },
+        {
+          "id": "d",
+          "text": "The tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stable part."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you extend a table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit a branch"
+        },
+        {
+          "id": "b",
+          "text": "Rewrite the class"
+        },
+        {
+          "id": "c",
+          "text": "Add an entry"
+        },
+        {
+          "id": "d",
+          "text": "Subclass dict"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One line."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is an alternative to a table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Globals"
+        },
+        {
+          "id": "b",
+          "text": "Strategy objects"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance of str"
+        },
+        {
+          "id": "d",
+          "text": "Loops"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One class per rule."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What if an unknown kind arrives?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return None"
+        },
+        {
+          "id": "b",
+          "text": "Guess"
+        },
+        {
+          "id": "c",
+          "text": "Ignore"
+        },
+        {
+          "id": "d",
+          "text": "Raise a clear error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Decide on purpose."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is a ladder acceptable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "For a few stable cases"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "In classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Do not over-design."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is editing working code risky?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "It is long"
+        },
+        {
+          "id": "c",
+          "text": "It can break existing behaviour"
+        },
+        {
+          "id": "d",
+          "text": "It is private"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Regression."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the cost of OCP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Some indirection"
+        },
+        {
+          "id": "b",
+          "text": "Slower hardware"
+        },
+        {
+          "id": "c",
+          "text": "Less memory"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use it where variation is real."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a plugin system show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bug"
+        },
+        {
+          "id": "b",
+          "text": "A loop"
+        },
+        {
+          "id": "c",
+          "text": "A class"
+        },
+        {
+          "id": "d",
+          "text": "OCP at scale"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Extend by adding."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What test protects OCP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the new rule"
+        },
+        {
+          "id": "b",
+          "text": "No test"
+        },
+        {
+          "id": "c",
+          "text": "Existing rules still give the same results"
+        },
+        {
+          "id": "d",
+          "text": "A print"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Regression tests."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a lambda used for here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class"
+        },
+        {
+          "id": "b",
+          "text": "A module"
+        },
+        {
+          "id": "c",
+          "text": "A loop"
+        },
+        {
+          "id": "d",
+          "text": "A tiny rule function"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`lambda a: a // 2`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never add code"
+        },
+        {
+          "id": "b",
+          "text": "Edit the ladder"
+        },
+        {
+          "id": "c",
+          "text": "Add a new case by adding code, not by editing the code that already works"
+        },
+        {
+          "id": "d",
+          "text": "Close all classes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show half-price."
+    }
+  ]
+}

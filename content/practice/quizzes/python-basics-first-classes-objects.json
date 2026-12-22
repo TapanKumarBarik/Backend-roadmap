@@ -1,0 +1,441 @@
+{
+  "title": "Python basics: your first classes and objects",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/11-your-first-classes-and-objects/README.md",
+  "description": "Classes, instances, `__init__`, methods, `__repr__` and shared versus per-object values.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single object"
+        },
+        {
+          "id": "b",
+          "text": "A module"
+        },
+        {
+          "id": "c",
+          "text": "A blueprint for objects"
+        },
+        {
+          "id": "d",
+          "text": "A function"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Objects are built from it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is an object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The blueprint"
+        },
+        {
+          "id": "b",
+          "text": "A file"
+        },
+        {
+          "id": "c",
+          "text": "A loop"
+        },
+        {
+          "id": "d",
+          "text": "One instance built from a class"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With its own values."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `__init__` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes it"
+        },
+        {
+          "id": "b",
+          "text": "Sets up a new object"
+        },
+        {
+          "id": "c",
+          "text": "Prints it"
+        },
+        {
+          "id": "d",
+          "text": "Imports it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Runs right after creation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is `self`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class"
+        },
+        {
+          "id": "b",
+          "text": "The module"
+        },
+        {
+          "id": "c",
+          "text": "The object the method is running on"
+        },
+        {
+          "id": "d",
+          "text": "A keyword"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Python passes it automatically."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where do you put a value that belongs to one object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On `self` in `__init__`"
+        },
+        {
+          "id": "b",
+          "text": "In the class body"
+        },
+        {
+          "id": "c",
+          "text": "In a global"
+        },
+        {
+          "id": "d",
+          "text": "In a comment"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`self.name = name`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a class attribute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A value per instance"
+        },
+        {
+          "id": "b",
+          "text": "A private method"
+        },
+        {
+          "id": "c",
+          "text": "A value shared by all instances"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Defined in the class body."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `a.species = 'wolf'` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changes the class value"
+        },
+        {
+          "id": "b",
+          "text": "Raises an error"
+        },
+        {
+          "id": "c",
+          "text": "Creates a value on a only"
+        },
+        {
+          "id": "d",
+          "text": "Changes every dog"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It shadows the class value."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens to `b.species` after that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It becomes wolf"
+        },
+        {
+          "id": "b",
+          "text": "It is deleted"
+        },
+        {
+          "id": "c",
+          "text": "It becomes None"
+        },
+        {
+          "id": "d",
+          "text": "It still follows the class value"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only a was changed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does changing `Dog.species` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changes what every dog without its own value sees"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Deletes dogs"
+        },
+        {
+          "id": "d",
+          "text": "Raises"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Looked up through the class."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is `__repr__` for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A readable string for debugging"
+        },
+        {
+          "id": "b",
+          "text": "Hashing"
+        },
+        {
+          "id": "c",
+          "text": "Sorting"
+        },
+        {
+          "id": "d",
+          "text": "Copying"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shown in lists."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you create a dog?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`new Dog('Rex')`"
+        },
+        {
+          "id": "b",
+          "text": "`Dog.create()`"
+        },
+        {
+          "id": "c",
+          "text": "`dog = Dog`"
+        },
+        {
+          "id": "d",
+          "text": "`Dog('Rex')`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Call the class."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `isinstance(a, Dog)` check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That a is a string"
+        },
+        {
+          "id": "b",
+          "text": "That a was built from Dog (or a subclass)"
+        },
+        {
+          "id": "c",
+          "text": "That a is a function"
+        },
+        {
+          "id": "d",
+          "text": "That a is empty"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "True here."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A module"
+        },
+        {
+          "id": "b",
+          "text": "A function defined inside a class"
+        },
+        {
+          "id": "c",
+          "text": "A variable"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "First argument is self."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `type(a).__name__` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'Dog'"
+        },
+        {
+          "id": "b",
+          "text": "'a'"
+        },
+        {
+          "id": "c",
+          "text": "'Rex'"
+        },
+        {
+          "id": "d",
+          "text": "'object'"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The class name."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why keep state private to methods?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To use less memory"
+        },
+        {
+          "id": "b",
+          "text": "To print faster"
+        },
+        {
+          "id": "c",
+          "text": "To avoid imports"
+        },
+        {
+          "id": "d",
+          "text": "So the object can protect its own rules"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Encapsulation begins here."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Objects share all state"
+        },
+        {
+          "id": "b",
+          "text": "A class is a blueprint, an object has its own state, class values are shared"
+        },
+        {
+          "id": "c",
+          "text": "Classes hold per-object state"
+        },
+        {
+          "id": "d",
+          "text": "self is a global"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mention shadowing."
+    }
+  ]
+}

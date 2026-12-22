@@ -13,6 +13,60 @@
 > [!TIP]
 > **Try it:** Type every class in this module yourself instead of pasting. Typing `self` fifty times is how it becomes natural.
 
+> [!sixty]
+> 1. A **class** is a blueprint; an **object** is one thing built from it.
+> 2. `__init__` sets up a new object; `self` is the object the method runs on.
+> 3. A value set on `self` belongs to one object; a value in the class body is shared by all.
+> 4. Setting a name on an instance **shadows** the class value for that object only.
+> 5. `__repr__` gives a readable form for debugging.
+
+---
+
+## A puzzle: two dogs and one species
+
+Two dogs share a class attribute `species`. What do they say, what happens when the class value changes, and what does setting `species` on one dog do?
+
+```python
+class Dog:
+    species = "dog"                       # shared by every Dog
+
+    def __init__(self, name):
+        self.name = name                  # one per object
+
+    def speak(self):
+        return f"{self.name} says woof"
+
+    def __repr__(self):
+        return f"Dog({self.name!r})"
+
+
+a, b = Dog("Rex"), Dog("Fido")
+print(a.speak(), b.speak())
+print(a, [a, b])
+Dog.species = "canine"
+print(a.species, b.species)
+a.species = "wolf"                         # shadows on this object only
+print(a.species, b.species, Dog.species)
+print(type(a).__name__, isinstance(a, Dog))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+Rex says woof Fido says woof
+Dog('Rex') [Dog('Rex'), Dog('Fido')]
+canine canine
+wolf canine canine
+Dog True
+```
+
+Each dog keeps its own `name`, so both speak with their own name. Changing `Dog.species` changes what both dogs see (`canine canine`). Setting `a.species = "wolf"` does not touch the class: it creates a value on `a` only, so `b` and `Dog.species` still say `canine`. `__repr__` is why the dogs print as `Dog('Rex')`.
+
+</details>
+
+---
+
 ---
 
 ## 1. Roadmap
@@ -989,6 +1043,19 @@ Composition: an object HAS other objects (Library has Books)
 Design check: one clear job per class, methods act on its own data
 isinstance(x, Cls)   vars(obj)   obj.__dict__
 ```
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Rectangle Class](/practice/code/oop-rectangle-basics/):** your first class with methods.
+- **[Class vs Instance Attributes](/practice/code/oop-class-vs-instance-attributes/):** what is shared and what is per object.
+- **[Bank Account](/practice/code/bank-account/):** state that changes through methods.
+- **[Address Book](/practice/code/lld-address-book/):** several objects in one container.
+
+For more practice, take the full quiz set [Python basics: your first classes and objects](/practice/quiz/python-basics-first-classes-objects/) (16 questions).
+
+---
 
 ---
 

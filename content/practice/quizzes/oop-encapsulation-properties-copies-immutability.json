@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 1: properties, defensive copies and immutability",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/29-oop-pillar-1-encapsulation/02-properties-defensive-copies-immutability/README.md",
+  "description": "Stopping internal state from leaking through return values.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the risk of returning `self._items` directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Callers can change the internal list"
+        },
+        {
+          "id": "b",
+          "text": "It is slower"
+        },
+        {
+          "id": "c",
+          "text": "It uses memory"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A back door."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are two safe ways to return a list's contents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same list"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "A tuple or a copy"
+        },
+        {
+          "id": "d",
+          "text": "A generator only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Neither lets callers reach the original."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why copy a mutable argument you store?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "To sort it"
+        },
+        {
+          "id": "d",
+          "text": "The caller could change it later"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Defensive copy in."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `frozen=True` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Locks threads"
+        },
+        {
+          "id": "b",
+          "text": "Sorts fields"
+        },
+        {
+          "id": "c",
+          "text": "Makes instances immutable"
+        },
+        {
+          "id": "d",
+          "text": "Hides the class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Assignment raises."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What error does assigning to a frozen dataclass raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FrozenInstanceError"
+        },
+        {
+          "id": "b",
+          "text": "KeyError"
+        },
+        {
+          "id": "c",
+          "text": "ValueError"
+        },
+        {
+          "id": "d",
+          "text": "IndexError"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A subclass of AttributeError."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a property used for here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Controlled read (and write) of a field"
+        },
+        {
+          "id": "b",
+          "text": "Looping"
+        },
+        {
+          "id": "c",
+          "text": "Importing"
+        },
+        {
+          "id": "d",
+          "text": "Printing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Getter and setter logic."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a shallow copy risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "It is slow"
+        },
+        {
+          "id": "c",
+          "text": "Nested objects are still shared"
+        },
+        {
+          "id": "d",
+          "text": "It is frozen"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use deepcopy when needed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are immutable values safe to share?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are small"
+        },
+        {
+          "id": "b",
+          "text": "They are fast"
+        },
+        {
+          "id": "c",
+          "text": "They are global"
+        },
+        {
+          "id": "d",
+          "text": "Nobody can change them"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No spooky changes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which can be a dict key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list"
+        },
+        {
+          "id": "b",
+          "text": "A tuple of immutable items"
+        },
+        {
+          "id": "c",
+          "text": "A dict"
+        },
+        {
+          "id": "d",
+          "text": "A set"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It must be hashable."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `dataclasses.replace(p, x=5)` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creates a copy with x changed"
+        },
+        {
+          "id": "b",
+          "text": "Mutates p"
+        },
+        {
+          "id": "c",
+          "text": "Deletes p"
+        },
+        {
+          "id": "d",
+          "text": "Freezes p"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Copy-with-change."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the frozen point compare as?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never equal"
+        },
+        {
+          "id": "b",
+          "text": "Equal by identity only"
+        },
+        {
+          "id": "c",
+          "text": "Unhashable"
+        },
+        {
+          "id": "d",
+          "text": "Equal by value"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dataclass `__eq__`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `tuple(self._items)` cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "A new tuple each call"
+        },
+        {
+          "id": "c",
+          "text": "A global"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fine for small lists."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a read-only view?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A copy of the class"
+        },
+        {
+          "id": "b",
+          "text": "A result callers can read but not change"
+        },
+        {
+          "id": "c",
+          "text": "A property setter"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Tuple, MappingProxyType."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which is NOT a defensive copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "list(self._items)"
+        },
+        {
+          "id": "b",
+          "text": "tuple(self._items)"
+        },
+        {
+          "id": "c",
+          "text": "Returning the same list object"
+        },
+        {
+          "id": "d",
+          "text": "self._items.copy()"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That hands over the original."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a private setter accomplish in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nobody can"
+        },
+        {
+          "id": "b",
+          "text": "Only the class can change the value"
+        },
+        {
+          "id": "c",
+          "text": "Everybody can"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`{ get; private set; }`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return the list for speed"
+        },
+        {
+          "id": "b",
+          "text": "Make everything public"
+        },
+        {
+          "id": "c",
+          "text": "Copy nothing"
+        },
+        {
+          "id": "d",
+          "text": "Do not leak mutable internals: return views or copies and prefer immutable values"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the hacked list."
+    }
+  ]
+}

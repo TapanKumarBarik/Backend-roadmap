@@ -2,6 +2,72 @@
 
 # 32.4 · Practice, Notification Hub & Interview Q&A
 
+> [!sixty]
+> 1. A `Channel` contract has one method: `send(user, text)`.
+> 2. The hub loops over channels without knowing their type.
+> 3. One channel failing is caught and recorded; the others still run.
+> 4. Return both the sent messages and the failures so the caller can react.
+> 5. Adding a channel is adding a class; the hub never changes.
+
+---
+
+## A puzzle: a broken channel in the middle
+
+A hub sends the same message through email, a broken channel and push. What do the two result lists contain?
+
+```python
+class Channel:
+    def send(self, user, text):
+        raise NotImplementedError
+
+
+class Email(Channel):
+    def send(self, user, text):
+        return f"mail {user}: {text}"
+
+
+class Push(Channel):
+    def send(self, user, text):
+        return f"push {user}: {text}"
+
+
+class Broken(Channel):
+    def send(self, user, text):
+        raise ConnectionError("down")
+
+
+class Hub:
+    def __init__(self, *channels):
+        self.channels = list(channels)
+
+    def notify(self, user, text):
+        sent, failed = [], []
+        for ch in self.channels:
+            try:
+                sent.append(ch.send(user, text))
+            except Exception as e:
+                failed.append(f"{type(ch).__name__}: {e}")
+        return sent, failed
+
+
+hub = Hub(Email(), Broken(), Push())
+sent, failed = hub.notify("ann", "hi")
+print(sent)
+print(failed)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['mail ann: hi', 'push ann: hi']
+['Broken: down']
+```
+
+The hub tries each channel in turn. Email and push succeed (`['mail ann: hi', 'push ann: hi']`). The broken channel raises `ConnectionError`, which the hub catches and records as `['Broken: down']`. A failing channel does not stop the others, and the caller gets both lists.
+
+</details>
+
 ## 9. Practice
 
 Try each one on paper first, then check your answer. Then do the coding practice online:
@@ -349,6 +415,18 @@ Practice these out loud with the interview sets [Inheritance, Abstraction and Po
 
 Previous: [OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md) · Next: [UML Class Diagram Relationships](../../33-uml-class-diagram-relationships/README.md)
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** route a message through channels.
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** register channels.
+- **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** behaviour per object.
+- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on a port.
+
+For more practice, take the full quiz set [OOP pillar 4: notification hub mini project](/practice/quiz/oop-polymorphism-notification-hub/) (16 questions).
 
 ---
 

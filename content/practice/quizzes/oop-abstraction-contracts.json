@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 2: contracts and visual diagrams",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/30-oop-pillar-2-abstraction/01-contracts-and-visual-diagrams/README.md",
+  "description": "Abstract classes and protocols as contracts that callers depend on.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an abstraction in OOP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A hidden field"
+        },
+        {
+          "id": "b",
+          "text": "A long method"
+        },
+        {
+          "id": "c",
+          "text": "A loop"
+        },
+        {
+          "id": "d",
+          "text": "A contract that says what, not how"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Callers depend on it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does an ABC do when a method is missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Blocks instantiation with TypeError"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Warns only"
+        },
+        {
+          "id": "d",
+          "text": "Deletes it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Checked at creation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a Protocol?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A network protocol"
+        },
+        {
+          "id": "b",
+          "text": "A base class you must inherit"
+        },
+        {
+          "id": "c",
+          "text": "A structural contract checked by shape"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No inheritance needed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should callers depend on the contract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So implementations can be swapped"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "It is faster"
+        },
+        {
+          "id": "d",
+          "text": "It avoids tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Memory, file, database."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did `Half()` raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KeyError"
+        },
+        {
+          "id": "b",
+          "text": "ValueError"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "TypeError"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`load` is abstract."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `read_user` need from a store?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`save` too"
+        },
+        {
+          "id": "b",
+          "text": "A file path"
+        },
+        {
+          "id": "c",
+          "text": "Only `load`"
+        },
+        {
+          "id": "d",
+          "text": "A database"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A one-method Protocol."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why keep contracts small?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses less memory"
+        },
+        {
+          "id": "b",
+          "text": "Easy to implement and to fake"
+        },
+        {
+          "id": "c",
+          "text": "It is a rule"
+        },
+        {
+          "id": "d",
+          "text": "It avoids classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ISP in practice."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `store.load(uid) or 'unknown'` handle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A syntax error"
+        },
+        {
+          "id": "b",
+          "text": "A bad class"
+        },
+        {
+          "id": "c",
+          "text": "A missing id"
+        },
+        {
+          "id": "d",
+          "text": "A slow call"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Falls back."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a concrete class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An abstract class"
+        },
+        {
+          "id": "b",
+          "text": "One that implements every abstract method"
+        },
+        {
+          "id": "c",
+          "text": "A module"
+        },
+        {
+          "id": "d",
+          "text": "A Protocol"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It can be instantiated."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Can an ABC have shared code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes, concrete methods are allowed"
+        },
+        {
+          "id": "c",
+          "text": "Only static"
+        },
+        {
+          "id": "d",
+          "text": "Only properties"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Template or helper."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a leaky contract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A short contract"
+        },
+        {
+          "id": "b",
+          "text": "A typed contract"
+        },
+        {
+          "id": "c",
+          "text": "An ABC"
+        },
+        {
+          "id": "d",
+          "text": "One that exposes implementation details such as file paths"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Callers now depend on details."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a class diagram show an abstract class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bold border"
+        },
+        {
+          "id": "b",
+          "text": "A red box"
+        },
+        {
+          "id": "c",
+          "text": "Italic name or `<<abstract>>`"
+        },
+        {
+          "id": "d",
+          "text": "A circle"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Interfaces use `<<interface>>`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a dashed arrow with a hollow head mean in UML?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition"
+        },
+        {
+          "id": "b",
+          "text": "Realization of an interface"
+        },
+        {
+          "id": "c",
+          "text": "Dependency"
+        },
+        {
+          "id": "d",
+          "text": "Association"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A class implements the contract."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is duck typing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "If it has the method, it works"
+        },
+        {
+          "id": "b",
+          "text": "Checking types at compile time"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance only"
+        },
+        {
+          "id": "d",
+          "text": "Reflection"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Protocol formalises it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you test an abstraction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run the same checks against every implementation"
+        },
+        {
+          "id": "b",
+          "text": "Test one only"
+        },
+        {
+          "id": "c",
+          "text": "Skip it"
+        },
+        {
+          "id": "d",
+          "text": "Read it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A contract test."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It hides all code"
+        },
+        {
+          "id": "b",
+          "text": "It is inheritance"
+        },
+        {
+          "id": "c",
+          "text": "It is a cache"
+        },
+        {
+          "id": "d",
+          "text": "An abstraction is a small contract callers depend on; ABCs enforce, Protocols describe"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the half-implemented class."
+    }
+  ]
+}

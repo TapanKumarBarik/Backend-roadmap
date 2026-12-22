@@ -2,6 +2,57 @@
 
 # 33.1 · Class Boxes & Class vs. Object
 
+> [!sixty]
+> 1. A class box has three parts: **name**, **attributes**, **methods**.
+> 2. Visibility marks: `+` public, `-` private, `#` protected; a class attribute is underlined.
+> 3. An **object** is one instance, drawn as `name : Class` with real values.
+> 4. Many objects share one class; each has its own attribute values.
+> 5. A diagram shows structure, not every line of code.
+
+---
+
+## A puzzle: one class box, two objects
+
+A small function reads an `Account` class and lists its attributes and methods. Two accounts are created and one is changed. What does it show?
+
+```python
+class Account:
+    bank = "Acme"                              # class attribute (underlined in UML)
+
+    def __init__(self, owner, balance=0):
+        self.owner = owner
+        self.balance = balance
+
+    def deposit(self, n):
+        self.balance += n
+
+
+def describe(cls):
+    attrs = sorted(k for k, v in vars(cls).items() if not k.startswith("__") and not callable(v))
+    methods = sorted(k for k, v in vars(cls).items() if not k.startswith("__") and callable(v))
+    return f"{cls.__name__} | attrs {attrs} | methods {methods}"
+
+
+print(describe(Account))
+a, b = Account("ann", 10), Account("bob")
+print(a.__dict__, b.__dict__)                  # two objects of one class
+a.deposit(5)
+print(a.balance, b.balance, Account.bank)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+Account | attrs ['bank'] | methods ['deposit']
+{'owner': 'ann', 'balance': 10} {'owner': 'bob', 'balance': 0}
+15 0 Acme
+```
+
+The box has the class attribute `bank` and the method `deposit` (`Account | attrs ['bank'] | methods ['deposit']`). Instance attributes (`owner`, `balance`) belong to each object: the two dicts differ (`{'owner': 'ann', 'balance': 10}` and `{'owner': 'bob', 'balance': 0}`). After `a.deposit(5)` Ann has `15`, Bob `0`, and `Account.bank` is still `Acme` for everyone.
+
+</details>
+
 ## 1. Roadmap: why draw UML at all?
 
 Chapter 02 gave you a short UML table. This chapter goes slowly, one shape at a time. For each shape you will see the **arrow**, the **meaning**, the **lifecycle question**, a **real-world example**, the **Python**, the **C#**, and the **common mistake**.
@@ -266,6 +317,18 @@ Practice: [UML: One Class, Two Objects](/practice/code/uml-class-and-objects/).
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[UML: One Class, Two Objects](/practice/code/uml-class-and-objects/):** draw a class and its objects.
+- **[UML: Pick the Right Relationship](/practice/code/uml-choose-the-relationship/):** start reading diagrams.
+- **[Class vs Instance Attributes](/practice/code/oop-class-vs-instance-attributes/):** what is shared and what is per object.
+- **[UML Capstone: Library System](/practice/code/uml-library-capstone/):** a whole diagram.
+
+For more practice, take the full quiz set [UML: class boxes and objects](/practice/quiz/uml-class-boxes-objects/) (16 questions).
 
 ---
 

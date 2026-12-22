@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 3: lookup, constructors and overriding",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/31-oop-pillar-3-inheritance/01-lookup-constructors-and-overriding/README.md",
+  "description": "How Python finds an attribute, why `super().__init__()` matters and how overriding works.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where does Python look first for an attribute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On object"
+        },
+        {
+          "id": "b",
+          "text": "On the module"
+        },
+        {
+          "id": "c",
+          "text": "In a file"
+        },
+        {
+          "id": "d",
+          "text": "On the instance"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Then the class, then the parents."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the MRO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A memory region"
+        },
+        {
+          "id": "b",
+          "text": "The order in which classes are searched"
+        },
+        {
+          "id": "c",
+          "text": "A module"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Method Resolution Order."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you see it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Child.parents`"
+        },
+        {
+          "id": "b",
+          "text": "`Child.__mro__`"
+        },
+        {
+          "id": "c",
+          "text": "`dir(Child)`"
+        },
+        {
+          "id": "d",
+          "text": "`id(Child)`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A tuple of classes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if a child `__init__` skips `super().__init__()`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The parent's setup does not run"
+        },
+        {
+          "id": "b",
+          "text": "Python calls it automatically"
+        },
+        {
+          "id": "c",
+          "text": "An error is raised"
+        },
+        {
+          "id": "d",
+          "text": "The class is abstract"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Its attributes are missing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did `hasattr(c, 'base_ready')` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False"
+        },
+        {
+          "id": "b",
+          "text": "True"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It was never set."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does an override do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes the parent"
+        },
+        {
+          "id": "b",
+          "text": "Copies it"
+        },
+        {
+          "id": "c",
+          "text": "Hides the child"
+        },
+        {
+          "id": "d",
+          "text": "Replaces the parent's method for the child"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Same name, new behaviour."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `super().hello()` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calls itself"
+        },
+        {
+          "id": "b",
+          "text": "Calls the child again"
+        },
+        {
+          "id": "c",
+          "text": "Raises"
+        },
+        {
+          "id": "d",
+          "text": "Calls the next class's version"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Extends rather than replaces."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `c.kind = 'instance'` change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class"
+        },
+        {
+          "id": "b",
+          "text": "All instances"
+        },
+        {
+          "id": "c",
+          "text": "Only that instance"
+        },
+        {
+          "id": "d",
+          "text": "The parent"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It shadows the class attribute."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is `Child.kind` after that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'instance'"
+        },
+        {
+          "id": "b",
+          "text": "'base'"
+        },
+        {
+          "id": "c",
+          "text": "Still 'child'"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The class was untouched."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which is a class attribute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A name set on self"
+        },
+        {
+          "id": "b",
+          "text": "A name set in the class body"
+        },
+        {
+          "id": "c",
+          "text": "A local variable"
+        },
+        {
+          "id": "d",
+          "text": "A parameter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shared by instances."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is overriding safe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the child honours the parent's contract"
+        },
+        {
+          "id": "b",
+          "text": "Always"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "Only for init"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Liskov."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the last class in every MRO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "object"
+        },
+        {
+          "id": "b",
+          "text": "type"
+        },
+        {
+          "id": "c",
+          "text": "Base"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The root of all classes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the 'is-a' test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Does it share a name?"
+        },
+        {
+          "id": "b",
+          "text": "Does it share a file?"
+        },
+        {
+          "id": "c",
+          "text": "Is it shorter?"
+        },
+        {
+          "id": "d",
+          "text": "Is every child usable as the parent?"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "If not, use composition."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `isinstance(c, Base)` return for a Child?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "True"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A child is a parent too."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why call `super().__init__()` first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "So parent state exists before the child uses it"
+        },
+        {
+          "id": "c",
+          "text": "It is required syntax"
+        },
+        {
+          "id": "d",
+          "text": "It avoids imports"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Order matters."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python copies parents"
+        },
+        {
+          "id": "b",
+          "text": "Children replace parents entirely"
+        },
+        {
+          "id": "c",
+          "text": "Lookup follows the MRO; call super().__init__() and use super() to extend"
+        },
+        {
+          "id": "d",
+          "text": "super() is optional magic"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show the missing base_ready."
+    }
+  ]
+}

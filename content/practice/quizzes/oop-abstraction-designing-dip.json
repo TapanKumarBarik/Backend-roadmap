@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 2: designing abstractions and dependency inversion",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/30-oop-pillar-2-abstraction/02-designing-abstractions-and-dip/README.md",
+  "description": "Who owns the interface, and why high-level code should depend on it.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does dependency inversion say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "High-level code depends on an abstraction, not on details"
+        },
+        {
+          "id": "b",
+          "text": "Details depend on callers"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance only"
+        },
+        {
+          "id": "d",
+          "text": "Avoid interfaces"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Details implement the abstraction."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Who should own the interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The vendor"
+        },
+        {
+          "id": "b",
+          "text": "The database"
+        },
+        {
+          "id": "c",
+          "text": "The framework"
+        },
+        {
+          "id": "d",
+          "text": "The code that uses it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Shape it to the caller's needs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `OrderService` know about the notifier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its vendor"
+        },
+        {
+          "id": "b",
+          "text": "Its file"
+        },
+        {
+          "id": "c",
+          "text": "Only that it has `send`"
+        },
+        {
+          "id": "d",
+          "text": "Its password"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is the contract."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the service get a notifier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It creates one"
+        },
+        {
+          "id": "b",
+          "text": "It is injected from outside"
+        },
+        {
+          "id": "c",
+          "text": "It is global"
+        },
+        {
+          "id": "d",
+          "text": "It is imported late"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Constructor injection."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a fake notifier help with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Speed only"
+        },
+        {
+          "id": "b",
+          "text": "Sorting"
+        },
+        {
+          "id": "c",
+          "text": "Testing without sending real messages"
+        },
+        {
+          "id": "d",
+          "text": "Printing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Assert on `fake.sent`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Is DIP the same as dependency injection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes identical"
+        },
+        {
+          "id": "b",
+          "text": "No, DIP is the principle and injection is a technique"
+        },
+        {
+          "id": "c",
+          "text": "Unrelated"
+        },
+        {
+          "id": "d",
+          "text": "DI is a principle"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A frequent trap."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a port?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A network port"
+        },
+        {
+          "id": "b",
+          "text": "A database"
+        },
+        {
+          "id": "c",
+          "text": "The abstraction the core defines for something external"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Adapters implement it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is an adapter in this setting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A decorator"
+        },
+        {
+          "id": "b",
+          "text": "A cache"
+        },
+        {
+          "id": "c",
+          "text": "A loop"
+        },
+        {
+          "id": "d",
+          "text": "A class that implements the port with a vendor"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "EmailNotifier."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When should you not create an abstraction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When there are many"
+        },
+        {
+          "id": "b",
+          "text": "When there is one implementation and no test need"
+        },
+        {
+          "id": "c",
+          "text": "When tests need fakes"
+        },
+        {
+          "id": "d",
+          "text": "When vendors change"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "YAGNI."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a leaky abstraction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An interface exposing vendor details"
+        },
+        {
+          "id": "b",
+          "text": "A short interface"
+        },
+        {
+          "id": "c",
+          "text": "A typed interface"
+        },
+        {
+          "id": "d",
+          "text": "A tested interface"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It ties callers to one vendor."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does swapping SMS for email require in `OrderService`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A rewrite"
+        },
+        {
+          "id": "b",
+          "text": "A new constructor"
+        },
+        {
+          "id": "c",
+          "text": "A new base class"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only the wiring changes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where do you wire everything?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In every class"
+        },
+        {
+          "id": "b",
+          "text": "In tests only"
+        },
+        {
+          "id": "c",
+          "text": "In a global"
+        },
+        {
+          "id": "d",
+          "text": "In one composition root near startup"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keeps wiring visible."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a bad sign for a port?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has methods only one vendor can implement"
+        },
+        {
+          "id": "b",
+          "text": "It is small"
+        },
+        {
+          "id": "c",
+          "text": "It is named by purpose"
+        },
+        {
+          "id": "d",
+          "text": "It has docs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Design from need."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a good abstraction name describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The capability, such as Notifier"
+        },
+        {
+          "id": "b",
+          "text": "The vendor, such as SmtpClient"
+        },
+        {
+          "id": "c",
+          "text": "A file"
+        },
+        {
+          "id": "d",
+          "text": "A version"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Intent over implementation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many methods should a port have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As many as the vendor offers"
+        },
+        {
+          "id": "b",
+          "text": "As few as the caller needs"
+        },
+        {
+          "id": "c",
+          "text": "Exactly ten"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ISP again."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Depend on concrete classes"
+        },
+        {
+          "id": "b",
+          "text": "Hide everything"
+        },
+        {
+          "id": "c",
+          "text": "Depend on an abstraction you own; inject the implementation"
+        },
+        {
+          "id": "d",
+          "text": "Use globals"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show email, SMS and a fake."
+    }
+  ]
+}

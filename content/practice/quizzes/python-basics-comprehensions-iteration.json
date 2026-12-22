@@ -1,0 +1,441 @@
+{
+  "title": "Python basics: comprehensions and iteration",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/08-comprehensions-and-iteration/README.md",
+  "description": "Building lists, sets and dicts from loops, reading `if` placement and using lazy generator expressions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `[n * n for n in nums]` build?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new list of squares"
+        },
+        {
+          "id": "b",
+          "text": "A generator"
+        },
+        {
+          "id": "c",
+          "text": "A set"
+        },
+        {
+          "id": "d",
+          "text": "A dict"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Square brackets make a list."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a trailing `if` in a comprehension do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Chooses a value"
+        },
+        {
+          "id": "b",
+          "text": "Sorts"
+        },
+        {
+          "id": "c",
+          "text": "Copies"
+        },
+        {
+          "id": "d",
+          "text": "Filters items out"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`[n for n in nums if n % 2 == 0]`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `x if cond else y` at the front do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Filters items"
+        },
+        {
+          "id": "b",
+          "text": "Chooses a value for every item"
+        },
+        {
+          "id": "c",
+          "text": "Raises an error"
+        },
+        {
+          "id": "d",
+          "text": "Sorts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It cannot drop items."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What brackets make a set comprehension?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Square brackets"
+        },
+        {
+          "id": "b",
+          "text": "Curly braces with one expression"
+        },
+        {
+          "id": "c",
+          "text": "Parentheses"
+        },
+        {
+          "id": "d",
+          "text": "Angle brackets"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`{n % 3 for n in nums}`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `{n: n * n for n in nums}` build?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A set"
+        },
+        {
+          "id": "b",
+          "text": "A list"
+        },
+        {
+          "id": "c",
+          "text": "A dict"
+        },
+        {
+          "id": "d",
+          "text": "A tuple"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Key colon value."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What do parentheses around a comprehension make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A lazy generator expression"
+        },
+        {
+          "id": "b",
+          "text": "A tuple"
+        },
+        {
+          "id": "c",
+          "text": "A list"
+        },
+        {
+          "id": "d",
+          "text": "A set"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Items come one at a time."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why use a generator expression for a huge range?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "It sorts items"
+        },
+        {
+          "id": "c",
+          "text": "It does not build the whole list in memory"
+        },
+        {
+          "id": "d",
+          "text": "It copies items"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Memory stays small."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `[(a, b) for a in 'ab' for b in (1, 2)]` which loop is outer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The second for"
+        },
+        {
+          "id": "b",
+          "text": "Both equally"
+        },
+        {
+          "id": "c",
+          "text": "Neither"
+        },
+        {
+          "id": "d",
+          "text": "The first `for`, over a"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Read left to right like nested loops."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Does a comprehension's loop variable leak into the outer scope?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "Only for sets"
+        },
+        {
+          "id": "c",
+          "text": "Only for dicts"
+        },
+        {
+          "id": "d",
+          "text": "No, in Python 3 it stays inside"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`print(i)` raises NameError."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `sum(n * n for n in range(4))` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "30"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "14"
+        },
+        {
+          "id": "d",
+          "text": "16"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0 + 1 + 4 + 9."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is `enumerate(items)` used for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "Copying"
+        },
+        {
+          "id": "c",
+          "text": "Reversing"
+        },
+        {
+          "id": "d",
+          "text": "Getting index and item together"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`for i, x in enumerate(items)`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `zip(a, b)` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pairs items from two iterables"
+        },
+        {
+          "id": "b",
+          "text": "Joins strings"
+        },
+        {
+          "id": "c",
+          "text": "Sorts both"
+        },
+        {
+          "id": "d",
+          "text": "Copies a"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Stops at the shortest."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `sorted(items)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "A new sorted list"
+        },
+        {
+          "id": "c",
+          "text": "The same list sorted in place"
+        },
+        {
+          "id": "d",
+          "text": "A set"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`list.sort()` returns None."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When should you write a plain loop instead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When a comprehension gets complex or has side effects"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Always"
+        },
+        {
+          "id": "d",
+          "text": "Only for sets"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Readability first."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `any(x > 2 for x in nums)` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Checks all items always"
+        },
+        {
+          "id": "b",
+          "text": "Sorts nums"
+        },
+        {
+          "id": "c",
+          "text": "Stops at the first true item"
+        },
+        {
+          "id": "d",
+          "text": "Builds a list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Short-circuits lazily."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Comprehensions mutate lists"
+        },
+        {
+          "id": "b",
+          "text": "Comprehensions build collections; trailing if filters, front if/else chooses; ( ) is lazy"
+        },
+        {
+          "id": "c",
+          "text": "They are loops only"
+        },
+        {
+          "id": "d",
+          "text": "They are slower always"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show both ifs."
+    }
+  ]
+}

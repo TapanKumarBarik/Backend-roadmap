@@ -2,6 +2,75 @@
 
 # 29.1 · Invariants & Access Control (Python vs. C#)
 
+> [!sixty]
+> 1. An **invariant** is a rule that must always hold, such as `0 <= reserved <= on_hand`.
+> 2. Methods are the **only door** that may change state; they check the rule before they change anything.
+> 3. C# enforces `private`; Python only has the `_name` convention, so use read-only properties for key fields.
+> 4. A public field that anyone can write cannot protect an invariant.
+> 5. State the invariant in a sentence before you write the class.
+
+---
+
+## A puzzle: a reserved count that exceeded the stock
+
+A stock has `on_hand` and `reserved`. A method guards `reserved`, but a caller writes the field directly. Then a version with a read-only property is tried. What happens?
+
+```python
+class Stock:
+    def __init__(self, on_hand):
+        self.on_hand = on_hand
+        self.reserved = 0                  # invariant: 0 <= reserved <= on_hand
+
+    def reserve(self, n):
+        if n <= 0 or self.reserved + n > self.on_hand:
+            return False
+        self.reserved += n
+        return True
+
+
+s = Stock(5)
+print(s.reserve(3), s.reserve(3), s.reserved)
+s.reserved = 99                            # nothing stops direct writes in Python
+print(s.reserved, s.reserved <= s.on_hand)
+
+
+class SafeStock:
+    def __init__(self, on_hand):
+        self._on_hand, self._reserved = on_hand, 0
+
+    @property
+    def reserved(self):
+        return self._reserved
+
+    def reserve(self, n):
+        if n <= 0 or self._reserved + n > self._on_hand:
+            return False
+        self._reserved += n
+        return True
+
+
+t = SafeStock(5)
+try:
+    t.reserved = 99
+except AttributeError:
+    print("read-only: reserved can change only through reserve()")
+print(t.reserve(5), t.reserve(1), t.reserved)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True False 3
+99 False
+read-only: reserved can change only through reserve()
+True False 5
+```
+
+The method refuses the second reservation (`True False 3`), yet `s.reserved = 99` succeeds and breaks the rule (`99 False`): a public field has no protection. In the safe version `reserved` is a read-only property, so the same assignment raises `AttributeError` and the only way to change it is `reserve()`, which keeps `reserved <= on_hand` (`True False 5`).
+
+</details>
+
 ## 1. Roadmap: where this chapter sits
 
 OOP rests on four pillars. This is the first one, and the other three lean on it.
@@ -240,6 +309,18 @@ sequenceDiagram
    <details><summary>Show Answer</summary>Python's `_count` is a convention enforced by linters/type-checkers and code review; C#'s `private` is enforced by the compiler (`CS0122`).</details>
 3. **Name the difference between Encapsulation and Information Hiding in one sentence.**
    <details><summary>Show Answer</summary>Encapsulation bundles data and invariant-checking methods behind a controlled door, while information hiding keeps internal representation choices (like storing dollars vs. integer cents) secret so they can change safely.</details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/):** guard a balance behind methods.
+- **[Guarded Locker](/practice/code/guarded-locker/):** state that only methods can change.
+- **[Bank Account With Overdraft and Freeze](/practice/code/lld-bank-account/):** several invariants on one account.
+- **[Strict Percentage](/practice/code/strict-percentage/):** refuse values outside the range.
+
+For more practice, take the full quiz set [OOP pillar 1: invariants and access control](/practice/quiz/oop-encapsulation-invariants-access/) (16 questions).
 
 ---
 

@@ -1,0 +1,441 @@
+{
+  "title": "SOLID in depth: dependency inversion",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/34-solid-in-depth/05-dependency-inversion-principle/README.md",
+  "description": "High-level code depends on an abstraction, and details are injected.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does DIP say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Depend on classes"
+        },
+        {
+          "id": "b",
+          "text": "Avoid abstractions"
+        },
+        {
+          "id": "c",
+          "text": "Use globals"
+        },
+        {
+          "id": "d",
+          "text": "Depend on abstractions, not on concrete details"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both sides depend on the port."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What was wrong with the hard-wired class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was long"
+        },
+        {
+          "id": "b",
+          "text": "It created SmtpMailer itself"
+        },
+        {
+          "id": "c",
+          "text": "It was public"
+        },
+        {
+          "id": "d",
+          "text": "It had a docstring"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hidden dependency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happened when it ran in a test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It passed"
+        },
+        {
+          "id": "b",
+          "text": "It tried the network and failed"
+        },
+        {
+          "id": "c",
+          "text": "It printed"
+        },
+        {
+          "id": "d",
+          "text": "It slept"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No network."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the injected version get its mailer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From a global"
+        },
+        {
+          "id": "b",
+          "text": "Through the constructor"
+        },
+        {
+          "id": "c",
+          "text": "From an import"
+        },
+        {
+          "id": "d",
+          "text": "From a file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Constructor injection."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did the spy record?",
+      "options": [
+        {
+          "id": "a",
+          "text": "['ann']"
+        },
+        {
+          "id": "b",
+          "text": "[]"
+        },
+        {
+          "id": "c",
+          "text": "['bob']"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The recipient."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did `WelcomeDI.run` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "An error"
+        },
+        {
+          "id": "c",
+          "text": "ok"
+        },
+        {
+          "id": "d",
+          "text": "True"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "From the spy."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a port?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A small abstraction the core defines"
+        },
+        {
+          "id": "b",
+          "text": "A network port"
+        },
+        {
+          "id": "c",
+          "text": "A file"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Implemented by adapters."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is an adapter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A decorator"
+        },
+        {
+          "id": "b",
+          "text": "A cache"
+        },
+        {
+          "id": "c",
+          "text": "A test"
+        },
+        {
+          "id": "d",
+          "text": "A class that implements the port with a real service"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "SmtpMailer."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Is DIP the same as dependency injection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "Unrelated"
+        },
+        {
+          "id": "c",
+          "text": "No, DIP is the principle; injection is one technique"
+        },
+        {
+          "id": "d",
+          "text": "DI is a principle"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Common mix-up."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should the wiring live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In one composition root"
+        },
+        {
+          "id": "b",
+          "text": "In every class"
+        },
+        {
+          "id": "c",
+          "text": "In tests only"
+        },
+        {
+          "id": "d",
+          "text": "In a global"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Near startup."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a spy help with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Speed"
+        },
+        {
+          "id": "b",
+          "text": "Checking what was called without real effects"
+        },
+        {
+          "id": "c",
+          "text": "Sorting"
+        },
+        {
+          "id": "d",
+          "text": "Printing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Asserts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the cost of DIP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slower hardware"
+        },
+        {
+          "id": "b",
+          "text": "More memory"
+        },
+        {
+          "id": "c",
+          "text": "A little indirection"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use where it pays."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is DIP overkill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For a service"
+        },
+        {
+          "id": "b",
+          "text": "For a library"
+        },
+        {
+          "id": "c",
+          "text": "For a tiny script with no tests or swapping"
+        },
+        {
+          "id": "d",
+          "text": "For tests"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Judgement."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Who should own the port?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The high-level code that uses it"
+        },
+        {
+          "id": "b",
+          "text": "The vendor"
+        },
+        {
+          "id": "c",
+          "text": "The database"
+        },
+        {
+          "id": "d",
+          "text": "The OS"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shape it to need."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `Port.send` raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "KeyError"
+        },
+        {
+          "id": "c",
+          "text": "ValueError"
+        },
+        {
+          "id": "d",
+          "text": "NotImplementedError"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A contract marker."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create dependencies inside"
+        },
+        {
+          "id": "b",
+          "text": "Use globals"
+        },
+        {
+          "id": "c",
+          "text": "Avoid tests"
+        },
+        {
+          "id": "d",
+          "text": "Depend on a port you own and inject the real thing; tests inject a fake"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the spy."
+    }
+  ]
+}

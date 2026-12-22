@@ -1,0 +1,441 @@
+{
+  "title": "UML: from requirements to class and sequence diagrams",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/33-uml-class-diagram-relationships/04-requirements-to-uml-and-sequence-diagrams/README.md",
+  "description": "Nouns to classes, verbs to methods, and a sequence for one scenario.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do nouns in requirements usually become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Methods"
+        },
+        {
+          "id": "b",
+          "text": "Loops"
+        },
+        {
+          "id": "c",
+          "text": "Classes"
+        },
+        {
+          "id": "d",
+          "text": "Tests"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Candidates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What do verbs usually become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Classes"
+        },
+        {
+          "id": "b",
+          "text": "Methods"
+        },
+        {
+          "id": "c",
+          "text": "Imports"
+        },
+        {
+          "id": "d",
+          "text": "Files"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Behaviour."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does 'has' usually become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A relationship"
+        },
+        {
+          "id": "b",
+          "text": "A method"
+        },
+        {
+          "id": "c",
+          "text": "A file"
+        },
+        {
+          "id": "d",
+          "text": "A test"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Aggregation or composition."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Should every noun become a class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "No, only those that matter"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "Only the first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Avoid noise."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a sequence diagram show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calls between objects in time order"
+        },
+        {
+          "id": "b",
+          "text": "Class fields"
+        },
+        {
+          "id": "c",
+          "text": "File layout"
+        },
+        {
+          "id": "d",
+          "text": "Inheritance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One scenario."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does a class diagram show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time order"
+        },
+        {
+          "id": "b",
+          "text": "Memory"
+        },
+        {
+          "id": "c",
+          "text": "Speed"
+        },
+        {
+          "id": "d",
+          "text": "Static structure"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Classes and links."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How is `Library o-- Book` read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A book owns a library"
+        },
+        {
+          "id": "b",
+          "text": "Inheritance"
+        },
+        {
+          "id": "c",
+          "text": "Dependency"
+        },
+        {
+          "id": "d",
+          "text": "A library aggregates books"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Hollow diamond."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a dashed arrow in a sequence mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new class"
+        },
+        {
+          "id": "b",
+          "text": "A return or reply"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Response."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many messages were in the borrow sequence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two calls, two replies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Who sent the first message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Book"
+        },
+        {
+          "id": "b",
+          "text": "Library"
+        },
+        {
+          "id": "c",
+          "text": "Member"
+        },
+        {
+          "id": "d",
+          "text": "Nobody"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Member->Library."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why generate Mermaid from a model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "It is required"
+        },
+        {
+          "id": "d",
+          "text": "The diagram cannot drift from the data"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One source."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `+` before a name mean in Mermaid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Private"
+        },
+        {
+          "id": "b",
+          "text": "Static"
+        },
+        {
+          "id": "c",
+          "text": "Public"
+        },
+        {
+          "id": "d",
+          "text": "Abstract"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Same as UML."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What do you do with an unclear requirement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask or note an assumption"
+        },
+        {
+          "id": "b",
+          "text": "Guess silently"
+        },
+        {
+          "id": "c",
+          "text": "Skip it"
+        },
+        {
+          "id": "d",
+          "text": "Delete it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "State it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What belongs in a sequence diagram for borrowing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All classes"
+        },
+        {
+          "id": "b",
+          "text": "Member, Library, Book"
+        },
+        {
+          "id": "c",
+          "text": "Only Book"
+        },
+        {
+          "id": "d",
+          "text": "Only Member"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Participants in the scenario."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a good first step in an interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "List the nouns and verbs aloud"
+        },
+        {
+          "id": "b",
+          "text": "Write code"
+        },
+        {
+          "id": "c",
+          "text": "Draw every field"
+        },
+        {
+          "id": "d",
+          "text": "Ask for hints"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Show your method."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Draw every class you can think of"
+        },
+        {
+          "id": "b",
+          "text": "Skip requirements"
+        },
+        {
+          "id": "c",
+          "text": "Only use sequences"
+        },
+        {
+          "id": "d",
+          "text": "Nouns to classes, verbs to methods, 'has' to relationships, a sequence for one scenario"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the generated Mermaid."
+    }
+  ]
+}

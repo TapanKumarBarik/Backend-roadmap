@@ -1,0 +1,441 @@
+{
+  "title": "UML: class boxes and objects",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/33-uml-class-diagram-relationships/01-class-boxes-and-objects/README.md",
+  "description": "Reading the three compartments of a class box and the difference between a class and its objects.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three parts of a UML class box?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Name, attributes, methods"
+        },
+        {
+          "id": "b",
+          "text": "Name, file, loop"
+        },
+        {
+          "id": "c",
+          "text": "Class, object, module"
+        },
+        {
+          "id": "d",
+          "text": "Public, private, protected"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Top to bottom."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `+` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Public"
+        },
+        {
+          "id": "b",
+          "text": "Private"
+        },
+        {
+          "id": "c",
+          "text": "Protected"
+        },
+        {
+          "id": "d",
+          "text": "Static"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Visible everywhere."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `-` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Private"
+        },
+        {
+          "id": "b",
+          "text": "Public"
+        },
+        {
+          "id": "c",
+          "text": "Protected"
+        },
+        {
+          "id": "d",
+          "text": "Abstract"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only inside the class."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `#` mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Protected"
+        },
+        {
+          "id": "b",
+          "text": "Public"
+        },
+        {
+          "id": "c",
+          "text": "Private"
+        },
+        {
+          "id": "d",
+          "text": "Final"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Class and subclasses."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How is a class attribute usually drawn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In red"
+        },
+        {
+          "id": "b",
+          "text": "In bold"
+        },
+        {
+          "id": "c",
+          "text": "With a circle"
+        },
+        {
+          "id": "d",
+          "text": "Underlined"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Shared by the class."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How is an object drawn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As an empty box"
+        },
+        {
+          "id": "b",
+          "text": "As a circle"
+        },
+        {
+          "id": "c",
+          "text": "`name : Class` with values"
+        },
+        {
+          "id": "d",
+          "text": "As an arrow"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An instance."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What differs between two objects of one class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Their methods"
+        },
+        {
+          "id": "b",
+          "text": "Their attribute values"
+        },
+        {
+          "id": "c",
+          "text": "Their class"
+        },
+        {
+          "id": "d",
+          "text": "Their file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same shape, different state."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `Account.bank` show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ann's balance"
+        },
+        {
+          "id": "b",
+          "text": "A method"
+        },
+        {
+          "id": "c",
+          "text": "A value shared by all accounts"
+        },
+        {
+          "id": "d",
+          "text": "A private field"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A class attribute."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After `a.deposit(5)` what is Bob's balance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "15"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only Ann changed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is shown in the attribute compartment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Method bodies"
+        },
+        {
+          "id": "b",
+          "text": "Imports"
+        },
+        {
+          "id": "c",
+          "text": "Tests"
+        },
+        {
+          "id": "d",
+          "text": "Data the class holds"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The middle box."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should a diagram leave out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Class names"
+        },
+        {
+          "id": "b",
+          "text": "Code details that do not help the reader"
+        },
+        {
+          "id": "c",
+          "text": "Relationships"
+        },
+        {
+          "id": "d",
+          "text": "Key methods"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show structure."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is `__dict__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A method"
+        },
+        {
+          "id": "b",
+          "text": "The instance's attribute dict"
+        },
+        {
+          "id": "c",
+          "text": "A class box"
+        },
+        {
+          "id": "d",
+          "text": "A module"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each object has its own."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What type is shown after a colon in `+age: int`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The method"
+        },
+        {
+          "id": "b",
+          "text": "The class"
+        },
+        {
+          "id": "c",
+          "text": "The value"
+        },
+        {
+          "id": "d",
+          "text": "The attribute type"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "UML style."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a return type look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`total -> float`"
+        },
+        {
+          "id": "b",
+          "text": "`float total`"
+        },
+        {
+          "id": "c",
+          "text": "`<float>`"
+        },
+        {
+          "id": "d",
+          "text": "`+total(): float`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "After the parentheses."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why draw a class diagram at all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To avoid code"
+        },
+        {
+          "id": "b",
+          "text": "To pass tests"
+        },
+        {
+          "id": "c",
+          "text": "To agree on structure before coding"
+        },
+        {
+          "id": "d",
+          "text": "To print"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Communication."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class is an object"
+        },
+        {
+          "id": "b",
+          "text": "A class box is name, attributes, methods; an object is one instance with real values"
+        },
+        {
+          "id": "c",
+          "text": "An object is a type"
+        },
+        {
+          "id": "d",
+          "text": "Boxes show loops"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show Ann and Bob."
+    }
+  ]
+}

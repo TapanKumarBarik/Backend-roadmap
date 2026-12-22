@@ -2,6 +2,76 @@
 
 # 31.2 · Diamond Problem, Mixins & C# Inheritance
 
+> [!sixty]
+> 1. A **mixin** adds one small ability (logging, saving) and is not meant to stand alone.
+> 2. Python allows several parents; the **C3 MRO** gives each class exactly one place in the order.
+> 3. With cooperative `super()`, a diamond runs every parent once: `B>C>A`.
+> 4. C# allows one base class but many interfaces, so no diamond of state.
+> 5. Prefer a mixin or composition over a deep tree.
+
+---
+
+## A puzzle: a diamond that visits each parent once
+
+A `User` takes `LogMixin` and `SaveMixin`. Then `D(B, C)` both extend `A` and each calls `super()`. What are the MRO and the output?
+
+```python
+class LogMixin:
+    def log(self, msg):
+        self.logs = getattr(self, "logs", []) + [f"{type(self).__name__}: {msg}"]
+
+
+class SaveMixin:
+    def save(self):
+        return f"saved {self.name}"
+
+
+class User(LogMixin, SaveMixin):
+    def __init__(self, name):
+        self.name = name
+
+
+u = User("ann")
+u.log("created")
+print(u.save(), u.logs)
+print([c.__name__ for c in User.__mro__])
+
+
+class A:
+    def who(self):
+        return "A"
+
+
+class B(A):
+    def who(self):
+        return "B>" + super().who()
+
+
+class C(A):
+    def who(self):
+        return "C>" + super().who()
+
+
+class D(B, C):
+    pass
+
+
+print(D().who())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+saved ann ['User: created']
+['User', 'LogMixin', 'SaveMixin', 'object']
+B>C>A
+```
+
+The user can log and save (`saved ann ['User: created']`), and its MRO is `User, LogMixin, SaveMixin, object`. In the diamond each `who()` calls `super()`, so the chain visits `B`, then `C`, then `A` exactly once (`B>C>A`). Without cooperative `super()` the shared parent would run twice or be skipped.
+
+</details>
+
 ## 9. Multiple inheritance and the diamond problem
 
 Python lets a class have several parents. The danger appears when two parents share a grandparent: the **diamond**.
@@ -299,6 +369,18 @@ The abstract base is the safe, common form of inheritance. The shared `describe(
 ---
 
 
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Multiple Inheritance and MRO](/practice/code/oop-multiple-inheritance-mro/):** read a diamond order.
+- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a chain of parents.
+- **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** cooperative super() calls.
+- **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** shared code in a base class.
+
+For more practice, take the full quiz set [OOP pillar 3: diamond, mixins and C# inheritance](/practice/quiz/oop-inheritance-diamond-mixins/) (16 questions).
 
 ---
 

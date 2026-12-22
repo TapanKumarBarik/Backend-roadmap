@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 1: tell, don't ask and hiding representation",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/29-oop-pillar-1-encapsulation/03-tell-dont-ask-and-hiding-representation/README.md",
+  "description": "Moving decisions into the object that owns the data.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'tell, don't ask' mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask many questions"
+        },
+        {
+          "id": "b",
+          "text": "Use getters everywhere"
+        },
+        {
+          "id": "c",
+          "text": "Tell the object what to do instead of reading its state and deciding outside"
+        },
+        {
+          "id": "d",
+          "text": "Print more"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The rule lives with the data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'ask' style?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The object decides"
+        },
+        {
+          "id": "b",
+          "text": "A decorator"
+        },
+        {
+          "id": "c",
+          "text": "The caller reads fields and decides"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Easy to get wrong."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where does the rule live in the tell style?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside the object"
+        },
+        {
+          "id": "b",
+          "text": "In every caller"
+        },
+        {
+          "id": "c",
+          "text": "In a global"
+        },
+        {
+          "id": "d",
+          "text": "In a test"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Exactly once."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did `a.cents = -5` show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A public field cannot enforce a rule"
+        },
+        {
+          "id": "b",
+          "text": "A bug in Python"
+        },
+        {
+          "id": "c",
+          "text": "A good design"
+        },
+        {
+          "id": "d",
+          "text": "A feature"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing stopped it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `t.pay(1000)` return with 70 left?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "False, and the balance stays 70"
+        },
+        {
+          "id": "c",
+          "text": "-930"
+        },
+        {
+          "id": "d",
+          "text": "An error always"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The wallet refused."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is hiding representation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hiding the class name"
+        },
+        {
+          "id": "b",
+          "text": "Callers do not know how the data is stored"
+        },
+        {
+          "id": "c",
+          "text": "Encrypting data"
+        },
+        {
+          "id": "d",
+          "text": "Deleting fields"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cents, decimal or ledger."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why hide representation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "You can change it without breaking callers"
+        },
+        {
+          "id": "c",
+          "text": "It is shorter"
+        },
+        {
+          "id": "d",
+          "text": "It avoids tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Freedom to refactor."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the Law of Demeter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use more classes"
+        },
+        {
+          "id": "b",
+          "text": "Avoid methods"
+        },
+        {
+          "id": "c",
+          "text": "Talk to direct collaborators, not their internals"
+        },
+        {
+          "id": "d",
+          "text": "Use globals"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No `a.b.c.d()` chains."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a train wreck in code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A long chain such as `order.customer.address.city`"
+        },
+        {
+          "id": "b",
+          "text": "A slow loop"
+        },
+        {
+          "id": "c",
+          "text": "A deadlock"
+        },
+        {
+          "id": "d",
+          "text": "A big file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Couples callers to structure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does an anemic model look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Classes with many methods"
+        },
+        {
+          "id": "b",
+          "text": "Abstract classes"
+        },
+        {
+          "id": "c",
+          "text": "Singletons"
+        },
+        {
+          "id": "d",
+          "text": "Data classes with logic spread in services"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The opposite of tell."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should be exposed besides behaviour?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Writable fields"
+        },
+        {
+          "id": "b",
+          "text": "Read-only facts such as `balance`"
+        },
+        {
+          "id": "c",
+          "text": "Private keys"
+        },
+        {
+          "id": "d",
+          "text": "Internals"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A property without a setter."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Is a getter always wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always wrong"
+        },
+        {
+          "id": "b",
+          "text": "Always right"
+        },
+        {
+          "id": "c",
+          "text": "Only in C#"
+        },
+        {
+          "id": "d",
+          "text": "No, reading facts is fine; deciding outside is the problem"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Judgement."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does tell-don't-ask help testing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No tests needed"
+        },
+        {
+          "id": "b",
+          "text": "More mocks"
+        },
+        {
+          "id": "c",
+          "text": "Slower tests"
+        },
+        {
+          "id": "d",
+          "text": "You test the object's behaviour in one place"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One unit, one rule."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `pay` return when it succeeds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "False"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "The balance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "And the balance drops."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is the ask style acceptable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For money rules"
+        },
+        {
+          "id": "b",
+          "text": "For security checks"
+        },
+        {
+          "id": "c",
+          "text": "For invariants"
+        },
+        {
+          "id": "d",
+          "text": "For pure display or reporting of facts"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No decision is made."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Callers decide"
+        },
+        {
+          "id": "b",
+          "text": "Use getters"
+        },
+        {
+          "id": "c",
+          "text": "Put behaviour with the data it protects; callers tell, objects decide"
+        },
+        {
+          "id": "d",
+          "text": "Use globals"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show the wallet."
+    }
+  ]
+}

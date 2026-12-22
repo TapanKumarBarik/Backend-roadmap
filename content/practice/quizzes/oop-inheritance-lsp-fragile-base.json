@@ -1,0 +1,441 @@
+{
+  "title": "OOP pillar 3: LSP, the fragile base class and composition",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/31-oop-pillar-3-inheritance/03-lsp-fragile-base-and-composition/README.md",
+  "description": "When a subclass breaks the code that uses its parent.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Liskov principle say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A child must have more methods"
+        },
+        {
+          "id": "b",
+          "text": "A parent must be abstract"
+        },
+        {
+          "id": "c",
+          "text": "A child must be usable wherever the parent is"
+        },
+        {
+          "id": "d",
+          "text": "Classes must be small"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Substitutability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is Square a bad Rect here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has more fields"
+        },
+        {
+          "id": "b",
+          "text": "Setting width also changes height"
+        },
+        {
+          "id": "c",
+          "text": "It is shorter"
+        },
+        {
+          "id": "d",
+          "text": "It is private"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers expect independent sides."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What area did the Rect give after width 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "9"
+        },
+        {
+          "id": "d",
+          "text": "15"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "5 x 3."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What area did the Square give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "25"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "5 x 5."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the fragile base class problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A slow parent"
+        },
+        {
+          "id": "b",
+          "text": "A private parent"
+        },
+        {
+          "id": "c",
+          "text": "A final class"
+        },
+        {
+          "id": "d",
+          "text": "A parent change breaks children that depended on its internals"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Inheritance couples tightly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why did the first CountingList count 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "extend is private"
+        },
+        {
+          "id": "b",
+          "text": "`list.extend` does not call `append`"
+        },
+        {
+          "id": "c",
+          "text": "A typo"
+        },
+        {
+          "id": "d",
+          "text": "append is final"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Internals are implementation details."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How did the fix make the count right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It overrode `len`"
+        },
+        {
+          "id": "b",
+          "text": "It overrode `extend` to call `append`"
+        },
+        {
+          "id": "c",
+          "text": "It used a global"
+        },
+        {
+          "id": "d",
+          "text": "It copied the list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reuse the counted path."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the safer design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hold a list inside and expose only chosen methods"
+        },
+        {
+          "id": "b",
+          "text": "Subclass list again"
+        },
+        {
+          "id": "c",
+          "text": "Use a global"
+        },
+        {
+          "id": "d",
+          "text": "Copy and paste"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Composition."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Is a subclass always an 'is-a'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Only if it satisfies the parent's contract"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "If it has one more method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Behaviour, not just shape."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does strengthening a precondition do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Breaks substitution"
+        },
+        {
+          "id": "b",
+          "text": "Fixes it"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "Speeds up code"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The child accepts less than the parent."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does weakening a postcondition do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fixes it"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Speeds up code"
+        },
+        {
+          "id": "d",
+          "text": "Breaks substitution"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The child promises less."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should a child do about exceptions the parent never raised?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise freely"
+        },
+        {
+          "id": "b",
+          "text": "Hide them"
+        },
+        {
+          "id": "c",
+          "text": "Avoid raising new ones"
+        },
+        {
+          "id": "d",
+          "text": "Log only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Callers do not expect them."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a good test for LSP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Read the child"
+        },
+        {
+          "id": "b",
+          "text": "Count methods"
+        },
+        {
+          "id": "c",
+          "text": "Use a linter"
+        },
+        {
+          "id": "d",
+          "text": "Run the parent's tests against the child"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A contract test."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `super().__init__(s, s)` do in Square?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Passes the same size for both sides"
+        },
+        {
+          "id": "b",
+          "text": "Calls the child"
+        },
+        {
+          "id": "c",
+          "text": "Skips init"
+        },
+        {
+          "id": "d",
+          "text": "Creates a list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A convenience, but not a safe is-a."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a fix for Square and Rect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make both implement a Shape with area()"
+        },
+        {
+          "id": "b",
+          "text": "Subclass Rect"
+        },
+        {
+          "id": "c",
+          "text": "Add a setter"
+        },
+        {
+          "id": "d",
+          "text": "Use globals"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Siblings, not parent and child."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always inherit"
+        },
+        {
+          "id": "b",
+          "text": "Never use classes"
+        },
+        {
+          "id": "c",
+          "text": "Inherit only if the child can stand in for the parent; otherwise compose"
+        },
+        {
+          "id": "d",
+          "text": "Override everything"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show Square and Rect."
+    }
+  ]
+}
