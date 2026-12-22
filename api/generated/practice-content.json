@@ -392733,6 +392733,174 @@
    "solution": "class SingleFlight:\n    def __init__(self):\n        self._inflight = {}\n\n    def submit(self, key, fn, *args, **kwargs):\n        if key not in self._inflight:\n            self._inflight[key] = {\n                'fn': lambda: fn(*args, **kwargs),\n                'callers': 0,\n                'resolved': False,\n                'val': None,\n                'err': None\n            }\n        entry = self._inflight[key]\n        entry['callers'] += 1\n        return lambda: self._resolve(key, entry)\n\n    def _resolve(self, key, entry):\n        if not entry['resolved']:\n            try:\n                entry['val'] = entry['fn']()\n            except Exception as e:\n                entry['err'] = e\n            finally:\n                entry['resolved'] = True\n                self._inflight.pop(key, None)\n        if entry['err'] is not None:\n            raise entry['err']\n        return entry['val'], entry['callers'] > 1\n\n    def do(self, key, fn, *args, **kwargs):\n        return self.submit(key, fn, *args, **kwargs)()\n\n    def forget(self, key):\n        self._inflight.pop(key, None)\n\n    def in_flight_count(self):\n        return len(self._inflight)\n",
    "explanation": "**The problem.** When a cache key expires under high load, hundreds of simultaneous client requests experience a cache miss at the exact same moment. Every request independently queries the database for the exact same data, creating a catastrophic cache stampede (dogpiling).\n\n**The pattern.** Go's `singleflight.Group` provides a concurrency primitive that coalesces duplicate requests. Only the first in-flight request actually calls the underlying data source (`fn`). All subsequent callers requesting that key wait and subscribe to the leader's result. When the leader finishes, the value (or error) is distributed to all waiting callers.\n\n**Implementation details.**\n1. Active keys are held in a registry dictionary `_inflight`.\n2. When subsequent callers submit for an existing in-flight `key`, they attach to the active flight and increment `callers`.\n3. The first caller to evaluate the task runs the loader, storing the result or caught exception.\n4. A `finally` block removes the key from the registry immediately upon completion so subsequent requests start a fresh flight.\n\n**Complexity.** O(1) registry lookup time per request and O(W) memory where W is the number of active distinct in-flight keys."
   },
+  "singleton-class-decorator": {
+   "title": "Singleton: A Decorator That Keeps One Instance",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+   "description": "Write a class decorator so the class always returns its one instance, runs its constructor once, and can be reset for tests.",
+   "related": [
+    {
+     "slug": "lifetime-container",
+     "why": "Also one shared instance created on demand."
+    },
+    {
+     "slug": "lld-testable-order-service",
+     "why": "The testable alternative to a global."
+    }
+   ],
+   "statement": "Write `singleton(cls)`, a class decorator.\n\n- `cls` must be a class, otherwise `ValueError`.\n- The **first** call `Cls(*args, **kwargs)` builds the instance, running the class's own `__init__` with those arguments **once**. If that `__init__` raises, nothing is stored and the exception reaches the caller.\n- Every later call returns **the same object**, and the original `__init__` is **not** run again. A later call may pass no arguments or the **same** arguments as the first call; any other arguments raise `ValueError` (the instance is unchanged).\n- `Cls.reset()` forgets the instance, so the next call builds a new one (this is for tests).\n- The decorated name is still the class, so `isinstance(Cls(), Cls)` is `True`.\n\n**Examples**\n\n```python\n@singleton\nclass Config:\n    def __init__(self, env=\"dev\"):\n        self.env = env\n\nConfig(\"prod\") is Config()      # True\nConfig(\"test\")                  # ValueError (already built with \"prod\")\n```",
+   "starter": "def singleton(cls):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\n@singleton\nclass Config:\n    def __init__(self, env=\"dev\", debug=False):\n        calls.append((env, debug))\n        self.env, self.debug = env, debug\na = Config(\"prod\")",
+    "assert Config(\"prod\") is a and Config() is a",
+    "assert calls == [(\"prod\", False)] and a.env == \"prod\"",
+    "assert raises(ValueError, Config, \"test\") and raises(ValueError, Config, \"prod\", True) and raises(ValueError, Config, debug=True)",
+    "assert Config() is a and a.env == \"prod\" and calls == [(\"prod\", False)]",
+    "assert isinstance(a, Config) and Config.__name__ == \"Config\"",
+    "Config.reset()\nb = Config(\"test\", debug=True)",
+    "assert b is not a and b.env == \"test\" and calls == [(\"prod\", False), (\"test\", True)]",
+    "assert Config(\"test\", debug=True) is b and raises(ValueError, Config, debug=True, env=\"test\")",
+    "Config.reset()\nc = Config()",
+    "assert c.env == \"dev\" and Config() is c and raises(ValueError, Config, \"dev\")",
+    "assert raises(ValueError, Config, \"dev\", debug=True)",
+    "@singleton\nclass Other:\n    pass\no = Other()",
+    "assert Other() is o and o is not c and not isinstance(o, Config)",
+    "Other.reset()",
+    "assert Other() is not o",
+    "@singleton\nclass Boom:\n    attempts = 0\n\n    def __init__(self, fail=False):\n        Boom.attempts += 1\n        if fail:\n            raise RuntimeError(\"no\")\n        self.ok = True",
+    "assert raises(RuntimeError, Boom, True) and Boom.attempts == 1",
+    "good = Boom()",
+    "assert good.ok and Boom() is good and Boom.attempts == 2",
+    "for bad in (5, \"Config\", None, lambda: 1, Config()):\n    assert raises(ValueError, singleton, bad), bad\n@singleton\nclass Lists:\n    def __init__(self, items=None):\n        self.items = items\nfirst = Lists([1, 2])",
+    "assert Lists([1, 2]) is first and raises(ValueError, Lists, [3])",
+    "Lists.reset()",
+    "assert Lists([3]).items == [3]",
+    "assert Config.reset() is None"
+   ],
+   "hints": [
+    "Keep the instance and the first call's arguments in a dict captured by the decorator.",
+    "Replace `__init__` with a no-op after saving the original, and call the original once inside `__new__`.",
+    "Build with `object.__new__(klass)`, and store the instance only after the original `__init__` has succeeded."
+   ],
+   "solution": "def singleton(cls):\n    if not isinstance(cls, type):\n        raise ValueError(\"singleton decorates a class\")\n    state = {\"instance\": None, \"key\": None}\n    original_init = cls.__init__\n\n    def __new__(klass, *args, **kwargs):\n        key = (args, tuple(sorted(kwargs.items())))\n        if state[\"instance\"] is None:\n            obj = object.__new__(klass)\n            original_init(obj, *args, **kwargs)\n            state[\"instance\"], state[\"key\"] = obj, key\n        elif key != ((), ()) and key != state[\"key\"]:\n            raise ValueError(\"already built with other arguments\")\n        return state[\"instance\"]\n\n    def __init__(self, *args, **kwargs):\n        pass\n\n    def reset():\n        state[\"instance\"] = None\n        state[\"key\"] = None\n\n    cls.__new__ = __new__\n    cls.__init__ = __init__\n    cls.reset = staticmethod(reset)\n    return cls\n",
+   "explanation": "Python calls `__new__` to **create** and then `__init__` to **fill in**. The decorator replaces both: `__new__` builds the object once (running the class's own `__init__` itself, so a failing constructor stores nothing), and the replacement `__init__` does nothing, so asking for the instance again does not run the constructor on the already-built object.\n\nThe argument check is the part people forget: `Config(\"test\")` after `Config(\"prod\")` would otherwise silently return a prod config, and the caller would never know. Failing loudly is better than hidden global state, and `reset()` is the admission the lecture makes: a singleton needs an escape hatch for tests, which is exactly why injecting the object is usually the better design."
+  },
+  "singleton-lazy-holder": {
+   "title": "Singleton: Lazy Creation With a Double Check",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+   "description": "Create the shared object on first use, once, even when two callers race, with a fast path that never takes the lock.",
+   "related": [
+    {
+     "slug": "python-thread-safe-counter-and-lock",
+     "why": "Also protects shared state with a lock."
+    },
+    {
+     "slug": "lifetime-container",
+     "why": "Also creates one shared instance on demand."
+    }
+   ],
+   "statement": "Write the thread-safe lazy part of a singleton as `LazyHolder(factory, lock=None)`.\n\n- `factory` must be callable (`ValueError`). `lock` is `None` (use a new `threading.Lock()`) or an object that works in a `with` statement (has `__enter__` and `__exit__`), else `ValueError`.\n- `get()` returns the value, calling `factory()` **only the first time**. A value of `None` still counts as \"created\".\n- **Fast path:** once the value exists, `get()` must not touch the lock at all.\n- **Double check:** the check is repeated **inside** the lock, because another caller may have created the value while this one waited.\n- If `factory()` raises, the exception reaches the caller and nothing is stored; the next `get()` tries again.\n- `reset()` forgets the value (under the lock), so the next `get()` creates it again.\n\n**Examples**\n\n```python\nholder = LazyHolder(lambda: object())\nholder.get() is holder.get()    # True; the factory ran once\n```",
+   "starter": "import threading\n\n\nclass LazyHolder:\n    def __init__(self, factory, lock=None):\n        ...\n\n    def get(self):\n        ...\n\n    def reset(self):\n        ...\n",
+   "tests": [
+    "import threading\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass SpyLock:\n    def __init__(self, on_enter=None):\n        self.entered = 0\n        self.exited = 0\n        self.on_enter = on_enter\n\n    def __enter__(self):\n        self.entered += 1\n        if self.on_enter:\n            hook, self.on_enter = self.on_enter, None\n            hook()\n        return self\n\n    def __exit__(self, *exc):\n        self.exited += 1\n        return False\nmade = []\ndef factory():\n    made.append(1)\n    return object()\nh = LazyHolder(factory)\nv = h.get()",
+    "assert h.get() is v and h.get() is v and len(made) == 1",
+    "spy = SpyLock()\nh2 = LazyHolder(factory, spy)\nfirst = h2.get()",
+    "assert spy.entered == 1 and spy.exited == 1",
+    "assert h2.get() is first and h2.get() is first and spy.entered == 1",
+    "before = len(made)\nspy2 = SpyLock()\nh3 = LazyHolder(factory, spy2)\nrival = {}\nspy2.on_enter = lambda: rival.setdefault(\"v\", h3.get())\ngot = h3.get()",
+    "assert got is rival[\"v\"] and len(made) == before + 1 and spy2.entered == 2 and spy2.exited == 2",
+    "assert h3.get() is got and spy2.entered == 2",
+    "none_calls = []\nhn = LazyHolder(lambda: none_calls.append(1))",
+    "assert hn.get() is None and hn.get() is None and len(none_calls) == 1",
+    "tries = []\ndef flaky():\n    tries.append(1)\n    if len(tries) == 1:\n        raise RuntimeError(\"first time fails\")\n    return \"ok\"\nhf = LazyHolder(flaky)",
+    "assert raises(RuntimeError, hf.get) and len(tries) == 1",
+    "assert hf.get() == \"ok\" and hf.get() == \"ok\" and len(tries) == 2",
+    "spy3 = SpyLock()\nhr = LazyHolder(factory, spy3)\nx = hr.get()\nhr.reset()",
+    "assert spy3.entered == 2 and spy3.exited == 2",
+    "y = hr.get()",
+    "assert y is not x and hr.get() is y",
+    "spy4 = SpyLock()\ndef boom():\n    raise KeyError(\"x\")\nhb = LazyHolder(boom, spy4)",
+    "assert raises(KeyError, hb.get) and spy4.entered == 1 and spy4.exited == 1",
+    "for bad in (None, 5, \"f\", [1]):\n    assert raises(ValueError, LazyHolder, bad), bad\nfor bad in (5, \"lock\", object(), lambda: 1):\n    assert raises(ValueError, LazyHolder, factory, bad), bad\nclass OnlyEnter:\n    def __enter__(self):\n        return self\nclass OnlyExit:\n    def __exit__(self, *exc):\n        return False",
+    "assert raises(ValueError, LazyHolder, factory, OnlyEnter()) and raises(ValueError, LazyHolder, factory, OnlyExit())",
+    "spy5 = SpyLock()\nhz = LazyHolder(lambda: None, spy5)",
+    "assert hz.get() is None and hz.get() is None and hz.get() is None and spy5.entered == 1",
+    "real = threading.Lock()\nhl = LazyHolder(factory, real)\nhl.get()",
+    "assert real.locked() is False",
+    "assert LazyHolder(factory, None).get() is not None",
+    "cnt = []\nhc = LazyHolder(lambda: cnt.append(1) or len(cnt))",
+    "assert hc.get() == 1 and hc.get() == 1 and hc.reset() is None and hc.get() == 2"
+   ],
+   "hints": [
+    "Use a separate `_ready` flag rather than testing the value for `None`.",
+    "Check `_ready` before the lock, then again inside the `with`.",
+    "Assign `_ready = True` only after the factory call has returned."
+   ],
+   "solution": "import threading\n\n\nclass LazyHolder:\n    def __init__(self, factory, lock=None):\n        if not callable(factory):\n            raise ValueError(\"factory must be callable\")\n        if lock is None:\n            lock = threading.Lock()\n        elif not (hasattr(lock, \"__enter__\") and hasattr(lock, \"__exit__\")):\n            raise ValueError(\"lock must work in a with statement\")\n        self._factory = factory\n        self._lock = lock\n        self._ready = False\n        self._value = None\n\n    def get(self):\n        if self._ready:\n            return self._value\n        with self._lock:\n            if not self._ready:\n                self._value = self._factory()\n                self._ready = True\n        return self._value\n\n    def reset(self):\n        with self._lock:\n            self._ready = False\n            self._value = None\n",
+   "explanation": "This is **double-checked locking**. The first check (before the lock) keeps every call after the first fast and lock-free. The second check (inside the lock) is the one that makes it correct: two callers can both see \"not ready\", but only one gets the lock first, and the other must look again when it gets in, otherwise it creates a second instance.\n\nThe tests simulate the race without real threads: the spy lock runs a callback at the moment of `__enter__`, as if another caller had finished just then. `_ready` is a separate flag because `None` is a legitimate value, and the value is stored only after `factory()` returns, so a failing factory leaves the holder ready to try again."
+  },
+  "singleton-overridable-settings": {
+   "title": "Singleton: Shared Settings That Tests Can Override",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+   "description": "Write shared settings with a context manager that changes them for one block and always puts them back, even after an error.",
+   "related": [
+    {
+     "slug": "lld-testable-order-service",
+     "why": "Also makes a global testable."
+    },
+    {
+     "slug": "order-processor-di",
+     "why": "The injected alternative."
+    }
+   ],
+   "statement": "Global state hurts tests because one test's change leaks into the next. Write a `Settings` class that is shared by design but safe to override.\n\nAll members are class-level (no instances are made). The setting names and defaults are `debug=False` and `timeout=30`.\n\n- `Settings.get(name)` returns the current value; an unknown name raises `KeyError`.\n- `Settings.set(name, value)` changes it for good; an unknown name raises `KeyError`.\n- `Settings.snapshot()` returns a **copy** of all settings as a dict.\n- `Settings.reset()` restores the defaults.\n- `Settings.using(**changes)` is a context manager: inside the `with` block the changes apply; when the block ends **for any reason, including an exception**, the earlier values come back. Unknown names raise `KeyError` **when `using` is called**, before the block starts. Blocks can be nested.\n\n**Examples**\n\n```python\nwith Settings.using(debug=True, timeout=1):\n    Settings.get(\"debug\")     # True\nSettings.get(\"debug\")         # False again\n```",
+   "starter": "class Settings:\n    @classmethod\n    def get(cls, name):\n        ...\n\n    @classmethod\n    def set(cls, name, value):\n        ...\n\n    @classmethod\n    def snapshot(cls):\n        ...\n\n    @classmethod\n    def reset(cls):\n        ...\n\n    @classmethod\n    def using(cls, **changes):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nSettings.reset()",
+    "assert Settings.get(\"debug\") is False and Settings.get(\"timeout\") == 30",
+    "assert Settings.snapshot() == {\"debug\": False, \"timeout\": 30}",
+    "snap = Settings.snapshot()\nsnap[\"debug\"] = True",
+    "assert Settings.get(\"debug\") is False",
+    "assert raises(KeyError, Settings.get, \"color\") and raises(KeyError, Settings.set, \"color\", 1)",
+    "with Settings.using(debug=True, timeout=1):\n    assert Settings.get(\"debug\") is True and Settings.get(\"timeout\") == 1",
+    "assert Settings.get(\"debug\") is False and Settings.get(\"timeout\") == 30",
+    "with Settings.using(timeout=5):\n    assert Settings.get(\"timeout\") == 5 and Settings.get(\"debug\") is False",
+    "assert Settings.get(\"timeout\") == 30",
+    "try:\n    with Settings.using(debug=True):\n        raise RuntimeError(\"boom\")\nexcept RuntimeError:\n    pass",
+    "assert Settings.get(\"debug\") is False",
+    "with Settings.using(timeout=10):\n    with Settings.using(timeout=20, debug=True):\n        assert Settings.snapshot() == {\"debug\": True, \"timeout\": 20}\n    assert Settings.snapshot() == {\"debug\": False, \"timeout\": 10}",
+    "assert Settings.snapshot() == {\"debug\": False, \"timeout\": 30}",
+    "Settings.set(\"timeout\", 60)\nwith Settings.using(timeout=1):\n    pass",
+    "assert Settings.get(\"timeout\") == 60",
+    "with Settings.using(debug=True):\n    Settings.set(\"timeout\", 99)",
+    "assert Settings.get(\"timeout\") == 99 and Settings.get(\"debug\") is False",
+    "Settings.set(\"debug\", True)",
+    "assert Settings.snapshot() == {\"debug\": True, \"timeout\": 99}",
+    "Settings.reset()",
+    "assert Settings.snapshot() == {\"debug\": False, \"timeout\": 30}",
+    "assert raises(KeyError, Settings.using, color=\"red\") and raises(KeyError, Settings.using, debug=True, color=\"red\")",
+    "assert Settings.get(\"debug\") is False",
+    "with Settings.using():\n    assert Settings.snapshot() == {\"debug\": False, \"timeout\": 30}\ncm = Settings.using(debug=True)",
+    "assert Settings.get(\"debug\") is False",
+    "with cm:\n    assert Settings.get(\"debug\") is True",
+    "assert Settings.get(\"debug\") is False",
+    "with Settings.using(debug=True):\n    Settings.reset()",
+    "assert Settings.get(\"debug\") is False",
+    "assert Settings() is not None and Settings.get(\"timeout\") == 30"
+   ],
+   "hints": [
+    "Keep defaults in one dict and the live values in another, so `reset` is a copy.",
+    "Validate names in `using`, then return a generator-based context manager.",
+    "Restore the saved values in a `finally` block, not after the `yield`."
+   ],
+   "solution": "from contextlib import contextmanager\n\n\nclass Settings:\n    _DEFAULTS = {\"debug\": False, \"timeout\": 30}\n    _values = dict(_DEFAULTS)\n\n    @classmethod\n    def get(cls, name):\n        return cls._values[name]\n\n    @classmethod\n    def set(cls, name, value):\n        if name not in cls._values:\n            raise KeyError(name)\n        cls._values[name] = value\n\n    @classmethod\n    def snapshot(cls):\n        return dict(cls._values)\n\n    @classmethod\n    def reset(cls):\n        cls._values = dict(cls._DEFAULTS)\n\n    @classmethod\n    def using(cls, **changes):\n        for name in changes:\n            if name not in cls._values:\n                raise KeyError(name)\n        return cls._block(changes)\n\n    @classmethod\n    @contextmanager\n    def _block(cls, changes):\n        earlier = {name: cls._values[name] for name in changes}\n        cls._values.update(changes)\n        try:\n            yield\n        finally:\n            cls._values.update(earlier)\n",
+   "explanation": "Shared state is not the problem; **leaking** it is. `using` is the standard cure: save only the keys you are about to change, apply the new values, and restore in a `finally`, so an exception inside the block cannot leave the override behind. Nesting works because each block restores exactly what *it* replaced.\n\nTwo details are tested on purpose: `using` validates the names when it is **called** (not when the block starts), so a typo fails at the line you wrote; and `snapshot()` returns a copy, so a test cannot change the settings by editing the dict it was given. This is the pattern that makes a global tolerable, but the lecture's real advice still stands: pass the settings in and you will not need it."
+  },
   "sinusoidal-positional-encoding": {
    "title": "Sinusoidal Positional Encoding",
    "topic": "llm-and-genai",

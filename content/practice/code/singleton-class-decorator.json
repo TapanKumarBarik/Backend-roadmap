@@ -1,0 +1,53 @@
+{
+  "title": "Singleton: A Decorator That Keeps One Instance",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+  "description": "Write a class decorator so the class always returns its one instance, runs its constructor once, and can be reset for tests.",
+  "related": [
+    {
+      "slug": "lifetime-container",
+      "why": "Also one shared instance created on demand."
+    },
+    {
+      "slug": "lld-testable-order-service",
+      "why": "The testable alternative to a global."
+    }
+  ],
+  "statement": "Write `singleton(cls)`, a class decorator.\n\n- `cls` must be a class, otherwise `ValueError`.\n- The **first** call `Cls(*args, **kwargs)` builds the instance, running the class's own `__init__` with those arguments **once**. If that `__init__` raises, nothing is stored and the exception reaches the caller.\n- Every later call returns **the same object**, and the original `__init__` is **not** run again. A later call may pass no arguments or the **same** arguments as the first call; any other arguments raise `ValueError` (the instance is unchanged).\n- `Cls.reset()` forgets the instance, so the next call builds a new one (this is for tests).\n- The decorated name is still the class, so `isinstance(Cls(), Cls)` is `True`.\n\n**Examples**\n\n```python\n@singleton\nclass Config:\n    def __init__(self, env=\"dev\"):\n        self.env = env\n\nConfig(\"prod\") is Config()      # True\nConfig(\"test\")                  # ValueError (already built with \"prod\")\n```",
+  "starter": "def singleton(cls):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\n@singleton\nclass Config:\n    def __init__(self, env=\"dev\", debug=False):\n        calls.append((env, debug))\n        self.env, self.debug = env, debug\na = Config(\"prod\")",
+    "assert Config(\"prod\") is a and Config() is a",
+    "assert calls == [(\"prod\", False)] and a.env == \"prod\"",
+    "assert raises(ValueError, Config, \"test\") and raises(ValueError, Config, \"prod\", True) and raises(ValueError, Config, debug=True)",
+    "assert Config() is a and a.env == \"prod\" and calls == [(\"prod\", False)]",
+    "assert isinstance(a, Config) and Config.__name__ == \"Config\"",
+    "Config.reset()\nb = Config(\"test\", debug=True)",
+    "assert b is not a and b.env == \"test\" and calls == [(\"prod\", False), (\"test\", True)]",
+    "assert Config(\"test\", debug=True) is b and raises(ValueError, Config, debug=True, env=\"test\")",
+    "Config.reset()\nc = Config()",
+    "assert c.env == \"dev\" and Config() is c and raises(ValueError, Config, \"dev\")",
+    "assert raises(ValueError, Config, \"dev\", debug=True)",
+    "@singleton\nclass Other:\n    pass\no = Other()",
+    "assert Other() is o and o is not c and not isinstance(o, Config)",
+    "Other.reset()",
+    "assert Other() is not o",
+    "@singleton\nclass Boom:\n    attempts = 0\n\n    def __init__(self, fail=False):\n        Boom.attempts += 1\n        if fail:\n            raise RuntimeError(\"no\")\n        self.ok = True",
+    "assert raises(RuntimeError, Boom, True) and Boom.attempts == 1",
+    "good = Boom()",
+    "assert good.ok and Boom() is good and Boom.attempts == 2",
+    "for bad in (5, \"Config\", None, lambda: 1, Config()):\n    assert raises(ValueError, singleton, bad), bad\n@singleton\nclass Lists:\n    def __init__(self, items=None):\n        self.items = items\nfirst = Lists([1, 2])",
+    "assert Lists([1, 2]) is first and raises(ValueError, Lists, [3])",
+    "Lists.reset()",
+    "assert Lists([3]).items == [3]",
+    "assert Config.reset() is None"
+  ],
+  "hints": [
+    "Keep the instance and the first call's arguments in a dict captured by the decorator.",
+    "Replace `__init__` with a no-op after saving the original, and call the original once inside `__new__`.",
+    "Build with `object.__new__(klass)`, and store the instance only after the original `__init__` has succeeded."
+  ],
+  "solution": "def singleton(cls):\n    if not isinstance(cls, type):\n        raise ValueError(\"singleton decorates a class\")\n    state = {\"instance\": None, \"key\": None}\n    original_init = cls.__init__\n\n    def __new__(klass, *args, **kwargs):\n        key = (args, tuple(sorted(kwargs.items())))\n        if state[\"instance\"] is None:\n            obj = object.__new__(klass)\n            original_init(obj, *args, **kwargs)\n            state[\"instance\"], state[\"key\"] = obj, key\n        elif key != ((), ()) and key != state[\"key\"]:\n            raise ValueError(\"already built with other arguments\")\n        return state[\"instance\"]\n\n    def __init__(self, *args, **kwargs):\n        pass\n\n    def reset():\n        state[\"instance\"] = None\n        state[\"key\"] = None\n\n    cls.__new__ = __new__\n    cls.__init__ = __init__\n    cls.reset = staticmethod(reset)\n    return cls\n",
+  "explanation": "Python calls `__new__` to **create** and then `__init__` to **fill in**. The decorator replaces both: `__new__` builds the object once (running the class's own `__init__` itself, so a failing constructor stores nothing), and the replacement `__init__` does nothing, so asking for the instance again does not run the constructor on the already-built object.\n\nThe argument check is the part people forget: `Config(\"test\")` after `Config(\"prod\")` would otherwise silently return a prod config, and the caller would never know. Failing loudly is better than hidden global state, and `reset()` is the admission the lecture makes: a singleton needs an escape hatch for tests, which is exactly why injecting the object is usually the better design."
+}

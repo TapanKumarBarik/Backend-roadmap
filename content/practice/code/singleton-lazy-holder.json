@@ -1,0 +1,56 @@
+{
+  "title": "Singleton: Lazy Creation With a Double Check",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+  "description": "Create the shared object on first use, once, even when two callers race, with a fast path that never takes the lock.",
+  "related": [
+    {
+      "slug": "python-thread-safe-counter-and-lock",
+      "why": "Also protects shared state with a lock."
+    },
+    {
+      "slug": "lifetime-container",
+      "why": "Also creates one shared instance on demand."
+    }
+  ],
+  "statement": "Write the thread-safe lazy part of a singleton as `LazyHolder(factory, lock=None)`.\n\n- `factory` must be callable (`ValueError`). `lock` is `None` (use a new `threading.Lock()`) or an object that works in a `with` statement (has `__enter__` and `__exit__`), else `ValueError`.\n- `get()` returns the value, calling `factory()` **only the first time**. A value of `None` still counts as \"created\".\n- **Fast path:** once the value exists, `get()` must not touch the lock at all.\n- **Double check:** the check is repeated **inside** the lock, because another caller may have created the value while this one waited.\n- If `factory()` raises, the exception reaches the caller and nothing is stored; the next `get()` tries again.\n- `reset()` forgets the value (under the lock), so the next `get()` creates it again.\n\n**Examples**\n\n```python\nholder = LazyHolder(lambda: object())\nholder.get() is holder.get()    # True; the factory ran once\n```",
+  "starter": "import threading\n\n\nclass LazyHolder:\n    def __init__(self, factory, lock=None):\n        ...\n\n    def get(self):\n        ...\n\n    def reset(self):\n        ...\n",
+  "tests": [
+    "import threading\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass SpyLock:\n    def __init__(self, on_enter=None):\n        self.entered = 0\n        self.exited = 0\n        self.on_enter = on_enter\n\n    def __enter__(self):\n        self.entered += 1\n        if self.on_enter:\n            hook, self.on_enter = self.on_enter, None\n            hook()\n        return self\n\n    def __exit__(self, *exc):\n        self.exited += 1\n        return False\nmade = []\ndef factory():\n    made.append(1)\n    return object()\nh = LazyHolder(factory)\nv = h.get()",
+    "assert h.get() is v and h.get() is v and len(made) == 1",
+    "spy = SpyLock()\nh2 = LazyHolder(factory, spy)\nfirst = h2.get()",
+    "assert spy.entered == 1 and spy.exited == 1",
+    "assert h2.get() is first and h2.get() is first and spy.entered == 1",
+    "before = len(made)\nspy2 = SpyLock()\nh3 = LazyHolder(factory, spy2)\nrival = {}\nspy2.on_enter = lambda: rival.setdefault(\"v\", h3.get())\ngot = h3.get()",
+    "assert got is rival[\"v\"] and len(made) == before + 1 and spy2.entered == 2 and spy2.exited == 2",
+    "assert h3.get() is got and spy2.entered == 2",
+    "none_calls = []\nhn = LazyHolder(lambda: none_calls.append(1))",
+    "assert hn.get() is None and hn.get() is None and len(none_calls) == 1",
+    "tries = []\ndef flaky():\n    tries.append(1)\n    if len(tries) == 1:\n        raise RuntimeError(\"first time fails\")\n    return \"ok\"\nhf = LazyHolder(flaky)",
+    "assert raises(RuntimeError, hf.get) and len(tries) == 1",
+    "assert hf.get() == \"ok\" and hf.get() == \"ok\" and len(tries) == 2",
+    "spy3 = SpyLock()\nhr = LazyHolder(factory, spy3)\nx = hr.get()\nhr.reset()",
+    "assert spy3.entered == 2 and spy3.exited == 2",
+    "y = hr.get()",
+    "assert y is not x and hr.get() is y",
+    "spy4 = SpyLock()\ndef boom():\n    raise KeyError(\"x\")\nhb = LazyHolder(boom, spy4)",
+    "assert raises(KeyError, hb.get) and spy4.entered == 1 and spy4.exited == 1",
+    "for bad in (None, 5, \"f\", [1]):\n    assert raises(ValueError, LazyHolder, bad), bad\nfor bad in (5, \"lock\", object(), lambda: 1):\n    assert raises(ValueError, LazyHolder, factory, bad), bad\nclass OnlyEnter:\n    def __enter__(self):\n        return self\nclass OnlyExit:\n    def __exit__(self, *exc):\n        return False",
+    "assert raises(ValueError, LazyHolder, factory, OnlyEnter()) and raises(ValueError, LazyHolder, factory, OnlyExit())",
+    "spy5 = SpyLock()\nhz = LazyHolder(lambda: None, spy5)",
+    "assert hz.get() is None and hz.get() is None and hz.get() is None and spy5.entered == 1",
+    "real = threading.Lock()\nhl = LazyHolder(factory, real)\nhl.get()",
+    "assert real.locked() is False",
+    "assert LazyHolder(factory, None).get() is not None",
+    "cnt = []\nhc = LazyHolder(lambda: cnt.append(1) or len(cnt))",
+    "assert hc.get() == 1 and hc.get() == 1 and hc.reset() is None and hc.get() == 2"
+  ],
+  "hints": [
+    "Use a separate `_ready` flag rather than testing the value for `None`.",
+    "Check `_ready` before the lock, then again inside the `with`.",
+    "Assign `_ready = True` only after the factory call has returned."
+  ],
+  "solution": "import threading\n\n\nclass LazyHolder:\n    def __init__(self, factory, lock=None):\n        if not callable(factory):\n            raise ValueError(\"factory must be callable\")\n        if lock is None:\n            lock = threading.Lock()\n        elif not (hasattr(lock, \"__enter__\") and hasattr(lock, \"__exit__\")):\n            raise ValueError(\"lock must work in a with statement\")\n        self._factory = factory\n        self._lock = lock\n        self._ready = False\n        self._value = None\n\n    def get(self):\n        if self._ready:\n            return self._value\n        with self._lock:\n            if not self._ready:\n                self._value = self._factory()\n                self._ready = True\n        return self._value\n\n    def reset(self):\n        with self._lock:\n            self._ready = False\n            self._value = None\n",
+  "explanation": "This is **double-checked locking**. The first check (before the lock) keeps every call after the first fast and lock-free. The second check (inside the lock) is the one that makes it correct: two callers can both see \"not ready\", but only one gets the lock first, and the other must look again when it gets in, otherwise it creates a second instance.\n\nThe tests simulate the race without real threads: the spy lock runs a callback at the moment of `__enter__`, as if another caller had finished just then. `_ready` is a separate flag because `None` is a legitimate value, and the value is stored only after `factory()` returns, so a failing factory leaves the holder ready to try again."
+}

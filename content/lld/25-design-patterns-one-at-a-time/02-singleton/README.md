@@ -716,7 +716,13 @@ In contrast, with `AddSingleton<IService, ServiceImpl>()`:
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Singleton: A Decorator That Keeps One Instance](/practice/code/singleton-class-decorator/):** one object, one constructor run, and a reset for tests.
+- **[Singleton: Lazy Creation With a Double Check](/practice/code/singleton-lazy-holder/):** create on first use, once, even when two callers race.
+- **[Singleton: Shared Settings That Tests Can Override](/practice/code/singleton-overridable-settings/):** shared state that a test can change for one block and always put back.
+
+More practice on the same ideas:
 
 - **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** one shared instance, created on demand.
 - **[Make the Order Service Testable](/practice/code/lld-testable-order-service/):** replace a global with an injected dependency.

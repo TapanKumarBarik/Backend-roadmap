@@ -1,0 +1,59 @@
+{
+  "title": "Singleton: Shared Settings That Tests Can Override",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+  "description": "Write shared settings with a context manager that changes them for one block and always puts them back, even after an error.",
+  "related": [
+    {
+      "slug": "lld-testable-order-service",
+      "why": "Also makes a global testable."
+    },
+    {
+      "slug": "order-processor-di",
+      "why": "The injected alternative."
+    }
+  ],
+  "statement": "Global state hurts tests because one test's change leaks into the next. Write a `Settings` class that is shared by design but safe to override.\n\nAll members are class-level (no instances are made). The setting names and defaults are `debug=False` and `timeout=30`.\n\n- `Settings.get(name)` returns the current value; an unknown name raises `KeyError`.\n- `Settings.set(name, value)` changes it for good; an unknown name raises `KeyError`.\n- `Settings.snapshot()` returns a **copy** of all settings as a dict.\n- `Settings.reset()` restores the defaults.\n- `Settings.using(**changes)` is a context manager: inside the `with` block the changes apply; when the block ends **for any reason, including an exception**, the earlier values come back. Unknown names raise `KeyError` **when `using` is called**, before the block starts. Blocks can be nested.\n\n**Examples**\n\n```python\nwith Settings.using(debug=True, timeout=1):\n    Settings.get(\"debug\")     # True\nSettings.get(\"debug\")         # False again\n```",
+  "starter": "class Settings:\n    @classmethod\n    def get(cls, name):\n        ...\n\n    @classmethod\n    def set(cls, name, value):\n        ...\n\n    @classmethod\n    def snapshot(cls):\n        ...\n\n    @classmethod\n    def reset(cls):\n        ...\n\n    @classmethod\n    def using(cls, **changes):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nSettings.reset()",
+    "assert Settings.get(\"debug\") is False and Settings.get(\"timeout\") == 30",
+    "assert Settings.snapshot() == {\"debug\": False, \"timeout\": 30}",
+    "snap = Settings.snapshot()\nsnap[\"debug\"] = True",
+    "assert Settings.get(\"debug\") is False",
+    "assert raises(KeyError, Settings.get, \"color\") and raises(KeyError, Settings.set, \"color\", 1)",
+    "with Settings.using(debug=True, timeout=1):\n    assert Settings.get(\"debug\") is True and Settings.get(\"timeout\") == 1",
+    "assert Settings.get(\"debug\") is False and Settings.get(\"timeout\") == 30",
+    "with Settings.using(timeout=5):\n    assert Settings.get(\"timeout\") == 5 and Settings.get(\"debug\") is False",
+    "assert Settings.get(\"timeout\") == 30",
+    "try:\n    with Settings.using(debug=True):\n        raise RuntimeError(\"boom\")\nexcept RuntimeError:\n    pass",
+    "assert Settings.get(\"debug\") is False",
+    "with Settings.using(timeout=10):\n    with Settings.using(timeout=20, debug=True):\n        assert Settings.snapshot() == {\"debug\": True, \"timeout\": 20}\n    assert Settings.snapshot() == {\"debug\": False, \"timeout\": 10}",
+    "assert Settings.snapshot() == {\"debug\": False, \"timeout\": 30}",
+    "Settings.set(\"timeout\", 60)\nwith Settings.using(timeout=1):\n    pass",
+    "assert Settings.get(\"timeout\") == 60",
+    "with Settings.using(debug=True):\n    Settings.set(\"timeout\", 99)",
+    "assert Settings.get(\"timeout\") == 99 and Settings.get(\"debug\") is False",
+    "Settings.set(\"debug\", True)",
+    "assert Settings.snapshot() == {\"debug\": True, \"timeout\": 99}",
+    "Settings.reset()",
+    "assert Settings.snapshot() == {\"debug\": False, \"timeout\": 30}",
+    "assert raises(KeyError, Settings.using, color=\"red\") and raises(KeyError, Settings.using, debug=True, color=\"red\")",
+    "assert Settings.get(\"debug\") is False",
+    "with Settings.using():\n    assert Settings.snapshot() == {\"debug\": False, \"timeout\": 30}\ncm = Settings.using(debug=True)",
+    "assert Settings.get(\"debug\") is False",
+    "with cm:\n    assert Settings.get(\"debug\") is True",
+    "assert Settings.get(\"debug\") is False",
+    "with Settings.using(debug=True):\n    Settings.reset()",
+    "assert Settings.get(\"debug\") is False",
+    "assert Settings() is not None and Settings.get(\"timeout\") == 30"
+  ],
+  "hints": [
+    "Keep defaults in one dict and the live values in another, so `reset` is a copy.",
+    "Validate names in `using`, then return a generator-based context manager.",
+    "Restore the saved values in a `finally` block, not after the `yield`."
+  ],
+  "solution": "from contextlib import contextmanager\n\n\nclass Settings:\n    _DEFAULTS = {\"debug\": False, \"timeout\": 30}\n    _values = dict(_DEFAULTS)\n\n    @classmethod\n    def get(cls, name):\n        return cls._values[name]\n\n    @classmethod\n    def set(cls, name, value):\n        if name not in cls._values:\n            raise KeyError(name)\n        cls._values[name] = value\n\n    @classmethod\n    def snapshot(cls):\n        return dict(cls._values)\n\n    @classmethod\n    def reset(cls):\n        cls._values = dict(cls._DEFAULTS)\n\n    @classmethod\n    def using(cls, **changes):\n        for name in changes:\n            if name not in cls._values:\n                raise KeyError(name)\n        return cls._block(changes)\n\n    @classmethod\n    @contextmanager\n    def _block(cls, changes):\n        earlier = {name: cls._values[name] for name in changes}\n        cls._values.update(changes)\n        try:\n            yield\n        finally:\n            cls._values.update(earlier)\n",
+  "explanation": "Shared state is not the problem; **leaking** it is. `using` is the standard cure: save only the keys you are about to change, apply the new values, and restore in a `finally`, so an exception inside the block cannot leave the override behind. Nesting works because each block restores exactly what *it* replaced.\n\nTwo details are tested on purpose: `using` validates the names when it is **called** (not when the block starts), so a typo fails at the line you wrote; and `snapshot()` returns a copy, so a test cannot change the settings by editing the dict it was given. This is the pattern that makes a global tolerable, but the lecture's real advice still stands: pass the settings in and you will not need it."
+}
