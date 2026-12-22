@@ -1,0 +1,68 @@
+{
+  "title": "A Checker That Reads Type Hints at Run Time",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/09-abcs-protocols-duck-typing-and-type-hints/README.md",
+  "description": "Hints are only metadata; write the function that reads them with get_type_hints and reports every argument that does not match, including inside lists, dicts and unions.",
+  "related": [
+    {
+      "slug": "clamp-value",
+      "why": "A function that checks its inputs."
+    },
+    {
+      "slug": "strict-percentage",
+      "why": "Validation instead of trust."
+    }
+  ],
+  "statement": "Python stores hints and never checks them. Write `check_call(func, *args, **kwargs)` that returns the list of mismatches the call would have (it does **not** call `func`).\n\nUse `inspect.signature(func).bind(*args, **kwargs)` (a call that does not fit raises `TypeError`, as usual) and `typing.get_type_hints(func)`. For every **passed** argument that has a hint, in parameter order, collect `\"<name>: expected <type>, got <type of value>\"`. Unannotated parameters, defaults that were not passed and `*args`/`**kwargs` are skipped.\n\nWhat a hint can be:\n\n- `int`, `str`, `bytes`, `bool` and other plain classes: `isinstance`, but `bool` does **not** satisfy `int` or `float`, and an `int` **does** satisfy `float`.\n- `None` (or `type(None)`), and `typing.Any` (accepts anything).\n- `list[X]`, `set[X]`: the value must be that container (exactly `list`/`set`), and each element is checked against `X`; a bad element is reported as `\"<name>[<index>]: expected X, got T\"` (for a set the index is the position when sorted by `repr`).\n- `dict[K, V]`: exactly a `dict` (an `OrderedDict` does not count, like `list` and `set` above); a bad value is reported as `\"<name>[<key repr>]: ...\"`, a bad key as `\"<name> key <key repr>: ...\"`.\n- `tuple[X, ...]` (any length) and `tuple[X, Y]` (fixed): a wrong length is reported as `\"<name>: expected tuple of <n>, got <m>\"`.\n- `X | Y`, `Optional[X]`, `Union[...]`: the value must match one of them, otherwise `\"<name>: expected X | Y, got T\"`.\n\nType names in messages: classes by `__name__`, `None` as `None`, `list[int]` as `list[int]`, unions joined with `\" | \"`. For a container that fails as a whole the message is `\"<name>: expected list[int], got str\"`. **Inner** errors do not repeat the outer one.\n\n**Example**\n\n```python\ndef f(a: int, b: list[str] = [\"d\"]): ...\ncheck_call(f, \"x\", [1])    # ['a: expected int, got str', 'b[0]: expected str, got int']\n```",
+  "starter": "import inspect\nimport typing\n\n\ndef check_call(func, *args, **kwargs):\n    ...\n",
+  "tests": [
+    "import collections\nfrom typing import Any, Optional, Union\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef f(a: int, b: list[str] = [\"d\"], *rest: int, flag: bool = False, **opts: str):\n    pass",
+    "assert check_call(f, 1) == [] and check_call(f, 1, [\"x\"]) == [] and check_call(f, 1, [], 5, 6, flag=True, zzz=1) == []",
+    "assert check_call(f, \"x\", [1]) == [\"a: expected int, got str\", \"b[0]: expected str, got int\"]",
+    "assert check_call(f, 1, [\"ok\", 2, \"ok\", None]) == [\"b[1]: expected str, got int\", \"b[3]: expected str, got NoneType\"]",
+    "assert check_call(f, 1, \"abc\") == [\"b: expected list[str], got str\"] and check_call(f, 1, (\"a\",)) == [\"b: expected list[str], got tuple\"]",
+    "assert check_call(f, 1, flag=1) == [\"flag: expected bool, got int\"] and check_call(f, 1, flag=\"no\") == [\"flag: expected bool, got str\"]",
+    "assert check_call(f, True) == [\"a: expected int, got bool\"] and check_call(f, 1.5) == [\"a: expected int, got float\"] and check_call(f, None) == [\"a: expected int, got NoneType\"]",
+    "def two(a, b):\n    pass",
+    "assert raises(TypeError, check_call, f) and raises(TypeError, lambda: check_call(f, 1, [], b=1)) and raises(TypeError, check_call, two, 1) and raises(TypeError, check_call, two, 1, 2, 3)",
+    "def g(x: float, y: Optional[int], z: Union[int, str], w: int | None = None, v: Any = 0):\n    pass",
+    "assert check_call(g, 1, None, 5) == [] and check_call(g, 1.5, 3, \"s\", 4, object()) == [] and check_call(g, 2, None, \"s\", None, None) == []",
+    "assert check_call(g, True, None, 5) == [\"x: expected float, got bool\"]",
+    "assert check_call(g, 1, \"no\", 5) == [\"y: expected int | None, got str\"]",
+    "assert check_call(g, 1, None, 2.5) == [\"z: expected int | str, got float\"]",
+    "assert check_call(g, 1, None, 5, \"x\") == [\"w: expected int | None, got str\"]",
+    "assert check_call(g, \"1\", 1.5, None) == [\"x: expected float, got str\", \"y: expected int | None, got float\", \"z: expected int | str, got NoneType\"]",
+    "def h(d: dict[str, int], t: tuple[int, ...], p: tuple[int, str], s: set[int], n: None = None):\n    pass",
+    "assert check_call(h, {\"a\": 1}, (1, 2, 3), (1, \"x\"), {1, 2}) == [] and check_call(h, {}, (), (0, \"\"), set(), None) == []",
+    "assert check_call(h, {\"a\": \"b\", \"c\": 2}, (), (1, \"x\"), set()) == [\"d['a']: expected int, got str\"]",
+    "assert check_call(h, {1: 1}, (), (1, \"x\"), set()) == [\"d key 1: expected str, got int\"]",
+    "assert check_call(h, [], (), (1, \"x\"), set()) == [\"d: expected dict[str, int], got list\"]",
+    "assert check_call(h, collections.OrderedDict(), (), (1, \"x\"), set()) == [\"d: expected dict[str, int], got OrderedDict\"]",
+    "assert check_call(h, {}, (1, \"2\", 3), (1, \"x\"), set()) == [\"t[1]: expected int, got str\"]",
+    "assert check_call(h, {}, [1], (1, \"x\"), set()) == [\"t: expected tuple[int, ...], got list\"]",
+    "assert check_call(h, {}, (), (1,), set()) == [\"p: expected tuple of 2, got 1\"] and check_call(h, {}, (), (1, \"x\", 3), set()) == [\"p: expected tuple of 2, got 3\"]",
+    "assert check_call(h, {}, (), (\"a\", 2), set()) == [\"p[0]: expected int, got str\", \"p[1]: expected str, got int\"]",
+    "assert check_call(h, {}, (), (1, \"x\"), {1, \"a\"}) == [\"s[0]: expected int, got str\"] and check_call(h, {}, (), (1, \"x\"), [1]) == [\"s: expected set[int], got list\"]",
+    "assert check_call(h, {}, (), (1, \"x\"), set(), 5) == [\"n: expected None, got int\"]",
+    "def nested(m: dict[str, list[int]], o: list[list[int]], q: list[int | None]):\n    pass",
+    "assert check_call(nested, {\"a\": [1, 2]}, [[1], []], [1, None]) == []",
+    "assert check_call(nested, {\"a\": [1, \"x\"]}, [[1], [\"y\"]], [1, \"z\"]) == [\"m['a'][1]: expected int, got str\", \"o[1][0]: expected int, got str\", \"q[1]: expected int | None, got str\"]",
+    "def dflt(a: int = \"x\", b: list[int] = None):\n    pass",
+    "assert check_call(dflt) == [] and check_call(dflt, 1) == []",
+    "def plain(a, b=1):\n    pass",
+    "assert check_call(plain, \"x\", \"y\") == []",
+    "class K:\n    def m(self, n: int, s: str = \"\") -> int:\n        return n",
+    "assert check_call(K().m, \"bad\") == [\"n: expected int, got str\"] and check_call(K().m, 1, s=\"ok\") == [] and check_call(K.m, K(), 1) == []",
+    "def called(a: int):\n    raise AssertionError(\"must not be called\")",
+    "assert check_call(called, 1) == []",
+    "assert raises(TypeError, check_call, 5) and raises(TypeError, check_call, None)"
+  ],
+  "hints": [
+    "Bind first (`sig.bind`), so an impossible call fails like a normal call.",
+    "Write `_errors(value, tp, label)` that returns a list and recurses with `label + \"[\" + str(i) + \"]\"`.",
+    "`typing.get_origin(int | None)` is `types.UnionType`, while `Optional[int]` gives `typing.Union`: handle both."
+  ],
+  "solution": "import inspect\nimport types\nimport typing\n\n\ndef _name(tp):\n    if tp is None or tp is type(None):\n        return \"None\"\n    origin = typing.get_origin(tp)\n    if origin is typing.Union or origin is types.UnionType:\n        return \" | \".join(_name(a) for a in typing.get_args(tp))\n    if origin is not None:\n        args = typing.get_args(tp)\n        if origin is tuple and len(args) == 2 and args[1] is Ellipsis:\n            return \"tuple[\" + _name(args[0]) + \", ...]\"\n        return origin.__name__ + \"[\" + \", \".join(_name(a) for a in args) + \"]\"\n    if tp is typing.Any:\n        return \"Any\"\n    return tp.__name__\n\n\ndef _errors(value, tp, label):\n    \"\"\"Mismatch messages of value against tp, labelled with label.\"\"\"\n    if tp is typing.Any:\n        return []\n    if tp is None or tp is type(None):\n        return [] if value is None else [label + \": expected None, got \" + type(value).__name__]\n    origin = typing.get_origin(tp)\n    if origin is typing.Union or origin is types.UnionType:\n        if any(not _errors(value, option, label) for option in typing.get_args(tp)):\n            return []\n        return [label + \": expected \" + _name(tp) + \", got \" + type(value).__name__]\n    if origin is None:\n        if tp in (int, float) and type(value) is bool:\n            good = False\n        elif tp is float and type(value) is int:\n            good = True\n        else:\n            good = isinstance(value, tp)\n        return [] if good else [label + \": expected \" + _name(tp) + \", got \" + type(value).__name__]\n    args = typing.get_args(tp)\n    if origin is list or origin is set:\n        if type(value) is not origin:\n            return [label + \": expected \" + _name(tp) + \", got \" + type(value).__name__]\n        items = list(value) if origin is list else sorted(value, key=repr)\n        found = []\n        for index, item in enumerate(items):\n            found += _errors(item, args[0], label + \"[\" + str(index) + \"]\")\n        return found\n    if origin is dict:\n        if type(value) is not dict:\n            return [label + \": expected \" + _name(tp) + \", got \" + type(value).__name__]\n        found = []\n        for key, item in value.items():\n            found += _errors(key, args[0], label + \" key \" + repr(key))\n            found += _errors(item, args[1], label + \"[\" + repr(key) + \"]\")\n        return found\n    if origin is tuple:\n        if type(value) is not tuple:\n            return [label + \": expected \" + _name(tp) + \", got \" + type(value).__name__]\n        if len(args) == 2 and args[1] is Ellipsis:\n            found = []\n            for index, item in enumerate(value):\n                found += _errors(item, args[0], label + \"[\" + str(index) + \"]\")\n            return found\n        if len(value) != len(args):\n            return [label + \": expected tuple of \" + str(len(args)) + \", got \" + str(len(value))]\n        found = []\n        for index, (item, part) in enumerate(zip(value, args)):\n            found += _errors(item, part, label + \"[\" + str(index) + \"]\")\n        return found\n    return []\n\n\ndef check_call(func, *args, **kwargs):\n    signature = inspect.signature(func)\n    bound = signature.bind(*args, **kwargs)\n    hints = typing.get_type_hints(func)\n    problems = []\n    for name, value in bound.arguments.items():\n        kind = signature.parameters[name].kind\n        if kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD) or name not in hints:\n            continue\n        problems += _errors(value, hints[name], name)\n    return problems\n",
+  "explanation": "`typing.get_type_hints` resolves the stored annotations (including string ones) into real objects, and `typing.get_origin` / `get_args` take a generic such as `dict[str, list[int]]` apart into `dict` and `(str, list[int])`. The checker is then a small recursive function: one case for each shape, and every container recurses into its items with a longer label (`m['a'][1]`).\n\nNothing here is enforced by Python itself. Calling `f(\"x\")` on `def f(a: int)` works until the body fails, and a type checker such as mypy reads the same hints **before** run time. A library like pydantic is this function made fast, with coercion and a nicer error object."
+}

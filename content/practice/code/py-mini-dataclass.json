@@ -1,0 +1,68 @@
+{
+  "title": "Write @dataclass Yourself: init, repr, eq, frozen and order",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/10-dataclasses-namedtuples-enums-and-pydantic/README.md",
+  "description": "Read the class annotations and generate __init__, __repr__, __eq__, an optional frozen and ordered behaviour, and reject the shared-mutable-default mistake.",
+  "related": [
+    {
+      "slug": "immutable-client-options",
+      "why": "A frozen record with copy-with-change."
+    },
+    {
+      "slug": "money-value-object",
+      "why": "A value object like a frozen dataclass."
+    }
+  ],
+  "statement": "Write the decorator `record` (a small `@dataclass`) and the helpers `factory`, `fields` and `replace`.\n\n```python\n@record\nclass Point:\n    x: int\n    y: int = 0\n```\n\n`record(cls=None, *, frozen=False, order=False)` works bare (`@record`) and with arguments (`@record(frozen=True)`). It reads the class's **own** annotations, in order, as the fields, and adds:\n\n- `__init__(self, *args, **kwargs)`: positional and keyword arguments fill the fields like a function would; a missing field, an extra or repeated one raises `TypeError`.\n- A field's default is the class attribute with the same name. A default that is a `list`, `dict` or `set` raises `ValueError` **when the class is decorated**; `factory(function)` marks a field whose default is `function()` called afresh for every instance (`items: list = factory(list)`).\n- A `factory` field leaves **no** class attribute behind (`hasattr(Basket, \"items\")` is `False`); a plain default stays as a class attribute.\n- A field without a default after one with a default raises `TypeError` at decoration.\n- `__repr__`: `Point(x=1, y=0)` with `repr` of each value.\n- `__eq__`: equal when the **same class** and all fields equal; otherwise `NotImplemented`. Without `frozen`, the class is unhashable (`__hash__ = None`).\n- `frozen=True`: assigning or deleting an attribute raises `AttributeError`, and `hash` is defined from the fields.\n- `order=True`: `<`, `<=`, `>`, `>=` compare the field tuples of the same class (`NotImplemented` for others).\n- `fields(x)` returns the tuple of field names for a record class or instance (`TypeError` for anything else); `replace(obj, **changes)` returns a new object with some fields changed (`TypeError` for an unknown field).\n\n**Example**\n\n```python\nPoint(1) == Point(1, 0)      # True\n```",
+  "starter": "import inspect\n\n\ndef factory(function):\n    ...\n\n\ndef record(cls=None, *, frozen=False, order=False):\n    ...\n\n\ndef fields(x):\n    ...\n\n\ndef replace(obj, **changes):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\n@record\nclass Point:\n    x: int\n    y: int = 0\np = Point(1)",
+    "assert (p.x, p.y) == (1, 0) and repr(p) == \"Point(x=1, y=0)\" and repr(Point(y=5, x=2)) == \"Point(x=2, y=5)\" and repr(Point(1, 2)) == \"Point(x=1, y=2)\"",
+    "assert Point(1) == Point(1, 0) and Point(1, 2) != Point(1, 3) and Point(1) != (1, 0) and Point(1) != \"Point(x=1, y=0)\"",
+    "assert Point(1).__eq__(\"x\") is NotImplemented and Point(1).__eq__((1, 0)) is NotImplemented and raises(TypeError, lambda: Point(1) < Point(2)) and raises(TypeError, lambda: Point(1) >= Point(2))",
+    "p.x = 9",
+    "assert p.x == 9 and p != Point(1)",
+    "assert raises(TypeError, Point) and raises(TypeError, Point, 1, 2, 3) and raises(TypeError, lambda: Point(1, x=2)) and raises(TypeError, lambda: Point(1, z=3)) and raises(TypeError, lambda: Point(y=1))",
+    "try:\n    hash(Point(1))\n    raise AssertionError(\"hashable\")\nexcept TypeError:\n    pass",
+    "assert fields(Point) == (\"x\", \"y\") and fields(p) == (\"x\", \"y\")",
+    "assert raises(TypeError, fields, int) and raises(TypeError, fields, 5) and raises(TypeError, fields, None)",
+    "@record(frozen=True)\nclass Money:\n    amount: int\n    currency: str = \"EUR\"\nm = Money(5)",
+    "assert repr(m) == \"Money(amount=5, currency='EUR')\" and m == Money(5, \"EUR\") and hash(m) == hash(Money(5)) and hash(m) != hash(Money(6))",
+    "assert raises(AttributeError, setattr, m, \"amount\", 1) and raises(AttributeError, setattr, m, \"other\", 1) and raises(AttributeError, delattr, m, \"amount\") and m.amount == 5",
+    "assert {m: \"a\"}[Money(5)] == \"a\" and len({Money(1), Money(1), Money(2)}) == 2",
+    "assert replace(m, amount=7) == Money(7) and replace(m, currency=\"USD\").currency == \"USD\" and replace(m) == m and replace(m) is not m and m.amount == 5",
+    "assert raises(TypeError, lambda: replace(m, nope=1)) and raises(TypeError, replace, 5) and raises(TypeError, lambda: replace(None, x=1))",
+    "assert raises(TypeError, lambda: replace(Money, amount=1)) and raises(TypeError, lambda: replace(Point, x=1))",
+    "class Other:\n    pass",
+    "assert raises(TypeError, lambda: replace(Other(), x=1))",
+    "@record\nclass Basket:\n    owner: str\n    items: list = factory(list)\n    tags: dict = factory(dict)\nb1, b2 = Basket(\"a\"), Basket(\"b\")\nb1.items.append(1)",
+    "assert b2.items == [] and b1.items == [1] and b1.tags is not b2.tags and Basket(\"c\", [1, 2]).items == [1, 2]",
+    "assert not hasattr(Basket, \"items\") and not hasattr(Basket, \"tags\") and hasattr(Point, \"y\") and Point.y == 0",
+    "assert repr(b1) == \"Basket(owner='a', items=[1], tags={})\" and fields(Basket) == (\"owner\", \"items\", \"tags\")",
+    "@record(order=True)\nclass Version:\n    major: int\n    minor: int = 0",
+    "assert not Version(1, 2) > Version(1, 2) and not Version(1, 2) < Version(1, 2) and Version(1, 3) > Version(1, 2) and not Version(1, 1) >= Version(1, 2)",
+    "assert Version(1, 2) < Version(1, 3) and Version(2) > Version(1, 9) and Version(1, 2) <= Version(1, 2) and Version(1, 2) >= Version(1, 2) and not Version(1) < Version(1)",
+    "assert sorted([Version(2), Version(1, 5), Version(1, 1)]) == [Version(1, 1), Version(1, 5), Version(2)] and max(Version(1), Version(0, 9)) == Version(1)",
+    "assert raises(TypeError, lambda: Version(1) < (1, 0)) and raises(TypeError, lambda: Version(1) < Point(1)) and Version(1) != Point(1)",
+    "class_order = record(order=True, frozen=True)\n@class_order\nclass Both:\n    a: int",
+    "assert Both(1) < Both(2) and hash(Both(1)) == hash(Both(1)) and raises(AttributeError, setattr, Both(1), \"a\", 3)",
+    "for build in (lambda: record(type(\"L\", (), {\"__annotations__\": {\"a\": list}, \"a\": []})), lambda: record(type(\"D\", (), {\"__annotations__\": {\"a\": dict}, \"a\": {}})), lambda: record(type(\"S\", (), {\"__annotations__\": {\"a\": set}, \"a\": set()}))):\n    assert raises(ValueError, build)",
+    "assert raises(TypeError, record, type(\"O\", (), {\"__annotations__\": {\"a\": int, \"b\": int}, \"a\": 1}))",
+    "Fine = record(type(\"Fine\", (), {\"__annotations__\": {\"a\": int, \"b\": int}, \"b\": 2}))",
+    "assert Fine(1) == Fine(1, 2) and repr(Fine(0)) == \"Fine(a=0, b=2)\"",
+    "@record\nclass Empty:\n    pass",
+    "assert Empty() == Empty() and repr(Empty()) == \"Empty()\" and fields(Empty) == () and raises(TypeError, Empty, 1)",
+    "@record\nclass Shared:\n    t: tuple = ()\n    n: int = 3",
+    "assert Shared().t == () and Shared(n=4).n == 4 and Shared((1,)).t == (1,)",
+    "@record\nclass Named:\n    value: int\n    def double(self):\n        return self.value * 2",
+    "assert Named(4).double() == 8 and isinstance(Named(1), Named) and Named.__name__ == \"Named\""
+  ],
+  "hints": [
+    "`inspect.get_annotations(cls)` gives the field names in order; `cls.__dict__.get(name)` gives a default.",
+    "Check mutable defaults and the \"non-default after default\" rule while decorating, not when an instance is made.",
+    "Use `object.__setattr__` in `__init__` so a frozen class can still set its own fields."
+  ],
+  "solution": "import inspect\n\n\nclass _Factory:\n    def __init__(self, function):\n        self.function = function\n\n\ndef factory(function):\n    return _Factory(function)\n\n\n_MISSING = object()\n\n\ndef record(cls=None, *, frozen=False, order=False):\n    def wrap(cls):\n        names = list(inspect.get_annotations(cls))\n        defaults = {}\n        seen_default = False\n        for name in names:\n            value = cls.__dict__.get(name, _MISSING)\n            if value is _MISSING:\n                if seen_default:\n                    raise TypeError(\"non-default argument \" + repr(name) + \" follows default argument\")\n                continue\n            seen_default = True\n            if isinstance(value, (list, dict, set)):\n                raise ValueError(\"mutable default for \" + name + \": use factory\")\n            defaults[name] = value\n            if isinstance(value, _Factory):\n                delattr(cls, name)\n\n        def __init__(self, *args, **kwargs):\n            if len(args) > len(names):\n                raise TypeError(\"too many positional arguments\")\n            values = dict(zip(names, args))\n            for key, value in kwargs.items():\n                if key not in names:\n                    raise TypeError(\"unexpected argument \" + key)\n                if key in values:\n                    raise TypeError(\"multiple values for \" + key)\n                values[key] = value\n            for name in names:\n                if name not in values:\n                    if name not in defaults:\n                        raise TypeError(\"missing argument \" + name)\n                    default = defaults[name]\n                    values[name] = default.function() if isinstance(default, _Factory) else default\n                object.__setattr__(self, name, values[name])\n\n        def _values(self):\n            return tuple(getattr(self, name) for name in names)\n\n        def __repr__(self):\n            return type(self).__name__ + \"(\" + \", \".join(n + \"=\" + repr(getattr(self, n)) for n in names) + \")\"\n\n        def __eq__(self, other):\n            if other.__class__ is not self.__class__:\n                return NotImplemented\n            return _values(self) == _values(other)\n\n        cls.__init__ = __init__\n        cls.__repr__ = __repr__\n        cls.__eq__ = __eq__\n        cls._record_fields = tuple(names)\n        if frozen:\n            def __setattr__(self, name, value):\n                raise AttributeError(\"cannot assign to field \" + repr(name))\n\n            def __delattr__(self, name):\n                raise AttributeError(\"cannot delete field \" + repr(name))\n\n            cls.__setattr__ = __setattr__\n            cls.__delattr__ = __delattr__\n            cls.__hash__ = lambda self: hash(_values(self))\n        else:\n            cls.__hash__ = None\n        if order:\n            def make(op):\n                def compare(self, other):\n                    if other.__class__ is not self.__class__:\n                        return NotImplemented\n                    return op(_values(self), _values(other))\n                return compare\n            import operator\n            cls.__lt__ = make(operator.lt)\n            cls.__le__ = make(operator.le)\n            cls.__gt__ = make(operator.gt)\n            cls.__ge__ = make(operator.ge)\n        return cls\n\n    if cls is None:\n        return wrap\n    return wrap(cls)\n\n\ndef fields(x):\n    cls = x if isinstance(x, type) else type(x)\n    if \"_record_fields\" not in cls.__dict__:\n        raise TypeError(\"not a record\")\n    return cls._record_fields\n\n\ndef replace(obj, **changes):\n    names = fields(obj)\n    if isinstance(obj, type):\n        raise TypeError(\"replace needs an instance\")\n    for key in changes:\n        if key not in names:\n            raise TypeError(\"unknown field \" + key)\n    values = {name: getattr(obj, name) for name in names}\n    values.update(changes)\n    return type(obj)(**values)\n",
+  "explanation": "`dataclasses` is a decorator that **reads annotations and writes methods**. The class body is executed first, so the decorator sees `__annotations__` (the field names and their order) and the plain class attributes (the defaults), and installs `__init__`, `__repr__` and `__eq__` on the class.\n\nThree design rules from the real library show up in the tests. A list default is rejected at decoration because a default is evaluated **once**, so every instance would share one list: that is why `factory(list)` exists. Setting `__eq__` makes Python drop `__hash__`, so a mutable record is unhashable, and a frozen one must define `__hash__` again. And `NotImplemented` (not `False`) in `__eq__` and the ordering methods lets Python fall back to its default answer for other types."
+}

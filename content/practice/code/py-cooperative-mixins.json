@@ -1,0 +1,50 @@
+{
+  "title": "Cooperative Mixins That Work in Any Order",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/08-inheritance-super-and-the-mro/README.md",
+  "description": "Write a base class and three mixins whose __init__ and handle() call super() exactly once, so any combination and any order works.",
+  "related": [
+    {
+      "slug": "oop-vehicle-super",
+      "why": "super() in a simple chain."
+    },
+    {
+      "slug": "oop-person-student-teacher",
+      "why": "Sharing and extending a base."
+    }
+  ],
+  "statement": "Write the classes `Base`, `LoggingMixin`, `RetryMixin` and `AuditMixin` so that **any** class built from them, in any order, works. The tests will build classes such as `class Service(LoggingMixin, AuditMixin, Base)` and `class Other(Base, RetryMixin)`.\n\n- `Base(name, **extra)`: stores `name`; **any** other keyword left over reaches `object.__init__` and raises `TypeError`, so a typo is never silently swallowed. Keep a list `init_order` on the instance: every `__init__` in the chain appends its class name (`\"Base\"`, `\"LoggingMixin\"`...) when it runs, so tests can see that each one ran **exactly once**.\n- `LoggingMixin(prefix=\"log\", **kwargs)`, `RetryMixin(retries=2, **kwargs)`, `AuditMixin(actor=\"system\", **kwargs)`: store their option, append their name to `init_order`, and pass everything else on with `super().__init__(**kwargs)`.\n- `handle(event)` returns a list of strings. `Base.handle` returns `[\"base:\" + event]`. Each mixin calls `super().handle(event)` **first** and then appends one entry: `\"<prefix>:logged\"`, `\"retries=<n>\"`, `\"audit:<actor>\"`.\n- So the order of the result is **base first, then the mixins from the right of the class list to the left** (the reverse of the MRO).\n- A mixin listed **after** `Base` still has its `__init__` run (because `Base.__init__` passes the rest along), but its `handle` is never reached: `Base.handle` does not call `super()`.\n\n**Example**\n\n```python\nclass S(LoggingMixin, Base): pass\nS(name=\"x\").handle(\"go\")   # ['base:go', 'log:logged']\n```",
+  "starter": "class Base:\n    def __init__(self, name, **extra):\n        ...\n\n\nclass LoggingMixin:\n    ...\n\n\nclass RetryMixin:\n    ...\n\n\nclass AuditMixin:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Service(LoggingMixin, AuditMixin, Base):\n    pass\ns = Service(name=\"svc\")",
+    "assert s.name == \"svc\" and s.init_order == [\"LoggingMixin\", \"AuditMixin\", \"Base\"]",
+    "assert s.handle(\"go\") == [\"base:go\", \"audit:system\", \"log:logged\"]",
+    "class Reverse(AuditMixin, LoggingMixin, Base):\n    pass\nr = Reverse(name=\"r\")",
+    "assert r.init_order == [\"AuditMixin\", \"LoggingMixin\", \"Base\"] and r.handle(\"x\") == [\"base:x\", \"log:logged\", \"audit:system\"]",
+    "class Other(Base, RetryMixin):\n    pass\no = Other(name=\"o\", retries=5)",
+    "assert o.handle(\"e\") == [\"base:e\"] and o.init_order == [\"RetryMixin\", \"Base\"] and o.retries == 5",
+    "class Full(RetryMixin, LoggingMixin, AuditMixin, Base):\n    pass\nf = Full(name=\"f\", retries=4, prefix=\"app\", actor=\"bob\")",
+    "assert f.name == \"f\" and f.retries == 4 and f.prefix == \"app\" and f.actor == \"bob\"",
+    "assert f.init_order == [\"RetryMixin\", \"LoggingMixin\", \"AuditMixin\", \"Base\"]",
+    "assert f.handle(\"evt\") == [\"base:evt\", \"audit:bob\", \"app:logged\", \"retries=4\"]",
+    "d = Full(name=\"d\")",
+    "assert d.retries == 2 and d.prefix == \"log\" and d.actor == \"system\" and d.handle(\"z\") == [\"base:z\", \"audit:system\", \"log:logged\", \"retries=2\"]",
+    "class Pair(LoggingMixin, Base):\n    pass\np = Pair(name=\"p\", prefix=\"P\")",
+    "assert p.handle(\"q\") == [\"base:q\", \"P:logged\"] and not hasattr(p, \"retries\") and not hasattr(p, \"actor\")",
+    "assert raises(TypeError, lambda: Service(name=\"x\", color=\"red\")) and raises(TypeError, lambda: Full(name=\"x\", retrys=3)) and raises(TypeError, lambda: Base(name=\"x\", other=1))",
+    "assert raises(TypeError, Service) and raises(TypeError, lambda: Full(retries=1)) and raises(TypeError, Base)",
+    "first, second = Service(name=\"a\", prefix=\"1\"), Service(name=\"b\", prefix=\"2\")",
+    "assert first.init_order is not second.init_order and first.handle(\"e\") == [\"base:e\", \"audit:system\", \"1:logged\"] and second.handle(\"e\")[2] == \"2:logged\"",
+    "assert Base(name=\"plain\").handle(\"e\") == [\"base:e\"] and Base(name=\"plain\").init_order == [\"Base\"]",
+    "assert [c.__name__ for c in Full.__mro__][:5] == [\"Full\", \"RetryMixin\", \"LoggingMixin\", \"AuditMixin\", \"Base\"]",
+    "assert LoggingMixin.__dict__.get(\"init_order\") is None and \"init_order\" not in vars(Base)"
+  ],
+  "hints": [
+    "Every `__init__` signature: its own options with defaults, then `**kwargs`; the last line is `super().__init__(**kwargs)`.",
+    "Create `init_order` lazily with `getattr(self, \"init_order\", [])` so whichever class runs first creates it.",
+    "`Base.__init__` passes `**extra` to `super().__init__` so an unknown keyword ends at `object` and fails there."
+  ],
+  "solution": "class Base:\n    def __init__(self, name, **extra):\n        super().__init__(**extra)\n        self.name = name\n        self.init_order = getattr(self, \"init_order\", [])\n        self.init_order.append(\"Base\")\n\n    def handle(self, event):\n        return [\"base:\" + event]\n\n\nclass LoggingMixin:\n    def __init__(self, prefix=\"log\", **kwargs):\n        self.init_order = getattr(self, \"init_order\", [])\n        self.init_order.append(\"LoggingMixin\")\n        self.prefix = prefix\n        super().__init__(**kwargs)\n\n    def handle(self, event):\n        result = super().handle(event)\n        result.append(self.prefix + \":logged\")\n        return result\n\n\nclass RetryMixin:\n    def __init__(self, retries=2, **kwargs):\n        self.init_order = getattr(self, \"init_order\", [])\n        self.init_order.append(\"RetryMixin\")\n        self.retries = retries\n        super().__init__(**kwargs)\n\n    def handle(self, event):\n        result = super().handle(event)\n        result.append(\"retries=\" + str(self.retries))\n        return result\n\n\nclass AuditMixin:\n    def __init__(self, actor=\"system\", **kwargs):\n        self.init_order = getattr(self, \"init_order\", [])\n        self.init_order.append(\"AuditMixin\")\n        self.actor = actor\n        super().__init__(**kwargs)\n\n    def handle(self, event):\n        result = super().handle(event)\n        result.append(\"audit:\" + self.actor)\n        return result\n",
+  "explanation": "`super()` does not mean \"my parent\": it means \"the next class in the **instance's** MRO\". In `Service(LoggingMixin, AuditMixin, Base)` the chain is `Service, LoggingMixin, AuditMixin, Base, object`, so `LoggingMixin.__init__` calling `super().__init__(**kwargs)` reaches `AuditMixin`, not `Base`. That is why every mixin must (1) take the options it owns, (2) pass **all the rest** along, and (3) call `super()` exactly once.\n\nBecause `Base` is last, the unknown keyword that nobody consumed finally reaches `object.__init__`, which refuses it with a `TypeError`: typos are caught for free. In `handle`, calling `super()` first and appending after means the result is built from the bottom of the MRO upwards."
+}

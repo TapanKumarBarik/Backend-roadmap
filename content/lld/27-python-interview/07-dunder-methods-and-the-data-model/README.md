@@ -1,17 +1,9 @@
-# Lesson 07: Dunder Methods and the Data Model
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 7 of 20**
 
-> **Prerequisites:** [Lesson 06: Classes](../06-classes-init-new-and-slots/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked "`__str__` vs `__repr__`", "how do you make `==` / `len` / `[]` work on your class?", or "`__eq__` and `__hash__`?"
+# 27.7 · Dunder Methods and the Data Model
 
-> [!NOTE]
-> **In one line:** Python's syntax and built-ins are **protocols**: `len(x)` calls `type(x).__len__`, `a + b` calls `__add__`, `x[i]` calls `__getitem__`, `for` uses `__iter__`. Implement the dunder ("special") methods and your class behaves like a built-in.
-
-> [!TIP]
-> **Golden rule:** Dunders are called **by Python, on the type**, not by you. Define `__repr__` always (for debugging), `__eq__` and `__hash__` *together*, and return `NotImplemented` (not `False` or an exception) when you don't know how to handle the other operand.
-
-> [!TIP]
-> **Try it:** Run the section 3 file, then delete `__hash__` from `Money` and re-run — `{a, Money(500)}` in `main()` now raises `TypeError: unhashable type: 'Money'`. Then run the [data-model lab](#try-it--data-model-lab-runnable) below (13 asserted probes). In [LLD Studio](/tools/lld-studio/) model `Money` as a **value object**: equality by value, immutable, hashable.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.7 · 22 minutes** · Prerequisites: [27.6 · Classes](../06-classes-init-new-and-slots/README.md).
 
 > [!sixty]
 > 1. Dunder methods let your class plug into Python syntax: `+`, `==`, `len`, `for`, `bool`, `print`.
@@ -20,7 +12,22 @@
 > 4. `__lt__` (plus `functools.total_ordering`) makes objects sortable.
 > 5. Return `NotImplemented` from binary operators for types you do not support.
 
----
+## Roadmap
+
+Python's syntax and built-ins are **protocols**: `len(x)` calls `type(x).__len__`, `a + b` calls `__add__`, `x[i]` calls `__getitem__`, `for` uses `__iter__`. Implement the dunder ("special") methods and your class behaves like a built-in.
+
+After this lecture you will be able to:
+
+- say which dunder a built-in calls for `len`, `+`, `[]` and `for`
+- tell `__repr__` from `__str__` and always define the first
+- define `__eq__` and `__hash__` together
+- return `NotImplemented` for an operand you do not know
+- make a small value object behave like a built-in
+
+> [!key] **Golden rule:** Dunders are called **by Python, on the type**, not by you. Define `__repr__` always (for debugging), `__eq__` and `__hash__` *together*, and return `NotImplemented` (not `False` or an exception) when you don't know how to handle the other operand.
+
+> [!tip] **Try it:** Run the section 3 file, then delete `__hash__` from `Money` and re-run — `{a, Money(500)}` in `main()` now raises `TypeError: unhashable type: 'Money'`. Then run the [data-model lab](#try-it--data-model-lab-runnable) below (13 asserted probes). In [LLD Studio](/tools/lld-studio/) model `Money` as a **value object**: equality by value, immutable, hashable.
+
 
 ## A puzzle: a Money that behaves like a number
 
@@ -71,8 +78,6 @@ $2.00 True 1
 `str` gives `$1.50` and `repr` gives `Money(150)`, which is what a list shows. `+` returns a new `Money` (`$2.00`), two equal values collapse in a set (length `1`) because `__hash__` matches `__eq__`, `sorted` works through `__lt__`, and `Money(0)` is falsy through `__bool__`. None of that needed special calls: the data model makes your class feel built in.
 
 </details>
-
----
 
 ---
 
@@ -516,7 +521,13 @@ Prefer: @dataclass(frozen=True) for value objects
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[A Sparse List That Acts Like a Built-in Sequence](/practice/code/py-sparse-list/):** Implement len, indexing with negatives and slices, item assignment, iteration, in, bool and == so a mostly-default list stores only the cells that differ.
+- **[A Version Class That Sorts, Hashes and Compares Correctly](/practice/code/py-version-number/):** Compare 1.2.10 against 1.2.9 by number, treat 1.0 and 1 as equal with equal hashes, and return NotImplemented for strangers.
+- **[A Pipeline Built With | and Called Like a Function](/practice/code/py-callable-pipeline/):** Make a class whose objects compose with the | operator (on either side), are called like functions, and behave like a small sequence of stages.
+
+More practice on the same ideas:
 
 - **[Money Value Object](/practice/code/money-value-object/):** equality, hashing and arithmetic.
 - **[Fraction Value Object](/practice/code/lld-fraction/):** operators on a normalized value.
@@ -525,9 +536,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: dunder methods and the data model](/practice/quiz/python-interview-dunder-data-model/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say which dunder a built-in calls for `len`, `+`, `[]` and `for`
+> - I can tell `__repr__` from `__str__` and always define the first
+> - I can define `__eq__` and `__hash__` together
+> - I can return `NotImplemented` for an operand you do not know
+> - I can make a small value object behave like a built-in
+
+## Go deeper on the site
+
+- [27.6 · Classes — How an Object Is Made, Class Attributes and `__slots__`](../06-classes-init-new-and-slots/README.md): the previous lecture
+- [27.8 · Inheritance, `super()` and the MRO](../08-inheritance-super-and-the-mro/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -535,4 +557,6 @@ For more practice, take the full quiz set [Python interview: dunder methods and 
 - [`functools.total_ordering`](https://docs.python.org/3/library/functools.html#functools.total_ordering)
 - Luciano Ramalho, *Fluent Python* (2nd ed.), Part II: Data structures / the Python data model
 
-Previous: [Classes](../06-classes-init-new-and-slots/README.md) · Next: [Inheritance, super() and the MRO](../08-inheritance-super-and-the-mro/README.md)
+## Next
+
+**[27.8 · Inheritance, `super()` and the MRO](../08-inheritance-super-and-the-mro/README.md)**: the MRO, `super()` and mixins.

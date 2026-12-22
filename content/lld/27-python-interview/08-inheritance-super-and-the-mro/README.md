@@ -1,17 +1,9 @@
-# Lesson 08: Inheritance, `super()` and the MRO
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 8 of 20**
 
-> **Prerequisites:** [Lesson 06: Classes](../06-classes-init-new-and-slots/README.md) · [LLD 24 · Inheritance, Composition and the Diamond Problem](../../24-oop-interview-questions/05-inheritance-composition-and-the-diamond-problem/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked about multiple inheritance, "what does `super()` return?", the diamond problem, or mixins
+# 27.8 · Inheritance, `super()` and the MRO
 
-> [!NOTE]
-> **In one line:** Python allows multiple inheritance and orders the base classes with the **C3 linearisation (MRO)**; `super()` doesn't mean "my parent" — it means "the **next class after this one in the MRO of the instance's type**", which is what makes cooperative multiple inheritance work.
-
-> [!TIP]
-> **Golden rule:** In a cooperative hierarchy every `__init__`/method calls `super()` **exactly once** and passes unknown `**kwargs` along. Break that and a class in the middle of the MRO gets skipped (or called twice).
-
-> [!TIP]
-> **Try it:** Predict `D.__mro__` from the base list first, then run the section 3 file to check. Then run the [MRO lab](#try-it--mro-lab-runnable) below — it proves what goes wrong when you call `A.hello(self)` instead of `super()`, when you put the mixin on the wrong side, and when a stray keyword argument reaches `object`. In [LLD Studio](/tools/lld-studio/) draw the diamond `A ← B, C ← D` and write the MRO next to it. Then ask: would composition be simpler?
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.8 · 22 minutes** · Prerequisites: [27.6 · Classes](../06-classes-init-new-and-slots/README.md) and [LLD 24 · Inheritance, Composition and the Diamond Problem](../../24-oop-interview-questions/05-inheritance-composition-and-the-diamond-problem/README.md).
 
 > [!sixty]
 > 1. `super()` means "the **next class in the MRO**", not "my parent".
@@ -20,7 +12,22 @@
 > 4. Cooperative inheritance needs every class to forward unknown keyword arguments.
 > 5. Prefer composition; use multiple inheritance for small mixins.
 
----
+## Roadmap
+
+Python allows multiple inheritance and orders the base classes with the **C3 linearisation (MRO)**; `super()` doesn't mean "my parent" — it means "the **next class after this one in the MRO of the instance's type**", which is what makes cooperative multiple inheritance work.
+
+After this lecture you will be able to:
+
+- write the MRO of a diamond by the C3 rule
+- explain that `super()` means the next class in the MRO
+- write a cooperative `__init__` that passes `**kwargs` along
+- place a mixin on the correct side
+- say when composition is simpler than inheritance
+
+> [!key] **Golden rule:** In a cooperative hierarchy every `__init__`/method calls `super()` **exactly once** and passes unknown `**kwargs` along. Break that and a class in the middle of the MRO gets skipped (or called twice).
+
+> [!tip] **Try it:** Predict `D.__mro__` from the base list first, then run the section 3 file to check. Then run the [MRO lab](#try-it--mro-lab-runnable) below — it proves what goes wrong when you call `A.hello(self)` instead of `super()`, when you put the mixin on the wrong side, and when a stray keyword argument reaches `object`. In [LLD Studio](/tools/lld-studio/) draw the diamond `A ← B, C ← D` and write the MRO next to it. Then ask: would composition be simpler?
+
 
 ## A puzzle: a diamond where every class spoke once
 
@@ -69,8 +76,6 @@ A
 The order is `D, B, C, A`: every `super()` hands control to the next class in the MRO, so **A runs once** and last. The `__mro__` list `['D', 'B', 'C', 'A', 'object']` shows that order. If `B` called `A.__init__` directly instead of `super()`, `C` would be skipped, which is the classic bug.
 
 </details>
-
----
 
 ---
 
@@ -514,7 +519,13 @@ Avoid      Parent.__init__(self) in multi-inheritance, deep hierarchies, inherit
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Compute the MRO by Hand (C3 Linearisation)](/practice/code/py-c3-linearize/):** Implement the C3 merge that Python uses to order base classes, and reject hierarchies that have no consistent order.
+- **[Cooperative Mixins That Work in Any Order](/practice/code/py-cooperative-mixins/):** Write a base class and three mixins whose __init__ and handle() call super() exactly once, so any combination and any order works.
+- **[Which Class Wins the Lookup? A Report on Overrides](/practice/code/py-lookup-report/):** Walk the MRO to say which class provides an attribute, which definitions it hides, and which methods a class overrides.
+
+More practice on the same ideas:
 
 - **[Multiple Inheritance and MRO](/practice/code/oop-multiple-inheritance-mro/):** predict the walk order.
 - **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a chain of three classes.
@@ -523,9 +534,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: inheritance, super() and the MRO](/practice/quiz/python-interview-inheritance-super-mro/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can write the MRO of a diamond by the C3 rule
+> - I can explain that `super()` means the next class in the MRO
+> - I can write a cooperative `__init__` that passes `**kwargs` along
+> - I can place a mixin on the correct side
+> - I can say when composition is simpler than inheritance
+
+## Go deeper on the site
+
+- [27.7 · Dunder Methods and the Data Model](../07-dunder-methods-and-the-data-model/README.md): the previous lecture
+- [27.9 · ABCs, Protocols, Duck Typing and Type Hints](../09-abcs-protocols-duck-typing-and-type-hints/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -533,4 +555,6 @@ For more practice, take the full quiz set [Python interview: inheritance, super(
 - [`super()` documentation](https://docs.python.org/3/library/functions.html#super)
 - Raymond Hettinger — [Python's super() considered super!](https://rhettinger.wordpress.com/2011/05/26/super-considered-super/)
 
-Previous: [Dunder Methods](../07-dunder-methods-and-the-data-model/README.md) · Next: [ABCs, Protocols, Duck Typing and Type Hints](../09-abcs-protocols-duck-typing-and-type-hints/README.md)
+## Next
+
+**[27.9 · ABCs, Protocols, Duck Typing and Type Hints](../09-abcs-protocols-duck-typing-and-type-hints/README.md)**: interfaces in a language without an `interface` keyword.

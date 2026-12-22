@@ -1,17 +1,9 @@
-# Lesson 01: How Python Runs Your Code — Objects, Names and Bytecode
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 1 of 20**
 
-> **Prerequisites:** [Python Refresher: names, references and mutability](../../../learn/00-python-refresher/06-names-references-and-mutability/README.md) · [Track 27 overview](../README.md)  
-> **Reading time:** ~20 minutes  
-> **Audience:** Candidates who get "what happens when you run `python app.py`?" or "is Python compiled or interpreted?"
+# 27.1 · How Python Runs Your Code — Objects, Names and Bytecode
 
-> [!NOTE]
-> **In one line:** CPython compiles your source to **bytecode**, a virtual machine runs it, and at run time everything — numbers, functions, classes, modules — is an **object**, with variables being just **names bound to objects**.
-
-> [!TIP]
-> **Golden rule:** Say "compiled to bytecode, then interpreted by a VM" — never just "interpreted." And say "names bound to objects" — never "variables are boxes holding values." Those two phrases fix 80% of Python-internals questions.
-
-> [!TIP]
-> **Try it:** Run the example below, then run the four-probe lab in section 4 (small-int identity, `LOAD_FAST` vs `LOAD_GLOBAL`, import caching, constant folding). Disassemble your own function with `python -m dis yourfile.py`. For the LLD side, sketch `Name → Object → Type` in [LLD Studio](/tools/lld-studio/).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.1 · 20 minutes** · Prerequisites: [Python Refresher: names, references and mutability](../../../learn/00-python-refresher/06-names-references-and-mutability/README.md) and [Track 27 overview](../README.md).
 
 > [!sixty]
 > 1. Python compiles source to **bytecode**, then the virtual machine runs it; there is no separate build step.
@@ -20,7 +12,22 @@
 > 4. Names are looked up at call time, not at definition time.
 > 5. Say it as: define time versus call time.
 
----
+## Roadmap
+
+CPython compiles your source to **bytecode**, a virtual machine runs it, and at run time everything — numbers, functions, classes, modules — is an **object**, with variables being just **names bound to objects**.
+
+After this lecture you will be able to:
+
+- say "compiled to bytecode, then run by a virtual machine" and mean it
+- explain a variable as a name bound to an object
+- say when a default argument is evaluated and why it matters
+- explain what the second `import` of a module does
+- compare values with `==` and know why `is` is for `None`
+
+> [!key] **Golden rule:** Say "compiled to bytecode, then interpreted by a VM" — never just "interpreted." And say "names bound to objects" — never "variables are boxes holding values." Those two phrases fix 80% of Python-internals questions.
+
+> [!tip] **Try it:** Run the example below, then run the four-probe lab in section 4 (small-int identity, `LOAD_FAST` vs `LOAD_GLOBAL`, import caching, constant folding). Disassemble your own function with `python -m dis yourfile.py`. For the LLD side, sketch `Name → Object → Type` in [LLD Studio](/tools/lld-studio/).
+
 
 ## A puzzle: the default that ran before the function did
 
@@ -53,8 +60,6 @@ body runs
 The default expression is evaluated when `def` runs, so `default evaluated once, at def time` appears **before** `def finished` and never again. The body runs on each call (`body runs` twice). That is why a mutable default such as `[]` is shared across calls: it was created once, at definition time.
 
 </details>
-
----
 
 ---
 
@@ -393,7 +398,13 @@ Never      use `is` to compare values (only None/singletons)
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Import System: Run a Module Body Once](/practice/code/py-mini-import-cache/):** Build a small importer that runs each module body once, caches it before the body runs, and forgets a module whose body failed.
+- **[Find the Defaults That Are Shared Between Calls](/practice/code/py-shared-default-finder/):** Write a checker that lists the parameters of a function whose default value is one mutable object created at definition time.
+- **[Which Names Point at the Same Object?](/practice/code/py-alias-groups/):** Given a namespace, group the names that are bound to one and the same object, the way a variable is a name and not a box.
+
+More practice on the same ideas:
 
 - **[A Fresh List Each Call](/practice/code/fresh-tag-list/):** avoid the shared default list.
 - **[Independent Settings](/practice/code/independent-settings/):** make objects that do not share state.
@@ -402,9 +413,19 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: how Python runs your code](/practice/quiz/python-interview-how-python-runs/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say "compiled to bytecode, then run by a virtual machine" and mean it
+> - I can explain a variable as a name bound to an object
+> - I can say when a default argument is evaluated and why it matters
+> - I can explain what the second `import` of a module does
+> - I can compare values with `==` and know why `is` is for `None`
+
+## Go deeper on the site
+
+- [27.2 · Mutability, Identity and Copying](../02-mutability-identity-and-copying/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -412,4 +433,6 @@ For more practice, take the full quiz set [Python interview: how Python runs you
 - [`dis` — disassembler for Python bytecode](https://docs.python.org/3/library/dis.html)
 - [Ned Batchelder — Facts and myths about Python names and values](https://nedbatchelder.com/text/names.html)
 
-Next: [Mutability, Identity and Copying](../02-mutability-identity-and-copying/README.md)
+## Next
+
+**[27.2 · Mutability, Identity and Copying](../02-mutability-identity-and-copying/README.md)**: what is shared, what is copied, and why `is` is not `==`.

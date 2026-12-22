@@ -1,0 +1,62 @@
+{
+  "title": "Enforce Abstract Methods Without the abc Module",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/09-abcs-protocols-duck-typing-and-type-hints/README.md",
+  "description": "Build a small abstractmethod and Interface base class that refuse to instantiate a class that still has abstract methods, as ABC does.",
+  "related": [
+    {
+      "slug": "oop-abstract-payment",
+      "why": "An ABC contract."
+    },
+    {
+      "slug": "oop-abstract-report",
+      "why": "Shared code in an abstract base."
+    }
+  ],
+  "statement": "Do by hand what `abc.ABC` and `@abstractmethod` do, without importing `abc`.\n\n- `abstractmethod(func)` marks a function as abstract and returns **the same function**.\n- `Interface` is the base class. A class that inherits from it is **abstract** while any name that is marked abstract anywhere in its inheritance chain still resolves (through the MRO) to an abstract function. Overriding the name with a normal function makes it concrete again, in the class or in a subclass.\n- Creating an instance of a class that is still abstract raises `TypeError(\"Can't instantiate <ClassName> with abstract methods a, b\")`, the names **sorted** and joined by `\", \"`.\n- A class with no abstract names (including `Interface` itself) creates instances normally and passes the constructor arguments to `__init__`.\n- Each class has a class attribute `abstract_names`, a `frozenset` of its still-abstract names, available **without** creating an instance.\n- An abstract method may have a body, and a subclass may call it with `super()`.\n\nUse `__init_subclass__` to compute `abstract_names` when a class is defined and `__new__` to check it.\n\n**Example**\n\n```python\nclass Shape(Interface):\n    @abstractmethod\n    def area(self): ...\nShape()    # TypeError: Can't instantiate Shape with abstract methods area\n```",
+  "starter": "def abstractmethod(func):\n    ...\n\n\nclass Interface:\n    abstract_names = frozenset()\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef message(call, *args):\n    try:\n        call(*args)\n    except TypeError as error:\n        return str(error)\n    return None\ndef marked(x):\n    return x",
+    "assert abstractmethod(marked) is marked",
+    "class Shape(Interface):\n    @abstractmethod\n    def area(self):\n        raise NotImplementedError\n\n    @abstractmethod\n    def name(self):\n        raise NotImplementedError\n\n    def describe(self):\n        return self.name() + \":\" + str(self.area())",
+    "assert Shape.abstract_names == frozenset({\"area\", \"name\"}) and isinstance(Shape.abstract_names, frozenset)",
+    "assert message(Shape) == \"Can't instantiate Shape with abstract methods area, name\"",
+    "class Half(Shape):\n    def area(self):\n        return 4",
+    "assert Half.abstract_names == frozenset({\"name\"}) and message(Half) == \"Can't instantiate Half with abstract methods name\"",
+    "class Square(Half):\n    def name(self):\n        return \"square\"\nsq = Square()",
+    "assert Square.abstract_names == frozenset() and sq.describe() == \"square:4\" and isinstance(sq, Interface) and isinstance(sq, Shape)",
+    "class Big(Square):\n    def area(self):\n        return 100",
+    "assert Big().describe() == \"square:100\"",
+    "class Other(Interface):\n    @abstractmethod\n    def zeta(self):\n        pass\n    @abstractmethod\n    def alpha(self):\n        pass\n    @abstractmethod\n    def mid(self):\n        pass",
+    "assert message(Other) == \"Can't instantiate Other with abstract methods alpha, mid, zeta\"",
+    "class Point(Interface):\n    def __init__(self, x, y=0):\n        self.x, self.y = x, y\npt = Point(1, y=2)",
+    "assert (pt.x, pt.y) == (1, 2) and Point.abstract_names == frozenset() and isinstance(Interface(), Interface)",
+    "class WithArgs(Interface):\n    @abstractmethod\n    def run(self):\n        pass\n    def __init__(self, value):\n        self.value = value",
+    "assert raises(TypeError, WithArgs, 1) and raises(TypeError, WithArgs)",
+    "class Impl(WithArgs):\n    def run(self):\n        return self.value * 2",
+    "assert Impl(21).run() == 42",
+    "class Base(Interface):\n    @abstractmethod\n    def step(self):\n        return [\"base\"]\nclass Child(Base):\n    def step(self):\n        return super().step() + [\"child\"]",
+    "assert Child().step() == [\"base\", \"child\"] and Child.abstract_names == frozenset()",
+    "class A(Interface):\n    @abstractmethod\n    def f(self):\n        pass\nclass B(Interface):\n    @abstractmethod\n    def g(self):\n        pass\nclass AB(A, B):\n    pass",
+    "assert AB.abstract_names == frozenset({\"f\", \"g\"}) and message(AB) == \"Can't instantiate AB with abstract methods f, g\"",
+    "class AB2(A, B):\n    def f(self):\n        return 1",
+    "assert AB2.abstract_names == frozenset({\"g\"})",
+    "class Both(AB):\n    def f(self):\n        return 1\n    def g(self):\n        return 2",
+    "assert Both().f() + Both().g() == 3 and Both.abstract_names == frozenset()",
+    "class Mixin:\n    def f(self):\n        return \"from mixin\"\nclass WithMixin(Mixin, A):\n    pass",
+    "assert WithMixin.abstract_names == frozenset() and WithMixin().f() == \"from mixin\"",
+    "class Reopen(Square):\n    @abstractmethod\n    def name(self):\n        pass",
+    "assert Reopen.abstract_names == frozenset({\"name\"}) and message(Reopen) == \"Can't instantiate Reopen with abstract methods name\"",
+    "class Plain:\n    pass\nclass Mixed(Plain, Interface):\n    pass",
+    "assert Mixed().__class__ is Mixed",
+    "assert Mixed.abstract_names == frozenset() and Interface.abstract_names == frozenset()"
+  ],
+  "hints": [
+    "`abstractmethod` sets an attribute on the function and returns it.",
+    "In `__init_subclass__`, gather names marked abstract anywhere in `cls.__mro__`, then keep those where `getattr(cls, name)` is still marked.",
+    "In `__new__`, raise when `cls.abstract_names` is not empty; otherwise call `super().__new__(cls)`."
+  ],
+  "solution": "def abstractmethod(func):\n    func.__is_abstract__ = True\n    return func\n\n\nclass Interface:\n    abstract_names = frozenset()\n\n    def __init_subclass__(cls, **kwargs):\n        super().__init_subclass__(**kwargs)\n        candidates = set()\n        for klass in cls.__mro__:\n            for name, value in vars(klass).items():\n                if getattr(value, \"__is_abstract__\", False):\n                    candidates.add(name)\n        cls.abstract_names = frozenset(\n            name for name in candidates\n            if getattr(getattr(cls, name, None), \"__is_abstract__\", False)\n        )\n\n    def __new__(cls, *args, **kwargs):\n        if cls.abstract_names:\n            raise TypeError(\"Can't instantiate \" + cls.__name__ + \" with abstract methods \" + \", \".join(sorted(cls.abstract_names)))\n        return super().__new__(cls)\n",
+  "explanation": "This is nearly what `ABCMeta` does, without the metaclass: when a subclass is **defined**, work out which names are still abstract; when an instance is **created**, refuse if any are left. The name list is built from the whole MRO but then filtered by what the class actually resolves to, which is how a subclass \"un-abstracts\" a name by overriding it, and how a plain mixin earlier in the MRO (`WithMixin(Mixin, A)`) does it too.\n\nMarking is just an attribute on the function, which is why `abstractmethod` can return the same function. The check happens in `__new__`, **before** `__init__`, so a half-finished class never gets as far as running its constructor."
+}

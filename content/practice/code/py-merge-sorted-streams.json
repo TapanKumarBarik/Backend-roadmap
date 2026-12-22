@@ -1,0 +1,54 @@
+{
+  "title": "Merge Sorted Streams Lazily and Stably",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/05-iterators-generators-and-yield/README.md",
+  "description": "Merge any number of already-sorted iterables, even endless ones, reading each source only when its next value is needed.",
+  "related": [
+    {
+      "slug": "python-generators-and-iterators",
+      "why": "Lazy processing of a stream."
+    },
+    {
+      "slug": "lld-tree-iterator",
+      "why": "Another iterator with a stack of state."
+    }
+  ],
+  "statement": "Write `merge_sorted(*iterables, key=None)`, a generator that merges inputs that are each already sorted into one sorted stream (like `heapq.merge`, but written by you).\n\n- When two values compare equal (by `key`, or by value when `key` is `None`), the one from the **earlier argument** comes first (stable).\n- It is lazy: at the start it reads **one** item from each source, and afterwards it reads the next item of a source only after the previous item of that source has been yielded. So after the first result, every source has been read exactly once.\n- Sources may be endless; empty sources are fine; no sources gives nothing.\n- `key` is called once for each item.\n- Use `heapq`. Do not compare the values themselves when the keys tie (they may not be comparable).\n\n**Examples**\n\n```python\nlist(merge_sorted([1, 4, 7], [2, 5], [3, 6]))     # [1, 2, 3, 4, 5, 6, 7]\nlist(merge_sorted([\"bb\", \"dd\"], [\"aa\", \"cc\"], key=len))   # ['bb', 'dd', 'aa', 'cc']\n```",
+  "starter": "import heapq\n\n\ndef merge_sorted(*iterables, key=None):\n    ...\n",
+  "tests": [
+    "from itertools import count, islice",
+    "assert list(merge_sorted([1, 4, 7], [2, 5], [3, 6])) == [1, 2, 3, 4, 5, 6, 7]",
+    "assert list(merge_sorted()) == [] and list(merge_sorted([])) == [] and list(merge_sorted([], [])) == []",
+    "assert list(merge_sorted([1, 2], [])) == [1, 2] and list(merge_sorted([], [3])) == [3]",
+    "assert list(merge_sorted([1, 1, 2], [1, 3])) == [1, 1, 1, 2, 3]",
+    "assert list(merge_sorted([\"bb\", \"dd\"], [\"aa\", \"cc\"], key=len)) == [\"bb\", \"dd\", \"aa\", \"cc\"]",
+    "assert list(merge_sorted([\"b\", \"aa\"], [\"d\", \"cc\"], key=len)) == [\"b\", \"d\", \"aa\", \"cc\"] and list(merge_sorted([\"x\"], [\"y\"], [\"z\"], key=len)) == [\"x\", \"y\", \"z\"]",
+    "assert list(merge_sorted([3, 2, 1], [6, 5], key=lambda n: -n)) == [6, 5, 3, 2, 1]",
+    "a = [(1, \"a1\"), (2, \"a2\")]\nb = [(1, \"b1\"), (2, \"b2\")]\nc = [(1, \"c1\")]\nfirst = lambda p: p[0]",
+    "assert [v for _, v in merge_sorted(a, b, c, key=first)] == [\"a1\", \"b1\", \"c1\", \"a2\", \"b2\"]",
+    "assert [v for _, v in merge_sorted(c, b, a, key=first)] == [\"c1\", \"b1\", \"a1\", \"b2\", \"a2\"]",
+    "class Opaque:\n    def __init__(self, k, tag):\n        self.k, self.tag = k, tag\nobjs = list(merge_sorted([Opaque(1, \"x\"), Opaque(2, \"x\")], [Opaque(1, \"y\")], key=lambda o: o.k))",
+    "assert [(o.k, o.tag) for o in objs] == [(1, \"x\"), (1, \"y\"), (2, \"x\")]",
+    "assert list(islice(merge_sorted(count(0, 2), count(1, 2)), 6)) == [0, 1, 2, 3, 4, 5]",
+    "assert list(islice(merge_sorted(count(0, 3), [1, 2], count(5, 5)), 7)) == [0, 1, 2, 3, 5, 6, 9]",
+    "assert list(merge_sorted(iter([1, 3]), (2, 4), range(5, 7))) == [1, 2, 3, 4, 5, 6]",
+    "reads = [[], []]\ndef tracked(i, values):\n    for v in values:\n        reads[i].append(v)\n        yield v\ng = merge_sorted(tracked(0, [1, 3, 5]), tracked(1, [2, 4]))",
+    "assert reads == [[], []]",
+    "assert next(g) == 1 and reads == [[1], [2]]",
+    "assert next(g) == 2 and reads == [[1, 3], [2]]",
+    "assert next(g) == 3 and reads == [[1, 3], [2, 4]]",
+    "assert list(g) == [4, 5] and reads == [[1, 3, 5], [2, 4]]",
+    "calls = []\ndef spy(n):\n    calls.append(n)\n    return n",
+    "assert list(merge_sorted([1, 3], [2, 4], key=spy)) == [1, 2, 3, 4] and sorted(calls) == [1, 2, 3, 4]",
+    "m = merge_sorted([1], tracked(1, [2]), [3])",
+    "assert next(m) == 1 and next(m) == 2 and list(m) == [3]"
+  ],
+  "hints": [
+    "Keep a heap of `(key, source index, item, iterator)`; the index breaks ties.",
+    "Read one item from each source before the loop, then `yield` the smallest.",
+    "After the `yield`, pull the next item of that source with `heapq.heapreplace`, or `heappop` when it is exhausted."
+  ],
+  "solution": "import heapq\n\n\ndef merge_sorted(*iterables, key=None):\n    heap = []\n    for index, source in enumerate(iterables):\n        it = iter(source)\n        for item in it:\n            heap.append((key(item) if key else item, index, item, it))\n            break\n    heapq.heapify(heap)\n    while heap:\n        k, index, item, it = heap[0]\n        yield item\n        for nxt in it:\n            heapq.heapreplace(heap, (key(nxt) if key else nxt, index, nxt, it))\n            break\n        else:\n            heapq.heappop(heap)\n",
+  "explanation": "The heap holds one entry per live source: `(sort key, argument index, item, iterator)`. The **index** is the tie-breaker, and it comes before the item and the iterator in the tuple, so two equal keys are decided by which argument came first and Python never has to compare the items (or the iterators) themselves. That one detail gives both stability and the ability to merge objects that cannot be compared.\n\nThe laziness comes from the order of operations inside the loop: the winning item is yielded **first**, and only when the caller asks for another result do we read the next item from that same source (`heapreplace` swaps it in one step). This is the generator behaviour the lecture describes: the function is frozen at `yield` and does no work until resumed."
+}

@@ -1,0 +1,51 @@
+{
+  "title": "Import System: Run a Module Body Once",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/01-how-python-runs-your-code/README.md",
+  "description": "Build a small importer that runs each module body once, caches it before the body runs, and forgets a module whose body failed.",
+  "related": [
+    {
+      "slug": "lifetime-container",
+      "why": "Also creates something once and hands the same object back."
+    },
+    {
+      "slug": "fresh-tag-list",
+      "why": "Another \"runs at one moment, not every call\" idea."
+    }
+  ],
+  "statement": "Python caches every imported module in `sys.modules`, so a module body runs **once**. Write a small model of that.\n\n`Importer(sources)`: `sources` is a dict from module name to a function `body(module, importer)` that fills the module (the \"module body\").\n\n- `import_module(name)` returns a `types.SimpleNamespace` whose `__name__` attribute is the name.\n- The first call creates the module, stores it in `importer.modules` **before** running the body (so a circular import sees the half-filled module), then runs `body(module, importer)`.\n- Every later call returns the **same** object and does **not** run the body again.\n- If the body raises, remove the module from `importer.modules` and let the error go on, so the next import tries again.\n- A name that is not in `sources` raises `ModuleNotFoundError`; a name that is not a string raises `TypeError`.\n- `reload(name)` runs the body again on the **same** module object (old attributes stay unless the body changes them). A module that was never imported raises `ModuleNotFoundError`.\n- `loaded()` returns the sorted names of the cached modules.\n\n**Example**\n\n```python\nimp = Importer({\"a\": lambda m, i: setattr(m, \"x\", 1)})\nimp.import_module(\"a\") is imp.import_module(\"a\")   # True, the body ran once\n```",
+  "starter": "import types\n\n\nclass Importer:\n    def __init__(self, sources):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nruns = []\ndef body_a(module, importer):\n    runs.append(\"a\")\n    module.x = 1\nimp = Importer({\"a\": body_a, \"b\": lambda m, i: runs.append(\"b\")})\na = imp.import_module(\"a\")",
+    "assert a.x == 1 and a.__name__ == \"a\" and runs == [\"a\"]",
+    "assert imp.import_module(\"a\") is a and runs == [\"a\"]",
+    "assert imp.loaded() == [\"a\"] and \"a\" in imp.modules and imp.modules[\"a\"] is a",
+    "imp.import_module(\"b\")",
+    "assert runs == [\"a\", \"b\"] and imp.loaded() == [\"a\", \"b\"]",
+    "assert raises(ModuleNotFoundError, imp.import_module, \"zzz\")",
+    "assert raises(TypeError, imp.import_module, 5) and raises(TypeError, imp.import_module, None)",
+    "assert raises(ModuleNotFoundError, Importer({\"q\": body_a}).reload, \"q\")",
+    "seen = {}\ndef body_circ1(module, importer):\n    module.before = True\n    seen[\"c2\"] = importer.import_module(\"c2\")\n    module.after = True\ndef body_circ2(module, importer):\n    c1 = importer.import_module(\"c1\")\n    seen[\"half\"] = (hasattr(c1, \"before\"), hasattr(c1, \"after\"))\n    module.ready = True\nimp2 = Importer({\"c1\": body_circ1, \"c2\": body_circ2})\nc1 = imp2.import_module(\"c1\")",
+    "assert seen[\"half\"] == (True, False) and c1.after is True and seen[\"c2\"].ready is True",
+    "tries = []\ndef flaky(module, importer):\n    tries.append(1)\n    module.partial = True\n    if len(tries) == 1:\n        raise RuntimeError(\"boom\")\n    module.done = True\nimp3 = Importer({\"f\": flaky})",
+    "assert raises(RuntimeError, imp3.import_module, \"f\")",
+    "assert \"f\" not in imp3.modules and imp3.loaded() == []",
+    "f = imp3.import_module(\"f\")",
+    "assert f.done is True and len(tries) == 2 and imp3.loaded() == [\"f\"]",
+    "count = []\ndef counter(module, importer):\n    count.append(1)\n    module.n = len(count)\n    if len(count) == 1:\n        module.keep = \"old\"\nimp4 = Importer({\"k\": counter})\nk = imp4.import_module(\"k\")",
+    "assert k.n == 1 and imp4.reload(\"k\") is k and k.n == 2 and k.keep == \"old\" and len(count) == 2",
+    "assert imp4.import_module(\"k\") is k and len(count) == 2",
+    "src = {\"s\": body_a}\nimp5 = Importer(src)\nsrc[\"t\"] = body_a",
+    "assert raises(ModuleNotFoundError, imp5.import_module, \"t\") and imp5.import_module(\"s\").x == 1",
+    "other = Importer({\"a\": body_a})",
+    "assert other.import_module(\"a\") is not a and other.loaded() == [\"a\"] and imp.loaded() == [\"a\", \"b\"]"
+  ],
+  "hints": [
+    "Keep one dict from name to module and check it first.",
+    "Put the module in the dict before calling the body; remove it in an `except` that re-raises.",
+    "`reload` must reuse the cached object, not create a new one."
+  ],
+  "solution": "import types\n\n\nclass Importer:\n    def __init__(self, sources):\n        self._sources = dict(sources)\n        self.modules = {}\n\n    def import_module(self, name):\n        if type(name) is not str:\n            raise TypeError(\"a module name must be a string\")\n        if name in self.modules:\n            return self.modules[name]\n        if name not in self._sources:\n            raise ModuleNotFoundError(\"no module named \" + name)\n        module = types.SimpleNamespace(__name__=name)\n        self.modules[name] = module\n        try:\n            self._sources[name](module, self)\n        except BaseException:\n            del self.modules[name]\n            raise\n        return module\n\n    def reload(self, name):\n        if name not in self.modules:\n            raise ModuleNotFoundError(\"never imported: \" + str(name))\n        module = self.modules[name]\n        self._sources[name](module, self)\n        return module\n\n    def loaded(self):\n        return sorted(self.modules)\n",
+  "explanation": "`sys.modules` is the whole trick: `import x` first looks `x` up there, and only runs the module body when it is missing. The entry is stored **before** the body runs so that two modules that import each other do not recurse forever; the second one simply sees the first one half-filled. If the body fails, the half-made module is removed, otherwise the next `import` would return a broken object, which is exactly what CPython does too.\n\n`reload` shows the other side: the cache is a dict of live objects, so re-running the body on the same object keeps every old attribute that the new run does not touch."
+}

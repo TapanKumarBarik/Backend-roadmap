@@ -1,0 +1,50 @@
+{
+  "title": "__new__ Returns the Same Object: A Flyweight",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/06-classes-init-new-and-slots/README.md",
+  "description": "Use __new__ to hand back one shared instance per name, and guard __init__, which Python runs again on every call.",
+  "related": [
+    {
+      "slug": "lifetime-container",
+      "why": "Control creation, as __new__ can."
+    },
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "What is on the class and what is on the instance."
+    }
+  ],
+  "statement": "Write `Color(name)` so that equal names give **the same object**.\n\n- The name is normalised with `strip()` and `lower()`: `Color(\"Red\") is Color(\" red \")`.\n- `name` must be a `str` (`TypeError`) of ASCII letters only after normalising, at least 1 and at most 20 (`ValueError`).\n- `color.name` is the normalised name; assigning it raises `AttributeError`.\n- The class attribute `Color.created` counts how many **distinct** plain `Color` objects exist; the class method `known()` returns the names of the objects of the class it is called on, sorted. A subclass gets its own objects (`Dark(\"red\")` is not `Color(\"red\")`).\n- Python calls `__init__` again every time `Color(...)` returns an instance of the class, even a cached one. Your `__init__` must therefore do its work **only once per object**.\n- `repr(Color(\"red\"))` is `Color('red')`.\n\nKeep the cache on the class; a bad name must not leave anything in the cache.\n\n**Example**\n\n```python\nColor(\"Red\") is Color(\" red \")    # True\nColor.created                     # 1\n```",
+  "starter": "class Color:\n    created = 0\n\n    def __new__(cls, name):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert Color.created == 0 and Color.known() == []",
+    "r = Color(\"Red\")",
+    "assert Color(\"red\") is r and Color(\" RED \") is r and Color(\"Red\") is r",
+    "assert r.name == \"red\" and Color.created == 1 and Color.known() == [\"red\"]",
+    "b = Color(\"blue\")",
+    "assert b is not r and b.name == \"blue\" and Color.created == 2 and Color.known() == [\"blue\", \"red\"]",
+    "assert Color(\"Blue\") is b and Color.created == 2",
+    "assert repr(r) == \"Color('red')\" and repr(b) == \"Color('blue')\"",
+    "assert raises(AttributeError, setattr, r, \"name\", \"green\") and r.name == \"red\"",
+    "assert raises(TypeError, Color, 5) and raises(TypeError, Color, None) and raises(TypeError, Color, b\"red\")",
+    "for bad in (\"\", \"   \", \"re d\", \"red1\", \"r-d\", \"a\" * 21, \"caf\\u00e9\"):\n    assert raises(ValueError, Color, bad), bad",
+    "assert Color.created == 2 and Color.known() == [\"blue\", \"red\"]",
+    "assert Color(\"a\" * 20).name == \"a\" * 20 and Color(\"x\").name == \"x\" and Color.created == 4",
+    "before = Color.created\nfor _ in range(5):\n    Color(\"red\")",
+    "assert Color.created == before and type(Color(\"red\")) is Color",
+    "class Dark(Color):\n    pass\nd = Dark(\"red\")",
+    "assert type(d) is Dark and d is not r and d.name == \"red\"",
+    "assert Color(\"red\") is r and Dark(\"red\") is d",
+    "other = Color(\"green\")",
+    "assert Color.known() == [\"a\" * 20, \"blue\", \"green\", \"red\", \"x\"] and Dark.known() == [\"red\"]",
+    "assert other.name == \"green\" and Color(\"GREEN\") is other"
+  ],
+  "hints": [
+    "Validate and normalise first, then look in a dict on the class.",
+    "Create the object with `super().__new__(cls)` only when the key is not in the dict.",
+    "Use a flag set in `__new__` to make `__init__` do its work once."
+  ],
+  "solution": "class Color:\n    created = 0\n    _cache = {}\n\n    def __new__(cls, name):\n        if type(name) is not str:\n            raise TypeError(\"name must be a string\")\n        key = name.strip().lower()\n        if not key.isalpha() or not key.isascii() or len(key) > 20:\n            raise ValueError(\"name must be 1 to 20 letters\")\n        cache_key = (cls, key)\n        if cache_key not in Color._cache:\n            self = super().__new__(cls)\n            self._name = key\n            self._ready = False\n            Color._cache[cache_key] = self\n        return Color._cache[cache_key]\n\n    def __init__(self, name):\n        if self._ready:\n            return\n        self._ready = True\n        Color.created += 1\n\n    @property\n    def name(self):\n        return self._name\n\n    @classmethod\n    def known(cls):\n        return sorted(key for (kind, key) in Color._cache if kind is cls)\n\n    def __repr__(self):\n        return \"Color(\" + repr(self._name) + \")\"\n",
+  "explanation": "Calling a class is `__new__` (make or find the object) followed by `__init__` (set it up) **whenever `__new__` returned an instance of that class**. For a cached object that means `__init__` runs again and again, so the work is guarded by a flag that `__new__` sets to `False` only when it creates the object.\n\nThe cache key includes `cls`, so a subclass gets its own objects instead of being handed a `Color`. The name check runs **before** the cache is touched, which is why a bad name leaves nothing behind."
+}

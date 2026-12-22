@@ -1,17 +1,9 @@
-# Lesson 03: Functions — `*args`, `**kwargs`, Closures and Scope
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 3 of 20**
 
-> **Prerequisites:** [Lesson 02: Mutability, Identity and Copying](../02-mutability-identity-and-copying/README.md) · [Refresher: Functions](../../../learn/00-python-refresher/05-functions/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked about parameter kinds, `*args/**kwargs`, LEGB, `nonlocal`, or "why do all my lambdas return the same value?"
+# 27.3 · Functions — `*args`, `**kwargs`, Closures and Scope
 
-> [!NOTE]
-> **In one line:** Functions are first-class objects; parameters come in five kinds (positional-only, normal, `*args`, keyword-only, `**kwargs`); names resolve by **LEGB** (Local → Enclosing → Global → Built-in); a **closure** is a function that remembers variables from the scope where it was defined.
-
-> [!TIP]
-> **Golden rule:** Closures capture **variables**, not values. If a closure is created in a loop and called later, it sees the variable's *final* value. Bind the value early with a default argument (`lambda i=i: ...`) or `functools.partial`.
-
-> [!TIP]
-> **Try it:** Run the example in section 3 (it ends by printing the counter's captured cell), then run the [scope lab](#try-it--scope-lab-runnable) below — nine asserted probes covering the follow-up questions. Model "function + captured environment" as an object in [LLD Studio](/tools/lld-studio/) — a closure is a tiny object with one method.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.3 · 22 minutes** · Prerequisites: [27.2 · Mutability, Identity and Copying](../02-mutability-identity-and-copying/README.md) and [Refresher: Functions](../../../learn/00-python-refresher/05-functions/README.md).
 
 > [!sixty]
 > 1. `*args` collects extra positional arguments into a tuple; `**kwargs` collects keywords into a dict.
@@ -20,7 +12,22 @@
 > 4. `nonlocal` lets an inner function rebind an enclosing variable; `global` does so for module scope.
 > 5. Names are looked up Local, Enclosing, Global, Built-in (LEGB).
 
----
+## Roadmap
+
+Functions are first-class objects; parameters come in five kinds (positional-only, normal, `*args`, keyword-only, `**kwargs`); names resolve by **LEGB** (Local → Enclosing → Global → Built-in); a **closure** is a function that remembers variables from the scope where it was defined.
+
+After this lecture you will be able to:
+
+- name the five parameter kinds and what `*args` and `**kwargs` collect
+- resolve a name with LEGB and use `nonlocal` correctly
+- explain a closure as a function that remembers variables
+- fix the late-binding loop bug in two ways
+- say what Python does about deep recursion
+
+> [!key] **Golden rule:** Closures capture **variables**, not values. If a closure is created in a loop and called later, it sees the variable's *final* value. Bind the value early with a default argument (`lambda i=i: ...`) or `functools.partial`.
+
+> [!tip] **Try it:** Run the example in section 3 (it ends by printing the counter's captured cell), then run the [scope lab](#try-it--scope-lab-runnable) below — nine asserted probes covering the follow-up questions. Model "function + captured environment" as an object in [LLD Studio](/tools/lld-studio/) — a closure is a tiny object with one method.
+
 
 ## A puzzle: three lambdas, one answer
 
@@ -68,8 +75,6 @@ print(show(1, 2, a=3))
 All three lambdas return `2`: each looks up `i` when called, and by then the loop has finished. Binding the current value as a default argument (`i=i`) gives `[0, 1, 2]`. The counter closure keeps its own `n` (`1 2`) and a fresh counter starts again at `1`. `*args` arrives as a tuple and `**kwargs` as a dict.
 
 </details>
-
----
 
 ---
 
@@ -473,7 +478,13 @@ Limits        no TCO, recursion ~1000; count += 1 is not thread-safe
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Bind Arguments to Parameters (the Rules Behind *args and **kwargs)](/practice/code/py-bind-arguments/):** Write the binder that decides which argument goes to which parameter, collects the extras, and rejects the calls Python rejects.
+- **[LEGB Name Lookup With global and nonlocal](/practice/code/py-scope-chain/):** Model Local, Enclosing, Global and Built-in lookup, and the two declarations that change where an assignment goes.
+- **[A Memoizer With an LRU Limit, Built on a Closure](/practice/code/py-lru-memoize/):** Write functools.lru_cache by hand: the cache and the counters live in the closure, and the oldest unused result is dropped first.
+
+More practice on the same ideas:
 
 - **[Make a Counter](/practice/code/make-counter/):** a closure with private state.
 - **[Retry Decorator with Closures & functools.wraps](/practice/code/python-decorators-and-closures/):** a closure inside a decorator.
@@ -482,9 +493,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: functions, *args/**kwargs, closures and scope](/practice/quiz/python-interview-functions-closures-scope/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can name the five parameter kinds and what `*args` and `**kwargs` collect
+> - I can resolve a name with LEGB and use `nonlocal` correctly
+> - I can explain a closure as a function that remembers variables
+> - I can fix the late-binding loop bug in two ways
+> - I can say what Python does about deep recursion
+
+## Go deeper on the site
+
+- [27.2 · Mutability, Identity and Copying](../02-mutability-identity-and-copying/README.md): the previous lecture
+- [27.4 · Decorators](../04-decorators/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -492,4 +514,6 @@ For more practice, take the full quiz set [Python interview: functions, *args/**
 - [PEP 570: positional-only parameters](https://peps.python.org/pep-0570/)
 - [Python reference: naming and binding](https://docs.python.org/3/reference/executionmodel.html#naming-and-binding)
 
-Previous: [Mutability, Identity and Copying](../02-mutability-identity-and-copying/README.md) · Next: [Decorators](../04-decorators/README.md)
+## Next
+
+**[27.4 · Decorators](../04-decorators/README.md)**: wrapping a function without changing it.

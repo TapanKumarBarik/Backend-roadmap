@@ -1,0 +1,59 @@
+{
+  "title": "A Memoizer With an LRU Limit, Built on a Closure",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/03-functions-args-kwargs-closures-and-scope/README.md",
+  "description": "Write functools.lru_cache by hand: the cache and the counters live in the closure, and the oldest unused result is dropped first.",
+  "related": [
+    {
+      "slug": "make-counter",
+      "why": "State kept in a closure with nonlocal."
+    },
+    {
+      "slug": "python-decorators-and-closures",
+      "why": "A wrapper that keeps the original name."
+    }
+  ],
+  "statement": "Write `memoize(func, maxsize=None)` that returns a wrapper around `func`.\n\n- The wrapper returns the stored result when it has seen the same arguments, otherwise it calls `func`, stores and returns the result. The key is the positional arguments plus the keyword arguments **sorted by name**, so `f(1, b=2, a=3)` and `f(1, a=3, b=2)` are one entry, but `f(1, 2)` and `f(1, b=2)` are different.\n- `maxsize=None` keeps everything; a number keeps at most that many results and drops the **least recently used** one first (a hit counts as a use). `maxsize=0` stores nothing. A negative or non-integer `maxsize` raises `ValueError`.\n- `wrapper.cache_info()` returns the tuple `(hits, misses, size)`; `wrapper.cache_clear()` empties the cache and sets both counters to 0.\n- Arguments that cannot be hashed raise `TypeError` (let it happen); if `func` raises, the error goes on and **nothing** is stored.\n- The wrapper keeps `func.__name__` and `__doc__`.\n\nKeep the cache and the counters inside the function, in a closure (`nonlocal`).\n\n**Example**\n\n```python\ncalls = []\nf = memoize(lambda n: calls.append(n) or n * n)\nf(3); f(3); f.cache_info()   # (1, 1, 1)\n```",
+  "starter": "import functools\nfrom collections import OrderedDict\n\n\ndef memoize(func, maxsize=None):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\ndef square(n):\n    \"\"\"Square it.\"\"\"\n    calls.append(n)\n    return n * n\nf = memoize(square)",
+    "assert f(3) == 9 and f(3) == 9 and calls == [3] and f.cache_info() == (1, 1, 1)",
+    "assert f(4) == 16 and f.cache_info() == (1, 2, 2) and f.__name__ == \"square\" and f.__doc__ == \"Square it.\"",
+    "f.cache_clear()",
+    "assert f.cache_info() == (0, 0, 0) and f(3) == 9 and calls == [3, 4, 3]",
+    "g = memoize(lambda a, b=0, c=0: calls.append((a, b, c)) or a + b + c)\ndel calls[:]",
+    "assert g(1, b=2, c=3) == 6 and g(1, c=3, b=2) == 6 and calls == [(1, 2, 3)]",
+    "assert g(1, 2) == 3 and g(1, b=2) == 3 and len(calls) == 3",
+    "assert g.cache_info() == (1, 3, 3)",
+    "lru = memoize(lambda n: calls.append(n) or n, maxsize=2)\ndel calls[:]\nlru(1)\nlru(2)\nlru(1)\nlru(3)",
+    "assert lru.cache_info() == (1, 3, 2)",
+    "lru(1)",
+    "assert calls == [1, 2, 3] and lru.cache_info() == (2, 3, 2)",
+    "lru(2)",
+    "assert calls == [1, 2, 3, 2] and lru.cache_info() == (2, 4, 2)",
+    "none = memoize(lambda n: calls.append(n) or n, maxsize=0)\ndel calls[:]\nnone(1)\nnone(1)",
+    "assert calls == [1, 1] and none.cache_info() == (0, 2, 0)",
+    "one = memoize(lambda n: n, maxsize=1)\none(1)\none(2)",
+    "assert one.cache_info() == (0, 2, 1) and (one(2), one.cache_info()) == (2, (1, 2, 1))",
+    "assert raises(ValueError, memoize, square, -1) and raises(ValueError, memoize, square, 1.5) and raises(ValueError, memoize, square, \"2\") and raises(ValueError, memoize, square, True)",
+    "h = memoize(lambda xs: len(xs))",
+    "assert raises(TypeError, h, [1, 2]) and h((1, 2)) == 2",
+    "fail = []\ndef flaky(n):\n    fail.append(n)\n    if len(fail) == 1:\n        raise RuntimeError(\"first\")\n    return n\nfl = memoize(flaky)",
+    "assert raises(RuntimeError, fl, 1) and fl.cache_info() == (0, 0, 0)",
+    "assert fl(1) == 1 and fl(1) == 1 and fail == [1, 1] and fl.cache_info() == (1, 1, 1)",
+    "a = memoize(square)\nb = memoize(square)\na(7)",
+    "assert a.cache_info() == (0, 1, 1) and b.cache_info() == (0, 0, 0)",
+    "zero = memoize(lambda x: x - x)",
+    "assert zero(5) == 0 and zero(5) == 0 and zero(5) is not None",
+    "u = memoize(lambda x: x)",
+    "assert u(None) is None and u(None) is None and u.cache_info() == (1, 1, 1)"
+  ],
+  "hints": [
+    "Keep the cache in an `OrderedDict` and the two counters as plain ints that the inner functions rebind with `nonlocal`.",
+    "The key is `(args, tuple(sorted(kwargs.items())))`.",
+    "On a hit call `move_to_end`; after an insert, if the cache is too big call `popitem(last=False)`."
+  ],
+  "solution": "import functools\nfrom collections import OrderedDict\n\n\ndef memoize(func, maxsize=None):\n    if maxsize is not None and (type(maxsize) is not int or maxsize < 0):\n        raise ValueError(\"maxsize must be None or a non-negative int\")\n    cache = OrderedDict()\n    hits = 0\n    misses = 0\n\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        nonlocal hits, misses\n        key = (args, tuple(sorted(kwargs.items())))\n        if key in cache:\n            hits += 1\n            cache.move_to_end(key)\n            return cache[key]\n        result = func(*args, **kwargs)\n        misses += 1\n        if maxsize != 0:\n            cache[key] = result\n            if maxsize is not None and len(cache) > maxsize:\n                cache.popitem(last=False)\n        return result\n\n    def cache_info():\n        return (hits, misses, len(cache))\n\n    def cache_clear():\n        nonlocal hits, misses\n        cache.clear()\n        hits = 0\n        misses = 0\n\n    wrapper.cache_info = cache_info\n    wrapper.cache_clear = cache_clear\n    return wrapper\n",
+  "explanation": "The two counters are plain integers, so the inner functions need `nonlocal` to **rebind** them; the cache is a dict that is only mutated, which is why it needs no declaration. That difference is the exact point of the lesson: `nonlocal` is for rebinding a name, not for changing an object.\n\nA miss is counted only **after** `func` returns, so a call that raises is not a miss and stores nothing. `OrderedDict.move_to_end` makes a hit the newest entry, and `popitem(last=False)` removes the oldest one: that is the whole of LRU."
+}

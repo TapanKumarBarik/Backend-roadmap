@@ -1,0 +1,53 @@
+{
+  "title": "An Iterable You Can Loop Over Twice",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/05-iterators-generators-and-yield/README.md",
+  "description": "Separate the iterable (Countdown) from its iterator, so two loops and nested loops do not interfere with each other.",
+  "related": [
+    {
+      "slug": "lld-tree-iterator",
+      "why": "Another class that hands out an iterator."
+    },
+    {
+      "slug": "paginated-iterator",
+      "why": "An iterator that does work only when asked."
+    }
+  ],
+  "statement": "Write the classes `Countdown` and `CountdownIterator`.\n\n`Countdown(start, step=1)` is an **iterable** (a container you can loop over again and again):\n\n- looping over it gives `start`, `start - step`, ... while the value is **greater than 0**. `Countdown(5, 2)` gives `5, 3, 1`;\n- `start` must be an `int` of at least 0 and `step` an `int` of at least 1 (not `bool`), else `ValueError`;\n- `iter(c)` returns a **new** `CountdownIterator` every time; `Countdown` itself has **no** `__next__`, so `next(c)` raises `TypeError`;\n- `len(c)` is the number of values; `reversed(c)` gives the same values in increasing order.\n\n`CountdownIterator` is the **iterator**:\n\n- `iter(it)` returns `it` itself; `next(it)` returns the next value and raises `StopIteration` at the end, and it **stays** finished after that;\n- `operator.length_hint(it)` is the number of values still to come (implement `__length_hint__`).\n\n**Example**\n\n```python\nc = Countdown(3)\nlist(c), list(c)    # ([3, 2, 1], [3, 2, 1])\n```",
+  "starter": "class CountdownIterator:\n    def __init__(self, start, step):\n        ...\n\n\nclass Countdown:\n    def __init__(self, start, step=1):\n        ...\n",
+  "tests": [
+    "import operator\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = Countdown(3)",
+    "assert list(c) == [3, 2, 1] and list(c) == [3, 2, 1]",
+    "assert list(Countdown(5, 2)) == [5, 3, 1] and list(Countdown(6, 2)) == [6, 4, 2] and list(Countdown(0)) == [] and list(Countdown(1, 5)) == [1]",
+    "assert len(Countdown(5, 2)) == 3 and len(Countdown(6, 2)) == 3 and len(Countdown(0)) == 0 and len(Countdown(7)) == 7 and len(Countdown(1, 5)) == 1",
+    "assert list(reversed(Countdown(5, 2))) == [1, 3, 5] and list(reversed(Countdown(3))) == [1, 2, 3] and list(reversed(Countdown(0))) == []",
+    "i1, i2 = iter(c), iter(c)",
+    "assert i1 is not i2 and isinstance(i1, CountdownIterator)",
+    "assert next(i1) == 3 and next(i1) == 2 and next(i2) == 3",
+    "assert list(i1) == [1] and list(i2) == [2, 1]",
+    "assert raises(TypeError, next, c) and not hasattr(c, \"__next__\")",
+    "pairs = [(a, b) for a in Countdown(2) for b in Countdown(2)]",
+    "assert pairs == [(2, 2), (2, 1), (1, 2), (1, 1)]",
+    "it = iter(Countdown(2))",
+    "assert iter(it) is it and next(it) == 2 and next(it) == 1",
+    "assert raises(StopIteration, next, it) and raises(StopIteration, next, it) and list(it) == []",
+    "it2 = iter(Countdown(5, 2))",
+    "assert operator.length_hint(it2) == 3",
+    "next(it2)",
+    "assert operator.length_hint(it2) == 2",
+    "list(it2)",
+    "assert operator.length_hint(it2) == 0",
+    "assert operator.length_hint(iter(Countdown(0))) == 0",
+    "assert sum(Countdown(4)) == 10 and max(Countdown(4)) == 4 and sorted(Countdown(3)) == [1, 2, 3] and 2 in Countdown(3) and 5 not in Countdown(3)",
+    "for bad in (-1, 1.5, \"3\", None, True):\n    assert raises(ValueError, Countdown, bad), bad\nfor bad in (0, -1, 1.5, \"1\", None, True):\n    assert raises(ValueError, Countdown, 3, bad), bad\nbig = Countdown(10)\nwalker = iter(big)\nnext(walker)",
+    "assert list(big) == list(range(10, 0, -1)) and next(walker) == 9"
+  ],
+  "hints": [
+    "Put the position in `CountdownIterator`, not in `Countdown`.",
+    "`Countdown.__iter__` must create a new `CountdownIterator` each time.",
+    "Number of values left: `(next - 1) // step + 1` while `next` is positive."
+  ],
+  "solution": "class CountdownIterator:\n    def __init__(self, start, step):\n        self._next = start\n        self._step = step\n\n    def __iter__(self):\n        return self\n\n    def __next__(self):\n        if self._next <= 0:\n            raise StopIteration\n        value = self._next\n        self._next -= self._step\n        return value\n\n    def __length_hint__(self):\n        if self._next <= 0:\n            return 0\n        return (self._next - 1) // self._step + 1\n\n\nclass Countdown:\n    def __init__(self, start, step=1):\n        if type(start) is not int or start < 0:\n            raise ValueError(\"start must be an int of at least 0\")\n        if type(step) is not int or step < 1:\n            raise ValueError(\"step must be an int of at least 1\")\n        self._start = start\n        self._step = step\n\n    def __iter__(self):\n        return CountdownIterator(self._start, self._step)\n\n    def __len__(self):\n        return CountdownIterator(self._start, self._step).__length_hint__()\n\n    def __reversed__(self):\n        return iter(list(self)[::-1])\n",
+  "explanation": "The rule behind every \"why does my second loop print nothing\" question: an **iterator** remembers a position and is used up, an **iterable** only knows how to make a fresh iterator. `Countdown` keeps only `start` and `step` (no position), so every `iter(c)` begins again and nested loops each get their own walker.\n\nThe iterator returns itself from `__iter__` so that it also works in `for` loops and `list(...)`, and it stays finished because `_next` never goes back above 0. `__length_hint__` lets `list()` and friends allocate once, and is what `operator.length_hint` reads."
+}

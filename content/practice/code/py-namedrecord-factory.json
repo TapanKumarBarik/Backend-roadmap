@@ -1,0 +1,60 @@
+{
+  "title": "Build collections.namedtuple by Hand",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/10-dataclasses-namedtuples-enums-and-pydantic/README.md",
+  "description": "Create a tuple subclass at run time with named fields, defaults, _replace, _asdict and _make, and see why it is still just a tuple.",
+  "related": [
+    {
+      "slug": "lld-time-interval",
+      "why": "A small comparable record."
+    },
+    {
+      "slug": "email-value-object",
+      "why": "An immutable value."
+    }
+  ],
+  "statement": "Write `namedrecord(typename, field_names, defaults=())` that returns a **new class**, like `collections.namedtuple` (do not import it).\n\n- `field_names` is a list/tuple of names, or one `str` with names separated by spaces and/or commas. Each name must be a valid identifier, not a Python keyword (`keyword.iskeyword`), must **not** start with `_`, and must be unique: otherwise `ValueError`. `typename` must be a valid identifier too.\n- The class is a subclass of `tuple` with `__slots__ = ()` (no instance `__dict__`), has `_fields` (tuple of names) and `__name__ == typename`.\n- Construction like a function: `P(1, 2)`, `P(x=1, y=2)`, mixed; a missing, extra or repeated argument raises `TypeError`. `defaults` is a sequence of default values for the **last** fields (more defaults than fields: `TypeError`).\n- Fields are read-only attributes backed by the tuple (so `p.x is p[0]`); assigning raises `AttributeError`.\n- `repr` is `P(x=1, y=2)`. Equality, hashing, unpacking, indexing and slicing are the **tuple's**: `P(1, 2) == (1, 2)`.\n- `p._asdict()` returns a dict in field order; `p._replace(**changes)` returns a **new** record (`ValueError` for an unknown name); `P._make(iterable)` builds one from any iterable (`TypeError` on a wrong length).\n\n**Example**\n\n```python\nP = namedrecord(\"P\", \"x y\", defaults=[0])\nP(1)    # P(x=1, y=0)\n```",
+  "starter": "import keyword\n\n\ndef namedrecord(typename, field_names, defaults=()):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nP = namedrecord(\"P\", \"x y\")\np = P(1, 2)",
+    "assert isinstance(p, tuple) and issubclass(P, tuple) and P.__name__ == \"P\" and P._fields == (\"x\", \"y\") and P.__slots__ == ()",
+    "assert (p.x, p.y) == (1, 2) and p[0] == 1 and p[-1] == 2 and tuple(p) == (1, 2) and len(p) == 2 and p[:1] == (1,)",
+    "assert repr(p) == \"P(x=1, y=2)\" and repr(P(x=3, y=4)) == \"P(x=3, y=4)\" and repr(P(5, y=6)) == \"P(x=5, y=6)\" and repr(P(y=1, x=0)) == \"P(x=0, y=1)\"",
+    "assert p == (1, 2) and (1, 2) == p and p == P(1, 2) and p != P(2, 1) and p != (1, 2, 3) and hash(p) == hash((1, 2)) and {p: \"a\"}[(1, 2)] == \"a\"",
+    "a, b = p",
+    "assert (a, b) == (1, 2) and list(p) == [1, 2] and p.index(2) == 1 and p.count(1) == 1 and sorted([P(2, 1), P(1, 9)]) == [P(1, 9), P(2, 1)]",
+    "assert raises(AttributeError, setattr, p, \"x\", 5) and raises(AttributeError, setattr, p, \"z\", 5) and not hasattr(p, \"__dict__\") and not hasattr(p, \"__setitem__\")",
+    "assert raises(TypeError, P) and raises(TypeError, P, 1) and raises(TypeError, P, 1, 2, 3) and raises(TypeError, lambda: P(1, x=2)) and raises(TypeError, lambda: P(1, z=2)) and raises(TypeError, lambda: P(x=1))",
+    "d = p._asdict()",
+    "assert d == {\"x\": 1, \"y\": 2} and list(d) == [\"x\", \"y\"] and type(d) is dict",
+    "r = p._replace(y=9)",
+    "assert r == (1, 9) and type(r) is P and p == (1, 2) and r is not p and p._replace() == p and p._replace() is not p and p._replace(x=0, y=0) == (0, 0)",
+    "assert raises(ValueError, lambda: p._replace(z=1)) and raises(ValueError, lambda: p._replace(x=1, nope=2))",
+    "m = P._make([7, 8])",
+    "assert m == (7, 8) and type(m) is P and P._make((i for i in (1, 2))) == (1, 2) and P._make(\"ab\") == (\"a\", \"b\")",
+    "assert raises(TypeError, P._make, [1]) and raises(TypeError, P._make, [1, 2, 3]) and raises(TypeError, P._make, 5)",
+    "D = namedrecord(\"D\", [\"a\", \"b\", \"c\"], defaults=[10, 20])",
+    "assert raises(TypeError, lambda: D(1, zzz=5)) and raises(TypeError, lambda: D(1, a=2)) and raises(TypeError, lambda: D(1, 2, b=3))",
+    "assert repr(P(\"a\", \"b\")) == \"P(x='a', y='b')\"",
+    "assert D(1) == (1, 10, 20) and D(1, 2) == (1, 2, 20) and D(1, c=3) == (1, 10, 3) and D(a=0, b=0, c=0) == (0, 0, 0) and raises(TypeError, D)",
+    "assert raises(TypeError, lambda: D(b=1)) and repr(D(1)) == \"D(a=1, b=10, c=20)\"",
+    "assert namedrecord(\"E\", \"a b\", defaults=(1, 2))() == (1, 2) and namedrecord(\"E\", \"a b\", defaults=(2,))(1) == (1, 2)",
+    "assert namedrecord(\"F\", \"a, b,c\")._fields == (\"a\", \"b\", \"c\") and namedrecord(\"F\", \"a,b  c\")._fields == (\"a\", \"b\", \"c\") and namedrecord(\"F\", (\"a\", \"b\"))._fields == (\"a\", \"b\") and namedrecord(\"F\", [\"only\"])._fields == (\"only\",)",
+    "assert namedrecord(\"Z\", \"\").__name__ == \"Z\" and namedrecord(\"Z\", [])._fields == () and namedrecord(\"Z\", \"\")() == ()",
+    "for bad in (\"a a\", \"a 1b\", \"a def\", \"_a b\", \"a b-c\", [\"a\", \"class\"], [\"a\", \"a\"], \"x y x\", [\"a b\"], [\"a\", \"\"], [\"a\", 5]):\n    assert raises(ValueError, namedrecord, \"T\", bad), bad\nfor bad in (\"\", \"1T\", \"T T\", \"class\", \"T-1\", \"a.b\"):\n    assert raises(ValueError, namedrecord, bad, \"a\"), bad",
+    "assert raises(TypeError, namedrecord, \"T\", \"a b\", [1, 2, 3]) and raises(TypeError, namedrecord, \"T\", \"a\", [1, 2])",
+    "assert namedrecord(\"T\", \"a b\", [1, 2])() == (1, 2) and namedrecord(\"T\", \"a b\", ())._fields == (\"a\", \"b\")",
+    "Q = namedrecord(\"Q\", \"x y\")",
+    "assert Q(1, 2) == P(1, 2) and type(Q(1, 2)) is not type(P(1, 2)) and P is not Q",
+    "class Sub(P):\n    __slots__ = ()\n    def norm1(self):\n        return abs(self.x) + abs(self.y)",
+    "assert Sub(-1, 2).norm1() == 3 and repr(Sub(1, 2)) == \"Sub(x=1, y=2)\" and Sub(1, 2) == P(1, 2) and Sub._make([3, 4]).norm1() == 7"
+  ],
+  "hints": [
+    "Split a string of names on commas and spaces; check each name with `str.isidentifier()` and `keyword.iskeyword`.",
+    "Build the class with `type(typename, (tuple,), namespace)` and give each field `property(operator.itemgetter(i))`.",
+    "Write `__new__` yourself to bind positional, keyword and default values, and return `tuple.__new__(cls, row)`."
+  ],
+  "solution": "import keyword\nimport operator\n\n\ndef _identifier(name):\n    return isinstance(name, str) and name.isidentifier() and not keyword.iskeyword(name)\n\n\ndef namedrecord(typename, field_names, defaults=()):\n    if not _identifier(typename):\n        raise ValueError(\"typename must be a valid identifier\")\n    if isinstance(field_names, str):\n        field_names = field_names.replace(\",\", \" \").split()\n    names = list(field_names)\n    for name in names:\n        if not _identifier(name) or name.startswith(\"_\"):\n            raise ValueError(\"invalid field name: \" + repr(name))\n    if len(set(names)) != len(names):\n        raise ValueError(\"field names must be unique\")\n    defaults = tuple(defaults)\n    if len(defaults) > len(names):\n        raise TypeError(\"more defaults than fields\")\n    default_map = dict(zip(names[len(names) - len(defaults):], defaults))\n\n    def __new__(cls, *args, **kwargs):\n        if len(args) > len(names):\n            raise TypeError(\"too many arguments\")\n        values = dict(zip(names, args))\n        for key, value in kwargs.items():\n            if key not in names:\n                raise TypeError(\"unexpected argument \" + key)\n            if key in values:\n                raise TypeError(\"multiple values for \" + key)\n            values[key] = value\n        row = []\n        for name in names:\n            if name in values:\n                row.append(values[name])\n            elif name in default_map:\n                row.append(default_map[name])\n            else:\n                raise TypeError(\"missing argument \" + name)\n        return tuple.__new__(cls, row)\n\n    def __repr__(self):\n        return type(self).__name__ + \"(\" + \", \".join(n + \"=\" + repr(v) for n, v in zip(names, self)) + \")\"\n\n    def _asdict(self):\n        return dict(zip(names, self))\n\n    def _replace(self, **changes):\n        for key in changes:\n            if key not in names:\n                raise ValueError(\"unknown field \" + key)\n        values = self._asdict()\n        values.update(changes)\n        return type(self)(**values)\n\n    @classmethod\n    def _make(cls, iterable):\n        row = tuple(iterable)\n        if len(row) != len(names):\n            raise TypeError(\"expected \" + str(len(names)) + \" values, got \" + str(len(row)))\n        return tuple.__new__(cls, row)\n\n    namespace = {\n        \"__slots__\": (),\n        \"_fields\": tuple(names),\n        \"__new__\": __new__,\n        \"__repr__\": __repr__,\n        \"_asdict\": _asdict,\n        \"_replace\": _replace,\n        \"_make\": _make,\n    }\n    for index, name in enumerate(names):\n        namespace[name] = property(operator.itemgetter(index))\n    return type(typename, (tuple,), namespace)\n",
+  "explanation": "A named tuple is **a tuple with names on top**: the data lives in the tuple, and each field is a property that is just `operator.itemgetter(i)`. That is why it unpacks, indexes, hashes and compares like a tuple (and equals a plain tuple with the same items), and why it has no per-instance `__dict__` (`__slots__ = ()`): it costs the same memory as a tuple.\n\n`type(name, bases, namespace)` is the three-argument form of the `class` statement, so a class can be built at run time from data. `__new__` (not `__init__`) is used because a tuple is immutable: its contents must be fixed when the object is created."
+}

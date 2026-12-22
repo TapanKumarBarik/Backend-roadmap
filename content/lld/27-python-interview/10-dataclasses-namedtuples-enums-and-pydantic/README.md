@@ -1,17 +1,9 @@
-# Lesson 10: `dataclasses`, `NamedTuple`, `Enum` and pydantic
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 10 of 20**
 
-> **Prerequisites:** [Lesson 07: Dunder Methods](../07-dunder-methods-and-the-data-model/README.md) · [Lesson 09: ABCs, Protocols and Type Hints](../09-abcs-protocols-duck-typing-and-type-hints/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked "dataclass vs NamedTuple vs dict vs pydantic?", "what does `frozen=True` do?", or "`field(default_factory=…)`?"
+# 27.10 · `dataclasses`, `NamedTuple`, `Enum` and pydantic
 
-> [!NOTE]
-> **In one line:** Pick the lightest tool that gives the guarantees you need — **`@dataclass`** for mutable/regular data objects, **`frozen=True`** for value objects, **`NamedTuple`** for lightweight immutable records that must behave like tuples, **`Enum`** for a closed set of named values, and **pydantic** when data comes from *outside* and must be validated and coerced.
-
-> [!TIP]
-> **Golden rule:** Dataclasses and NamedTuples do **not** validate types at run time — hints are metadata. If the input is untrusted (JSON, HTTP, files), validate at the boundary with pydantic (or explicit checks) and keep plain dataclasses *inside* the domain.
-
-> [!TIP]
-> **Try it:** Run the section 3 file; then change `OrderLine` to `frozen=False` (drop `frozen=True`) and re-run — `{line: "ok"}` now raises `TypeError: unhashable type: 'OrderLine'`, and `line.qty = 5` succeeds instead of raising. Then run the [dataclass lab](#try-it--dataclass-lab-runnable) below (needs Python 3.11+ for `StrEnum`; the pydantic probe is skipped if pydantic is absent). Sketch `Order → OrderLine (value) → Status (enum)` in [LLD Studio](/tools/lld-studio/) and decide which of the four tools each box should be.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.10 · 22 minutes** · Prerequisites: [27.7 · Dunder Methods](../07-dunder-methods-and-the-data-model/README.md) and [27.9 · ABCs, Protocols and Type Hints](../09-abcs-protocols-duck-typing-and-type-hints/README.md).
 
 > [!sixty]
 > 1. `@dataclass` generates `__init__`, `__repr__` and `__eq__`; `frozen=True` makes it immutable and hashable.
@@ -20,7 +12,22 @@
 > 4. pydantic validates and converts data at runtime; dataclasses do not.
 > 5. Pick by need: plain data, immutable record, fixed choices, validated input.
 
----
+## Roadmap
+
+Pick the lightest tool that gives the guarantees you need — **`@dataclass`** for mutable/regular data objects, **`frozen=True`** for value objects, **`NamedTuple`** for lightweight immutable records that must behave like tuples, **`Enum`** for a closed set of named values, and **pydantic** when data comes from *outside* and must be validated and coerced.
+
+After this lecture you will be able to:
+
+- choose between a dict, a dataclass, a NamedTuple, an Enum and pydantic
+- explain what `frozen=True` gives you
+- use `field(default_factory=...)` instead of a shared default
+- say why hints are not enforced and where to validate
+- write a `__post_init__` check for untrusted input
+
+> [!key] **Golden rule:** Dataclasses and NamedTuples do **not** validate types at run time — hints are metadata. If the input is untrusted (JSON, HTTP, files), validate at the boundary with pydantic (or explicit checks) and keep plain dataclasses *inside* the domain.
+
+> [!tip] **Try it:** Run the section 3 file; then change `OrderLine` to `frozen=False` (drop `frozen=True`) and re-run — `{line: "ok"}` now raises `TypeError: unhashable type: 'OrderLine'`, and `line.qty = 5` succeeds instead of raising. Then run the [dataclass lab](#try-it--dataclass-lab-runnable) below (needs Python 3.11+ for `StrEnum`; the pydantic probe is skipped if pydantic is absent). Sketch `Order → OrderLine (value) → Status (enum)` in [LLD Studio](/tools/lld-studio/) and decide which of the four tools each box should be.
+
 
 ## A puzzle: the default list that dataclasses refuse
 
@@ -83,8 +90,6 @@ Color.RED BLUE True
 The frozen, ordered dataclass compares by fields (`P(1, 2) < P(1, 3)` is `True`) and equal fields are equal. The mutable default raises `ValueError`, protecting you from the shared-list bug, and `default_factory=list` gives each object its own list (`b.items` stays `[]`). The namedtuple prints with names and an enum member is a singleton (`Color.RED is Color(1)`).
 
 </details>
-
----
 
 ---
 
@@ -591,7 +596,13 @@ C#                         record / record struct / enum / DataAnnotations
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Write @dataclass Yourself: init, repr, eq, frozen and order](/practice/code/py-mini-dataclass/):** Read the class annotations and generate __init__, __repr__, __eq__, an optional frozen and ordered behaviour, and reject the shared-mutable-default mistake.
+- **[Validate and Coerce Untrusted Input Like pydantic](/practice/code/py-validate-input/):** Turn loose data (strings from JSON or a form) into typed values against a schema, collect every error at once and reject unknown fields.
+- **[Build collections.namedtuple by Hand](/practice/code/py-namedrecord-factory/):** Create a tuple subclass at run time with named fields, defaults, _replace, _asdict and _make, and see why it is still just a tuple.
+
+More practice on the same ideas:
 
 - **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** a frozen record with copy-with-change.
 - **[Money Value Object](/practice/code/money-value-object/):** a value object like a frozen dataclass.
@@ -600,9 +611,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: dataclasses, namedtuples, enums and pydantic](/practice/quiz/python-interview-dataclasses-enums/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can choose between a dict, a dataclass, a NamedTuple, an Enum and pydantic
+> - I can explain what `frozen=True` gives you
+> - I can use `field(default_factory=...)` instead of a shared default
+> - I can say why hints are not enforced and where to validate
+> - I can write a `__post_init__` check for untrusted input
+
+## Go deeper on the site
+
+- [27.9 · ABCs, Protocols, Duck Typing and Type Hints](../09-abcs-protocols-duck-typing-and-type-hints/README.md): the previous lecture
+- [27.11 · Context Managers and `with`](../11-context-managers/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -610,4 +632,6 @@ For more practice, take the full quiz set [Python interview: dataclasses, namedt
 - [`enum` documentation](https://docs.python.org/3/library/enum.html)
 - [pydantic documentation](https://docs.pydantic.dev/latest/)
 
-Previous: [ABCs, Protocols, Duck Typing and Type Hints](../09-abcs-protocols-duck-typing-and-type-hints/README.md) · Next: [Context Managers and with](../11-context-managers/README.md)
+## Next
+
+**[27.11 · Context Managers and `with`](../11-context-managers/README.md)**: the `with` statement and writing your own context manager.

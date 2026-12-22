@@ -1,0 +1,48 @@
+{
+  "title": "Check Structurally That an Object Fits a Protocol",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/09-abcs-protocols-duck-typing-and-type-hints/README.md",
+  "description": "Write the check a Protocol stands for: does the object have the right methods that accept the right number of arguments, with no inheritance needed.",
+  "related": [
+    {
+      "slug": "gateway-contract-check",
+      "why": "Check an object fits a contract."
+    },
+    {
+      "slug": "python-solid-isp-role-protocols",
+      "why": "Small protocols for small roles."
+    }
+  ],
+  "statement": "A `Protocol` is satisfied by **shape**, not by inheritance. Write `check_protocol(obj, spec)`.\n\n`spec` is a dict from a method name to the number of positional arguments the method must accept (not counting `self`). Return a **sorted** list of `(name, reason)` pairs, one for each name that does not fit; an empty list means the object conforms.\n\n- `\"missing\"`: the object has no attribute of that name;\n- `\"not callable\"`: the attribute exists but cannot be called;\n- `\"bad signature\"`: it is callable, but calling it with exactly that many positional arguments would not bind (too few required, or too many given). Use `inspect.signature` and `bind` on the **bound** attribute (`getattr(obj, name)`), so `self` is already gone. A callable whose signature cannot be inspected is accepted.\n\n`obj` may be any object, even a module; on a **class** (not an instance) the functions are unbound, so `self` counts as an argument. `spec` must be a dict with `str` keys and `int` values of at least 0, else `TypeError`.\n\n**Example**\n\n```python\ncheck_protocol(open_file, {\"read\": 1, \"close\": 0})   # [] when it has both\n```",
+  "starter": "import inspect\n\n\ndef check_protocol(obj, spec):\n    ...\n",
+  "tests": [
+    "import types\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Gateway:\n    def charge(self, amount, currency):\n        return True\n    def refund(self, ref):\n        return True\n    def ping(self):\n        return \"ok\"\n    limit = 5\nclass Fake:\n    def charge(self, amount, currency=\"USD\", note=None):\n        return True\n    def refund(self, *refs):\n        return True\nclass Strict:\n    def charge(self, amount):\n        return True\n    def refund(self, ref, reason):\n        return True\n    def ping(self, extra):\n        return 1\nclass Star:\n    def charge(self, *args, **kwargs):\n        return 1\nspec = {\"charge\": 2, \"refund\": 1}",
+    "assert check_protocol(Gateway(), spec) == [] and check_protocol(Fake(), spec) == []",
+    "assert check_protocol(Gateway(), {}) == [] and check_protocol(object(), {}) == []",
+    "assert check_protocol(Strict(), spec) == [(\"charge\", \"bad signature\"), (\"refund\", \"bad signature\")]",
+    "assert check_protocol(Gateway(), {\"charge\": 2, \"ping\": 0, \"refund\": 1}) == []",
+    "assert check_protocol(Gateway(), {\"ping\": 1}) == [(\"ping\", \"bad signature\")] and check_protocol(Gateway(), {\"charge\": 3}) == [(\"charge\", \"bad signature\")]",
+    "assert check_protocol(Gateway(), {\"charge\": 1}) == [(\"charge\", \"bad signature\")] and check_protocol(Gateway(), {\"charge\": 0}) == [(\"charge\", \"bad signature\")]",
+    "assert check_protocol(Fake(), {\"charge\": 1}) == [] and check_protocol(Fake(), {\"charge\": 3}) == [] and check_protocol(Fake(), {\"charge\": 4}) == [(\"charge\", \"bad signature\")]",
+    "assert check_protocol(Fake(), {\"charge\": 0}) == [(\"charge\", \"bad signature\")] and check_protocol(Fake(), {\"refund\": 0}) == [] and check_protocol(Fake(), {\"refund\": 9}) == []",
+    "assert check_protocol(Star(), {\"charge\": 0}) == [] and check_protocol(Star(), {\"charge\": 7}) == []",
+    "assert check_protocol(Gateway(), {\"missing_one\": 0, \"also_missing\": 1}) == [(\"also_missing\", \"missing\"), (\"missing_one\", \"missing\")]",
+    "assert check_protocol(Gateway(), {\"limit\": 0}) == [(\"limit\", \"not callable\")] and check_protocol(Gateway(), {\"limit\": 2}) == [(\"limit\", \"not callable\")]",
+    "assert check_protocol(Gateway(), {\"zzz\": 0, \"limit\": 0, \"ping\": 5, \"charge\": 2}) == [(\"limit\", \"not callable\"), (\"ping\", \"bad signature\"), (\"zzz\", \"missing\")]",
+    "assert check_protocol(Gateway, {\"ping\": 1}) == []",
+    "class Opaque:\n    def __call__(self, *args):\n        return 1\n    @property\n    def __signature__(self):\n        raise ValueError(\"no signature\")\nholder = types.SimpleNamespace(tool=Opaque(), other=Opaque())",
+    "assert check_protocol(holder, {\"tool\": 3, \"other\": 0}) == []",
+    "mod = types.SimpleNamespace(fetch=lambda url: url, name=\"x\")",
+    "assert check_protocol(mod, {\"fetch\": 1}) == [] and check_protocol(mod, {\"fetch\": 2}) == [(\"fetch\", \"bad signature\")] and check_protocol(mod, {\"name\": 0}) == [(\"name\", \"not callable\")]",
+    "assert check_protocol(len, {\"__call__\": 1}) == [] and check_protocol([], {\"append\": 1, \"pop\": 0, \"sort\": 0}) == [] and check_protocol([], {\"nope\": 1}) == [(\"nope\", \"missing\")]",
+    "for bad in ([(\"charge\", 2)], None, \"charge\", 5):\n    assert raises(TypeError, check_protocol, Gateway(), bad), bad\nfor bad in ({1: 0}, {\"charge\": \"2\"}, {\"charge\": -1}, {\"charge\": 1.5}, {\"charge\": None}, {\"charge\": True}):\n    assert raises(TypeError, check_protocol, Gateway(), bad), bad"
+  ],
+  "hints": [
+    "Use `hasattr`, then `callable`, then `inspect.signature(...).bind(*[None] * n)` inside a `try`.",
+    "Loop over `sorted(spec)` so the result is already sorted.",
+    "Validate the whole spec before looking at the object."
+  ],
+  "solution": "import inspect\n\n\ndef check_protocol(obj, spec):\n    if not isinstance(spec, dict):\n        raise TypeError(\"spec must be a dict\")\n    for key, count in spec.items():\n        if type(key) is not str or type(count) is not int or count < 0:\n            raise TypeError(\"spec maps method names to non-negative ints\")\n    problems = []\n    for name in sorted(spec):\n        if not hasattr(obj, name):\n            problems.append((name, \"missing\"))\n            continue\n        member = getattr(obj, name)\n        if not callable(member):\n            problems.append((name, \"not callable\"))\n            continue\n        try:\n            signature = inspect.signature(member)\n        except (TypeError, ValueError):\n            continue\n        try:\n            signature.bind(*([None] * spec[name]))\n        except TypeError:\n            problems.append((name, \"bad signature\"))\n    return problems\n",
+  "explanation": "`typing.Protocol` with `@runtime_checkable` only looks at **names**; a type checker is what also compares signatures. This function does both, which is the structural idea in one place: no base class, no registration, just \"has it got the shape I call\".\n\n`signature.bind(None, None)` is a cheap way to ask \"would this call be accepted?\" without making it: it raises `TypeError` for too few or too many arguments, and `*args` or defaults make it succeed. `bool` is a subclass of `int`, so `True` as a count has to be rejected explicitly with `type(count) is not int`."
+}

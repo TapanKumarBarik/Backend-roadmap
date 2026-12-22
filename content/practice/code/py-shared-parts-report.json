@@ -1,0 +1,53 @@
+{
+  "title": "What Does a Shallow Copy Still Share?",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/02-mutability-identity-and-copying/README.md",
+  "description": "Compare an original with its copy and report the paths where both still hold the very same mutable object.",
+  "related": [
+    {
+      "slug": "count-distinct-objects",
+      "why": "Identity compared with equality."
+    },
+    {
+      "slug": "independent-settings",
+      "why": "Copy so that nothing leaks."
+    }
+  ],
+  "statement": "After `copy.copy`, the new list is a different object but its items are the **same** objects. Write `shared_parts(a, b)` that walks two structures in parallel and returns the paths where both hold the same **mutable** object (`list`, `dict` or `set`).\n\nWalking rules:\n\n- if `a is b` and it is a list, dict or set, report that path and do **not** look inside it;\n- two lists (or two tuples) of the **same length** are compared item by item, path `[0]`, `[1]`...; with different lengths, stop there;\n- two dicts are compared on the keys they **both** have, in the order of `repr(key)`, path `['k']` (use `repr(key)` inside the brackets);\n- paths are joined: `[0]['k'][2]`; the root is the empty string, but if the root itself is shared report `\"<root>\"`;\n- any other pair (numbers, strings, different kinds) has nothing to report.\n\nThe result is the list of paths in the order found.\n\n**Example**\n\n```python\nimport copy\na = [[1], [2]]\nshared_parts(a, copy.copy(a))   # ['[0]', '[1]']\n```",
+  "starter": "def shared_parts(a, b):\n    ...\n",
+  "tests": [
+    "import copy\na = [[1], [2]]",
+    "assert shared_parts(a, copy.copy(a)) == [\"[0]\", \"[1]\"]",
+    "assert shared_parts(a, copy.deepcopy(a)) == []",
+    "assert shared_parts(a, a) == [\"<root>\"]",
+    "assert shared_parts([1, 2], [1, 2]) == [] and shared_parts(\"x\", \"x\") == [] and shared_parts(3, 4) == []",
+    "cfg = {\"hosts\": [\"a\", \"b\"], \"opts\": {\"retry\": [1, 2]}, \"name\": \"x\"}",
+    "assert shared_parts(cfg, dict(cfg)) == [\"['hosts']\", \"['opts']\"]",
+    "two = {\"hosts\": cfg[\"hosts\"], \"opts\": {\"retry\": cfg[\"opts\"][\"retry\"]}, \"name\": \"x\"}",
+    "assert shared_parts(cfg, two) == [\"['hosts']\", \"['opts']['retry']\"]",
+    "t1 = ([1], 2, {3})\nt2 = tuple(t1)",
+    "assert shared_parts(t1, t2) == [\"[0]\", \"[2]\"]",
+    "assert shared_parts((1, [2]), (1, [2])) == []",
+    "assert shared_parts([[1], [2]], [[1]]) == []",
+    "inner = [5]",
+    "assert shared_parts([inner, [inner]], [inner, [inner]]) == [\"[0]\", \"[1][0]\"]",
+    "assert shared_parts({\"b\": [1], \"a\": [2]}, {\"a\": [2], \"c\": [3]}) == []",
+    "sh = [7]",
+    "assert shared_parts({\"b\": sh, \"a\": sh, \"c\": sh}, {\"c\": sh, \"b\": sh, \"a\": sh}) == [\"['a']\", \"['b']\", \"['c']\"]",
+    "assert shared_parts({1: sh}, {1: sh}) == [\"[1]\"]",
+    "assert shared_parts([sh], {\"k\": sh}) == [] and shared_parts([sh], (sh,)) == []",
+    "row = [[0, 0]] * 2",
+    "assert shared_parts(row, [row[0], [0, 0]]) == [\"[0]\"]",
+    "assert shared_parts(set(), set()) == [] and shared_parts({1}, {1}) == []",
+    "s = {1}",
+    "assert shared_parts([s], [s]) == [\"[0]\"] and shared_parts([s], [set(s)]) == []"
+  ],
+  "hints": [
+    "Write a small recursive `walk(x, y, path)` that appends to a list.",
+    "Test `x is y` before anything else, and only report lists, dicts and sets.",
+    "For dicts use the keys the two have in common, sorted by `repr`, and build the path with `repr(key)`."
+  ],
+  "solution": "def _mutable(x):\n    return isinstance(x, (list, dict, set))\n\n\ndef shared_parts(a, b):\n    found = []\n\n    def walk(x, y, path):\n        if x is y and _mutable(x):\n            found.append(path or \"<root>\")\n            return\n        if type(x) is not type(y):\n            return\n        if isinstance(x, (list, tuple)):\n            if len(x) != len(y):\n                return\n            for i in range(len(x)):\n                walk(x[i], y[i], path + \"[\" + str(i) + \"]\")\n        elif isinstance(x, dict):\n            for key in sorted(set(x) & set(y), key=repr):\n                walk(x[key], y[key], path + \"[\" + repr(key) + \"]\")\n\n    walk(a, b, \"\")\n    return found\n",
+  "explanation": "Identity (`is`) is the only way to see sharing: two lists with the same items are equal, but changing one does not change the other, while two names for **one** list do. The walk therefore asks `x is y` first and stops there, because everything below a shared container is shared too.\n\nThe paths are what a shallow copy hides. `copy.copy(a)` gives a new outer list whose `[0]` and `[1]` are still the originals, which is why `copy.copy(cfg)[\"hosts\"].append(...)` also changes `cfg`."
+}

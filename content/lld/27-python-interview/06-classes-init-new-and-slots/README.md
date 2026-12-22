@@ -1,17 +1,9 @@
-# Lesson 06: Classes — How an Object Is Made, Class Attributes and `__slots__`
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 6 of 20**
 
-> **Prerequisites:** [Lesson 02: Mutability and Identity](../02-mutability-identity-and-copying/README.md) · [LLD 01: Classes & Objects](../../01-classes-objects-and-oop-building-blocks/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked "`__new__` vs `__init__`", "class vs instance attribute", "`@classmethod` vs `@staticmethod`", or "what is `__slots__` for?"
+# 27.6 · Classes — How an Object Is Made, Class Attributes and `__slots__`
 
-> [!NOTE]
-> **In one line:** Calling a class runs `__new__` (allocate and return the instance) then `__init__` (initialise it); attributes live in the **instance** `__dict__` or on the **class**, and lookup checks the instance first, then the class chain; `__slots__` removes the per-instance dict to save memory.
-
-> [!TIP]
-> **Golden rule:** Mutable *class* attributes are shared by every instance; assignment through an instance creates a **new instance attribute** that shadows the class one. Put per-object state in `__init__`; put constants and defaults for immutable values on the class.
-
-> [!TIP]
-> **Try it:** Run the section 3 file, then add `print(Account.__dict__.keys())` and `print(a.__dict__)` at the end of `main()` to see where each attribute lives. Then run the [class lab](#try-it--class-lab-runnable) below — eleven asserted probes, including a deterministic singleton race. Draw the lookup chain *instance → class → base classes* in [LLD Studio](/tools/lld-studio/).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.6 · 22 minutes** · Prerequisites: [27.2 · Mutability and Identity](../02-mutability-identity-and-copying/README.md) and [LLD 01: Classes & Objects](../../01-classes-objects-and-oop-building-blocks/README.md).
 
 > [!sixty]
 > 1. `__new__` **creates** the object; `__init__` **initializes** it. `__new__` runs first.
@@ -20,7 +12,22 @@
 > 4. `__slots__` saves memory and blocks new attributes, but disables `__dict__` unless you include it.
 > 5. Class attributes are shared; instance attributes belong to each object.
 
----
+## Roadmap
+
+Calling a class runs `__new__` (allocate and return the instance) then `__init__` (initialise it); attributes live in the **instance** `__dict__` or on the **class**, and lookup checks the instance first, then the class chain; `__slots__` removes the per-instance dict to save memory.
+
+After this lecture you will be able to:
+
+- say what `__new__` does and what `__init__` does, in order
+- tell class attributes from instance attributes and the shadowing trap
+- tell `@classmethod` from `@staticmethod`
+- explain what `__slots__` saves and what it costs
+- explain that a leading underscore is a convention and `__x` is only renaming
+
+> [!key] **Golden rule:** Mutable *class* attributes are shared by every instance; assignment through an instance creates a **new instance attribute** that shadows the class one. Put per-object state in `__init__`; put constants and defaults for immutable values on the class.
+
+> [!tip] **Try it:** Run the section 3 file, then add `print(Account.__dict__.keys())` and `print(a.__dict__)` at the end of `main()` to see where each attribute lives. Then run the [class lab](#try-it--class-lab-runnable) below — eleven asserted probes, including a deterministic singleton race. Draw the lookup chain *instance → class → base classes* in [LLD Studio](/tools/lld-studio/).
+
 
 ## A puzzle: new before init, and an attribute that cannot be added
 
@@ -68,8 +75,6 @@ False
 `new` prints first, then `init`: the object is created before it is initialized. The slotted instance has a fixed set of fields, so adding `y` raises `AttributeError` and the object has **no `__dict__`** (`False`). That is both the saving (no per-instance dictionary) and the restriction.
 
 </details>
-
----
 
 ---
 
@@ -544,7 +549,13 @@ Singleton   module-level instance  >  __new__ hack  >  metaclass
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[__new__ Returns the Same Object: A Flyweight](/practice/code/py-color-flyweight/):** Use __new__ to hand back one shared instance per name, and guard __init__, which Python runs again on every call.
+- **[A Value Class With __slots__ and a Slotted Subclass](/practice/code/py-slotted-vector/):** Write a small immutable-style vector with __slots__, then extend it so the subclass does not quietly get a __dict__ back.
+- **[Alternative Constructors With @classmethod](/practice/code/py-temperature-constructors/):** Build a Temperature with from_fahrenheit, from_kelvin and from_string class methods that also work for subclasses, plus a static helper.
+
+More practice on the same ideas:
 
 - **[Strict Percentage](/practice/code/strict-percentage/):** validate in the initializer.
 - **[Guarded Locker](/practice/code/guarded-locker/):** state that only methods can change.
@@ -553,9 +564,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: classes, __init__, __new__ and __slots__](/practice/quiz/python-interview-classes-init-new-slots/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say what `__new__` does and what `__init__` does, in order
+> - I can tell class attributes from instance attributes and the shadowing trap
+> - I can tell `@classmethod` from `@staticmethod`
+> - I can explain what `__slots__` saves and what it costs
+> - I can explain that a leading underscore is a convention and `__x` is only renaming
+
+## Go deeper on the site
+
+- [27.5 · Iterators, Generators and `yield`](../05-iterators-generators-and-yield/README.md): the previous lecture
+- [27.7 · Dunder Methods and the Data Model](../07-dunder-methods-and-the-data-model/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -563,4 +585,6 @@ For more practice, take the full quiz set [Python interview: classes, __init__, 
 - [Python data model: `__new__` and `__slots__`](https://docs.python.org/3/reference/datamodel.html#object.__new__)
 - [Descriptor HowTo Guide](https://docs.python.org/3/howto/descriptor.html)
 
-Previous: [Iterators, Generators and yield](../05-iterators-generators-and-yield/README.md) · Next: [Dunder Methods and the Data Model](../07-dunder-methods-and-the-data-model/README.md)
+## Next
+
+**[27.7 · Dunder Methods and the Data Model](../07-dunder-methods-and-the-data-model/README.md)**: making your class behave like a built-in.

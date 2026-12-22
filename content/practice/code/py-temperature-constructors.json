@@ -1,0 +1,53 @@
+{
+  "title": "Alternative Constructors With @classmethod",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/06-classes-init-new-and-slots/README.md",
+  "description": "Build a Temperature with from_fahrenheit, from_kelvin and from_string class methods that also work for subclasses, plus a static helper.",
+  "related": [
+    {
+      "slug": "strict-percentage",
+      "why": "Validation in the initializer."
+    },
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "Class level things and instance level things."
+    }
+  ],
+  "statement": "Write `Temperature`, stored internally in degrees Celsius.\n\n- `Temperature(celsius)`: `int` or `float` (not `bool`, else `TypeError`); below absolute zero, `-273.15`, raises `ValueError`; `-273.15` itself is allowed.\n- Class methods `from_celsius(c)`, `from_fahrenheit(f)` (`(f - 32) * 5 / 9`) and `from_kelvin(k)` (`k - 273.15`) build an instance **of the class they are called on**; round the converted Celsius value to 6 decimals with `round(value, 6)`.\n- `from_string(text)` reads a number followed by a unit letter `C`, `F` or `K` (any case, spaces allowed around and between): `\"21.5C\"`, `\" 70 f \"`, `\"300k\"`, `\"-5c\"`. Anything else raises `ValueError`; a non-string raises `TypeError`.\n- Static method `valid_unit(letter)` returns `True` for `\"C\"`, `\"F\"`, `\"K\"` in any case, and `False` for anything else (including a longer string and non-strings).\n- Properties `celsius`, `fahrenheit` and `kelvin` (the last two rounded to 2 decimals); `==` compares Celsius values; `repr` is `Temperature(100.0)` (use the class name and the stored value as a float).\n\n**Example**\n\n```python\nTemperature.from_fahrenheit(212).celsius    # 100.0\n```",
+  "starter": "import re\n\n\nclass Temperature:\n    def __init__(self, celsius):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nt = Temperature(100)",
+    "assert t.celsius == 100 and t.fahrenheit == 212.0 and t.kelvin == 373.15 and repr(t) == \"Temperature(100.0)\"",
+    "assert Temperature(0).fahrenheit == 32.0 and Temperature(0).kelvin == 273.15 and Temperature(-40).fahrenheit == -40.0",
+    "assert Temperature(-273.15).kelvin == 0.0 and Temperature(21.5).celsius == 21.5",
+    "assert Temperature(36.6).fahrenheit == 97.88 and Temperature(10.7).kelvin == 283.85",
+    "assert raises(ValueError, Temperature, -273.16) and raises(ValueError, Temperature, -300)",
+    "assert raises(TypeError, Temperature, \"5\") and raises(TypeError, Temperature, None) and raises(TypeError, Temperature, True)",
+    "assert Temperature.from_celsius(5).celsius == 5 and Temperature.from_fahrenheit(212).celsius == 100.0 and Temperature.from_fahrenheit(32).celsius == 0.0",
+    "assert Temperature.from_fahrenheit(14).celsius == -10.0 and Temperature.from_fahrenheit(70).celsius == 21.111111",
+    "assert Temperature.from_kelvin(300).celsius == 26.85 and Temperature.from_kelvin(0).celsius == -273.15 and raises(ValueError, Temperature.from_kelvin, -1)",
+    "assert raises(ValueError, Temperature.from_fahrenheit, -460) and raises(TypeError, Temperature.from_fahrenheit, \"5\")",
+    "assert Temperature.from_string(\"21.5C\").celsius == 21.5 and Temperature.from_string(\" 70 f \").celsius == 21.111111",
+    "assert Temperature.from_string(\"300k\").celsius == 26.85 and Temperature.from_string(\"-5c\").celsius == -5.0 and Temperature.from_string(\"0 K\").celsius == -273.15",
+    "assert Temperature.from_string(\".5C\").celsius == 0.5 and Temperature.from_string(\"5.C\").celsius == 5.0 and Temperature.from_string(\"0.5 c\").celsius == 0.5",
+    "assert Temperature.from_string(\"212F\") == Temperature(100) and Temperature.from_string(\"+10C\").celsius == 10",
+    "for bad in (\"\", \"abc\", \"5\", \"C\", \"5X\", \"5 CC\", \"1.2.3C\", \"--5C\", \"5C 5\", \"five C\", \"5 Celsius\"):\n    assert raises(ValueError, Temperature.from_string, bad), bad",
+    "assert raises(TypeError, Temperature.from_string, 5) and raises(TypeError, Temperature.from_string, None)",
+    "assert raises(ValueError, Temperature.from_string, \"-300C\") and raises(ValueError, Temperature.from_string, \"-1K\")",
+    "assert [Temperature.valid_unit(u) for u in (\"C\", \"f\", \"K\", \"x\", \"\", \"CC\", 5, None)] == [True, True, True, False, False, False, False, False]",
+    "assert Temperature(1) == Temperature(1.0) and Temperature(1) != Temperature(2) and Temperature(1) != 1 and Temperature(100) == Temperature.from_kelvin(373.15)",
+    "class Weather(Temperature):\n    pass\nfor made in (Weather.from_celsius(1), Weather.from_fahrenheit(50), Weather.from_kelvin(280), Weather.from_string(\"10C\"), Weather.from_string(\"50F\"), Weather.from_string(\"280K\")):\n    assert type(made) is Weather, type(made)",
+    "assert type(Temperature.from_celsius(1)) is Temperature and repr(Weather.from_celsius(1)) == \"Weather(1.0)\"",
+    "assert isinstance(Temperature.__dict__[\"valid_unit\"], staticmethod) and isinstance(Temperature.__dict__[\"from_string\"], classmethod)",
+    "assert Weather.valid_unit(\"c\") and Temperature(5).valid_unit(\"K\")",
+    "assert isinstance(Temperature(3).celsius, (int, float)) and Temperature(3).fahrenheit == 37.4"
+  ],
+  "hints": [
+    "Every `from_*` method ends with `cls(...)`, never with `Temperature(...)`.",
+    "Use `re.fullmatch` with a number, optional spaces and one unit letter.",
+    "Round the converted Celsius value with `round(value, 6)` before building the object."
+  ],
+  "solution": "import re\n\n\nclass Temperature:\n    _TEXT = re.compile(r\"\\s*([+-]?(?:\\d+\\.?\\d*|\\.\\d+))\\s*([cCfFkK])\\s*\")\n\n    def __init__(self, celsius):\n        if type(celsius) not in (int, float):\n            raise TypeError(\"celsius must be an int or a float\")\n        if celsius < -273.15:\n            raise ValueError(\"below absolute zero\")\n        self._celsius = float(celsius)\n\n    @classmethod\n    def from_celsius(cls, c):\n        return cls(c)\n\n    @classmethod\n    def from_fahrenheit(cls, f):\n        if type(f) not in (int, float):\n            raise TypeError(\"fahrenheit must be a number\")\n        return cls(round((f - 32) * 5 / 9, 6))\n\n    @classmethod\n    def from_kelvin(cls, k):\n        if type(k) not in (int, float):\n            raise TypeError(\"kelvin must be a number\")\n        return cls(round(k - 273.15, 6))\n\n    @classmethod\n    def from_string(cls, text):\n        if type(text) is not str:\n            raise TypeError(\"text must be a string\")\n        match = cls._TEXT.fullmatch(text)\n        if match is None:\n            raise ValueError(\"cannot read a temperature from \" + repr(text))\n        value, unit = float(match.group(1)), match.group(2).upper()\n        if unit == \"F\":\n            return cls.from_fahrenheit(value)\n        if unit == \"K\":\n            return cls.from_kelvin(value)\n        return cls.from_celsius(value)\n\n    @staticmethod\n    def valid_unit(letter):\n        return type(letter) is str and letter.upper() in (\"C\", \"F\", \"K\")\n\n    @property\n    def celsius(self):\n        return self._celsius\n\n    @property\n    def fahrenheit(self):\n        return round(self._celsius * 9 / 5 + 32, 2)\n\n    @property\n    def kelvin(self):\n        return round(self._celsius + 273.15, 2)\n\n    def __eq__(self, other):\n        if not isinstance(other, Temperature):\n            return NotImplemented\n        return self._celsius == other._celsius\n\n    def __hash__(self):\n        return hash(self._celsius)\n\n    def __repr__(self):\n        return type(self).__name__ + \"(\" + repr(self._celsius) + \")\"\n",
+  "explanation": "A class method receives the class (`cls`), not an instance, and building with `cls(...)` instead of `Temperature(...)` is what makes `Weather.from_string(\"10C\")` return a `Weather`. Writing the class name in the body would silently return the parent type for every subclass, which is the usual mistake.\n\nA static method gets neither `self` nor `cls`: `valid_unit` is just a function that lives in the class because it belongs there, and it works on the class or on an instance. The string parser accepts only the whole text (`fullmatch`), so `\"5C 5\"` or `\"5 CC\"` are rejected rather than half-read."
+}

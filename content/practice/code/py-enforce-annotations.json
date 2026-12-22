@@ -1,0 +1,52 @@
+{
+  "title": "A Decorator That Enforces Type Annotations",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/04-decorators/README.md",
+  "description": "Bind the call to the signature, check each annotated argument and the return value, and keep the original function metadata.",
+  "related": [
+    {
+      "slug": "python-decorators-and-closures",
+      "why": "The same wrapper shape."
+    },
+    {
+      "slug": "clamp-value",
+      "why": "A function that checks its inputs."
+    }
+  ],
+  "statement": "Python does not enforce annotations; write `enforce_types` that does, for plain classes.\n\nUse `inspect.signature(func)` and `sig.bind(*args, **kwargs)` (a call that does not fit the signature raises `TypeError` there, as usual).\n\n- For every **bound** argument whose parameter is annotated with a class (`int`, `str`, `list`, your own class...), check it with `isinstance`; on failure raise `TypeError(\"<name> must be <class>, got <type of value>\")`, for example `x must be int, got str`.\n- `bool` is **not** accepted where `int` or `float` is annotated, and an `int` **is** accepted where `float` is annotated.\n- Annotations that are not classes (strings, `typing` generics, `list[int]`) and unannotated parameters are not checked; defaults that were not passed are not checked; `*args` and `**kwargs` are not checked.\n- After the call, check the result against the return annotation the same way: `TypeError(\"return must be <class>, got <type>\")`. A return annotation of `None` means the result must be `None`.\n- Keep `__name__` and `__doc__`.\n\n**Example**\n\n```python\n@enforce_types\ndef double(x: int) -> int: return x * 2\ndouble(\"a\")    # TypeError: x must be int, got str\n```",
+  "starter": "import functools\nimport inspect\n\n\ndef enforce_types(func):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef message(call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except TypeError as error:\n        return str(error)\n    return None\n@enforce_types\ndef double(x: int) -> int:\n    \"\"\"Double it.\"\"\"\n    return x * 2",
+    "assert double(4) == 8 and double.__name__ == \"double\" and double.__doc__ == \"Double it.\"",
+    "assert message(double, \"a\") == \"x must be int, got str\"",
+    "assert message(double, 2.5) == \"x must be int, got float\"",
+    "assert message(double, True) == \"x must be int, got bool\"",
+    "assert message(double, x=None) == \"x must be int, got NoneType\"",
+    "assert raises(TypeError, double) and raises(TypeError, double, 1, 2) and raises(TypeError, lambda: double(y=1))",
+    "@enforce_types\ndef scale(v: float, k: float = 1.0) -> float:\n    return v * k",
+    "assert scale(2) == 2 and scale(2, 3) == 6 and scale(1.5, k=2) == 3.0",
+    "assert message(scale, True) == \"v must be float, got bool\" and message(scale, 1, \"2\") == \"k must be float, got str\"",
+    "@enforce_types\ndef mixed(a, b: str, *rest: int, flag: bool = False, **opts: str) -> str:\n    return b",
+    "assert mixed(1, \"x\", 1, 2, flag=True, extra=object()) == \"x\" and mixed(object(), \"y\") == \"y\"",
+    "assert message(mixed, 1, 2) == \"b must be str, got int\" and message(mixed, 1, \"x\", flag=1) == \"flag must be bool, got int\"",
+    "@enforce_types\ndef bad_return(x: int) -> int:\n    return str(x)",
+    "assert message(bad_return, 1) == \"return must be int, got str\"",
+    "@enforce_types\ndef nothing(x) -> None:\n    return x",
+    "assert nothing(None) is None and message(nothing, 3) == \"return must be NoneType, got int\"",
+    "@enforce_types\ndef skipped(items: list[int], name: \"str\" = 5, other: \"Undefined\" = None):\n    return items",
+    "assert skipped([\"not\", \"ints\"]) == [\"not\", \"ints\"] and skipped([1], name=3) == [1]",
+    "class Point:\n    pass\nclass Sub(Point):\n    pass\n@enforce_types\ndef where(p: Point) -> Point:\n    return p\ns = Sub()",
+    "assert where(s) is s and message(where, 3) == \"p must be Point, got int\"",
+    "calls = []\n@enforce_types\ndef lazy(x: int = \"default-not-checked\"):\n    calls.append(x)\n    return x",
+    "assert lazy() == \"default-not-checked\" and lazy(2) == 2 and calls == [\"default-not-checked\", 2]",
+    "assert message(lazy, \"no\") == \"x must be int, got str\" and calls == [\"default-not-checked\", 2]"
+  ],
+  "hints": [
+    "`bound = sig.bind(*args, **kwargs)`, then loop over `bound.arguments.items()`.",
+    "Write one `_check(label, value, annotation)` and use it for arguments and for the result.",
+    "Reject `True`/`False` for `int` and `float` before calling `isinstance`; accept an `int` for `float`."
+  ],
+  "solution": "import functools\nimport inspect\n\n\ndef _check(label, value, annotation):\n    if annotation is None:\n        annotation = type(None)\n    if not isinstance(annotation, type) or getattr(annotation, \"__origin__\", None) is not None:\n        return\n    if annotation in (int, float) and type(value) is bool:\n        ok = False\n    elif annotation is float and type(value) is int:\n        ok = True\n    else:\n        ok = isinstance(value, annotation)\n    if not ok:\n        raise TypeError(label + \" must be \" + annotation.__name__ + \", got \" + type(value).__name__)\n\n\ndef enforce_types(func):\n    sig = inspect.signature(func)\n\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        bound = sig.bind(*args, **kwargs)\n        for name, value in bound.arguments.items():\n            param = sig.parameters[name]\n            if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):\n                continue\n            if param.annotation is not param.empty:\n                _check(name, value, param.annotation)\n        result = func(*args, **kwargs)\n        if sig.return_annotation is not sig.empty:\n            _check(\"return\", result, sig.return_annotation)\n        return result\n\n    return wrapper\n",
+  "explanation": "`sig.bind` does the hard part: it turns `(args, kwargs)` into a name-to-value mapping and raises the same `TypeError` Python would for a bad call. `bound.arguments` holds **only what the caller passed**, which is why defaults are never checked (a default of `\"default-not-checked\"` on an `int` parameter is allowed to exist).\n\nTwo traps are in the rules. `bool` is a subclass of `int`, so `isinstance(True, int)` is true and needs a special case. And `float` annotations conventionally accept an `int`, as type checkers do. Annotations such as `list[int]` are not classes you can pass to `isinstance`, so they are skipped here; a real library walks them."
+}

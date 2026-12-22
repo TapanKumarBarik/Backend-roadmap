@@ -1,0 +1,42 @@
+{
+  "title": "Which Names Point at the Same Object?",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/01-how-python-runs-your-code/README.md",
+  "description": "Given a namespace, group the names that are bound to one and the same object, the way a variable is a name and not a box.",
+  "related": [
+    {
+      "slug": "count-distinct-objects",
+      "why": "Identity versus equality."
+    },
+    {
+      "slug": "make-counter",
+      "why": "Names and the objects they keep alive."
+    }
+  ],
+  "statement": "A variable in Python is a **name bound to an object**. Write `alias_groups(namespace)`: `namespace` is a dict from name to value. Return the names that share one object (same `id`, not merely equal) as a list of groups.\n\n- every group is a list of names sorted alphabetically, and has **two or more** names;\n- the groups are sorted by their first name;\n- names that start with an underscore are ignored;\n- two equal but different objects (`[1]` and `[1]`) are **not** aliases;\n- if `namespace` is not a `dict`, raise `TypeError`.\n\n**Example**\n\n```python\na = [1]\nalias_groups({\"a\": a, \"b\": a, \"c\": [1]})   # [['a', 'b']]\n```",
+  "starter": "def alias_groups(namespace):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\na = [1]\nb = {\"k\": 1}\no = object()",
+    "assert alias_groups({\"a\": a, \"b\": a, \"c\": [1]}) == [[\"a\", \"b\"]]",
+    "assert alias_groups({}) == [] and alias_groups({\"a\": a, \"b\": [1]}) == []",
+    "assert alias_groups({\"z\": a, \"y\": a, \"x\": a}) == [[\"x\", \"y\", \"z\"]]",
+    "assert alias_groups({\"q\": b, \"p\": b, \"m\": a, \"n\": a}) == [[\"m\", \"n\"], [\"p\", \"q\"]]",
+    "assert alias_groups({\"d\": b, \"c\": b, \"b\": a, \"a\": a}) == [[\"a\", \"b\"], [\"c\", \"d\"]]",
+    "assert alias_groups({\"a\": a, \"z\": a, \"b\": b, \"c\": b}) == [[\"a\", \"z\"], [\"b\", \"c\"]]",
+    "assert alias_groups({\"_hidden\": o, \"_other\": o, \"a\": o}) == []",
+    "assert alias_groups({\"_hidden\": o, \"a\": o, \"b\": o}) == [[\"a\", \"b\"]]",
+    "assert alias_groups({\"n1\": None, \"n2\": None}) == [[\"n1\", \"n2\"]]",
+    "assert alias_groups({\"s1\": [1, 2], \"s2\": [1, 2], \"s3\": [1, 2]}) == []",
+    "copy = list(a)",
+    "assert alias_groups({\"a\": a, \"copy\": copy, \"same\": a}) == [[\"a\", \"same\"]]",
+    "assert raises(TypeError, alias_groups, [(\"a\", 1)]) and raises(TypeError, alias_groups, None)"
+  ],
+  "hints": [
+    "Use `id(value)` as a dict key and collect the names under it.",
+    "Skip names that start with `_` before grouping, and keep groups of two or more.",
+    "Sort the names in each group, then sort the groups by their first name."
+  ],
+  "solution": "def alias_groups(namespace):\n    if not isinstance(namespace, dict):\n        raise TypeError(\"namespace must be a dict\")\n    by_id = {}\n    for name, value in namespace.items():\n        if name.startswith(\"_\"):\n            continue\n        by_id.setdefault(id(value), []).append(name)\n    groups = [sorted(names) for names in by_id.values() if len(names) > 1]\n    return sorted(groups, key=lambda g: g[0])\n",
+  "explanation": "`id(obj)` is the identity of the object, so grouping names by `id` shows the aliases directly. `==` would be wrong: two separate lists with the same items are equal but not aliases, and changing one does not change the other.\n\nThis is the picture behind \"`b = a` copies nothing\": the namespace is a dict from names to objects, and assignment only adds another key that points at the same object."
+}

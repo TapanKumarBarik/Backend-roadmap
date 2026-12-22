@@ -1,0 +1,59 @@
+{
+  "title": "A Store With Snapshots That Never Change",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/02-mutability-identity-and-copying/README.md",
+  "description": "Build a key-value store with commit and rollback where a later change to a stored list cannot reach back into an old snapshot.",
+  "related": [
+    {
+      "slug": "independent-settings",
+      "why": "Same need: a copy must not leak back."
+    },
+    {
+      "slug": "lld-config-builder",
+      "why": "Another object that guards its own state."
+    }
+  ],
+  "statement": "Write `VersionedStore`. Values can be lists, dicts and so on, and a snapshot must never be affected by what happens after it was taken.\n\n- `set(key, value)` stores a value; `get(key)` returns the **live** value (so `get(\"tags\").append(...)` changes the store); a missing key raises `KeyError`.\n- `commit()` takes a snapshot of the whole store and returns its version number: 1, 2, 3...\n- `snapshot(version)` returns a **copy** of what was committed (changing it changes nothing); an unknown version (anything that is not a number returned by `commit`, so `0`, `\"1\"` and `True` too) raises `ValueError`.\n- `rollback(version=None)` replaces the live data with a copy of that snapshot (the latest when `version` is `None`) and keeps all snapshots; with no commit yet, or an unknown version, raise `ValueError`.\n- `versions()` returns the list of version numbers.\n\nUse `copy.deepcopy`.\n\n**Example**\n\n```python\ns = VersionedStore(); s.set(\"t\", [1]); s.commit()\ns.get(\"t\").append(2); s.rollback(); s.get(\"t\")   # [1]\n```",
+  "starter": "import copy\n\n\nclass VersionedStore:\n    def __init__(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = VersionedStore()",
+    "assert s.versions() == [] and raises(KeyError, s.get, \"t\")",
+    "s.set(\"t\", [1])\ns.set(\"n\", 5)",
+    "assert s.commit() == 1 and s.versions() == [1]",
+    "s.get(\"t\").append(2)\ns.set(\"n\", 6)",
+    "assert s.commit() == 2 and s.versions() == [1, 2]",
+    "assert s.snapshot(1) == {\"t\": [1], \"n\": 5} and s.snapshot(2) == {\"t\": [1, 2], \"n\": 6}",
+    "snap = s.snapshot(1)\nsnap[\"t\"].append(99)\nsnap[\"new\"] = 1",
+    "assert s.snapshot(1) == {\"t\": [1], \"n\": 5}",
+    "s.get(\"t\").append(3)",
+    "assert s.snapshot(2) == {\"t\": [1, 2], \"n\": 6}",
+    "s.rollback(1)",
+    "assert s.get(\"t\") == [1] and s.get(\"n\") == 5 and s.versions() == [1, 2]",
+    "s.get(\"t\").append(\"after\")",
+    "assert s.snapshot(1) == {\"t\": [1], \"n\": 5}",
+    "s.rollback()",
+    "assert s.get(\"t\") == [1, 2] and s.get(\"n\") == 6",
+    "s.rollback(1)\ns.set(\"only_live\", 1)",
+    "assert raises(KeyError, s.get, \"missing\") and s.get(\"only_live\") == 1",
+    "s.rollback(2)",
+    "assert raises(KeyError, s.get, \"only_live\")",
+    "assert raises(ValueError, s.snapshot, True) and raises(ValueError, s.snapshot, \"1\") and raises(ValueError, s.snapshot, 0) and raises(ValueError, s.snapshot, 3) and raises(ValueError, s.rollback, 7)",
+    "assert raises(ValueError, VersionedStore().rollback)",
+    "fresh = VersionedStore()\nfresh.set(\"a\", {\"x\": [1]})",
+    "assert fresh.commit() == 1",
+    "fresh.get(\"a\")[\"x\"].append(2)\nfresh.set(\"a2\", 0)",
+    "assert fresh.commit() == 2 and fresh.snapshot(1) == {\"a\": {\"x\": [1]}} and fresh.snapshot(2)[\"a\"] == {\"x\": [1, 2]}",
+    "orig = [0]\nfresh.set(\"o\", orig)\nfresh.commit()\norig.append(1)",
+    "assert fresh.snapshot(3)[\"o\"] == [0] and fresh.get(\"o\") == [0, 1]",
+    "other = VersionedStore()",
+    "assert other.versions() == [] and other.commit() == 1 and raises(KeyError, other.get, \"a\")"
+  ],
+  "hints": [
+    "Keep a list of snapshots; the version number is the position plus one.",
+    "Use `copy.deepcopy` when you commit, when you hand a snapshot out, and when you roll back.",
+    "Check the version in one helper so `snapshot` and `rollback` give the same error."
+  ],
+  "solution": "import copy\n\n\nclass VersionedStore:\n    def __init__(self):\n        self._data = {}\n        self._snapshots = []\n\n    def set(self, key, value):\n        self._data[key] = value\n\n    def get(self, key):\n        return self._data[key]\n\n    def commit(self):\n        self._snapshots.append(copy.deepcopy(self._data))\n        return len(self._snapshots)\n\n    def snapshot(self, version):\n        return copy.deepcopy(self._snapshots[self._index(version)])\n\n    def rollback(self, version=None):\n        if version is None:\n            if not self._snapshots:\n                raise ValueError(\"nothing was committed yet\")\n            version = len(self._snapshots)\n        self._data = copy.deepcopy(self._snapshots[self._index(version)])\n\n    def versions(self):\n        return list(range(1, len(self._snapshots) + 1))\n\n    def _index(self, version):\n        if type(version) is not int or not 1 <= version <= len(self._snapshots):\n            raise ValueError(\"unknown version\")\n        return version - 1\n",
+  "explanation": "Three copies are needed, and each one closes a different leak. `commit` copies **in**, so editing a list after the commit does not reach the snapshot. `snapshot` copies **out**, so a caller cannot edit the history. `rollback` copies **back**, so the live data and the snapshot are separate objects again; without it, the next change after a rollback would rewrite the old version.\n\n`get` returns the live object on purpose: the lecture's point is that a name and a store entry are the same object until somebody copies."
+}

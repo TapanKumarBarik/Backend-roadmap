@@ -1,0 +1,55 @@
+{
+  "title": "Write copy.deepcopy for Lists, Dicts, Sets and Tuples",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/02-mutability-identity-and-copying/README.md",
+  "description": "Copy a nested structure so nothing mutable is shared with the original, keep shared references shared, and survive a list that contains itself.",
+  "related": [
+    {
+      "slug": "independent-settings",
+      "why": "The simple case: copy so settings do not leak."
+    },
+    {
+      "slug": "immutable-client-options",
+      "why": "The other answer: make it so it cannot change."
+    }
+  ],
+  "statement": "Write `deep_copy(obj)` for `list`, `dict`, `set` and `tuple` (without using the `copy` module).\n\n- `int`, `float`, `complex`, `bool`, `str`, `bytes`, `None` and `range` are immutable: return the **same** object.\n- A new `list`, `dict` or `set` is built, and everything inside is copied the same way (dict keys and set members too).\n- A `tuple` is copied element by element, **but if nothing inside it needed copying, return the very same tuple** (a tuple of numbers has nothing to protect).\n- **Shared references stay shared**: if the original holds one list twice, the copy holds one (new) list twice.\n- **Cycles work**: a list that contains itself copies to a new list that contains itself.\n- Any other type raises `TypeError`.\n\n**Example**\n\n```python\nx = [1]\nc = deep_copy([x, x])\nc[0] is c[1] and c[0] is not x    # True\n```",
+  "starter": "def deep_copy(obj):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfor atom in (1, 2.5, \"s\", b\"b\", None, True, 3j, range(3), \"\", 10**30):\n    assert deep_copy(atom) is atom\norig = [1, [2, 3], {\"k\": [4]}]\nc = deep_copy(orig)",
+    "assert c == orig and c is not orig and c[1] is not orig[1] and c[2] is not orig[2] and c[2][\"k\"] is not orig[2][\"k\"]",
+    "c[1].append(9)\nc[2][\"k\"].append(9)",
+    "assert orig == [1, [2, 3], {\"k\": [4]}]",
+    "x = [1]\nd = deep_copy([x, x, {\"a\": x}])",
+    "assert d[0] is d[1] and d[0] is not x and d[2][\"a\"] is d[0]",
+    "cyc = []\ncyc.append(cyc)\ncyc.append(1)\ncc = deep_copy(cyc)",
+    "assert cc is not cyc and cc[0] is cc and cc[1] == 1",
+    "dd = {}\ndd[\"me\"] = dd\nd2 = deep_copy(dd)",
+    "assert d2 is not dd and d2[\"me\"] is d2",
+    "t = (1, 2, \"x\")",
+    "assert deep_copy(t) is t and deep_copy(()) == ()",
+    "nested = (1, (2, 3))",
+    "assert deep_copy(nested) is nested",
+    "mixed = (1, [2])\nm = deep_copy(mixed)",
+    "assert m == mixed and m is not mixed and m[1] is not mixed[1] and type(m) is tuple",
+    "s = {1, (2, 3), \"z\"}\ns2 = deep_copy(s)",
+    "assert s2 == s and s2 is not s and type(s2) is set",
+    "key = (1, 2)\ndk = deep_copy({key: [1]})",
+    "assert dk == {key: [1]} and dk[key] is not None and list(dk)[0] is key",
+    "tt = (1, [2])\nct = deep_copy([tt, tt])",
+    "assert ct[0] is ct[1] and ct[0] is not tt and ct[0][1] is not tt[1]",
+    "src = [1]",
+    "assert deep_copy(src) is not deep_copy(src)",
+    "class MyList(list):\n    pass\nlst = [1, 2, 3]",
+    "assert deep_copy(lst) == lst and deep_copy(lst) is not lst and deep_copy([]) == [] and deep_copy({}) == {} and deep_copy(set()) == set()",
+    "assert raises(TypeError, deep_copy, MyList([1])) and raises(TypeError, deep_copy, object()) and raises(TypeError, deep_copy, [object()]) and raises(TypeError, deep_copy, lambda: 1)"
+  ],
+  "hints": [
+    "Keep a dict from `id(original)` to the copy, and look in it first.",
+    "Put the new list or dict in the memo before filling it; that is what lets a cycle end.",
+    "For a tuple, copy the items, and return the original tuple when every item came back as the same object."
+  ],
+  "solution": "_ATOMS = (int, float, complex, str, bytes, bool, type(None), range)\n\n\ndef _copy(obj, memo):\n    if isinstance(obj, _ATOMS):\n        return obj\n    key = id(obj)\n    if key in memo:\n        return memo[key]\n    kind = type(obj)\n    if kind is list:\n        new = []\n        memo[key] = new\n        for item in obj:\n            new.append(_copy(item, memo))\n        return new\n    if kind is dict:\n        new = {}\n        memo[key] = new\n        for k, v in obj.items():\n            new[_copy(k, memo)] = _copy(v, memo)\n        return new\n    if kind is set:\n        new = set()\n        memo[key] = new\n        for item in obj:\n            new.add(_copy(item, memo))\n        return new\n    if kind is tuple:\n        items = [_copy(item, memo) for item in obj]\n        if all(a is b for a, b in zip(items, obj)):\n            new = obj\n        else:\n            new = tuple(items)\n        memo[key] = new\n        return new\n    raise TypeError(\"cannot copy \" + kind.__name__)\n\n\ndef deep_copy(obj):\n    return _copy(obj, {})\n",
+  "explanation": "Three details make a deep copy more than \"recurse on everything\".\n\n**The memo** (a dict from `id` of the original to its copy) does two jobs: a reference used twice is copied once, so the copy keeps the same sharing as the original, and a structure that contains itself finds its own half-built copy in the memo instead of recursing forever. The new container is stored in the memo **before** its items are copied, which is what breaks the cycle.\n\n**Immutable things are not copied.** Copying `5` or `\"s\"` would only waste memory, and a tuple whose items did not change can be returned as it is, exactly as `copy.deepcopy` does."
+}

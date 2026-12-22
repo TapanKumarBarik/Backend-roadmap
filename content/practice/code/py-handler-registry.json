@@ -1,0 +1,52 @@
+{
+  "title": "A Registry Decorator That Returns the Function Unchanged",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/04-decorators/README.md",
+  "description": "Register functions by name at definition time, with a decorator that works bare, with a name, or with replace=True.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "A registry of interchangeable behaviours."
+    },
+    {
+      "slug": "lld-text-decorators",
+      "why": "Decorating without changing the callable."
+    }
+  ],
+  "statement": "Write `Registry`: a decorator that **records** a function and gives it back untouched.\n\n- `register` works three ways: `@reg.register` (name is the function's `__name__`), `@reg.register()` and `@reg.register(\"name\")`, and takes `replace=False` as a keyword. In every case it returns the **very same function object**.\n- Registering a name that exists raises `ValueError`, unless `replace=True`. A name must be a non-empty string (`ValueError`); a thing that is not callable raises `TypeError`.\n- `get(name)` returns the function (`KeyError` if unknown); `call(name, *args, **kwargs)` calls it; `names()` returns the sorted names; `in` and `len` work; `unregister(name)` removes one (`KeyError` if unknown).\n- Registration happens when the `def` is executed, not when the function is called.\n\n**Example**\n\n```python\nreg = Registry()\n@reg.register(\"hi\")\ndef greet(): return \"hello\"\nreg.call(\"hi\")    # 'hello'\n```",
+  "starter": "class Registry:\n    def __init__(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nreg = Registry()",
+    "assert len(reg) == 0 and reg.names() == []",
+    "@reg.register\ndef alpha():\n    return \"a\"\n@reg.register()\ndef beta(x=1):\n    return x\n@reg.register(\"gamma-name\")\ndef gamma(x, y):\n    return x + y",
+    "assert alpha() == \"a\" and beta(5) == 5 and gamma.__name__ == \"gamma\"",
+    "assert reg.names() == [\"alpha\", \"beta\", \"gamma-name\"] and len(reg) == 3",
+    "assert \"alpha\" in reg and \"gamma-name\" in reg and \"gamma\" not in reg",
+    "assert reg.get(\"alpha\") is alpha and reg.get(\"gamma-name\") is gamma",
+    "assert reg.call(\"gamma-name\", 1, y=2) == 3 and reg.call(\"beta\") == 1",
+    "assert raises(KeyError, reg.get, \"nope\") and raises(KeyError, reg.call, \"nope\") and raises(KeyError, reg.unregister, \"nope\")",
+    "def dup():\n    @reg.register(\"alpha\")\n    def other():\n        return \"other\"",
+    "assert raises(ValueError, dup) and reg.get(\"alpha\") is alpha",
+    "@reg.register(\"alpha\", replace=True)\ndef newer():\n    return \"new\"",
+    "assert reg.get(\"alpha\") is newer and reg.call(\"alpha\") == \"new\" and len(reg) == 3",
+    "assert raises(ValueError, reg.register, \"\") and raises(ValueError, reg.register, 5) and raises(ValueError, reg.register, \"  \")",
+    "assert raises(TypeError, reg.register(\"x\"), 42) and raises(TypeError, reg.register(\"x\"), \"text\") and \"x\" not in reg",
+    "reg.unregister(\"beta\")",
+    "assert \"beta\" not in reg and reg.names() == [\"alpha\", \"gamma-name\"] and len(reg) == 2",
+    "order = []\nother_reg = Registry()\norder.append(\"before\")\n@other_reg.register(\"first\")\ndef first():\n    order.append(\"called\")\norder.append(\"after-def\")",
+    "assert order == [\"before\", \"after-def\"] and \"first\" in other_reg",
+    "other_reg.call(\"first\")",
+    "assert order == [\"before\", \"after-def\", \"called\"] and \"alpha\" not in other_reg",
+    "class K:\n    def m(self):\n        return 1\nr2 = Registry()\nm = r2.register(\"meth\")(K.m)",
+    "assert m is K.m and r2.call(\"meth\", K()) == 1",
+    "assert len(r2) == 1"
+  ],
+  "hints": [
+    "If the first argument is callable, the decorator was used without parentheses: register it right away.",
+    "Return the original function from the decorator; do not build a wrapper.",
+    "Check for a duplicate name before storing, and let `replace=True` skip that check."
+  ],
+  "solution": "class Registry:\n    def __init__(self):\n        self._items = {}\n\n    def register(self, name=None, *, replace=False):\n        if callable(name):\n            return self._add(name.__name__, name, replace)\n        if name is not None and (type(name) is not str or not name.strip()):\n            raise ValueError(\"a name must be a non-empty string\")\n\n        def decorator(func):\n            return self._add(name if name is not None else getattr(func, \"__name__\", None), func, replace)\n\n        return decorator\n\n    def _add(self, name, func, replace):\n        if not callable(func):\n            raise TypeError(\"only callables can be registered\")\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"a name must be a non-empty string\")\n        if name in self._items and not replace:\n            raise ValueError(\"already registered: \" + name)\n        self._items[name] = func\n        return func\n\n    def get(self, name):\n        return self._items[name]\n\n    def call(self, name, *args, **kwargs):\n        return self._items[name](*args, **kwargs)\n\n    def unregister(self, name):\n        del self._items[name]\n\n    def names(self):\n        return sorted(self._items)\n\n    def __contains__(self, name):\n        return name in self._items\n\n    def __len__(self):\n        return len(self._items)\n",
+  "explanation": "A registration decorator is the simplest decorator because it **does not wrap**: it stores the function and returns the same object, so the function stays directly callable, keeps its own name and is easy to test. That is why `_add` returns `func`.\n\nThe `callable(name)` test at the top of `register` is how one name serves `@reg.register` (Python passes the function as the first argument) and `@reg.register(\"x\")` (a string comes first). Registration runs when the `def` statement is executed, which is exactly the \"decoration happens at definition time\" fact from the lecture."
+}

@@ -1,0 +1,73 @@
+{
+  "title": "A Sparse List That Acts Like a Built-in Sequence",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/07-dunder-methods-and-the-data-model/README.md",
+  "description": "Implement len, indexing with negatives and slices, item assignment, iteration, in, bool and == so a mostly-default list stores only the cells that differ.",
+  "related": [
+    {
+      "slug": "lld-polynomial",
+      "why": "Another class that stores only what matters."
+    },
+    {
+      "slug": "oop-money-operators",
+      "why": "More of the data model: operators on your own class."
+    }
+  ],
+  "statement": "Write `SparseList(size, default=0)`: a list of fixed `size` that stores **only** the cells whose value differs from `default`.\n\n- `size` is an `int` of at least 0 (`bool` not allowed): else `ValueError`.\n- `len(s)` is `size`. `s[i]` accepts negative indexes and raises `IndexError` outside `-size..size-1`; a non-int, non-slice index raises `TypeError`. `s[a:b:c]` returns a plain **list** of the values, as a list would.\n- `s[i] = value` stores the value (assigning `default` removes the cell from storage). Slice assignment raises `TypeError`. `del s[i]` sets the cell back to the default.\n- `iter(s)` yields all `size` values in order; `value in s` works (including the default, when at least one cell holds it).\n- `s.stored()` is the number of cells kept in storage.\n- `bool(s)` is `True` when at least one cell differs from the default (it is **not** based on `len`).\n- `s == other` is `True` for another `SparseList` or a `list` that has the same values in the same order; other types compare unequal. Unhashable.\n- `repr(s)` is `SparseList(size=5, {1: 7, 3: 2})` with the stored cells in index order, and `{}` when there are none.\n\n**Example**\n\n```python\ns = SparseList(5); s[3] = 9\nlist(s), s.stored(), s[-2]    # ([0, 0, 0, 9, 0], 1, 9)\n```",
+  "starter": "class SparseList:\n    def __init__(self, size, default=0):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = SparseList(5)",
+    "assert len(s) == 5 and s.stored() == 0 and not s and list(s) == [0, 0, 0, 0, 0] and repr(s) == \"SparseList(size=5, {})\"",
+    "s[3] = 9\ns[1] = 7",
+    "assert s[3] == 9 and s[-2] == 9 and s[0] == 0 and s[-5] == 0 and s[1] == 7 and s[-4] == 7",
+    "assert s.stored() == 2 and bool(s) is True and list(s) == [0, 7, 0, 9, 0] and repr(s) == \"SparseList(size=5, {1: 7, 3: 9})\"",
+    "s[-1] = 4",
+    "assert list(s) == [0, 7, 0, 9, 4] and s.stored() == 3",
+    "s[1] = 0",
+    "assert s.stored() == 2 and list(s) == [0, 0, 0, 9, 4] and repr(s) == \"SparseList(size=5, {3: 9, 4: 4})\"",
+    "del s[3]",
+    "assert list(s) == [0, 0, 0, 0, 4] and s.stored() == 1",
+    "assert s[1:4] == [0, 0, 0] and s[::-1] == [4, 0, 0, 0, 0] and s[::2] == [0, 0, 4] and s[3:] == [0, 4] and s[10:] == [] and type(s[1:3]) is list",
+    "for bad in (5, -6, 100):\n    assert raises(IndexError, s.__getitem__, bad), bad",
+    "assert raises(IndexError, s.__setitem__, 5, 1) and raises(IndexError, s.__setitem__, -6, 1) and raises(IndexError, s.__delitem__, 5)",
+    "assert raises(TypeError, s.__getitem__, \"a\") and raises(TypeError, s.__getitem__, 1.5) and raises(TypeError, s.__getitem__, None) and raises(TypeError, s.__setitem__, slice(0, 2), [1, 2]) and raises(TypeError, s.__setitem__, \"a\", 1)",
+    "assert 4 in s and 0 in s and 7 not in s and 99 not in s",
+    "t10 = SparseList(10)\nt10[2] = 7",
+    "assert 7 in t10 and 2 not in t10 and 0 in t10",
+    "del t10[0]\ndel t10[9]",
+    "assert t10.stored() == 1 and list(t10)[2] == 7",
+    "big = SparseList(2, default=int(\"1000\"))\nbig[0] = int(\"1000\")\nbig[1] = int(\"999\") + 1",
+    "assert big.stored() == 0 and not big",
+    "word = SparseList(3, default=\"x\")\nword[1] = \"y\"",
+    "assert repr(word) == \"SparseList(size=3, {1: 'y'})\"",
+    "ones = SparseList(2, default=1)\nother_ones = SparseList(2)\nother_ones[0] = 1\nother_ones[1] = 1",
+    "assert ones == other_ones and other_ones == ones and ones == [1, 1]",
+    "full = SparseList(2)\nfull[0] = 1\nfull[1] = 2",
+    "assert 0 not in full and 1 in full and list(full) == [1, 2]",
+    "assert SparseList(3, default=\"x\")[1] == \"x\" and list(SparseList(2, default=None)) == [None, None] and not SparseList(2, default=None)",
+    "d = SparseList(3, default=-1)\nd[1] = 5",
+    "assert list(d) == [-1, 5, -1] and d.stored() == 1 and repr(d) == \"SparseList(size=3, {1: 5})\" and -1 in d",
+    "d[1] = -1",
+    "assert d.stored() == 0 and not d",
+    "assert SparseList(0).stored() == 0 and len(SparseList(0)) == 0 and list(SparseList(0)) == [] and not SparseList(0) and 0 not in SparseList(0)",
+    "assert raises(IndexError, SparseList(0).__getitem__, 0)",
+    "a, b = SparseList(3), SparseList(3)\na[1] = 1\nb[1] = 1",
+    "assert a == b and not (a != b) and a == [0, 1, 0] and a != [0, 1] and a != [0, 1, 1] and a != \"abc\" and a != 5 and a != SparseList(4)",
+    "b[2] = 3",
+    "assert a != b and b != [0, 1, 0]",
+    "assert a.__eq__(\"abc\") is NotImplemented and a.__eq__(5) is NotImplemented and a.__eq__(None) is NotImplemented",
+    "assert SparseList(2, default=1) == [1, 1] and SparseList(2, default=1) == SparseList(2, default=1)",
+    "try:\n    hash(a)\n    raise AssertionError(\"hashable\")\nexcept TypeError:\n    pass\nfor bad in (-1, 1.5, \"3\", None, True):\n    assert raises(ValueError, SparseList, bad), bad\nit = iter(a)",
+    "assert next(it) == 0 and next(it) == 1 and list(it) == [0]",
+    "assert sum(a) == 1 and max(a) == 1 and list(reversed(a)) == [0, 1, 0] and sorted(SparseList(3)) == [0, 0, 0]",
+    "assert [x for x in SparseList(2, default=\"z\")] == [\"z\", \"z\"]"
+  ],
+  "hints": [
+    "Keep a dict from index to value and a `default`; `dict.get(k, default)` reads a cell.",
+    "Turn a negative index into a real one with `i % size` after checking the range.",
+    "`range(*slice_obj.indices(size))` gives the positions for a slice."
+  ],
+  "solution": "class SparseList:\n    def __init__(self, size, default=0):\n        if type(size) is not int or size < 0:\n            raise ValueError(\"size must be an int of at least 0\")\n        self._size = size\n        self._default = default\n        self._cells = {}\n\n    def __len__(self):\n        return self._size\n\n    def _index(self, i):\n        if type(i) is not int:\n            raise TypeError(\"an index must be an int\")\n        if not -self._size <= i < self._size:\n            raise IndexError(\"index out of range\")\n        return i % self._size\n\n    def __getitem__(self, i):\n        if isinstance(i, slice):\n            return [self._cells.get(k, self._default) for k in range(*i.indices(self._size))]\n        return self._cells.get(self._index(i), self._default)\n\n    def __setitem__(self, i, value):\n        k = self._index(i)\n        if value == self._default:\n            self._cells.pop(k, None)\n        else:\n            self._cells[k] = value\n\n    def __delitem__(self, i):\n        self._cells.pop(self._index(i), None)\n\n    def __iter__(self):\n        for k in range(self._size):\n            yield self._cells.get(k, self._default)\n\n    def __contains__(self, value):\n        if value == self._default:\n            return len(self._cells) < self._size\n        return value in self._cells.values()\n\n    def stored(self):\n        return len(self._cells)\n\n    def __bool__(self):\n        return bool(self._cells)\n\n    def __eq__(self, other):\n        if isinstance(other, SparseList):\n            return list(self) == list(other)\n        if isinstance(other, list):\n            return list(self) == other\n        return NotImplemented\n\n    __hash__ = None\n\n    def __repr__(self):\n        cells = \", \".join(str(k) + \": \" + repr(v) for k, v in sorted(self._cells.items()))\n        return \"SparseList(size=\" + str(self._size) + \", {\" + cells + \"})\"\n",
+  "explanation": "Every one of these is Python calling a method **on the type**: `len(s)` is `type(s).__len__(s)`, `s[-2]` is `__getitem__(-2)`, and `x in s` is `__contains__`. A class that defines only `__getitem__` and `__len__` is already iterable and reversible through the old sequence protocol; here `__iter__` is written out so that it does not call `__getitem__` for every cell.\n\nTwo lines are classic interview points. `__bool__` is separate from `__len__`: `bool(s)` would otherwise be `size > 0`, which is not what \"empty\" means for a sparse list. And a class that defines `__eq__` and not `__hash__` becomes unhashable; here that is made explicit with `__hash__ = None`, because the list can change. `slice.indices(size)` does the clamping and negative handling for you."
+}

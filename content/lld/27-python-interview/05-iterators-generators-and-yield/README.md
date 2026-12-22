@@ -1,17 +1,9 @@
-# Lesson 05: Iterators, Generators and `yield`
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 5 of 20**
 
-> **Prerequisites:** [Lesson 03: Functions and Closures](../03-functions-args-kwargs-closures-and-scope/README.md) · [Refresher: Decisions and loops](../../../learn/00-python-refresher/04-decisions-and-loops/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked "what's the iterator protocol?", "generator vs list?", or to process a huge file without loading it
+# 27.5 · Iterators, Generators and `yield`
 
-> [!NOTE]
-> **In one line:** An **iterable** produces an **iterator** via `__iter__`; an iterator yields values via `__next__` until `StopIteration`; a **generator** is the easy way to write one — a function with `yield` whose state is frozen between values — and it is lazy and single-use.
-
-> [!TIP]
-> **Golden rule:** If you only loop over the result once, use a generator (or generator expression) — `O(1)` memory. If you need to index, `len`, or loop twice, build a list. A generator is *exhausted* after one pass.
-
-> [!TIP]
-> **Try it:** Run the section 3 file (the second line of output, `[3, 2, 1] []`, is the exhausted-generator trap), then run the [generator lab](#try-it--generator-lab-runnable) below — 13 asserted probes for the follow-ups. Sketch the pipeline `read → filter → map → sink` as boxes in [LLD Studio](/tools/lld-studio/) — that's the Iterator/pipeline pattern.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.5 · 22 minutes** · Prerequisites: [27.3 · Functions and Closures](../03-functions-args-kwargs-closures-and-scope/README.md) and [Refresher: Decisions and loops](../../../learn/00-python-refresher/04-decisions-and-loops/README.md).
 
 > [!sixty]
 > 1. An **iterator** has `__next__` and raises `StopIteration` when done; an **iterable** has `__iter__`.
@@ -20,7 +12,22 @@
 > 4. `yield from` delegates to another iterable; generator expressions use `( ... )`.
 > 5. Use them to stream large data without building a list.
 
----
+## Roadmap
+
+An **iterable** produces an **iterator** via `__iter__`; an iterator yields values via `__next__` until `StopIteration`; a **generator** is the easy way to write one — a function with `yield` whose state is frozen between values — and it is lazy and single-use.
+
+After this lecture you will be able to:
+
+- explain the iterator protocol with `__iter__` and `__next__`
+- say what `yield` freezes and what a generator remembers
+- explain why a generator is exhausted after one pass
+- build a lazy pipeline that uses constant memory
+- know when a list is the better choice
+
+> [!key] **Golden rule:** If you only loop over the result once, use a generator (or generator expression) — `O(1)` memory. If you need to index, `len`, or loop twice, build a list. A generator is *exhausted* after one pass.
+
+> [!tip] **Try it:** Run the section 3 file (the second line of output, `[3, 2, 1] []`, is the exhausted-generator trap), then run the [generator lab](#try-it--generator-lab-runnable) below — 13 asserted probes for the follow-ups. Sketch the pipeline `read → filter → map → sink` as boxes in [LLD Studio](/tools/lld-studio/) — that's the Iterator/pipeline pattern.
+
 
 ## A puzzle: the function that paused
 
@@ -69,8 +76,6 @@ end
 Nothing prints when the generator is **created**; the body runs only on `next`. The first `next` prints `start` and returns `1`, the second prints `middle` and returns `2`. `list(g)` then runs the rest (`end`) and finds no more values, so it is `[]`, and a second `list(g)` is `[]` too: the generator is exhausted. `yield from` simply forwards values from another iterable.
 
 </details>
-
----
 
 ---
 
@@ -514,7 +519,13 @@ Traps      exhausted generators, errors surface late, StopIteration inside gen -
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Sliding Windows Over Any Iterable, Lazily](/practice/code/py-sliding-windows/):** Write a generator that yields fixed-size windows from a stream without loading it, and reports a bad size at the call, not at the first next().
+- **[An Iterable You Can Loop Over Twice](/practice/code/py-reusable-countdown/):** Separate the iterable (Countdown) from its iterator, so two loops and nested loops do not interfere with each other.
+- **[Merge Sorted Streams Lazily and Stably](/practice/code/py-merge-sorted-streams/):** Merge any number of already-sorted iterables, even endless ones, reading each source only when its next value is needed.
+
+More practice on the same ideas:
 
 - **[Lazy Generator Batching](/practice/code/python-generators-and-iterators/):** batch a stream lazily.
 - **[Paginated Iterator](/practice/code/paginated-iterator/):** fetch pages on demand.
@@ -523,9 +534,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: iterators, generators and yield](/practice/quiz/python-interview-iterators-generators/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can explain the iterator protocol with `__iter__` and `__next__`
+> - I can say what `yield` freezes and what a generator remembers
+> - I can explain why a generator is exhausted after one pass
+> - I can build a lazy pipeline that uses constant memory
+> - I can know when a list is the better choice
+
+## Go deeper on the site
+
+- [27.4 · Decorators](../04-decorators/README.md): the previous lecture
+- [27.6 · Classes — How an Object Is Made, Class Attributes and `__slots__`](../06-classes-init-new-and-slots/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -533,4 +555,6 @@ For more practice, take the full quiz set [Python interview: iterators, generato
 - [PEP 255: simple generators](https://peps.python.org/pep-0255/) · [PEP 380: `yield from`](https://peps.python.org/pep-0380/)
 - [`itertools` documentation](https://docs.python.org/3/library/itertools.html)
 
-Previous: [Decorators](../04-decorators/README.md) · Next: [Classes: How an Object Is Made](../06-classes-init-new-and-slots/README.md)
+## Next
+
+**[27.6 · Classes — How an Object Is Made, Class Attributes and `__slots__`](../06-classes-init-new-and-slots/README.md)**: how an object is made, and what `__slots__` saves.

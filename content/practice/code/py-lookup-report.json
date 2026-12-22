@@ -1,0 +1,54 @@
+{
+  "title": "Which Class Wins the Lookup? A Report on Overrides",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/08-inheritance-super-and-the-mro/README.md",
+  "description": "Walk the MRO to say which class provides an attribute, which definitions it hides, and which methods a class overrides.",
+  "related": [
+    {
+      "slug": "oop-multiple-inheritance-mro",
+      "why": "The walk order."
+    },
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "Class attribute lookup."
+    }
+  ],
+  "statement": "Write two functions that use `cls.__mro__`.\n\n`lookup_report(cls, name)` returns a tuple `(winner, hidden)`:\n\n- `winner` is the first class in the MRO whose **own** `__dict__` (`vars(klass)`) contains `name`, or `None` if no class defines it;\n- `hidden` is the list of the classes **after** the winner (in MRO order) that also define `name`: the definitions that are shadowed.\n\n`overridden_methods(cls)` returns the **sorted** list of names defined in `cls` itself that are **callable functions** (plain functions, `staticmethod`, `classmethod` or `property` all count as \"defined methods\"), do **not** start with `_`, and are also defined by at least one **other** class in the MRO.\n\nRaise `TypeError` if `cls` is not a class; `lookup_report` also needs `name` to be a string (`TypeError`).\n\n**Example**\n\n```python\nclass A: x = 1\nclass B(A): x = 2\nlookup_report(B, \"x\")    # (B, [A])\n```",
+  "starter": "def lookup_report(cls, name):\n    ...\n\n\ndef overridden_methods(cls):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass A:\n    x = 1\n    def run(self):\n        return \"A\"\n    def only_a(self):\n        return 1\n    @staticmethod\n    def make():\n        return \"A\"\n    @property\n    def size(self):\n        return 1\n    def _hidden(self):\n        return 0\nclass B(A):\n    x = 2\n    def run(self):\n        return \"B\"\n    def only_b(self):\n        return 2\n    @classmethod\n    def make(cls):\n        return \"B\"\n    @property\n    def size(self):\n        return 2\n    def _hidden(self):\n        return 1\nclass C(A):\n    def run(self):\n        return \"C\"\n    only_a = None\nclass D(B, C):\n    def run(self):\n        return \"D\"",
+    "assert lookup_report(A, \"x\") == (A, [])",
+    "assert lookup_report(B, \"x\") == (B, [A])",
+    "assert lookup_report(D, \"x\") == (B, [A])",
+    "assert lookup_report(D, \"run\") == (D, [B, C, A])",
+    "assert lookup_report(C, \"run\") == (C, [A])",
+    "assert lookup_report(D, \"only_a\") == (C, [A])",
+    "assert lookup_report(D, \"only_b\") == (B, [])",
+    "assert lookup_report(D, \"nothing\") == (None, []) and lookup_report(A, \"only_b\") == (None, [])",
+    "assert lookup_report(D, \"__init__\") == (object, []) and lookup_report(A, \"__str__\") == (object, [])",
+    "assert lookup_report(D, \"__doc__\") == (D, [B, C, A, object]) and lookup_report(object, \"__init__\") == (object, [])",
+    "assert lookup_report(D, \"size\") == (B, [A])",
+    "assert lookup_report(D, \"make\") == (B, [A])",
+    "assert overridden_methods(A) == [] and overridden_methods(B) == [\"make\", \"run\", \"size\"]",
+    "assert overridden_methods(C) == [\"run\"] and overridden_methods(D) == [\"run\"]",
+    "class E(A):\n    pass\nclass F(E):\n    data = 5\n    def other(self):\n        return 1",
+    "assert overridden_methods(E) == [] and overridden_methods(F) == [] and lookup_report(F, \"run\") == (A, []) and lookup_report(F, \"data\") == (F, [])",
+    "class G(F):\n    data = 6\n    def run(self):\n        return \"G\"\n    def __repr__(self):\n        return \"G\"\n    def __str__(self):\n        return \"g\"",
+    "assert overridden_methods(G) == [\"run\"] and lookup_report(G, \"data\") == (G, [F])",
+    "class H:\n    def run(self):\n        return \"H\"\nclass I(H, A):\n    pass\nclass J(I):\n    def run(self):\n        return \"J\"",
+    "assert lookup_report(J, \"run\") == (J, [H, A]) and overridden_methods(J) == [\"run\"]",
+    "assert [c.__name__ for c in J.__mro__] == [\"J\", \"I\", \"H\", \"A\", \"object\"]",
+    "assert raises(TypeError, lookup_report, 5, \"x\") and raises(TypeError, lookup_report, A(), \"x\") and raises(TypeError, lookup_report, A, 5) and raises(TypeError, lookup_report, A, None)",
+    "assert raises(TypeError, overridden_methods, A()) and raises(TypeError, overridden_methods, \"A\") and raises(TypeError, overridden_methods, None)",
+    "class K(A):\n    run = \"not a function\"\n    x = lambda self: 1\n    size = 3",
+    "assert overridden_methods(K) == [\"x\"]"
+  ],
+  "hints": [
+    "Loop over `cls.__mro__` and test `name in vars(klass)`.",
+    "The first hit is the winner; later hits go to `hidden`.",
+    "For overrides, skip names that start with `_` and values that are not functions, then look in `cls.__mro__[1:]`."
+  ],
+  "solution": "def _check(cls):\n    if not isinstance(cls, type):\n        raise TypeError(\"cls must be a class\")\n\n\ndef lookup_report(cls, name):\n    _check(cls)\n    if type(name) is not str:\n        raise TypeError(\"name must be a string\")\n    winner = None\n    hidden = []\n    for klass in cls.__mro__:\n        if name in vars(klass):\n            if winner is None:\n                winner = klass\n            else:\n                hidden.append(klass)\n    return (winner, hidden)\n\n\ndef _is_method(value):\n    return isinstance(value, (staticmethod, classmethod, property)) or callable(value)\n\n\ndef overridden_methods(cls):\n    _check(cls)\n    others = cls.__mro__[1:]\n    names = []\n    for name, value in vars(cls).items():\n        if name.startswith(\"_\") or not _is_method(value):\n            continue\n        if any(name in vars(other) for other in others):\n            names.append(name)\n    return sorted(names)\n",
+  "explanation": "Attribute lookup on a class is a walk down `cls.__mro__`, asking each class's **own** `__dict__` (`vars(klass)`), and the first hit wins. That is the entire story of overriding: a subclass entry is simply found earlier. `hidden` lists the later hits, which is exactly what `super()` can still reach.\n\nTwo traps are in the tests. `vars(klass)` is the class's own namespace, so an inherited name is not in it: asking `F` about `run` finds `A`, not `F`. And `callable()` is false for a `property`, `staticmethod` or `classmethod` object **sitting in the class dict** (before the descriptor protocol turns it into something else), which is why they are named explicitly."
+}

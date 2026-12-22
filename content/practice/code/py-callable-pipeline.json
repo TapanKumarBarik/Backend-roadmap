@@ -1,0 +1,60 @@
+{
+  "title": "A Pipeline Built With | and Called Like a Function",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/07-dunder-methods-and-the-data-model/README.md",
+  "description": "Make a class whose objects compose with the | operator (on either side), are called like functions, and behave like a small sequence of stages.",
+  "related": [
+    {
+      "slug": "python-pattern-chain-middleware",
+      "why": "Stages run one after another."
+    },
+    {
+      "slug": "lld-polynomial",
+      "why": "Operator methods on your own class."
+    }
+  ],
+  "statement": "Write `Pipeline(*funcs)`: a chain of functions applied in order.\n\n- Every item must be callable, else `TypeError`. `Pipeline()` with no functions is the **identity**: `Pipeline()(5) == 5` (given anything but exactly one positional value it raises `TypeError`).\n- `p(x)` passes `x` through every function and returns the result; `p(*args)` is not special: only the **first** function gets all the arguments (`*args, **kwargs`), the rest get one value.\n- `p | f` returns a **new** `Pipeline` with `f` added at the end; `f | p` (a plain function on the left) returns a new `Pipeline` with `f` at the start (`__ror__`); `p | q` joins two pipelines **flattened** (no pipeline inside a pipeline). `p | 5` raises `TypeError` (return `NotImplemented`). The operands are never changed.\n- `len(p)` is the number of functions, `iter(p)` yields them, `p[i]` returns a function (negative indexes work), `p[a:b]` returns a **Pipeline** of those functions. `bool(p)` is `True` when it has at least one function. `f in p` works.\n- `p == q` when both are pipelines with the same functions in the same order; pipelines are hashable consistently with that.\n- `repr(p)` is `Pipeline(a, b)` using each function's `__name__`, and `Pipeline()` when empty.\n\n**Example**\n\n```python\ninc = lambda x: x + 1\n(inc | Pipeline(str))(1)    # '2'\n```",
+  "starter": "class Pipeline:\n    def __init__(self, *funcs):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef inc(x):\n    return x + 1\ndef double(x):\n    return x * 2\ndef to_text(x):\n    return str(x)\np = Pipeline(inc, double)",
+    "assert p(3) == 8 and Pipeline()(5) == 5 and Pipeline(to_text)(3) == \"3\"",
+    "assert raises(TypeError, Pipeline()) and raises(TypeError, Pipeline(), 1, 2) and raises(TypeError, lambda: Pipeline()(x=1))",
+    "assert len(p) == 2 and len(Pipeline()) == 0 and bool(p) is True and bool(Pipeline()) is False",
+    "assert list(p) == [inc, double] and p[0] is inc and p[1] is double and p[-1] is double and inc in p and double in p and to_text not in p",
+    "assert raises(IndexError, p.__getitem__, 2) and raises(IndexError, p.__getitem__, -3) and raises(TypeError, p.__getitem__, \"a\")",
+    "assert repr(p) == \"Pipeline(inc, double)\" and repr(Pipeline()) == \"Pipeline()\" and repr(Pipeline(len)) == \"Pipeline(len)\"",
+    "q = p | to_text",
+    "assert isinstance(q, Pipeline) and q(3) == \"8\" and list(q) == [inc, double, to_text] and list(p) == [inc, double]",
+    "r = to_text | Pipeline(len)",
+    "assert isinstance(r, Pipeline) and r(12345) == 5 and list(r) == [to_text, len]",
+    "r2 = inc | p",
+    "assert list(r2) == [inc, inc, double] and r2(1) == 6 and list(p) == [inc, double]",
+    "both = p | Pipeline(to_text, len)",
+    "assert list(both) == [inc, double, to_text, len] and both(49) == 3 and len(both) == 4 and all(not isinstance(f, Pipeline) for f in both)",
+    "assert list(p | Pipeline()) == [inc, double] and list(Pipeline() | p) == [inc, double] and list(Pipeline() | inc) == [inc]",
+    "chain = Pipeline(inc) | double | to_text",
+    "assert isinstance(chain, Pipeline) and list(chain) == [inc, double, to_text] and chain(1) == \"4\"",
+    "assert raises(TypeError, lambda: p | 5) and raises(TypeError, lambda: 5 | p) and raises(TypeError, lambda: p | \"text\") and raises(TypeError, lambda: p | None)",
+    "assert raises(TypeError, Pipeline, inc, 5) and raises(TypeError, Pipeline, \"x\") and raises(TypeError, Pipeline, None)",
+    "sl = both[1:3]",
+    "assert isinstance(sl, Pipeline) and list(sl) == [double, to_text] and sl(4) == \"8\" and list(both[:1]) == [inc] and len(both[5:]) == 0 and list(both[::-1]) == [len, to_text, double, inc] and list(both[-2:]) == [to_text, len]",
+    "assert p == Pipeline(inc, double) and p != Pipeline(double, inc) and p != Pipeline(inc) and p != [inc, double] and p != \"p\" and p != (inc, double) and Pipeline() == Pipeline()",
+    "assert hash(p) != hash(Pipeline(double, inc)) and hash(Pipeline(inc)) != hash(Pipeline(double))",
+    "assert hash(p) == hash(Pipeline(inc, double)) and len({p, Pipeline(inc, double), Pipeline(double)}) == 2",
+    "def add(a, b, scale=1):\n    return (a + b) * scale\nmixed = Pipeline(add, double)",
+    "assert mixed(1, 2) == 6 and mixed(1, 2, scale=3) == 18 and mixed(a=1, b=1) == 4",
+    "assert raises(TypeError, Pipeline(inc), 1, 2) and raises(TypeError, Pipeline(inc, add), 1)",
+    "tracker = []\ndef a(x):\n    tracker.append(\"a\")\n    return x\ndef b(x):\n    tracker.append(\"b\")\n    return x\nPipeline(a, b, a)(0)",
+    "assert tracker == [\"a\", \"b\", \"a\"]",
+    "class Callable:\n    def __call__(self, x):\n        return x - 1\n    __name__ = \"minus_one\"\nm1 = Callable()",
+    "assert Pipeline(m1)(5) == 4 and repr(Pipeline(m1) | inc) == \"Pipeline(minus_one, inc)\" and (Pipeline(m1) | inc) == Pipeline(m1, inc)"
+  ],
+  "hints": [
+    "Keep the functions in a tuple; `__call__` feeds the first function the arguments and the others a single value.",
+    "`__ror__(self, other)` runs for `other | self`; both `__or__` and `__ror__` return `NotImplemented` for non-callables.",
+    "Flatten: when the other side is a `Pipeline`, use its function tuple."
+  ],
+  "solution": "class Pipeline:\n    def __init__(self, *funcs):\n        for f in funcs:\n            if not callable(f):\n                raise TypeError(\"every stage must be callable\")\n        self._funcs = tuple(funcs)\n\n    def __call__(self, *args, **kwargs):\n        if not self._funcs:\n            if len(args) != 1 or kwargs:\n                raise TypeError(\"the empty pipeline takes one value\")\n            return args[0]\n        value = self._funcs[0](*args, **kwargs)\n        for f in self._funcs[1:]:\n            value = f(value)\n        return value\n\n    @staticmethod\n    def _stages(other):\n        if isinstance(other, Pipeline):\n            return other._funcs\n        if callable(other):\n            return (other,)\n        return None\n\n    def __or__(self, other):\n        stages = self._stages(other)\n        if stages is None:\n            return NotImplemented\n        return Pipeline(*self._funcs, *stages)\n\n    def __ror__(self, other):\n        stages = self._stages(other)\n        if stages is None:\n            return NotImplemented\n        return Pipeline(*stages, *self._funcs)\n\n    def __len__(self):\n        return len(self._funcs)\n\n    def __iter__(self):\n        return iter(self._funcs)\n\n    def __getitem__(self, i):\n        if isinstance(i, slice):\n            return Pipeline(*self._funcs[i])\n        if type(i) is not int:\n            raise TypeError(\"an index must be an int or a slice\")\n        return self._funcs[i]\n\n    def __bool__(self):\n        return bool(self._funcs)\n\n    def __contains__(self, f):\n        return f in self._funcs\n\n    def __eq__(self, other):\n        if not isinstance(other, Pipeline):\n            return NotImplemented\n        return self._funcs == other._funcs\n\n    def __hash__(self):\n        return hash(self._funcs)\n\n    def __repr__(self):\n        return \"Pipeline(\" + \", \".join(getattr(f, \"__name__\", repr(f)) for f in self._funcs) + \")\"\n",
+  "explanation": "`p | f` asks `p.__or__(f)`. For `f | p` the function `f` has no `__or__` that understands a `Pipeline`, so Python falls back to the **reflected** method `p.__ror__(f)`: that is the whole reason `__ror__` exists. Both methods return `NotImplemented` for things they cannot handle instead of raising, so `5 | p` ends as the usual `TypeError`.\n\nTwo details make it feel built-in. Joining flattens (`_stages` unpacks another pipeline), which keeps `len(p)` and `p[i]` meaningful. And `__bool__` and `__len__` agree here, but `__bool__` is written out so that an empty pipeline is false on purpose, not by accident."
+}

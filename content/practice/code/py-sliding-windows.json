@@ -1,0 +1,51 @@
+{
+  "title": "Sliding Windows Over Any Iterable, Lazily",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/05-iterators-generators-and-yield/README.md",
+  "description": "Write a generator that yields fixed-size windows from a stream without loading it, and reports a bad size at the call, not at the first next().",
+  "related": [
+    {
+      "slug": "python-generators-and-iterators",
+      "why": "Another lazy batching generator."
+    },
+    {
+      "slug": "paginated-iterator",
+      "why": "Fetching only what is needed, when needed."
+    }
+  ],
+  "statement": "Write `windows(iterable, size, step=1)`.\n\n- It yields `tuple`s of `size` consecutive items, moving forward `step` items each time. A last window that would be shorter than `size` is **not** yielded.\n- It works on any iterable (a list, a string, a generator, an endless stream) and must be **lazy**: it never turns the whole input into a list, and after the first window has been requested it has read exactly `size` items.\n- `size` and `step` must be integers of at least 1 (not `bool`); otherwise raise `ValueError` **when `windows(...)` is called**, not when the first value is requested.\n- `step` larger than `size` skips items between windows.\n\n**Examples**\n\n```python\nlist(windows([1, 2, 3, 4], 2))        # [(1, 2), (2, 3), (3, 4)]\nlist(windows(\"abcdefg\", 3, 2))        # [('a', 'b', 'c'), ('c', 'd', 'e'), ('e', 'f', 'g')]\n```",
+  "starter": "from collections import deque\nfrom itertools import islice\n\n\ndef windows(iterable, size, step=1):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert list(windows([1, 2, 3, 4], 2)) == [(1, 2), (2, 3), (3, 4)]",
+    "assert list(windows(\"abcdefg\", 3, 2)) == [(\"a\", \"b\", \"c\"), (\"c\", \"d\", \"e\"), (\"e\", \"f\", \"g\")]",
+    "assert list(windows([1, 2, 3, 4, 5, 6, 7], 2, 3)) == [(1, 2), (4, 5)]",
+    "assert list(windows([1, 2, 3, 4, 5, 6, 7, 8], 2, 3)) == [(1, 2), (4, 5), (7, 8)]",
+    "assert list(windows([1, 2, 3], 3)) == [(1, 2, 3)] and list(windows([1, 2], 3)) == [] and list(windows([], 1)) == []",
+    "assert list(windows([1, 2, 3], 1)) == [(1,), (2,), (3,)] and list(windows(range(5), 5, 5)) == [(0, 1, 2, 3, 4)]",
+    "assert list(windows(iter([1, 2, 3, 4, 5]), 2, 2)) == [(1, 2), (3, 4)]",
+    "assert list(windows([1, 2, 3, 4], 2)) == list(windows((1, 2, 3, 4), 2))",
+    "assert all(type(w) is tuple for w in windows([1, 2, 3], 2))",
+    "read = []\ndef stream():\n    n = 0\n    while True:\n        read.append(n)\n        yield n\n        n += 1\nw = windows(stream(), 3)",
+    "assert read == []",
+    "assert next(w) == (0, 1, 2) and read == [0, 1, 2]",
+    "assert next(w) == (1, 2, 3) and read == [0, 1, 2, 3]",
+    "del read[:]\nw2 = windows(stream(), 2, 5)",
+    "assert next(w2) == (0, 1) and read == [0, 1]",
+    "assert next(w2) == (5, 6) and read == [0, 1, 2, 3, 4, 5, 6]",
+    "del read[:]\nw3 = windows(stream(), 3, 2)",
+    "assert next(w3) == (0, 1, 2) and next(w3) == (2, 3, 4) and read == [0, 1, 2, 3, 4]",
+    "source = [1, 2, 3, 4]\nw4 = windows(source, 2)\nsource.append(5)",
+    "assert list(w4) == [(1, 2), (2, 3), (3, 4), (4, 5)]",
+    "for bad in (0, -1, 1.5, \"2\", None, True):\n    assert raises(ValueError, windows, [1, 2], bad), bad\nfor bad in (0, -1, 1.5, \"2\", None, False):\n    assert raises(ValueError, windows, [1, 2], 1, bad), bad\nw5 = windows([1, 2, 3], 2)",
+    "assert iter(w5) is w5 and next(w5) == (1, 2) and list(w5) == [(2, 3)] and list(w5) == []"
+  ],
+  "hints": [
+    "Split in two: a normal function that validates and returns a generator from a helper.",
+    "Use `itertools.islice(it, n)` to read exactly `n` items from an iterator.",
+    "Keep the window in a `deque(maxlen=size)` and extend it by `step` new items each time; a `deque(maxlen=size)` also handles a larger `step`: extending it by `step` items keeps only the last `size`."
+  ],
+  "solution": "from collections import deque\nfrom itertools import islice\n\n\ndef _valid(n):\n    return type(n) is int and n >= 1\n\n\ndef windows(iterable, size, step=1):\n    if not _valid(size) or not _valid(step):\n        raise ValueError(\"size and step must be integers of at least 1\")\n    return _windows(iterable, size, step)\n\n\ndef _windows(iterable, size, step):\n    it = iter(iterable)\n    window = deque(islice(it, size), maxlen=size)\n    if len(window) < size:\n        return\n    while True:\n        yield tuple(window)\n        fresh = list(islice(it, step))\n        if len(fresh) < step:\n            return\n        window.extend(fresh)\n",
+  "explanation": "A generator function does not run when you call it, so a check written inside it would fire at the first `next()`. The public `windows` therefore validates and **returns** the generator made by a second function: that is the standard way to get \"errors at the call\".\n\nThe window is built from `islice(it, size)`, which reads exactly `size` items and no more. After a `yield`, the generator is frozen; the next `step` items are read only when the caller asks for the next window, which is the lazy behaviour the test with the endless stream checks."
+}

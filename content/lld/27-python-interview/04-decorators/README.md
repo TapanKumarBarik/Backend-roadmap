@@ -1,17 +1,9 @@
-# Lesson 04: Decorators
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 4 of 20**
 
-> **Prerequisites:** [Lesson 03: Functions, Closures and Scope](../03-functions-args-kwargs-closures-and-scope/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked to "write a decorator", "write one with arguments", or "how is this different from the Decorator pattern?"
+# 27.4 · Decorators
 
-> [!NOTE]
-> **In one line:** `@dec` above `def f` means `f = dec(f)`, executed **once at definition time**; the decorator returns a wrapper closure that runs on every call, and `@functools.wraps` keeps the original's name, docstring and signature.
-
-> [!TIP]
-> **Golden rule:** Every real decorator has three parts — accept `*args, **kwargs`, call the original, and use `@functools.wraps`. A decorator **with arguments** is a *factory*: one extra layer that returns the decorator.
-
-> [!TIP]
-> **Try it:** Run the file below, then delete one `@functools.wraps` line and watch `__name__` become `wrapper`. In [LLD Studio](/tools/lld-studio/) draw a decorator as `Client → Wrapper → Target` — the same shape as the GoF Decorator, but applied to a *callable*.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.4 · 22 minutes** · Prerequisites: [27.3 · Functions, Closures and Scope](../03-functions-args-kwargs-closures-and-scope/README.md).
 
 > [!sixty]
 > 1. `@dec` above `def f` means `f = dec(f)`, run **once at definition time**.
@@ -20,7 +12,22 @@
 > 4. A decorator **with arguments** is a function that returns a decorator.
 > 5. Stacked decorators apply bottom-up: the one nearest the function wraps first.
 
----
+## Roadmap
+
+`@dec` above `def f` means `f = dec(f)`, executed **once at definition time**; the decorator returns a wrapper closure that runs on every call, and `@functools.wraps` keeps the original's name, docstring and signature.
+
+After this lecture you will be able to:
+
+- say that `@dec` means `f = dec(f)` and when it runs
+- write a decorator with `*args`, `**kwargs` and `functools.wraps`
+- write a decorator that takes arguments
+- explain why a sync wrapper breaks an `async def`
+- tell the Python decorator from the Decorator pattern
+
+> [!key] **Golden rule:** Every real decorator has three parts — accept `*args, **kwargs`, call the original, and use `@functools.wraps`. A decorator **with arguments** is a *factory*: one extra layer that returns the decorator.
+
+> [!tip] **Try it:** Run the file below, then delete one `@functools.wraps` line and watch `__name__` become `wrapper`. In [LLD Studio](/tools/lld-studio/) draw a decorator as `Client → Wrapper → Target` — the same shape as the GoF Decorator, but applied to a *callable*.
+
 
 ## A puzzle: the function that lost its name
 
@@ -82,8 +89,6 @@ wrapper two doc two
 Without `wraps` the function now reports the wrapper's name (`wrapper`); with it the original name and docstring survive (`two`, `doc two`), which matters for debugging and tools. For stacking, `@tag("b")` above `@tag("i")` means `tag("b")(tag("i")(hi))`, so the `i` tag wraps first and the `b` tag ends up outside: `<b><i>hi</i></b>`.
 
 </details>
-
----
 
 ---
 
@@ -573,7 +578,13 @@ Not same as: GoF Decorator (object wrapper, same interface, runtime)
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[A Decorator You Can Write With or Without Parentheses](/practice/code/py-counted-decorator/):** Write @counted and @counted(label="x") as one decorator that counts calls and failures, keeps the original metadata and works on methods.
+- **[A Decorator That Enforces Type Annotations](/practice/code/py-enforce-annotations/):** Bind the call to the signature, check each annotated argument and the return value, and keep the original function metadata.
+- **[A Registry Decorator That Returns the Function Unchanged](/practice/code/py-handler-registry/):** Register functions by name at definition time, with a decorator that works bare, with a name, or with replace=True.
+
+More practice on the same ideas:
 
 - **[Retry Decorator with Closures & functools.wraps](/practice/code/python-decorators-and-closures/):** write a decorator that keeps metadata.
 - **[Retry and Logging Decorators](/practice/code/retry-logging-decorators/):** stack retry and logging.
@@ -582,9 +593,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: decorators](/practice/quiz/python-interview-decorators/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say that `@dec` means `f = dec(f)` and when it runs
+> - I can write a decorator with `*args`, `**kwargs` and `functools.wraps`
+> - I can write a decorator that takes arguments
+> - I can explain why a sync wrapper breaks an `async def`
+> - I can tell the Python decorator from the Decorator pattern
+
+## Go deeper on the site
+
+- [27.3 · Functions — `*args`, `**kwargs`, Closures and Scope](../03-functions-args-kwargs-closures-and-scope/README.md): the previous lecture
+- [27.5 · Iterators, Generators and `yield`](../05-iterators-generators-and-yield/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -592,4 +614,6 @@ For more practice, take the full quiz set [Python interview: decorators](/practi
 - [`functools` documentation](https://docs.python.org/3/library/functools.html)
 - Luciano Ramalho, *Fluent Python* (2nd ed.), chapter 9: Decorators and closures
 
-Previous: [Functions, Closures and Scope](../03-functions-args-kwargs-closures-and-scope/README.md) · Next: [Iterators, Generators and yield](../05-iterators-generators-and-yield/README.md)
+## Next
+
+**[27.5 · Iterators, Generators and `yield`](../05-iterators-generators-and-yield/README.md)**: lazy values and the iterator protocol.

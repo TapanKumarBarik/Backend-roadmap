@@ -1,0 +1,53 @@
+{
+  "title": "Bind Arguments to Parameters (the Rules Behind *args and **kwargs)",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/03-functions-args-kwargs-closures-and-scope/README.md",
+  "description": "Write the binder that decides which argument goes to which parameter, collects the extras, and rejects the calls Python rejects.",
+  "related": [
+    {
+      "slug": "clamp-value",
+      "why": "A function with clean arguments."
+    },
+    {
+      "slug": "fresh-tag-list",
+      "why": "Defaults are part of binding too."
+    }
+  ],
+  "statement": "Write `bind_arguments(params, args, kwargs)`, a small version of `inspect.Signature.bind`.\n\n`params` is a list, in signature order, of `(name, kind)` or `(name, kind, default)`. The kinds are `\"pos_only\"`, `\"normal\"`, `\"var_pos\"` (`*args`), `\"kw_only\"` and `\"var_kw\"` (`**kwargs`). A 2-tuple has **no** default.\n\nReturn a dict from each parameter name to its value, in the order of `params`; `*args` is a `tuple` (empty when nothing was left) and `**kwargs` is a `dict`.\n\nThe rules:\n\n1. Positional arguments fill `pos_only` and `normal` parameters in order. Extra ones go to `var_pos`; without `var_pos` raise `TypeError`.\n2. A keyword fills a `normal` or `kw_only` parameter by name. If the name is a `pos_only` parameter, or does not exist, it goes into `var_kw`; without `var_kw` raise `TypeError`.\n3. A `normal` parameter that already got a positional value and is named again raises `TypeError` (\"multiple values\").\n4. A parameter still empty takes its default; with no default, raise `TypeError` (message starting with `missing:` and the names joined by `, `).\n\n**Example**\n\n```python\nps = [(\"a\", \"normal\"), (\"b\", \"normal\", 2), (\"rest\", \"var_pos\"), (\"opt\", \"kw_only\", None), (\"extra\", \"var_kw\")]\nbind_arguments(ps, (1, 5, 6), {\"opt\": 3, \"z\": 0})\n# {'a': 1, 'b': 5, 'rest': (6,), 'opt': 3, 'extra': {'z': 0}}\n```",
+  "starter": "def bind_arguments(params, args, kwargs):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nps = [(\"a\", \"normal\"), (\"b\", \"normal\", 2), (\"rest\", \"var_pos\"), (\"opt\", \"kw_only\", None), (\"extra\", \"var_kw\")]\nr = bind_arguments(ps, (1, 5, 6), {\"opt\": 3, \"z\": 0})",
+    "assert r == {\"a\": 1, \"b\": 5, \"rest\": (6,), \"opt\": 3, \"extra\": {\"z\": 0}} and list(r) == [\"a\", \"b\", \"rest\", \"opt\", \"extra\"]",
+    "assert bind_arguments(ps, (1,), {}) == {\"a\": 1, \"b\": 2, \"rest\": (), \"opt\": None, \"extra\": {}}",
+    "assert bind_arguments(ps, (), {\"a\": 9, \"b\": 8}) == {\"a\": 9, \"b\": 8, \"rest\": (), \"opt\": None, \"extra\": {}}",
+    "assert bind_arguments(ps, (1, 2, 3, 4, 5), {}) [\"rest\"] == (3, 4, 5)",
+    "simple = [(\"x\", \"normal\"), (\"y\", \"normal\")]",
+    "assert bind_arguments(simple, (1, 2), {}) == {\"x\": 1, \"y\": 2} and bind_arguments(simple, (1,), {\"y\": 7}) == {\"x\": 1, \"y\": 7}",
+    "assert raises(TypeError, bind_arguments, simple, (1, 2, 3), {})",
+    "assert raises(TypeError, bind_arguments, simple, (1,), {\"x\": 5, \"y\": 2})",
+    "assert raises(TypeError, bind_arguments, simple, (1,), {\"z\": 5, \"y\": 2})",
+    "assert raises(TypeError, bind_arguments, simple, (), {\"x\": 1})",
+    "for call, msg in ((lambda: bind_arguments(simple, (), {}), \"missing: x, y\"), (lambda: bind_arguments(simple, (1,), {}), \"missing: y\")):\n    try:\n        call()\n        raise AssertionError(\"no error\")\n    except TypeError as error:\n        assert str(error).startswith(\"missing:\") and str(error) == msg, str(error)\npo = [(\"p\", \"pos_only\"), (\"q\", \"normal\"), (\"kw\", \"var_kw\")]",
+    "assert bind_arguments(po, (1, 2), {}) == {\"p\": 1, \"q\": 2, \"kw\": {}}",
+    "assert bind_arguments(po, (1,), {\"q\": 2, \"p\": 99}) == {\"p\": 1, \"q\": 2, \"kw\": {\"p\": 99}}",
+    "assert raises(TypeError, bind_arguments, [(\"p\", \"pos_only\"), (\"q\", \"normal\")], (1, 2), {\"p\": 3})",
+    "assert raises(TypeError, bind_arguments, [(\"p\", \"pos_only\")], (), {\"p\": 3})",
+    "only_kw = [(\"flag\", \"kw_only\"), (\"n\", \"kw_only\", 0)]",
+    "assert bind_arguments(only_kw, (), {\"flag\": True}) == {\"flag\": True, \"n\": 0}",
+    "assert raises(TypeError, bind_arguments, only_kw, (True,), {}) and raises(TypeError, bind_arguments, only_kw, (), {})",
+    "assert bind_arguments([(\"a\", \"normal\", None)], (), {\"a\": 0}) == {\"a\": 0} and bind_arguments([(\"a\", \"normal\", None)], (), {}) == {\"a\": None}",
+    "assert bind_arguments([(\"va\", \"var_pos\")], (\"x\",), {}) == {\"va\": (\"x\",)} and bind_arguments([], (), {}) == {}",
+    "assert raises(TypeError, bind_arguments, [], (1,), {}) and raises(TypeError, bind_arguments, [], (), {\"k\": 1})",
+    "kws = {\"a\": 1}\nout = bind_arguments([(\"**k\", \"var_kw\")], (), kws)",
+    "assert out == {\"**k\": {\"a\": 1}} and out[\"**k\"] is not kws",
+    "assert bind_arguments([(\"d\", \"normal\", [])], (), {})[\"d\"] == []"
+  ],
+  "hints": [
+    "Handle positionals first and remember which names they filled.",
+    "A keyword that matches a `pos_only` name is not a match: it belongs to `**kwargs` or is an error.",
+    "Build the result in `params` order at the end, filling gaps with defaults and collecting the names that are still missing."
+  ],
+  "solution": "def bind_arguments(params, args, kwargs):\n    positional = [p for p in params if p[1] in (\"pos_only\", \"normal\")]\n    var_pos = next((p[0] for p in params if p[1] == \"var_pos\"), None)\n    var_kw = next((p[0] for p in params if p[1] == \"var_kw\"), None)\n    bound = {}\n    for index, value in enumerate(args):\n        if index < len(positional):\n            bound[positional[index][0]] = value\n        elif var_pos is not None:\n            continue\n        else:\n            raise TypeError(\"too many positional arguments\")\n    extra_kw = {}\n    names = {p[0] for p in params if p[1] in (\"normal\", \"kw_only\")}\n    for name, value in kwargs.items():\n        if name in names:\n            if name in bound:\n                raise TypeError(\"multiple values for \" + name)\n            bound[name] = value\n        elif var_kw is not None:\n            extra_kw[name] = value\n        else:\n            raise TypeError(\"unexpected keyword \" + name)\n    result = {}\n    missing = []\n    for param in params:\n        name, kind = param[0], param[1]\n        if kind == \"var_pos\":\n            result[name] = tuple(args[len(positional):])\n        elif kind == \"var_kw\":\n            result[name] = extra_kw\n        elif name in bound:\n            result[name] = bound[name]\n        elif len(param) == 3:\n            result[name] = param[2]\n        else:\n            missing.append(name)\n    if missing:\n        raise TypeError(\"missing: \" + \", \".join(missing))\n    return result\n",
+  "explanation": "The order of the steps is the whole answer to \"why is that a TypeError\". Positional values are placed first, so a keyword that names a parameter that already has one is a **multiple values** error. Keywords for positional-only names are not errors when there is a `**kwargs`: the name simply lands in the dict, which is why `def f(a, /, **kw)` can be called as `f(1, a=2)`.\n\nDefaults are applied last, only to parameters that are still empty, and the default object is handed out as it is (the same one every time): that is the mutable default trap from the previous lessons, seen from the inside."
+}

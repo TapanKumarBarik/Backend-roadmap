@@ -1,0 +1,38 @@
+{
+  "title": "Find the Defaults That Are Shared Between Calls",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/01-how-python-runs-your-code/README.md",
+  "description": "Write a checker that lists the parameters of a function whose default value is one mutable object created at definition time.",
+  "related": [
+    {
+      "slug": "fresh-tag-list",
+      "why": "The bug this checker looks for, and its fix."
+    },
+    {
+      "slug": "independent-settings",
+      "why": "Objects that must not share state."
+    }
+  ],
+  "statement": "A default value is created **once**, when `def` runs. If it is mutable, every call that uses it shares it. Write `shared_defaults(func)` that returns the names of the parameters that have such a default, **in the order of the signature**.\n\nA default is shared-mutable when it is a `list`, `dict`, `set` or `bytearray`, **or** a `tuple` that contains (at any depth) such an object, because the container is fixed but the thing inside can still change.\n\nRules:\n\n- parameters without a default, and defaults like `None`, numbers, strings, `()` or `frozenset()` are fine;\n- keyword-only parameters count too; `*args` and `**kwargs` have no default;\n- `func` must be callable, otherwise raise `TypeError`.\n\n**Examples**\n\n```python\ndef f(a, b=[], *, c={}, d=None): ...\nshared_defaults(f)   # ['b', 'c']\n```",
+  "starter": "import inspect\n\n\ndef shared_defaults(func):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef f1(a, b=[], *, c={}, d=None):\n    pass\ndef f2(x, y=1, z=\"s\", w=(), v=frozenset(), u=None, t=3.5):\n    pass\ndef f3(a=([],), b=(1, (2, {})), c=(1, 2), d=frozenset({1}), *args, e=bytearray(b\"x\"), **kw):\n    pass\ndef f4(*args, **kwargs):\n    pass\ndef f5(q={1, 2}, p=[1]):\n    pass\nclass K:\n    def m(self, items=[]):\n        pass\n\n    @staticmethod\n    def s(opts={}):\n        pass",
+    "assert shared_defaults(f1) == [\"b\", \"c\"]",
+    "assert shared_defaults(f2) == []",
+    "assert shared_defaults(f3) == [\"a\", \"b\", \"e\"]",
+    "assert shared_defaults(f4) == []",
+    "assert shared_defaults(f5) == [\"q\", \"p\"]",
+    "assert shared_defaults(K().m) == [\"items\"] and shared_defaults(K.s) == [\"opts\"]",
+    "assert shared_defaults(lambda a, b=[]: 0) == [\"b\"] and shared_defaults(lambda: 0) == []",
+    "assert shared_defaults(f1) == [\"b\", \"c\"] and f1.__defaults__ == ([],)",
+    "assert raises(TypeError, shared_defaults, 5) and raises(TypeError, shared_defaults, None) and raises(TypeError, shared_defaults, \"f1\")"
+  ],
+  "hints": [
+    "Loop over `inspect.signature(func).parameters.items()`.",
+    "Compare with `inspect.Parameter.empty`, not with `None`.",
+    "A tuple is shared when any element is shared: recurse."
+  ],
+  "solution": "import inspect\n\n\ndef _is_shared(value):\n    if isinstance(value, (list, dict, set, bytearray)):\n        return True\n    if isinstance(value, tuple):\n        return any(_is_shared(item) for item in value)\n    return False\n\n\ndef shared_defaults(func):\n    if not callable(func):\n        raise TypeError(\"shared_defaults needs a callable\")\n    names = []\n    for name, param in inspect.signature(func).parameters.items():\n        if param.default is not inspect.Parameter.empty and _is_shared(param.default):\n            names.append(name)\n    return names\n",
+  "explanation": "`inspect.signature` gives every parameter with its default, in order, and marks \"no default\" with `Parameter.empty` (not `None`, because `None` is a legal default). The only subtle part is the container that looks safe: `(1, [])` is a tuple, and a tuple cannot change, but the list inside it can, so the check has to look **inside**.\n\nThis is the same fact as the mutable default bug: `def` runs once, so the default object lives on the function (`f.__defaults__`) and is the same one every time."
+}

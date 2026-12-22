@@ -1,0 +1,57 @@
+{
+  "title": "Compute the MRO by Hand (C3 Linearisation)",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/08-inheritance-super-and-the-mro/README.md",
+  "description": "Implement the C3 merge that Python uses to order base classes, and reject hierarchies that have no consistent order.",
+  "related": [
+    {
+      "slug": "oop-multiple-inheritance-mro",
+      "why": "Predict the walk order for a diamond."
+    },
+    {
+      "slug": "oop-vehicle-super",
+      "why": "Calling super correctly."
+    }
+  ],
+  "statement": "Write `c3_mro(name, bases)`.\n\n`bases` is a dict from a class name to the **list of its direct base names, in order** (a class with no bases has `[]`; `object` is left out). Return the list of names in the order Python would use for `name`:\n\n`L[C] = [C] + merge(L[B1], L[B2], ..., [B1, B2, ...])`\n\nwhere `merge` repeatedly takes the first head that is **not in the tail of any other list**, appends it to the result, and removes it from every list's front. If at some point no head qualifies, the hierarchy has no consistent order and you raise `TypeError`.\n\nAlso: an unknown name (the class itself or any base) raises `ValueError`; a class listing the same base twice raises `TypeError`; a cycle raises `ValueError`.\n\n**Example**\n\n```python\nbases = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\", \"C\"]}\nc3_mro(\"D\", bases)    # ['D', 'B', 'C', 'A']\n```",
+  "starter": "def c3_mro(name, bases):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef real(name, spec):\n    made = {}\n    def build(n):\n        if n not in made:\n            made[n] = type(n, tuple(build(b) for b in spec[n]), {})\n        return made[n]\n    return [c.__name__ for c in build(name).__mro__][:-1]\ndiamond = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\", \"C\"]}",
+    "assert c3_mro(\"D\", diamond) == [\"D\", \"B\", \"C\", \"A\"] == real(\"D\", diamond)",
+    "assert c3_mro(\"A\", diamond) == [\"A\"] and c3_mro(\"B\", diamond) == [\"B\", \"A\"]",
+    "swap = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"C\", \"B\"]}",
+    "assert c3_mro(\"D\", swap) == [\"D\", \"C\", \"B\", \"A\"] == real(\"D\", swap)",
+    "chain = {\"A\": [], \"B\": [\"A\"], \"C\": [\"B\"], \"D\": [\"C\"]}",
+    "assert c3_mro(\"D\", chain) == [\"D\", \"C\", \"B\", \"A\"]",
+    "flat = {\"X\": [], \"Y\": [], \"Z\": [\"X\", \"Y\"], \"W\": [\"Y\", \"X\"]}",
+    "assert c3_mro(\"Z\", flat) == [\"Z\", \"X\", \"Y\"] == real(\"Z\", flat) and c3_mro(\"W\", flat) == [\"W\", \"Y\", \"X\"]",
+    "classic = {\"O\": [], \"A\": [\"O\"], \"B\": [\"O\"], \"C\": [\"O\"], \"D\": [\"O\"], \"E\": [\"O\"], \"K1\": [\"A\", \"B\", \"C\"], \"K2\": [\"D\", \"B\", \"E\"], \"K3\": [\"D\", \"A\"], \"Z\": [\"K1\", \"K2\", \"K3\"]}",
+    "assert c3_mro(\"Z\", classic) == [\"Z\", \"K1\", \"K2\", \"K3\", \"D\", \"A\", \"B\", \"C\", \"E\", \"O\"] == real(\"Z\", classic)",
+    "assert c3_mro(\"K2\", classic) == real(\"K2\", classic) and c3_mro(\"K3\", classic) == [\"K3\", \"D\", \"A\", \"O\"]",
+    "mixin = {\"Base\": [], \"Log\": [], \"Audit\": [\"Log\"], \"Svc\": [\"Audit\", \"Base\"], \"Svc2\": [\"Base\", \"Audit\"]}",
+    "assert c3_mro(\"Svc\", mixin) == [\"Svc\", \"Audit\", \"Log\", \"Base\"] == real(\"Svc\", mixin)",
+    "assert c3_mro(\"Svc2\", mixin) == [\"Svc2\", \"Base\", \"Audit\", \"Log\"] == real(\"Svc2\", mixin)",
+    "wide = {\"A\": [], \"B\": [], \"C\": [], \"D\": [\"A\", \"B\", \"C\"]}",
+    "assert c3_mro(\"D\", wide) == [\"D\", \"A\", \"B\", \"C\"]",
+    "deep = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\"], \"E\": [\"C\"], \"F\": [\"D\", \"E\"]}",
+    "assert c3_mro(\"F\", deep) == [\"F\", \"D\", \"B\", \"E\", \"C\", \"A\"] == real(\"F\", deep)",
+    "bad_order = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\", \"B\"]}",
+    "assert raises(TypeError, c3_mro, \"C\", bad_order) and c3_mro(\"B\", bad_order) == [\"B\", \"A\"]",
+    "bad = {\"X\": [], \"Y\": [], \"A\": [\"X\", \"Y\"], \"B\": [\"Y\", \"X\"], \"C\": [\"A\", \"B\"]}",
+    "assert raises(TypeError, c3_mro, \"C\", bad) and c3_mro(\"A\", bad) == [\"A\", \"X\", \"Y\"]",
+    "assert raises(TypeError, c3_mro, \"C\", {\"A\": [], \"C\": [\"A\", \"A\"]})",
+    "assert raises(ValueError, c3_mro, \"Q\", diamond) and raises(ValueError, c3_mro, \"D\", {\"D\": [\"Nope\"]}) and raises(ValueError, c3_mro, \"A\", {\"A\": [\"A\"]})",
+    "assert raises(ValueError, c3_mro, \"A\", {\"A\": [\"B\"], \"B\": [\"A\"]}) and raises(ValueError, c3_mro, \"A\", {\"A\": [\"B\"], \"B\": [\"C\"], \"C\": [\"A\"]})",
+    "snapshot = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\", \"C\"]}\nc3_mro(\"D\", snapshot)",
+    "assert snapshot == {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\", \"C\"]}",
+    "assert c3_mro(\"D\", snapshot) == c3_mro(\"D\", snapshot) and c3_mro(\"D\", snapshot) is not c3_mro(\"D\", snapshot)"
+  ],
+  "hints": [
+    "Recursion: the linearisation of a class is itself plus the merge of its parents' linearisations and the list of its direct bases.",
+    "In `merge`, a head is acceptable only if it appears in **no list's tail** (`l[1:]`).",
+    "Compare with `type(name, bases, {}).__mro__` in a scratch file to check your answers."
+  ],
+  "solution": "def c3_mro(name, bases):\n    def linear(n, trail):\n        if n not in bases:\n            raise ValueError(\"unknown class: \" + str(n))\n        if n in trail:\n            raise ValueError(\"cycle through \" + n)\n        direct = bases[n]\n        if len(set(direct)) != len(direct):\n            raise TypeError(\"duplicate base class in \" + n)\n        parents = [linear(b, trail + [n]) for b in direct]\n        return [n] + merge(parents + [list(direct)])\n\n    def merge(lists):\n        lists = [list(x) for x in lists if x]\n        result = []\n        while lists:\n            for candidate in (l[0] for l in lists):\n                if not any(candidate in l[1:] for l in lists):\n                    break\n            else:\n                raise TypeError(\"no consistent method resolution order\")\n            result.append(candidate)\n            for l in lists:\n                if l[0] == candidate:\n                    del l[0]\n            lists = [l for l in lists if l]\n        return result\n\n    return linear(name, [])\n",
+  "explanation": "C3 is \"merge the parents' orders, keep the direct-base order, and never place a class before one of its own subclasses\". The rule *not in the tail of any other list* is what enforces that: a class that still has to appear after some other class in some list cannot be taken yet.\n\n`D(B, C)` with `B(A)` and `C(A)` gives `D B C A`: `A` is in the tail of both parent lists until `B` and `C` have both been taken, so it comes last. When two bases disagree about order (`A(X, Y)` and `B(Y, X)`, then `C(A, B)`), no head is ever acceptable and Python raises the same `TypeError` you raise here."
+}

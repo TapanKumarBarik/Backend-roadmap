@@ -1,0 +1,55 @@
+{
+  "title": "A Value Class With __slots__ and a Slotted Subclass",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/06-classes-init-new-and-slots/README.md",
+  "description": "Write a small immutable-style vector with __slots__, then extend it so the subclass does not quietly get a __dict__ back.",
+  "related": [
+    {
+      "slug": "money-value-object",
+      "why": "Another small value class with equality and hashing."
+    },
+    {
+      "slug": "guarded-locker",
+      "why": "State that only the class itself changes."
+    }
+  ],
+  "statement": "Write `Vec2(x, y)` and its subclass `Vec3(x, y, z)`.\n\n- `Vec2` declares `__slots__ = (\"x\", \"y\")`: instances have **no** `__dict__`, and assigning a new attribute raises `AttributeError`.\n- `Vec3` adds **only** `z` to the slots (`__slots__ = (\"z\",)`) and also has no `__dict__`.\n- The constructor (and `moved`) accept only `int` or `float`, not `bool`, else `TypeError`. After creation `x`, `y` and `z` can simply be assigned: slots do not validate.\n- `repr` is `Vec2(1, 2)` / `Vec3(1, 2, 3)` (use the class name and `repr` of each value).\n- Equality compares the class **and** the coordinates: `Vec2(1, 2) != Vec3(1, 2, 3)`; equal vectors have equal hashes, and (in these tests) different vectors hash differently. As the coordinates can change, `hash` is only for use while you do not change them.\n- `moved(dx, dy)` returns a new `Vec2` (a `Vec3` returns a new `Vec3` with the same `z`), and leaves the original alone.\n\n**Example**\n\n```python\nv = Vec2(1, 2)\nv.zz = 3     # AttributeError, no __dict__ to hold it\n```",
+  "starter": "class Vec2:\n    __slots__ = (\"x\", \"y\")\n\n    def __init__(self, x, y):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nv = Vec2(1, 2)",
+    "assert (v.x, v.y) == (1, 2) and repr(v) == \"Vec2(1, 2)\" and Vec2(1.5, -2).y == -2",
+    "assert Vec2.__slots__ == (\"x\", \"y\") and not hasattr(v, \"__dict__\")",
+    "assert raises(AttributeError, setattr, v, \"zz\", 3) and raises(AttributeError, setattr, v, \"z\", 3)",
+    "v.x = 10",
+    "assert v.x == 10",
+    "v.y = 7",
+    "assert (v.x, v.y) == (10, 7)",
+    "for bad in ((\"1\", 2), (1, \"2\"), (True, 2), (1, False), (None, 1), ([1], 2)):\n    assert raises(TypeError, Vec2, *bad), bad\nw = Vec3(1, 2, 3)",
+    "assert (w.x, w.y, w.z) == (1, 2, 3) and repr(w) == \"Vec3(1, 2, 3)\" and isinstance(w, Vec2)",
+    "assert Vec3.__slots__ == (\"z\",) and not hasattr(w, \"__dict__\")",
+    "assert raises(AttributeError, setattr, w, \"extra\", 1) and raises(TypeError, Vec3, 1, 2, \"3\") and raises(TypeError, Vec3, 1, 2, True)",
+    "w.z = 4.5",
+    "assert w.z == 4.5",
+    "assert Vec2(1, 2) == Vec2(1, 2) and Vec2(1, 2) != Vec2(1, 3) and Vec2(1, 2) == Vec2(1.0, 2.0)",
+    "assert Vec3(1, 2, 3) == Vec3(1, 2, 3) and Vec3(1, 2, 3) != Vec3(1, 2, 4)",
+    "assert Vec2(1, 2) != Vec3(1, 2, 3) and Vec3(1, 2, 3) != Vec2(1, 2) and Vec2(1, 2) != (1, 2) and Vec2(1, 2) != \"Vec2(1, 2)\"",
+    "assert hash(Vec2(1, 2)) == hash(Vec2(1, 2)) and hash(Vec3(1, 2, 3)) == hash(Vec3(1, 2, 3))",
+    "assert hash(Vec2(1, 2)) != hash(Vec2(2, 1)) and hash(Vec2(1, 2)) != hash(Vec2(1, 3)) and hash(Vec3(1, 2, 3)) != hash(Vec3(1, 2, 4))",
+    "assert len({Vec2(1, 2), Vec2(1, 2), Vec2(2, 1), Vec3(1, 2, 3)}) == 3",
+    "base = Vec2(1, 2)\nm = base.moved(3, -1)",
+    "assert (base.x, base.y) == (1, 2) and raises(TypeError, base.moved, True, 1) and raises(TypeError, base.moved, 1, None)",
+    "assert (m.x, m.y) == (4, 1) and type(m) is Vec2",
+    "orig = Vec3(1, 2, 3)\nm3 = orig.moved(1, 1)",
+    "assert type(m3) is Vec3 and (m3.x, m3.y, m3.z) == (2, 3, 3) and (orig.x, orig.y, orig.z) == (1, 2, 3)",
+    "assert raises(TypeError, orig.moved, \"1\", 1) and (orig.x, orig.y) == (1, 2)",
+    "assert raises(AttributeError, getattr, Vec2.__new__(Vec2), \"x\")"
+  ],
+  "hints": [
+    "Declare `__slots__ = (\"x\", \"y\")` and validate in `__init__`.",
+    "`Vec3.__slots__` lists only `z`: the other slots are inherited.",
+    "In `__eq__` compare `type(other) is type(self)` and return `NotImplemented` otherwise."
+  ],
+  "solution": "def _num(value):\n    if type(value) not in (int, float):\n        raise TypeError(\"a coordinate must be an int or a float\")\n    return value\n\n\nclass Vec2:\n    __slots__ = (\"x\", \"y\")\n\n    def __init__(self, x, y):\n        self.x = _num(x)\n        self.y = _num(y)\n\n    def _parts(self):\n        return (self.x, self.y)\n\n    def __repr__(self):\n        return type(self).__name__ + \"(\" + \", \".join(repr(p) for p in self._parts()) + \")\"\n\n    def __eq__(self, other):\n        if type(other) is not type(self):\n            return NotImplemented\n        return self._parts() == other._parts()\n\n    def __hash__(self):\n        return hash((type(self).__name__, self._parts()))\n\n    def moved(self, dx, dy):\n        return Vec2(self.x + _num(dx), self.y + _num(dy))\n\n\nclass Vec3(Vec2):\n    __slots__ = (\"z\",)\n\n    def __init__(self, x, y, z):\n        super().__init__(x, y)\n        self.z = _num(z)\n\n    def _parts(self):\n        return (self.x, self.y, self.z)\n\n    def moved(self, dx, dy):\n        return Vec3(self.x + _num(dx), self.y + _num(dy), self.z)\n",
+  "explanation": "`__slots__` replaces the per-instance dictionary with fixed storage, so there is no place to put a typo'd attribute: `v.zz = 3` fails with `AttributeError`, which is also the memory saving. The subtle part is the **subclass**: a subclass that does not declare `__slots__` quietly gets a `__dict__` again and loses the benefit, and one that repeats `x` and `y` wastes memory. Listing only the **new** name is the rule.\n\nSlots do not validate on assignment (that would need a property, and a slot and a property cannot share a name), so the check lives in the constructor and in `moved`. Equality uses `type(other) is not type(self)` and returns `NotImplemented`, so `Vec2(1, 2) == Vec3(1, 2, 3)` is `False` instead of comparing a prefix."
+}

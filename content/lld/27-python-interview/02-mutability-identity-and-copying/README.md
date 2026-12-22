@@ -1,17 +1,9 @@
-# Lesson 02: Mutability, Identity and Copying
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 2 of 20**
 
-> **Prerequisites:** [Lesson 01: How Python Runs Your Code](../01-how-python-runs-your-code/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Anyone asked "what does this print?" about lists, defaults, `+=`, or "shallow vs deep copy"
+# 27.2 · Mutability, Identity and Copying
 
-> [!NOTE]
-> **In one line:** Python names point at objects; **mutable** objects (`list`, `dict`, `set`) change in place and are therefore *shared* through aliases, **immutable** ones (`int`, `str`, `tuple`, `frozenset`) never change — "changing" them rebinds a name.
-
-> [!TIP]
-> **Golden rule:** Before predicting any output, ask two questions: *Is this object mutable?* and *How many names point at it?* The mutable default argument, `b = a`, `[[0]*3]*3`, and shallow copies are all the same bug.
-
-> [!TIP]
-> **Try it:** Run the file below and compare each printed line to your prediction. Then try [Python Tutor](https://pythontutor.com/) on `[[0]*2]*2` to *see* the arrows. Sketch the aliasing in [LLD Studio](/tools/lld-studio/) as two names → one object.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.2 · 22 minutes** · Prerequisites: [27.1 · How Python Runs Your Code](../01-how-python-runs-your-code/README.md).
 
 > [!sixty]
 > 1. **Mutable** objects (list, dict, set) change in place; **immutable** ones (int, str, tuple) never do.
@@ -20,7 +12,22 @@
 > 4. `a[:]` and `copy.copy` are shallow; `copy.deepcopy` copies nested objects too.
 > 5. A tuple holding a list is only shallowly immutable.
 
----
+## Roadmap
+
+Python names point at objects; **mutable** objects (`list`, `dict`, `set`) change in place and are therefore *shared* through aliases, **immutable** ones (`int`, `str`, `tuple`, `frozenset`) never change — "changing" them rebinds a name.
+
+After this lecture you will be able to:
+
+- predict the output when two names share one mutable object
+- tell mutable from immutable types and what "changing" each one means
+- explain why `[[0]*3]*3` and `def f(x=[])` are the same bug
+- choose between a shallow and a deep copy
+- say when `is` and when `==` is the right test
+
+> [!key] **Golden rule:** Before predicting any output, ask two questions: *Is this object mutable?* and *How many names point at it?* The mutable default argument, `b = a`, `[[0]*3]*3`, and shallow copies are all the same bug.
+
+> [!tip] **Try it:** Run the file below and compare each printed line to your prediction. Then try [Python Tutor](https://pythontutor.com/) on `[[0]*2]*2` to *see* the arrows. Sketch the aliasing in [LLD Studio](/tools/lld-studio/) as two names → one object.
+
 
 ## A puzzle: the tuple that failed and changed anyway
 
@@ -57,8 +64,6 @@ abc ABC
 The statement first **extends the list in place** (which works), then tries to assign the result back to the tuple slot (which is forbidden), so you see the error **and** the changed content `([1, 9], 2)`. `b = a` is the same object (`True`), `a[:]` is a new equal object (`False`, `True`), and `str.upper` returns a new string while `x` stays `abc`.
 
 </details>
-
----
 
 ---
 
@@ -463,7 +468,13 @@ Prefer      immutable values for shared / threaded / dict-key data
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Write copy.deepcopy for Lists, Dicts, Sets and Tuples](/practice/code/py-deep-copy-by-hand/):** Copy a nested structure so nothing mutable is shared with the original, keep shared references shared, and survive a list that contains itself.
+- **[What Does a Shallow Copy Still Share?](/practice/code/py-shared-parts-report/):** Compare an original with its copy and report the paths where both still hold the very same mutable object.
+- **[A Store With Snapshots That Never Change](/practice/code/py-versioned-store/):** Build a key-value store with commit and rollback where a later change to a stored list cannot reach back into an old snapshot.
+
+More practice on the same ideas:
 
 - **[Count Distinct Objects](/practice/code/count-distinct-objects/):** tell identity from equality.
 - **[Independent Settings](/practice/code/independent-settings/):** copy so settings do not leak.
@@ -472,9 +483,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: mutability, identity and copying](/practice/quiz/python-interview-mutability-identity-copying/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can predict the output when two names share one mutable object
+> - I can tell mutable from immutable types and what "changing" each one means
+> - I can explain why `[[0]*3]*3` and `def f(x=[])` are the same bug
+> - I can choose between a shallow and a deep copy
+> - I can say when `is` and when `==` is the right test
+
+## Go deeper on the site
+
+- [27.1 · How Python Runs Your Code — Objects, Names and Bytecode](../01-how-python-runs-your-code/README.md): the previous lecture
+- [27.3 · Functions — `*args`, `**kwargs`, Closures and Scope](../03-functions-args-kwargs-closures-and-scope/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -482,4 +504,6 @@ For more practice, take the full quiz set [Python interview: mutability, identit
 - [Python FAQ: why are default values shared between objects?](https://docs.python.org/3/faq/programming.html#why-are-default-values-shared-between-objects)
 - [Ned Batchelder — Facts and myths about Python names and values](https://nedbatchelder.com/text/names.html)
 
-Previous: [How Python Runs Your Code](../01-how-python-runs-your-code/README.md) · Next: [Functions: *args, **kwargs, Closures and Scope](../03-functions-args-kwargs-closures-and-scope/README.md)
+## Next
+
+**[27.3 · Functions — `*args`, `**kwargs`, Closures and Scope](../03-functions-args-kwargs-closures-and-scope/README.md)**: parameter kinds, closures and the LEGB rule.

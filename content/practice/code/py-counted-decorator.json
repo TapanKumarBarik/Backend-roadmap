@@ -1,0 +1,48 @@
+{
+  "title": "A Decorator You Can Write With or Without Parentheses",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/04-decorators/README.md",
+  "description": "Write @counted and @counted(label=\"x\") as one decorator that counts calls and failures, keeps the original metadata and works on methods.",
+  "related": [
+    {
+      "slug": "python-decorators-and-closures",
+      "why": "The retry decorator: arguments and wraps."
+    },
+    {
+      "slug": "retry-logging-decorators",
+      "why": "Two decorators stacked."
+    }
+  ],
+  "statement": "Write `counted`, usable in two ways:\n\n```python\n@counted\ndef f(): ...\n\n@counted(label=\"slow-path\")\ndef g(): ...\n```\n\nThe wrapper must:\n\n- call the original with every argument and return its result;\n- have `calls` (every call, including ones that fail) and `errors` (calls that raised; the exception goes on to the caller) as integer attributes, and `label`, which is the `label` argument or else the function's name;\n- have `reset()` that sets `calls` and `errors` back to 0;\n- keep `__name__`, `__doc__` and `__wrapped__` of the original (use `functools.wraps`);\n- work on methods: the count belongs to the **function**, so it is shared by all instances.\n\nErrors: `@counted(5)` or any first argument that is neither a callable nor omitted raises `TypeError`; `label` must be a non-empty string when given, else `ValueError`.\n\n**Example**\n\n```python\n@counted\ndef add(a, b): return a + b\nadd(1, 2); add.calls     # 1\n```",
+  "starter": "import functools\n\n\ndef counted(func=None, *, label=None):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\n@counted\ndef add(a, b=0):\n    \"\"\"Add two numbers.\"\"\"\n    return a + b",
+    "assert add.calls == 0 and add.errors == 0 and add.label == \"add\"",
+    "assert add(1, 2) == 3 and add(5) == 5 and add(a=1, b=1) == 2 and add.calls == 3",
+    "assert add.__name__ == \"add\" and add.__doc__ == \"Add two numbers.\" and add.__wrapped__(1, 1) == 2 and add.calls == 3",
+    "@counted(label=\"slow-path\")\ndef boom(n):\n    if n:\n        raise ValueError(\"bad\")\n    return \"ok\"",
+    "assert boom.label == \"slow-path\" and boom(0) == \"ok\"",
+    "assert raises(ValueError, boom, 1) and boom.calls == 2 and boom.errors == 1",
+    "try:\n    boom(1)\nexcept ValueError as error:\n    assert str(error) == \"bad\"",
+    "assert boom.calls == 3 and boom.errors == 2 and boom.__name__ == \"boom\"",
+    "boom.reset()",
+    "assert boom.calls == 0 and boom.errors == 0 and add.calls == 3",
+    "@counted()\ndef plain():\n    return 1",
+    "assert plain() == 1 and plain.label == \"plain\" and plain.calls == 1",
+    "class Svc:\n    @counted\n    def work(self, x):\n        return x * 2\n\n    @counted(label=\"m\")\n    def other(self):\n        return self\na, b = Svc(), Svc()",
+    "assert a.work(2) == 4 and b.work(3) == 6 and Svc.work.calls == 2 and a.other() is a and Svc.other.label == \"m\"",
+    "assert raises(TypeError, counted, 5) and raises(TypeError, counted, \"name\") and raises(TypeError, counted, [])",
+    "assert raises(ValueError, lambda: counted(label=\"\")) and raises(ValueError, lambda: counted(label=7)) and raises(ValueError, lambda: counted(label=\"  \"))",
+    "assert callable(counted(label=\"ok\")) and callable(counted())",
+    "two = counted(lambda: 0)\nother_one = counted(lambda: 0)\ntwo()",
+    "assert two.calls == 1 and other_one.calls == 0"
+  ],
+  "hints": [
+    "`func=None` is the signal: if it is set, decorate it now; if not, return the decorator.",
+    "Store `calls`, `errors`, `label` and `reset` on the wrapper after creating it.",
+    "Catch the exception only to count it, then `raise` again."
+  ],
+  "solution": "import functools\n\n\ndef counted(func=None, *, label=None):\n    if label is not None and (type(label) is not str or not label.strip()):\n        raise ValueError(\"label must be a non-empty string\")\n    if func is not None and not callable(func):\n        raise TypeError(\"counted needs a function\")\n\n    def decorate(f):\n        @functools.wraps(f)\n        def wrapper(*args, **kwargs):\n            wrapper.calls += 1\n            try:\n                return f(*args, **kwargs)\n            except BaseException:\n                wrapper.errors += 1\n                raise\n\n        def reset():\n            wrapper.calls = 0\n            wrapper.errors = 0\n\n        wrapper.calls = 0\n        wrapper.errors = 0\n        wrapper.label = label if label is not None else f.__name__\n        wrapper.reset = reset\n        return wrapper\n\n    if func is not None:\n        return decorate(func)\n    return decorate\n",
+  "explanation": "The trick is one extra question at the top: **did Python hand me the function?** `@counted` calls `counted(func)`, while `@counted(label=\"x\")` calls `counted(label=\"x\")` first and applies the result to the function. So the same name returns either the wrapper or a decorator, depending on whether `func` is there, and the keyword-only `label` makes the two forms impossible to confuse.\n\nKeeping the counters as attributes of the wrapper (not as variables in the closure) lets callers read them as plain `add.calls`, and the wrapper is an ordinary function, so on a method it still becomes a bound method; the count belongs to the function and is therefore shared by every instance."
+}

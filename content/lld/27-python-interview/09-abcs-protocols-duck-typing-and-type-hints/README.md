@@ -1,17 +1,9 @@
-# Lesson 09: ABCs, Protocols, Duck Typing and Type Hints
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 9 of 20**
 
-> **Prerequisites:** [Lesson 08: Inheritance and the MRO](../08-inheritance-super-and-the-mro/README.md) · [LLD 24 · Abstract Class vs Interface](../../24-oop-interview-questions/03-abstract-class-vs-interface/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked "interface in Python?", "ABC vs Protocol?", "do type hints do anything at run time?"
+# 27.9 · ABCs, Protocols, Duck Typing and Type Hints
 
-> [!NOTE]
-> **In one line:** Python has three ways to say "this must support these methods": **duck typing** (just call it), **ABCs** (*nominal* — you must inherit or register, and abstract methods are enforced at instantiation), and **Protocols** (*structural* — any class with the right methods qualifies, checked by type checkers). Type hints are metadata; Python does **not** enforce them at run time.
-
-> [!TIP]
-> **Golden rule:** Depend on a **small Protocol** at the boundary you want to fake or swap (gateway, clock, repository); use an **ABC** when subclasses share real implementation (a template-method skeleton) or you need runtime enforcement of abstract methods.
-
-> [!TIP]
-> **Try it:** Run the section 3 file, then `python -m mypy` on it. Even unmodified it reports three errors — the three lines that misuse things on purpose (`Broken()`, `Report()`, `typed("not an int")`). Now replace `FakeGateway.charge` with some other method: mypy adds a **fourth** error on the `Checkout(gw)` line (`incompatible type ... expected "PaymentGateway"`). Python itself would only fail when `.charge()` is finally called. Then run the [protocol lab](#try-it--protocol-lab-runnable) below. Draw `Checkout → PaymentGateway ⇠ Stripe / Fake` in [LLD Studio](/tools/lld-studio/).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.9 · 22 minutes** · Prerequisites: [27.8 · Inheritance and the MRO](../08-inheritance-super-and-the-mro/README.md) and [LLD 24 · Abstract Class vs Interface](../../24-oop-interview-questions/03-abstract-class-vs-interface/README.md).
 
 > [!sixty]
 > 1. **Duck typing**: if it has the method, it works; Python checks at call time.
@@ -20,7 +12,22 @@
 > 4. **Type hints** are not enforced at runtime; use mypy or pyright.
 > 5. Pick Protocol for "can do", ABC for shared code and enforcement.
 
----
+## Roadmap
+
+Python has three ways to say "this must support these methods": **duck typing** (just call it), **ABCs** (*nominal* — you must inherit or register, and abstract methods are enforced at instantiation), and **Protocols** (*structural* — any class with the right methods qualifies, checked by type checkers). Type hints are metadata; Python does **not** enforce them at run time.
+
+After this lecture you will be able to:
+
+- tell duck typing, an ABC and a Protocol apart
+- explain when an abstract method is enforced
+- write a small Protocol at the boundary you want to fake
+- say what type hints do and do not do at run time
+- choose between LBYL and EAFP
+
+> [!key] **Golden rule:** Depend on a **small Protocol** at the boundary you want to fake or swap (gateway, clock, repository); use an **ABC** when subclasses share real implementation (a template-method skeleton) or you need runtime enforcement of abstract methods.
+
+> [!tip] **Try it:** Run the section 3 file, then `python -m mypy` on it. Even unmodified it reports three errors — the three lines that misuse things on purpose (`Broken()`, `Report()`, `typed("not an int")`). Now replace `FakeGateway.charge` with some other method: mypy adds a **fourth** error on the `Checkout(gw)` line (`incompatible type ... expected "PaymentGateway"`). Python itself would only fail when `.charge()` is finally called. Then run the [protocol lab](#try-it--protocol-lab-runnable) below. Draw `Checkout → PaymentGateway ⇠ Stripe / Fake` in [LLD Studio](/tools/lld-studio/).
+
 
 ## A puzzle: hints that did not stop anything
 
@@ -77,8 +84,6 @@ blocked: TypeError
 The call `double("ab")` returns `abab`: type hints are **documentation for tools**, not runtime checks. `Dog` works as a `Speaker` without inheriting anything because it has the right method (structural typing). The ABC refuses to be instantiated (`TypeError`) because `run` is abstract: that is enforced at runtime, but only for ABCs.
 
 </details>
-
----
 
 ---
 
@@ -528,7 +533,13 @@ Accept wide (Iterable, Mapping), return concrete; small role-sized protocols
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Check Structurally That an Object Fits a Protocol](/practice/code/py-protocol-check/):** Write the check a Protocol stands for: does the object have the right methods that accept the right number of arguments, with no inheritance needed.
+- **[Enforce Abstract Methods Without the abc Module](/practice/code/py-abstract-enforcer/):** Build a small abstractmethod and Interface base class that refuse to instantiate a class that still has abstract methods, as ABC does.
+- **[A Checker That Reads Type Hints at Run Time](/practice/code/py-check-call-types/):** Hints are only metadata; write the function that reads them with get_type_hints and reports every argument that does not match, including inside lists, dicts and unions.
+
+More practice on the same ideas:
 
 - **[Abstract Payment Methods](/practice/code/oop-abstract-payment/):** an ABC contract.
 - **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** ABC with shared code.
@@ -537,9 +548,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: ABCs, protocols, duck typing and type hints](/practice/quiz/python-interview-abcs-protocols-typing/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can tell duck typing, an ABC and a Protocol apart
+> - I can explain when an abstract method is enforced
+> - I can write a small Protocol at the boundary you want to fake
+> - I can say what type hints do and do not do at run time
+> - I can choose between LBYL and EAFP
+
+## Go deeper on the site
+
+- [27.8 · Inheritance, `super()` and the MRO](../08-inheritance-super-and-the-mro/README.md): the previous lecture
+- [27.10 · `dataclasses`, `NamedTuple`, `Enum` and pydantic](../10-dataclasses-namedtuples-enums-and-pydantic/README.md): the next lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -547,4 +569,6 @@ For more practice, take the full quiz set [Python interview: ABCs, protocols, du
 - [`abc` — Abstract Base Classes](https://docs.python.org/3/library/abc.html)
 - [typing documentation](https://docs.python.org/3/library/typing.html) · [mypy cheat sheet](https://mypy.readthedocs.io/en/stable/cheat_sheet_py3.html)
 
-Previous: [Inheritance, super() and the MRO](../08-inheritance-super-and-the-mro/README.md) · Next: [dataclasses, NamedTuple, Enum and pydantic](../10-dataclasses-namedtuples-enums-and-pydantic/README.md)
+## Next
+
+**[27.10 · `dataclasses`, `NamedTuple`, `Enum` and pydantic](../10-dataclasses-namedtuples-enums-and-pydantic/README.md)**: the right tool for a small data object.
