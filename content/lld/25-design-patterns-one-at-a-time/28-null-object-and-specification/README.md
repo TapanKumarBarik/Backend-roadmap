@@ -1,17 +1,9 @@
-# Lesson 28: Null Object and Specification
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 28 of 30**
 
-> **Prerequisites:** [Repository and Unit of Work](../27-repository-and-unit-of-work/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 19 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.28 · Null Object and Specification
 
-> [!NOTE]
-> **In one line:** **Null Object** replaces `null` with a do-nothing object that honours the interface; **Specification** wraps a business rule as a reusable, combinable object (`and`, `or`, `not`).
-
-> [!TIP]
-> **The One Rule of Null Object and Specification:** Eliminate defensive conditional checks by injecting a **Null Object** that polymorphically performs a safe, predictable non-op; encapsulate domain business rules into **Specifications** that compose logically (`And`, `Or`, `Not`) and evaluate against both in-memory entities and database queries. If a Null Object starts throwing exceptions or returning special error codes, or if a Specification starts mutating domain entities, encapsulation and intent are violated.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-28-null-object-and-specification.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.28 · 25 minutes** · Prerequisites: [25.27 · Repository and Unit of Work](../27-repository-and-unit-of-work/README.md).
 
 > [!sixty]
 > 1. **Null Object** is a harmless stand-in that does nothing, so callers skip `if x is not None`.
@@ -20,7 +12,22 @@
 > 4. Specifications turn filter conditions into reusable, testable values.
 > 5. Keep both small: one rule per specification.
 
----
+## Roadmap
+
+Null Object replaces `null` with a do-nothing object that keeps the interface, so callers stop checking for null. Specification wraps a business rule as an object you can combine with `and`, `or` and `not`.
+
+After this lecture you will be able to:
+
+- replace a null check with a null object
+- write a specification and combine two
+- say why a null object can hide bugs
+- use specifications for filters
+- tell Specification from Strategy
+
+> [!key] **Do-nothing object instead of null; rule as a combinable object.** Use both where they remove branches.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `NullLogger` next to `Logger` and a `PremiumCustomer AND ActiveCustomer` specification.
+
 
 ## A puzzle: no logger, no if
 
@@ -1128,6 +1135,10 @@ assert (adult & ~vip)({"age": 20, "vip": False})
 
 ---
 
+## What you'd say in two minutes
+
+> "A null object is a do-nothing implementation of the interface, so callers do not check for null. A specification wraps a business rule in an object with `is_satisfied_by`, and I can combine them with and, or and not. I am careful that a null object does not hide real errors."
+
 ## One-page cheat sheet
 
 ```text
@@ -1142,7 +1153,22 @@ Modern nullability (C# `?`, Optional) helps, but NO is still a design choice for
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can replace a null check with a null object
+> - I can write a specification and combine two
+> - I can say why a null object can hide bugs
+> - I can use specifications for filters
+> - I can tell Specification from Strategy
+
+## Go deeper on the site
+
+- [25.27 · Repository and Unit of Work](../27-repository-and-unit-of-work/README.md): the previous lecture
+- [25.29 · Pattern Comparison Drills](../29-pattern-comparison-drills/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Fowler, M. (1999). *Refactoring: Improving the Design of Existing Code* (Special Case / Null Object). Addison-Wesley.
 - Evans, E. (2003). *Domain-Driven Design: Tackling Complexity in the Heart of Software* (Specification Pattern). Addison-Wesley.
@@ -1152,6 +1178,7 @@ Modern nullability (C# `?`, Optional) helps, but NO is still a design choice for
 - [Python 3 Documentation: logging.NullHandler](https://docs.python.org/3/library/logging.handlers.html#logging.NullHandler)
 - [Ardalis.Specification: Specification Pattern in .NET EF Core](https://github.com/ardalis/Specification)
 
----
 
-Previous: [Repository and Unit of Work](../27-repository-and-unit-of-work/README.md) · Next: [Pattern Comparison Drills](../29-pattern-comparison-drills/README.md)
+## Next
+
+**[25.29 · Pattern Comparison Drills](../29-pattern-comparison-drills/README.md)**: telling look-alike patterns apart.

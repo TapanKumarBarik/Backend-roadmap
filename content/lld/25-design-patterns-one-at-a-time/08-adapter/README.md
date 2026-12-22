@@ -1,17 +1,9 @@
-# Lesson 08: Adapter
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 8 of 30**
 
-> **Prerequisites:** [Object Pool](../07-object-pool/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.8 · Adapter
 
-> [!NOTE]
-> **In one line:** **Adapter** converts one interface into the one your code expects, so you can use an incompatible class (often third-party) without changing it or your callers.
-
-> [!TIP]
-> **The One Rule of the Adapter Pattern:** Use an Adapter to **bridge incompatible interfaces without modifying existing source code**, translating foreign schemas, parameter conventions, and method signatures into the exact contract your domain expects. An Adapter changes the **interface**, whereas a Decorator enhances **behavior**, and a Facade simplifies an entire **subsystem**.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-08-adapter.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.8 · 25 minutes** · Prerequisites: [25.7 · Object Pool](../07-object-pool/README.md).
 
 > [!sixty]
 > 1. **Adapter** wraps an object so its interface matches the one the caller expects.
@@ -20,7 +12,22 @@
 > 4. Callers depend on your port, so you can swap vendors.
 > 5. Do not put business rules in an adapter.
 
----
+## Roadmap
+
+Adapter is what you write when a class you cannot change has the wrong shape: a third-party SDK with `charge_in_cents` when your code expects `pay(amount)`. It converts one interface into the one your code expects.
+
+After this lecture you will be able to:
+
+- wrap an incompatible class behind your own interface
+- translate units and errors in the adapter
+- tell Adapter from Facade and Proxy
+- keep vendor types out of the core
+- test the adapter with a fake vendor
+
+> [!key] **Translate at the edge.** The core talks to your interface and only the adapter knows the vendor.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `PaymentPort` with a `StripeAdapter` that calls the SDK and mark where cents become amounts.
+
 
 ## A puzzle: dollars in, cents out
 
@@ -734,6 +741,10 @@ assert PrinterAdapter(LegacyPrinter()).log("hi") == "[legacy] hi"
 
 ---
 
+## What you'd say in two minutes
+
+> "An adapter converts one interface into the one my code expects, so I can use an incompatible class, often third party, without changing it or my callers. I define my own port, write an adapter that calls the vendor and translates units and errors, and keep vendor types out of the core. That also makes testing easy with a fake."
+
 ## One-page cheat sheet
 
 ```text
@@ -747,7 +758,22 @@ Smell: adapter that also adds business logic
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can wrap an incompatible class behind your own interface
+> - I can translate units and errors in the adapter
+> - I can tell Adapter from Facade and Proxy
+> - I can keep vendor types out of the core
+> - I can test the adapter with a fake vendor
+
+## Go deeper on the site
+
+- [25.7 · Object Pool](../07-object-pool/README.md): the previous lecture
+- [25.9 · Bridge](../09-bridge/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Anti-Corruption Layer pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer)
 - [Microsoft Learn: Common I/O Tasks (StreamReader/StreamWriter)](https://learn.microsoft.com/en-us/dotnet/standard/io/how-to-read-text-from-a-file)
@@ -755,6 +781,7 @@ Smell: adapter that also adds business logic
 - [Martin Fowler: Gateway / Anti-Corruption Layer](https://martinfowler.com/eaaCatalog/gateway.html)
 - [Refactoring.Guru: Adapter Pattern](https://refactoring.guru/design-patterns/adapter)
 
----
 
-Previous: [Object Pool](../07-object-pool/README.md) · Next: [Bridge](../09-bridge/README.md)
+## Next
+
+**[25.9 · Bridge](../09-bridge/README.md)**: two hierarchies that vary on their own.

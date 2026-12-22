@@ -1,17 +1,9 @@
-# Lesson 15: Strategy
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 15 of 30**
 
-> **Prerequisites:** [Proxy](../14-proxy/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.15 · Strategy
 
-> [!NOTE]
-> **In one line:** **Strategy** puts interchangeable algorithms behind one interface and injects the choice, so adding a rule means adding a class — not another `if` branch.
-
-> [!TIP]
-> **The One Rule of Strategy:** Prefer composition over conditional branching: encapsulate varying algorithms behind a shared interface and inject them into a context object. If adding a new business rule requires adding an `else if` or `case` branch to existing core code, you are violating the Open/Closed Principle and need a Strategy.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-15-strategy.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.15 · 25 minutes** · Prerequisites: [25.14 · Proxy](../14-proxy/README.md).
 
 > [!sixty]
 > 1. **Strategy** puts each algorithm behind the same call so the caller can swap them.
@@ -20,7 +12,22 @@
 > 4. The strategy can be injected at construction and replaced at runtime.
 > 5. Use it when behaviour varies; skip it for one fixed rule.
 
----
+## Roadmap
+
+Strategy is the pattern behind most "remove this if/elif" questions. It puts interchangeable algorithms behind one interface and injects the choice, so adding a rule means adding a class, not another branch.
+
+After this lecture you will be able to:
+
+- replace an if ladder with strategies
+- inject the strategy into the context
+- choose a function or a class for a small strategy
+- say when a table of rules is simpler
+- tell Strategy from State
+
+> [!key] **One interface, many algorithms, chosen from outside.** Add a rule by adding a class.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Checkout` holding a `DiscountStrategy` and add a new discount without touching `Checkout`.
+
 
 ## A puzzle: a drone that needed no edit
 
@@ -766,6 +773,10 @@ assert checkout(200, flat_50) == 150
 
 ---
 
+## What you'd say in two minutes
+
+> "Strategy puts interchangeable algorithms behind one interface and injects the choice. For example `Checkout` holds a `DiscountStrategy`, and adding a new discount means adding a class, not a new branch. For tiny cases a function or a table of rules is enough. It differs from State because the caller picks the strategy, while a state changes itself."
+
 ## One-page cheat sheet
 
 ```text
@@ -780,7 +791,22 @@ Don't: strategy for 2 stable cases that never change
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can replace an if ladder with strategies
+> - I can inject the strategy into the context
+> - I can choose a function or a class for a small strategy
+> - I can say when a table of rules is simpler
+> - I can tell Strategy from State
+
+## Go deeper on the site
+
+- [25.14 · Proxy](../14-proxy/README.md): the previous lecture
+- [25.16 · Observer (Events, Delegates and Callbacks)](../16-observer/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Choose the right sorting algorithm / IComparer](https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.icomparer-1)
 - [Microsoft Learn: Dependency Injection in ASP.NET Core - Keyed Services](https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection#keyed-services)
@@ -788,6 +814,7 @@ Don't: strategy for 2 stable cases that never change
 - [Martin Fowler: Strategy Pattern](https://martinfowler.com/bliki/StrategyPattern.html)
 - [Refactoring.Guru: Strategy Design Pattern](https://refactoring.guru/design-patterns/strategy)
 
----
 
-Previous: [Proxy](../14-proxy/README.md) · Next: [Observer (Events, Delegates and Callbacks)](../16-observer/README.md)
+## Next
+
+**[25.16 · Observer (Events, Delegates and Callbacks)](../16-observer/README.md)**: telling many listeners that something changed.

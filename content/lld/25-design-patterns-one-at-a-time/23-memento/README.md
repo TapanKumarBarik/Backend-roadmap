@@ -1,17 +1,9 @@
-# Lesson 23: Memento
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 23 of 30**
 
-> **Prerequisites:** [Mediator](../22-mediator/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 17 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.23 · Memento
 
-> [!NOTE]
-> **In one line:** **Memento** captures an object's internal state in an opaque snapshot so it can be restored later (undo, checkpoints) without breaking encapsulation.
-
-> [!TIP]
-> **The One Rule of the Memento Pattern:** A memento must remain an **opaque black box** to all external classes (including the Caretaker); only the Originator that created the memento may inspect, unpack, or restore its internal snapshot. If the Caretaker or any other consumer reads, mutates, or couples to the memento's private state fields, encapsulation is shattered and the pattern degenerates into a leaky data bag.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-23-memento.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.23 · 25 minutes** · Prerequisites: [25.22 · Mediator](../22-mediator/README.md).
 
 > [!sixty]
 > 1. **Memento** captures an object's state in a snapshot and restores it later.
@@ -20,7 +12,22 @@
 > 4. Snapshots cost memory: bound the history.
 > 5. Command-based undo stores actions; Memento stores states.
 
----
+## Roadmap
+
+Memento captures an object's internal state in an opaque snapshot so it can be restored later, for undo or checkpoints, without breaking encapsulation.
+
+After this lecture you will be able to:
+
+- take and restore a snapshot
+- keep the snapshot opaque to the caretaker
+- say what to do about large state
+- tell Memento from Command undo
+- bound the history
+
+> [!key] **The object makes the snapshot and the caretaker only keeps it.** Nobody outside reads its contents.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Editor`, `Snapshot` and `History` and mark who can read the snapshot.
+
 
 ## A puzzle: the snapshot that kept changing
 
@@ -953,6 +960,10 @@ e.restore(stack.pop()); assert e.text == "v1"
 
 ---
 
+## What you'd say in two minutes
+
+> "Memento captures an object's internal state in an opaque snapshot so I can restore it later, for undo or checkpoints, without exposing its fields. The originator creates and restores it, and a caretaker only stores it. For large state I store deltas or bound the history. Command with undo is the alternative when operations are reversible."
+
 ## One-page cheat sheet
 
 ```text
@@ -967,13 +978,29 @@ Pitfall: snapshots holding live references (shallow copy bug)
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can take and restore a snapshot
+> - I can keep the snapshot opaque to the caretaker
+> - I can say what to do about large state
+> - I can tell Memento from Command undo
+> - I can bound the history
+
+## Go deeper on the site
+
+- [25.22 · Mediator](../22-mediator/README.md): the previous lecture
+- [25.24 · Visitor](../24-visitor/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, E., Helm, R., Johnson, R., & Vlissides, J. (1994). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley.
 - [Microsoft Learn: IEditableObject Interface (System.ComponentModel)](https://learn.microsoft.com/en-us/dotnet/api/system.componentmodel.ieditableobject)
 - [Microsoft Learn: EF Core Change Tracking Snapshots](https://learn.microsoft.com/en-us/ef/core/change-tracking/)
 - [Refactoring.Guru: Memento Design Pattern](https://refactoring.guru/design-patterns/memento)
 
----
 
-Previous: [Mediator](../22-mediator/README.md) · Next: [Visitor](../24-visitor/README.md)
+## Next
+
+**[25.24 · Visitor](../24-visitor/README.md)**: adding an operation without editing the classes.

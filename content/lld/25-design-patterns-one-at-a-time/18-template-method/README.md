@@ -1,17 +1,9 @@
-# Lesson 18: Template Method
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 18 of 30**
 
-> **Prerequisites:** [Command](../17-command/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.18 · Template Method
 
-> [!NOTE]
-> **In one line:** **Template Method** fixes the skeleton of an algorithm in a base class and lets subclasses fill in specific steps — the base class calls the subclass (the "Hollywood principle").
-
-> [!TIP]
-> **The One Rule of Template Method:** Invert control using the Hollywood Principle ("Don't call us, we'll call you"): fix the invariant execution skeleton in a non-overridable base method and let subclasses plug into abstract primitive steps and optional hooks. Never let subclasses override the skeleton itself.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-18-template-method.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.18 · 25 minutes** · Prerequisites: [25.17 · Command](../17-command/README.md).
 
 > [!sixty]
 > 1. **Template Method** fixes an algorithm's order in the base class and lets subclasses supply steps.
@@ -20,7 +12,22 @@
 > 4. Callers use the base method and never reorder steps.
 > 5. Avoid deep hierarchies: one level of subclasses is usually enough.
 
----
+## Roadmap
+
+Template Method fixes the skeleton of an algorithm in a base class and lets subclasses fill in some steps. The base class calls the subclass, which is the Hollywood principle: do not call us, we will call you.
+
+After this lecture you will be able to:
+
+- write a base class with a fixed algorithm and abstract steps
+- explain the Hollywood principle
+- tell Template Method from Strategy
+- avoid subclass explosion
+- make the skeleton final where the language allows
+
+> [!key] **The base class owns the order; subclasses own the steps.** Prefer Strategy when you want to change the whole algorithm.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Report.generate()` calling `load`, `format` and `save`, with two subclasses.
+
 
 ## A puzzle: the report that needed a body
 
@@ -781,6 +788,10 @@ assert Sales().generate() == ["header", "sales", "footer"]
 
 ---
 
+## What you'd say in two minutes
+
+> "Template Method fixes the skeleton of an algorithm in a base class and lets subclasses fill in specific steps, so the base class calls the subclass. That is the Hollywood principle. I use it when the steps are always in the same order. If I want to swap the whole algorithm, or avoid inheritance, I choose Strategy."
+
 ## One-page cheat sheet
 
 ```text
@@ -795,7 +806,22 @@ Risks: fragile base class, deep hierarchies; prefer Strategy if it varies at run
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can write a base class with a fixed algorithm and abstract steps
+> - I can explain the Hollywood principle
+> - I can tell Template Method from Strategy
+> - I can avoid subclass explosion
+> - I can make the skeleton final where the language allows
+
+## Go deeper on the site
+
+- [25.17 · Command](../17-command/README.md): the previous lecture
+- [25.19 · State](../19-state/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: AuthenticationHandler<TOptions> Class](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.authentication.authenticationhandler-1)
 - [Microsoft Learn: BackgroundService Class in .NET](https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.hosting.backgroundservice)
@@ -803,6 +829,7 @@ Risks: fragile base class, deep hierarchies; prefer Strategy if it varies at run
 - [Python 3 Documentation: typing.final](https://docs.python.org/3/library/typing.html#typing.final)
 - [Refactoring.Guru: Template Method Design Pattern](https://refactoring.guru/design-patterns/template-method)
 
----
 
-Previous: [Command](../17-command/README.md) · Next: [State](../19-state/README.md)
+## Next
+
+**[25.19 · State](../19-state/README.md)**: changing behaviour with the current state.

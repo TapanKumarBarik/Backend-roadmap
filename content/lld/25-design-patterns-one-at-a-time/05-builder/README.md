@@ -1,17 +1,9 @@
-# Lesson 05: Builder
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 5 of 30**
 
-> **Prerequisites:** [Abstract Factory](../04-abstract-factory/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.5 · Builder
 
-> [!NOTE]
-> **In one line:** **Builder** assembles a complex object step by step (fluent, validated at `Build()`), replacing telescoping constructors and half-initialised objects.
-
-> [!TIP]
-> **The One Rule of the Builder Pattern:** Use a Builder when constructing a complex object requires **step-by-step assembly**, **multi-attribute validation before instantiation**, or **constructing immutable representations without telescoping constructors**. If creation can occur in a single atomic invocation with sensible defaults, a simple constructor or factory method is cleaner.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-05-builder.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.5 · 25 minutes** · Prerequisites: [25.4 · Abstract Factory](../04-abstract-factory/README.md).
 
 > [!sixty]
 > 1. **Builder** assembles a complex object through named steps, then `build()` returns it.
@@ -20,7 +12,22 @@
 > 4. Chaining (`return self`) is style, not the pattern.
 > 5. Skip it for objects with two or three fields; use keyword arguments.
 
----
+## Roadmap
+
+Builder answers "this constructor has eight parameters and half of them are optional". It assembles an object step by step and checks the whole thing in `Build()`, so you never hold a half-made object.
+
+After this lecture you will be able to:
+
+- replace a telescoping constructor with a builder
+- write a fluent builder that validates on build
+- say why a half-initialised object is dangerous
+- tell Builder from the Factory patterns
+- know when a dataclass or keyword arguments are enough
+
+> [!key] **Assemble step by step, validate once in `Build()`.** The caller never sees an incomplete object.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `HttpRequestBuilder` with optional steps and mark where validation happens.
+
 
 ## A puzzle: which argument was five
 
@@ -863,6 +870,10 @@ assert (r.method, r.headers) == ("POST", {"A": "1"})
 
 ---
 
+## What you'd say in two minutes
+
+> "Builder assembles a complex object step by step, usually with a fluent interface, and validates everything in `Build()`. It replaces constructors with many optional parameters and prevents half-initialised objects. In Python, keyword arguments or a dataclass often do the job, so I use a builder only when there are many optional parts or a validation order."
+
 ## One-page cheat sheet
 
 ```text
@@ -877,7 +888,22 @@ Builder != Factory: builder = HOW assembled, factory = WHICH type
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can replace a telescoping constructor with a builder
+> - I can write a fluent builder that validates on build
+> - I can say why a half-initialised object is dangerous
+> - I can tell Builder from the Factory patterns
+> - I can know when a dataclass or keyword arguments are enough
+
+## Go deeper on the site
+
+- [25.4 · Abstract Factory](../04-abstract-factory/README.md): the previous lecture
+- [25.6 · Prototype](../06-prototype/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: WebApplicationBuilder Class](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.webapplicationbuilder)
 - [Microsoft Learn: Generic Host in .NET](https://learn.microsoft.com/en-us/dotnet/core/extensions/generic-host)
@@ -885,6 +911,7 @@ Builder != Factory: builder = HOW assembled, factory = WHICH type
 - [Python Documentation: dataclasses — Data Classes](https://docs.python.org/3/library/dataclasses.html)
 - [Refactoring.Guru: Builder Pattern](https://refactoring.guru/design-patterns/builder)
 
----
 
-Previous: [Abstract Factory](../04-abstract-factory/README.md) · Next: [Prototype](../06-prototype/README.md)
+## Next
+
+**[25.6 · Prototype](../06-prototype/README.md)**: copying an object instead of building it again.

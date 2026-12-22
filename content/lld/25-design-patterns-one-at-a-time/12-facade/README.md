@@ -1,17 +1,9 @@
-# Lesson 12: Facade
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 12 of 30**
 
-> **Prerequisites:** [Decorator (and Why It Is Not the Same as a Python @decorator)](../11-decorator/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 16 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.12 · Facade
 
-> [!NOTE]
-> **In one line:** **Facade** gives a complex subsystem one simple entry point (`checkout()` instead of 5 service calls) — it hides complexity but does not forbid direct access.
-
-> [!TIP]
-> **The One Rule of the Facade Pattern:** A Facade provides a **simplified, high-level doorway** to a complex subsystem to reduce cognitive load and coupling—it does **not** encapsulate or hide the subsystem classes from callers who genuinely need fine-grained control, nor does it adapt incompatible interfaces. If a facade starts accumulating state, domain business logic, and dozens of unrelated methods, it has degenerated into a God Object antipattern.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-12-facade.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.12 · 25 minutes** · Prerequisites: [25.11 · Decorator (and Why It Is Not the Same as a Python @decorator)](../11-decorator/README.md).
 
 > [!sixty]
 > 1. **Facade** gives callers one simple method in front of several subsystem calls.
@@ -20,7 +12,22 @@
 > 4. Do not turn the facade into a god class with business rules.
 > 5. Use it at a boundary: a module API, a SDK client, a smart-home hub.
 
----
+## Roadmap
+
+Facade gives a complex subsystem one simple entry point: `checkout()` instead of five service calls. It hides complexity but does not forbid direct access.
+
+After this lecture you will be able to:
+
+- replace several calls with one entry point
+- say what a facade must not do (hold the business rules)
+- tell Facade from Adapter and Mediator
+- avoid a god object
+- test the facade with fake subsystems
+
+> [!key] **One simple door in front of many services.** Keep the rules in the services, not in the facade.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `CheckoutFacade` in front of stock, payment and shipping and mark the single call.
+
 
 ## A puzzle: one button for leaving home
 
@@ -758,6 +765,10 @@ assert OrderFacade().place("A1", 99) == "ship-1"
 
 ---
 
+## What you'd say in two minutes
+
+> "A facade gives a complex subsystem one simple entry point, so the caller makes one `checkout()` call instead of five service calls in the right order. It does not forbid direct use of the parts. I keep business rules in the services and make sure the facade does not become a god object."
+
 ## One-page cheat sheet
 
 ```text
@@ -772,7 +783,22 @@ Application services often are facades
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can replace several calls with one entry point
+> - I can say what a facade must not do (hold the business rules)
+> - I can tell Facade from Adapter and Mediator
+> - I can avoid a god object
+> - I can test the facade with fake subsystems
+
+## Go deeper on the site
+
+- [25.11 · Decorator (and Why It Is Not the Same as a Python @decorator)](../11-decorator/README.md): the previous lecture
+- [25.13 · Flyweight](../13-flyweight/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, Helm, Johnson, Vlissides (Gang of Four). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley.
 - [Martin Fowler: Gateway / Facade Patterns](https://martinfowler.com/eaaCatalog/gateway.html)
@@ -780,6 +806,7 @@ Application services often are facades
 - [Python Requests: HTTP for Humans](https://requests.readthedocs.io/en/latest/)
 - [Refactoring.Guru: Facade Design Pattern](https://refactoring.guru/design-patterns/facade)
 
----
 
-Previous: [Decorator (and Why It Is Not the Same as a Python @decorator)](../11-decorator/README.md) · Next: [Flyweight](../13-flyweight/README.md)
+## Next
+
+**[25.13 · Flyweight](../13-flyweight/README.md)**: sharing common state across many objects.

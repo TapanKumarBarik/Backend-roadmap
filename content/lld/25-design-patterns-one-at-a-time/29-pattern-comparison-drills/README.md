@@ -1,17 +1,9 @@
-# Lesson 29: Pattern Comparison Drills
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 29 of 30**
 
-> **Prerequisites:** [Null Object and Specification](../28-null-object-and-specification/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.29 · Pattern Comparison Drills
 
-> [!NOTE]
-> **In one line:** Look-alike patterns are separated by **intent**, not by UML: ask *what changes, who decides, and what is the goal* — then answer in one sentence plus an example.
-
-> [!TIP]
-> **The One Rule of Pattern Comparison:** Design patterns are defined by their **intent and architectural relationships**, never their class diagram. Two patterns can have identical UML structures yet solve opposing engineering problems. When asked to compare, start with the problem each was invented to solve.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-29-pattern-comparison-drills.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.29 · 25 minutes** · Prerequisites: [25.28 · Null Object and Specification](../28-null-object-and-specification/README.md).
 
 > [!sixty]
 > 1. Patterns that look alike differ in **intent**: who chooses, who changes, what is being added.
@@ -20,7 +12,22 @@
 > 4. **Adapter** changes an interface; **Facade** simplifies many.
 > 5. In an interview say the intent first, then the structure.
 
----
+## Roadmap
+
+Look-alike patterns are separated by **intent**, not by their UML. The interview question is "what is the difference between Strategy and State" or "Decorator and Proxy". Ask what changes, who decides, and what the goal is.
+
+After this lecture you will be able to:
+
+- separate look-alike patterns by intent
+- answer a comparison in one sentence plus an example
+- compare Strategy and State
+- compare Decorator, Proxy and Adapter
+- compare Facade and Mediator
+
+> [!key] **Ask what changes, who decides and what the goal is.** One sentence, then an example.
+
+> [!tip] **Try it:** Pick two look-alike patterns, draw both, and say the difference out loud in one sentence.
+
 
 ## A puzzle: same shape, different reason
 
@@ -689,6 +696,10 @@ Cover the answers in each drill, say your one-sentence distinction aloud for the
 
 ---
 
+## What you'd say in two minutes
+
+> "I compare patterns by intent. Strategy: the caller chooses an algorithm. State: the object changes its own behaviour as its state changes. Decorator adds behaviour, Proxy controls access, Adapter changes the interface. Facade simplifies a subsystem for callers, Mediator coordinates objects with each other. I give a one-line example for each."
+
 ## One-page cheat sheet
 
 ```text
@@ -704,13 +715,29 @@ Decision question: "what varies, and who chooses it?"
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can separate look-alike patterns by intent
+> - I can answer a comparison in one sentence plus an example
+> - I can compare Strategy and State
+> - I can compare Decorator, Proxy and Adapter
+> - I can compare Facade and Mediator
+
+## Go deeper on the site
+
+- [25.28 · Null Object and Specification](../28-null-object-and-specification/README.md): the previous lecture
+- [25.30 · Patterns Inside ASP.NET Core and Python](../30-patterns-inside-aspnet-core-and-python/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Design Patterns: Elements of Reusable Object-Oriented Software (Gang of Four)](https://en.wikipedia.org/wiki/Design_Patterns)
 - [Refactoring.Guru: Design Patterns Comparison](https://refactoring.guru/design-patterns)
 - [Martin Fowler: Patterns of Enterprise Application Architecture](https://martinfowler.com/books/eaa.html)
 - [Microsoft Learn: Architectural Design Patterns](https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/common-web-application-architectures)
 
----
 
-Previous: [Null Object and Specification](../28-null-object-and-specification/README.md) · Next: [Patterns Inside ASP.NET Core and Python](../30-patterns-inside-aspnet-core-and-python/README.md)
+## Next
+
+**[25.30 · Patterns Inside ASP.NET Core and Python](../30-patterns-inside-aspnet-core-and-python/README.md)**: the patterns you already use in frameworks.

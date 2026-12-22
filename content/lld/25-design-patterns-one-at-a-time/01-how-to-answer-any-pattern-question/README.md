@@ -1,17 +1,9 @@
-# Lesson 01: How to Answer Any Design Pattern Question
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 1 of 30**
 
-> **Prerequisites:** [Track 24: OOP Interview Questions](../../24-oop-interview-questions/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.1 · How to Answer Any Design Pattern Question
 
-> [!NOTE]
-> **In one line:** Answer any pattern question in five beats: **problem → pattern name → tiny structure → trade-off → where you've seen it** — naming the pattern last proves you understand why it exists.
-
-> [!TIP]
-> **The One Rule of Design Pattern Interviews:** Never define a design pattern by its internal mechanics alone; define it by the **tension** it resolves. Use the 5-step framework: **Intent** (what problem does it solve in one sentence?), **Tension** (what forces conflict without it?), **Structure** (who are the actors and contracts?), **Concrete Example** (production use case in Python/C#), and **Trade-offs** (what complexity or performance penalty do you pay?). And remember: saying *"I would NOT use a pattern here because a simple first-class function suffices"* is often the hallmark of a senior engineer.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-01-how-to-answer-any-pattern-question.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.1 · 25 minutes** · Prerequisites: .
 
 > [!sixty]
 > 1. Start from the **pain** (a branch that keeps growing, a hard-wired dependency), not from the pattern name.
@@ -20,7 +12,22 @@
 > 4. Say **when not to use it**: if there is one case and no change coming, plain code wins.
 > 5. Many patterns are a lookup table or a function in disguise; say so.
 
----
+## Roadmap
+
+Whatever pattern the interviewer names, the shape of a good answer is the same. This lecture gives you that shape once, so every later lecture is a variation: start from the **problem**, name the pattern, draw a tiny structure, say the trade-off and point at a place you have seen it.
+
+After this lecture you will be able to:
+
+- answer any pattern question in five beats
+- start from the problem instead of the name
+- draw the smallest structure that shows the idea
+- name one trade-off and one place you have seen it
+- tell when a pattern is the wrong answer
+
+> [!key] **Problem, then name, then tiny structure, then trade-off, then where you have seen it.** Naming the pattern last proves you know why it exists.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), pick any pattern from this track and draw it in the five beats.
+
 
 ## A puzzle: one task, three answers
 
@@ -530,6 +537,10 @@ Pick any pattern from this track, set a 2-minute timer, and answer it using the 
 
 ---
 
+## What you'd say in two minutes
+
+> "I never start with the pattern name. I start with the problem, for example "checkout has an if per payment type". Then I name the pattern that fits, here Strategy, and draw the smallest structure: an interface and two classes. I give one trade-off, such as more classes, and one place I have seen it, like the sort comparator. If the problem is small I say a plain function is enough."
+
 ## One-page cheat sheet
 
 ```text
@@ -543,7 +554,21 @@ YAGNI: add the pattern when the 2nd variant appears
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can answer any pattern question in five beats
+> - I can start from the problem instead of the name
+> - I can draw the smallest structure that shows the idea
+> - I can name one trade-off and one place you have seen it
+> - I can tell when a pattern is the wrong answer
+
+## Go deeper on the site
+
+- [25.2 · Singleton: Where to Use It, How, and When Not To](../02-singleton/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, Helm, Johnson, Vlissides: *Design Patterns: Elements of Reusable Object-Oriented Software* (Addison-Wesley, 1994)
 - [Refactoring.Guru: The Design Pattern Catalog](https://refactoring.guru/design-patterns/catalog)
@@ -551,6 +576,7 @@ YAGNI: add the pattern when the 2nd variant appears
 - [Martin Fowler: Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/)
 - [Microsoft Learn: Architectural Principles and Patterns](https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/architectural-principles)
 
----
 
-Previous: [Track 25 Overview](../README.md) · Next: [Singleton: Where to Use It, How, and When Not To](../02-singleton/README.md)
+## Next
+
+**[25.2 · Singleton: Where to Use It, How, and When Not To](../02-singleton/README.md)**: the one-instance pattern, and why it is usually a smell.

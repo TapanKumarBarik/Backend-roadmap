@@ -1,17 +1,9 @@
-# Lesson 04: Abstract Factory
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 4 of 30**
 
-> **Prerequisites:** [Factory Method and Simple Factory](../03-factory-method-and-simple-factory/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.4 · Abstract Factory
 
-> [!NOTE]
-> **In one line:** **Abstract Factory** creates a *family* of related objects that must be used together (e.g. a Windows button + Windows checkbox) behind one factory interface.
-
-> [!TIP]
-> **The One Rule of Abstract Factory:** Abstract Factory is designed to enforce **semantic consistency across families of related or dependent products**. If you need to create a single object polymorphically, use **Factory Method**; if you must guarantee that an entire cluster of interdependent objects—such as an AWS S3 client with an SQS queue, or a macOS button with a macOS scrollbar—are strictly instantiated from the same vendor or theme without cross-contamination, use **Abstract Factory**.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-04-abstract-factory.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.4 · 25 minutes** · Prerequisites: [25.3 · Factory Method and Simple Factory](../03-factory-method-and-simple-factory/README.md).
 
 > [!sixty]
 > 1. **Abstract Factory** creates a **family** of related objects (button, window) that must match.
@@ -20,7 +12,22 @@
 > 4. The cost: adding a new product type means changing every factory.
 > 5. Use it for themes, databases and platforms; skip it for a single product.
 
----
+## Roadmap
+
+Abstract Factory is asked when two objects must **match**: a Windows button with a Windows checkbox, never a mixed pair. It creates a whole family behind one interface, so the client cannot combine parts from different families by mistake.
+
+After this lecture you will be able to:
+
+- say what a product family is
+- write one factory interface with several create methods
+- switch a whole family by changing one object
+- tell Abstract Factory from Factory Method
+- name the cost of adding a new product kind
+
+> [!key] **One factory interface creates a matching family.** Swap the factory and every product changes together.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `UiFactory` with `WinFactory` and `MacFactory` and mark which products each creates.
+
 
 ## A puzzle: the light window with a dark button
 
@@ -763,6 +770,10 @@ assert render(DarkFactory()) == ("dark-button", "dark-input")   # never mixed
 
 ---
 
+## What you'd say in two minutes
+
+> "Abstract Factory creates a family of related objects that must be used together, behind one factory interface. The client holds a `UiFactory` and asks it for a button and a checkbox, so it cannot mix a Windows button with a Mac checkbox. Switching the family is switching one object. The trade-off is that adding a new kind of product means changing every factory."
+
 ## One-page cheat sheet
 
 ```text
@@ -776,7 +787,22 @@ Use when: themes, cross-platform UI, DB provider sets
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can say what a product family is
+> - I can write one factory interface with several create methods
+> - I can switch a whole family by changing one object
+> - I can tell Abstract Factory from Factory Method
+> - I can name the cost of adding a new product kind
+
+## Go deeper on the site
+
+- [25.3 · Factory Method and Simple Factory](../03-factory-method-and-simple-factory/README.md): the previous lecture
+- [25.5 · Builder](../05-builder/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: DbProviderFactories Class Overview](https://learn.microsoft.com/en-us/dotnet/framework/data/adonet/obtaining-a-dbproviderfactory)
 - [Refactoring.Guru: Abstract Factory Pattern](https://refactoring.guru/design-patterns/abstract-factory)
@@ -784,6 +810,7 @@ Use when: themes, cross-platform UI, DB provider sets
 - Gamma, Helm, Johnson, Vlissides: *Design Patterns: Elements of Reusable Object-Oriented Software* (Creational Patterns: Abstract Factory)
 - [Martin Fowler: Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/)
 
----
 
-Previous: [Factory Method and Simple Factory](../03-factory-method-and-simple-factory/README.md) · Next: [Builder](../05-builder/README.md)
+## Next
+
+**[25.5 · Builder](../05-builder/README.md)**: building a complex object one step at a time.

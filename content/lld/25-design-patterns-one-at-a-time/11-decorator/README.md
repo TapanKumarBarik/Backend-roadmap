@@ -1,17 +1,9 @@
-# Lesson 11: Decorator (and Why It Is Not the Same as a Python @decorator)
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 11 of 30**
 
-> **Prerequisites:** [Composite](../10-composite/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.11 · Decorator (and Why It Is Not the Same as a Python @decorator)
 
-> [!NOTE]
-> **In one line:** **Decorator** wraps an object with the same interface to add behaviour (logging, caching, retries) at runtime and stackably — without subclassing or touching the original.
-
-> [!TIP]
-> **The One Rule of the Decorator Pattern:** A Decorator **wraps** an instance while **conforming to the exact same interface** as the wrapped object, dynamically adding behavior before or after delegating work. If it changes the interface, it is an **Adapter**; if it controls object lifecycle and access, it is a **Proxy**; if it is merely a Python `@decorator` function, it is syntactic sugar for callable wrapping, not the object-oriented GoF structural pattern.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-11-decorator.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.11 · 25 minutes** · Prerequisites: [25.10 · Composite](../10-composite/README.md).
 
 > [!sixty]
 > 1. **Decorator** wraps an object with the same interface and adds behaviour before or after the call.
@@ -20,7 +12,22 @@
 > 4. The original object is untouched; you can still use it alone.
 > 5. Python `@decorator` on functions is the same idea; the pattern is about objects.
 
----
+## Roadmap
+
+Decorator wraps an object with the same interface to add behaviour such as logging, caching or retries, and wrappers can stack. Interviewers also check that you know it is **not** the same thing as Python's `@decorator` syntax, although the two are related.
+
+After this lecture you will be able to:
+
+- wrap an object to add behaviour without subclassing
+- stack decorators and say how order matters
+- tell the pattern from the Python `@` syntax
+- keep the same interface so callers do not change
+- name the cost of many small wrappers
+
+> [!key] **Same interface in, same interface out.** Behaviour is added by wrapping, and the order of wrappers matters.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Notifier` wrapped by `Logging` and `Retry` and trace one call through the layers.
+
 
 ## A puzzle: the order of the wrappers
 
@@ -902,6 +909,10 @@ assert Sugar(Milk(Coffee())).cost() == 65
 
 ---
 
+## What you'd say in two minutes
+
+> "A decorator wraps an object that has the same interface and adds behaviour at run time, like logging, caching or retry, and they stack. I avoid subclasses for every combination. Order matters: retry around logging logs each attempt. It is related to, but not the same as, the Python `@` syntax, which wraps a function."
+
 ## One-page cheat sheet
 
 ```text
@@ -916,7 +927,22 @@ Pitfall: identity/equality changes, long chains hard to debug
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can wrap an object to add behaviour without subclassing
+> - I can stack decorators and say how order matters
+> - I can tell the pattern from the Python `@` syntax
+> - I can keep the same interface so callers do not change
+> - I can name the cost of many small wrappers
+
+## Go deeper on the site
+
+- [25.10 · Composite](../10-composite/README.md): the previous lecture
+- [25.12 · Facade](../12-facade/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, Helm, Johnson, Vlissides (Gang of Four). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley.
 - [Microsoft Learn: System.IO.Stream Class](https://learn.microsoft.com/en-us/dotnet/api/system.io.stream)
@@ -925,6 +951,7 @@ Pitfall: identity/equality changes, long chains hard to debug
 - [PEP 318: Decorators for Functions and Methods](https://peps.python.org/pep-0318/)
 - [Refactoring.Guru: Decorator Design Pattern](https://refactoring.guru/design-patterns/decorator)
 
----
 
-Previous: [Composite](../10-composite/README.md) · Next: [Facade](../12-facade/README.md)
+## Next
+
+**[25.12 · Facade](../12-facade/README.md)**: one simple door to a messy subsystem.

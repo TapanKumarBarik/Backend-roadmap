@@ -1,17 +1,9 @@
-# Lesson 02: Singleton: Where to Use It, How, and When Not To
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 2 of 30**
 
-> **Prerequisites:** [How to Answer Any Design Pattern Question](../01-how-to-answer-any-pattern-question/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.2 · Singleton: Where to Use It, How, and When Not To
 
-> [!NOTE]
-> **In one line:** **Singleton** guarantees one instance with a global access point — usually a smell; in modern code prefer a DI container's singleton *lifetime* and keep the classic pattern for rare cases.
-
-> [!TIP]
-> **The One Rule of Singleton:** Never implement the classic GoF static Singleton (with a private constructor and static `GetInstance()`) when you can use **Dependency Injection lifetime management (`AddSingleton`)**. GoF Singleton introduces hidden dependencies, tight coupling, and untestable global state; DI-managed singletons provide exact single-instance semantics while preserving interfaces, loose coupling, and parallel unit test isolation.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-02-singleton.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.2 · 25 minutes** · Prerequisites: [25.1 · How to Answer Any Design Pattern Question](../01-how-to-answer-any-pattern-question/README.md).
 
 > [!sixty]
 > 1. **Singleton** = exactly one instance with a global access point.
@@ -20,7 +12,22 @@
 > 4. Prefer creating one object in the composition root and passing it in.
 > 5. Say when you would use it: a config, a pool or a registry that truly must be unique.
 
----
+## Roadmap
+
+Singleton is the pattern interviewers like to attack: one instance and a global access point. The honest answer is that it is **usually a smell**, because it hides a dependency and shared state. This lecture shows the classic version, why it fails in tests and threads, and the modern replacement.
+
+After this lecture you will be able to:
+
+- write a thread-safe singleton
+- explain why a global instance hurts testing
+- replace it with a DI container singleton lifetime
+- say when one instance is truly required
+- name the hidden-dependency trade-off
+
+> [!key] **Keep the idea of one instance, drop the global access.** Let a container or the composition root create it once and hand it in.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Config` as a classic singleton and then as an injected object, and mark what a test can replace.
+
 
 ## A puzzle: two configs, or one
 
@@ -741,6 +748,10 @@ assert Settings() is Settings()
 
 ---
 
+## What you'd say in two minutes
+
+> "A singleton guarantees one instance with a global access point. I can write it thread-safe, but I usually avoid the classic form because it hides a dependency and shared mutable state, so tests pollute each other. Instead I register the class with a singleton lifetime in the DI container, so there is still one instance but callers receive it through the constructor and a test can pass a fake."
+
 ## One-page cheat sheet
 
 ```text
@@ -754,7 +765,22 @@ Python idiom: a module IS a singleton
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can write a thread-safe singleton
+> - I can explain why a global instance hurts testing
+> - I can replace it with a DI container singleton lifetime
+> - I can say when one instance is truly required
+> - I can name the hidden-dependency trade-off
+
+## Go deeper on the site
+
+- [25.1 · How to Answer Any Design Pattern Question](../01-how-to-answer-any-pattern-question/README.md): the previous lecture
+- [25.3 · Factory Method and Simple Factory](../03-factory-method-and-simple-factory/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Thread-Safe Singleton Pattern in C#](https://learn.microsoft.com/en-us/previous-versions/msp-n-p/ff650316(v=pandp.10))
 - [Jon Skeet: Implementing the Singleton Pattern in C#](https://csharpindepth.com/articles/singleton)
@@ -762,6 +788,7 @@ Python idiom: a module IS a singleton
 - [Martin Fowler: Inversion of Control Containers and the Dependency Injection Pattern](https://martinfowler.com/articles/injection.html)
 - [Refactoring.Guru: Singleton Pattern](https://refactoring.guru/design-patterns/singleton)
 
----
 
-Previous: [How to Answer Any Design Pattern Question](../01-how-to-answer-any-pattern-question/README.md) · Next: [Factory Method and Simple Factory](../03-factory-method-and-simple-factory/README.md)
+## Next
+
+**[25.3 · Factory Method and Simple Factory](../03-factory-method-and-simple-factory/README.md)**: a factory so callers stop writing `new`.

@@ -1,17 +1,9 @@
-# Lesson 27: Repository and Unit of Work
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 27 of 30**
 
-> **Prerequisites:** [Dependency Injection and Inversion of Control](../26-dependency-injection-and-inversion-of-control/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.27 · Repository and Unit of Work
 
-> [!NOTE]
-> **In one line:** **Repository** hides data access behind a collection-like interface for aggregates; **Unit of Work** tracks changes and commits them as one transaction.
-
-> [!TIP]
-> **The One Rule of Repository and Unit of Work:** The Repository pretends persistence is an in-memory collection of domain objects; the Unit of Work tracks every change across all repositories during a business transaction and commits or aborts them atomically.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-27-repository-and-unit-of-work.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.27 · 25 minutes** · Prerequisites: [25.26 · Dependency Injection and Inversion of Control](../26-dependency-injection-and-inversion-of-control/README.md).
 
 > [!sixty]
 > 1. **Repository** gives the domain a collection-like API (`add`, `get`) and hides the storage.
@@ -20,7 +12,22 @@
 > 4. Validate before applying; a failed commit must leave the store untouched.
 > 5. Do not leak query language or ORM types out of the repository.
 
----
+## Roadmap
+
+Repository hides data access behind a collection-like interface for aggregates, and Unit of Work tracks changes and commits them as one transaction. Interviewers use them to test whether your domain code knows about SQL.
+
+After this lecture you will be able to:
+
+- write a repository for an aggregate
+- keep SQL out of the domain
+- commit several changes in one unit of work
+- test with an in-memory repository
+- avoid a repository that is a thin wrapper over the ORM with no purpose
+
+> [!key] **The domain sees a collection; the repository hides the storage.** A unit of work makes several changes one transaction.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `OrderRepository` with an in-memory and a SQL version, and a unit of work around two repositories.
+
 
 ## A puzzle: the commit that rolled back
 
@@ -1110,6 +1117,10 @@ assert Signup(InMemoryUsers()).run(1) == {"id": 1}
 
 ---
 
+## What you'd say in two minutes
+
+> "A repository hides data access behind a collection-like interface for aggregates, so the domain code never sees SQL. A unit of work tracks the changes made in one business operation and commits them as one transaction. I test the domain with an in-memory repository, and I only add the layer when it earns its keep."
+
 ## One-page cheat sheet
 
 ```text
@@ -1124,7 +1135,22 @@ Use Specification / query objects for complex reads
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can write a repository for an aggregate
+> - I can keep SQL out of the domain
+> - I can commit several changes in one unit of work
+> - I can test with an in-memory repository
+> - I can avoid a repository that is a thin wrapper over the ORM with no purpose
+
+## Go deeper on the site
+
+- [25.26 · Dependency Injection and Inversion of Control](../26-dependency-injection-and-inversion-of-control/README.md): the previous lecture
+- [25.28 · Null Object and Specification](../28-null-object-and-specification/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Martin Fowler: Repository Pattern (PoEAA)](https://martinfowler.com/eaaCatalog/repository.html)
 - [Martin Fowler: Unit of Work Pattern (PoEAA)](https://martinfowler.com/eaaCatalog/unitOfWork.html)
@@ -1132,6 +1158,7 @@ Use Specification / query objects for complex reads
 - [Cosmic Python: Repository and Unit of Work in Python (Architecture Patterns with Python)](https://www.cosmicpython.com/book/chapter_02_repository.html)
 - [Vladimir Khorikov: Repository vs Unit of Work](https://enterprisecraftsmanship.com/posts/repository-pattern-make-sense/)
 
----
 
-Previous: [Dependency Injection and Inversion of Control](../26-dependency-injection-and-inversion-of-control/README.md) · Next: [Null Object and Specification](../28-null-object-and-specification/README.md)
+## Next
+
+**[25.28 · Null Object and Specification](../28-null-object-and-specification/README.md)**: an object that does nothing, and rules as objects.

@@ -1,17 +1,9 @@
-# Lesson 20: Chain of Responsibility and the Middleware Pipeline
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 20 of 30**
 
-> **Prerequisites:** [State](../19-state/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.20 · Chain of Responsibility and the Middleware Pipeline
 
-> [!NOTE]
-> **In one line:** **Chain of Responsibility** passes a request along a line of handlers, each deciding to handle it, change it, or forward it — that is exactly how ASP.NET Core middleware works.
-
-> [!TIP]
-> **The One Rule of Chain of Responsibility & Middleware:** Chain of Responsibility decouples the request sender from concrete handlers by composing handlers into a pipeline where each node either handles the request, forwards it to the next delegate (`await next()`), or short-circuits the pipeline entirely. In modern backend architectures, this is the "Russian doll" middleware pattern executing two-way onion-layered processing (pre-processing on the way in, post-processing on the way out).
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-20-chain-of-responsibility-and-middleware.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.20 · 25 minutes** · Prerequisites: [25.19 · State](../19-state/README.md).
 
 > [!sixty]
 > 1. **Chain of Responsibility** passes a request along handlers; each may handle it or call the next.
@@ -20,7 +12,22 @@
 > 4. A handler that forgets to call `next` silently ends the chain.
 > 5. Keep each handler to one concern.
 
----
+## Roadmap
+
+Chain of Responsibility passes a request along a line of handlers, each deciding to handle it, change it or forward it. It is exactly how web middleware works, so interviewers often ask it as "how does ASP.NET Core middleware work".
+
+After this lecture you will be able to:
+
+- link handlers so each can handle or forward
+- explain a middleware pipeline
+- short-circuit the chain
+- tell Chain from Decorator
+- name the risk of a request nobody handles
+
+> [!key] **Each handler decides: handle, change or pass on.** Order is part of the design.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a request passing through `Auth`, `RateLimit` and `Logging` handlers.
+
 
 ## A puzzle: the request that stopped at the gate
 
@@ -878,6 +885,10 @@ assert app({}) == "401"
 
 ---
 
+## What you'd say in two minutes
+
+> "Chain of Responsibility passes a request along a line of handlers, and each handler can handle it, change it or forward it. Middleware in ASP.NET Core or Express is the example: authentication, rate limit and logging in order. A handler can short-circuit by not calling the next one. The risk is a request that nobody handles, so I define a default."
+
 ## One-page cheat sheet
 
 ```text
@@ -892,7 +903,22 @@ Pitfall: forgetting next() -> request silently dropped; unhandled at end of chai
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can link handlers so each can handle or forward
+> - I can explain a middleware pipeline
+> - I can short-circuit the chain
+> - I can tell Chain from Decorator
+> - I can name the risk of a request nobody handles
+
+## Go deeper on the site
+
+- [25.19 · State](../19-state/README.md): the previous lecture
+- [25.21 · Iterator (IEnumerable and Generators)](../21-iterator/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: ASP.NET Core Middleware Fundamentals](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/)
 - [Microsoft Learn: Write Custom ASP.NET Core Middleware](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/write)
@@ -900,6 +926,7 @@ Pitfall: forgetting next() -> request silently dropped; unhandled at end of chai
 - [PEP 3333: Python Web Server Gateway Interface v1.0.1](https://peps.python.org/pep-3333/)
 - [Refactoring.Guru: Chain of Responsibility](https://refactoring.guru/design-patterns/chain-of-responsibility)
 
----
 
-Previous: [State](../19-state/README.md) · Next: [Iterator (IEnumerable and Generators)](../21-iterator/README.md)
+## Next
+
+**[25.21 · Iterator (IEnumerable and Generators)](../21-iterator/README.md)**: walking a collection without its internals.

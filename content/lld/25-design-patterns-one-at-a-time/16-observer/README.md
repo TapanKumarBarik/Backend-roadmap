@@ -1,17 +1,9 @@
-# Lesson 16: Observer (Events, Delegates and Callbacks)
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 16 of 30**
 
-> **Prerequisites:** [Strategy](../15-strategy/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.16 · Observer (Events, Delegates and Callbacks)
 
-> [!NOTE]
-> **In one line:** **Observer** lets a subject notify any number of subscribers when something changes without knowing who they are — the basis of events, UI bindings and pub/sub.
-
-> [!TIP]
-> **The One Rule of Observer:** Prefer push notifications over pull polling: decouple the subject from its observers so multiple independent consumers can react to state changes without the subject knowing their concrete types or count. Always provide a clean unsubscription mechanism to prevent the lapsed listener memory leak.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-16-observer.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.16 · 25 minutes** · Prerequisites: [25.15 · Strategy](../15-strategy/README.md).
 
 > [!sixty]
 > 1. **Observer** lets a subject notify any number of subscribers without knowing who they are.
@@ -20,7 +12,22 @@
 > 4. Callbacks run synchronously by default: a slow one blocks the rest.
 > 5. Forgotten subscriptions leak memory; always unsubscribe.
 
----
+## Roadmap
+
+Observer lets a subject notify any number of subscribers without knowing who they are. It is the basis of events, UI bindings and pub/sub. The interview traps are a slow or failing subscriber and a subscriber that unsubscribes mid-notify.
+
+After this lecture you will be able to:
+
+- write subscribe, unsubscribe and notify
+- iterate over a copy while notifying
+- isolate a failing subscriber
+- tell Observer from pub/sub with a broker
+- avoid memory leaks from forgotten subscriptions
+
+> [!key] **The subject knows only an interface.** Notify a copy of the list and never let one subscriber stop the rest.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Stock` notifying `Alert` and `Chart` and mark what happens if one raises.
+
 
 ## A puzzle: the callback that unsubscribed itself
 
@@ -716,6 +723,10 @@ assert seen == [1]
 
 ---
 
+## What you'd say in two minutes
+
+> "Observer lets a subject notify many subscribers without knowing who they are. I keep a list of observers with subscribe and unsubscribe and notify by looping over a copy, so a handler can unsubscribe safely. I catch errors per subscriber so one failure does not stop the others, and I watch for leaks from subscribers that are never removed."
+
 ## One-page cheat sheet
 
 ```text
@@ -730,7 +741,22 @@ Pitfalls: ordering, exceptions in a handler, re-entrancy, threading
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can write subscribe, unsubscribe and notify
+> - I can iterate over a copy while notifying
+> - I can isolate a failing subscriber
+> - I can tell Observer from pub/sub with a broker
+> - I can avoid memory leaks from forgotten subscriptions
+
+## Go deeper on the site
+
+- [25.15 · Strategy](../15-strategy/README.md): the previous lecture
+- [25.17 · Command](../17-command/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Standard .NET Event Patterns](https://learn.microsoft.com/en-us/dotnet/standard/events/)
 - [Microsoft Learn: IObserver<T> and IObservable<T> Interfaces](https://learn.microsoft.com/en-us/dotnet/api/system.iobserver-1)
@@ -738,6 +764,7 @@ Pitfalls: ordering, exceptions in a handler, re-entrancy, threading
 - [Python 3 Documentation: weakref Module](https://docs.python.org/3/library/weakref.html)
 - [Refactoring.Guru: Observer Design Pattern](https://refactoring.guru/design-patterns/observer)
 
----
 
-Previous: [Strategy](../15-strategy/README.md) · Next: [Command](../17-command/README.md)
+## Next
+
+**[25.17 · Command](../17-command/README.md)**: turning a request into an object.

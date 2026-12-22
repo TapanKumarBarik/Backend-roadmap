@@ -1,17 +1,9 @@
-# Lesson 26: Dependency Injection and Inversion of Control
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 26 of 30**
 
-> **Prerequisites:** [Interpreter](../25-interpreter/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.26 · Dependency Injection and Inversion of Control
 
-> [!NOTE]
-> **In one line:** **Dependency Injection** means a class receives its collaborators instead of creating them — **DIP** is the principle, **DI** the technique, an **IoC container** the tool that wires it.
-
-> [!TIP]
-> **The One Rule of Dependency Injection:** Invert the control of dependency construction. A class should declare what abstractions it requires through its constructor and never instantiate its collaborators directly with `new` or call a global locator.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-26-dependency-injection-and-inversion-of-control.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.26 · 25 minutes** · Prerequisites: [25.25 · Interpreter](../25-interpreter/README.md).
 
 > [!sixty]
 > 1. **Dependency injection** = a class receives its collaborators instead of creating them.
@@ -20,7 +12,22 @@
 > 4. Constructor injection shows dependencies in the signature and makes tests simple.
 > 5. A container is a convenience, not a requirement.
 
----
+## Roadmap
+
+Dependency Injection means a class receives its collaborators instead of creating them. DIP is the principle, DI is the technique and an IoC container is the tool that wires it. The payoff is testing and swapping.
+
+After this lecture you will be able to:
+
+- tell DIP, DI and IoC apart
+- inject through the constructor
+- wire things in one composition root
+- know when a container is overkill
+- avoid the service locator trap
+
+> [!key] **Receive, do not create.** Wire everything in one place near startup.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `OrderService` receiving a `Mailer` and mark where the real one and the fake are created.
+
 
 ## A puzzle: the service that did not need a network
 
@@ -990,6 +997,10 @@ assert Invoice(FixedClock()).stamp() == "issued 2026-01-01"
 
 ---
 
+## What you'd say in two minutes
+
+> "Dependency Injection means a class receives its collaborators instead of creating them. DIP is the principle that I depend on abstractions, DI is the technique of passing them in, and an IoC container is a tool that does the wiring. I prefer constructor injection and a single composition root, and I avoid a service locator, which hides dependencies again."
+
 ## One-page cheat sheet
 
 ```text
@@ -1004,7 +1015,22 @@ Smell: `new` of a service inside business code; ctor with 8+ params
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can tell DIP, DI and IoC apart
+> - I can inject through the constructor
+> - I can wire things in one composition root
+> - I can know when a container is overkill
+> - I can avoid the service locator trap
+
+## Go deeper on the site
+
+- [25.25 · Interpreter](../25-interpreter/README.md): the previous lecture
+- [25.27 · Repository and Unit of Work](../27-repository-and-unit-of-work/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Dependency injection in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/dependency-injection)
 - [Martin Fowler: Inversion of Control Containers and the Dependency Injection pattern](https://martinfowler.com/articles/injection.html)
@@ -1012,6 +1038,7 @@ Smell: `new` of a service inside business code; ctor with 8+ params
 - [PEP 544: Protocols: Structural subtyping (static duck typing)](https://peps.python.org/pep-0544/)
 - [Microsoft Learn: Service Locator is an Anti-Pattern](https://blog.ploeh.dk/2010/02/03/ServiceLocatorIsAnAntiPattern/)
 
----
 
-Previous: [Interpreter](../25-interpreter/README.md) · Next: [Repository and Unit of Work](../27-repository-and-unit-of-work/README.md)
+## Next
+
+**[25.27 · Repository and Unit of Work](../27-repository-and-unit-of-work/README.md)**: collection-like access to stored data.

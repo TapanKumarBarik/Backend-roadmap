@@ -1,17 +1,9 @@
-# Lesson 13: Flyweight
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 13 of 30**
 
-> **Prerequisites:** [Facade](../12-facade/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 17 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.13 · Flyweight
 
-> [!NOTE]
-> **In one line:** **Flyweight** saves memory by sharing the *intrinsic* (immutable, repeated) state across many objects and passing the *extrinsic* (per-use) state in from outside.
-
-> [!TIP]
-> **The One Rule of the Flyweight Pattern:** Separate invariant, shareable state (**intrinsic**) from variable, contextual state (**extrinsic**). A flyweight object stores *only* intrinsic state and remains strictly immutable; callers pass the extrinsic context into methods at invocation time. If a flyweight ever mutates its internal state or directly owns context-dependent coordinates, it corrupts reference sharing across all consumers.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-13-flyweight.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.13 · 25 minutes** · Prerequisites: [25.12 · Facade](../12-facade/README.md).
 
 > [!sixty]
 > 1. **Flyweight** shares the part of an object that repeats (the **intrinsic** state) across many uses.
@@ -20,7 +12,22 @@
 > 4. It pays off with a huge number of objects and few distinct values.
 > 5. Skip it when objects are few; the factory is overhead.
 
----
+## Roadmap
+
+Flyweight saves memory when a huge number of objects repeat the same data. You share the **intrinsic** state (immutable and repeated) and pass the **extrinsic** state (per use) in from outside.
+
+After this lecture you will be able to:
+
+- split intrinsic from extrinsic state
+- share immutable objects through a factory
+- estimate the memory saved
+- say why the shared part must be immutable
+- know when it is not worth it
+
+> [!key] **Share the repeated, immutable part and pass the rest in.** The shared object must not change.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a million `Tree` objects sharing a few `TreeType` flyweights and mark the position as extrinsic.
+
 
 ## A puzzle: six letters, three objects
 
@@ -815,6 +822,10 @@ assert style("Arial", 12) is style("Arial", 12)
 
 ---
 
+## What you'd say in two minutes
+
+> "Flyweight saves memory by sharing the intrinsic state, which is immutable and repeated, across many objects, and passing the extrinsic state, which is per use, in from outside. A factory returns the shared instance. A forest of a million trees can share a handful of tree types. The shared part must be immutable, and I only use it when memory is a real problem."
+
 ## One-page cheat sheet
 
 ```text
@@ -829,7 +840,22 @@ Measure first: premature optimisation otherwise
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can split intrinsic from extrinsic state
+> - I can share immutable objects through a factory
+> - I can estimate the memory saved
+> - I can say why the shared part must be immutable
+> - I can know when it is not worth it
+
+## Go deeper on the site
+
+- [25.12 · Facade](../12-facade/README.md): the previous lecture
+- [25.14 · Proxy](../14-proxy/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, E., Helm, R., Johnson, R., & Vlissides, J. (1994). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley.
 - [Microsoft Learn: String.Intern Method (System)](https://learn.microsoft.com/en-us/dotnet/api/system.string.intern)
@@ -838,6 +864,7 @@ Measure first: premature optimisation otherwise
 - [CPython Internal Source: Objects/longobject.c (Small Integer Cache)](https://github.com/python/cpython/blob/main/Objects/longobject.c)
 - [Refactoring.Guru: Flyweight Design Pattern](https://refactoring.guru/design-patterns/flyweight)
 
----
 
-Previous: [Facade](../12-facade/README.md) · Next: [Proxy](../14-proxy/README.md)
+## Next
+
+**[25.14 · Proxy](../14-proxy/README.md)**: a stand-in that controls access.

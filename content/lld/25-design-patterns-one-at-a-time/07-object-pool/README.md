@@ -1,17 +1,9 @@
-# Lesson 07: Object Pool
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 7 of 30**
 
-> **Prerequisites:** [Prototype](../06-prototype/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.7 · Object Pool
 
-> [!NOTE]
-> **In one line:** **Object Pool** reuses expensive objects (connections, buffers, threads) instead of creating and destroying them — the price is you must reset state and always return them.
-
-> [!TIP]
-> **The One Rule of the Object Pool Pattern:** Pool objects only when creation involves **heavy unmanaged OS resources, rate-limited network sockets, or massive heap allocations causing GC pauses**; pooling lightweight managed objects is a performance antipattern that increases GC pressure through lock contention and reference lifetime inflation. Always enforce automatic return and mandatory sanitization before re-leasing.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-07-object-pool.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.7 · 25 minutes** · Prerequisites: [25.6 · Prototype](../06-prototype/README.md).
 
 > [!sixty]
 > 1. An **object pool** keeps a fixed set of expensive objects (connections) and lends them out.
@@ -20,7 +12,22 @@
 > 4. Always release in a `finally` or context manager.
 > 5. Use it for connections and threads; not for cheap objects the GC handles well.
 
----
+## Roadmap
+
+Object Pool reuses expensive objects such as connections or buffers instead of creating and destroying them. The price is discipline: you must **reset state and always return** the object, even on error.
+
+After this lecture you will be able to:
+
+- say what is worth pooling and what is not
+- write acquire and release with a context manager
+- reset state before reuse
+- handle an empty pool with a timeout
+- name the leak when a caller forgets to return
+
+> [!key] **Borrow, reset, always return.** Use `with` or `try/finally` so an error cannot leak the object.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `ConnectionPool` with a queue and mark where reset and return happen.
+
 
 ## A puzzle: the connection returned twice
 
@@ -838,6 +845,10 @@ assert a is b
 
 ---
 
+## What you'd say in two minutes
+
+> "An object pool reuses expensive objects like database connections instead of creating them each time. A caller acquires one, uses it and returns it, and I wrap that in a context manager so it is returned even on an exception. I reset state before reuse, bound the pool size and wait with a timeout when it is empty. The risk is a leak if someone forgets to return."
+
 ## One-page cheat sheet
 
 ```text
@@ -851,7 +862,22 @@ Cheap objects: just allocate - GC is fast
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can say what is worth pooling and what is not
+> - I can write acquire and release with a context manager
+> - I can reset state before reuse
+> - I can handle an empty pool with a timeout
+> - I can name the leak when a caller forgets to return
+
+## Go deeper on the site
+
+- [25.6 · Prototype](../06-prototype/README.md): the previous lecture
+- [25.8 · Adapter](../08-adapter/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: ObjectPool<T> Class](https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.objectpool.objectpool-1)
 - [Microsoft Learn: ArrayPool<T> Class](https://learn.microsoft.com/en-us/dotnet/api/system.buffers.arraypool-1)
@@ -860,6 +886,7 @@ Cheap objects: just allocate - GC is fast
 - [Urllib3 Documentation: Connection Pools](https://urllib3.readthedocs.io/en/stable/reference/urllib3.connectionpool.html)
 - [Refactoring.Guru: Object Pool Pattern](https://refactoring.guru/design-patterns/object-pool)
 
----
 
-Previous: [Prototype](../06-prototype/README.md) · Next: [Adapter](../08-adapter/README.md)
+## Next
+
+**[25.8 · Adapter](../08-adapter/README.md)**: making an incompatible class fit.

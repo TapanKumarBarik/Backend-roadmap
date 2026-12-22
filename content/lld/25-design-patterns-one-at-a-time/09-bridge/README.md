@@ -1,17 +1,9 @@
-# Lesson 09: Bridge
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 9 of 30**
 
-> **Prerequisites:** [Adapter](../08-adapter/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.9 · Bridge
 
-> [!NOTE]
-> **In one line:** **Bridge** splits an abstraction from its implementation so the two hierarchies vary independently — it prevents the M×N class explosion (e.g. 3 shapes × 4 renderers).
-
-> [!TIP]
-> **The One Rule of the Bridge Pattern:** Use the Bridge pattern to **decouple an abstraction from its implementation so that both can vary independently**, transforming a multiplicative $M \times N$ combinatorial class explosion into an additive $M + N$ composition structure. Design Bridge **up front** to handle orthogonal dimensions of change; use Adapter **after the fact** to resolve interface incompatibility.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-09-bridge.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.9 · 25 minutes** · Prerequisites: [25.8 · Adapter](../08-adapter/README.md).
 
 > [!sixty]
 > 1. **Bridge** splits what you draw (shapes) from how you draw it (renderers).
@@ -20,7 +12,22 @@
 > 4. Choose it when two dimensions vary independently.
 > 5. It looks like Strategy; the intent is a long-lived split of two hierarchies.
 
----
+## Roadmap
+
+Bridge answers the class explosion: three shapes times four renderers is twelve classes if you inherit, and seven if you split them. It separates an abstraction from its implementation so each varies independently.
+
+After this lecture you will be able to:
+
+- spot an M by N class explosion
+- split abstraction and implementation
+- hold the implementation by composition
+- tell Bridge from Adapter and Strategy
+- say when the extra layer is not worth it
+
+> [!key] **Two hierarchies, joined by a reference.** M plus N classes instead of M times N.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Shape` holding a `Renderer` and count the classes against the inheritance version.
+
 
 ## A puzzle: two shapes, two renderers, four classes avoided
 
@@ -806,6 +813,10 @@ assert Circle(2, AsciiRenderer()).draw() == "O(2)"
 
 ---
 
+## What you'd say in two minutes
+
+> "Bridge splits an abstraction from its implementation so the two hierarchies vary independently. If I have three shapes and four renderers, inheritance gives twelve classes, while a bridge gives seven: the shape holds a renderer. I use composition for the link. It differs from Adapter because I design both sides up front rather than fitting an existing class."
+
 ## One-page cheat sheet
 
 ```text
@@ -819,7 +830,22 @@ Looks like Strategy; difference is intent (structure of 2 hierarchies vs 1 algor
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can spot an M by N class explosion
+> - I can split abstraction and implementation
+> - I can hold the implementation by composition
+> - I can tell Bridge from Adapter and Strategy
+> - I can say when the extra layer is not worth it
+
+## Go deeper on the site
+
+- [25.8 · Adapter](../08-adapter/README.md): the previous lecture
+- [25.10 · Composite](../10-composite/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Logging in .NET (ILogger and ILoggerProvider)](https://learn.microsoft.com/en-us/dotnet/core/extensions/logging)
 - [Microsoft Learn: Entity Framework Core Database Providers](https://learn.microsoft.com/en-us/ef/core/providers/)
@@ -827,6 +853,7 @@ Looks like Strategy; difference is intent (structure of 2 hierarchies vs 1 algor
 - [Gamma, Helm, Johnson, Vlissides: Design Patterns (Addison-Wesley, 1994)](https://en.wikipedia.org/wiki/Design_Patterns)
 - [Refactoring.Guru: Bridge Pattern](https://refactoring.guru/design-patterns/bridge)
 
----
 
-Previous: [Adapter](../08-adapter/README.md) · Next: [Composite](../10-composite/README.md)
+## Next
+
+**[25.10 · Composite](../10-composite/README.md)**: treating one object and a tree the same.

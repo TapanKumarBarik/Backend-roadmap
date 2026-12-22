@@ -1,17 +1,9 @@
-# Lesson 21: Iterator (IEnumerable and Generators)
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 21 of 30**
 
-> **Prerequisites:** [Chain of Responsibility and the Middleware Pipeline](../20-chain-of-responsibility-and-middleware/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.21 · Iterator (IEnumerable and Generators)
 
-> [!NOTE]
-> **In one line:** **Iterator** gives sequential access to a collection without exposing its internals — in Python that is `__iter__`/`__next__` (or a generator), in C# `IEnumerable` and `yield return`.
-
-> [!TIP]
-> **The One Rule of Iterator & Generators:** The Iterator pattern decouples aggregate traversal algorithms from underlying data structures, enabling lazy sequential evaluation without exposing memory layout. In modern languages, manual iterator classes are obsolete: the compiler transforms `yield return` in C# and `yield` in Python into an explicit finite state machine with zero manual cursor bookkeeping.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-21-iterator.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.21 · 25 minutes** · Prerequisites: [25.20 · Chain of Responsibility and the Middleware Pipeline](../20-chain-of-responsibility-and-middleware/README.md).
 
 > [!sixty]
 > 1. **Iterator** lets callers walk a collection item by item without knowing its structure.
@@ -20,7 +12,22 @@
 > 4. An exhausted iterator stays empty; do not reuse it.
 > 5. Do not modify a collection while iterating it.
 
----
+## Roadmap
+
+Iterator gives sequential access to a collection without exposing its internals. In Python that is `__iter__` and `__next__` or a generator, in C# it is `IEnumerable` and `yield`. The interview points are laziness and modification during iteration.
+
+After this lecture you will be able to:
+
+- write an iterator with `__iter__` and `__next__`
+- write the same thing with a generator
+- explain lazy evaluation
+- avoid changing a collection while iterating it
+- tell an iterable from an iterator
+
+> [!key] **Hide the structure, hand out items one at a time.** A generator is the short way to write an iterator.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Tree` that yields nodes in order without exposing its children.
+
 
 ## A puzzle: the generator that ran out
 
@@ -773,6 +780,10 @@ assert list(countdown(2)) == [2, 1]  # a fresh call gives a fresh iterator
 
 ---
 
+## What you'd say in two minutes
+
+> "Iterator gives sequential access to a collection without exposing how it is stored. In Python I write `__iter__` and `__next__` or, much shorter, a generator with `yield`; in C# it is `IEnumerable` with `yield return`. It is lazy, so I can walk a huge or infinite sequence, and I take care not to change the collection while iterating it."
+
 ## One-page cheat sheet
 
 ```text
@@ -787,7 +798,22 @@ Different traversals = different iterators over the same collection
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can write an iterator with `__iter__` and `__next__`
+> - I can write the same thing with a generator
+> - I can explain lazy evaluation
+> - I can avoid changing a collection while iterating it
+> - I can tell an iterable from an iterator
+
+## Go deeper on the site
+
+- [25.20 · Chain of Responsibility and the Middleware Pipeline](../20-chain-of-responsibility-and-middleware/README.md): the previous lecture
+- [25.22 · Mediator](../22-mediator/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Iterators and the `yield` statement](https://learn.microsoft.com/en-us/dotnet/csharp/iterators)
 - [Microsoft Learn: Behind the scenes of `yield return` state machines](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/yield)
@@ -795,6 +821,7 @@ Different traversals = different iterators over the same collection
 - [PEP 255: Simple Generators](https://peps.python.org/pep-0255/)
 - [Refactoring.Guru: Iterator Pattern](https://refactoring.guru/design-patterns/iterator)
 
----
 
-Previous: [Chain of Responsibility and the Middleware Pipeline](../20-chain-of-responsibility-and-middleware/README.md) · Next: [Mediator](../22-mediator/README.md)
+## Next
+
+**[25.22 · Mediator](../22-mediator/README.md)**: one object that coordinates the others.

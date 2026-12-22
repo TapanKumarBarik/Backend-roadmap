@@ -1,17 +1,9 @@
-# Lesson 22: Mediator
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 22 of 30**
 
-> **Prerequisites:** [Iterator (IEnumerable and Generators)](../21-iterator/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.22 · Mediator
 
-> [!NOTE]
-> **In one line:** **Mediator** centralises how a set of objects talk to each other so they only know the mediator, turning a tangle of N×N references into N spokes — at the risk of a god-object hub.
-
-> [!TIP]
-> **The One Rule of the Mediator Pattern:** Mediator transforms an unmaintainable $O(N^2)$ mesh of direct dependencies between interacting components into an $O(N)$ star topology by routing all inter-component communication through a centralized coordinator. In enterprise .NET and Python backends, this pattern is the industry standard for implementing in-process CQRS (Command Query Responsibility Segregation) pipelines and domain event dispatching.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-22-mediator.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.22 · 25 minutes** · Prerequisites: [25.21 · Iterator (IEnumerable and Generators)](../21-iterator/README.md).
 
 > [!sixty]
 > 1. **Mediator** is the one object peers talk to; it routes messages between them.
@@ -20,7 +12,22 @@
 > 4. Risk: the mediator can grow into a god object.
 > 5. Use it for chat rooms, air-traffic control and UI forms; skip it for two objects.
 
----
+## Roadmap
+
+Mediator centralises how a set of objects talk to each other, so each one knows only the mediator. It turns a tangle of N times N references into N spokes, at the risk of a god object.
+
+After this lecture you will be able to:
+
+- replace direct object-to-object calls with a mediator
+- draw the spokes against the tangle
+- say what logic belongs in the mediator
+- tell Mediator from Observer
+- avoid a god mediator
+
+> [!key] **Objects talk to the mediator, not to each other.** Keep the mediator thin.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `ChatRoom` mediator with users who never reference each other.
+
 
 ## A puzzle: a message nobody sent to the sender
 
@@ -960,6 +967,10 @@ assert b.inbox == ["hi"] and a.inbox == []
 
 ---
 
+## What you'd say in two minutes
+
+> "Mediator centralises how a group of objects communicate so each one knows only the mediator, which turns many-to-many references into spokes. A chat room is the example. The danger is a god object that grows all the logic, so I keep it a thin coordinator. It differs from Observer because it coordinates two-way, not one subject to many listeners."
+
 ## One-page cheat sheet
 
 ```text
@@ -974,7 +985,22 @@ Keep handlers small; one request type -> one handler
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can replace direct object-to-object calls with a mediator
+> - I can draw the spokes against the tangle
+> - I can say what logic belongs in the mediator
+> - I can tell Mediator from Observer
+> - I can avoid a god mediator
+
+## Go deeper on the site
+
+- [25.21 · Iterator (IEnumerable and Generators)](../21-iterator/README.md): the previous lecture
+- [25.23 · Memento](../23-memento/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [MediatR Official Documentation & GitHub](https://github.com/jbogard/MediatR)
 - [Microsoft Learn: CQRS and Mediator Pattern in Microservices](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/microservice-application-layer-implementation-web-api)
@@ -982,6 +1008,7 @@ Keep handlers small; one request type -> one handler
 - [Refactoring.Guru: Mediator Pattern](https://refactoring.guru/design-patterns/mediator)
 - Gamma, E., Helm, R., Johnson, R., & Vlissides, J. (1994). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley (The Mediator Pattern, pp. 273–282).
 
----
 
-Previous: [Iterator (IEnumerable and Generators)](../21-iterator/README.md) · Next: [Memento](../23-memento/README.md)
+## Next
+
+**[25.23 · Memento](../23-memento/README.md)**: saving and restoring state for undo.

@@ -1,17 +1,9 @@
-# Lesson 30: Patterns Inside ASP.NET Core and Python
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 30 of 30**
 
-> **Prerequisites:** [Pattern Comparison Drills](../29-pattern-comparison-drills/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.30 · Patterns Inside ASP.NET Core and Python
 
-> [!NOTE]
-> **In one line:** You already use patterns daily: ASP.NET Core is full of **Chain (middleware), Builder, Factory, Strategy, Options, DI**, and the Python stdlib of **Iterator, Decorator, Context Manager, Strategy, Observer-ish signals**.
-
-> [!TIP]
-> **The One Rule of Framework Patterns:** Frameworks are not magic; they are composed of classical Gang of Four design patterns collaborating at scale. Being able to name the pattern behind a framework feature proves you understand *how* it works beneath the hood, not just *how to call it*.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-30-patterns-inside-aspnet-core-and-python.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.30 · 25 minutes** · Prerequisites: [25.29 · Pattern Comparison Drills](../29-pattern-comparison-drills/README.md).
 
 > [!sixty]
 > 1. ASP.NET Core and Python frameworks use **chain of responsibility** for middleware.
@@ -20,7 +12,22 @@
 > 4. Wrapping handlers with decorators is the Python spelling of the same idea.
 > 5. In an interview, map the pattern to the framework feature you have used.
 
----
+## Roadmap
+
+You already use patterns every day. ASP.NET Core is full of Chain (middleware), Builder, Factory, Strategy, Options and DI, and the Python standard library is full of Iterator, Decorator and Context Manager. Naming them is a strong interview move.
+
+After this lecture you will be able to:
+
+- spot the patterns inside a web framework
+- spot the patterns inside the Python standard library
+- name the pattern when you describe a real tool
+- say why frameworks use them
+- finish a pattern answer with where you have seen it
+
+> [!key] **Name the pattern you already use.** "Where have you seen it" is the fifth beat of every answer.
+
+> [!tip] **Try it:** Open a small ASP.NET Core or Flask app and mark every pattern you can name.
+
 
 ## A puzzle: middleware and a container in a few lines
 
@@ -588,6 +595,10 @@ Open any `Program.cs` (or the minimal-API sample from track 26) and label every 
 
 ---
 
+## What you'd say in two minutes
+
+> "Frameworks are full of patterns. ASP.NET Core middleware is a chain of responsibility, the host and options use builders, services come from dependency injection and logging uses strategies for sinks. Python has iterators and generators, context managers, decorators and the `functools.singledispatch` strategy. When I describe a real tool I name the pattern."
+
 ## One-page cheat sheet
 
 ```text
@@ -604,7 +615,21 @@ Python stdlib
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can spot the patterns inside a web framework
+> - I can spot the patterns inside the Python standard library
+> - I can name the pattern when you describe a real tool
+> - I can say why frameworks use them
+> - I can finish a pattern answer with where you have seen it
+
+## Go deeper on the site
+
+- [25.29 · Pattern Comparison Drills](../29-pattern-comparison-drills/README.md): the previous lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: ASP.NET Core Middleware](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/)
 - [Microsoft Learn: Dependency injection in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/dependency-injection)
@@ -613,6 +638,7 @@ Python stdlib
 - [Python Documentation: Logging Architecture & Handlers](https://docs.python.org/3/library/logging.html)
 - [PEP 343: The 'with' Statement](https://peps.python.org/pep-0343/)
 
----
 
-Previous: [Pattern Comparison Drills](../29-pattern-comparison-drills/README.md) · Next: [Track 25 Overview](../README.md)
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

@@ -1,17 +1,9 @@
-# Lesson 19: State
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 19 of 30**
 
-> **Prerequisites:** [Template Method](../18-template-method/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.19 · State
 
-> [!NOTE]
-> **In one line:** **State** lets an object change behaviour when its internal state changes by delegating to a state object — replacing giant `if status == ...` blocks with one class per state.
-
-> [!TIP]
-> **The One Rule of the State Pattern:** State encapsulates state-dependent behavior and transitions into discrete polymorphic classes, allowing an object's behavior to vary dynamically as its state changes without monolithic `switch` or `if/elif` statements. If a state machine has rich behavior coupled to each state, use the State pattern; if states are dumb data flags with static transitions, use an enum or lookup table.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-19-state.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.19 · 25 minutes** · Prerequisites: [25.18 · Template Method](../18-template-method/README.md).
 
 > [!sixty]
 > 1. **State** puts each mode of an object in its own class and delegates to the current one.
@@ -20,7 +12,22 @@
 > 4. Illegal actions are answered by the state (a message or an error), not by the caller.
 > 5. Skip it for two states and one transition; an enum is enough.
 
----
+## Roadmap
+
+State replaces giant `if status == ...` blocks. The object delegates to a **state object**, so each state is a class and each knows the legal moves.
+
+After this lecture you will be able to:
+
+- replace status checks with state objects
+- put legal transitions inside each state
+- reject an illegal event cleanly
+- tell State from Strategy
+- say when a transition table is simpler
+
+> [!key] **One class per state, each owning its moves.** The context just delegates.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `VendingMachine` with `Idle`, `HasMoney` and `Dispensing` states and mark each legal event.
+
 
 ## A puzzle: a turnstile that remembers the coin
 
@@ -1085,6 +1092,10 @@ else: raise AssertionError
 
 ---
 
+## What you'd say in two minutes
+
+> "State lets an object change behaviour when its state changes by delegating to a state object, so a long `if status == ...` becomes one class per state. Each state knows which events are legal and which state comes next, and illegal events are rejected. For a small machine I may use a table of transitions instead."
+
 ## One-page cheat sheet
 
 ```text
@@ -1099,7 +1110,22 @@ Test: illegal transitions throw, every state has a test
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can replace status checks with state objects
+> - I can put legal transitions inside each state
+> - I can reject an illegal event cleanly
+> - I can tell State from Strategy
+> - I can say when a transition table is simpler
+
+## Go deeper on the site
+
+- [25.18 · Template Method](../18-template-method/README.md): the previous lecture
+- [25.20 · Chain of Responsibility and the Middleware Pipeline](../20-chain-of-responsibility-and-middleware/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, E., Helm, R., Johnson, R., & Vlissides, J. (1994). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley (The State Pattern, pp. 305–313).
 - [Microsoft Learn: State Machine in .NET Workflows](https://learn.microsoft.com/en-us/dotnet/framework/windows-workflow-foundation/state-machine-workflows)
@@ -1107,6 +1133,7 @@ Test: illegal transitions throw, every state has a test
 - [Refactoring.Guru: State Pattern](https://refactoring.guru/design-patterns/state)
 - [Martin Fowler: State Machine Design Pattern](https://martinfowler.com/books/dsl.html)
 
----
 
-Previous: [Template Method](../18-template-method/README.md) · Next: [Chain of Responsibility and the Middleware Pipeline](../20-chain-of-responsibility-and-middleware/README.md)
+## Next
+
+**[25.20 · Chain of Responsibility and the Middleware Pipeline](../20-chain-of-responsibility-and-middleware/README.md)**: passing a request along a line of handlers.

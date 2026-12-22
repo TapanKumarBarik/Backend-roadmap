@@ -1,17 +1,9 @@
-# Lesson 10: Composite
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 10 of 30**
 
-> **Prerequisites:** [Bridge](../09-bridge/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.10 · Composite
 
-> [!NOTE]
-> **In one line:** **Composite** lets you treat a single object and a tree of objects through the same interface (file/folder, menu/submenu), so clients never ask "leaf or group?".
-
-> [!TIP]
-> **The One Rule of the Composite Pattern:** Treat individual leaf objects and composite tree branches **identically through a single shared interface**, eliminating conditional type checks (`if (item is Directory)`) when traversing, calculating, or operating on hierarchical part-whole structures.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-10-composite.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.10 · 25 minutes** · Prerequisites: [25.9 · Bridge](../09-bridge/README.md).
 
 > [!sixty]
 > 1. **Composite** lets a group and a single item share one interface (`total()`).
@@ -20,7 +12,22 @@
 > 4. An empty group must still answer correctly (`0`).
 > 5. Use it for trees: file systems, menus, org charts, expression trees.
 
----
+## Roadmap
+
+Composite lets a client treat a single item and a group the same way: a file or a folder, a menu or a submenu. The client never asks "leaf or group?".
+
+After this lecture you will be able to:
+
+- draw leaf and composite under one interface
+- write a recursive operation such as size
+- avoid type checks in the client
+- say where to put add and remove
+- name the cost of a very general interface
+
+> [!key] **One interface for leaf and group.** The group forwards the call to its children.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `FsNode` with `File` and `Directory` and trace `size()` down the tree.
+
 
 ## A puzzle: the folder that added up everything below it
 
@@ -775,6 +782,10 @@ assert root.size() == 10
 
 ---
 
+## What you'd say in two minutes
+
+> "Composite lets me treat one object and a tree of objects through the same interface, like a file and a folder. The folder holds children and forwards the call, so `size()` is recursive and the client never asks whether it has a leaf or a group. The trade-off is that the interface can become too general, so I decide carefully where `add` and `remove` live."
+
 ## One-page cheat sheet
 
 ```text
@@ -788,7 +799,22 @@ Combine: Visitor to run new ops over the tree
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can draw leaf and composite under one interface
+> - I can write a recursive operation such as size
+> - I can avoid type checks in the client
+> - I can say where to put add and remove
+> - I can name the cost of a very general interface
+
+## Go deeper on the site
+
+- [25.9 · Bridge](../09-bridge/README.md): the previous lecture
+- [25.11 · Decorator (and Why It Is Not the Same as a Python @decorator)](../11-decorator/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: WPF Visual Tree Architecture](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/wpf-architecture)
 - [Microsoft Learn: View Compilation and Custom View Engines in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/mvc/views/overview)
@@ -796,6 +822,7 @@ Combine: Visitor to run new ops over the tree
 - [Refactoring.Guru: Composite Pattern](https://refactoring.guru/design-patterns/composite)
 - [Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides: Design Patterns (GoF)](https://en.wikipedia.org/wiki/Design_Patterns)
 
----
 
-Previous: [Bridge](../09-bridge/README.md) · Next: [Decorator (and Why It Is Not the Same as a Python @decorator)](../11-decorator/README.md)
+## Next
+
+**[25.11 · Decorator (and Why It Is Not the Same as a Python @decorator)](../11-decorator/README.md)**: adding behaviour by wrapping.

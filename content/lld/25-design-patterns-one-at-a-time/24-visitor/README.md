@@ -1,17 +1,9 @@
-# Lesson 24: Visitor
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 24 of 30**
 
-> **Prerequisites:** [Memento](../23-memento/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.24 · Visitor
 
-> [!NOTE]
-> **In one line:** **Visitor** adds new operations to a stable class hierarchy without editing it, using double dispatch (`node.accept(visitor)` → `visitor.visit_x(node)`) — easy to add operations, hard to add node types.
-
-> [!TIP]
-> **The One Rule of the Visitor Pattern:** Use Visitor when your object structure (class hierarchy) is **stable and rarely changes**, but you frequently need to define **new operations** over that structure without polluting the element classes. Visitor achieves this via **double dispatch**—the element routes to the visitor based on its runtime type (`element.Accept(visitor)`), and the visitor routes based on the element type (`visitor.Visit(this)`). If your class hierarchy changes frequently, Visitor is an architectural antipattern: adding a single new element class forces recompilation and method additions across every visitor in the codebase (the Expression Problem).
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-24-visitor.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.24 · 25 minutes** · Prerequisites: [25.23 · Memento](../23-memento/README.md).
 
 > [!sixty]
 > 1. **Visitor** moves an operation out of the node classes into a visitor object.
@@ -20,7 +12,22 @@
 > 4. Cost: adding a new node type means editing every visitor.
 > 5. Use it for stable structures with many operations (trees, ASTs).
 
----
+## Roadmap
+
+Visitor adds new operations to a stable class hierarchy without editing it, using **double dispatch**: `node.accept(visitor)` calls `visitor.visit_x(node)`. It is easy to add operations and hard to add new node types.
+
+After this lecture you will be able to:
+
+- add an operation without editing the node classes
+- explain double dispatch
+- name the trade-off with new node types
+- tell Visitor from Strategy
+- say when a plain function with match is enough
+
+> [!key] **Stable nodes, growing operations.** Visitor is right only when the node types rarely change.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw an expression tree with `PrintVisitor` and `EvalVisitor`.
+
 
 ## A puzzle: one tree, two operations
 
@@ -1006,6 +1013,10 @@ assert tree.accept(Show()) == "(1 + (2 + 3))"
 
 ---
 
+## What you'd say in two minutes
+
+> "Visitor lets me add new operations to a stable class hierarchy without editing it. Each node has `accept(visitor)` which calls the right `visit` method, which is double dispatch. Adding an operation is one new visitor, but adding a new node type means changing every visitor, so I use it only when the node types are stable."
+
 ## One-page cheat sheet
 
 ```text
@@ -1020,7 +1031,22 @@ Don't: when node types change often; when 1-2 operations only
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can add an operation without editing the node classes
+> - I can explain double dispatch
+> - I can name the trade-off with new node types
+> - I can tell Visitor from Strategy
+> - I can say when a plain function with match is enough
+
+## Go deeper on the site
+
+- [25.23 · Memento](../23-memento/README.md): the previous lecture
+- [25.25 · Interpreter](../25-interpreter/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, E., Helm, R., Johnson, R., & Vlissides, J. (1994). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley.
 - [Microsoft Learn: CSharpSyntaxVisitor Class (Microsoft.CodeAnalysis.CSharp)](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.csharp.csharpsyntaxvisitor)
@@ -1029,6 +1055,7 @@ Don't: when node types change often; when 1-2 operations only
 - [Python 3 Documentation: functools.singledispatch](https://docs.python.org/3/library/functools.html#functools.singledispatch)
 - [Refactoring.Guru: Visitor Design Pattern](https://refactoring.guru/design-patterns/visitor)
 
----
 
-Previous: [Memento](../23-memento/README.md) · Next: [Interpreter](../25-interpreter/README.md)
+## Next
+
+**[25.25 · Interpreter](../25-interpreter/README.md)**: a tiny language as a tree of objects.

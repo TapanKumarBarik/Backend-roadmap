@@ -1,17 +1,9 @@
-# Lesson 17: Command
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 17 of 30**
 
-> **Prerequisites:** [Observer (Events, Delegates and Callbacks)](../16-observer/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.17 · Command
 
-> [!NOTE]
-> **In one line:** **Command** turns a request into an object (`execute`, optionally `undo`) so you can queue it, log it, retry it, or reverse it later.
-
-> [!TIP]
-> **The One Rule of Command:** Reify requests into first-class objects: decouple the object invoking the operation from the object that knows how to perform it. By turning an action into an object with `Execute()` and `Undo()`, you transform ephemeral method calls into serializable, schedulable, queueable, and reversible units of work.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-17-command.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.17 · 25 minutes** · Prerequisites: [25.16 · Observer (Events, Delegates and Callbacks)](../16-observer/README.md).
 
 > [!sixty]
 > 1. **Command** wraps an action and its data in an object with `do()` and (often) `undo()`.
@@ -20,7 +12,22 @@
 > 4. Each command must remember what it needs to reverse itself.
 > 5. Skip it when you only need to call a function once.
 
----
+## Roadmap
+
+Command turns a request into an object with `execute` and often `undo`, so you can queue it, log it, retry it or reverse it later. Undo and redo in an editor is the standard example.
+
+After this lecture you will be able to:
+
+- turn an action into an object
+- implement execute and undo
+- keep an undo stack and a redo stack
+- queue or replay commands
+- say what a command must store to undo
+
+> [!key] **Make the request an object.** Then you can queue, log, retry and undo it.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Editor` with an undo stack of `InsertText` commands.
+
 
 ## A puzzle: undo, two steps back
 
@@ -913,6 +920,10 @@ assert d.text == "a"
 
 ---
 
+## What you'd say in two minutes
+
+> "Command turns a request into an object with `execute` and optionally `undo`, so I can queue it, log it, retry it or reverse it. An editor keeps a stack of executed commands, undo pops and reverses the last one, and a redo stack allows redo. Each command stores what it needs to undo, such as the old text."
+
 ## One-page cheat sheet
 
 ```text
@@ -927,13 +938,29 @@ Pitfalls: command bloat, non-reversible side effects (emails)
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can turn an action into an object
+> - I can implement execute and undo
+> - I can keep an undo stack and a redo stack
+> - I can queue or replay commands
+> - I can say what a command must store to undo
+
+## Go deeper on the site
+
+- [25.16 · Observer (Events, Delegates and Callbacks)](../16-observer/README.md): the previous lecture
+- [25.18 · Template Method](../18-template-method/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: ICommand Interface in .NET](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.icommand)
 - [Martin Fowler: Command Query Responsibility Segregation (CQRS)](https://martinfowler.com/bliki/CQRS.html)
 - [Refactoring.Guru: Command Design Pattern](https://refactoring.guru/design-patterns/command)
 - [Python Celery Documentation: Tasks and Canvas Workflows](https://docs.celeryq.dev/en/stable/userguide/tasks.html)
 
----
 
-Previous: [Observer (Events, Delegates and Callbacks)](../16-observer/README.md) · Next: [Template Method](../18-template-method/README.md)
+## Next
+
+**[25.18 · Template Method](../18-template-method/README.md)**: a fixed skeleton with custom steps.

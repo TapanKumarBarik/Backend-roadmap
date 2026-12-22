@@ -1,17 +1,9 @@
-# Lesson 25: Interpreter
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 25 of 30**
 
-> **Prerequisites:** [Visitor](../24-visitor/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 17 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.25 · Interpreter
 
-> [!NOTE]
-> **In one line:** **Interpreter** represents a small language's grammar as a tree of expression objects, each with `interpret(context)` — great for tiny DSLs (rules, filters), wrong for real languages.
-
-> [!TIP]
-> **The One Rule of the Interpreter Pattern:** Model each grammar production rule as a distinct composite class containing an `Interpret(context)` method. Reserve the Interpreter pattern strictly for **tiny, well-defined Domain-Specific Languages (DSLs)** or rule engines with simple grammars (e.g., boolean filters, discount criteria, search query ASTs). If your grammar expands to include control flow loops, function closures, complex operator precedence, or deep nesting, abandon the Interpreter pattern immediately in favor of a parser generator (such as ANTLR) and a bytecode compiler.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-25-interpreter.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.25 · 25 minutes** · Prerequisites: [25.24 · Visitor](../24-visitor/README.md).
 
 > [!sixty]
 > 1. **Interpreter** defines a tiny grammar, parses text into a tree and evaluates the tree.
@@ -20,7 +12,22 @@
 > 4. It suits small, stable languages: rules, queries, calculators.
 > 5. For big grammars use a parser generator instead.
 
----
+## Roadmap
+
+Interpreter represents a small language's grammar as a tree of expression objects, each with `interpret(context)`. It is good for tiny rules or filters and wrong for a real language.
+
+After this lecture you will be able to:
+
+- model a grammar as expression classes
+- evaluate a tree with a context
+- build a rule such as `age > 18 AND vip`
+- say when to use a parser library
+- tell Interpreter from Composite
+
+> [!key] **One class per grammar rule, evaluated recursively.** Keep it for tiny languages.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `And`, `Or` and `GreaterThan` expressions that evaluate against a context.
+
 
 ## A puzzle: a calculator in three steps
 
@@ -940,6 +947,10 @@ assert rule.eval({"age": 10, "vip": True}) is False
 
 ---
 
+## What you'd say in two minutes
+
+> "Interpreter represents the grammar of a small language as a tree of expression objects, each with an `interpret` method that takes a context. It suits tiny rule languages like `age > 18 AND vip`. For anything bigger I would use a parser library, because a class per grammar rule does not scale."
+
 ## One-page cheat sheet
 
 ```text
@@ -954,7 +965,22 @@ Pair with Visitor when you need several operations over the tree
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can model a grammar as expression classes
+> - I can evaluate a tree with a context
+> - I can build a rule such as `age > 18 AND vip`
+> - I can say when to use a parser library
+> - I can tell Interpreter from Composite
+
+## Go deeper on the site
+
+- [25.24 · Visitor](../24-visitor/README.md): the previous lecture
+- [25.26 · Dependency Injection and Inversion of Control](../26-dependency-injection-and-inversion-of-control/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, E., Helm, R., Johnson, R., & Vlissides, J. (1994). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley.
 - [Microsoft Learn: Expression Trees (C#)](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/expression-trees/)
@@ -963,6 +989,7 @@ Pair with Visitor when you need several operations over the tree
 - [The ANTLR Project: Parser Generator](https://www.antlr.org/)
 - [Refactoring.Guru: Interpreter Design Pattern](https://refactoring.guru/design-patterns/interpreter)
 
----
 
-Previous: [Visitor](../24-visitor/README.md) · Next: [Dependency Injection and Inversion of Control](../26-dependency-injection-and-inversion-of-control/README.md)
+## Next
+
+**[25.26 · Dependency Injection and Inversion of Control](../26-dependency-injection-and-inversion-of-control/README.md)**: passing collaborators in instead of creating them.

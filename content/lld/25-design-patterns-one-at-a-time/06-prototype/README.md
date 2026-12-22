@@ -1,17 +1,9 @@
-# Lesson 06: Prototype
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 6 of 30**
 
-> **Prerequisites:** [Builder](../05-builder/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.6 · Prototype
 
-> [!NOTE]
-> **In one line:** **Prototype** creates new objects by *copying an existing one* — useful when construction is expensive or the concrete class is unknown — and the whole risk is shallow vs deep copy.
-
-> [!TIP]
-> **The One Rule of the Prototype Pattern:** Use the Prototype pattern when creating an object from scratch via constructors is **computationally expensive, requires copying private internal state, or when the client must remain decoupled from concrete classes by cloning pre-configured templates**. Always be explicit about copy depth: never rely on ambiguous cloning contracts.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-06-prototype.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.6 · 25 minutes** · Prerequisites: [25.5 · Builder](../05-builder/README.md).
 
 > [!sixty]
 > 1. **Prototype** creates a new object by cloning an existing one.
@@ -20,7 +12,22 @@
 > 4. After cloning, change only what differs from the template.
 > 5. Copying objects that hold open resources (files, sockets) needs care.
 
----
+## Roadmap
+
+Prototype creates a new object by copying an existing one. The whole interview risk is one word: **shallow versus deep**. A shallow copy shares nested objects, so changing the copy changes the original.
+
+After this lecture you will be able to:
+
+- create objects by cloning a prototype
+- explain shallow and deep copy with an example
+- spot the shared nested list bug
+- say when cloning beats constructing
+- implement a safe `clone()`
+
+> [!key] **Copy, but copy deeply where objects are nested.** A shallow copy shares inner objects.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Document` with a list of `Layer` objects and mark what a shallow copy shares.
+
 
 ## A puzzle: the tag that appeared in two documents
 
@@ -710,6 +717,10 @@ assert deep.tags == ["a"]              # independent
 
 ---
 
+## What you'd say in two minutes
+
+> "Prototype creates a new object by copying an existing one, which helps when construction is expensive or I do not know the concrete class. The risk is shallow versus deep copy: a shallow copy shares nested objects, so editing the copy edits the original. I write `clone()` to copy nested parts too, or use `copy.deepcopy`."
+
 ## One-page cheat sheet
 
 ```text
@@ -724,7 +735,22 @@ Use when: expensive setup, templates/presets, undo snapshots
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can create objects by cloning a prototype
+> - I can explain shallow and deep copy with an example
+> - I can spot the shared nested list bug
+> - I can say when cloning beats constructing
+> - I can implement a safe `clone()`
+
+## Go deeper on the site
+
+- [25.5 · Builder](../05-builder/README.md): the previous lecture
+- [25.7 · Object Pool](../07-object-pool/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: ICloneable Interface](https://learn.microsoft.com/en-us/dotnet/api/system.icloneable)
 - [Microsoft Learn: Object.MemberwiseClone Method](https://learn.microsoft.com/en-us/dotnet/api/system.object.memberwiseclone)
@@ -732,6 +758,7 @@ Use when: expensive setup, templates/presets, undo snapshots
 - [Python Documentation: copy — Shallow and deep copy operations](https://docs.python.org/3/library/copy.html)
 - [Refactoring.Guru: Prototype Pattern](https://refactoring.guru/design-patterns/prototype)
 
----
 
-Previous: [Builder](../05-builder/README.md) · Next: [Object Pool](../07-object-pool/README.md)
+## Next
+
+**[25.7 · Object Pool](../07-object-pool/README.md)**: reusing expensive objects from a pool.

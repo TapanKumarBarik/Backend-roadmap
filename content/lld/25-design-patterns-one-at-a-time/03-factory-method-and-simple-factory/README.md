@@ -1,17 +1,9 @@
-# Lesson 03: Factory Method and Simple Factory
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 3 of 30**
 
-> **Prerequisites:** [Singleton: Where to Use It, How, and When Not To](../02-singleton/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.3 · Factory Method and Simple Factory
 
-> [!NOTE]
-> **In one line:** **Factory** moves `new` out of the caller so you can add new concrete types without editing client code — simple factory = one function with a switch; Factory Method = subclass decides.
-
-> [!TIP]
-> **The One Rule of Factory Patterns:** Use a **Simple Factory** when you just need to centralize conditional object creation (`switch/case`) in one utility class; use the **Factory Method** GoF pattern when an abstract creator defines an end-to-end workflow but delegates *which* concrete product to instantiate to subclasses. "New is glue"—factories decouple consumers from concrete constructors, transforming hardcoded compile-time dependencies into runtime polymorphic flexibility.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-03-factory-method-and-simple-factory.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.3 · 25 minutes** · Prerequisites: [25.2 · Singleton: Where to Use It, How, and When Not To](../02-singleton/README.md).
 
 > [!sixty]
 > 1. **Simple factory** = one function or class that picks and builds the right type.
@@ -20,7 +12,22 @@
 > 4. Unknown kinds must fail loudly, not return `None`.
 > 5. Use it when construction logic varies or is repeated; skip it for one fixed class.
 
----
+## Roadmap
+
+Factory is the first pattern that removes an `if` from the caller. The interview version is "your checkout creates `CardPayment` or `UpiPayment` with a big switch; how do you add wallets without editing it?" This lecture separates the simple factory (one function) from Factory Method (subclasses decide).
+
+After this lecture you will be able to:
+
+- move object creation out of the caller
+- tell a simple factory from Factory Method
+- add a new type without editing client code
+- say when a plain `if` is fine
+- choose a registry over a growing switch
+
+> [!key] **Move `new` out of the caller.** A simple factory is one function; Factory Method lets a subclass decide what to create.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `PaymentFactory.create(kind)` and add a new payment type without touching `Checkout`.
+
 
 ## A puzzle: which sender do we build
 
@@ -711,6 +718,10 @@ assert isinstance(make("circle"), Circle) and isinstance(make("square"), Square)
 
 ---
 
+## What you'd say in two minutes
+
+> "A factory moves object creation out of the caller, so I can add a new concrete type without editing client code. A simple factory is one function with a switch or a registry. Factory Method is a base class that calls an abstract `create` that subclasses implement. The cost is one more class or function, so for two stable types I keep a plain `if`."
+
 ## One-page cheat sheet
 
 ```text
@@ -724,7 +735,22 @@ Smell: factory that needs a switch edit for every new type
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can move object creation out of the caller
+> - I can tell a simple factory from Factory Method
+> - I can add a new type without editing client code
+> - I can say when a plain `if` is fine
+> - I can choose a registry over a growing switch
+
+## Go deeper on the site
+
+- [25.2 · Singleton: Where to Use It, How, and When Not To](../02-singleton/README.md): the previous lecture
+- [25.4 · Abstract Factory](../04-abstract-factory/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Use IHttpClientFactory to Implement Resilient HTTP Requests](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/implement-resilient-applications/use-httpclientfactory-to-implement-resilient-http-requests)
 - [Microsoft Learn: DbProviderFactories Class](https://learn.microsoft.com/en-us/dotnet/api/system.data.common.dbproviderfactories)
@@ -732,6 +758,7 @@ Smell: factory that needs a switch edit for every new type
 - [Python Design Patterns: Alternative Constructors](https://python-patterns.guide/python/alternative-constructors/)
 - Gamma, Helm, Johnson, Vlissides: *Design Patterns: Elements of Reusable Object-Oriented Software* (Creational Patterns)
 
----
 
-Previous: [Singleton: Where to Use It, How, and When Not To](../02-singleton/README.md) · Next: [Abstract Factory](../04-abstract-factory/README.md)
+## Next
+
+**[25.4 · Abstract Factory](../04-abstract-factory/README.md)**: whole families of objects that must match.

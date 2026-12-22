@@ -1,17 +1,9 @@
-# Lesson 14: Proxy
+> **Track:** [25 · Design Patterns, One at a Time](../README.md) · **Part 14 of 30**
 
-> **Prerequisites:** [Flyweight](../13-flyweight/README.md) and [Track 25 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 25.14 · Proxy
 
-> [!NOTE]
-> **In one line:** **Proxy** is a stand-in with the same interface that *controls access* to the real object — lazy loading (virtual), access checks (protection), remote calls (remote), caching.
-
-> [!TIP]
-> **The One Rule of the Proxy Pattern:** A Proxy is a **surrogate or placeholder** that implements the **exact same interface** as the target object to **control access** to it (such as lazy instantiation, role-based authorization, memoized caching, or network boundary serialization). While a **Decorator** enhances an already existing object provided by the caller, a **Proxy** controls *whether, when, and how* the real subject is created and accessed.
-
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-14-proxy.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 25.14 · 25 minutes** · Prerequisites: [25.13 · Flyweight](../13-flyweight/README.md).
 
 > [!sixty]
 > 1. **Proxy** has the same interface as the real object and controls access to it.
@@ -20,7 +12,22 @@
 > 4. It differs from Decorator by intent: control versus extra behaviour.
 > 5. Keep the rule of the proxy narrow (cache, permission), not business logic.
 
----
+## Roadmap
+
+Proxy is a stand-in with the same interface that **controls access** to the real object. The interviewer wants the kinds: lazy loading, access checks, remote calls and caching.
+
+After this lecture you will be able to:
+
+- name the main kinds of proxy
+- write a lazy-loading proxy
+- write a protection proxy that checks permission
+- tell Proxy from Decorator by intent
+- say what a caching proxy must be careful about
+
+> [!key] **Same interface, controlled access.** Decorator adds behaviour; a proxy controls whether and when the real object is used.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Image` with a `LazyImage` proxy that loads on first use.
+
 
 ## A puzzle: the second read that never reached the database
 
@@ -758,6 +765,10 @@ assert RealImage.loaded == 1
 
 ---
 
+## What you'd say in two minutes
+
+> "A proxy is a stand-in with the same interface that controls access to the real object. A virtual proxy loads it lazily, a protection proxy checks permissions, a remote proxy hides a network call and a caching proxy remembers results. It looks like a decorator, but the intent is control rather than adding features."
+
 ## One-page cheat sheet
 
 ```text
@@ -773,7 +784,22 @@ Pitfalls: surprise latency, N+1 via lazy proxies, identity (proxy != real)
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can name the main kinds of proxy
+> - I can write a lazy-loading proxy
+> - I can write a protection proxy that checks permission
+> - I can tell Proxy from Decorator by intent
+> - I can say what a caching proxy must be careful about
+
+## Go deeper on the site
+
+- [25.13 · Flyweight](../13-flyweight/README.md): the previous lecture
+- [25.15 · Strategy](../15-strategy/README.md): the next lecture
+- [Track 25 overview](../README.md)
+
+## Further reading
 
 - Gamma, Helm, Johnson, Vlissides (Gang of Four). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley.
 - [Microsoft Learn: Entity Framework Core Lazy Loading](https://learn.microsoft.com/en-us/ef/core/querying/related-data/lazy)
@@ -782,6 +808,7 @@ Pitfalls: surprise latency, N+1 via lazy proxies, identity (proxy != real)
 - [Python Documentation: multiprocessing.managers](https://docs.python.org/3/library/multiprocessing.html#managers)
 - [Refactoring.Guru: Proxy Design Pattern](https://refactoring.guru/design-patterns/proxy)
 
----
 
-Previous: [Flyweight](../13-flyweight/README.md) · Next: [Strategy](../15-strategy/README.md)
+## Next
+
+**[25.15 · Strategy](../15-strategy/README.md)**: swapping the algorithm without an if.
