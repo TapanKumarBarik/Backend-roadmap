@@ -686,7 +686,13 @@ No. If there is one concrete type, it never varies, and construction is trivial,
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Factory Method: A Loader That Lets Subclasses Pick the Parser](/practice/code/factory-method-loader/):** a fixed load() around one overridable make_parser().
+- **[Simple Factory: Build From a Spec and Fail Helpfully](/practice/code/factory-simple-shape-spec/):** one function that picks the type, accepts aliases and names the valid kinds.
+- **[Factory: One Built Instance Per Key](/practice/code/factory-instance-per-key/):** build once per key and share it, like a logger per name.
+
+More practice on the same ideas:
 
 - **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose the channel in one place.
 - **[Sender Registry (Factory)](/practice/code/sender-registry/):** register new kinds without editing the factory.

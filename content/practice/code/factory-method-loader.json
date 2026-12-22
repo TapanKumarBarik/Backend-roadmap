@@ -1,0 +1,54 @@
+{
+  "title": "Factory Method: A Loader That Lets Subclasses Pick the Parser",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+  "description": "Write a base class whose load() is fixed and whose make_parser() is the factory method that each subclass overrides.",
+  "related": [
+    {
+      "slug": "abstract-channel-template",
+      "why": "Also a fixed method around an abstract step."
+    },
+    {
+      "slug": "lld-notification-factory",
+      "why": "Also chooses the concrete type in one place."
+    }
+  ],
+  "statement": "Factory Method means a base class defines **what to do** and a subclass decides **which object to create** for one step.\n\n`Loader` is abstract (`Loader()` raises `TypeError`) with one abstract method, the **factory method** `make_parser(self)`, which returns a function that takes one line (a string) and returns a list of fields.\n\n`Loader.load(text)` is written **once**, in the base class:\n\n- `text` must be a string, otherwise `ValueError`.\n- It calls `self.make_parser()` **once per `load`** (not once per line) and applies the parser to every line of `text.splitlines()`, **skipping** lines that are blank (after `strip()`) or start with `#` (after `strip()`).\n- It returns the list of parsed rows.\n\nSubclasses (each overrides only `make_parser`):\n\n- `CsvLoader`: splits on `\",\"` and strips each field.\n- `PipeLoader`: splits on `\"|\"` and strips each field.\n- `SpaceLoader`: splits on any run of whitespace.\n\n**Examples**\n\n```python\nCsvLoader().load(\"a, b\\n# note\\n\\n c ,d\")   # [['a', 'b'], ['c', 'd']]\nSpaceLoader().load(\"x   y  z\")             # [['x', 'y', 'z']]\n```",
+  "starter": "class Loader:\n    ...\n\n\nclass CsvLoader(Loader):\n    ...\n\n\nclass PipeLoader(Loader):\n    ...\n\n\nclass SpaceLoader(Loader):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Loader)",
+    "assert CsvLoader().load(\"a, b\\n# note\\n\\n c ,d\") == [[\"a\", \"b\"], [\"c\", \"d\"]]",
+    "assert PipeLoader().load(\"a | b|c\\nd|e\") == [[\"a\", \"b\", \"c\"], [\"d\", \"e\"]]",
+    "assert SpaceLoader().load(\"x   y  z\\n 1\\t2 \") == [[\"x\", \"y\", \"z\"], [\"1\", \"2\"]]",
+    "assert CsvLoader().load(\"\") == [] and CsvLoader().load(\"\\n  \\n# only a comment\\n   # indented comment\") == []",
+    "assert CsvLoader().load(\"one\") == [[\"one\"]] and CsvLoader().load(\"a,,b\") == [[\"a\", \"\", \"b\"]]",
+    "assert CsvLoader().load(\"a,b\") == [[\"a\", \"b\"]] and PipeLoader().load(\"a,b\") == [[\"a,b\"]]",
+    "assert CsvLoader().load(\"  # x\\nreal,row\") == [[\"real\", \"row\"]]",
+    "assert CsvLoader().load(\"a#b,c\") == [[\"a#b\", \"c\"]]",
+    "for bad in (None, 5, [\"a\"], b\"a,b\"):\n    assert raises(ValueError, CsvLoader().load, bad), bad",
+    "assert issubclass(CsvLoader, Loader) and issubclass(PipeLoader, Loader) and issubclass(SpaceLoader, Loader)",
+    "assert \"load\" not in CsvLoader.__dict__ and \"load\" not in PipeLoader.__dict__ and \"load\" not in SpaceLoader.__dict__ and \"load\" in Loader.__dict__",
+    "made = []\nclass Counting(Loader):\n    def make_parser(self):\n        made.append(1)\n        return lambda line: [line.upper()]\nrows = Counting().load(\"a\\nb\\nc\")",
+    "assert rows == [[\"A\"], [\"B\"], [\"C\"]] and made == [1]",
+    "Counting().load(\"\")",
+    "assert made == [1, 1]",
+    "class Semi(Loader):\n    def make_parser(self):\n        return lambda line: line.split(\";\")",
+    "assert Semi().load(\"1;2\\n3;4\") == [[\"1\", \"2\"], [\"3\", \"4\"]]",
+    "class NoFactory(Loader):\n    pass",
+    "assert raises(TypeError, NoFactory)",
+    "seen = []\nclass Spy(Loader):\n    def make_parser(self):\n        return lambda line: seen.append(line) or [line]\nSpy().load(\"keep\\n\\n# skip\\n  \\nalso\")",
+    "assert seen == [\"keep\", \"also\"]",
+    "assert CsvLoader().load(\"a\\r\\nb\\r\\n\") == [[\"a\"], [\"b\"]]",
+    "seen.clear()\nSpy().load(\"  padded  \")",
+    "assert seen == [\"  padded  \"]"
+  ],
+  "hints": [
+    "Mark only `make_parser` abstract; `load` is a normal method.",
+    "Call `self.make_parser()` before the loop, not inside it.",
+    "Decide whether to skip a line from `line.strip()`, but parse the original `line`."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\nclass Loader(ABC):\n    @abstractmethod\n    def make_parser(self):\n        \"\"\"Return a function that turns one line into a list of fields.\"\"\"\n\n    def load(self, text):\n        if type(text) is not str:\n            raise ValueError(\"text must be a string\")\n        parse = self.make_parser()\n        rows = []\n        for line in text.splitlines():\n            stripped = line.strip()\n            if not stripped or stripped.startswith(\"#\"):\n                continue\n            rows.append(parse(line))\n        return rows\n\n\nclass CsvLoader(Loader):\n    def make_parser(self):\n        return lambda line: [field.strip() for field in line.split(\",\")]\n\n\nclass PipeLoader(Loader):\n    def make_parser(self):\n        return lambda line: [field.strip() for field in line.split(\"|\")]\n\n\nclass SpaceLoader(Loader):\n    def make_parser(self):\n        return lambda line: line.split()\n",
+  "explanation": "`load` is the **template**: skipping blanks and comments, and the loop itself, are written once. The only step that varies, which parser to use, is the **factory method**: `make_parser()` returns the object (here a function) and the base class never says which. Adding `Semi` in the tests needs no change to `Loader`, and a subclass that forgets the factory method cannot even be built.\n\nCalling `make_parser()` once per `load` is the detail that matters in real code, where the factory method often builds something costly (a compiled regex, a connection). The trade-off to say aloud: you get one new class per variant, which is worth it for real behaviour and overkill for a single `if`."
+}

@@ -1,0 +1,44 @@
+{
+  "title": "Simple Factory: Build From a Spec and Fail Helpfully",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+  "description": "Write one function that picks and builds the right shape from a dict, accepts aliases, and names the valid kinds when the kind is unknown.",
+  "related": [
+    {
+      "slug": "sender-registry",
+      "why": "Also chooses a type by name."
+    },
+    {
+      "slug": "lld-notification-factory",
+      "why": "Also a simple factory."
+    }
+  ],
+  "statement": "Write `make_shape(spec)`, a **simple factory**.\n\n`spec` is a dict with a `\"type\"` key (case-insensitive, `strip()`ped) plus the fields of that kind:\n\n| type | fields | area |\n|---|---|---|\n| `circle` | `r` | `round(3.14 * r * r, 2)` |\n| `rect` | `w`, `h` | `w * h` |\n| `square` | `side` | `side * side` |\n\nThe aliases `disc` (for `circle`) and `box` (for `rect`) are accepted. The result is an object with a `kind` attribute (the canonical name, never the alias) and an `area()` method.\n\n- `spec` must be a dict with a string `\"type\"`, otherwise `ValueError`.\n- An unknown type raises `ValueError` whose message lists the **canonical** kinds, sorted, separated by `\", \"`: `circle, rect, square`.\n- Every field must be present, a number (`int` or `float`, not `bool`) above 0; a missing, extra or invalid field raises `ValueError`.\n- The spec is not changed.\n\n**Examples**\n\n```python\nmake_shape({\"type\": \"Disc\", \"r\": 2}).area()          # 12.56\nmake_shape({\"type\": \"box\", \"w\": 2, \"h\": 3}).kind     # 'rect'\n```",
+  "starter": "def make_shape(spec):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = make_shape({\"type\": \"circle\", \"r\": 2})",
+    "assert c.kind == \"circle\" and c.area() == 12.56",
+    "assert make_shape({\"type\": \"Disc\", \"r\": 1}).kind == \"circle\" and make_shape({\"type\": \"Disc\", \"r\": 1}).area() == 3.14",
+    "assert make_shape({\"type\": \"  CIRCLE \", \"r\": 3}).area() == 28.26",
+    "r = make_shape({\"type\": \"rect\", \"w\": 2, \"h\": 3})",
+    "assert r.kind == \"rect\" and r.area() == 6",
+    "b = make_shape({\"type\": \"box\", \"w\": 2.5, \"h\": 2})",
+    "assert b.kind == \"rect\" and b.area() == 5.0",
+    "s = make_shape({\"type\": \"square\", \"side\": 4})",
+    "assert s.kind == \"square\" and s.area() == 16",
+    "assert make_shape({\"type\": \"square\", \"side\": 1.5}).area() == 2.25",
+    "try:\n    make_shape({\"type\": \"hexagon\", \"side\": 1})\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert \"circle, rect, square\" in str(error) and \"disc\" not in str(error) and \"box\" not in str(error)\nfor bad in (None, 5, \"circle\", [(\"type\", \"circle\")], {}, {\"r\": 1}, {\"type\": 5, \"r\": 1}, {\"type\": None}, {\"type\": \"\"}, {\"type\": \"disc2\", \"r\": 1}):\n    assert raises(ValueError, make_shape, bad), bad\nfor bad in ({\"type\": \"circle\"}, {\"type\": \"circle\", \"r\": 0}, {\"type\": \"circle\", \"r\": -1}, {\"type\": \"circle\", \"r\": \"2\"}, {\"type\": \"circle\", \"r\": True}, {\"type\": \"circle\", \"r\": None},\n            {\"type\": \"circle\", \"r\": 1, \"h\": 2}, {\"type\": \"circle\", \"w\": 1}, {\"type\": \"rect\", \"w\": 1}, {\"type\": \"rect\", \"h\": 1}, {\"type\": \"rect\", \"w\": 1, \"h\": 0}, {\"type\": \"rect\", \"w\": 0, \"h\": 1},\n            {\"type\": \"rect\", \"w\": 1, \"h\": 1, \"side\": 1}, {\"type\": \"square\"}, {\"type\": \"square\", \"side\": 0}, {\"type\": \"square\", \"side\": 1, \"w\": 1}, {\"type\": \"box\", \"side\": 1}, {\"type\": \"disc\", \"w\": 1}):\n    assert raises(ValueError, make_shape, bad), bad\nspec = {\"type\": \"Box\", \"w\": 1, \"h\": 2}\nmake_shape(spec)",
+    "assert spec == {\"type\": \"Box\", \"w\": 1, \"h\": 2}",
+    "assert make_shape({\"type\": \"rect\", \"w\": 3, \"h\": 3}).area() == make_shape({\"type\": \"square\", \"side\": 3}).area()",
+    "assert make_shape({\"type\": \"circle\", \"r\": 10}).area() == 314.0",
+    "assert make_shape({\"type\": \"circle\", \"r\": 0.1}).area() == 0.03"
+  ],
+  "hints": [
+    "Resolve aliases with a dict lookup before checking the kind.",
+    "Compare the spec's field names with the kind's required fields as sets.",
+    "Check each value with `type(value) in (int, float)` and `value > 0` (which also rejects `nan`)."
+  ],
+  "solution": "_FIELDS = {\"rect\": (\"w\", \"h\"), \"square\": (\"side\",), \"circle\": (\"r\",)}\n_ALIASES = {\"disc\": \"circle\", \"box\": \"rect\"}\n\n\nclass _Shape:\n    def __init__(self, kind, values):\n        self.kind = kind\n        self._values = values\n\n    def area(self):\n        v = self._values\n        if self.kind == \"circle\":\n            return round(3.14 * v[\"r\"] * v[\"r\"], 2)\n        if self.kind == \"rect\":\n            return v[\"w\"] * v[\"h\"]\n        return v[\"side\"] * v[\"side\"]\n\n\ndef make_shape(spec):\n    if not isinstance(spec, dict) or type(spec.get(\"type\")) is not str:\n        raise ValueError(\"spec must be a dict with a string 'type'\")\n    name = spec[\"type\"].strip().lower()\n    kind = _ALIASES.get(name, name)\n    if kind not in _FIELDS:\n        raise ValueError(\"unknown shape type; use one of: \" + \", \".join(sorted(_FIELDS)))\n    fields = set(spec) - {\"type\"}\n    if fields != set(_FIELDS[kind]):\n        raise ValueError(\"a \" + kind + \" needs exactly: \" + \", \".join(_FIELDS[kind]))\n    values = {}\n    for field in _FIELDS[kind]:\n        value = spec[field]\n        if type(value) not in (int, float) or not value > 0:\n            raise ValueError(field + \" must be a number above 0\")\n        values[field] = value\n    return _Shape(kind, values)\n",
+  "explanation": "A simple factory is **one place that knows the concrete types**, so callers describe what they want as data and never write `Circle(...)` themselves. Three habits make it good enough to ship: aliases are resolved to one canonical kind first (so `kind` is stable); an unknown kind fails with a message that lists the **valid** kinds, which turns a debugging session into a one-glance fix; and every field is checked, including extras, so a typo such as `\"radius\"` fails loudly instead of being ignored.\n\nThe trade-off: a factory with an `if` per kind is fine for three kinds, but once kinds are added by other teams, switch to a registry (see `whiteboard-plugin-registry`) so the factory itself stops changing."
+}

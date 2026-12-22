@@ -366787,6 +366787,156 @@
    "solution": "import json\n\n\ndef extract_json(text, kind=None):\n    starts = {\"object\": \"{\", \"array\": \"[\"}\n    if kind is None:\n        wanted = \"{[\"\n    elif kind in starts:\n        wanted = starts[kind]\n    else:\n        raise ValueError(\"kind must be None, 'object' or 'array'\")\n    decoder = json.JSONDecoder()\n    for position, char in enumerate(text):\n        if char not in wanted:\n            continue\n        try:\n            value, _ = decoder.raw_decode(text, position)      # parses one value starting exactly here\n        except ValueError:\n            continue                                           # not JSON from this brace: try the next one\n        return value\n    return None\n",
    "explanation": "**The idea.** Let the real JSON parser do the hard part. `json.JSONDecoder().raw_decode(text, position)` parses one JSON value that **starts at** a position and tells you where it ended, ignoring whatever follows. So: try every `{` and `[` in turn, and return the first one that parses. Braces inside strings, nesting and escapes are handled by the parser, which a regular expression or brace counting would get wrong.\n\n**Why this matters.** Even with \"reply only with JSON\" in the prompt, models add a sentence before, a code fence around, or a polite line after, and a strict `json.loads` on the whole reply fails. Extracting the JSON is the cheap first defence; the better ones are the provider's structured-output or JSON mode, which constrains the decoding itself, and validating the result against a schema, with a retry that shows the model its error.\n\n**The `[1]` trap.** Text citations like `[1]` are valid JSON arrays, so \"the first JSON\" can be a footnote. If you know the shape you expect, say so (`kind=\"object\"`).\n\n**Complexity.** Each failed start costs a parse attempt that stops at the first error, so the work is usually small; the worst case, a long text of nothing but `{`, is quadratic.\n\n**Usual mistakes.** Taking everything between the first `{` and the last `}`; counting braces without knowing about strings; catching every exception (hiding real bugs); returning a bare number from `raw_decode` because it also accepts those."
   },
+  "factory-instance-per-key": {
+   "title": "Factory: One Built Instance Per Key",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+   "description": "Write a factory that builds an object the first time a key is asked for and hands out the same one afterwards, like a logger per name.",
+   "related": [
+    {
+     "slug": "lifetime-container",
+     "why": "Also builds on demand and shares."
+    },
+    {
+     "slug": "lld-hit-counter",
+     "why": "Also keeps state per key."
+    }
+   ],
+   "statement": "Write `InstanceFactory(builder)`.\n\n- `builder` must be callable (`ValueError`); `builder(key)` makes the object for `key`.\n- `get(key)` calls `builder(key)` the **first** time a key is asked for and returns that same object for every later request of the same key. Different keys give different builds.\n- If `builder` raises, the exception reaches the caller and **nothing** is stored, so the next `get` of that key tries again.\n- A built value of `None` counts as built (the builder is not called again).\n- `size` is the number of stored objects.\n- `forget(key)` removes one and returns `True`, or returns `False` if the key was not stored; the next `get` rebuilds it.\n- An unhashable key raises `TypeError` and changes nothing.\n\n**Examples**\n\n```python\nf = InstanceFactory(lambda name: {\"name\": name})\nf.get(\"db\") is f.get(\"db\")    # True; the builder ran once\n```",
+   "starter": "class InstanceFactory:\n    def __init__(self, builder):\n        ...\n\n    @property\n    def size(self):\n        ...\n\n    def get(self, key):\n        ...\n\n    def forget(self, key):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\ndef build(key):\n    calls.append(key)\n    return {\"name\": key}\nf = InstanceFactory(build)",
+    "assert f.size == 0",
+    "a = f.get(\"db\")",
+    "assert a == {\"name\": \"db\"} and f.get(\"db\") is a and f.get(\"db\") is a and calls == [\"db\"] and f.size == 1",
+    "b = f.get(\"cache\")",
+    "assert b is not a and calls == [\"db\", \"cache\"] and f.size == 2",
+    "assert f.get((\"x\", 1)) == {\"name\": (\"x\", 1)} and f.get(5) == {\"name\": 5} and f.size == 4",
+    "assert f.get(1) is f.get(1.0) and f.size == 5",
+    "assert f.forget(\"db\") is True and f.size == 4 and f.forget(\"db\") is False",
+    "c = f.get(\"db\")",
+    "assert c is not a and c == a and calls.count(\"db\") == 2",
+    "tries = []\ndef flaky(key):\n    tries.append(key)\n    if len(tries) == 1:\n        raise RuntimeError(\"first fails\")\n    return key.upper()\ng = InstanceFactory(flaky)",
+    "assert raises(RuntimeError, g.get, \"k\") and g.size == 0",
+    "assert g.get(\"k\") == \"K\" and g.get(\"k\") == \"K\" and tries == [\"k\", \"k\"] and g.size == 1",
+    "nones = []\nh = InstanceFactory(lambda k: nones.append(k))",
+    "assert h.get(\"n\") is None and h.get(\"n\") is None and nones == [\"n\"] and h.size == 1",
+    "assert h.forget(\"n\") is True and h.get(\"n\") is None and nones == [\"n\", \"n\"]",
+    "assert raises(TypeError, f.get, [\"a\"]) and raises(TypeError, f.get, {\"a\": 1}) and f.size == 5",
+    "assert raises(TypeError, f.forget, [\"a\"])",
+    "for bad in (None, 5, \"builder\", [1]):\n    assert raises(ValueError, InstanceFactory, bad), bad\nf2 = InstanceFactory(build)",
+    "assert f2.size == 0 and f2.get(\"db\") is not f.get(\"db\")",
+    "assert f.forget(\"never\") is False and f.size == 5",
+    "same = InstanceFactory(lambda k: object())",
+    "assert same.get(\"a\") is not same.get(\"b\") and same.get(\"a\") is same.get(\"a\")"
+   ],
+   "hints": [
+    "Keep a dict of key to object; test `key in dict`, not the value.",
+    "Store the object only after `builder(key)` has returned.",
+    "`forget` reports whether something was removed."
+   ],
+   "solution": "class InstanceFactory:\n    def __init__(self, builder):\n        if not callable(builder):\n            raise ValueError(\"builder must be callable\")\n        self._builder = builder\n        self._built = {}\n\n    @property\n    def size(self):\n        return len(self._built)\n\n    def get(self, key):\n        if key in self._built:\n            return self._built[key]\n        value = self._builder(key)\n        self._built[key] = value\n        return value\n\n    def forget(self, key):\n        if key in self._built:\n            del self._built[key]\n            return True\n        return False\n",
+   "explanation": "This is the shape behind `logging.getLogger(name)`: a **factory with a memory**. The membership test (`key in self._built`) is used instead of `get(...) is None` because `None` can be a perfectly good built value, and the value is stored only after the builder returns, so a failure never leaves a half-made entry behind.\n\nDictionary keys give the unhashable-key `TypeError` for free, and `1` and `1.0` share a key because they are equal and hash alike. The trade-off to name: sharing means every caller sees the same mutable object, which is handy for a logger and a bug for anything that holds per-caller state."
+  },
+  "factory-method-loader": {
+   "title": "Factory Method: A Loader That Lets Subclasses Pick the Parser",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+   "description": "Write a base class whose load() is fixed and whose make_parser() is the factory method that each subclass overrides.",
+   "related": [
+    {
+     "slug": "abstract-channel-template",
+     "why": "Also a fixed method around an abstract step."
+    },
+    {
+     "slug": "lld-notification-factory",
+     "why": "Also chooses the concrete type in one place."
+    }
+   ],
+   "statement": "Factory Method means a base class defines **what to do** and a subclass decides **which object to create** for one step.\n\n`Loader` is abstract (`Loader()` raises `TypeError`) with one abstract method, the **factory method** `make_parser(self)`, which returns a function that takes one line (a string) and returns a list of fields.\n\n`Loader.load(text)` is written **once**, in the base class:\n\n- `text` must be a string, otherwise `ValueError`.\n- It calls `self.make_parser()` **once per `load`** (not once per line) and applies the parser to every line of `text.splitlines()`, **skipping** lines that are blank (after `strip()`) or start with `#` (after `strip()`).\n- It returns the list of parsed rows.\n\nSubclasses (each overrides only `make_parser`):\n\n- `CsvLoader`: splits on `\",\"` and strips each field.\n- `PipeLoader`: splits on `\"|\"` and strips each field.\n- `SpaceLoader`: splits on any run of whitespace.\n\n**Examples**\n\n```python\nCsvLoader().load(\"a, b\\n# note\\n\\n c ,d\")   # [['a', 'b'], ['c', 'd']]\nSpaceLoader().load(\"x   y  z\")             # [['x', 'y', 'z']]\n```",
+   "starter": "class Loader:\n    ...\n\n\nclass CsvLoader(Loader):\n    ...\n\n\nclass PipeLoader(Loader):\n    ...\n\n\nclass SpaceLoader(Loader):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Loader)",
+    "assert CsvLoader().load(\"a, b\\n# note\\n\\n c ,d\") == [[\"a\", \"b\"], [\"c\", \"d\"]]",
+    "assert PipeLoader().load(\"a | b|c\\nd|e\") == [[\"a\", \"b\", \"c\"], [\"d\", \"e\"]]",
+    "assert SpaceLoader().load(\"x   y  z\\n 1\\t2 \") == [[\"x\", \"y\", \"z\"], [\"1\", \"2\"]]",
+    "assert CsvLoader().load(\"\") == [] and CsvLoader().load(\"\\n  \\n# only a comment\\n   # indented comment\") == []",
+    "assert CsvLoader().load(\"one\") == [[\"one\"]] and CsvLoader().load(\"a,,b\") == [[\"a\", \"\", \"b\"]]",
+    "assert CsvLoader().load(\"a,b\") == [[\"a\", \"b\"]] and PipeLoader().load(\"a,b\") == [[\"a,b\"]]",
+    "assert CsvLoader().load(\"  # x\\nreal,row\") == [[\"real\", \"row\"]]",
+    "assert CsvLoader().load(\"a#b,c\") == [[\"a#b\", \"c\"]]",
+    "for bad in (None, 5, [\"a\"], b\"a,b\"):\n    assert raises(ValueError, CsvLoader().load, bad), bad",
+    "assert issubclass(CsvLoader, Loader) and issubclass(PipeLoader, Loader) and issubclass(SpaceLoader, Loader)",
+    "assert \"load\" not in CsvLoader.__dict__ and \"load\" not in PipeLoader.__dict__ and \"load\" not in SpaceLoader.__dict__ and \"load\" in Loader.__dict__",
+    "made = []\nclass Counting(Loader):\n    def make_parser(self):\n        made.append(1)\n        return lambda line: [line.upper()]\nrows = Counting().load(\"a\\nb\\nc\")",
+    "assert rows == [[\"A\"], [\"B\"], [\"C\"]] and made == [1]",
+    "Counting().load(\"\")",
+    "assert made == [1, 1]",
+    "class Semi(Loader):\n    def make_parser(self):\n        return lambda line: line.split(\";\")",
+    "assert Semi().load(\"1;2\\n3;4\") == [[\"1\", \"2\"], [\"3\", \"4\"]]",
+    "class NoFactory(Loader):\n    pass",
+    "assert raises(TypeError, NoFactory)",
+    "seen = []\nclass Spy(Loader):\n    def make_parser(self):\n        return lambda line: seen.append(line) or [line]\nSpy().load(\"keep\\n\\n# skip\\n  \\nalso\")",
+    "assert seen == [\"keep\", \"also\"]",
+    "assert CsvLoader().load(\"a\\r\\nb\\r\\n\") == [[\"a\"], [\"b\"]]",
+    "seen.clear()\nSpy().load(\"  padded  \")",
+    "assert seen == [\"  padded  \"]"
+   ],
+   "hints": [
+    "Mark only `make_parser` abstract; `load` is a normal method.",
+    "Call `self.make_parser()` before the loop, not inside it.",
+    "Decide whether to skip a line from `line.strip()`, but parse the original `line`."
+   ],
+   "solution": "from abc import ABC, abstractmethod\n\n\nclass Loader(ABC):\n    @abstractmethod\n    def make_parser(self):\n        \"\"\"Return a function that turns one line into a list of fields.\"\"\"\n\n    def load(self, text):\n        if type(text) is not str:\n            raise ValueError(\"text must be a string\")\n        parse = self.make_parser()\n        rows = []\n        for line in text.splitlines():\n            stripped = line.strip()\n            if not stripped or stripped.startswith(\"#\"):\n                continue\n            rows.append(parse(line))\n        return rows\n\n\nclass CsvLoader(Loader):\n    def make_parser(self):\n        return lambda line: [field.strip() for field in line.split(\",\")]\n\n\nclass PipeLoader(Loader):\n    def make_parser(self):\n        return lambda line: [field.strip() for field in line.split(\"|\")]\n\n\nclass SpaceLoader(Loader):\n    def make_parser(self):\n        return lambda line: line.split()\n",
+   "explanation": "`load` is the **template**: skipping blanks and comments, and the loop itself, are written once. The only step that varies, which parser to use, is the **factory method**: `make_parser()` returns the object (here a function) and the base class never says which. Adding `Semi` in the tests needs no change to `Loader`, and a subclass that forgets the factory method cannot even be built.\n\nCalling `make_parser()` once per `load` is the detail that matters in real code, where the factory method often builds something costly (a compiled regex, a connection). The trade-off to say aloud: you get one new class per variant, which is worth it for real behaviour and overkill for a single `if`."
+  },
+  "factory-simple-shape-spec": {
+   "title": "Simple Factory: Build From a Spec and Fail Helpfully",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+   "description": "Write one function that picks and builds the right shape from a dict, accepts aliases, and names the valid kinds when the kind is unknown.",
+   "related": [
+    {
+     "slug": "sender-registry",
+     "why": "Also chooses a type by name."
+    },
+    {
+     "slug": "lld-notification-factory",
+     "why": "Also a simple factory."
+    }
+   ],
+   "statement": "Write `make_shape(spec)`, a **simple factory**.\n\n`spec` is a dict with a `\"type\"` key (case-insensitive, `strip()`ped) plus the fields of that kind:\n\n| type | fields | area |\n|---|---|---|\n| `circle` | `r` | `round(3.14 * r * r, 2)` |\n| `rect` | `w`, `h` | `w * h` |\n| `square` | `side` | `side * side` |\n\nThe aliases `disc` (for `circle`) and `box` (for `rect`) are accepted. The result is an object with a `kind` attribute (the canonical name, never the alias) and an `area()` method.\n\n- `spec` must be a dict with a string `\"type\"`, otherwise `ValueError`.\n- An unknown type raises `ValueError` whose message lists the **canonical** kinds, sorted, separated by `\", \"`: `circle, rect, square`.\n- Every field must be present, a number (`int` or `float`, not `bool`) above 0; a missing, extra or invalid field raises `ValueError`.\n- The spec is not changed.\n\n**Examples**\n\n```python\nmake_shape({\"type\": \"Disc\", \"r\": 2}).area()          # 12.56\nmake_shape({\"type\": \"box\", \"w\": 2, \"h\": 3}).kind     # 'rect'\n```",
+   "starter": "def make_shape(spec):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = make_shape({\"type\": \"circle\", \"r\": 2})",
+    "assert c.kind == \"circle\" and c.area() == 12.56",
+    "assert make_shape({\"type\": \"Disc\", \"r\": 1}).kind == \"circle\" and make_shape({\"type\": \"Disc\", \"r\": 1}).area() == 3.14",
+    "assert make_shape({\"type\": \"  CIRCLE \", \"r\": 3}).area() == 28.26",
+    "r = make_shape({\"type\": \"rect\", \"w\": 2, \"h\": 3})",
+    "assert r.kind == \"rect\" and r.area() == 6",
+    "b = make_shape({\"type\": \"box\", \"w\": 2.5, \"h\": 2})",
+    "assert b.kind == \"rect\" and b.area() == 5.0",
+    "s = make_shape({\"type\": \"square\", \"side\": 4})",
+    "assert s.kind == \"square\" and s.area() == 16",
+    "assert make_shape({\"type\": \"square\", \"side\": 1.5}).area() == 2.25",
+    "try:\n    make_shape({\"type\": \"hexagon\", \"side\": 1})\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert \"circle, rect, square\" in str(error) and \"disc\" not in str(error) and \"box\" not in str(error)\nfor bad in (None, 5, \"circle\", [(\"type\", \"circle\")], {}, {\"r\": 1}, {\"type\": 5, \"r\": 1}, {\"type\": None}, {\"type\": \"\"}, {\"type\": \"disc2\", \"r\": 1}):\n    assert raises(ValueError, make_shape, bad), bad\nfor bad in ({\"type\": \"circle\"}, {\"type\": \"circle\", \"r\": 0}, {\"type\": \"circle\", \"r\": -1}, {\"type\": \"circle\", \"r\": \"2\"}, {\"type\": \"circle\", \"r\": True}, {\"type\": \"circle\", \"r\": None},\n            {\"type\": \"circle\", \"r\": 1, \"h\": 2}, {\"type\": \"circle\", \"w\": 1}, {\"type\": \"rect\", \"w\": 1}, {\"type\": \"rect\", \"h\": 1}, {\"type\": \"rect\", \"w\": 1, \"h\": 0}, {\"type\": \"rect\", \"w\": 0, \"h\": 1},\n            {\"type\": \"rect\", \"w\": 1, \"h\": 1, \"side\": 1}, {\"type\": \"square\"}, {\"type\": \"square\", \"side\": 0}, {\"type\": \"square\", \"side\": 1, \"w\": 1}, {\"type\": \"box\", \"side\": 1}, {\"type\": \"disc\", \"w\": 1}):\n    assert raises(ValueError, make_shape, bad), bad\nspec = {\"type\": \"Box\", \"w\": 1, \"h\": 2}\nmake_shape(spec)",
+    "assert spec == {\"type\": \"Box\", \"w\": 1, \"h\": 2}",
+    "assert make_shape({\"type\": \"rect\", \"w\": 3, \"h\": 3}).area() == make_shape({\"type\": \"square\", \"side\": 3}).area()",
+    "assert make_shape({\"type\": \"circle\", \"r\": 10}).area() == 314.0",
+    "assert make_shape({\"type\": \"circle\", \"r\": 0.1}).area() == 0.03"
+   ],
+   "hints": [
+    "Resolve aliases with a dict lookup before checking the kind.",
+    "Compare the spec's field names with the kind's required fields as sets.",
+    "Check each value with `type(value) in (int, float)` and `value > 0` (which also rejects `nan`)."
+   ],
+   "solution": "_FIELDS = {\"rect\": (\"w\", \"h\"), \"square\": (\"side\",), \"circle\": (\"r\",)}\n_ALIASES = {\"disc\": \"circle\", \"box\": \"rect\"}\n\n\nclass _Shape:\n    def __init__(self, kind, values):\n        self.kind = kind\n        self._values = values\n\n    def area(self):\n        v = self._values\n        if self.kind == \"circle\":\n            return round(3.14 * v[\"r\"] * v[\"r\"], 2)\n        if self.kind == \"rect\":\n            return v[\"w\"] * v[\"h\"]\n        return v[\"side\"] * v[\"side\"]\n\n\ndef make_shape(spec):\n    if not isinstance(spec, dict) or type(spec.get(\"type\")) is not str:\n        raise ValueError(\"spec must be a dict with a string 'type'\")\n    name = spec[\"type\"].strip().lower()\n    kind = _ALIASES.get(name, name)\n    if kind not in _FIELDS:\n        raise ValueError(\"unknown shape type; use one of: \" + \", \".join(sorted(_FIELDS)))\n    fields = set(spec) - {\"type\"}\n    if fields != set(_FIELDS[kind]):\n        raise ValueError(\"a \" + kind + \" needs exactly: \" + \", \".join(_FIELDS[kind]))\n    values = {}\n    for field in _FIELDS[kind]:\n        value = spec[field]\n        if type(value) not in (int, float) or not value > 0:\n            raise ValueError(field + \" must be a number above 0\")\n        values[field] = value\n    return _Shape(kind, values)\n",
+   "explanation": "A simple factory is **one place that knows the concrete types**, so callers describe what they want as data and never write `Circle(...)` themselves. Three habits make it good enough to ship: aliases are resolved to one canonical kind first (so `kind` is stable); an unknown kind fails with a message that lists the **valid** kinds, which turns a debugging session into a one-glance fix; and every field is checked, including extras, so a typo such as `\"radius\"` fails loudly instead of being ignored.\n\nThe trade-off: a factory with an `if` per kind is fine for three kinds, but once kinds are added by other teams, switch to a registry (see `whiteboard-plugin-registry`) so the factory itself stops changing."
+  },
   "failed-run-share": {
    "title": "Share of Failed Runs per Model Type",
    "topic": "sql-genai-ml-data",

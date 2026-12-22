@@ -1,0 +1,52 @@
+{
+  "title": "Factory: One Built Instance Per Key",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+  "description": "Write a factory that builds an object the first time a key is asked for and hands out the same one afterwards, like a logger per name.",
+  "related": [
+    {
+      "slug": "lifetime-container",
+      "why": "Also builds on demand and shares."
+    },
+    {
+      "slug": "lld-hit-counter",
+      "why": "Also keeps state per key."
+    }
+  ],
+  "statement": "Write `InstanceFactory(builder)`.\n\n- `builder` must be callable (`ValueError`); `builder(key)` makes the object for `key`.\n- `get(key)` calls `builder(key)` the **first** time a key is asked for and returns that same object for every later request of the same key. Different keys give different builds.\n- If `builder` raises, the exception reaches the caller and **nothing** is stored, so the next `get` of that key tries again.\n- A built value of `None` counts as built (the builder is not called again).\n- `size` is the number of stored objects.\n- `forget(key)` removes one and returns `True`, or returns `False` if the key was not stored; the next `get` rebuilds it.\n- An unhashable key raises `TypeError` and changes nothing.\n\n**Examples**\n\n```python\nf = InstanceFactory(lambda name: {\"name\": name})\nf.get(\"db\") is f.get(\"db\")    # True; the builder ran once\n```",
+  "starter": "class InstanceFactory:\n    def __init__(self, builder):\n        ...\n\n    @property\n    def size(self):\n        ...\n\n    def get(self, key):\n        ...\n\n    def forget(self, key):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\ndef build(key):\n    calls.append(key)\n    return {\"name\": key}\nf = InstanceFactory(build)",
+    "assert f.size == 0",
+    "a = f.get(\"db\")",
+    "assert a == {\"name\": \"db\"} and f.get(\"db\") is a and f.get(\"db\") is a and calls == [\"db\"] and f.size == 1",
+    "b = f.get(\"cache\")",
+    "assert b is not a and calls == [\"db\", \"cache\"] and f.size == 2",
+    "assert f.get((\"x\", 1)) == {\"name\": (\"x\", 1)} and f.get(5) == {\"name\": 5} and f.size == 4",
+    "assert f.get(1) is f.get(1.0) and f.size == 5",
+    "assert f.forget(\"db\") is True and f.size == 4 and f.forget(\"db\") is False",
+    "c = f.get(\"db\")",
+    "assert c is not a and c == a and calls.count(\"db\") == 2",
+    "tries = []\ndef flaky(key):\n    tries.append(key)\n    if len(tries) == 1:\n        raise RuntimeError(\"first fails\")\n    return key.upper()\ng = InstanceFactory(flaky)",
+    "assert raises(RuntimeError, g.get, \"k\") and g.size == 0",
+    "assert g.get(\"k\") == \"K\" and g.get(\"k\") == \"K\" and tries == [\"k\", \"k\"] and g.size == 1",
+    "nones = []\nh = InstanceFactory(lambda k: nones.append(k))",
+    "assert h.get(\"n\") is None and h.get(\"n\") is None and nones == [\"n\"] and h.size == 1",
+    "assert h.forget(\"n\") is True and h.get(\"n\") is None and nones == [\"n\", \"n\"]",
+    "assert raises(TypeError, f.get, [\"a\"]) and raises(TypeError, f.get, {\"a\": 1}) and f.size == 5",
+    "assert raises(TypeError, f.forget, [\"a\"])",
+    "for bad in (None, 5, \"builder\", [1]):\n    assert raises(ValueError, InstanceFactory, bad), bad\nf2 = InstanceFactory(build)",
+    "assert f2.size == 0 and f2.get(\"db\") is not f.get(\"db\")",
+    "assert f.forget(\"never\") is False and f.size == 5",
+    "same = InstanceFactory(lambda k: object())",
+    "assert same.get(\"a\") is not same.get(\"b\") and same.get(\"a\") is same.get(\"a\")"
+  ],
+  "hints": [
+    "Keep a dict of key to object; test `key in dict`, not the value.",
+    "Store the object only after `builder(key)` has returned.",
+    "`forget` reports whether something was removed."
+  ],
+  "solution": "class InstanceFactory:\n    def __init__(self, builder):\n        if not callable(builder):\n            raise ValueError(\"builder must be callable\")\n        self._builder = builder\n        self._built = {}\n\n    @property\n    def size(self):\n        return len(self._built)\n\n    def get(self, key):\n        if key in self._built:\n            return self._built[key]\n        value = self._builder(key)\n        self._built[key] = value\n        return value\n\n    def forget(self, key):\n        if key in self._built:\n            del self._built[key]\n            return True\n        return False\n",
+  "explanation": "This is the shape behind `logging.getLogger(name)`: a **factory with a memory**. The membership test (`key in self._built`) is used instead of `get(...) is None` because `None` can be a perfectly good built value, and the value is stored only after the builder returns, so a failure never leaves a half-made entry behind.\n\nDictionary keys give the unhashable-key `TypeError` for free, and `1` and `1.0` share a key because they are equal and hash alike. The trade-off to name: sharing means every caller sees the same mutable object, which is handy for a logger and a bug for anything that holds per-caller state."
+}
