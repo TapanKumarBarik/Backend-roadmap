@@ -1,0 +1,47 @@
+{
+  "title": "Four Pillars: Shapes Without a Type Ladder",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/01-the-four-pillars-answered-well/README.md",
+  "description": "Write shapes that each know their own area, and a total and a largest that never look at the type.",
+  "related": [
+    {
+      "slug": "shapes-polymorphism",
+      "why": "Also shapes answering the same call."
+    },
+    {
+      "slug": "oop-animal-sounds",
+      "why": "Also one call, many behaviours."
+    }
+  ],
+  "statement": "\"One call, many behaviours\" is polymorphism. Build shapes where the caller never asks what a shape is.\n\n- `Shape` is an abstract class (`abc.ABC`) with an abstract `area()`. `Shape()` cannot be created.\n- `Rect(width, height)`: both are whole numbers of at least 1, otherwise `ValueError`. `area()` is `width * height`.\n- `Square(side)` **is a** `Rect` with equal sides (same rule for `side`).\n- `Triangle(base, height)`: same rule for both. `area()` is `base * height / 2` (a normal division, so it may end in `.5`).\n- `total_area(shapes)` returns the sum of the areas (`0` for an empty list). `largest(shapes)` returns the shape with the biggest area (the **first** one if several tie) or `None` for an empty list. Neither may use `isinstance` or `type`.\n\n**Examples**\n\n```python\nshapes = [Rect(2, 3), Square(2), Triangle(4, 3)]\ntotal_area(shapes)      # 16.0   (6 + 4 + 6.0)\nlargest(shapes)         # the Rect (it came first among the 6s)\n```",
+  "starter": "from abc import ABC, abstractmethod\n\n\nclass Shape(ABC):\n    ...\n\n\nclass Rect(Shape):\n    def __init__(self, width, height):\n        ...\n\n    def area(self):\n        ...\n\n\nclass Square(Rect):\n    def __init__(self, side):\n        ...\n\n\nclass Triangle(Shape):\n    def __init__(self, base, height):\n        ...\n\n    def area(self):\n        ...\n\n\ndef total_area(shapes):\n    ...\n\n\ndef largest(shapes):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Shape)",
+    "assert Rect(2, 3).area() == 6 and Square(4).area() == 16 and Triangle(4, 3).area() == 6.0 and Triangle(3, 3).area() == 4.5",
+    "assert isinstance(Square(2), Rect) and isinstance(Square(2), Shape) and isinstance(Triangle(1, 1), Shape)",
+    "r, s, t = Rect(2, 3), Square(2), Triangle(4, 3)",
+    "assert total_area([r, s, t]) == 16.0",
+    "assert total_area([]) == 0 and total_area([s]) == 4",
+    "assert largest([r, s, t]) is r",
+    "assert largest([s, r]) is r",
+    "assert largest([t, r]) is t",
+    "assert largest([]) is None",
+    "big = Square(10)",
+    "assert largest([r, s, t, big]) is big",
+    "class Dot(Shape):\n    def area(self):\n        return 1",
+    "assert total_area([Dot(), Dot(), r]) == 8 and largest([Dot(), s]) is s",
+    "assert raises(ValueError, Rect, 0, 3) and raises(ValueError, Rect, 3, 0) and raises(ValueError, Rect, -1, 3) and raises(ValueError, Rect, 1.5, 3)",
+    "assert raises(ValueError, Square, 0) and raises(ValueError, Square, -2) and raises(ValueError, Square, 2.5) and raises(ValueError, Square, True)",
+    "assert raises(ValueError, Triangle, 0, 3) and raises(ValueError, Triangle, 3, 0) and raises(ValueError, Triangle, 3.5, 3) and raises(ValueError, Triangle, 3, True)",
+    "assert Rect(1, 1).area() == 1 and Triangle(1, 1).area() == 0.5"
+  ],
+  "hints": [
+    "`total_area` is `sum(shape.area() for shape in shapes)`: no type checks.",
+    "`Square.__init__` can call `super().__init__(side, side)`.",
+    "For `largest`, update the best only on a strictly bigger area so the first wins a tie."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\ndef _dimension(value, name):\n    if type(value) is not int or value < 1:\n        raise ValueError(f\"{name} must be a whole number of at least 1\")\n    return value\n\n\nclass Shape(ABC):\n    @abstractmethod\n    def area(self):\n        ...\n\n\nclass Rect(Shape):\n    def __init__(self, width, height):\n        self._width = _dimension(width, \"width\")\n        self._height = _dimension(height, \"height\")\n\n    def area(self):\n        return self._width * self._height\n\n\nclass Square(Rect):\n    def __init__(self, side):\n        super().__init__(side, side)\n\n\nclass Triangle(Shape):\n    def __init__(self, base, height):\n        self._base = _dimension(base, \"base\")\n        self._height = _dimension(height, \"height\")\n\n    def area(self):\n        return self._base * self._height / 2\n\n\ndef total_area(shapes):\n    return sum(shape.area() for shape in shapes)\n\n\ndef largest(shapes):\n    best = None\n    for shape in shapes:\n        if best is None or shape.area() > best.area():\n            best = shape\n    return best\n",
+  "explanation": "`total_area` and `largest` only ever call `shape.area()`, so the `Dot` shape in the tests (a class the solution has never seen) works without any change: that is polymorphism, and it is also why there is no `isinstance` ladder.\n\n`Square` reuses `Rect` through `super().__init__(side, side)`: a square really is a rectangle for reading, so inheritance is fine here. (If shapes could be *changed* after creation this would be the classic Liskov trap; these are immutable.) `largest` replaces the best only when a shape is strictly bigger, which keeps the first one on a tie."
+}

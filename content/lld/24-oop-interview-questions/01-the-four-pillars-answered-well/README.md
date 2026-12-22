@@ -568,7 +568,13 @@ No. Encapsulation is not "fields are private"; it is *the object protects its in
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Four Pillars: Payment Checkout](/practice/code/pillars-payment-checkout/):** all four pillars in one small design: guarded balances, an abstract contract, two subclasses and a checkout that never checks types.
+- **[Four Pillars: A Playlist That Does Not Leak](/practice/code/pillars-leaky-playlist/):** encapsulation that survives a caller who only "reads" the list.
+- **[Four Pillars: Shapes Without a Type Ladder](/practice/code/pillars-shape-areas/):** polymorphism: a total and a largest that never look at the type.
+
+More practice on the same ideas:
 
 - **[Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/):** guard a balance so no outside code can break it (encapsulation).
 - **[Abstract Payment Methods](/practice/code/oop-abstract-payment/):** one contract, several payment types (abstraction and polymorphism).

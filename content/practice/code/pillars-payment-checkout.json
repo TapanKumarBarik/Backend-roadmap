@@ -1,0 +1,53 @@
+{
+  "title": "Four Pillars: Payment Checkout",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/01-the-four-pillars-answered-well/README.md",
+  "description": "One small payment design that shows all four pillars: guarded balances, an abstract contract, two subclasses and a checkout that never checks types.",
+  "related": [
+    {
+      "slug": "oop-abstract-payment",
+      "why": "Also an abstract payment contract with implementations."
+    },
+    {
+      "slug": "oop-wallet-encapsulation",
+      "why": "Also a balance that only its own methods may change."
+    }
+  ],
+  "statement": "\"Name the four pillars and give an example\" is easiest to answer with one design. Build it.\n\n- `Payment` is an **abstract** class (use `abc.ABC`) with one abstract method `pay(amount)`. `Payment()` itself cannot be created (`TypeError`).\n- `Wallet(balance)` is a `Payment`. `balance` is a whole number of cents, at least 0, otherwise `ValueError`. It has a **read-only** property `balance` (assigning to it raises `AttributeError`). `pay(amount)`: `amount` must be a whole number of at least 1, otherwise `ValueError`. If the balance is enough, subtract it and return `True`; otherwise change nothing and return `False`.\n- `Card(limit)` is a `Payment`. `limit` is a whole number of at least 0, otherwise `ValueError`. It has a read-only property `spent` (starts at 0). `pay(amount)` follows the same amount rule and returns `True` (and adds to `spent`) only if `spent + amount` stays within the limit, otherwise changes nothing and returns `False`.\n- `checkout(payments, amount)` tries the payments **in order** and returns the **index** of the first one whose `pay` returns `True`, or `-1` if none does (or the list is empty). It must **not** check what kind of payment each one is.\n\n**Examples**\n\n```python\nw, c = Wallet(500), Card(2000)\ncheckout([w, c], 800)      # 1   (the wallet refuses, the card accepts)\ncheckout([w, c], 300)      # 0   (the wallet accepts, the card is not touched)\nw.balance                  # 200\nc.spent                    # 800\ncheckout([], 100)          # -1\n```",
+  "starter": "from abc import ABC, abstractmethod\n\n\nclass Payment(ABC):\n    ...\n\n\nclass Wallet(Payment):\n    def __init__(self, balance):\n        ...\n\n    @property\n    def balance(self):\n        ...\n\n    def pay(self, amount):\n        ...\n\n\nclass Card(Payment):\n    def __init__(self, limit):\n        ...\n\n    @property\n    def spent(self):\n        ...\n\n    def pay(self, amount):\n        ...\n\n\ndef checkout(payments, amount):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Payment)",
+    "w, c = Wallet(500), Card(2000)",
+    "assert isinstance(w, Payment) and isinstance(c, Payment)",
+    "assert checkout([w, c], 800) == 1",
+    "assert w.balance == 500 and c.spent == 800",
+    "assert checkout([w, c], 300) == 0",
+    "assert w.balance == 200 and c.spent == 800",
+    "assert checkout([], 100) == -1",
+    "assert checkout([Wallet(10), Card(5)], 100) == -1",
+    "assert Wallet(100).pay(100) is True and Wallet(100).pay(101) is False",
+    "wallet = Wallet(100)\nwallet.pay(101)",
+    "assert wallet.balance == 100",
+    "assert Card(100).pay(100) is True and Card(100).pay(101) is False",
+    "card = Card(100)\ncard.pay(60)",
+    "assert card.pay(41) is False and card.spent == 60 and card.pay(40) is True and card.spent == 100",
+    "assert Wallet(0).balance == 0 and Card(0).spent == 0",
+    "assert raises(AttributeError, setattr, Wallet(5), 'balance', 99) and raises(AttributeError, setattr, Card(5), 'spent', 99)",
+    "assert raises(ValueError, Wallet, -1) and raises(ValueError, Wallet, 1.5) and raises(ValueError, Wallet, True)",
+    "assert raises(ValueError, Card, -1) and raises(ValueError, Card, 2.5) and raises(ValueError, Card, True)",
+    "assert raises(ValueError, Wallet(100).pay, 0) and raises(ValueError, Wallet(100).pay, -5) and raises(ValueError, Wallet(100).pay, 1.5)",
+    "assert raises(ValueError, Card(100).pay, 0) and raises(ValueError, Card(100).pay, -5) and raises(ValueError, Card(100).pay, True)",
+    "class Free(Payment):\n    def pay(self, amount):\n        return True",
+    "assert checkout([Wallet(1), Free(), Card(10)], 50) == 1",
+    "assert checkout([Free(), Free()], 1) == 0"
+  ],
+  "hints": [
+    "Make `Payment` an `ABC` with an `@abstractmethod`; then `Payment()` fails by itself.",
+    "Keep the number in `_balance` / `_spent` and expose it with a property that has no setter.",
+    "`checkout` is a loop over `enumerate(payments)`: return the index of the first `True`."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\ndef _whole(value, minimum, name):\n    if type(value) is not int or value < minimum:\n        raise ValueError(f\"{name} must be a whole number of at least {minimum}\")\n\n\nclass Payment(ABC):\n    @abstractmethod\n    def pay(self, amount):\n        ...\n\n\nclass Wallet(Payment):\n    def __init__(self, balance):\n        _whole(balance, 0, \"balance\")\n        self._balance = balance\n\n    @property\n    def balance(self):\n        return self._balance\n\n    def pay(self, amount):\n        _whole(amount, 1, \"amount\")\n        if self._balance < amount:\n            return False\n        self._balance -= amount\n        return True\n\n\nclass Card(Payment):\n    def __init__(self, limit):\n        _whole(limit, 0, \"limit\")\n        self._limit = limit\n        self._spent = 0\n\n    @property\n    def spent(self):\n        return self._spent\n\n    def pay(self, amount):\n        _whole(amount, 1, \"amount\")\n        if self._spent + amount > self._limit:\n            return False\n        self._spent += amount\n        return True\n\n\ndef checkout(payments, amount):\n    for index, payment in enumerate(payments):\n        if payment.pay(amount):\n            return index\n    return -1\n",
+  "explanation": "Each pillar is one visible decision.\n\n- **Encapsulation:** `_balance` and `_spent` are only changed inside `pay`, which checks the rule first. The read-only properties let callers *see* the numbers without being able to set them.\n- **Abstraction:** `Payment` is the whole contract the checkout knows: \"something with `pay(amount)`\". How a wallet or a card decides is hidden.\n- **Inheritance:** both classes share the base type (and the shared `_whole` check is one helper), so a `Wallet` *is a* `Payment`.\n- **Polymorphism:** `checkout` calls `payment.pay(amount)` and never asks what kind it is, so a new payment type needs no change to `checkout`."
+}

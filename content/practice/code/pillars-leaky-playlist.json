@@ -1,0 +1,52 @@
+{
+  "title": "Four Pillars: A Playlist That Does Not Leak",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/01-the-four-pillars-answered-well/README.md",
+  "description": "Write a playlist whose list of tracks cannot be changed from outside, so its total always matches what it holds.",
+  "related": [
+    {
+      "slug": "oop-playlist",
+      "why": "Also a playlist class."
+    },
+    {
+      "slug": "guarded-locker",
+      "why": "Also about state that only the object can change."
+    }
+  ],
+  "statement": "Encapsulation is not \"the field is private\"; it is \"nobody can put the object in a state it would refuse\". A getter that returns the internal list breaks that. Write a playlist that does not leak.\n\n- `Playlist()` starts empty.\n- `add(title, seconds)`: `title` must be a non-empty string (after `strip()`) and `seconds` a whole number of at least 1, otherwise `ValueError`. A title that is already in the playlist (compared as given) raises `ValueError`.\n- `remove(title)`: removes that track; an unknown title raises `KeyError`.\n- `tracks` (a property) returns a **tuple** of `(title, seconds)` pairs in the order they were added. Changing what it returns must never change the playlist.\n- `total_seconds()` returns the sum of all the seconds.\n- `longest()` returns the title of the longest track (the first one added if several tie), or `None` if the playlist is empty.\n\n**Examples**\n\n```python\np = Playlist()\np.add(\"Intro\", 90)\np.add(\"Song\", 210)\np.tracks                 # (('Intro', 90), ('Song', 210))\np.total_seconds()        # 300\np.longest()              # 'Song'\n```",
+  "starter": "class Playlist:\n    def __init__(self):\n        ...\n\n    def add(self, title, seconds):\n        ...\n\n    def remove(self, title):\n        ...\n\n    @property\n    def tracks(self):\n        ...\n\n    def total_seconds(self):\n        ...\n\n    def longest(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\np = Playlist()",
+    "assert p.tracks == () and p.total_seconds() == 0 and p.longest() is None",
+    "p.add(\"Intro\", 90)\np.add(\"Song\", 210)",
+    "assert p.tracks == ((\"Intro\", 90), (\"Song\", 210))",
+    "assert type(p.tracks) is tuple",
+    "assert p.total_seconds() == 300 and p.longest() == \"Song\"",
+    "snapshot = p.tracks\np.add(\"Outro\", 30)",
+    "assert snapshot == ((\"Intro\", 90), (\"Song\", 210)) and len(p.tracks) == 3",
+    "assert p.total_seconds() == 330",
+    "p.remove(\"Song\")",
+    "assert p.tracks == ((\"Intro\", 90), (\"Outro\", 30)) and p.total_seconds() == 120 and p.longest() == \"Intro\"",
+    "tie = Playlist()\ntie.add(\"A\", 60)\ntie.add(\"B\", 60)",
+    "assert tie.longest() == \"A\"",
+    "assert raises(KeyError, p.remove, \"Nope\")",
+    "assert raises(ValueError, p.add, \"Intro\", 10)",
+    "assert p.total_seconds() == 120",
+    "assert raises(ValueError, p.add, \"\", 10) and raises(ValueError, p.add, \"   \", 10) and raises(ValueError, p.add, 5, 10)",
+    "assert raises(ValueError, p.add, \"X\", 0) and raises(ValueError, p.add, \"X\", -3) and raises(ValueError, p.add, \"X\", 1.5) and raises(ValueError, p.add, \"X\", True)",
+    "assert p.total_seconds() == 120 and len(p.tracks) == 2",
+    "assert raises(AttributeError, setattr, p, 'tracks', ())",
+    "p.add(\"One\", 1)",
+    "assert p.tracks[-1] == (\"One\", 1)",
+    "again = Playlist()",
+    "assert again.tracks == ()"
+  ],
+  "hints": [
+    "Keep a private list and return `tuple(self._tracks)` from the property.",
+    "A property with no setter is read-only: assigning to it raises `AttributeError` by itself.",
+    "For the tie rule, replace the best only when the new track is strictly longer."
+  ],
+  "solution": "class Playlist:\n    def __init__(self):\n        self._tracks = []\n\n    def add(self, title, seconds):\n        if type(title) is not str or not title.strip():\n            raise ValueError(\"title must be a non-empty string\")\n        if type(seconds) is not int or seconds < 1:\n            raise ValueError(\"seconds must be a whole number of at least 1\")\n        if any(name == title for name, _ in self._tracks):\n            raise ValueError(\"that title is already in the playlist\")\n        self._tracks.append((title, seconds))\n\n    def remove(self, title):\n        for index, (name, _) in enumerate(self._tracks):\n            if name == title:\n                del self._tracks[index]\n                return\n        raise KeyError(title)\n\n    @property\n    def tracks(self):\n        return tuple(self._tracks)\n\n    def total_seconds(self):\n        return sum(seconds for _, seconds in self._tracks)\n\n    def longest(self):\n        best = None\n        for name, seconds in self._tracks:\n            if best is None or seconds > best[1]:\n                best = (name, seconds)\n        return None if best is None else best[0]\n",
+  "explanation": "The list lives in `_tracks` and the only ways to change it are `add` and `remove`, which check their input first. `tracks` returns a **tuple copy**, so a caller who \"only reads\" can neither append to it nor see it change under them: the snapshot in the test stays the same after the next `add`.\n\n`longest` keeps the first track on a tie because it replaces the best only when a track is **strictly** longer."
+}
