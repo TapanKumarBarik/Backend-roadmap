@@ -1,0 +1,48 @@
+{
+  "title": "Overriding: The Base Class Calls the Subclass",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/04-overloading-overriding-and-polymorphism/README.md",
+  "description": "Write employees where a method defined once in the base class uses the bonus of whatever kind of employee it really is.",
+  "related": [
+    {
+      "slug": "oop-employee-payroll",
+      "why": "Also employees with a different pay rule each."
+    },
+    {
+      "slug": "oop-vehicle-super",
+      "why": "Also overriding and super()."
+    }
+  ],
+  "statement": "Overriding is chosen **at run time from the real object**, even when the call is made inside a base-class method. Build it.\n\n- `Employee(name)`: `name` must be a non-empty string (after `strip()`), otherwise `ValueError`. The class has a class attribute `base = 1000`.\n- `bonus()` returns `0` in `Employee`.\n- `pay()` returns `self.base + self.bonus()` (written **once**, in `Employee`, and not overridden).\n- `payslip()` returns `\"<name>: <pay>\"` and uses `pay()`.\n- `Manager` has `base = 2000` and `bonus()` returns `500`.\n- `Director` is a `Manager`; its `bonus()` is **double the manager's bonus** (call `super()`; do not write 500 again).\n- `Intern` has `base = 300` and does not override anything.\n- `total_pay(staff)` returns the sum of `pay()` for a list of employees without asking their type.\n\n**Examples**\n\n```python\nEmployee(\"ann\").pay()         # 1000\nManager(\"bob\").pay()          # 2500\nDirector(\"cy\").payslip()      # 'cy: 3000'\ntotal_pay([Employee(\"a\"), Manager(\"b\"), Intern(\"c\")])   # 3800\n```",
+  "starter": "class Employee:\n    base = 1000\n\n    def __init__(self, name):\n        ...\n\n    def bonus(self):\n        ...\n\n    def pay(self):\n        ...\n\n    def payslip(self):\n        ...\n\n\nclass Manager(Employee):\n    ...\n\n\nclass Director(Manager):\n    ...\n\n\nclass Intern(Employee):\n    ...\n\n\ndef total_pay(staff):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert Employee(\"ann\").pay() == 1000 and Employee(\"ann\").bonus() == 0",
+    "assert Manager(\"bob\").bonus() == 500 and Manager(\"bob\").pay() == 2500",
+    "assert Director(\"cy\").bonus() == 1000 and Director(\"cy\").pay() == 3000",
+    "assert Intern(\"di\").pay() == 300 and Intern(\"di\").bonus() == 0",
+    "assert Employee(\"ann\").payslip() == \"ann: 1000\" and Manager(\"bob\").payslip() == \"bob: 2500\" and Director(\"cy\").payslip() == \"cy: 3000\" and Intern(\"di\").payslip() == \"di: 300\"",
+    "staff = [Employee(\"a\"), Manager(\"b\"), Intern(\"c\"), Director(\"d\")]",
+    "assert total_pay(staff) == 1000 + 2500 + 300 + 3000",
+    "assert total_pay([]) == 0",
+    "assert 'pay' not in vars(Manager) and 'pay' not in vars(Director) and 'payslip' not in vars(Manager) and 'pay' not in vars(Intern)",
+    "class Contractor(Employee):\n    def bonus(self):\n        return 77",
+    "assert Contractor(\"k\").pay() == 1077 and Contractor(\"k\").payslip() == \"k: 1077\"",
+    "assert total_pay([Contractor(\"k\"), Intern(\"i\")]) == 1377",
+    "class Boss(Manager):\n    base = 5000",
+    "assert Boss(\"z\").pay() == 5500 and Boss(\"z\").bonus() == 500",
+    "assert isinstance(Director(\"x\"), Manager) and isinstance(Director(\"x\"), Employee) and not isinstance(Intern(\"x\"), Manager)",
+    "assert raises(ValueError, Employee, \"\") and raises(ValueError, Employee, \"  \") and raises(ValueError, Manager, None) and raises(ValueError, Intern, 5)",
+    "assert Employee.base == 1000 and Manager.base == 2000 and Intern.base == 300 and Director.base == 2000",
+    "def doubled_after_change():\n    original = Manager.bonus\n    Manager.bonus = lambda self: 700\n    try:\n        return Director(\"q\").bonus()\n    finally:\n        Manager.bonus = original",
+    "assert doubled_after_change() == 1400 and Director(\"q\").bonus() == 1000"
+  ],
+  "hints": [
+    "`pay` should be `self.base + self.bonus()` and appear only in `Employee`.",
+    "`Director.bonus` is `super().bonus() * 2`.",
+    "`total_pay` is a `sum` over `person.pay()`; no `isinstance`."
+  ],
+  "solution": "class Employee:\n    base = 1000\n\n    def __init__(self, name):\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        self.name = name\n\n    def bonus(self):\n        return 0\n\n    def pay(self):\n        return self.base + self.bonus()\n\n    def payslip(self):\n        return f\"{self.name}: {self.pay()}\"\n\n\nclass Manager(Employee):\n    base = 2000\n\n    def bonus(self):\n        return 500\n\n\nclass Director(Manager):\n    def bonus(self):\n        return super().bonus() * 2\n\n\nclass Intern(Employee):\n    base = 300\n\n\ndef total_pay(staff):\n    return sum(person.pay() for person in staff)\n",
+  "explanation": "`pay()` and `payslip()` are written **once**, in `Employee`, and they call `self.bonus()`. Which `bonus` runs depends on the **real type of `self`**, not on the class where `pay` was written. That is run-time dispatch, and it is why `Contractor`, a class the solution never saw, also works with no change.\n\n`Director.bonus` calls `super().bonus() * 2`, so it reuses the manager's rule instead of copying the number. `base` is a class attribute: each subclass overrides the **data** the same way it overrides methods, and `self.base` finds the nearest one."
+}

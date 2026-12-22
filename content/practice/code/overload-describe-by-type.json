@@ -1,0 +1,39 @@
+{
+  "title": "Overloading: describe() by Argument Type",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/04-overloading-overriding-and-polymorphism/README.md",
+  "description": "Python has no overloading, so build the closest thing with functools.singledispatch: one function name, a different body for each argument type.",
+  "related": [
+    {
+      "slug": "oop-overloading-in-python",
+      "why": "Also overload-like behaviour in Python."
+    },
+    {
+      "slug": "shapes-polymorphism",
+      "why": "Also one call with different behaviour."
+    }
+  ],
+  "statement": "In C# you can write `Describe(int)` and `Describe(string)`. In Python a later `def` replaces the earlier one, so you ask `functools.singledispatch` to choose by the type of the **first argument**.\n\nWrite `describe(x)`:\n\n- an `int` gives `\"int:<x>\"` (for example `\"int:5\"`);\n- a `bool` gives `\"bool:yes\"` or `\"bool:no\"` (a `bool` is also an `int`, but the more specific rule must win);\n- a `str` gives `\"str:<repr>\"` (for example `\"str:'hi'\"`);\n- a `list` gives `\"list[...]\"` with the description of each item inside, separated by `\", \"` (so `[1, \"a\"]` gives `\"list[int:1, str:'a']\"`; an empty list gives `\"list[]\"`);\n- a `dict` gives `\"dict:<number of keys>\"`;\n- anything else (a `float`, `None`, a tuple, ...) gives `\"object\"`.\n\nA subclass of one of these types uses that type's rule.\n\n**Examples**\n\n```python\ndescribe(5)            # 'int:5'\ndescribe(True)         # 'bool:yes'\ndescribe([1, \"a\"])     # \"list[int:1, str:'a']\"\ndescribe(2.5)          # 'object'\n```",
+  "starter": "from functools import singledispatch\n\n\n@singledispatch\ndef describe(x):\n    ...\n",
+  "tests": [
+    "assert describe(5) == \"int:5\" and describe(-3) == \"int:-3\" and describe(0) == \"int:0\"",
+    "assert describe(True) == \"bool:yes\" and describe(False) == \"bool:no\"",
+    "assert describe(\"hi\") == \"str:'hi'\" and describe(\"\") == \"str:''\"",
+    "assert describe([]) == \"list[]\" and describe([1, \"a\"]) == \"list[int:1, str:'a']\"",
+    "assert describe([True, [2, []]]) == \"list[bool:yes, list[int:2, list[]]]\"",
+    "assert describe({}) == \"dict:0\" and describe({\"a\": 1, \"b\": 2}) == \"dict:2\"",
+    "assert describe(2.5) == \"object\" and describe(None) == \"object\" and describe((1, 2)) == \"object\" and describe({1, 2}) == \"object\"",
+    "class MyList(list):\n    pass\nclass MyInt(int):\n    pass\nclass MyStr(str):\n    pass",
+    "assert describe(MyList([1])) == \"list[int:1]\" and describe(MyInt(7)) == \"int:7\" and describe(MyStr(\"z\")) == \"str:'z'\"",
+    "assert describe([None, 1.5]) == \"list[object, object]\"",
+    "assert describe([[1], [2, 3]]) == \"list[list[int:1], list[int:2, int:3]]\""
+  ],
+  "hints": [
+    "Start with `@singledispatch def describe(x): return \"object\"`, then add `@describe.register` functions with a type annotation.",
+    "Register both `int` and `bool`; the more specific class is chosen automatically.",
+    "For lists, call `describe` again on each item."
+  ],
+  "solution": "from functools import singledispatch\n\n\n@singledispatch\ndef describe(x):\n    return \"object\"\n\n\n@describe.register\ndef _(x: int):\n    return f\"int:{x}\"\n\n\n@describe.register\ndef _(x: bool):\n    return \"bool:yes\" if x else \"bool:no\"\n\n\n@describe.register\ndef _(x: str):\n    return f\"str:{x!r}\"\n\n\n@describe.register\ndef _(x: list):\n    return \"list[\" + \", \".join(describe(item) for item in x) + \"]\"\n\n\n@describe.register\ndef _(x: dict):\n    return f\"dict:{len(x)}\"\n",
+  "explanation": "`singledispatch` looks at the type of the **first argument** and picks the most specific registered function, walking the type's parents (its MRO). That is why `bool` wins over `int` when both are registered, and why a `MyList` subclass still uses the `list` rule. The function you decorate first is the default for every other type.\n\nThis is the honest Python answer to \"does Python have overloading?\": not by signature, but you can choose by the type of one argument, or use default arguments and `*args`. Note it is decided at **run time**, unlike C# overloading, which the compiler decides."
+}

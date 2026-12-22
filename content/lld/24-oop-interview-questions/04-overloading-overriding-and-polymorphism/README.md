@@ -656,7 +656,13 @@ Dynamic overriding requires runtime virtual dispatch, which depends on an instan
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Overloading: describe() by Argument Type](/practice/code/overload-describe-by-type/):** the closest Python gets to overloading: one name, a body per argument type.
+- **[Overriding: The Base Class Calls the Subclass](/practice/code/override-late-binding-pay/):** a method written once in the base that uses the bonus of the real employee type.
+- **[Overloading: A Small Overload Table](/practice/code/overload-table-by-types/):** register a function per combination of types and let calls pick the best match.
+
+More practice on the same ideas:
 
 - **[Overloading in Python](/practice/code/oop-overloading-in-python/):** get overload-like behaviour with defaults and dispatch.
 - **[Animal Sounds](/practice/code/oop-animal-sounds/):** override one method and call it through the base type.

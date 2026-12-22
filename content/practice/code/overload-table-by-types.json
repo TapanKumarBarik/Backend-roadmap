@@ -1,0 +1,49 @@
+{
+  "title": "Overloading: A Small Overload Table",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/04-overloading-overriding-and-polymorphism/README.md",
+  "description": "Write a dispatcher where you register one function for each combination of argument types and calls choose the best match.",
+  "related": [
+    {
+      "slug": "overload-describe-by-type",
+      "why": "Also choosing a function by argument type."
+    },
+    {
+      "slug": "oop-overloading-in-python",
+      "why": "Also overload-like behaviour in Python."
+    }
+  ],
+  "statement": "Overloading means \"same name, different signatures\". Build a tiny table that does it at run time.\n\n- `Dispatcher()` starts with no overloads.\n- `register(*types)` is a decorator factory: `@d.register(int, int)` stores the function for that tuple of types and returns the function **unchanged**. Registering the **same** tuple of types twice raises `ValueError`. Every item in `types` must be a class, otherwise `ValueError`. Zero types is allowed (a call with no arguments).\n- Calling `d(*args)` picks the function:\n  1. first, one registered for **exactly** the types of the arguments (`type(arg) is t` for every argument);\n  2. otherwise the **first registered** one that is compatible (`isinstance(arg, t)` for every argument and the same number of arguments);\n  3. otherwise `TypeError`.\n\n  It returns what that function returns.\n\n**Examples**\n\n```python\nd = Dispatcher()\n\n@d.register(int, int)\ndef add_ints(a, b): return a + b\n\n@d.register(str, str)\ndef add_strs(a, b): return a + \"+\" + b\n\nd(1, 2)          # 3\nd(\"a\", \"b\")      # 'a+b'\nd(1, \"b\")        # TypeError\n```",
+  "starter": "class Dispatcher:\n    def __init__(self):\n        ...\n\n    def register(self, *types):\n        ...\n\n    def __call__(self, *args):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nd = Dispatcher()\n@d.register(int, int)\ndef add_ints(a, b):\n    return a + b\n@d.register(str, str)\ndef add_strs(a, b):\n    return a + \"+\" + b\n@d.register()\ndef nothing():\n    return \"none\"\n@d.register(object)\ndef anything(x):\n    return \"obj\"\n@d.register(float)\ndef a_float(x):\n    return \"float\"",
+    "assert add_ints(2, 3) == 5 and add_strs(\"x\", \"y\") == \"x+y\"",
+    "assert d(1, 2) == 3 and d(\"a\", \"b\") == \"a+b\" and d() == \"none\"",
+    "assert d(2.5) == \"float\" and d(7) == \"obj\" and d([1]) == \"obj\" and d(None) == \"obj\"",
+    "assert raises(TypeError, d, 1, \"b\") and raises(TypeError, d, \"a\", 1) and raises(TypeError, d, 1, 2, 3) and raises(TypeError, d, 1, 2.5) and raises(TypeError, d, \"a\", 2.5)",
+    "h = Dispatcher()\n@h.register(object)\ndef wide2(x):\n    return \"wide\"\n@h.register(int)\ndef narrow2(x):\n    return \"narrow\"",
+    "assert h(True) == \"wide\" and h(5) == \"narrow\"",
+    "assert d(True, False) == 1 and d(True, 2) == 3",
+    "class MyStr(str):\n    pass",
+    "assert d(MyStr(\"a\"), \"b\") == \"a+b\"",
+    "e = Dispatcher()\n@e.register(int)\ndef first(x):\n    return \"first\"\n@e.register(object)\ndef second(x):\n    return \"second\"",
+    "assert e(5) == \"first\" and e(\"s\") == \"second\"",
+    "@e.register(bool)\ndef third(x):\n    return \"third\"",
+    "assert e(True) == \"third\" and e(5) == \"first\"",
+    "f = Dispatcher()\n@f.register(object)\ndef wide(x):\n    return \"wide\"\n@f.register(int)\ndef narrow(x):\n    return \"narrow\"",
+    "assert f(5) == \"narrow\"",
+    "g = Dispatcher()\n@g.register(int)\ndef one(x):\n    return \"one\"\n@g.register(float)\ndef two(x):\n    return \"two\"\ndef dup():\n    g.register(int)(lambda x: 0)",
+    "assert raises(ValueError, dup)",
+    "assert g(3) == \"one\" and g(3.0) == \"two\"",
+    "assert raises(ValueError, g.register, \"int\") and raises(ValueError, g.register, int, 5)",
+    "assert raises(TypeError, Dispatcher(), 1)"
+  ],
+  "hints": [
+    "Keep a list of `(types, function)` pairs and check the exact types before trying `isinstance`.",
+    "Compare the number of arguments with `len(types)` first.",
+    "`register` returns a decorator that appends the pair and returns the function itself."
+  ],
+  "solution": "class Dispatcher:\n    def __init__(self):\n        self._table = []\n\n    def register(self, *types):\n        if not all(isinstance(t, type) for t in types):\n            raise ValueError(\"every item must be a class\")\n\n        def decorate(function):\n            if any(known == types for known, _ in self._table):\n                raise ValueError(\"these types are already registered\")\n            self._table.append((types, function))\n            return function\n\n        return decorate\n\n    def __call__(self, *args):\n        for types, function in self._table:\n            if len(types) == len(args) and all(type(a) is t for a, t in zip(args, types)):\n                return function(*args)\n        for types, function in self._table:\n            if len(types) == len(args) and all(isinstance(a, t) for a, t in zip(args, types)):\n                return function(*args)\n        raise TypeError(\"no overload matches these arguments\")\n",
+  "explanation": "The table is a list in registration order. A call first looks for an **exact** type match (`type(a) is t`); only if there is none does it fall back to the first **compatible** one (`isinstance`). That order is why `d(True, False)` goes to `add_ints` (a `bool` is an `int` for `isinstance`, and nothing matches exactly) and why `f(5)` picks the narrow `int` overload even though the wide `object` one was registered first.\n\nThe check for duplicates and for non-classes happens when you **register**, which is the closest this gets to a compile-time error: bad tables fail early, bad calls fail at run time with `TypeError`."
+}
