@@ -967,7 +967,13 @@ A longer-lived service (singleton) that captures a shorter-lived one (scoped, e.
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[DI Container: Singletons, Transients and Cycles](/practice/code/di-container-lifetimes-cycles/):** write a container that builds parts from factories, caches singletons and names a dependency cycle.
+- **[DI: Build a Class From the Types in Its Constructor](/practice/code/di-autowire-by-annotation/):** read the annotated constructor and build every dependency, reporting missing providers and cycles.
+- **[DI: A Rate Limiter You Can Test Without Waiting](/practice/code/di-rate-limiter-injected-clock/):** inject the clock so the tests move time by hand.
+
+More practice on the same ideas:
 
 - **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** inject collaborators into a processor.
 - **[Billing Service: Injected Gateway, Retries, Idempotency Key](/practice/code/constructor-injection-billing/):** a service with injected parts.

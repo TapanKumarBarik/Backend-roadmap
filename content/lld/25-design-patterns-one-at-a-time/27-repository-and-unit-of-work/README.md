@@ -1087,7 +1087,13 @@ Callers can add filters that run in the database, leaking persistence concerns, 
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Repository: A User Collection That Hands Out Copies](/practice/code/repo-user-collection-copies/):** add, get, update, remove and look up by e-mail, with copies so nobody changes the store from outside.
+- **[Unit of Work: Transfers That Apply Together or Not at All](/practice/code/uow-bank-all-or-nothing/):** stage operations, check them on a working copy at commit, leave the store untouched on failure.
+- **[Session: Identity Map and Change Tracking](/practice/code/repo-session-identity-map/):** same object for the same id, and flush writes only what changed.
+
+More practice on the same ideas:
 
 - **[Typed Repository](/practice/code/typed-repository/):** a repository with a type contract.
 - **[Caching Repository Proxy](/practice/code/lld-repository-cache-proxy/):** a repository with a cache in front.

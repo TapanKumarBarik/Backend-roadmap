@@ -1,0 +1,58 @@
+{
+  "title": "DI Container: Singletons, Transients and Cycles",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control/README.md",
+  "description": "Write a tiny container that builds objects on demand from factories, caches the singletons and reports a dependency cycle by name.",
+  "related": [
+    {
+      "slug": "lifetime-container",
+      "why": "Another container, focused on lifetimes only."
+    },
+    {
+      "slug": "order-processor-di",
+      "why": "The hand-written wiring a container replaces."
+    }
+  ],
+  "statement": "Write `Container`, a composition root you can ask for parts by name.\n\n- `register(name, factory, singleton=False)`: `name` must be a non-empty `str` (`ValueError` otherwise); `factory` must be callable (`TypeError` otherwise); registering a name twice raises `ValueError`. Registering **never calls** the factory, and a factory may depend on names registered later.\n- `resolve(name)`: calls `factory(container)` and returns the result, so a factory asks the container for its own parts with `c.resolve(\"other\")`. An unknown name raises `KeyError`.\n- A **transient** (the default) is built again on every `resolve`. A **singleton** (`singleton=True`) is built once and the same object, even `None`, is returned afterwards. If a singleton's factory raises, nothing is cached and the error reaches the caller.\n- A dependency cycle raises `ValueError` with the path, starting at the repeated name: `\"cycle: a -> b -> a\"`. After any failure the container must still work: resolving something else, or the same name again, behaves as if the failed call never happened.\n\n**Examples**\n\n```python\nc = Container()\nc.register(\"config\", lambda c: {\"db\": \"x\"}, singleton=True)\nc.register(\"repo\", lambda c: [c.resolve(\"config\")])\nc.resolve(\"repo\")[0] is c.resolve(\"repo\")[0]   # True: one shared config\n```",
+  "starter": "class Container:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = Container()\nc.register(\"config\", lambda c: {\"db\": \"x\"}, singleton=True)\nc.register(\"repo\", lambda c: [c.resolve(\"config\")])\nr1, r2 = c.resolve(\"repo\"), c.resolve(\"repo\")",
+    "assert r1 is not r2 and r1[0] is r2[0] and r1[0] == {\"db\": \"x\"}",
+    "built = []\nc2 = Container()\nc2.register(\"late\", lambda c: built.append(\"late\") or \"L\")\nc2.register(\"needs_later\", lambda c: c.resolve(\"later\") + \"!\")\nc2.register(\"later\", lambda c: \"hello\")",
+    "assert built == [] and c2.resolve(\"needs_later\") == \"hello!\"",
+    "calls = []\nc3 = Container()\nc3.register(\"t\", lambda c: calls.append(\"t\") or object())\nc3.register(\"s\", lambda c: calls.append(\"s\") or object(), singleton=True)",
+    "assert c3.resolve(\"t\") is not c3.resolve(\"t\") and c3.resolve(\"s\") is c3.resolve(\"s\") and c3.resolve(\"s\") is c3.resolve(\"s\")",
+    "assert calls.count(\"t\") == 2 and calls.count(\"s\") == 1",
+    "nothing = []\nc4 = Container()\nc4.register(\"n\", lambda c: nothing.append(1), singleton=True)",
+    "assert c4.resolve(\"n\") is None and c4.resolve(\"n\") is None and len(nothing) == 1",
+    "seen = []\nc5 = Container()\nc5.register(\"x\", lambda k: seen.append(k) or 1)\nc5.resolve(\"x\")",
+    "assert seen[0] is c5",
+    "c6 = Container()",
+    "assert raises(KeyError, c6.resolve, \"nope\")",
+    "c6.register(\"needs_missing\", lambda c: c.resolve(\"missing\"))",
+    "assert raises(KeyError, c6.resolve, \"needs_missing\")",
+    "state = {\"fail\": True}\ndef flaky(c):\n    if state[\"fail\"]:\n        raise RuntimeError(\"down\")\n    return \"up\"\nc7 = Container()\nc7.register(\"svc\", flaky, singleton=True)",
+    "assert raises(RuntimeError, c7.resolve, \"svc\")",
+    "state[\"fail\"] = False",
+    "assert c7.resolve(\"svc\") == \"up\"",
+    "c8 = Container()\nc8.register(\"a\", lambda c: c.resolve(\"b\"))\nc8.register(\"b\", lambda c: c.resolve(\"c\"))\nc8.register(\"c\", lambda c: c.resolve(\"a\"))\nc8.register(\"self\", lambda c: c.resolve(\"self\"))\nc8.register(\"entry\", lambda c: c.resolve(\"b\"))\nc8.register(\"ok\", lambda c: \"fine\")\nfor name, msg in ((\"a\", \"cycle: a -> b -> c -> a\"), (\"b\", \"cycle: b -> c -> a -> b\"), (\"self\", \"cycle: self -> self\"), (\"entry\", \"cycle: b -> c -> a -> b\"), (\"a\", \"cycle: a -> b -> c -> a\")):\n    try:\n        c8.resolve(name)\n        raise AssertionError(\"no error\")\n    except ValueError as error:\n        assert str(error) == msg, str(error)",
+    "assert c8.resolve(\"ok\") == \"fine\"",
+    "c9 = Container()\nc9.register(\"base\", lambda c: \"b\", singleton=True)\nc9.register(\"l\", lambda c: c.resolve(\"base\") + \"l\")\nc9.register(\"r\", lambda c: c.resolve(\"base\") + \"r\")\nc9.register(\"top\", lambda c: c.resolve(\"l\") + c.resolve(\"r\"))",
+    "assert c9.resolve(\"top\") == \"blbr\"",
+    "assert raises(ValueError, Container().register, \"\", lambda c: 1)",
+    "assert raises(ValueError, Container().register, 5, lambda c: 1)",
+    "assert raises(ValueError, Container().register, None, lambda c: 1)",
+    "assert raises(TypeError, Container().register, \"a\", \"not callable\")",
+    "assert raises(TypeError, Container().register, \"a\", None)",
+    "dup = Container()\ndup.register(\"a\", lambda c: 1)",
+    "assert raises(ValueError, dup.register, \"a\", lambda c: 2) and dup.resolve(\"a\") == 1"
+  ],
+  "hints": [
+    "Keep a list of the names being resolved right now; a name that is already in it is a cycle.",
+    "Pop the name from that list in a `finally` block so a failure leaves the container clean.",
+    "Test `name in cache`, not the cached value: a singleton may be `None`."
+  ],
+  "solution": "class Container:\n    def __init__(self):\n        self._factories = {}\n        self._cache = {}\n        self._stack = []\n\n    def register(self, name, factory, singleton=False):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        if not callable(factory):\n            raise TypeError(\"factory must be callable\")\n        if name in self._factories:\n            raise ValueError(\"already registered: \" + name)\n        self._factories[name] = (factory, bool(singleton))\n\n    def resolve(self, name):\n        if name in self._cache:\n            return self._cache[name]\n        if name not in self._factories:\n            raise KeyError(name)\n        if name in self._stack:\n            start = self._stack.index(name)\n            raise ValueError(\"cycle: \" + \" -> \".join(self._stack[start:] + [name]))\n        factory, singleton = self._factories[name]\n        self._stack.append(name)\n        try:\n            value = factory(self)\n        finally:\n            self._stack.pop()\n        if singleton:\n            self._cache[name] = value\n        return value\n",
+  "explanation": "The container is the **composition root** in miniature: every class stays ignorant of how its parts are built, and only the factories passed to `register` know. Factories receive the container, so a part can ask for its own collaborators without any global lookup.\n\nTwo details are the whole difficulty. Cycle detection needs the **current resolution path** (a stack), not a set of everything ever resolved, otherwise two parts that merely share a dependency (the diamond in the test) would look circular. And the stack must be popped in a `finally`, otherwise one failed `resolve` leaves names behind and the next call reports a cycle that is not there. Caching only after the factory returns keeps a failed singleton from being remembered."
+}

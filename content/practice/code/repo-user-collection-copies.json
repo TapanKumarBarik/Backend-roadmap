@@ -1,0 +1,63 @@
+{
+  "title": "Repository: A User Collection That Hands Out Copies",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/27-repository-and-unit-of-work/README.md",
+  "description": "Write an in-memory repository with add, get, update, remove and a lookup by e-mail, where stored data cannot be changed from outside.",
+  "related": [
+    {
+      "slug": "typed-repository",
+      "why": "A repository with a type contract."
+    },
+    {
+      "slug": "lld-repository-cache-proxy",
+      "why": "A cache placed in front of a repository."
+    }
+  ],
+  "statement": "Write `UserRepository`, a collection-like store of user records. A user is a `dict` with at least an `id` and an `email`; other keys (for example `name` or a `tags` list) are kept as they are.\n\n- Validation, for `add` and `update`: the argument must be a `dict` (`TypeError` otherwise); `id` must be an `int` greater than 0, and not a `bool` (`ValueError`); `email` must be a `str` containing `@` (`ValueError`).\n- `add(user)`: `ValueError` if the id exists, or if another user already has the same e-mail **ignoring case**.\n- `get(id)`: the user, or `None`. `find_by_email(email)`: the same, matching ignoring case; an e-mail that is not a `str` simply finds nothing (`None`).\n- `update(user)`: replaces the stored record; `KeyError` if the id is unknown; `ValueError` if the new e-mail belongs to a **different** user (keeping your own e-mail is fine).\n- `remove(id)`: returns `True` if it removed something, else `False`; the e-mail becomes free again.\n- `all()`: a list of users sorted by id; `len(repo)` is the count.\n- **Copies:** the repository must keep its own copy of what you add or update, and every `get`, `find_by_email` and `all` result is a fresh copy, so changing a returned record (even a list inside it) never changes the store.",
+  "starter": "import copy\n\n\nclass UserRepository:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nrepo = UserRepository()",
+    "assert len(repo) == 0 and repo.all() == [] and repo.get(1) is None and repo.find_by_email(\"a@x.io\") is None",
+    "ann = {\"id\": 2, \"email\": \"Ann@X.io\", \"name\": \"Ann\", \"tags\": [\"a\"]}\nrepo.add(ann)\nrepo.add({\"id\": 1, \"email\": \"bob@x.io\"})",
+    "assert len(repo) == 2 and [u[\"id\"] for u in repo.all()] == [1, 2]",
+    "assert repo.get(2) == ann and repo.find_by_email(\"ANN@x.IO\") == ann and repo.find_by_email(\"bob@x.io\")[\"id\"] == 1",
+    "assert repo.find_by_email(5) is None and repo.find_by_email(None) is None",
+    "ann[\"name\"] = \"changed\"\nann[\"tags\"].append(\"b\")",
+    "assert repo.get(2)[\"name\"] == \"Ann\" and repo.get(2)[\"tags\"] == [\"a\"]",
+    "got = repo.get(2)\ngot[\"tags\"].append(\"z\")\ngot[\"name\"] = \"zed\"",
+    "assert repo.get(2) == {\"id\": 2, \"email\": \"Ann@X.io\", \"name\": \"Ann\", \"tags\": [\"a\"]}",
+    "assert repo.get(2) is not repo.get(2)",
+    "listing = repo.all()\nlisting[0][\"email\"] = \"hacked@x.io\"\nlisting.pop()\nrepo_all = repo.all()\nrepo_all[1][\"tags\"].append(\"w\")",
+    "assert repo.get(2)[\"tags\"] == [\"a\"]",
+    "assert len(repo) == 2 and repo.get(1)[\"email\"] == \"bob@x.io\"",
+    "found = repo.find_by_email(\"ann@x.io\")\nfound[\"tags\"].append(\"q\")",
+    "assert repo.get(2)[\"tags\"] == [\"a\"]",
+    "assert raises(ValueError, repo.add, {\"id\": 2, \"email\": \"other@x.io\"})",
+    "assert raises(ValueError, repo.add, {\"id\": 9, \"email\": \"ANN@x.io\"})",
+    "assert raises(ValueError, repo.add, {\"id\": 9, \"email\": \"bob@X.IO\"})",
+    "assert len(repo) == 2 and repo.get(9) is None",
+    "repo.update({\"id\": 2, \"email\": \"ann@x.io\", \"name\": \"Ann B\"})",
+    "assert repo.get(2) == {\"id\": 2, \"email\": \"ann@x.io\", \"name\": \"Ann B\"}",
+    "assert raises(ValueError, repo.update, {\"id\": 2, \"email\": \"bob@x.io\"})",
+    "assert raises(KeyError, repo.update, {\"id\": 7, \"email\": \"new@x.io\"})",
+    "assert repo.get(2)[\"email\"] == \"ann@x.io\" and repo.get(7) is None",
+    "new = {\"id\": 1, \"email\": \"bob2@x.io\", \"tags\": []}\nrepo.update(new)\nnew[\"tags\"].append(\"late\")",
+    "assert repo.get(1)[\"tags\"] == []",
+    "assert repo.find_by_email(\"bob@x.io\") is None and repo.find_by_email(\"bob2@x.io\")[\"id\"] == 1",
+    "assert repo.remove(2) is True and repo.remove(2) is False and repo.remove(99) is False",
+    "assert len(repo) == 1 and repo.get(2) is None and repo.find_by_email(\"ann@x.io\") is None",
+    "repo.add({\"id\": 3, \"email\": \"ann@x.io\"})",
+    "assert repo.find_by_email(\"ann@x.io\")[\"id\"] == 3",
+    "for bad in (\"x\", [], None, 5, (\"id\", 1)):\n    assert raises(TypeError, repo.add, bad) and raises(TypeError, repo.update, bad), bad\nfor bad_id in (0, -3, 1.5, \"1\", None, True):\n    assert raises(ValueError, repo.add, {\"id\": bad_id, \"email\": \"q@x.io\"}), bad_id\n    assert raises(ValueError, repo.update, {\"id\": bad_id, \"email\": \"q@x.io\"}), bad_id\nfor bad_email in (\"nope\", \"\", 5, None, [\"a@b\"]):\n    assert raises(ValueError, repo.add, {\"id\": 50, \"email\": bad_email}), bad_email\n    assert raises(ValueError, repo.update, {\"id\": 3, \"email\": bad_email}), bad_email",
+    "assert raises(ValueError, repo.add, {\"email\": \"q@x.io\"}) and raises(ValueError, repo.add, {\"id\": 51})",
+    "assert len(repo) == 2"
+  ],
+  "hints": [
+    "Store `copy.deepcopy(user)` on the way in and return `copy.deepcopy(...)` on the way out.",
+    "For the e-mail check, find the id that owns the lower-cased address; a clash is an owner that is not you.",
+    "`type(x) is not int` rejects `True` as an id."
+  ],
+  "solution": "import copy\n\n\nclass UserRepository:\n    def __init__(self):\n        self._users = {}\n\n    def _check(self, user):\n        if not isinstance(user, dict):\n            raise TypeError(\"a user must be a dict\")\n        uid = user.get(\"id\")\n        if type(uid) is not int or uid <= 0:\n            raise ValueError(\"id must be a positive int\")\n        email = user.get(\"email\")\n        if type(email) is not str or \"@\" not in email:\n            raise ValueError(\"email must be a string with @\")\n        return uid, email.lower()\n\n    def _owner_of(self, lowered):\n        for uid, user in self._users.items():\n            if user[\"email\"].lower() == lowered:\n                return uid\n        return None\n\n    def add(self, user):\n        uid, lowered = self._check(user)\n        if uid in self._users:\n            raise ValueError(\"duplicate id\")\n        if self._owner_of(lowered) is not None:\n            raise ValueError(\"duplicate email\")\n        self._users[uid] = copy.deepcopy(user)\n\n    def update(self, user):\n        uid, lowered = self._check(user)\n        if uid not in self._users:\n            raise KeyError(uid)\n        owner = self._owner_of(lowered)\n        if owner is not None and owner != uid:\n            raise ValueError(\"email belongs to another user\")\n        self._users[uid] = copy.deepcopy(user)\n\n    def get(self, uid):\n        user = self._users.get(uid)\n        return copy.deepcopy(user) if user is not None else None\n\n    def find_by_email(self, email):\n        if type(email) is not str:\n            return None\n        owner = self._owner_of(email.lower())\n        return self.get(owner) if owner is not None else None\n\n    def remove(self, uid):\n        return self._users.pop(uid, None) is not None\n\n    def all(self):\n        return [copy.deepcopy(self._users[uid]) for uid in sorted(self._users)]\n\n    def __len__(self):\n        return len(self._users)\n",
+  "explanation": "A repository makes a store look like a **collection of domain objects**, so the code that uses it never sees SQL, files or dictionaries. The part interviewers probe is the boundary: if `get` returned the stored dict itself, any caller could change the store without going through `update`, bypassing the e-mail rule. Copying in (`add`, `update`) and out (`get`, `all`, `find_by_email`) is what makes the rules in the repository the only way in. A shallow `dict(user)` is not enough as soon as a record holds a list, which is why the tests mutate `tags`.\n\nThe uniqueness rule is the second lesson: it belongs in the repository, next to the data, and it compares **ignoring case** and against *other* ids only, so an update that keeps its own e-mail does not collide with itself."
+}

@@ -1,0 +1,47 @@
+{
+  "title": "Null Object: A Logger That Does Nothing, and Only Nothing",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/28-null-object-and-specification/README.md",
+  "description": "Write a NullLogger and a service that uses it when no logger is given, so the service has no \"if logger\" anywhere and still fails loudly.",
+  "related": [
+    {
+      "slug": "lld-logger-framework",
+      "why": "A fuller logger where a null logger belongs."
+    },
+    {
+      "slug": "lld-testable-report-mailer",
+      "why": "Another service whose collaborator is injected."
+    }
+  ],
+  "statement": "Write three things.\n\n1. `NullLogger`: has `info`, `warning` and `error`, each accepting `(message, *args, **fields)`, doing nothing and returning `None`. It is a **singleton**: `NullLogger() is NullLogger()`. Its `repr` is `\"NullLogger()\"`.\n2. `NULL_LOGGER = NullLogger()`.\n3. `PaymentService(logger=None)`:\n   - With `logger=None` the service uses `NULL_LOGGER` (so `service.logger is NULL_LOGGER`). Any other logger must have callable `info`, `warning` and `error`, else `TypeError`. The service never tests whether the logger is `None` after the constructor.\n   - `charge(amount)`: `amount` must be an `int` greater than 0 (a `bool` is not accepted). If it is not, call `logger.error(\"rejected: \" + repr(amount))` and raise `ValueError`. Otherwise call `logger.info(\"charged: 5\")` (with the amount) and return `\"receipt-5\"`.\n   - `refund(amount)`: the same check, with the same error line; on success call `logger.warning(\"refund: 5\")` and return `\"refund-5\"`.\n\nA null object removes the `if`, not the **errors**: with the null logger a bad amount still raises `ValueError`.",
+  "starter": "class NullLogger:\n    ...\n\n\nNULL_LOGGER = None\n\n\nclass PaymentService:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Recorder:\n    def __init__(self):\n        self.lines = []\n    def info(self, message, *args, **fields):\n        self.lines.append((\"info\", message))\n    def warning(self, message, *args, **fields):\n        self.lines.append((\"warning\", message))\n    def error(self, message, *args, **fields):\n        self.lines.append((\"error\", message))",
+    "assert NullLogger() is NullLogger() and NullLogger() is NULL_LOGGER and isinstance(NULL_LOGGER, NullLogger)",
+    "assert repr(NULL_LOGGER) == \"NullLogger()\"",
+    "assert NULL_LOGGER.info(\"a\", 1, x=2) is None and NULL_LOGGER.info(\"a\") is None and NULL_LOGGER.warning(\"a\", 1, 2) is None and NULL_LOGGER.error(\"a\", user=\"x\", code=3) is None",
+    "quiet = PaymentService()",
+    "assert quiet.logger is NULL_LOGGER and PaymentService(None).logger is NULL_LOGGER",
+    "assert quiet.charge(5) == \"receipt-5\" and quiet.refund(7) == \"refund-7\"",
+    "assert raises(ValueError, quiet.charge, 0) and raises(ValueError, quiet.refund, -2)",
+    "rec = Recorder()\nloud = PaymentService(rec)",
+    "assert loud.logger is rec",
+    "assert loud.charge(5) == \"receipt-5\" and loud.refund(2) == \"refund-2\"",
+    "assert rec.lines == [(\"info\", \"charged: 5\"), (\"warning\", \"refund: 2\")]",
+    "rec.lines.clear()\nfor bad in (0, -1, 1.5, \"5\", None, True):\n    assert raises(ValueError, loud.charge, bad) and raises(ValueError, loud.refund, bad), bad",
+    "assert rec.lines[0] == (\"error\", \"rejected: 0\") and rec.lines[1] == (\"error\", \"rejected: 0\")",
+    "assert rec.lines[2] == (\"error\", \"rejected: -1\")",
+    "assert (\"error\", \"rejected: '5'\") in rec.lines and (\"error\", \"rejected: None\") in rec.lines and (\"error\", \"rejected: 1.5\") in rec.lines",
+    "assert len(rec.lines) == 12 and all(kind == \"error\" for kind, _ in rec.lines)",
+    "class OnlyInfo:\n    def info(self, message):\n        pass\nclass NotCallable:\n    info = warning = error = \"nope\"\nclass NoInfo(Recorder):\n    info = None\nclass NoWarning(Recorder):\n    warning = None\nclass NoError(Recorder):\n    error = None\nfor bad_logger in (OnlyInfo(), NotCallable(), 5, \"log\", object(), NoInfo(), NoWarning(), NoError()):\n    assert raises(TypeError, PaymentService, bad_logger), bad_logger\nclass FalsyLogger(Recorder):\n    def __bool__(self):\n        return False\nfalsy = FalsyLogger()",
+    "assert PaymentService(falsy).logger is falsy"
+  ],
+  "hints": [
+    "Replace `None` by `NULL_LOGGER` once, in the constructor, and use `self.logger` everywhere else.",
+    "Make the singleton with `__new__`, keeping the first instance on the class.",
+    "Use `logger is None`, not `if not logger`."
+  ],
+  "solution": "class NullLogger:\n    _instance = None\n\n    def __new__(cls):\n        if cls._instance is None:\n            cls._instance = super().__new__(cls)\n        return cls._instance\n\n    def info(self, message, *args, **fields):\n        return None\n\n    def warning(self, message, *args, **fields):\n        return None\n\n    def error(self, message, *args, **fields):\n        return None\n\n    def __repr__(self):\n        return \"NullLogger()\"\n\n\nNULL_LOGGER = NullLogger()\n\n\nclass PaymentService:\n    def __init__(self, logger=None):\n        if logger is None:\n            logger = NULL_LOGGER\n        for name in (\"info\", \"warning\", \"error\"):\n            if not callable(getattr(logger, name, None)):\n                raise TypeError(\"logger needs a callable \" + name)\n        self.logger = logger\n\n    def _check(self, amount):\n        if type(amount) is not int or amount <= 0:\n            self.logger.error(\"rejected: \" + repr(amount))\n            raise ValueError(\"amount must be a positive int\")\n\n    def charge(self, amount):\n        self._check(amount)\n        self.logger.info(\"charged: \" + str(amount))\n        return \"receipt-\" + str(amount)\n\n    def refund(self, amount):\n        self._check(amount)\n        self.logger.warning(\"refund: \" + str(amount))\n        return \"refund-\" + str(amount)\n",
+  "explanation": "A null object is a **real object of the same type that does the neutral thing**, so every caller can use it without asking \"is there a logger?\". The saving is not only the `if`: it is the `if` that someone forgets in the one branch that matters. Here the service never mentions `None` after the constructor, where the null logger is swapped in once.\n\nTwo limits make it safe. It is only right where \"do nothing\" is the correct behaviour (logging, metrics, a disabled notifier), and it must not hide failures: the service still raises `ValueError` for a bad amount, the logger is not asked whether to. Note the check is `logger is None`, not `if not logger`: a logger that happens to define `__bool__` as false is still a logger, which the last test checks."
+}

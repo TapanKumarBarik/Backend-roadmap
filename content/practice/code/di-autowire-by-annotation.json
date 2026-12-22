@@ -1,0 +1,48 @@
+{
+  "title": "DI: Build a Class From the Types in Its Constructor",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control/README.md",
+  "description": "Write build(cls, providers): read the annotated constructor parameters, build what each one needs, and report missing providers and cycles by name.",
+  "related": [
+    {
+      "slug": "di-container-lifetimes-cycles",
+      "why": "A container that wires by name instead of by type."
+    },
+    {
+      "slug": "constructor-injection-billing",
+      "why": "The kind of class this function builds."
+    }
+  ],
+  "statement": "Write `build(cls, providers)` that creates an instance of `cls` by looking at the **annotations** of its `__init__` parameters (use `inspect.signature(cls.__init__)`).\n\n`providers` is a dict from a type to either a **class** (build that class, recursively, fresh each time) or an **instance** (use it as it is, so it is shared).\n\nFor every parameter after `self` (ignore `*args` and `**kwargs`), pass it by keyword:\n\n- annotated, and the annotation is a key of `providers`: use that provider;\n- annotated, not in `providers`, but it has a default: leave it out so the default applies;\n- annotated, not in `providers`, no default: `ValueError(\"no provider for Db (needed by Repo)\")` with the annotation's and the class's `__name__`;\n- not annotated and no default: `TypeError(\"Repo.db has no type annotation\")` (`Class.parameter`); not annotated with a default: leave it out.\n\nA class without its own `__init__` is just `cls()`. If building needs the class that is already being built, raise `ValueError(\"cycle: A -> B -> A\")` (class names, starting at the repeated class). Two parts that share one dependency are **not** a cycle. `cls` must be a class and `providers` a `dict`, else `TypeError`.",
+  "starter": "import inspect\n\n\ndef build(cls, providers):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Clock:\n    pass\nclass FakeClock(Clock):\n    pass\nclass Db:\n    pass\nclass Repo:\n    def __init__(self, db: Db):\n        self.db = db\nclass Cache:\n    def __init__(self, db: Db):\n        self.db = db\nclass Service:\n    def __init__(self, repo: Repo, clock: Clock, retries: int = 3):\n        self.repo, self.clock, self.retries = repo, clock, retries\nclass Both:\n    def __init__(self, repo: Repo, cache: Cache):\n        self.repo, self.cache = repo, cache\nproviders = {Clock: FakeClock, Db: Db, Repo: Repo}\ns = build(Service, providers)",
+    "assert type(s) is Service and type(s.clock) is FakeClock and type(s.repo) is Repo and type(s.repo.db) is Db and s.retries == 3",
+    "assert build(Service, providers).repo is not s.repo and build(Service, providers).repo.db is not s.repo.db",
+    "fixed = FakeClock()\ns2 = build(Service, {Clock: fixed, Db: Db, Repo: Repo, int: 7})",
+    "assert s2.clock is fixed and build(Service, {Clock: fixed, Db: Db, Repo: Repo}).clock is fixed and s2.retries == 7",
+    "b = build(Both, {Db: Db, Repo: Repo, Cache: Cache})",
+    "assert type(b.repo.db) is Db and type(b.cache.db) is Db",
+    "shared_db = Db()\nb2 = build(Both, {Db: shared_db, Repo: Repo, Cache: Cache})",
+    "assert b2.repo.db is shared_db and b2.cache.db is shared_db",
+    "assert type(build(Db, {})) is Db",
+    "assert build(Db, {}) is not build(Db, {})",
+    "for target, prov, msg in ((Repo, {}, \"no provider for Db (needed by Repo)\"), (Service, {Clock: fixed}, \"no provider for Repo (needed by Service)\"), (Service, {Repo: Repo, Db: Db}, \"no provider for Clock (needed by Service)\")):\n    try:\n        build(target, prov)\n        raise AssertionError(\"no error\")\n    except ValueError as error:\n        assert str(error) == msg, str(error)\nclass Loose:\n    def __init__(self, db):\n        self.db = db\nclass LooseDefault:\n    def __init__(self, n=5):\n        self.n = n\nclass Kw:\n    def __init__(self, db: Db, flag: bool = False, *, clock: Clock):\n        self.db, self.flag, self.clock = db, flag, clock\nclass Stars:\n    def __init__(self, db: Db, *args, **kwargs):\n        self.db, self.args, self.kwargs = db, args, kwargs\ntry:\n    build(Loose, {Db: Db})\n    raise AssertionError(\"no error\")\nexcept TypeError as error:\n    assert str(error) == \"Loose.db has no type annotation\", str(error)",
+    "assert build(LooseDefault, {}).n == 5",
+    "kw = build(Kw, {Db: Db, Clock: FakeClock})",
+    "assert type(kw.db) is Db and kw.flag is False and type(kw.clock) is FakeClock",
+    "st = build(Stars, {Db: Db})",
+    "assert type(st.db) is Db and st.args == () and st.kwargs == {}",
+    "class A:\n    pass\nclass B:\n    pass\ndef a_init(self, b):\n    self.b = b\ndef b_init(self, a):\n    self.a = a\na_init.__annotations__ = {\"b\": B}\nb_init.__annotations__ = {\"a\": A}\nA.__init__ = a_init\nB.__init__ = b_init\nfor start, msg in ((A, \"cycle: A -> B -> A\"), (B, \"cycle: B -> A -> B\")):\n    try:\n        build(start, {A: A, B: B})\n        raise AssertionError(\"no error\")\n    except ValueError as error:\n        assert str(error) == msg, str(error)\ntry:\n    build(Service, {Clock: A, Db: Db, Repo: Repo, A: A, B: B})\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"cycle: A -> B -> A\", str(error)",
+    "assert raises(TypeError, build, \"Repo\", {Db: Db}) and raises(TypeError, build, Repo(Db()), {Db: Db}) and raises(TypeError, build, None, {})",
+    "assert raises(TypeError, build, Db, None) and raises(TypeError, build, Db, [Db])"
+  ],
+  "hints": [
+    "Use `inspect.signature(cls.__init__).parameters` and skip the first one (`self`).",
+    "Pass the tuple of classes being built down the recursion and check `cls in path` first.",
+    "A parameter whose annotation has no provider is only an error when it also has no default."
+  ],
+  "solution": "import inspect\n\n\ndef build(cls, providers, _path=()):\n    if not isinstance(cls, type):\n        raise TypeError(\"cls must be a class\")\n    if not isinstance(providers, dict):\n        raise TypeError(\"providers must be a dict\")\n    if cls in _path:\n        names = [c.__name__ for c in _path[_path.index(cls):]] + [cls.__name__]\n        raise ValueError(\"cycle: \" + \" -> \".join(names))\n    path = _path + (cls,)\n    if cls.__init__ is object.__init__:\n        return cls()\n    empty = inspect.Parameter.empty\n    kwargs = {}\n    for param in list(inspect.signature(cls.__init__).parameters.values())[1:]:\n        if param.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD):\n            continue\n        wanted = param.annotation\n        if wanted is empty:\n            if param.default is empty:\n                raise TypeError(cls.__name__ + \".\" + param.name + \" has no type annotation\")\n            continue\n        if wanted in providers:\n            target = providers[wanted]\n            kwargs[param.name] = build(target, providers, path) if isinstance(target, type) else target\n        elif param.default is empty:\n            raise ValueError(\"no provider for \" + wanted.__name__ + \" (needed by \" + cls.__name__ + \")\")\n    return cls(**kwargs)\n",
+  "explanation": "This is what a framework container does after you register types: it reads the constructor, so the **signature is the dependency list** and nobody writes wiring code. The function is recursive, and the recursion carries the **path of classes being built**; that tuple is what separates a real cycle (`A -> B -> A`) from a diamond (two parts sharing `Db`), which a global \"seen\" set would wrongly reject.\n\nDecisions worth saying out loud: a provider that is an instance is shared, a provider that is a class is built fresh (a rough singleton/transient split); a default value is a polite way of saying \"optional\", so a missing provider only fails when there is no default; and an unannotated parameter is an error because the function has nothing to look up. Frameworks add scopes and open generics on top, but this loop is the core."
+}

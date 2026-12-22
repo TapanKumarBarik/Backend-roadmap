@@ -1100,7 +1100,13 @@ When it hides bugs: a silent no-op for something required (like a payment gatewa
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Null Object: A Logger That Does Nothing, and Only Nothing](/practice/code/null-object-silent-logger/):** a null logger that removes every "if logger" and still lets errors through.
+- **[Specification: and, or, not, and Stop as Soon as You Know](/practice/code/spec-combinators-short-circuit/):** combine rules with &, | and ~ and stop evaluating when the answer is known.
+- **[Specification: Compile a Rules Dictionary Into a Filter](/practice/code/spec-compile-rules-dict/):** turn a plain dict of rules into a function that tests an item.
+
+More practice on the same ideas:
 
 - **[Product Filters (Specification)](/practice/code/lld-product-filters/):** combine filter rules.
 - **[Logger Framework](/practice/code/lld-logger-framework/):** where a null logger belongs.

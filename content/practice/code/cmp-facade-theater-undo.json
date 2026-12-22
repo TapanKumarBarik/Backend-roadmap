@@ -1,0 +1,63 @@
+{
+  "title": "Comparison Drill: A Facade That Cleans Up After a Failed Start",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/29-pattern-comparison-drills/README.md",
+  "description": "Write a facade over three subsystems that starts them in order, stops them in reverse, and undoes the steps already done when one of them fails.",
+  "related": [
+    {
+      "slug": "lld-kv-transactions",
+      "why": "Undoing partial work."
+    },
+    {
+      "slug": "lld-request-middleware",
+      "why": "Another composition of steps in a fixed order."
+    }
+  ],
+  "statement": "A facade gives one simple call over several subsystems. Write `HomeTheater(lights, projector, speakers)`; the three parts are given in and must have these callable methods (`TypeError` naming nothing in particular if one is missing): `lights.dim(level)`, `lights.restore()`; `projector.on()`, `projector.load(movie)`, `projector.off()`; `speakers.on(volume)`, `speakers.off()`.\n\n- `watching` is the name of the movie being watched, or `None`.\n- `watch(movie)`: `movie` must be a non-empty `str` (`ValueError`); if already watching, `ValueError(\"already watching\")`. Call, in this order: `lights.dim(10)`, `projector.on()`, `projector.load(movie)`, `speakers.on(5)`; then `watching` is the movie.\n- If a step **raises**, undo the steps that had already succeeded, **in reverse**, then re-raise the original error, and `watching` stays `None`. The undo of `dim` is `restore()`, of `projector.on()` is `projector.off()`, of `speakers.on` is `speakers.off()`; `load` has no undo of its own. If an undo itself raises, keep undoing the rest and still raise the **original** error.\n- `end()`: if not watching, `ValueError(\"not watching\")`; otherwise call `speakers.off()`, `projector.off()`, `lights.restore()` in that order, and `watching` is `None` again.",
+  "starter": "class HomeTheater:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Part:\n    def __init__(self, log, name, fail_on=(), fail_undo=()):\n        self.log, self.name, self.fail_on, self.fail_undo = log, name, fail_on, fail_undo\n    def _do(self, method, *args):\n        self.log.append((self.name, method) + args)\n        if method in self.fail_on:\n            raise RuntimeError(self.name + \".\" + method)\n    def dim(self, level):\n        self._do(\"dim\", level)\n    def restore(self):\n        self._do(\"restore\")\n    def on(self, *args):\n        self._do(\"on\", *args)\n    def load(self, movie):\n        self._do(\"load\", movie)\n    def off(self):\n        self._do(\"off\")\ndef make(fail_on_lights=(), fail_on_projector=(), fail_on_speakers=()):\n    log = []\n    return log, HomeTheater(Part(log, \"lights\", fail_on_lights), Part(log, \"projector\", fail_on_projector), Part(log, \"speakers\", fail_on_speakers))\nlog, theater = make()",
+    "assert theater.watching is None and log == []",
+    "theater.watch(\"Alien\")",
+    "assert theater.watching == \"Alien\"",
+    "assert log == [(\"lights\", \"dim\", 10), (\"projector\", \"on\"), (\"projector\", \"load\", \"Alien\"), (\"speakers\", \"on\", 5)]",
+    "log.clear()",
+    "assert raises(ValueError, theater.watch, \"Other\") and log == [] and theater.watching == \"Alien\"",
+    "theater.end()",
+    "assert theater.watching is None",
+    "assert log == [(\"speakers\", \"off\"), (\"projector\", \"off\"), (\"lights\", \"restore\")]",
+    "log.clear()",
+    "assert raises(ValueError, theater.end) and log == []",
+    "theater.watch(\"Heat\")",
+    "assert theater.watching == \"Heat\"",
+    "log, t1 = make(fail_on_lights=(\"dim\",))",
+    "assert raises(RuntimeError, t1.watch, \"A\") and t1.watching is None and log == [(\"lights\", \"dim\", 10)]",
+    "log, t2 = make(fail_on_projector=(\"on\",))\ntry:\n    t2.watch(\"A\")\n    raise AssertionError(\"no error\")\nexcept RuntimeError as error:\n    assert str(error) == \"projector.on\"",
+    "assert t2.watching is None and log == [(\"lights\", \"dim\", 10), (\"projector\", \"on\"), (\"lights\", \"restore\")]",
+    "log, t3 = make(fail_on_projector=(\"load\",))",
+    "assert raises(RuntimeError, t3.watch, \"A\") and t3.watching is None",
+    "assert log == [(\"lights\", \"dim\", 10), (\"projector\", \"on\"), (\"projector\", \"load\", \"A\"), (\"projector\", \"off\"), (\"lights\", \"restore\")]",
+    "log, t4 = make(fail_on_speakers=(\"on\",))",
+    "assert raises(RuntimeError, t4.watch, \"A\") and t4.watching is None",
+    "assert log == [(\"lights\", \"dim\", 10), (\"projector\", \"on\"), (\"projector\", \"load\", \"A\"), (\"speakers\", \"on\", 5), (\"projector\", \"off\"), (\"lights\", \"restore\")]",
+    "log, t5 = make(fail_on_projector=(\"off\", \"load\"))\ntry:\n    t5.watch(\"A\")\n    raise AssertionError(\"no error\")\nexcept RuntimeError as error:\n    assert str(error) == \"projector.load\"",
+    "assert t5.watching is None and log[-2:] == [(\"projector\", \"off\"), (\"lights\", \"restore\")]",
+    "log, t6 = make(fail_on_speakers=(\"on\",), fail_on_projector=(\"off\",))\ntry:\n    t6.watch(\"A\")\n    raise AssertionError(\"no error\")\nexcept RuntimeError as error:\n    assert str(error) == \"speakers.on\"",
+    "assert log[-2:] == [(\"projector\", \"off\"), (\"lights\", \"restore\")] and t6.watching is None",
+    "log.clear()",
+    "assert raises(ValueError, t6.end) and log == []",
+    "log, t7 = make()\nt7.watch(\"A\")\nt7.end()\nt7.watch(\"B\")",
+    "assert t7.watching == \"B\"",
+    "log, t8 = make()\nfor bad in (\"\", 5, None, [\"x\"]):\n    assert raises(ValueError, t8.watch, bad), bad",
+    "assert log == [] and t8.watching is None",
+    "try:\n    t8.end()\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"not watching\"\nclass OnlyOn:\n    def on(self):\n        pass\nfull = Part([], \"p\")\nfor slot, method in ((0, \"dim\"), (0, \"restore\"), (1, \"on\"), (1, \"load\"), (1, \"off\"), (2, \"on\"), (2, \"off\")):\n    for broken in (None, \"nope\"):\n        parts = [Part([], \"a\"), Part([], \"b\"), Part([], \"c\")]\n        setattr(parts[slot], method, broken)\n        assert raises(TypeError, HomeTheater, *parts), (slot, method)\nfor args in ((None, full, full), (full, None, full), (full, full, None), (OnlyOn(), full, full), (full, OnlyOn(), full), (full, full, OnlyOn()), (object(), object(), object())):\n    assert raises(TypeError, HomeTheater, *args)"
+  ],
+  "hints": [
+    "Keep a list of undo actions and add one only after its step has succeeded.",
+    "On failure, run the undo list in reverse inside `try/except`, then `raise` the original error.",
+    "Set `self._movie` only after the last step succeeded."
+  ],
+  "solution": "class HomeTheater:\n    _NEEDS = (\n        (\"lights\", (\"dim\", \"restore\")),\n        (\"projector\", (\"on\", \"load\", \"off\")),\n        (\"speakers\", (\"on\", \"off\")),\n    )\n\n    def __init__(self, lights, projector, speakers):\n        parts = {\"lights\": lights, \"projector\": projector, \"speakers\": speakers}\n        for name, methods in self._NEEDS:\n            for method in methods:\n                if not callable(getattr(parts[name], method, None)):\n                    raise TypeError(name + \" needs \" + method)\n        self._lights = lights\n        self._projector = projector\n        self._speakers = speakers\n        self._movie = None\n\n    @property\n    def watching(self):\n        return self._movie\n\n    def watch(self, movie):\n        if type(movie) is not str or not movie:\n            raise ValueError(\"movie must be a non-empty string\")\n        if self._movie is not None:\n            raise ValueError(\"already watching\")\n        steps = (\n            (lambda: self._lights.dim(10), self._lights.restore),\n            (lambda: self._projector.on(), self._projector.off),\n            (lambda: self._projector.load(movie), None),\n            (lambda: self._speakers.on(5), self._speakers.off),\n        )\n        undo = []\n        try:\n            for do, undo_step in steps:\n                do()\n                if undo_step is not None:\n                    undo.append(undo_step)\n        except Exception:\n            for undo_step in reversed(undo):\n                try:\n                    undo_step()\n                except Exception:\n                    pass\n            raise\n        self._movie = movie\n\n    def end(self):\n        if self._movie is None:\n            raise ValueError(\"not watching\")\n        self._speakers.off()\n        self._projector.off()\n        self._lights.restore()\n        self._movie = None\n",
+  "explanation": "A facade is easy to write when everything works; the part worth practising is the **half-finished start**. The caller sees one method, `watch`, so the facade is the only place that knows the order and the undo of each step. Recording an undo action *after* each step succeeds gives the right cleanup for free: a failure in `load` undoes only `on` and `dim`, in reverse, and never turns off the speakers that were not yet on.\n\nTwo decisions are worth saying out loud. The original error is the one that propagates, even if an undo also fails, because the caller needs to know why the start failed, not what the cleanup tripped over; and a failed start leaves `watching` as `None`, so the facade is never stuck in a state that neither `watch` nor `end` accepts. This is also where the facade differs from the adapter: it does not convert one interface, it hides a **sequence**."
+}

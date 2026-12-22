@@ -1,0 +1,62 @@
+{
+  "title": "Comparison Drill: Decorator, Proxy and Adapter Around One Interface",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/29-pattern-comparison-drills/README.md",
+  "description": "Wrap the same fetch(key) interface three ways: a decorator that logs, a lazy proxy that guards access, and an adapter over a legacy lookup.",
+  "related": [
+    {
+      "slug": "lld-text-decorators",
+      "why": "Stacking decorators."
+    },
+    {
+      "slug": "lld-repository-cache-proxy",
+      "why": "A proxy placed in front of storage."
+    }
+  ],
+  "statement": "All three classes below expose the same interface, `fetch(key)`, but each has a different intent.\n\n**`LoggingStore(inner, log)`: Decorator (adds behaviour).** `inner` needs a callable `fetch` (`TypeError`); `log` is a `list` (`TypeError`). `fetch(key)` appends `(\"fetch\", key)`, calls `inner.fetch(key)` and appends `(\"found\", result)` before returning it. If `inner` raises, append `(\"error\", ExceptionName)` (the class `__name__`) and re-raise the same exception. It never changes the result.\n\n**`GuardedStore(factory, user, allowed)`: Proxy (controls access and creation).** `factory` is a callable that builds the real store (`TypeError` otherwise); `allowed` is a list, tuple or set of user names. `fetch(key)`: if `user` is not in `allowed` raise `PermissionError(user)` **without calling the factory or the store**. The first permitted call builds the store with `factory()` (once, not at construction), and every call goes to it. The property `created` tells whether the factory has run.\n\n**`StoreAdapter(legacy)`: Adapter (changes the interface).** `legacy` has `lookup(key)` returning `(found, value)` and no `fetch`; the adapter needs a callable `lookup` (`TypeError`). `fetch(key)` returns the value, or raises `KeyError(key)` when `found` is false.\n\nThe three compose: `LoggingStore(GuardedStore(lambda: StoreAdapter(old), \"ann\", [\"ann\"]), log)` must work.",
+  "starter": "class LoggingStore:\n    ...\n\n\nclass GuardedStore:\n    ...\n\n\nclass StoreAdapter:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass DictStore:\n    def __init__(self, data):\n        self.data = data\n        self.calls = 0\n    def fetch(self, key):\n        self.calls += 1\n        return self.data[key]\nclass Legacy:\n    def __init__(self, data):\n        self.data = data\n    def lookup(self, key):\n        return (key in self.data, self.data.get(key))\nlog = []\ninner = DictStore({\"a\": 1, \"b\": None, \"c\": 0})\nlogged = LoggingStore(inner, log)",
+    "assert logged.fetch(\"a\") == 1 and log == [(\"fetch\", \"a\"), (\"found\", 1)]",
+    "assert logged.fetch(\"b\") is None and log[-2:] == [(\"fetch\", \"b\"), (\"found\", None)]",
+    "assert logged.fetch(\"c\") == 0 and logged.fetch(\"c\") is not None",
+    "log.clear()\ntry:\n    logged.fetch(\"zzz\")\n    raise AssertionError(\"no error\")\nexcept KeyError as error:\n    assert error.args == (\"zzz\",)",
+    "assert log == [(\"fetch\", \"zzz\"), (\"error\", \"KeyError\")]",
+    "assert inner.calls == 5",
+    "twice = LoggingStore(LoggingStore(inner, log), [])\nlog.clear()\ntwice.fetch(\"a\")",
+    "assert log == [(\"fetch\", \"a\"), (\"found\", 1)]",
+    "class Boom:\n    def fetch(self, key):\n        raise ZeroDivisionError(\"x\")\nlog.clear()",
+    "assert raises(ZeroDivisionError, LoggingStore(Boom(), log).fetch, \"k\") and log == [(\"fetch\", \"k\"), (\"error\", \"ZeroDivisionError\")]",
+    "assert raises(TypeError, LoggingStore, object(), []) and raises(TypeError, LoggingStore, inner, \"log\") and raises(TypeError, LoggingStore, inner, None)",
+    "built = []\ndef factory():\n    built.append(1)\n    return DictStore({\"x\": 10})\nguard = GuardedStore(factory, \"ann\", [\"ann\", \"bob\"])",
+    "assert guard.created is False and built == []",
+    "assert raises(PermissionError, GuardedStore(factory, \"eve\", [\"ann\"]).fetch, \"x\") and built == []",
+    "denied = GuardedStore(factory, \"eve\", (\"ann\",))\ntry:\n    denied.fetch(\"x\")\n    raise AssertionError(\"no error\")\nexcept PermissionError as error:\n    assert error.args == (\"eve\",)",
+    "assert denied.created is False and built == []",
+    "assert guard.fetch(\"x\") == 10 and guard.created is True and built == [1]",
+    "assert guard.fetch(\"x\") == 10 and built == [1]",
+    "assert raises(KeyError, guard.fetch, \"nope\") and built == [1]",
+    "assert GuardedStore(factory, \"z\", {\"z\"}).fetch(\"x\") == 10 and len(built) == 2",
+    "assert raises(PermissionError, GuardedStore(factory, \"ann\", []).fetch, \"x\") and len(built) == 2",
+    "assert raises(TypeError, GuardedStore, \"not callable\", \"ann\", [\"ann\"]) and raises(TypeError, GuardedStore, None, \"ann\", [\"ann\"])",
+    "assert raises(TypeError, GuardedStore, factory, \"ann\", \"ann\") and raises(TypeError, GuardedStore, factory, \"ann\", None)",
+    "adapter = StoreAdapter(Legacy({\"k\": \"v\", \"z\": 0, \"n\": None}))",
+    "assert adapter.fetch(\"k\") == \"v\" and adapter.fetch(\"z\") == 0 and adapter.fetch(\"n\") is None",
+    "try:\n    adapter.fetch(\"nothing-here\")\n    raise AssertionError(\"no error\")\nexcept KeyError as error:\n    assert error.args == (\"nothing-here\",)",
+    "assert not hasattr(Legacy({}), \"fetch\") and hasattr(adapter, \"fetch\")",
+    "assert raises(TypeError, StoreAdapter, object()) and raises(TypeError, StoreAdapter, DictStore({})) and raises(TypeError, StoreAdapter, None)",
+    "stack_log = []\nold = Legacy({\"a\": \"alpha\"})\nstack = LoggingStore(GuardedStore(lambda: StoreAdapter(old), \"ann\", [\"ann\"]), stack_log)",
+    "assert stack.fetch(\"a\") == \"alpha\" and stack_log == [(\"fetch\", \"a\"), (\"found\", \"alpha\")]",
+    "assert raises(KeyError, stack.fetch, \"q\") and stack_log[-1] == (\"error\", \"KeyError\")",
+    "stack_log.clear()\nblocked = LoggingStore(GuardedStore(lambda: StoreAdapter(old), \"eve\", [\"ann\"]), stack_log)",
+    "assert raises(PermissionError, blocked.fetch, \"a\") and stack_log == [(\"fetch\", \"a\"), (\"error\", \"PermissionError\")]"
+  ],
+  "hints": [
+    "In `LoggingStore.fetch`, catch `Exception as error`, log `type(error).__name__` and use a bare `raise`.",
+    "Build the real store on the first permitted call, and check permission before touching the factory.",
+    "The adapter unpacks `(found, value)` and turns `found == False` into `KeyError(key)`."
+  ],
+  "solution": "class LoggingStore:\n    def __init__(self, inner, log):\n        if not callable(getattr(inner, \"fetch\", None)):\n            raise TypeError(\"inner needs a fetch method\")\n        if not isinstance(log, list):\n            raise TypeError(\"log must be a list\")\n        self._inner = inner\n        self._log = log\n\n    def fetch(self, key):\n        self._log.append((\"fetch\", key))\n        try:\n            result = self._inner.fetch(key)\n        except Exception as error:\n            self._log.append((\"error\", type(error).__name__))\n            raise\n        self._log.append((\"found\", result))\n        return result\n\n\nclass GuardedStore:\n    def __init__(self, factory, user, allowed):\n        if not callable(factory):\n            raise TypeError(\"factory must be callable\")\n        if not isinstance(allowed, (list, tuple, set)):\n            raise TypeError(\"allowed must be a list, tuple or set\")\n        self._factory = factory\n        self._user = user\n        self._allowed = allowed\n        self._real = None\n\n    @property\n    def created(self):\n        return self._real is not None\n\n    def fetch(self, key):\n        if self._user not in self._allowed:\n            raise PermissionError(self._user)\n        if self._real is None:\n            self._real = self._factory()\n        return self._real.fetch(key)\n\n\nclass StoreAdapter:\n    def __init__(self, legacy):\n        if not callable(getattr(legacy, \"lookup\", None)):\n            raise TypeError(\"legacy needs a lookup method\")\n        self._legacy = legacy\n\n    def fetch(self, key):\n        found, value = self._legacy.lookup(key)\n        if not found:\n            raise KeyError(key)\n        return value\n",
+  "explanation": "The three classes have the same outer shape and different reasons to exist, and that is the whole comparison. The **decorator** adds something (here, a log) and must not change what comes back, including exceptions: it records the error and re-raises the same object. The **proxy** decides *whether and when* the real object is used: a denied call never builds the store, which is what makes lazy creation and access control the proxy's two classic jobs. The **adapter** is the only one whose job is to change the interface: the legacy `lookup` returns a tuple, the new world expects a value or a `KeyError`.\n\nBecause they share `fetch(key)`, they stack, and the final test shows the order mattering: with logging on the outside, a denied call is still logged (`PermissionError`), while with logging inside the guard it would never be seen. Real code often gets this order wrong, so say which one is outermost and why."
+}

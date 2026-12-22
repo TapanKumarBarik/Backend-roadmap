@@ -1,0 +1,71 @@
+{
+  "title": "Framework Patterns: A Router Built With Decorators",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/30-patterns-inside-aspnet-core-and-python/README.md",
+  "description": "Write a router whose route decorator registers handlers, matches {param} segments, prefers static paths, and answers 404 and 405 like a framework.",
+  "related": [
+    {
+      "slug": "fw-middleware-next-pipeline",
+      "why": "The pipeline a router usually sits at the end of."
+    },
+    {
+      "slug": "lld-request-middleware",
+      "why": "Another request-handling shape."
+    }
+  ],
+  "statement": "Write `Router`, the decorator style of Flask and FastAPI.\n\n- `@router.route(path, methods=(\"GET\",))` registers the function and **returns it unchanged**. `path` must be a `str` starting with `/` and with no empty segment (`ValueError`). A segment such as `{id}` is a **parameter**: its name must be letters, digits or `_`, not start with a digit and appear only once in the path (else `ValueError`); every other segment is literal. `methods` is a non-empty list or tuple of `GET`, `POST`, `PUT`, `DELETE` in any case (else `ValueError`). A trailing slash does not matter (`/users/` is `/users`; `/` is the root).\n- Registering the same method on the same **shape** twice raises `ValueError(\"duplicate route: METHOD PATH\")` at the `route(...)` call, with the new path written without its trailing slash (shape: `/users/{id}` and `/users/{uid}` are the same shape). One shape can have different methods on different handlers.\n- `router.dispatch(method, path)` returns a `(status, body)` tuple. `method` must be a `str` and `path` must start with `/` (`ValueError` otherwise); the method is matched ignoring case, trailing slashes are ignored, and a parameter matches exactly one **non-empty** segment.\n  - a match calls the handler with the parameters as keyword arguments, named as in the path, and returns `(200, result)`;\n  - when several patterns match the path and allow the method, the **most specific** one wins: at the first segment where they differ, a literal beats a parameter, whatever the registration order;\n  - the path matches some pattern but none allows the method: `(405, [...])`, the allowed methods of all matching patterns, sorted, without repeats;\n  - nothing matches the path: `(404, \"not found\")`;\n  - a handler that raises `ValueError` gives `(400, str(error))`; any other exception passes through.",
+  "starter": "class Router:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nr = Router()\n@r.route(\"/\")\ndef home():\n    return \"home\"\n@r.route(\"/users\")\ndef users():\n    return \"all users\"\n@r.route(\"/users/{id}\", methods=[\"GET\", \"put\"])\ndef user(id):\n    return \"user \" + id\n@r.route(\"/users/me\")\ndef me():\n    return \"me\"\n@r.route(\"/users/{id}/posts/{post}\", methods=(\"GET\",))\ndef post(id, post):\n    return id + \"/\" + post\n@r.route(\"/users/{id}\", methods=(\"DELETE\",))\ndef delete_user(id):\n    return \"deleted \" + id\n@r.route(\"/boom\")\ndef boom():\n    raise ValueError(\"bad input\")\n@r.route(\"/crash\")\ndef crash():\n    raise KeyError(\"oops\")\n@r.route(\"/a/{x}/c\")\ndef with_c(x):\n    return \"c \" + x\n@r.route(\"/a/b/{y}\")\ndef with_b(y):\n    return \"b \" + y",
+    "assert home() == \"home\" and user(\"7\") == \"user 7\"",
+    "assert r.dispatch(\"GET\", \"/\") == (200, \"home\")",
+    "assert r.dispatch(\"get\", \"/users\") == (200, \"all users\") and r.dispatch(\"GET\", \"/users/\") == (200, \"all users\")",
+    "assert r.dispatch(\"GET\", \"/users/42\") == (200, \"user 42\") and r.dispatch(\"PUT\", \"/users/42\") == (200, \"user 42\") and r.dispatch(\"Put\", \"/users/42/\") == (200, \"user 42\")",
+    "assert r.dispatch(\"GET\", \"/users/me\") == (200, \"me\")",
+    "assert r.dispatch(\"DELETE\", \"/users/me\") == (200, \"deleted me\")",
+    "assert r.dispatch(\"DELETE\", \"/users/42\") == (200, \"deleted 42\")",
+    "assert r.dispatch(\"GET\", \"/users/9/posts/abc\") == (200, \"9/abc\")",
+    "assert r.dispatch(\"GET\", \"/users/9/posts\") == (404, \"not found\")",
+    "assert r.dispatch(\"GET\", \"/nope\") == (404, \"not found\") and r.dispatch(\"GET\", \"/users/1/posts/2/3\") == (404, \"not found\")",
+    "assert r.dispatch(\"GET\", \"/users//posts/1\") == (404, \"not found\")",
+    "assert r.dispatch(\"POST\", \"/users\") == (405, [\"GET\"])",
+    "assert r.dispatch(\"POST\", \"/users/42\") == (405, [\"DELETE\", \"GET\", \"PUT\"])",
+    "assert r.dispatch(\"POST\", \"/users/me\") == (405, [\"DELETE\", \"GET\", \"PUT\"])",
+    "assert r.dispatch(\"PUT\", \"/users/me\") == (200, \"user me\")",
+    "assert r.dispatch(\"POST\", \"/\") == (405, [\"GET\"])",
+    "assert r.dispatch(\"DELETE\", \"/users/9/posts/1\") == (405, [\"GET\"])",
+    "assert r.dispatch(\"PATCH\", \"/users\") == (405, [\"GET\"])",
+    "assert r.dispatch(\"GET\", \"/boom\") == (400, \"bad input\")",
+    "assert raises(KeyError, r.dispatch, \"GET\", \"/crash\")",
+    "assert r.dispatch(\"GET\", \"/a/b/c\") == (200, \"b c\")",
+    "assert r.dispatch(\"GET\", \"/a/z/c\") == (200, \"c z\")",
+    "assert r.dispatch(\"GET\", \"/a/b/q\") == (200, \"b q\")",
+    "assert raises(ValueError, r.dispatch, \"GET\", \"users\") and raises(ValueError, r.dispatch, \"GET\", \"\") and raises(ValueError, r.dispatch, \"GET\", None)",
+    "assert raises(ValueError, r.dispatch, None, \"/users\") and raises(ValueError, r.dispatch, 5, \"/users\")",
+    "r2 = Router()\n@r2.route(\"/x/{a}/{b}\")\ndef first(a, b):\n    return a + b\n@r2.route(\"/x/{a}/lit\")\ndef second(a):\n    return \"lit \" + a\n@r2.route(\"/x/lit/{b}\")\ndef third(b):\n    return \"third \" + b",
+    "assert r2.dispatch(\"GET\", \"/x/lit/lit\") == (200, \"third lit\")",
+    "assert r2.dispatch(\"GET\", \"/x/q/lit\") == (200, \"lit q\")",
+    "assert r2.dispatch(\"GET\", \"/x/q/r\") == (200, \"qr\")",
+    "r3 = Router()\n@r3.route(\"/p/{id}\", methods=[\"GET\"])\ndef one(id):\n    return \"one\"\n@r3.route(\"/p/{other}\", methods=[\"POST\"])\ndef two(other):\n    return \"two \" + other",
+    "assert r3.dispatch(\"GET\", \"/p/1\") == (200, \"one\") and r3.dispatch(\"POST\", \"/p/1\") == (200, \"two 1\") and r3.dispatch(\"PUT\", \"/p/1\") == (405, [\"GET\", \"POST\"])",
+    "for path, methods, text in ((\"/p/{id}/\", [\"GET\"], \"duplicate route: GET /p/{id}\"), (\"/p/{q}\", [\"post\", \"DELETE\"], \"duplicate route: POST /p/{q}\"), (\"/p/{zzz}\", [\"GET\"], \"duplicate route: GET /p/{zzz}\")):\n    try:\n        r3.route(path, methods)\n        raise AssertionError(\"no error\")\n    except ValueError as error:\n        assert str(error) == text, str(error)\nr3.route(\"/p/{id}\", methods=[\"DELETE\"])(lambda id: \"gone\")",
+    "assert r3.dispatch(\"DELETE\", \"/p/1\") == (200, \"gone\") and r3.dispatch(\"PUT\", \"/p/1\") == (405, [\"DELETE\", \"GET\", \"POST\"])",
+    "r4 = Router()\n@r4.route(\"/only\", methods=[\"POST\"])\ndef only():\n    return \"posted\"\n@r4.route(\"/swap/{a}/{b}\")\ndef swap(b, a):\n    return a + \"-\" + b\n@r4.route(\"/m/me\", methods=[\"POST\"])\ndef m_me():\n    return \"post me\"\n@r4.route(\"/m/{id}\", methods=[\"GET\"])\ndef m_id(id):\n    return \"get \" + id",
+    "assert r4.dispatch(\"GET\", \"/only\") == (405, [\"POST\"]) and r4.dispatch(\"POST\", \"/only\") == (200, \"posted\")",
+    "assert r4.dispatch(\"GET\", \"/swap/1/2\") == (200, \"1-2\")",
+    "assert r4.dispatch(\"PUT\", \"/m/me\") == (405, [\"GET\", \"POST\"]) and r4.dispatch(\"GET\", \"/m/me\") == (200, \"get me\") and r4.dispatch(\"POST\", \"/m/me\") == (200, \"post me\")",
+    "untouched = Router()\nuntouched.route(\"/ghost\")",
+    "assert untouched.dispatch(\"GET\", \"/ghost\") == (404, \"not found\")",
+    "for bad_path in (\"users\", \"\", \"x/y\", None, 5, \"/a//b\", \"/a/{x}/{x}\"):\n    assert raises(ValueError, Router().route, bad_path), bad_path\nfor bad_name in (\"/u/{}\", \"/u/{1a}\", \"/u/{a-b}\", \"/u/{a b}\", \"/u/{ id }\"):\n    assert raises(ValueError, Router().route, bad_name), bad_name\nfor bad_methods in ([], (), [\"PATCH\"], [\"GET\", \"TRACE\"], \"GET\", {\"GET\"}, None, [5]):\n    assert raises(ValueError, Router().route, \"/ok\", bad_methods), bad_methods",
+    "assert Router().route(\"/ok\", [\"get\", \"Post\"])(len) is len",
+    "assert Router().dispatch(\"GET\", \"/\") == (404, \"not found\")"
+  ],
+  "hints": [
+    "Store routes as `{shape_tuple: {METHOD: (handler, names)}}` where a parameter is `None` in the tuple.",
+    "Rank the matching shapes with a key like `(1 if param else 0, ...)` per segment and take the smallest.",
+    "Check duplicates when `route(...)` is called, but add the handler only inside the returned decorator."
+  ],
+  "solution": "import re\n\n_METHODS = (\"GET\", \"POST\", \"PUT\", \"DELETE\")\n_NAME = re.compile(r\"[A-Za-z_][A-Za-z0-9_]*\")\n\n\ndef _segments(path):\n    if type(path) is not str or not path.startswith(\"/\"):\n        raise ValueError(\"path must start with /\")\n    trimmed = path.rstrip(\"/\")\n    return trimmed.split(\"/\")[1:] if trimmed else []\n\n\nclass Router:\n    def __init__(self):\n        self._routes = {}\n\n    def route(self, path, methods=(\"GET\",)):\n        parts = _segments(path)\n        if \"\" in parts:\n            raise ValueError(\"a path cannot have an empty segment\")\n        shape, names = [], []\n        for part in parts:\n            if part.startswith(\"{\") and part.endswith(\"}\"):\n                name = part[1:-1]\n                if not _NAME.fullmatch(name) or name in names:\n                    raise ValueError(\"bad parameter name: \" + part)\n                shape.append(None)\n                names.append(name)\n            else:\n                shape.append(part)\n        if not isinstance(methods, (list, tuple)) or not methods:\n            raise ValueError(\"methods must be a non-empty list or tuple\")\n        chosen = []\n        for method in methods:\n            if type(method) is not str or method.upper() not in _METHODS:\n                raise ValueError(\"unknown method: \" + repr(method))\n            chosen.append(method.upper())\n        key = tuple(shape)\n        for method in chosen:\n            if method in self._routes.get(key, {}):\n                raise ValueError(\"duplicate route: \" + method + \" /\" + \"/\".join(parts))\n\n        def register(handler):\n            entry = self._routes.setdefault(key, {})\n            for method in chosen:\n                entry[method] = (handler, names)\n            return handler\n\n        return register\n\n    def dispatch(self, method, path):\n        if type(method) is not str:\n            raise ValueError(\"method must be a string\")\n        parts = _segments(path)\n        method = method.upper()\n        matching = []\n        for key in self._routes:\n            if len(key) != len(parts):\n                continue\n            if all((p != \"\") if k is None else (k == p) for k, p in zip(key, parts)):\n                matching.append(key)\n        if not matching:\n            return 404, \"not found\"\n        allowing = [key for key in matching if method in self._routes[key]]\n        if not allowing:\n            return 405, sorted({m for key in matching for m in self._routes[key]})\n        best = min(allowing, key=lambda key: tuple(1 if k is None else 0 for k in key))\n        handler, names = self._routes[best][method]\n        values = [p for k, p in zip(best, parts) if k is None]\n        try:\n            return 200, handler(**dict(zip(names, values)))\n        except ValueError as error:\n            return 400, str(error)\n",
+  "explanation": "A decorator-based router is the **registry pattern** with a nice spelling. `@router.route(...)` does not wrap the function; it records it and hands it back unchanged, which is why `home()` still works as an ordinary function in a unit test. The work is in the table behind it: routes are stored by their **shape** (literal segments and holes), so `/users/{id}` and `/users/{uid}` collide even though the names differ, and each shape holds one handler per method.\n\nDispatch separates three outcomes that interview answers often blur. No pattern fits the path: `404`. Some pattern fits but not for this method: `405` with the methods that would work, which is the `Allow` header of HTTP. And when several patterns fit, a literal beats a parameter at the first segment where they differ, so `/users/me` is never swallowed by `/users/{id}` just because it was registered second. Mapping `ValueError` to `400` is a policy choice you should name: a framework usually has its own exception class for it."
+}

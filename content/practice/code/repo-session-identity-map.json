@@ -1,0 +1,68 @@
+{
+  "title": "Session: Identity Map and Change Tracking",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/27-repository-and-unit-of-work/README.md",
+  "description": "Write a session that returns the same object for the same id, notices which loaded objects you changed, and writes only those on flush.",
+  "related": [
+    {
+      "slug": "repo-user-collection-copies",
+      "why": "The repository this session would sit on."
+    },
+    {
+      "slug": "uow-bank-all-or-nothing",
+      "why": "The staging half of a unit of work."
+    }
+  ],
+  "statement": "Write `Session(store)`, a small unit of work with an identity map. `store` is a `dict` from a `str` id to a record `dict` (`TypeError` otherwise); the session works on **copies** and writes back only on `flush()`.\n\n- `get(id)`: the record for that id, or `None`. The first call copies the record out of the store; later calls return the **same object** (`is`). A record deleted in this session returns `None`.\n- `add(id, record)`: `id` is a non-empty `str` and `record` a `dict` (`ValueError`/`TypeError`). `ValueError` if the id already exists in the store or in the session (a record deleted but not yet flushed still counts as existing). Returns the record object the session now tracks, and later `get` returns that same object.\n- `delete(id)`: `KeyError` if no such record. Deleting a record that was only added in this session just forgets it. Otherwise it is removed from the store on flush.\n- `flush()`: write the session to the store and return `{\"inserted\": n, \"updated\": n, \"deleted\": n}`. Added records are inserted (copies), deleted ones removed, and a loaded record is **updated only if it now differs** from what was loaded. After a flush the session has nothing left to write, so a second `flush()` returns zeros. The store must hold copies: changing a tracked object after a flush does not change the store until the next flush.",
+  "starter": "import copy\n\n\nclass Session:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nstore = {\"a\": {\"n\": 1, \"tags\": []}, \"b\": {\"n\": 2, \"tags\": []}, \"c\": {\"n\": 3, \"tags\": []}, \"e\": {\"n\": 5, \"tags\": []}}\ns = Session(store)\na = s.get(\"a\")",
+    "assert a == {\"n\": 1, \"tags\": []} and s.get(\"a\") is a and a is not store[\"a\"] and s.get(\"zzz\") is None and s.get(\"zzz\") is None",
+    "assert s.flush() == {\"inserted\": 0, \"updated\": 0, \"deleted\": 0}",
+    "a[\"tags\"].append(\"x\")",
+    "assert store[\"a\"][\"tags\"] == []",
+    "b = s.get(\"b\")\nb[\"n\"] = 2",
+    "assert s.flush() == {\"inserted\": 0, \"updated\": 1, \"deleted\": 0}",
+    "assert store[\"a\"] == {\"n\": 1, \"tags\": [\"x\"]} and store[\"b\"] == {\"n\": 2, \"tags\": []}",
+    "assert s.flush() == {\"inserted\": 0, \"updated\": 0, \"deleted\": 0}",
+    "a[\"n\"] = 10",
+    "assert store[\"a\"][\"n\"] == 1",
+    "assert s.flush()[\"updated\"] == 1 and store[\"a\"][\"n\"] == 10",
+    "assert store[\"a\"] is not a and store[\"a\"][\"tags\"] is not a[\"tags\"]",
+    "a[\"tags\"].append(\"y\")",
+    "assert store[\"a\"][\"tags\"] == [\"x\"]",
+    "assert s.flush()[\"updated\"] == 1 and store[\"a\"][\"tags\"] == [\"x\", \"y\"]",
+    "new = s.add(\"d\", {\"n\": 4})",
+    "assert s.get(\"d\") is new and \"d\" not in store",
+    "new[\"n\"] = 40",
+    "assert s.flush() == {\"inserted\": 1, \"updated\": 0, \"deleted\": 0}",
+    "assert store[\"d\"] == {\"n\": 40} and store[\"d\"] is not new",
+    "new[\"n\"] = 41",
+    "assert s.flush() == {\"inserted\": 0, \"updated\": 1, \"deleted\": 0} and store[\"d\"][\"n\"] == 41",
+    "s.delete(\"c\")",
+    "assert s.get(\"c\") is None and \"c\" in store",
+    "assert raises(ValueError, s.add, \"c\", {\"n\": 9})",
+    "assert s.flush() == {\"inserted\": 0, \"updated\": 0, \"deleted\": 1} and \"c\" not in store and s.get(\"c\") is None",
+    "s.add(\"c\", {\"n\": 33})",
+    "assert raises(ValueError, s.add, \"c\", {\"n\": 34})",
+    "assert s.flush()[\"inserted\"] == 1 and store[\"c\"] == {\"n\": 33}",
+    "s.add(\"tmp\", {\"x\": 1})\ns.delete(\"tmp\")",
+    "assert s.get(\"tmp\") is None and s.flush() == {\"inserted\": 0, \"updated\": 0, \"deleted\": 0} and \"tmp\" not in store",
+    "loaded = s.get(\"b\")\nloaded[\"n\"] = 99\ns.delete(\"b\")",
+    "assert s.flush() == {\"inserted\": 0, \"updated\": 0, \"deleted\": 1} and \"b\" not in store",
+    "assert raises(ValueError, s.add, \"e\", {\"n\": 1}) and raises(ValueError, s.add, \"a\", {\"n\": 1}) and raises(ValueError, s.add, \"d\", {\"n\": 1})",
+    "assert raises(KeyError, s.delete, \"nope\") and raises(KeyError, s.delete, \"b\")",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, s.add, bad, {\"n\": 1}), bad\nfor bad in (\"x\", [], None, 5):\n    assert raises(TypeError, s.add, \"q\", bad), bad",
+    "assert raises(TypeError, Session, [(\"a\", {})]) and raises(TypeError, Session, None)",
+    "s2 = Session({\"p\": {\"v\": 1}})\ns2.add(\"m\", {\"v\": 1})\ns2.add(\"n\", {\"v\": 2})\ns2.get(\"p\")[\"v\"] = 5",
+    "assert s2.flush() == {\"inserted\": 2, \"updated\": 1, \"deleted\": 0}"
+  ],
+  "hints": [
+    "Keep two dicts: the live objects handed to callers, and a deep-copy snapshot taken when each was loaded.",
+    "In `flush`, handle deletes first, then inserts (snapshot them), then compare the rest with their snapshots.",
+    "A record that was added and deleted in the same session never reaches the store, so it must not count as a delete."
+  ],
+  "solution": "import copy\n\n\nclass Session:\n    def __init__(self, store):\n        if not isinstance(store, dict):\n            raise TypeError(\"store must be a dict\")\n        self._store = store\n        self._objs = {}\n        self._snap = {}\n        self._new = set()\n        self._deleted = set()\n\n    def get(self, key):\n        if key in self._deleted:\n            return None\n        if key in self._objs:\n            return self._objs[key]\n        if key in self._store:\n            obj = copy.deepcopy(self._store[key])\n            self._objs[key] = obj\n            self._snap[key] = copy.deepcopy(obj)\n            return obj\n        return None\n\n    def add(self, key, record):\n        if type(key) is not str or not key:\n            raise ValueError(\"id must be a non-empty string\")\n        if not isinstance(record, dict):\n            raise TypeError(\"record must be a dict\")\n        if key in self._objs or key in self._store:\n            raise ValueError(\"already exists: \" + key)\n        self._objs[key] = record\n        self._new.add(key)\n        return record\n\n    def delete(self, key):\n        if self.get(key) is None:\n            raise KeyError(key)\n        if key in self._new:\n            self._new.discard(key)\n            del self._objs[key]\n        else:\n            self._deleted.add(key)\n\n    def flush(self):\n        counts = {\"inserted\": 0, \"updated\": 0, \"deleted\": 0}\n        for key in sorted(self._deleted):\n            del self._store[key]\n            del self._objs[key]\n            del self._snap[key]\n            counts[\"deleted\"] += 1\n        self._deleted = set()\n        for key in sorted(self._new):\n            self._store[key] = copy.deepcopy(self._objs[key])\n            self._snap[key] = copy.deepcopy(self._objs[key])\n            counts[\"inserted\"] += 1\n        self._new = set()\n        for key, obj in self._objs.items():\n            if obj != self._snap[key]:\n                self._store[key] = copy.deepcopy(obj)\n                self._snap[key] = copy.deepcopy(obj)\n                counts[\"updated\"] += 1\n        return counts\n",
+  "explanation": "This is the heart of how an ORM session works, in forty lines. The **identity map** (`_objs`) guarantees that asking twice for the same row gives the same object, so two parts of a request cannot hold two different versions of one record. **Change tracking** is the snapshot: when a record is loaded the session keeps a deep copy, and `flush` compares each live object with its snapshot, so you never have to say \"save this one\"; mutating the object is enough.\n\nThe order inside `flush` matters. Deleted records leave the identity map first, so they are never compared as \"changed\", and inserted records get a snapshot immediately, so they are not counted again as updates in the same flush. The store receives **copies**, which is what makes the session a boundary: nothing you do to a tracked object reaches the store before `flush`. The cost to name in an interview is exactly this bookkeeping: memory for snapshots, and the surprise when someone forgets to flush."
+}

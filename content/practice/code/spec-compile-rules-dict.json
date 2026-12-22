@@ -1,0 +1,61 @@
+{
+  "title": "Specification: Compile a Rules Dictionary Into a Filter",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/28-null-object-and-specification/README.md",
+  "description": "Write compile_rules, which turns a plain dict such as {\"price\": {\"lt\": 10}, \"any\": [...], \"not\": {...}} into a function that tests an item.",
+  "related": [
+    {
+      "slug": "spec-combinators-short-circuit",
+      "why": "The Spec class this compiler could build on."
+    },
+    {
+      "slug": "lld-testable-feature-flags",
+      "why": "Rules you can switch and test."
+    }
+  ],
+  "statement": "Write `compile_rules(rules)`, which checks the rules once and returns a function `matches(item)` returning `True` or `False`.\n\n`rules` is a `dict` (`TypeError` otherwise). Every key is one of:\n\n- a **field name** whose value is a dict of conditions, `{operator: operand, ...}`; all of them must hold. Operators: `eq`, `ne`, `lt`, `le`, `gt`, `ge` (the usual comparisons), `in` (the item's value is in the operand, which must be a list, tuple or set), `contains` (the operand is in the item's value, for example a tag in a list or a word in a string);\n- `\"any\"`: a list of rule dicts; true when **at least one** matches (an empty list never matches);\n- `\"not\"`: one rule dict; true when it does **not** match.\n\nAll keys must hold together, so `{}` matches every item.\n\nRules for edge cases:\n\n- A condition on a field the item does not have is **false**, whatever the operator (so `ne` means \"present and different\").\n- A comparison between values that Python cannot compare (a `str` with an `int`) is false, not an error.\n- A bad rule is reported when compiling, not when matching: an unknown operator is `ValueError(\"unknown operator: foo\")`; `in` with an operand that is not a list, tuple or set is `ValueError`; a field's conditions that are not a dict, or `any` that is not a list of dicts, is `TypeError`.\n- `matches(item)` raises `TypeError` if the item is not a `dict`.\n\n**Example**\n\n```python\nm = compile_rules({\"price\": {\"lt\": 10}, \"tag\": {\"in\": [\"a\", \"b\"]}})\nm({\"price\": 5, \"tag\": \"a\"})    # True\nm({\"price\": 50, \"tag\": \"a\"})   # False\n```",
+  "starter": "import operator\n\n\ndef compile_rules(rules):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nm = compile_rules({\"price\": {\"lt\": 10}, \"tag\": {\"in\": [\"a\", \"b\"]}})",
+    "assert m({\"price\": 5, \"tag\": \"a\"}) is True and m({\"price\": 50, \"tag\": \"a\"}) is False and m({\"price\": 5, \"tag\": \"z\"}) is False and m({\"price\": 9.5, \"tag\": \"b\", \"extra\": 1}) is True",
+    "assert compile_rules({})({\"x\": 1}) is True and compile_rules({})({}) is True",
+    "item = {\"n\": 5}\nfor op, operand, expected in ((\"eq\", 5, True), (\"eq\", 6, False), (\"ne\", 5, False), (\"ne\", 6, True), (\"lt\", 5, False), (\"lt\", 6, True), (\"le\", 5, True), (\"le\", 4, False), (\"gt\", 5, False), (\"gt\", 4, True), (\"ge\", 5, True), (\"ge\", 6, False)):\n    assert compile_rules({\"n\": {op: operand}})(item) is expected, (op, operand)",
+    "assert compile_rules({\"n\": {\"gt\": 1, \"lt\": 10}})({\"n\": 5}) is True",
+    "assert compile_rules({\"n\": {\"gt\": 1, \"lt\": 10}})({\"n\": 10}) is False and compile_rules({\"n\": {\"gt\": 1, \"lt\": 10}})({\"n\": 1}) is False",
+    "assert compile_rules({\"a\": {\"eq\": 1}, \"b\": {\"eq\": 2}})({\"a\": 1, \"b\": 2}) is True",
+    "assert compile_rules({\"a\": {\"eq\": 1}, \"b\": {\"eq\": 2}})({\"a\": 1, \"b\": 3}) is False and compile_rules({\"a\": {\"eq\": 1}, \"b\": {\"eq\": 2}})({\"a\": 0, \"b\": 2}) is False",
+    "assert compile_rules({\"n\": {}})({}) is True",
+    "for ops in (\"ne\", \"eq\", \"lt\", \"in\", \"contains\"):\n    operand = [1] if ops == \"in\" else 1\n    assert compile_rules({\"missing\": {ops: operand}})({\"other\": 1}) is False, ops",
+    "assert compile_rules({\"s\": {\"lt\": 5}})({\"s\": \"abc\"}) is False and compile_rules({\"s\": {\"ge\": 5}})({\"s\": None}) is False",
+    "assert compile_rules({\"s\": {\"in\": [\"a\"]}})({\"s\": [\"a\"]}) is False",
+    "assert compile_rules({\"c\": {\"in\": (\"x\", \"y\")}})({\"c\": \"y\"}) is True and compile_rules({\"c\": {\"in\": {\"x\", \"y\"}}})({\"c\": \"x\"}) is True",
+    "assert compile_rules({\"c\": {\"in\": [None, \"x\"]}})({}) is False and compile_rules({\"c\": {\"in\": {\"a\"}}})({\"c\": [\"a\"]}) is False",
+    "assert compile_rules({\"c\": {\"in\": []}})({\"c\": \"x\"}) is False",
+    "assert compile_rules({\"tags\": {\"contains\": \"sale\"}})({\"tags\": [\"new\", \"sale\"]}) is True and compile_rules({\"tags\": {\"contains\": \"sale\"}})({\"tags\": [\"new\"]}) is False",
+    "assert compile_rules({\"name\": {\"contains\": \"nan\"}})({\"name\": \"banana\"}) is True and compile_rules({\"name\": {\"contains\": \"x\"}})({\"name\": \"banana\"}) is False",
+    "assert compile_rules({\"n\": {\"contains\": 1}})({\"n\": 5}) is False",
+    "anyr = compile_rules({\"any\": [{\"a\": {\"eq\": 1}}, {\"b\": {\"eq\": 2}}]})",
+    "assert anyr({\"a\": 1}) is True and anyr({\"b\": 2}) is True and anyr({\"a\": 0, \"b\": 0}) is False and anyr({}) is False",
+    "assert compile_rules({\"any\": []})({\"a\": 1}) is False",
+    "combined = compile_rules({\"k\": {\"eq\": \"x\"}, \"any\": [{\"a\": {\"eq\": 1}}, {\"b\": {\"eq\": 2}}]})",
+    "assert combined({\"k\": \"x\", \"b\": 2}) is True and combined({\"k\": \"y\", \"b\": 2}) is False and combined({\"k\": \"x\"}) is False",
+    "notr = compile_rules({\"not\": {\"a\": {\"eq\": 1}}})",
+    "assert notr({\"a\": 2}) is True and notr({\"a\": 1}) is False and notr({}) is True",
+    "assert compile_rules({\"not\": {}})({\"a\": 1}) is False",
+    "nested = compile_rules({\"price\": {\"lt\": 100}, \"not\": {\"any\": [{\"tag\": {\"eq\": \"old\"}}, {\"stock\": {\"eq\": 0}}]}})",
+    "assert nested({\"price\": 5, \"tag\": \"new\", \"stock\": 3}) is True and nested({\"price\": 5, \"tag\": \"old\", \"stock\": 3}) is False and nested({\"price\": 5, \"tag\": \"new\", \"stock\": 0}) is False and nested({\"price\": 500, \"tag\": \"new\", \"stock\": 3}) is False",
+    "for bad_rules in ({\"n\": {\"bogus\": 1}}, {\"n\": {\"eq\": 1, \"wat\": 2}}, {\"not\": {\"n\": {\"zzz\": 1}}}, {\"any\": [{\"n\": {\"zzz\": 1}}]}):\n    assert raises(ValueError, compile_rules, bad_rules), bad_rules\ntry:\n    compile_rules({\"n\": {\"foo\": 1}})\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"unknown operator: foo\", str(error)",
+    "assert raises(ValueError, compile_rules, {\"n\": {\"in\": 5}}) and raises(ValueError, compile_rules, {\"n\": {\"in\": \"abc\"}}) and raises(ValueError, compile_rules, {\"n\": {\"in\": None}})",
+    "for bad_rules in (None, [], \"x\", 5):\n    assert raises(TypeError, compile_rules, bad_rules), bad_rules",
+    "assert raises(TypeError, compile_rules, {\"n\": 5}) and raises(TypeError, compile_rules, {\"n\": [\"eq\", 1]}) and raises(TypeError, compile_rules, {\"any\": {\"a\": {\"eq\": 1}}}) and raises(TypeError, compile_rules, {\"any\": [5]}) and raises(TypeError, compile_rules, {\"any\": ({\"a\": {\"eq\": 1}},)}) and raises(TypeError, compile_rules, {\"not\": 5})",
+    "for bad_item in (None, [], \"x\", 5, ((\"a\", 1),)):\n    assert raises(TypeError, m, bad_item), bad_item"
+  ],
+  "hints": [
+    "Build one small function per condition with a helper, and collect them in a list; `matches` is `all(...)` over that list.",
+    "Check `field not in item` first and return `False`, then wrap the comparison in `try/except TypeError`.",
+    "Handle `any` and `not` by compiling the nested dicts recursively, at compile time."
+  ],
+  "solution": "import operator\n\n_COMPARE = {\"eq\": operator.eq, \"ne\": operator.ne, \"lt\": operator.lt, \"le\": operator.le, \"gt\": operator.gt, \"ge\": operator.ge}\n\n\ndef _condition(field, op, operand):\n    if op in _COMPARE:\n        compare = _COMPARE[op]\n\n        def check(item):\n            if field not in item:\n                return False\n            try:\n                return bool(compare(item[field], operand))\n            except TypeError:\n                return False\n    elif op == \"in\":\n        if not isinstance(operand, (list, tuple, set)):\n            raise ValueError(\"in needs a list, tuple or set\")\n\n        def check(item):\n            if field not in item:\n                return False\n            try:\n                return item[field] in operand\n            except TypeError:\n                return False\n    elif op == \"contains\":\n        def check(item):\n            if field not in item:\n                return False\n            try:\n                return operand in item[field]\n            except TypeError:\n                return False\n    else:\n        raise ValueError(\"unknown operator: \" + str(op))\n    return check\n\n\ndef compile_rules(rules):\n    if not isinstance(rules, dict):\n        raise TypeError(\"rules must be a dict\")\n    checks = []\n    for key, value in rules.items():\n        if key == \"any\":\n            if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):\n                raise TypeError(\"any needs a list of rule dicts\")\n            subs = [compile_rules(v) for v in value]\n            checks.append(lambda item, subs=subs: any(sub(item) for sub in subs))\n        elif key == \"not\":\n            sub = compile_rules(value)\n            checks.append(lambda item, sub=sub: not sub(item))\n        else:\n            if not isinstance(value, dict):\n                raise TypeError(\"conditions for \" + str(key) + \" must be a dict\")\n            for op, operand in value.items():\n                checks.append(_condition(key, op, operand))\n\n    def matches(item):\n        if not isinstance(item, dict):\n            raise TypeError(\"item must be a dict\")\n        return all(check(item) for check in checks)\n\n    return matches\n",
+  "explanation": "This is the step from a specification **class** to a specification **language**: the rule is data (it can come from JSON, a config file or a database row) and `compile_rules` turns it into a function once. Compiling first is the point of the exercise. A typo in an operator is reported when the rules are loaded, not at 3 a.m. when the first item that reaches that rule arrives, and the work of reading the dict is not repeated for every item.\n\nThe edge cases are decisions you should state out loud. A missing field makes every condition false, including `ne`, so that \"price is not 5\" cannot match an item that has no price at all. Incomparable values (`\"abc\" < 5`) are a failed condition rather than a crash, because a filter over messy data should not stop at the first odd row. `any` and `not` are the OR and NOT of the pattern, and `not` of an empty rule dict is false because the empty rule matches everything."
+}

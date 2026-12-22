@@ -1,0 +1,38 @@
+{
+  "title": "Comparison Drill: Name the Pattern From the One Reason",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/29-pattern-comparison-drills/README.md",
+  "description": "Write choose_pattern: from exactly one true reason (who chooses, who changes, what is added) return the pattern, and reject unclear or invented reasons.",
+  "related": [
+    {
+      "slug": "pattern-answer-five-beats",
+      "why": "How to say the answer in an interview."
+    },
+    {
+      "slug": "pattern-worth-it",
+      "why": "Deciding whether a pattern is worth using at all."
+    }
+  ],
+  "statement": "Patterns that look alike differ in **intent**. Write `choose_pattern(reasons)`, where `reasons` is a dict from a reason name to a `bool`, and return the name of the pattern the one true reason points to.\n\n| reason | pattern |\n|---|---|\n| `client_picks_algorithm` | `Strategy` |\n| `object_switches_itself` | `State` |\n| `adds_behaviour_same_interface` | `Decorator` |\n| `controls_access_same_interface` | `Proxy` |\n| `converts_one_interface_to_another` | `Adapter` |\n| `simplifies_many_classes` | `Facade` |\n| `notifies_many_listeners` | `Observer` |\n| `one_shared_instance` | `Singleton` |\n| `creates_without_naming_class` | `Factory Method` |\n| `builds_step_by_step` | `Builder` |\n\nRules:\n\n- `reasons` must be a `dict`, else `TypeError`. Reasons that are not listed may be left out (they count as `False`).\n- Every key must be in the table, else `ValueError(\"unknown reason: NAME\")`; every value must be a real `bool`, else `TypeError` (`1` and `\"yes\"` are not accepted).\n- Exactly one value must be `True`. With none, raise `ValueError(\"no reason given\")`. With several, raise `ValueError(\"several reasons: A, B\")` naming them **sorted**; two reasons usually mean the question needs one more sentence, not a guess.\n\n**Example**\n\n```python\nchoose_pattern({\"adds_behaviour_same_interface\": True})   # 'Decorator'\n```",
+  "starter": "PATTERNS = {}\n\n\ndef choose_pattern(reasons):\n    pass\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ntable = {\n    \"client_picks_algorithm\": \"Strategy\",\n    \"object_switches_itself\": \"State\",\n    \"adds_behaviour_same_interface\": \"Decorator\",\n    \"controls_access_same_interface\": \"Proxy\",\n    \"converts_one_interface_to_another\": \"Adapter\",\n    \"simplifies_many_classes\": \"Facade\",\n    \"notifies_many_listeners\": \"Observer\",\n    \"one_shared_instance\": \"Singleton\",\n    \"creates_without_naming_class\": \"Factory Method\",\n    \"builds_step_by_step\": \"Builder\",\n}\nfor reason, pattern in table.items():\n    assert choose_pattern({reason: True}) == pattern, reason\n    others = {other: False for other in table if other != reason}\n    assert choose_pattern({**others, reason: True}) == pattern, reason\ndef message(reasons):\n    try:\n        choose_pattern(reasons)\n    except ValueError as error:\n        return str(error)\n    return None",
+    "assert message({}) == \"no reason given\"",
+    "assert message({\"client_picks_algorithm\": False, \"object_switches_itself\": False}) == \"no reason given\"",
+    "assert message({\"object_switches_itself\": True, \"client_picks_algorithm\": True}) == \"several reasons: client_picks_algorithm, object_switches_itself\"",
+    "assert message({\"simplifies_many_classes\": True, \"builds_step_by_step\": True, \"adds_behaviour_same_interface\": True}) == \"several reasons: adds_behaviour_same_interface, builds_step_by_step, simplifies_many_classes\"",
+    "assert message({\"controls_access_same_interface\": True, \"adds_behaviour_same_interface\": True, \"one_shared_instance\": False}) == \"several reasons: adds_behaviour_same_interface, controls_access_same_interface\"",
+    "assert message({\"made_up\": True}) == \"unknown reason: made_up\"",
+    "assert message({\"made_up\": False}) == \"unknown reason: made_up\"",
+    "assert message({\"client_picks_algorithm\": True, \"made_up\": False}) == \"unknown reason: made_up\"",
+    "for bad in (1, \"yes\", None, 0, [True]):\n    assert raises(TypeError, choose_pattern, {\"client_picks_algorithm\": bad}), bad\n    assert raises(TypeError, choose_pattern, {\"one_shared_instance\": True, \"builds_step_by_step\": bad}), bad\nfor bad in (None, [], \"client_picks_algorithm\", 5, ((\"a\", True),)):\n    assert raises(TypeError, choose_pattern, bad), bad"
+  ],
+  "hints": [
+    "Validate every key and every value first, then collect the names that are `True` with a sorted list comprehension.",
+    "`type(value) is not bool` rejects `1`, `0` and strings.",
+    "Report unknown keys even when their value is `False`."
+  ],
+  "solution": "PATTERNS = {\n    \"client_picks_algorithm\": \"Strategy\",\n    \"object_switches_itself\": \"State\",\n    \"adds_behaviour_same_interface\": \"Decorator\",\n    \"controls_access_same_interface\": \"Proxy\",\n    \"converts_one_interface_to_another\": \"Adapter\",\n    \"simplifies_many_classes\": \"Facade\",\n    \"notifies_many_listeners\": \"Observer\",\n    \"one_shared_instance\": \"Singleton\",\n    \"creates_without_naming_class\": \"Factory Method\",\n    \"builds_step_by_step\": \"Builder\",\n}\n\n\ndef choose_pattern(reasons):\n    if not isinstance(reasons, dict):\n        raise TypeError(\"reasons must be a dict\")\n    for name, value in reasons.items():\n        if name not in PATTERNS:\n            raise ValueError(\"unknown reason: \" + str(name))\n        if type(value) is not bool:\n            raise TypeError(\"every reason must be True or False\")\n    chosen = sorted(name for name, value in reasons.items() if value)\n    if not chosen:\n        raise ValueError(\"no reason given\")\n    if len(chosen) > 1:\n        raise ValueError(\"several reasons: \" + \", \".join(chosen))\n    return PATTERNS[chosen[0]]\n",
+  "explanation": "Comparison questions in interviews are almost never about the code; they are about the **one sentence that separates two look-alikes**. A decorator and a proxy have the same shape, so the table keys are written as reasons (`adds_behaviour_same_interface` against `controls_access_same_interface`), not as shapes. If two reasons are both true, the honest answer is not a pick: it is \"which of these is the actual intent?\", and the function says so by naming both, sorted so the message is stable.\n\nThe validation is part of the drill too: a misspelt reason must be an error rather than a silent `False`, otherwise `{\"adds_behavior_same_interface\": True}` would quietly report \"no reason\", and `1` or `\"yes\"` in place of `True` would be accepted by a loose truthiness check."
+}

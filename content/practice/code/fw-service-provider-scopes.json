@@ -1,0 +1,72 @@
+{
+  "title": "Framework Patterns: Singleton, Scoped and Transient Services",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/30-patterns-inside-aspnet-core-and-python/README.md",
+  "description": "Write a service provider with three lifetimes and per-request scopes, forbid a singleton from capturing a scoped service, and dispose things in reverse order.",
+  "related": [
+    {
+      "slug": "lifetime-container",
+      "why": "Another container, about lifetimes."
+    },
+    {
+      "slug": "di-container-lifetimes-cycles",
+      "why": "A container with cycle detection."
+    }
+  ],
+  "statement": "Write `ServiceProvider`, the container behind ASP.NET Core's `AddSingleton`, `AddScoped` and `AddTransient`.\n\nRegistration (each returns the provider): `add_singleton(name, factory)`, `add_scoped(name, factory)`, `add_transient(name, factory)`. `name` must be a non-empty `str` (`ValueError`), `factory` callable (`TypeError`), and a name can be registered only once (`ValueError`). A factory is called as `factory(resolver)`; it gets its own parts with `resolver.get(\"other\")`.\n\n- `provider.get(name)` resolves from the **root**; `provider.create_scope()` returns a `Scope` with its own `get(name)` (and `dispose()`).\n- **Singleton**: built once, the same object from the root and every scope. Its factory always receives the **root** provider as the resolver.\n- **Scoped**: built once **per scope**; two scopes get different objects. Asking for it from the root raises `ValueError(\"scoped service 'NAME' needs a scope\")`. Because singletons are built from the root, a singleton that asks for a scoped service gets that same error (no captive dependencies).\n- **Transient**: built on every `get`. In a scope its factory receives the scope, from the root it receives the root.\n- An unknown name is a `KeyError`.\n- **Disposal**: an object with a callable `dispose` attribute, created by a scope (scoped and transient ones), is disposed when `scope.dispose()` runs, **newest first**, each exactly once (calling `dispose()` on the scope again does nothing). Singletons, and transients made at the root, are disposed by `provider.dispose()` the same way. After disposing, `get` raises `RuntimeError(\"scope disposed\")` (scope) or `RuntimeError(\"provider disposed\")` (provider), and `create_scope()` on a disposed provider raises the provider error. Disposing a provider does not dispose scopes.",
+  "starter": "class Scope:\n    ...\n\n\nclass ServiceProvider:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef message(call, *args):\n    try:\n        call(*args)\n    except Exception as error:\n        return type(error).__name__ + \": \" + str(error)\n    return None\nevents = []\nclass Thing:\n    count = 0\n    def __init__(self, name, *parts):\n        Thing.count += 1\n        self.name, self.parts = name, parts\n    def dispose(self):\n        events.append(\"dispose \" + self.name)\nclass Plain:\n    pass\nsp = ServiceProvider()",
+    "assert sp.add_singleton(\"config\", lambda r: Thing(\"config\")) is sp",
+    "sp.add_scoped(\"db\", lambda r: Thing(\"db\", r.get(\"config\")))\nsp.add_transient(\"mailer\", lambda r: Thing(\"mailer\", r.get(\"db\")))\nsp.add_transient(\"plain\", lambda r: Plain())",
+    "assert sp.get(\"config\") is sp.get(\"config\")",
+    "s1, s2 = sp.create_scope(), sp.create_scope()",
+    "assert isinstance(s1, Scope) and s1.get(\"config\") is sp.get(\"config\") and s2.get(\"config\") is sp.get(\"config\")",
+    "assert s1.get(\"db\") is s1.get(\"db\") and s1.get(\"db\") is not s2.get(\"db\")",
+    "assert s1.get(\"db\").parts[0] is sp.get(\"config\")",
+    "assert s1.get(\"mailer\") is not s1.get(\"mailer\")",
+    "assert s1.get(\"mailer\").parts[0] is s1.get(\"db\") and s2.get(\"mailer\").parts[0] is s2.get(\"db\")",
+    "assert s1.get(\"mailer\").parts[0] is not s2.get(\"db\")",
+    "assert message(sp.get, \"db\") == \"ValueError: scoped service 'db' needs a scope\"",
+    "assert raises(ValueError, sp.get, \"mailer\") and message(sp.get, \"mailer\") == \"ValueError: scoped service 'db' needs a scope\"",
+    "assert raises(KeyError, sp.get, \"nope\") and raises(KeyError, s1.get, \"nope\")",
+    "assert sp.get(\"plain\") is not sp.get(\"plain\")",
+    "captive = ServiceProvider()\ncaptive.add_scoped(\"db\", lambda r: Thing(\"db\"))\ncaptive.add_singleton(\"cache\", lambda r: Thing(\"cache\", r.get(\"db\")))\ncs = captive.create_scope()",
+    "assert message(cs.get, \"cache\") == \"ValueError: scoped service 'db' needs a scope\"",
+    "assert message(captive.get, \"cache\") == \"ValueError: scoped service 'db' needs a scope\"",
+    "captive.add_singleton(\"fine\", lambda r: Plain())",
+    "assert cs.get(\"fine\") is captive.get(\"fine\")",
+    "sp2 = ServiceProvider()\nevents.clear()\nsp2.add_singleton(\"s\", lambda r: Thing(\"s\"))\nsp2.add_scoped(\"a\", lambda r: Thing(\"a\"))\nsp2.add_scoped(\"b\", lambda r: Thing(\"b\", r.get(\"a\")))\nsp2.add_transient(\"t\", lambda r: Thing(\"t\"))\nsp2.add_scoped(\"plain\", lambda r: Plain())\nsp2.add_scoped(\"blank\", lambda r: object())\nsp2.add_scoped(\"brokendispose\", lambda r: type(\"X\", (), {\"dispose\": 5})())\nscope = sp2.create_scope()\nscope.get(\"b\")\nscope.get(\"t\")\nscope.get(\"plain\")\nscope.get(\"blank\")\nscope.get(\"brokendispose\")\nscope.get(\"a\")\nscope.get(\"t\")",
+    "assert events == []",
+    "scope.dispose()",
+    "assert events == [\"dispose t\", \"dispose t\", \"dispose b\", \"dispose a\"]",
+    "scope.dispose()",
+    "assert len(events) == 4",
+    "assert message(scope.get, \"a\") == \"RuntimeError: scope disposed\" and message(scope.get, \"nope\") == \"RuntimeError: scope disposed\"",
+    "other = sp2.create_scope()\nother.get(\"a\")",
+    "assert events == [\"dispose t\", \"dispose t\", \"dispose b\", \"dispose a\"]",
+    "events.clear()\nsp3 = ServiceProvider()\nsp3.add_singleton(\"one\", lambda r: Thing(\"one\"))\nsp3.add_singleton(\"two\", lambda r: Thing(\"two\", r.get(\"one\")))\nsp3.add_transient(\"rt\", lambda r: Thing(\"rt\"))\nsp3.add_scoped(\"sc\", lambda r: Thing(\"sc\"))\nsp3.get(\"two\")\nsp3.get(\"rt\")\nlive_scope = sp3.create_scope()\nlive_scope.get(\"sc\")",
+    "assert events == []",
+    "sp3.dispose()",
+    "assert events == [\"dispose rt\", \"dispose two\", \"dispose one\"]",
+    "sp3.dispose()",
+    "assert len(events) == 3",
+    "assert message(sp3.get, \"one\") == \"RuntimeError: provider disposed\" and message(sp3.create_scope) == \"RuntimeError: provider disposed\"",
+    "live_scope.dispose()",
+    "assert events[-1] == \"dispose sc\" and len(events) == 4",
+    "Thing.count = 0\nsp4 = ServiceProvider()\nsp4.add_singleton(\"lazy\", lambda r: Thing(\"lazy\"))",
+    "assert Thing.count == 0",
+    "sp4.get(\"lazy\")\nsp4.get(\"lazy\")\nsp4.create_scope().get(\"lazy\")",
+    "assert Thing.count == 1",
+    "dup = ServiceProvider()\ndup.add_transient(\"x\", lambda r: 1)\nfor adder in (dup.add_singleton, dup.add_scoped, dup.add_transient):\n    assert raises(ValueError, adder, \"x\", lambda r: 2)\n    assert raises(ValueError, adder, \"\", lambda r: 2) and raises(ValueError, adder, 5, lambda r: 2) and raises(ValueError, adder, None, lambda r: 2)\n    assert raises(TypeError, adder, \"y\", \"factory\") and raises(TypeError, adder, \"y\", None)",
+    "assert dup.get(\"x\") == 1 and raises(KeyError, dup.get, \"y\")"
+  ],
+  "hints": [
+    "Keep one `_resolve(name, scope)` that branches on the lifetime; `scope is None` means \"from the root\".",
+    "Pass the root provider to singleton factories, never the scope, and the scoped check does the rest.",
+    "Dispose in reverse creation order and empty the list while doing it."
+  ],
+  "solution": "class Scope:\n    def __init__(self, provider):\n        self._provider = provider\n        self._instances = {}\n        self._disposables = []\n        self._disposed = False\n\n    def get(self, name):\n        if self._disposed:\n            raise RuntimeError(\"scope disposed\")\n        return self._provider._resolve(name, self)\n\n    def dispose(self):\n        if self._disposed:\n            return\n        self._disposed = True\n        _dispose_all(self._disposables)\n\n\ndef _track(disposables, obj):\n    if callable(getattr(obj, \"dispose\", None)):\n        disposables.append(obj)\n\n\ndef _dispose_all(disposables):\n    items = list(reversed(disposables))\n    del disposables[:]\n    for obj in items:\n        obj.dispose()\n\n\nclass ServiceProvider:\n    def __init__(self):\n        self._registry = {}\n        self._singletons = {}\n        self._disposables = []\n        self._disposed = False\n\n    def _add(self, name, factory, lifetime):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        if not callable(factory):\n            raise TypeError(\"factory must be callable\")\n        if name in self._registry:\n            raise ValueError(\"already registered: \" + name)\n        self._registry[name] = (factory, lifetime)\n        return self\n\n    def add_singleton(self, name, factory):\n        return self._add(name, factory, \"singleton\")\n\n    def add_scoped(self, name, factory):\n        return self._add(name, factory, \"scoped\")\n\n    def add_transient(self, name, factory):\n        return self._add(name, factory, \"transient\")\n\n    def get(self, name):\n        return self._resolve(name, None)\n\n    def create_scope(self):\n        if self._disposed:\n            raise RuntimeError(\"provider disposed\")\n        return Scope(self)\n\n    def dispose(self):\n        if self._disposed:\n            return\n        self._disposed = True\n        _dispose_all(self._disposables)\n\n    def _resolve(self, name, scope):\n        if scope is None and self._disposed:\n            raise RuntimeError(\"provider disposed\")\n        if name not in self._registry:\n            raise KeyError(name)\n        factory, lifetime = self._registry[name]\n        if lifetime == \"singleton\":\n            if name not in self._singletons:\n                obj = factory(self)\n                self._singletons[name] = obj\n                _track(self._disposables, obj)\n            return self._singletons[name]\n        if lifetime == \"scoped\":\n            if scope is None:\n                raise ValueError(\"scoped service '\" + name + \"' needs a scope\")\n            if name not in scope._instances:\n                obj = factory(scope)\n                scope._instances[name] = obj\n                _track(scope._disposables, obj)\n            return scope._instances[name]\n        obj = factory(scope if scope is not None else self)\n        _track(scope._disposables if scope is not None else self._disposables, obj)\n        return obj\n",
+  "explanation": "The three lifetimes are three answers to \"how long may this object be shared?\". A singleton lives as long as the provider, a scoped service as long as one request, a transient not at all. The rule that catches people is the **captive dependency**: a singleton that holds a scoped service keeps a request's object alive for the life of the process, and shares it between users. The solution trick is small: singletons are built from the **root**, which has no scope, so asking for a scoped service from inside a singleton fails with the same error as asking from the root, and no extra rule is needed.\n\nDisposal follows the same ownership idea: whoever created the object disposes it, newest first (a service may use the ones built before it, so it must go before them). The `_dispose_all` helper empties the list as it goes, which also makes a second `dispose()` harmless. This is the part of a DI container that ASP.NET Core does for you and Python frameworks usually leave to you, which is a good thing to say when asked how the two compare."
+}

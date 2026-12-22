@@ -578,7 +578,13 @@ Builder: it collects configuration, services and logging step by step and `Build
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Framework Patterns: A Middleware Pipeline With next()](/practice/code/fw-middleware-next-pipeline/):** middleware that can short-circuit, change the request and see the response.
+- **[Framework Patterns: Singleton, Scoped and Transient Services](/practice/code/fw-service-provider-scopes/):** three lifetimes, per-request scopes, no captive dependencies, reverse disposal.
+- **[Framework Patterns: A Router Built With Decorators](/practice/code/fw-route-decorator-router/):** route decorator, {param} segments, specific paths first, 404 and 405.
+
+More practice on the same ideas:
 
 - **[Design Pattern: Middleware Chain of Responsibility](/practice/code/python-pattern-chain-middleware/):** build the middleware chain.
 - **[Request Middleware Pipeline](/practice/code/lld-request-middleware/):** a request pipeline.

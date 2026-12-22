@@ -1,0 +1,70 @@
+{
+  "title": "DI: A Rate Limiter You Can Test Without Waiting",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control/README.md",
+  "description": "Write a sliding-window rate limiter that receives its clock as a parameter, so the tests move time by hand.",
+  "related": [
+    {
+      "slug": "static-injected-clock",
+      "why": "The same idea: time comes in through the constructor."
+    },
+    {
+      "slug": "lld-testable-order-service",
+      "why": "Making a hard-wired service injectable."
+    }
+  ],
+  "statement": "Write `RateLimiter(clock, limit, window)`.\n\n- `clock` is a callable returning the current time as a number (a `TypeError` if it is not callable); `limit` and `window` must be `int` greater than 0 (`ValueError`; `bool` is not accepted). The limiter never reads real time: it only calls `clock()`, and only inside `allow` and `remaining`.\n- `allow(key)`: `key` must be a non-empty `str` (`ValueError`). Look at `now = clock()`. Requests made at a time `t` with `t <= now - window` no longer count. If fewer than `limit` requests still count for this key, record `now` and return `True`; otherwise return `False` and record nothing (a refused request does not extend the wait).\n- `remaining(key)`: how many more requests the key could make right now (`limit` minus the ones that still count). It records nothing.\n- Keys are independent of each other.\n\n**Example**\n\n```python\nnow = [0]\nrl = RateLimiter(lambda: now[0], 2, 10)\nrl.allow(\"u\"), rl.allow(\"u\"), rl.allow(\"u\")   # True, True, False\nnow[0] = 10\nrl.allow(\"u\")                                  # True: the request at t=0 has aged out\n```",
+  "starter": "class RateLimiter:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nnow = [0]\nrl = RateLimiter(lambda: now[0], 2, 10)",
+    "assert [rl.allow(\"u\"), rl.allow(\"u\"), rl.allow(\"u\")] == [True, True, False]",
+    "now[0] = 9",
+    "assert rl.allow(\"u\") is False",
+    "now[0] = 10",
+    "assert [rl.allow(\"u\"), rl.allow(\"u\"), rl.allow(\"u\")] == [True, True, False]",
+    "now[0] = 19",
+    "assert rl.allow(\"u\") is False",
+    "now[0] = 20",
+    "assert rl.allow(\"u\") is True",
+    "now[0] = 0\nrl2 = RateLimiter(lambda: now[0], 1, 5)",
+    "assert rl2.allow(\"a\") is True and rl2.allow(\"b\") is True",
+    "now[0] = 4",
+    "assert rl2.allow(\"a\") is False and rl2.allow(\"b\") is False",
+    "now[0] = 5",
+    "assert rl2.allow(\"a\") is True and rl2.allow(\"b\") is True",
+    "now[0] = 0\nrl3 = RateLimiter(lambda: now[0], 1, 10)",
+    "assert rl3.allow(\"k\") is True",
+    "now[0] = 5",
+    "assert rl3.allow(\"k\") is False",
+    "now[0] = 10",
+    "assert rl3.allow(\"k\") is True",
+    "now[0] = 100\nrl4 = RateLimiter(lambda: now[0], 3, 60)",
+    "assert rl4.remaining(\"x\") == 3",
+    "rl4.allow(\"x\")",
+    "assert rl4.remaining(\"x\") == 2 and rl4.remaining(\"x\") == 2 and rl4.remaining(\"y\") == 3",
+    "now[0] = 130\nrl4.allow(\"x\")\nrl4.allow(\"x\")",
+    "assert rl4.remaining(\"x\") == 0",
+    "now[0] = 160",
+    "assert rl4.remaining(\"x\") == 1",
+    "now[0] = 190",
+    "assert rl4.remaining(\"x\") == 3",
+    "calls = []\ndef counting():\n    calls.append(1)\n    return 0\nrl5 = RateLimiter(counting, 1, 1)",
+    "assert calls == []",
+    "rl5.allow(\"a\")",
+    "assert len(calls) == 1",
+    "rl5.remaining(\"a\")",
+    "assert len(calls) == 2",
+    "rl6 = RateLimiter(lambda: 0.5, 1, 1)",
+    "assert rl6.allow(\"a\") is True and rl6.allow(\"a\") is False",
+    "assert raises(TypeError, RateLimiter, 5, 1, 1) and raises(TypeError, RateLimiter, None, 1, 1)",
+    "for bad in (0, -1, 1.5, \"2\", None, True):\n    assert raises(ValueError, RateLimiter, lambda: 0, bad, 1), bad\n    assert raises(ValueError, RateLimiter, lambda: 0, 1, bad), bad\nr = RateLimiter(lambda: 0, 1, 1)\nfor bad in (\"\", 5, None, (\"a\",)):\n    assert raises(ValueError, r.allow, bad), bad\n    assert raises(ValueError, r.remaining, bad), bad"
+  ],
+  "hints": [
+    "Keep a list of accepted timestamps per key and drop the ones with `t <= now - window` before counting.",
+    "Call `clock()` once per `allow` or `remaining`, never in the constructor.",
+    "Only append `now` when the request is accepted."
+  ],
+  "solution": "class RateLimiter:\n    def __init__(self, clock, limit, window):\n        if not callable(clock):\n            raise TypeError(\"clock must be callable\")\n        for value in (limit, window):\n            if type(value) is not int or value <= 0:\n                raise ValueError(\"limit and window must be positive integers\")\n        self._clock = clock\n        self._limit = limit\n        self._window = window\n        self._seen = {}\n\n    def _live(self, key):\n        if type(key) is not str or not key:\n            raise ValueError(\"key must be a non-empty string\")\n        now = self._clock()\n        live = [t for t in self._seen.get(key, []) if t > now - self._window]\n        self._seen[key] = live\n        return now, live\n\n    def allow(self, key):\n        now, live = self._live(key)\n        if len(live) >= self._limit:\n            return False\n        live.append(now)\n        return True\n\n    def remaining(self, key):\n        return self._limit - len(self._live(key)[1])\n",
+  "explanation": "The limiter has one dependency that makes it hard to test: **time**. If it called `time.time()` itself, every test would need `sleep`, or would be flaky on a slow machine. Taking `clock` as a constructor argument is dependency injection in its smallest form, and it is also inversion of control: the test, not the class, decides what \"now\" is.\n\nThe behaviour to get exactly right is the edge of the window. A request made at `t` stops counting when `now - window >= t`, which is why the test moves the clock to exactly 10 and expects a fresh request to pass. The other trap is recording refused requests: if a refused call were stored, a client that keeps retrying would never recover. The injected clock lets all of this be checked in microseconds."
+}

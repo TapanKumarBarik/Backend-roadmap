@@ -1,0 +1,70 @@
+{
+  "title": "Framework Patterns: A Middleware Pipeline With next()",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/30-patterns-inside-aspnet-core-and-python/README.md",
+  "description": "Write a pipeline where each middleware receives the request and a next function, can short-circuit, can change the request, and sees what comes back.",
+  "related": [
+    {
+      "slug": "lld-request-middleware",
+      "why": "A request pipeline of a different shape."
+    },
+    {
+      "slug": "python-pattern-chain-middleware",
+      "why": "The chain of responsibility behind it."
+    }
+  ],
+  "statement": "Write `Pipeline`, the middleware idea of ASP.NET Core in a few lines.\n\n- `use(middleware)`: add a middleware to the end of the pipeline and return the pipeline so calls chain. A middleware is a callable `middleware(request, next_)`; anything not callable is a `TypeError`.\n- `run(request, endpoint)`: `endpoint` is a callable `endpoint(request)` (`TypeError` if not). The middlewares run **in the order they were added**; each decides what to do by calling `next_(new_request)`, which runs the rest of the chain and returns its result, so a middleware can change the request it passes on, act **after** `next_` returns, change the response, or **not call** `next_` at all (the rest, including the endpoint, is then skipped). The value `run` returns is whatever the first middleware returns (or the endpoint's result when there are no middlewares).\n- Calling `next_` a second time inside the same middleware raises `RuntimeError(\"next called twice\")`.\n- An exception raised anywhere inside reaches the middlewares around it, which may catch it (an error-handling middleware) or let it pass.\n- Each `run` is independent: the same pipeline can be run again and again, a middleware added later takes part in later runs only, and one run's `next_` state never affects another's.",
+  "starter": "class Pipeline:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\ndef tag(name):\n    def mw(request, next_):\n        log.append(name + \":in\")\n        response = next_(request)\n        log.append(name + \":out\")\n        return response\n    return mw\ndef endpoint(request):\n    log.append(\"endpoint\")\n    return \"hello \" + request[\"user\"]\np = Pipeline()",
+    "assert p.use(tag(\"a\")) is p",
+    "p.use(tag(\"b\")).use(tag(\"c\"))",
+    "assert p.run({\"user\": \"ann\"}, endpoint) == \"hello ann\"",
+    "assert log == [\"a:in\", \"b:in\", \"c:in\", \"endpoint\", \"c:out\", \"b:out\", \"a:out\"]",
+    "assert Pipeline().run({\"user\": \"bob\"}, endpoint) == \"hello bob\"",
+    "def auth(request, next_):\n    if not request.get(\"token\"):\n        return \"401\"\n    return next_(request)\nlog.clear()\nguarded = Pipeline().use(tag(\"a\")).use(auth).use(tag(\"c\"))",
+    "assert guarded.run({\"user\": \"ann\"}, endpoint) == \"401\" and log == [\"a:in\", \"a:out\"]",
+    "log.clear()",
+    "assert guarded.run({\"user\": \"ann\", \"token\": \"t\"}, endpoint) == \"hello ann\" and log == [\"a:in\", \"c:in\", \"endpoint\", \"c:out\", \"a:out\"]",
+    "def add_role(request, next_):\n    return next_({**request, \"role\": \"admin\"})\ndef show_role(request, next_):\n    return next_(request) + \"/\" + request.get(\"role\", \"none\")\nseen = []\ndef spy(request):\n    seen.append(dict(request))\n    return \"ok\"\noriginal = {\"user\": \"x\"}",
+    "assert Pipeline().use(show_role).use(add_role).run(original, spy) == \"ok/none\"",
+    "assert seen == [{\"user\": \"x\", \"role\": \"admin\"}] and original == {\"user\": \"x\"}",
+    "def shout(request, next_):\n    return next_(request).upper()\ndef exclaim(request, next_):\n    return next_(request) + \"!\"",
+    "assert Pipeline().use(shout).use(exclaim).run({\"user\": \"ann\"}, endpoint) == \"HELLO ANN!\"",
+    "def suffix(text):\n    return lambda request, next_: next_(request) + text",
+    "assert Pipeline().use(suffix(\"1\")).use(suffix(\"2\")).run({}, lambda r: \"x\") == \"x21\"",
+    "assert Pipeline().use(suffix(\"2\")).use(suffix(\"1\")).run({}, lambda r: \"x\") == \"x12\"",
+    "def reader(request, next_):\n    return request.get(\"role\", \"none\")",
+    "assert Pipeline().use(add_role).use(reader).run({\"user\": \"x\"}, spy) == \"admin\"",
+    "assert Pipeline().use(add_role).use(add_role).use(reader).run({}, spy) == \"admin\"",
+    "def greedy(request, next_):\n    next_(request)\n    return next_(request)",
+    "assert raises(RuntimeError, Pipeline().use(greedy).run, {\"user\": \"a\"}, endpoint)",
+    "try:\n    Pipeline().use(greedy).run({\"user\": \"a\"}, endpoint)\nexcept RuntimeError as error:\n    assert str(error) == \"next called twice\"\ndef handler(request, next_):\n    try:\n        return next_(request)\n    except KeyError as error:\n        return \"500 missing \" + error.args[0]",
+    "assert Pipeline().use(handler).run({}, endpoint) == \"500 missing user\"",
+    "assert raises(KeyError, Pipeline().use(tag(\"a\")).run, {}, endpoint)",
+    "log.clear()",
+    "assert raises(KeyError, Pipeline().use(tag(\"a\")).run, {}, endpoint) and log == [\"a:in\", \"endpoint\"]",
+    "def bad(request, next_):\n    raise ValueError(\"middleware broke\")\nlog.clear()",
+    "assert raises(ValueError, Pipeline().use(handler).use(bad).run, {\"user\": \"a\"}, endpoint) and log == []",
+    "count = []\ndef counting(request, next_):\n    count.append(1)\n    return next_(request)\nshared = Pipeline().use(counting)",
+    "assert shared.run({\"user\": \"a\"}, endpoint) == \"hello a\" and shared.run({\"user\": \"b\"}, endpoint) == \"hello b\" and len(count) == 2",
+    "shared.use(shout)",
+    "assert shared.run({\"user\": \"c\"}, endpoint) == \"HELLO C\" and len(count) == 3",
+    "def reenter(request, next_):\n    first = next_(request)\n    return first\nruns = Pipeline().use(reenter)",
+    "assert runs.run({\"user\": \"a\"}, endpoint) == \"hello a\" and runs.run({\"user\": \"a\"}, endpoint) == \"hello a\"",
+    "late = Pipeline().use(counting)\ndef adds_during_run(request, next_):\n    late.use(shout)\n    return next_(request)\nlate.use(adds_during_run)",
+    "assert late.run({\"user\": \"a\"}, endpoint) == \"hello a\"",
+    "assert late.run({\"user\": \"a\"}, endpoint) == \"HELLO A\"",
+    "assert raises(TypeError, Pipeline().use, 5) and raises(TypeError, Pipeline().use, None) and raises(TypeError, Pipeline().use, \"mw\")",
+    "assert raises(TypeError, Pipeline().use(auth).run, {}, None) and raises(TypeError, Pipeline().use(auth).run, {}, \"endpoint\")",
+    "assert raises(TypeError, Pipeline().run, {\"user\": \"a\"}, \"endpoint\") and raises(TypeError, Pipeline().run, {\"user\": \"a\"}, None)"
+  ],
+  "hints": [
+    "Write one recursive `dispatch(index, request)` that returns `endpoint(request)` when the index is past the end.",
+    "Create the `called` flag inside `dispatch`, so each middleware invocation has its own.",
+    "Copy the middleware list at the start of `run`."
+  ],
+  "solution": "class Pipeline:\n    def __init__(self):\n        self._middlewares = []\n\n    def use(self, middleware):\n        if not callable(middleware):\n            raise TypeError(\"a middleware must be callable\")\n        self._middlewares.append(middleware)\n        return self\n\n    def run(self, request, endpoint):\n        if not callable(endpoint):\n            raise TypeError(\"endpoint must be callable\")\n        chain = list(self._middlewares)\n\n        def dispatch(index, current):\n            if index == len(chain):\n                return endpoint(current)\n            called = []\n\n            def next_(new_request):\n                if called:\n                    raise RuntimeError(\"next called twice\")\n                called.append(True)\n                return dispatch(index + 1, new_request)\n\n            return chain[index](current, next_)\n\n        return dispatch(0, request)\n",
+  "explanation": "This is **chain of responsibility** with one twist that makes middleware useful: each link receives `next_` as a function, so the code before the call runs on the way in and the code after it runs on the way out, like layers of an onion. That single shape gives you authentication (return early), request rewriting (pass a changed request), response shaping (change the return value) and error handling (a `try` around `next_`) without the framework knowing any of them.\n\nDetails worth stating: the chain is **copied at the start of `run`**, so a middleware that registers another one mid-request cannot change the request that is already running; the \"called\" flag lives inside each dispatch step, so two requests never share it; and a second `next_` call is an error because running the rest of the chain twice would repeat side effects such as a database write. ASP.NET Core raises the same kind of error for the same reason."
+}

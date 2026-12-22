@@ -1,0 +1,65 @@
+{
+  "title": "Unit of Work: Transfers That Apply Together or Not at All",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/27-repository-and-unit-of-work/README.md",
+  "description": "Stage account operations, validate the whole batch on commit against a working copy, and leave the store untouched when any step fails.",
+  "related": [
+    {
+      "slug": "lld-kv-transactions",
+      "why": "Commit and rollback on a key-value store."
+    },
+    {
+      "slug": "lld-idempotency-store",
+      "why": "A store that must not apply the same change twice."
+    }
+  ],
+  "statement": "Write `UnitOfWork(store)` where `store` is a `dict` from account name to an `int` balance (`TypeError` if it is not a dict).\n\nStaging methods only **record** the operation; nothing touches the store until `commit()`. Each returns `self`. Arguments are checked immediately: a name must be a non-empty `str`, an amount an `int` greater than 0 (not a `bool`), an opening balance an `int` of at least 0, else `ValueError`.\n\n- `open(name, balance=0)`, `deposit(name, amount)`, `withdraw(name, amount)`.\n- `pending()`: how many operations are staged.\n- `rollback()`: forget the staged operations.\n- `commit()`: apply the staged operations **in order** to a working copy of the store. If every one succeeds, copy the result into the **same** `store` dict and return the number of operations; if one fails, raise `ValueError` and leave the store exactly as it was. Either way the staged list is empty afterwards. Failures: `\"unknown account: NAME\"` (deposit or withdraw), `\"already exists: NAME\"` (open, counting accounts opened earlier in the same batch), `\"insufficient funds: NAME\"` (a withdrawal larger than the balance **at that point of the batch**).\n- Context manager: `with UnitOfWork(store) as uow:` commits when the block ends normally, and rolls back when it raises (the exception continues).\n\n**Example**\n\n```python\nstore = {\"ann\": 50}\nuow = UnitOfWork(store)\nuow.withdraw(\"ann\", 30).deposit(\"bob\", 30)\nuow.commit()      # ValueError: unknown account: bob; store is still {\"ann\": 50}\n```",
+  "starter": "class UnitOfWork:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef fails(uow, message):\n    try:\n        uow.commit()\n    except ValueError as error:\n        return str(error) == message\n    return False\nstore = {\"ann\": 50, \"bob\": 10}\nuow = UnitOfWork(store)",
+    "assert uow.withdraw(\"ann\", 30) is uow and uow.deposit(\"bob\", 30) is uow and uow.open(\"cy\", 5) is uow",
+    "assert uow.pending() == 3 and store == {\"ann\": 50, \"bob\": 10}",
+    "assert uow.commit() == 3",
+    "assert store == {\"ann\": 20, \"bob\": 40, \"cy\": 5} and uow.pending() == 0",
+    "assert uow.commit() == 0 and store == {\"ann\": 20, \"bob\": 40, \"cy\": 5}",
+    "same = store\nUnitOfWork(store).deposit(\"ann\", 1).commit()",
+    "assert same is store and store[\"ann\"] == 21",
+    "s2 = {\"ann\": 50}\nu2 = UnitOfWork(s2)\nu2.withdraw(\"ann\", 30).deposit(\"bob\", 30)",
+    "assert fails(u2, \"unknown account: bob\")",
+    "assert s2 == {\"ann\": 50} and u2.pending() == 0",
+    "assert u2.commit() == 0",
+    "s3 = {\"ann\": 50}\nu3 = UnitOfWork(s3)\nu3.deposit(\"ann\", 10).withdraw(\"ann\", 60)",
+    "assert u3.commit() == 2 and s3 == {\"ann\": 0}",
+    "u3.withdraw(\"ann\", 1)",
+    "assert fails(u3, \"insufficient funds: ann\") and s3 == {\"ann\": 0}",
+    "u3.withdraw(\"ann\", 60).deposit(\"ann\", 100)\ns3[\"ann\"] = 50",
+    "assert fails(u3, \"insufficient funds: ann\") and s3 == {\"ann\": 50}",
+    "s4 = {\"ann\": 10}\nu4 = UnitOfWork(s4)\nu4.open(\"bob\", 20).withdraw(\"bob\", 15).deposit(\"bob\", 1)",
+    "assert u4.commit() == 3 and s4 == {\"ann\": 10, \"bob\": 6}",
+    "u4.open(\"ann\")",
+    "assert fails(u4, \"already exists: ann\")",
+    "u4.open(\"zed\", 1).open(\"zed\", 2)",
+    "assert fails(u4, \"already exists: zed\") and \"zed\" not in s4",
+    "u4.open(\"new\").deposit(\"new\", 4)\nu4.commit()",
+    "assert s4[\"new\"] == 4",
+    "s5 = {\"ann\": 10}\nu5 = UnitOfWork(s5)\nu5.deposit(\"ann\", 5).deposit(\"ann\", 5)\nu5.rollback()",
+    "assert u5.pending() == 0 and u5.commit() == 0 and s5 == {\"ann\": 10}",
+    "s6 = {\"ann\": 10}\nwith UnitOfWork(s6) as u6:\n    u6.deposit(\"ann\", 7)\n    assert s6 == {\"ann\": 10}",
+    "assert s6 == {\"ann\": 17}",
+    "s7 = {\"ann\": 10}\ndef body_raises():\n    with UnitOfWork(s7) as u7:\n        u7.deposit(\"ann\", 7)\n        raise KeyError(\"boom\")",
+    "assert raises(KeyError, body_raises) and s7 == {\"ann\": 10}",
+    "s8 = {\"ann\": 10}\ndef commit_fails_on_exit():\n    with UnitOfWork(s8) as u8:\n        u8.withdraw(\"ann\", 99)",
+    "assert raises(ValueError, commit_fails_on_exit) and s8 == {\"ann\": 10}",
+    "s9 = {\"ann\": 5}\nu9 = UnitOfWork(s9)\nfor bad in (\"\", 5, None):\n    assert raises(ValueError, u9.open, bad) and raises(ValueError, u9.deposit, bad, 1) and raises(ValueError, u9.withdraw, bad, 1), bad\nfor bad in (0, -1, 1.5, \"2\", None, True):\n    assert raises(ValueError, u9.deposit, \"ann\", bad) and raises(ValueError, u9.withdraw, \"ann\", bad), bad\nfor bad in (-1, 1.5, \"2\", None, True):\n    assert raises(ValueError, u9.open, \"q\", bad), bad",
+    "assert u9.pending() == 0",
+    "assert raises(TypeError, UnitOfWork, [(\"a\", 1)]) and raises(TypeError, UnitOfWork, None)"
+  ],
+  "hints": [
+    "Record tuples like `(\"deposit\", name, amount)` in a list and do nothing else until `commit`.",
+    "Copy the store with `dict(store)`, run every operation on the copy, then `store.update(copy)`.",
+    "Empty the staged list at the start of `commit`, before anything can fail."
+  ],
+  "solution": "class UnitOfWork:\n    def __init__(self, store):\n        if not isinstance(store, dict):\n            raise TypeError(\"store must be a dict\")\n        self._store = store\n        self._ops = []\n\n    @staticmethod\n    def _name(name):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n\n    @staticmethod\n    def _positive(amount):\n        if type(amount) is not int or amount <= 0:\n            raise ValueError(\"amount must be a positive int\")\n\n    def open(self, name, balance=0):\n        self._name(name)\n        if type(balance) is not int or balance < 0:\n            raise ValueError(\"balance must be an int of at least 0\")\n        self._ops.append((\"open\", name, balance))\n        return self\n\n    def deposit(self, name, amount):\n        self._name(name)\n        self._positive(amount)\n        self._ops.append((\"deposit\", name, amount))\n        return self\n\n    def withdraw(self, name, amount):\n        self._name(name)\n        self._positive(amount)\n        self._ops.append((\"withdraw\", name, amount))\n        return self\n\n    def pending(self):\n        return len(self._ops)\n\n    def rollback(self):\n        self._ops = []\n\n    def commit(self):\n        ops, self._ops = self._ops, []\n        work = dict(self._store)\n        for kind, name, amount in ops:\n            if kind == \"open\":\n                if name in work:\n                    raise ValueError(\"already exists: \" + name)\n                work[name] = amount\n                continue\n            if name not in work:\n                raise ValueError(\"unknown account: \" + name)\n            if kind == \"deposit\":\n                work[name] += amount\n            elif work[name] < amount:\n                raise ValueError(\"insufficient funds: \" + name)\n            else:\n                work[name] -= amount\n        self._store.update(work)\n        return len(ops)\n\n    def __enter__(self):\n        return self\n\n    def __exit__(self, exc_type, exc, tb):\n        if exc_type is None:\n            self.commit()\n        else:\n            self.rollback()\n        return False\n",
+  "explanation": "A unit of work is \"collect the changes, then apply them as one\": until `commit` the store is not touched, so a half-finished batch is impossible by construction. The mechanism is a **working copy**. Every rule is checked against the copy as the batch advances, which is why a withdrawal can use money deposited earlier in the same batch, and why `open` followed by `deposit` works. Only when the last operation passes is the result copied into the real store.\n\nTwo details matter in an interview. The staged list is cleared whether the commit succeeds or not, so a failed unit cannot be committed again by accident. And the context manager commits on a clean exit but rolls back when the block raised, then lets the exception continue: swallowing it would hide the bug from the caller. Real units of work (a database transaction, an ORM session) do the same with a transaction in place of the dict copy."
+}

@@ -679,7 +679,13 @@ Both do. Decorator adds responsibilities, usually composed by the client in a st
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Comparison Drill: Name the Pattern From the One Reason](/practice/code/cmp-pattern-from-reason/):** pick the pattern from the single reason that decides it and reject unclear ones.
+- **[Comparison Drill: Decorator, Proxy and Adapter Around One Interface](/practice/code/cmp-decorator-proxy-adapter-store/):** three wrappers of the same fetch(key) interface, each with a different intent.
+- **[Comparison Drill: A Facade That Cleans Up After a Failed Start](/practice/code/cmp-facade-theater-undo/):** start in order, stop in reverse, and undo what already ran when a step fails.
+
+More practice on the same ideas:
 
 - **[Shipping Strategies](/practice/code/lld-shipping-strategies/):** a client-chosen strategy.
 - **[Media Player States](/practice/code/lld-media-player-state/):** a self-changing state machine.
