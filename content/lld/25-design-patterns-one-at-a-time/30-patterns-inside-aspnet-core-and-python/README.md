@@ -13,6 +13,74 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-30-patterns-inside-aspnet-core-and-python.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
 
+> [!sixty]
+> 1. ASP.NET Core and Python frameworks use **chain of responsibility** for middleware.
+> 2. The built-in container is **dependency injection** with singleton, scoped and transient lifetimes.
+> 3. A repository or unit of work usually wraps `DbContext` or a session.
+> 4. Wrapping handlers with decorators is the Python spelling of the same idea.
+> 5. In an interview, map the pattern to the framework feature you have used.
+
+---
+
+## A puzzle: middleware and a container in a few lines
+
+Two middleware functions wrap an endpoint, and a tiny container resolves a repo that depends on a config. What do the requests and the container return?
+
+```python
+# Middleware, DI and the repository in a few lines, as frameworks use them.
+def logging_mw(next_handler):
+    def handler(req):
+        return f"[log] {next_handler(req)}"
+    return handler
+
+
+def auth_mw(next_handler):
+    def handler(req):
+        if not req.get("token"):
+            return "401"
+        return next_handler(req)
+    return handler
+
+
+def endpoint(req):
+    return "hello " + req["name"]
+
+
+app = logging_mw(auth_mw(endpoint))
+print(app({"name": "ann", "token": "t"}), app({"name": "bob"}))
+
+
+class Container:                       # a tiny DI container
+    def __init__(self):
+        self._factories, self._cache = {}, {}
+
+    def register(self, name, factory):
+        self._factories[name] = factory
+
+    def resolve(self, name):
+        if name not in self._cache:
+            self._cache[name] = self._factories[name](self)
+        return self._cache[name]
+
+
+c = Container()
+c.register("config", lambda c: {"db": "mem"})
+c.register("repo", lambda c: ("repo-on", c.resolve("config")["db"]))
+print(c.resolve("repo"), c.resolve("repo") is c.resolve("repo"))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[log] hello ann [log] 401
+('repo-on', 'mem') True
+```
+
+The authenticated request reaches the endpoint and the log wrapper adds its prefix (`[log] hello ann`); the request without a token is stopped by `auth` (`[log] 401`) and still passes through the logger. The container builds `repo` once, using `config`, and returns the same object again (`True`). That is the pattern behind `app.UseXyz()` and a service container: ordered wrappers plus a registry of factories.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -498,6 +566,19 @@ Builder: it collects configuration, services and logging step by step and `Build
 `for` loops, generators and `__iter__`/`__next__` are Iterator; `@decorator` syntax (function wrapping) and `functools.wraps` are Decorator-style wrapping.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Design Pattern: Middleware Chain of Responsibility](/practice/code/python-pattern-chain-middleware/):** build the middleware chain.
+- **[Request Middleware Pipeline](/practice/code/lld-request-middleware/):** a request pipeline.
+- **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** wire parts by injection.
+- **[Caching Repository Proxy](/practice/code/lld-repository-cache-proxy/):** a repository in front of storage.
+
+For more practice, take the full quiz set [Design patterns: inside ASP.NET Core and Python](/practice/quiz/lld-pattern-in-frameworks/) (16 questions).
 
 ---
 

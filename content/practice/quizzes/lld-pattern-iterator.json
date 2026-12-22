@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Iterator",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/21-iterator/README.md",
+  "description": "Walking a collection one item at a time without exposing how it is stored.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Iterator do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies it"
+        },
+        {
+          "id": "b",
+          "text": "Sorts it"
+        },
+        {
+          "id": "c",
+          "text": "Locks it"
+        },
+        {
+          "id": "d",
+          "text": "Walks a collection item by item without exposing its structure"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A uniform way to traverse."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `__iter__` return in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An iterator"
+        },
+        {
+          "id": "b",
+          "text": "A list always"
+        },
+        {
+          "id": "c",
+          "text": "A copy of the class"
+        },
+        {
+          "id": "d",
+          "text": "A string"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Often a generator."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `yield` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Produces one value and pauses the function"
+        },
+        {
+          "id": "b",
+          "text": "Ends the program"
+        },
+        {
+          "id": "c",
+          "text": "Copies a list"
+        },
+        {
+          "id": "d",
+          "text": "Raises an error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "State is kept between calls."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `list(c)` work twice for the class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The list is cached"
+        },
+        {
+          "id": "b",
+          "text": "`__iter__` makes a new generator each time"
+        },
+        {
+          "id": "c",
+          "text": "Python rewinds it"
+        },
+        {
+          "id": "d",
+          "text": "It is a bug"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A fresh iterator per loop."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when you call `list(gen)` on an exhausted generator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same data again"
+        },
+        {
+          "id": "b",
+          "text": "An error"
+        },
+        {
+          "id": "c",
+          "text": "An empty list"
+        },
+        {
+          "id": "d",
+          "text": "A crash"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It cannot rewind."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is lazy evaluation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Producing all items first"
+        },
+        {
+          "id": "b",
+          "text": "Producing items only when asked"
+        },
+        {
+          "id": "c",
+          "text": "Sorting first"
+        },
+        {
+          "id": "d",
+          "text": "Copying first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Saves memory."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you change a list while looping over it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "Items can be skipped or repeated"
+        },
+        {
+          "id": "c",
+          "text": "It is faster"
+        },
+        {
+          "id": "d",
+          "text": "It is sorted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Iterate over a copy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you iterate a tree without recursion in the caller?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copy it to a list always"
+        },
+        {
+          "id": "b",
+          "text": "Use threads"
+        },
+        {
+          "id": "c",
+          "text": "A tree iterator or generator hides the traversal"
+        },
+        {
+          "id": "d",
+          "text": "Use globals"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The caller just loops."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is an infinite generator useful for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "A copy"
+        },
+        {
+          "id": "c",
+          "text": "A stream you take from with `islice` or a break"
+        },
+        {
+          "id": "d",
+          "text": "A constant"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Never `list()` it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `next(it)` raise when finished?",
+      "options": [
+        {
+          "id": "a",
+          "text": "StopIteration"
+        },
+        {
+          "id": "b",
+          "text": "KeyError"
+        },
+        {
+          "id": "c",
+          "text": "ValueError"
+        },
+        {
+          "id": "d",
+          "text": "TypeError"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The loop catches it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Iterator support Open/Closed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It forbids new ones"
+        },
+        {
+          "id": "b",
+          "text": "It copies code"
+        },
+        {
+          "id": "c",
+          "text": "New collections can be iterated by existing loops"
+        },
+        {
+          "id": "d",
+          "text": "It uses reflection"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Same protocol."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is pagination?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting in memory"
+        },
+        {
+          "id": "b",
+          "text": "Reading a large result in chunks"
+        },
+        {
+          "id": "c",
+          "text": "Locking a table"
+        },
+        {
+          "id": "d",
+          "text": "Deleting rows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fetch the next page on demand."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a risk with generators and resources?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An unfinished generator may keep a file open"
+        },
+        {
+          "id": "b",
+          "text": "Faster code"
+        },
+        {
+          "id": "c",
+          "text": "Less memory"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Close it or use `with`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `zip` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compresses files"
+        },
+        {
+          "id": "b",
+          "text": "Sorts items"
+        },
+        {
+          "id": "c",
+          "text": "Copies lists"
+        },
+        {
+          "id": "d",
+          "text": "Iterates several iterables in step"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A built-in iterator tool."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a list better than a generator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "For streams"
+        },
+        {
+          "id": "c",
+          "text": "For infinite data"
+        },
+        {
+          "id": "d",
+          "text": "When you need to reuse the items or know the length"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Generators are single-use."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Iterator is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Iterator is a loop only"
+        },
+        {
+          "id": "c",
+          "text": "Iterator copies objects"
+        },
+        {
+          "id": "d",
+          "text": "Iterator gives uniform, often lazy, traversal without exposing the structure"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Mention single-use generators."
+    }
+  ]
+}

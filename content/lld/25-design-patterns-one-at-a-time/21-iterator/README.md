@@ -13,6 +13,58 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-21-iterator.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Iterator** lets callers walk a collection item by item without knowing its structure.
+> 2. In Python, `__iter__` plus `yield` gives a **fresh** iterator on every `for`.
+> 3. A generator is lazy: it produces one item (or page) at a time.
+> 4. An exhausted iterator stays empty; do not reuse it.
+> 5. Do not modify a collection while iterating it.
+
+---
+
+## A puzzle: the generator that ran out
+
+A countdown class yields its numbers, and a paging generator yields lists of two. What happens when you iterate each twice?
+
+```python
+class Countdown:
+    def __init__(self, n):
+        self.n = n
+
+    def __iter__(self):
+        i = self.n
+        while i > 0:
+            yield i
+            i -= 1
+
+
+c = Countdown(3)
+print(list(c), list(c))                 # a fresh iterator every time
+
+
+def pages(items, size):
+    for i in range(0, len(items), size):
+        yield items[i:i + size]          # lazy: one page at a time
+
+
+gen = pages([1, 2, 3, 4, 5], 2)
+print(next(gen), next(gen))
+print(list(gen), list(gen))              # exhausted: nothing left
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[3, 2, 1] [3, 2, 1]
+[1, 2] [3, 4]
+[[5]] []
+```
+
+The class returns a **new** generator from every `__iter__`, so both `list(c)` calls give `[3, 2, 1]`. The paging generator is a single iterator: after two `next()` calls the last page `[[5]]` is taken, and a second `list(gen)` is `[]` because it is exhausted. Lazy pages also mean the whole list never has to sit in memory.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -686,6 +738,19 @@ A generator is its own iterator and is exhausted after one pass. Call the genera
 In Python, elements may be skipped; in C# `List<T>` throws `InvalidOperationException`. Iterate over a copy or collect changes and apply after the loop.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Tree Iterator](/practice/code/lld-tree-iterator/):** walk a tree one node at a time.
+- **[Paginated Iterator](/practice/code/paginated-iterator/):** fetch pages lazily as the caller asks.
+- **[Lazy Generator Batching](/practice/code/python-generators-and-iterators/):** batches from a generator.
+- **[File Tree (Composite)](/practice/code/file-tree-composite/):** a structure worth iterating.
+
+For more practice, take the full quiz set [Design patterns: Iterator](/practice/quiz/lld-pattern-iterator/) (16 questions).
 
 ---
 

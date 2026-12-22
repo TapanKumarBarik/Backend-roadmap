@@ -13,6 +13,61 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-22-mediator.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Mediator** is the one object peers talk to; it routes messages between them.
+> 2. Peers know only the mediator, so n-by-n links become n links.
+> 3. The rules of who hears whom live in the mediator.
+> 4. Risk: the mediator can grow into a god object.
+> 5. Use it for chat rooms, air-traffic control and UI forms; skip it for two objects.
+
+---
+
+## A puzzle: a message nobody sent to the sender
+
+Three users join a chat room. Ann says "hi". What do Bob, Cy and Ann receive, and who knows whom?
+
+```python
+class ChatRoom:
+    def __init__(self):
+        self.users = {}
+
+    def join(self, user):
+        self.users[user.name] = user
+        user.room = self
+
+    def send(self, sender, text):
+        for name, user in self.users.items():
+            if name != sender.name:
+                user.inbox.append(f"{sender.name}: {text}")
+
+
+class User:
+    def __init__(self, name):
+        self.name, self.inbox, self.room = name, [], None
+
+    def say(self, text):
+        self.room.send(self, text)       # talks to the room, never to peers
+
+
+room = ChatRoom()
+ann, bob, cy = User("ann"), User("bob"), User("cy")
+for u in (ann, bob, cy):
+    room.join(u)
+ann.say("hi")
+print(bob.inbox, cy.inbox, ann.inbox)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['ann: hi'] ['ann: hi'] []
+```
+
+Bob and Cy each receive `ann: hi`, while Ann's inbox stays empty because the room skips the sender. Ann never holds a reference to Bob or Cy; she only calls `room.send`. Three users have three links to the room instead of six links between each other, and a new rule (muting, blocking) lives in one class.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -866,6 +921,19 @@ It collects all interaction logic and grows into a God object. Split into severa
 Observer broadcasts from one subject to unknown subscribers. Mediator is a two-way hub that *decides* who talks to whom and applies the coordination rules.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Chat Room Mediator](/practice/code/lld-chat-mediator/):** route messages through a room.
+- **[Publish-Subscribe Broker](/practice/code/lld-pubsub-broker/):** compare with topic-based routing.
+- **[Price Feed (Observer)](/practice/code/price-feed-observer/):** compare with one-to-many notification.
+- **[Smart Home Facade](/practice/code/lld-smart-home-facade/):** compare with one-way simplification.
+
+For more practice, take the full quiz set [Design patterns: Mediator](/practice/quiz/lld-pattern-mediator/) (16 questions).
 
 ---
 

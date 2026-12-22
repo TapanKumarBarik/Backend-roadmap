@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Memento",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/23-memento/README.md",
+  "description": "Saving an object's state so it can be restored later without breaking encapsulation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Memento do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Shares an instance"
+        },
+        {
+          "id": "b",
+          "text": "Builds in steps"
+        },
+        {
+          "id": "c",
+          "text": "Chooses a class"
+        },
+        {
+          "id": "d",
+          "text": "Saves state in a snapshot so it can be restored later"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Undo and save points."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What must a snapshot be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reference to live state"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "Immutable or a deep copy"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Else later edits change it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What went wrong with the list snapshot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was deleted"
+        },
+        {
+          "id": "b",
+          "text": "It was the same list as the live state"
+        },
+        {
+          "id": "c",
+          "text": "It was frozen"
+        },
+        {
+          "id": "d",
+          "text": "It was sorted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Appending changed it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is a string snapshot safe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Strings are small"
+        },
+        {
+          "id": "b",
+          "text": "Strings are immutable"
+        },
+        {
+          "id": "c",
+          "text": "Strings are sorted"
+        },
+        {
+          "id": "d",
+          "text": "Strings are global"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No later change can reach it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Who creates and restores snapshots?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The caller only"
+        },
+        {
+          "id": "b",
+          "text": "The database"
+        },
+        {
+          "id": "c",
+          "text": "The originator"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It knows its own state."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Who may look inside a snapshot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Everyone"
+        },
+        {
+          "id": "b",
+          "text": "Nobody ever"
+        },
+        {
+          "id": "c",
+          "text": "Only the originator, ideally"
+        },
+        {
+          "id": "d",
+          "text": "The logger"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That preserves encapsulation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the cost of many snapshots?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Speed always"
+        },
+        {
+          "id": "b",
+          "text": "Memory"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "Disk only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Bound the history."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Memento differ from Command undo?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memento stores states; Command stores actions"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Command stores states"
+        },
+        {
+          "id": "d",
+          "text": "Memento stores actions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two ways to undo."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is Command undo better?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When states are large and actions are small and reversible"
+        },
+        {
+          "id": "b",
+          "text": "When states are tiny"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "When there is no history"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Store the delta."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is Memento better?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When actions are easy to reverse"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "When reversing an action is hard but copying state is easy"
+        },
+        {
+          "id": "d",
+          "text": "When states are huge"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Snapshots always work."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `copy.deepcopy` give in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reference"
+        },
+        {
+          "id": "b",
+          "text": "A true snapshot of the list"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "A string"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Independent from later edits."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where do you see Memento?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Editors, game saves and transaction rollbacks"
+        },
+        {
+          "id": "b",
+          "text": "Loop counters"
+        },
+        {
+          "id": "c",
+          "text": "Constants"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Anything restorable."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you test it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Read it"
+        },
+        {
+          "id": "c",
+          "text": "Use production"
+        },
+        {
+          "id": "d",
+          "text": "Save, change, restore, and assert the original state"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Round trip."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should a history do when full?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Crash"
+        },
+        {
+          "id": "b",
+          "text": "Grow forever"
+        },
+        {
+          "id": "c",
+          "text": "Ignore new ones silently"
+        },
+        {
+          "id": "d",
+          "text": "Drop the oldest snapshot"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A bounded undo stack."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What secrets may a snapshot hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing ever"
+        },
+        {
+          "id": "b",
+          "text": "Only strings"
+        },
+        {
+          "id": "c",
+          "text": "Internal state, so protect or serialise carefully"
+        },
+        {
+          "id": "d",
+          "text": "Only ints"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Do not leak it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memento snapshots state for restore without exposing internals; keep it immutable"
+        },
+        {
+          "id": "b",
+          "text": "Memento is a cache"
+        },
+        {
+          "id": "c",
+          "text": "Memento is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Memento is a thread"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Name the shared-reference trap."
+    }
+  ]
+}

@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Interpreter",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/25-interpreter/README.md",
+  "description": "Representing a small language as a tree and evaluating it.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Interpreter do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies objects"
+        },
+        {
+          "id": "b",
+          "text": "Represents a small language as a tree and evaluates it"
+        },
+        {
+          "id": "c",
+          "text": "Shares an instance"
+        },
+        {
+          "id": "d",
+          "text": "Builds in steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Grammar, tree, evaluation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three stages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Read, write, delete"
+        },
+        {
+          "id": "b",
+          "text": "Copy, paste, run"
+        },
+        {
+          "id": "c",
+          "text": "Tokenize, parse, evaluate"
+        },
+        {
+          "id": "d",
+          "text": "Plan, code, ship"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each is testable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does tokenizing do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Evaluates the tree"
+        },
+        {
+          "id": "b",
+          "text": "Deletes spaces only"
+        },
+        {
+          "id": "c",
+          "text": "Sorts text"
+        },
+        {
+          "id": "d",
+          "text": "Splits text into words and symbols"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first stage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does parsing produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A string"
+        },
+        {
+          "id": "b",
+          "text": "A number only"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A tree of nested expressions"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`['+', 1, [...], 4]`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does evaluating the example return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "24"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1 + 6 + 4."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should an unknown operator be handled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return 0"
+        },
+        {
+          "id": "b",
+          "text": "Raise a clear error"
+        },
+        {
+          "id": "c",
+          "text": "Ignore it"
+        },
+        {
+          "id": "d",
+          "text": "Guess"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`unknown operator -`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is Interpreter a good fit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Huge programming languages"
+        },
+        {
+          "id": "b",
+          "text": "No grammar"
+        },
+        {
+          "id": "c",
+          "text": "Small, stable languages such as rules and calculators"
+        },
+        {
+          "id": "d",
+          "text": "One constant"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Otherwise use a parser generator."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens with missing parentheses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works anyway"
+        },
+        {
+          "id": "b",
+          "text": "It returns 0"
+        },
+        {
+          "id": "c",
+          "text": "The parser should raise an error"
+        },
+        {
+          "id": "d",
+          "text": "It guesses"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Validate input."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is an AST?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An abstract syntax tree"
+        },
+        {
+          "id": "b",
+          "text": "A database"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The parsed structure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does it relate to Composite?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The expression tree is a composite"
+        },
+        {
+          "id": "b",
+          "text": "It is unrelated"
+        },
+        {
+          "id": "c",
+          "text": "It replaces it"
+        },
+        {
+          "id": "d",
+          "text": "It is a loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Operators hold operands."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does it relate to Visitor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They conflict"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Unrelated"
+        },
+        {
+          "id": "d",
+          "text": "Visitors can evaluate or print the tree"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Different operations on one tree."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why parse before evaluating?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To separate syntax errors from run-time errors"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "To sort tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Clear messages."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is recursion's role here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It avoids a tree"
+        },
+        {
+          "id": "b",
+          "text": "It copies the tree"
+        },
+        {
+          "id": "c",
+          "text": "It is not used"
+        },
+        {
+          "id": "d",
+          "text": "Evaluate children before the operator"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Nested expressions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a risk of `eval` on input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "It runs arbitrary code"
+        },
+        {
+          "id": "c",
+          "text": "It uses memory"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Never evaluate untrusted text with eval."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you test it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Read it"
+        },
+        {
+          "id": "c",
+          "text": "Table of inputs with expected trees and results"
+        },
+        {
+          "id": "d",
+          "text": "Use production"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Include errors."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Interpreter is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Interpreter turns a small language into a tree and evaluates it in stages"
+        },
+        {
+          "id": "c",
+          "text": "Interpreter is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Interpreter copies objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Say tokenize, parse, evaluate."
+    }
+  ]
+}

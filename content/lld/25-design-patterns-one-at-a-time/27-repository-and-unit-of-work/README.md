@@ -13,6 +13,75 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-27-repository-and-unit-of-work.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
 
+> [!sixty]
+> 1. **Repository** gives the domain a collection-like API (`add`, `get`) and hides the storage.
+> 2. **Unit of Work** collects changes and commits them together or not at all.
+> 3. Domain code depends on the repository interface, so tests use an in-memory one.
+> 4. Validate before applying; a failed commit must leave the store untouched.
+> 5. Do not leak query language or ORM types out of the repository.
+
+---
+
+## A puzzle: the commit that rolled back
+
+A unit of work stages two users and commits. Another stages a valid user and a user with an empty name. What does the repository contain afterwards?
+
+```python
+class UserRepo:
+    def __init__(self):
+        self._rows = {}
+
+    def add(self, uid, name):
+        self._rows[uid] = name
+
+    def get(self, uid):
+        return self._rows.get(uid)
+
+
+class UnitOfWork:                       # collect changes, apply them together or not at all
+    def __init__(self, repo):
+        self.repo, self._pending = repo, []
+
+    def add(self, uid, name):
+        self._pending.append((uid, name))
+
+    def commit(self):
+        staged = dict(self.repo._rows)
+        for uid, name in self._pending:
+            if not name:
+                raise ValueError("empty name")
+            staged[uid] = name
+        self.repo._rows = staged        # swap in only if every change was valid
+        self._pending = []
+
+
+repo = UserRepo()
+uow = UnitOfWork(repo)
+uow.add(1, "ann")
+uow.add(2, "bob")
+uow.commit()
+print(repo.get(1), repo.get(2))
+bad = UnitOfWork(repo)
+bad.add(3, "cy")
+bad.add(4, "")
+try:
+    bad.commit()
+except ValueError as e:
+    print("rolled back:", e, repo.get(3))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+ann bob
+rolled back: empty name None
+```
+
+The first commit adds `ann` and `bob`. The second raises `empty name` and `repo.get(3)` is `None`: the valid user `cy` was **not** saved, because the unit of work builds the new state on the side and swaps it in only if every change was valid. All or nothing is what makes a commit trustworthy.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -1006,6 +1075,19 @@ Usually not: `DbContext` is already a repository + unit of work, and a generic w
 Callers can add filters that run in the database, leaking persistence concerns, and queries execute in unpredictable places (after the context is gone). Return materialised results or dedicated query methods.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Typed Repository](/practice/code/typed-repository/):** a repository with a type contract.
+- **[Caching Repository Proxy](/practice/code/lld-repository-cache-proxy/):** a repository with a cache in front.
+- **[Key-Value Store with Transactions](/practice/code/lld-kv-transactions/):** commit and rollback on a store.
+- **[Idempotency With In-Flight Duplicates](/practice/code/lld-idempotency-store/):** a store that must not apply twice.
+
+For more practice, take the full quiz set [Design patterns: repository and unit of work](/practice/quiz/lld-pattern-repository-unit-of-work/) (16 questions).
 
 ---
 

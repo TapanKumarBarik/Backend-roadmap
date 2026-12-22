@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: inside ASP.NET Core and Python",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/30-patterns-inside-aspnet-core-and-python/README.md",
+  "description": "Where middleware, dependency injection and repositories show up in real frameworks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which pattern is ASP.NET Core middleware?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Prototype"
+        },
+        {
+          "id": "c",
+          "text": "Flyweight"
+        },
+        {
+          "id": "d",
+          "text": "Chain of Responsibility"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each component calls the next."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `app.Use...` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adds a middleware to the pipeline in order"
+        },
+        {
+          "id": "b",
+          "text": "Deletes a handler"
+        },
+        {
+          "id": "c",
+          "text": "Starts a thread"
+        },
+        {
+          "id": "d",
+          "text": "Opens a socket"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Order matters."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does middleware order matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each layer sees the request before the next one"
+        },
+        {
+          "id": "b",
+          "text": "It does not matter"
+        },
+        {
+          "id": "c",
+          "text": "Alphabetical order is required"
+        },
+        {
+          "id": "d",
+          "text": "Only for logging"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Auth before the endpoint."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the built-in container's job?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run SQL"
+        },
+        {
+          "id": "b",
+          "text": "Resolve dependencies and manage their lifetimes"
+        },
+        {
+          "id": "c",
+          "text": "Draw pages"
+        },
+        {
+          "id": "d",
+          "text": "Compile code"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dependency injection."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which lifetime gives one instance per request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Transient"
+        },
+        {
+          "id": "c",
+          "text": "Scoped"
+        },
+        {
+          "id": "d",
+          "text": "Static"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Per HTTP request."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which lifetime gives a new instance every time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Transient"
+        },
+        {
+          "id": "c",
+          "text": "Scoped"
+        },
+        {
+          "id": "d",
+          "text": "Global"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cheap, stateless objects."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which lifetime lives for the whole app?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Scoped"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "Transient"
+        },
+        {
+          "id": "d",
+          "text": "Request"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shared across requests."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What wraps `DbContext` as a unit of work?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A thread"
+        },
+        {
+          "id": "b",
+          "text": "A cache"
+        },
+        {
+          "id": "c",
+          "text": "The context tracks changes and `SaveChanges` commits them"
+        },
+        {
+          "id": "d",
+          "text": "A logger"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Unit of Work in practice."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the Python spelling of middleware?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global variable"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "Functions or classes wrapping an ASGI/WSGI app"
+        },
+        {
+          "id": "d",
+          "text": "A metaclass only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Decorator-style wrapping."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the example's `auth` do without a token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Returns 401 and does not call the endpoint"
+        },
+        {
+          "id": "b",
+          "text": "Calls the endpoint"
+        },
+        {
+          "id": "c",
+          "text": "Raises"
+        },
+        {
+          "id": "d",
+          "text": "Hangs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Short-circuit."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the logger in the example do for the 401?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Is skipped"
+        },
+        {
+          "id": "b",
+          "text": "Raises"
+        },
+        {
+          "id": "c",
+          "text": "Still wraps the response"
+        },
+        {
+          "id": "d",
+          "text": "Deletes it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It was the outer layer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why resolve `repo` twice and get the same object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python reuses ints"
+        },
+        {
+          "id": "b",
+          "text": "The container caches singletons"
+        },
+        {
+          "id": "c",
+          "text": "A bug"
+        },
+        {
+          "id": "d",
+          "text": "A copy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same instance, `True`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a risk of injecting scoped into singleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A captive dependency"
+        },
+        {
+          "id": "b",
+          "text": "Faster code"
+        },
+        {
+          "id": "c",
+          "text": "Less memory"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A long-lived object holds a short-lived one."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you replace a service in tests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit the class"
+        },
+        {
+          "id": "b",
+          "text": "Delete the file"
+        },
+        {
+          "id": "c",
+          "text": "Use eval"
+        },
+        {
+          "id": "d",
+          "text": "Register a fake in the container"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is the benefit of DI."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which pattern makes `ILogger<T>` a safe dependency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton only"
+        },
+        {
+          "id": "b",
+          "text": "Prototype"
+        },
+        {
+          "id": "c",
+          "text": "Proxy"
+        },
+        {
+          "id": "d",
+          "text": "Dependency Inversion through interfaces"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Depend on abstractions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Frameworks avoid patterns"
+        },
+        {
+          "id": "b",
+          "text": "Patterns are old"
+        },
+        {
+          "id": "c",
+          "text": "Use none"
+        },
+        {
+          "id": "d",
+          "text": "Frameworks ship these patterns: middleware is a chain, the container is DI, DbContext is unit of work"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Map pattern to feature."
+    }
+  ]
+}

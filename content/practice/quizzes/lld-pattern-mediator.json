@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Mediator",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/22-mediator/README.md",
+  "description": "Peers talk through one coordinator instead of to each other.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Mediator do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies objects"
+        },
+        {
+          "id": "b",
+          "text": "Routes communication between peers so they do not know each other"
+        },
+        {
+          "id": "c",
+          "text": "Shares an instance"
+        },
+        {
+          "id": "d",
+          "text": "Builds in steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A central coordinator."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many links do 3 users have through a mediator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One per user instead of each pair."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Ann's inbox hold after she says hi?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ann: hi"
+        },
+        {
+          "id": "b",
+          "text": "bob: hi"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The room skips the sender."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where do rules like muting live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In every user"
+        },
+        {
+          "id": "b",
+          "text": "In a global"
+        },
+        {
+          "id": "c",
+          "text": "In the mediator"
+        },
+        {
+          "id": "d",
+          "text": "In the database"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One place to change."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Fewer classes"
+        },
+        {
+          "id": "c",
+          "text": "No risk"
+        },
+        {
+          "id": "d",
+          "text": "The mediator becomes a god object"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keep it focused."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does it differ from Observer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Observer has two-way traffic"
+        },
+        {
+          "id": "c",
+          "text": "Mediator coordinates two-way peer traffic; Observer notifies subscribers one way"
+        },
+        {
+          "id": "d",
+          "text": "Mediator is one-way"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Different intent."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does it differ from Facade?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Facade is a one-way simplification; Mediator handles interaction among peers"
+        },
+        {
+          "id": "c",
+          "text": "Facade routes peers"
+        },
+        {
+          "id": "d",
+          "text": "Mediator hides subsystems only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Peers talk through the mediator."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where do you see Mediator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Chat rooms, air-traffic control and UI form logic"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Many peers, one coordinator."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a User know?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the room"
+        },
+        {
+          "id": "b",
+          "text": "All other users"
+        },
+        {
+          "id": "c",
+          "text": "The database"
+        },
+        {
+          "id": "d",
+          "text": "The threads"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Low coupling."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you test it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Join fake users and check who receives what"
+        },
+        {
+          "id": "b",
+          "text": "Skip it"
+        },
+        {
+          "id": "c",
+          "text": "Read it"
+        },
+        {
+          "id": "d",
+          "text": "Use production"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Assert inboxes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the cost of adding a peer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit every peer"
+        },
+        {
+          "id": "b",
+          "text": "One join; no existing peer changes"
+        },
+        {
+          "id": "c",
+          "text": "A rewrite"
+        },
+        {
+          "id": "d",
+          "text": "A new language"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is the benefit."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if the room is a bottleneck?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ignore it"
+        },
+        {
+          "id": "b",
+          "text": "Remove it"
+        },
+        {
+          "id": "c",
+          "text": "Scale it or split it by topic"
+        },
+        {
+          "id": "d",
+          "text": "Copy it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A central point can limit throughput."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should a mediator avoid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Routing messages"
+        },
+        {
+          "id": "b",
+          "text": "Keeping a user list"
+        },
+        {
+          "id": "c",
+          "text": "Skipping the sender"
+        },
+        {
+          "id": "d",
+          "text": "Holding business rules of each peer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Peers keep their own logic."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which principle does it support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Low coupling between peers"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Only DIP"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fewer dependencies."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does it compare with a message broker?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are unrelated"
+        },
+        {
+          "id": "b",
+          "text": "A broker is a networked, durable mediator"
+        },
+        {
+          "id": "c",
+          "text": "A mediator is always durable"
+        },
+        {
+          "id": "d",
+          "text": "A broker is a loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same idea at larger scale."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mediator centralises how peers talk so they stay decoupled"
+        },
+        {
+          "id": "b",
+          "text": "Mediator is a cache"
+        },
+        {
+          "id": "c",
+          "text": "Mediator is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Mediator copies objects"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use the chat room."
+    }
+  ]
+}

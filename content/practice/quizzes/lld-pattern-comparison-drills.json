@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: comparison drills",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/29-pattern-comparison-drills/README.md",
+  "description": "Telling look-alike patterns apart by intent: Strategy vs State, Decorator vs Proxy and others.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do you tell look-alike patterns apart?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By file name"
+        },
+        {
+          "id": "b",
+          "text": "By length"
+        },
+        {
+          "id": "c",
+          "text": "By intent"
+        },
+        {
+          "id": "d",
+          "text": "By language"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The structure is often the same."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Who chooses in Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The object itself"
+        },
+        {
+          "id": "b",
+          "text": "The database"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "The client"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It picks the algorithm."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Who changes in State?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The client always"
+        },
+        {
+          "id": "b",
+          "text": "The object switches its own state"
+        },
+        {
+          "id": "c",
+          "text": "A global"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Transitions are internal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a Decorator add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Access control only"
+        },
+        {
+          "id": "b",
+          "text": "A new interface"
+        },
+        {
+          "id": "c",
+          "text": "A copy"
+        },
+        {
+          "id": "d",
+          "text": "Behaviour"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Layers around a call."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a Proxy control?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its colour"
+        },
+        {
+          "id": "b",
+          "text": "Access to the real object"
+        },
+        {
+          "id": "c",
+          "text": "Its name"
+        },
+        {
+          "id": "d",
+          "text": "Its file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cache, permission, laziness."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does Adapter change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The behaviour only"
+        },
+        {
+          "id": "b",
+          "text": "The data"
+        },
+        {
+          "id": "c",
+          "text": "The thread"
+        },
+        {
+          "id": "d",
+          "text": "The interface"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Fit one to another."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does Facade do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Converts one interface"
+        },
+        {
+          "id": "b",
+          "text": "Copies objects"
+        },
+        {
+          "id": "c",
+          "text": "Simplifies a set of subsystems"
+        },
+        {
+          "id": "d",
+          "text": "Adds a thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One easy front door."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the difference between Strategy and Template Method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition versus inheritance"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Strategy uses inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Template uses composition"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both vary an algorithm."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the difference between Observer and Mediator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Observer coordinates peers"
+        },
+        {
+          "id": "c",
+          "text": "Observer notifies one way; Mediator coordinates peers"
+        },
+        {
+          "id": "d",
+          "text": "Mediator notifies one way"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Intent differs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the difference between Command and Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Command is a request object; Strategy is an algorithm"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Strategy has undo"
+        },
+        {
+          "id": "d",
+          "text": "Command is a function"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Command can be queued and undone."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the difference between Builder and Factory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Builder assembles one object; Factory picks which class"
+        },
+        {
+          "id": "c",
+          "text": "Factory has steps"
+        },
+        {
+          "id": "d",
+          "text": "Builder picks the class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Different questions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the difference between Singleton and Flyweight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Flyweight is global"
+        },
+        {
+          "id": "c",
+          "text": "Singleton has keys"
+        },
+        {
+          "id": "d",
+          "text": "One instance overall versus one per distinct value"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Count the instances."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the difference between Pool and Flyweight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "A pool lends exclusively; a flyweight is shared"
+        },
+        {
+          "id": "c",
+          "text": "A pool shares at once"
+        },
+        {
+          "id": "d",
+          "text": "A flyweight lends"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Borrow versus share."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the difference between Memento and Command undo?",
+      "options": [
+        {
+          "id": "a",
+          "text": "States versus actions"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Command stores states"
+        },
+        {
+          "id": "d",
+          "text": "Memento stores actions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two ways to undo."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why say the intent first in an interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It shows you chose the pattern for a reason"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "It avoids code"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Then the structure."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are all the same"
+        },
+        {
+          "id": "b",
+          "text": "Patterns do not matter"
+        },
+        {
+          "id": "c",
+          "text": "Same shape, different intent: say who chooses, who changes and what is added"
+        },
+        {
+          "id": "d",
+          "text": "Use the biggest pattern"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Compare in one sentence each."
+    }
+  ]
+}

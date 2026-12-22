@@ -13,6 +13,70 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-25-interpreter.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Interpreter** defines a tiny grammar, parses text into a tree and evaluates the tree.
+> 2. Steps: tokenize, parse, evaluate.
+> 3. Unknown operators and malformed input must produce clear errors.
+> 4. It suits small, stable languages: rules, queries, calculators.
+> 5. For big grammars use a parser generator instead.
+
+---
+
+## A puzzle: a calculator in three steps
+
+The text `(+ 1 (* 2 3) 4)` is tokenized, parsed to a nested list and evaluated. What are the tree and the answer, and what happens with an unknown operator?
+
+```python
+def tokenize(text):
+    return text.replace("(", " ( ").replace(")", " ) ").split()
+
+
+def parse(tokens):
+    tok = tokens.pop(0)
+    if tok == "(":
+        items = []
+        while tokens[0] != ")":
+            items.append(parse(tokens))
+        tokens.pop(0)
+        return items
+    return int(tok) if tok.lstrip("-").isdigit() else tok
+
+
+def evaluate(node):
+    if isinstance(node, int):
+        return node
+    op, *args = node
+    values = [evaluate(a) for a in args]
+    if op == "+":
+        return sum(values)
+    if op == "*":
+        out = 1
+        for v in values:
+            out *= v
+        return out
+    raise ValueError("unknown operator " + op)
+
+
+tree = parse(tokenize("(+ 1 (* 2 3) 4)"))
+print(tree, evaluate(tree))
+try:
+    evaluate(parse(tokenize("(- 1 2)")))
+except ValueError as e:
+    print(e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['+', 1, ['*', 2, 3], 4] 11
+unknown operator -
+```
+
+Tokenizing splits the text; parsing builds the nested list `['+', 1, ['*', 2, 3], 4]`; evaluating gives `1 + 6 + 4 = 11`. The operator `-` is not defined, so evaluation stops with `unknown operator -` instead of guessing. Each stage is small and testable on its own, which is why this pattern suits tiny languages.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -838,6 +902,19 @@ It executes arbitrary code, a severe security hole, and gives no control over wh
 Terminals are leaves that evaluate directly (a number, a variable); non-terminals combine other expressions (And, Add, Not) and recurse.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Expression Tree Visitors](/practice/code/lld-expression-visitor/):** evaluate and print an expression tree.
+- **[Autocomplete Suggestions](/practice/code/lld-autocomplete-trie/):** another small text-processing problem.
+- **[Spreadsheet Cells](/practice/code/lld-spreadsheet/):** cells that evaluate expressions.
+- **[Product Filters (Specification)](/practice/code/lld-product-filters/):** rules that combine and evaluate.
+
+For more practice, take the full quiz set [Design patterns: Interpreter](/practice/quiz/lld-pattern-interpreter/) (16 questions).
 
 ---
 

@@ -13,6 +13,64 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-23-memento.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Memento** captures an object's state in a snapshot and restores it later.
+> 2. The snapshot must be **immutable** or a deep copy, or later edits will change it.
+> 3. The originator makes and restores snapshots; others only hold them.
+> 4. Snapshots cost memory: bound the history.
+> 5. Command-based undo stores actions; Memento stores states.
+
+---
+
+## A puzzle: the snapshot that kept changing
+
+An editor saves a text snapshot, edits, and restores. Then it saves a list as a "snapshot" and appends to the list. What do the snapshots contain?
+
+```python
+class Editor:
+    def __init__(self):
+        self.text = ""
+
+    def save(self):
+        return self.text                 # a memento: an immutable snapshot (a str)
+
+    def restore(self, snapshot):
+        self.text = snapshot
+
+
+e = Editor()
+e.text = "draft 1"
+snap = e.save()
+e.text += " + more"
+print(e.text)
+e.restore(snap)
+print(e.text)
+
+e.text = ["a", "b"]
+bad = e.save()                           # a mutable snapshot is the trap
+e.text.append("c")
+print(bad)
+import copy
+e.text = ["a", "b"]
+good = copy.deepcopy(e.text)
+e.text.append("c")
+print(good)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+draft 1 + more
+draft 1
+['a', 'b', 'c']
+['a', 'b']
+```
+
+Restoring the saved string brings back `draft 1`, because strings are immutable. The list "snapshot" is the **same list** as the live state, so appending `c` changes the snapshot too (`['a', 'b', 'c']`). A `deepcopy` kept the true snapshot (`['a', 'b']`). A memento is only a memento if later changes cannot reach it.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -859,6 +917,19 @@ If it stores references to mutable nested objects (a shallow copy), later edits 
 When operations are small and reversible and full state is large (reverse the action cheaply). Use Memento when reversing is hard or the state is small and easy to copy.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Bounded Undo Editor (Memento)](/practice/code/bounded-undo-editor/):** snapshots with a history limit.
+- **[Game Save Snapshots](/practice/code/lld-game-save/):** save and load a game state.
+- **[Undo and Redo Commands](/practice/code/undo-redo-commands/):** compare with storing actions.
+- **[Prototype Registry](/practice/code/lld-prototype-document/):** copying state safely.
+
+For more practice, take the full quiz set [Design patterns: Memento](/practice/quiz/lld-pattern-memento/) (16 questions).
 
 ---
 

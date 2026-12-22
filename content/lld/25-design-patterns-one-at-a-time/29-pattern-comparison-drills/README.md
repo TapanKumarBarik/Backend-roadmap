@@ -13,6 +13,69 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-29-pattern-comparison-drills.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
 
+> [!sixty]
+> 1. Patterns that look alike differ in **intent**: who chooses, who changes, what is being added.
+> 2. **Strategy**: the client picks an algorithm. **State**: the object switches itself.
+> 3. **Decorator** adds behaviour; **Proxy** controls access; both keep the interface.
+> 4. **Adapter** changes an interface; **Facade** simplifies many.
+> 5. In an interview say the intent first, then the structure.
+
+---
+
+## A puzzle: same shape, different reason
+
+A strategy table chooses a discount, a door toggles its own state, and a wrapper forwards a call. What does each print, and what separates the first two?
+
+```python
+# Same need, two patterns: which one fits?
+def strategy_demo():
+    rules = {"half": lambda p: p / 2, "none": lambda p: p}
+    chosen = "half"                    # the CLIENT chooses
+    return rules[chosen](100)
+
+
+class Door:
+    def __init__(self):
+        self.state = "closed"
+
+    def push(self):                    # the OBJECT changes itself
+        self.state = {"closed": "open", "open": "closed"}[self.state]
+        return self.state
+
+
+d = Door()
+print(strategy_demo(), [d.push(), d.push(), d.push()])
+
+
+class Wrapper:
+    def __init__(self, inner):
+        self.inner = inner
+
+    def get(self):
+        return self.inner.get()
+
+
+class Real:
+    def get(self):
+        return 1
+
+
+# decorator and proxy look identical; only the intent differs
+print(Wrapper(Real()).get())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+50.0 ['open', 'closed', 'open']
+1
+```
+
+The strategy is chosen by the **client** (`half` gives `50.0`); the door changes **itself** on every push (`open`, `closed`, `open`). Both delegate to something, but nobody chooses a door's state from outside. The last wrapper prints `1`: with no extra behaviour or check shown, the code alone cannot say whether it is a decorator or a proxy. The **intent** decides.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -604,6 +667,19 @@ I ask about intent before naming it. If a client picks A or B from outside, it's
 Both do. Decorator adds responsibilities, usually composed by the client in a stackable way. Proxy controls access (lazy, auth, remote, cache) and usually creates or owns the real subject itself.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Shipping Strategies](/practice/code/lld-shipping-strategies/):** a client-chosen strategy.
+- **[Media Player States](/practice/code/lld-media-player-state/):** a self-changing state machine.
+- **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** a decorator.
+- **[Caching Repository Proxy](/practice/code/lld-repository-cache-proxy/):** a proxy.
+
+For more practice, take the full quiz set [Design patterns: comparison drills](/practice/quiz/lld-pattern-comparison-drills/) (16 questions).
 
 ---
 

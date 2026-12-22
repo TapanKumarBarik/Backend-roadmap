@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Visitor",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/24-visitor/README.md",
+  "description": "Adding new operations to a structure without editing its node classes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Visitor do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies objects"
+        },
+        {
+          "id": "b",
+          "text": "Adds operations to a structure without editing its classes"
+        },
+        {
+          "id": "c",
+          "text": "Shares one instance"
+        },
+        {
+          "id": "d",
+          "text": "Builds in steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Operations live in visitors."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a node implement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`run()`"
+        },
+        {
+          "id": "b",
+          "text": "`accept(visitor)`"
+        },
+        {
+          "id": "c",
+          "text": "`copy()`"
+        },
+        {
+          "id": "d",
+          "text": "`lock()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It forwards to the visitor."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is double dispatch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two threads"
+        },
+        {
+          "id": "b",
+          "text": "Two copies"
+        },
+        {
+          "id": "c",
+          "text": "Two loops"
+        },
+        {
+          "id": "d",
+          "text": "The call depends on both the node type and the visitor type"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "accept then visit_x."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `Evaluate` return for the tree?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "(1 + (2 + 3))"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1 + 2 + 3."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `Show` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "(1 + (2 + 3))"
+        },
+        {
+          "id": "c",
+          "text": "123"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A printed form."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is easy to add with Visitor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new node type"
+        },
+        {
+          "id": "b",
+          "text": "A new operation"
+        },
+        {
+          "id": "c",
+          "text": "A new language"
+        },
+        {
+          "id": "d",
+          "text": "A new thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One new visitor class."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is hard to add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new operation"
+        },
+        {
+          "id": "b",
+          "text": "A new loop"
+        },
+        {
+          "id": "c",
+          "text": "A new node type, which needs a method in every visitor"
+        },
+        {
+          "id": "d",
+          "text": "A new test"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The trade-off."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is Visitor a good fit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A stable node set with many operations"
+        },
+        {
+          "id": "b",
+          "text": "Constantly changing node types"
+        },
+        {
+          "id": "c",
+          "text": "Two nodes only"
+        },
+        {
+          "id": "d",
+          "text": "No tree"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Compilers and ASTs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the visitor hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tree"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "The operation and any running state"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A counter, a string builder."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does it differ from Iterator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Visitor only walks"
+        },
+        {
+          "id": "c",
+          "text": "Iterator does type-specific work"
+        },
+        {
+          "id": "d",
+          "text": "Iterator walks; Visitor does type-specific work on each node"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Often used together."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a Python alternative?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global variables"
+        },
+        {
+          "id": "b",
+          "text": "Threads"
+        },
+        {
+          "id": "c",
+          "text": "Metaclasses always"
+        },
+        {
+          "id": "d",
+          "text": "`functools.singledispatch` or `match`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dispatch on type without accept."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What breaks encapsulation risk with Visitor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Visitors need access to node internals"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Speed"
+        },
+        {
+          "id": "d",
+          "text": "Memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Expose enough data."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you test a visitor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Read it"
+        },
+        {
+          "id": "c",
+          "text": "Build a small tree and assert the result"
+        },
+        {
+          "id": "d",
+          "text": "Use production"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Table of trees."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which principle does it support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open/Closed for operations"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Only DIP"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Add operations without editing nodes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a risk of deep trees with recursion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Less memory"
+        },
+        {
+          "id": "c",
+          "text": "Stack depth"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use an explicit stack for huge trees."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Visitor is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Visitor is a loop"
+        },
+        {
+          "id": "c",
+          "text": "Visitor copies objects"
+        },
+        {
+          "id": "d",
+          "text": "Visitor adds operations to a stable structure via accept and visit methods"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "State the trade-off."
+    }
+  ]
+}

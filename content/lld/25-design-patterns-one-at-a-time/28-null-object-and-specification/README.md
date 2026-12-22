@@ -13,6 +13,71 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-28-null-object-and-specification.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
 
+> [!sixty]
+> 1. **Null Object** is a harmless stand-in that does nothing, so callers skip `if x is not None`.
+> 2. **Specification** is a rule object you can combine with `and`, `or` and `not`.
+> 3. Use a null object only where doing nothing is the right behaviour (logging, metrics).
+> 4. Specifications turn filter conditions into reusable, testable values.
+> 5. Keep both small: one rule per specification.
+
+---
+
+## A puzzle: no logger, no if
+
+A function accepts an optional logger and falls back to a null logger. Separately, two rules are combined. What prints?
+
+```python
+class NullLogger:
+    def info(self, msg):
+        pass                            # does nothing, on purpose
+
+
+class PrintLogger:
+    def info(self, msg):
+        print("LOG", msg)
+
+
+def run(logger=None):
+    logger = logger or NullLogger()     # no `if logger is not None` anywhere else
+    logger.info("start")
+    return 42
+
+
+print(run(), run(PrintLogger()))
+
+
+class Spec:
+    def __init__(self, test):
+        self.test = test
+
+    def __and__(self, other):
+        return Spec(lambda x: self.test(x) and other.test(x))
+
+    def __invert__(self):
+        return Spec(lambda x: not self.test(x))
+
+    def ok(self, x):
+        return self.test(x)
+
+
+even = Spec(lambda n: n % 2 == 0)
+big = Spec(lambda n: n > 10)
+print([n for n in (4, 12, 13, 20) if (even & big).ok(n)], [n for n in (4, 12) if (~big).ok(n)])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+LOG start
+42 42
+[12, 20] [4]
+```
+
+With no logger the function runs silently and returns `42`; with a real logger it prints `LOG start` first, and the function body has no `if logger is not None`. The specifications combine as values: `even & big` keeps `12` and `20` and `~big` keeps `4`. Each rule stays one small, testable object.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -1023,6 +1088,19 @@ Return a `GuestUser` null object if guest behaviour is legitimate, return `Optio
 When it hides bugs: a silent no-op for something required (like a payment gateway) lets failures pass unnoticed. Use it only where "do nothing" is a valid behaviour.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Product Filters (Specification)](/practice/code/lld-product-filters/):** combine filter rules.
+- **[Logger Framework](/practice/code/lld-logger-framework/):** where a null logger belongs.
+- **[Checkout with Pluggable Discounts](/practice/code/lld-checkout-discounts/):** rules that plug in.
+- **[Testable Feature Flags](/practice/code/lld-testable-feature-flags/):** rules you can switch and test.
+
+For more practice, take the full quiz set [Design patterns: null object and specification](/practice/quiz/lld-pattern-null-object-specification/) (16 questions).
 
 ---
 

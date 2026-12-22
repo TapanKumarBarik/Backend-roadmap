@@ -13,6 +13,67 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-24-visitor.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Visitor** moves an operation out of the node classes into a visitor object.
+> 2. Each node has `accept(visitor)` and calls the visitor method for its own type (double dispatch).
+> 3. Adding a new operation is a new visitor; the nodes stay unchanged.
+> 4. Cost: adding a new node type means editing every visitor.
+> 5. Use it for stable structures with many operations (trees, ASTs).
+
+---
+
+## A puzzle: one tree, two operations
+
+An expression tree `1 + (2 + 3)` is walked by an evaluating visitor and a printing visitor. What does each return, and which class would you edit to add a new operation?
+
+```python
+class Num:
+    def __init__(self, v):
+        self.v = v
+
+    def accept(self, visitor):
+        return visitor.visit_num(self)
+
+
+class Add:
+    def __init__(self, a, b):
+        self.a, self.b = a, b
+
+    def accept(self, visitor):
+        return visitor.visit_add(self)
+
+
+class Evaluate:
+    def visit_num(self, n):
+        return n.v
+
+    def visit_add(self, n):
+        return n.a.accept(self) + n.b.accept(self)
+
+
+class Show:
+    def visit_num(self, n):
+        return str(n.v)
+
+    def visit_add(self, n):
+        return "(" + n.a.accept(self) + " + " + n.b.accept(self) + ")"
+
+
+tree = Add(Num(1), Add(Num(2), Num(3)))
+print(tree.accept(Evaluate()), tree.accept(Show()))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+6 (1 + (2 + 3))
+```
+
+The same tree gives `6` with the `Evaluate` visitor and `(1 + (2 + 3))` with the `Show` visitor. Each node only knows how to call `accept`; the operation lives in the visitor. To add a new operation (say, counting nodes) you write one new visitor and touch no node class. The price is the other direction: a new node type means a new method on **every** visitor.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -903,6 +964,19 @@ Single dispatch selects only on the receiver's type; the visitor method must als
 You can easily extend either operations (Visitor) or data types (subclasses), but not both without editing existing code. Visitor chooses the first.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Expression Tree Visitors](/practice/code/lld-expression-visitor/):** several visitors on one expression tree.
+- **[Cart Visitors](/practice/code/cart-visitors/):** price and describe a cart with visitors.
+- **[Tree Iterator](/practice/code/lld-tree-iterator/):** compare traversal with operations.
+- **[File Tree (Composite)](/practice/code/file-tree-composite/):** a structure to visit.
+
+For more practice, take the full quiz set [Design patterns: Visitor](/practice/quiz/lld-pattern-visitor/) (16 questions).
 
 ---
 

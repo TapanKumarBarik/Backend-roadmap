@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: dependency injection and inversion of control",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control/README.md",
+  "description": "Passing collaborators in from outside and wiring them in one place.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is dependency injection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creating them inside the class"
+        },
+        {
+          "id": "b",
+          "text": "Passing a class its collaborators from outside"
+        },
+        {
+          "id": "c",
+          "text": "Using a global"
+        },
+        {
+          "id": "d",
+          "text": "A database feature"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The class does not build them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is inversion of control?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class controls everything"
+        },
+        {
+          "id": "b",
+          "text": "A loop"
+        },
+        {
+          "id": "c",
+          "text": "The caller or framework controls wiring instead of the class"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Do not call us, we call you."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a composition root?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database root"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "A cache"
+        },
+        {
+          "id": "d",
+          "text": "The single place where objects are wired together"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Near startup."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is constructor injection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dependencies arrive as constructor parameters"
+        },
+        {
+          "id": "b",
+          "text": "Dependencies read from globals"
+        },
+        {
+          "id": "c",
+          "text": "Dependencies built inside methods"
+        },
+        {
+          "id": "d",
+          "text": "Dependencies stored in files"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They appear in the signature."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does it help testing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tests run faster always"
+        },
+        {
+          "id": "b",
+          "text": "You can pass a fake instead of the real thing"
+        },
+        {
+          "id": "c",
+          "text": "No tests are needed"
+        },
+        {
+          "id": "d",
+          "text": "It removes classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No network, no database."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the fake mailer record?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The messages sent"
+        },
+        {
+          "id": "c",
+          "text": "The network"
+        },
+        {
+          "id": "d",
+          "text": "The class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assert on `fake.sent`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Is a DI container required?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, plain constructors are enough"
+        },
+        {
+          "id": "b",
+          "text": "Yes always"
+        },
+        {
+          "id": "c",
+          "text": "Only in Python"
+        },
+        {
+          "id": "d",
+          "text": "Only in C#"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A container only automates wiring."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a service locator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same as injection"
+        },
+        {
+          "id": "b",
+          "text": "A global lookup a class calls to find dependencies"
+        },
+        {
+          "id": "c",
+          "text": "A thread pool"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A hidden dependency; prefer injection."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a singleton lifetime in a container?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new one per call"
+        },
+        {
+          "id": "b",
+          "text": "A deleted object"
+        },
+        {
+          "id": "c",
+          "text": "A copy"
+        },
+        {
+          "id": "d",
+          "text": "One instance shared for the app's life"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Chosen in the container."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a scoped lifetime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One instance per request or scope"
+        },
+        {
+          "id": "b",
+          "text": "One for the whole app"
+        },
+        {
+          "id": "c",
+          "text": "A new one per call always"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shorter than singleton."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a transient lifetime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new instance every time it is requested"
+        },
+        {
+          "id": "b",
+          "text": "One for the app"
+        },
+        {
+          "id": "c",
+          "text": "One per request"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Cheap, stateless objects."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a captive dependency bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A deleted object"
+        },
+        {
+          "id": "b",
+          "text": "A frozen object"
+        },
+        {
+          "id": "c",
+          "text": "A copied object"
+        },
+        {
+          "id": "d",
+          "text": "A long-lived object holding a shorter-lived one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A singleton using a scoped service."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which principle is DI an application of?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Single Responsibility only"
+        },
+        {
+          "id": "b",
+          "text": "Open/Closed only"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Dependency Inversion"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Depend on abstractions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is property injection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Constructor parameters"
+        },
+        {
+          "id": "b",
+          "text": "Globals"
+        },
+        {
+          "id": "c",
+          "text": "Setting dependencies through public properties after creation"
+        },
+        {
+          "id": "d",
+          "text": "Files"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Weaker: the object can exist half-wired."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When should a class create its own collaborator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "When it is a simple value or an internal detail"
+        },
+        {
+          "id": "d",
+          "text": "For databases"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Do not inject everything."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "DI is a cache"
+        },
+        {
+          "id": "b",
+          "text": "DI is a loop"
+        },
+        {
+          "id": "c",
+          "text": "DI passes collaborators in; wire them in one composition root"
+        },
+        {
+          "id": "d",
+          "text": "DI copies objects"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mention tests."
+    }
+  ]
+}

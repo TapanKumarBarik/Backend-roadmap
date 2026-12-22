@@ -13,6 +13,66 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-26-dependency-injection-and-inversion-of-control.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
 
+> [!sixty]
+> 1. **Dependency injection** = a class receives its collaborators instead of creating them.
+> 2. **Inversion of control** = the caller or framework owns the wiring, not the class.
+> 3. Wire everything in one **composition root** near startup.
+> 4. Constructor injection shows dependencies in the signature and makes tests simple.
+> 5. A container is a convenience, not a requirement.
+
+---
+
+## A puzzle: the service that did not need a network
+
+A service receives a mailer. In test the root wires a fake; in prod it wires the SMTP client. What happens in each environment?
+
+```python
+class Smtp:
+    def send(self, to, body):
+        raise ConnectionError("no network")
+
+
+class Fake:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, to, body):
+        self.sent.append((to, body))
+
+
+class Service:                          # constructor injection: dependencies are visible
+    def __init__(self, mailer):
+        self.mailer = mailer
+
+    def welcome(self, user):
+        self.mailer.send(user, "welcome")
+        return "ok"
+
+
+def build(env):                         # the composition root: the one place that wires
+    return Service(Fake() if env == "test" else Smtp())
+
+
+svc = build("test")
+print(svc.welcome("ann"), svc.mailer.sent)
+try:
+    build("prod").welcome("ann")
+except ConnectionError as e:
+    print("prod:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+ok [('ann', 'welcome')]
+prod: no network
+```
+
+In test the service sends through the fake, which records `[('ann', 'welcome')]`, and nothing touches a network. In prod the real mailer raises `no network` in this sandbox, so the failure is the mailer's, not the service's. The service never decided which mailer to use; the **composition root** (`build`) did. That is inversion of control in about ten lines.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -895,6 +955,19 @@ The class likely has too many responsibilities (SRP). Split it, or group cohesiv
 A longer-lived service (singleton) that captures a shorter-lived one (scoped, e.g. `DbContext`), keeping it alive far too long and sharing it across requests. Fix by resolving a scope per operation or changing lifetimes.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** inject collaborators into a processor.
+- **[Billing Service: Injected Gateway, Retries, Idempotency Key](/practice/code/constructor-injection-billing/):** a service with injected parts.
+- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on a port.
+- **[Make the Order Service Testable](/practice/code/lld-testable-order-service/):** make a hard-wired service injectable.
+
+For more practice, take the full quiz set [Design patterns: dependency injection and inversion of control](/practice/quiz/lld-pattern-dependency-injection/) (16 questions).
 
 ---
 

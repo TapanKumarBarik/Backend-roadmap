@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: null object and specification",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/28-null-object-and-specification/README.md",
+  "description": "A do-nothing object instead of None checks, and rules you can combine.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a Null Object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A deleted object"
+        },
+        {
+          "id": "b",
+          "text": "A frozen object"
+        },
+        {
+          "id": "c",
+          "text": "A do-nothing stand-in with the same interface"
+        },
+        {
+          "id": "d",
+          "text": "A copied object"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Callers need no None checks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does it remove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Classes"
+        },
+        {
+          "id": "b",
+          "text": "Repeated `if x is not None` checks"
+        },
+        {
+          "id": "c",
+          "text": "Tests"
+        },
+        {
+          "id": "d",
+          "text": "Loops"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cleaner callers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is it right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For payments"
+        },
+        {
+          "id": "b",
+          "text": "For money transfers"
+        },
+        {
+          "id": "c",
+          "text": "For security checks"
+        },
+        {
+          "id": "d",
+          "text": "When doing nothing is correct behaviour, such as logging"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Do not hide real failures."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a risk of Null Object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It can hide a missing dependency that matters"
+        },
+        {
+          "id": "b",
+          "text": "Faster code"
+        },
+        {
+          "id": "c",
+          "text": "Less memory"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use it only where silence is fine."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `run()` return in the puzzle without a logger?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "LOG start"
+        },
+        {
+          "id": "c",
+          "text": "42"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The null logger is silent."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a Specification?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "A cache"
+        },
+        {
+          "id": "d",
+          "text": "A rule object that says whether an item matches"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A reusable predicate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can specifications be combined?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With and, or and not operators"
+        },
+        {
+          "id": "b",
+          "text": "Only by copying"
+        },
+        {
+          "id": "c",
+          "text": "Only by editing"
+        },
+        {
+          "id": "d",
+          "text": "Not at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Composite of rules."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `(even & big)` keep from 4, 12, 13, 20?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 and 20"
+        },
+        {
+          "id": "b",
+          "text": "4 and 12"
+        },
+        {
+          "id": "c",
+          "text": "13"
+        },
+        {
+          "id": "d",
+          "text": "All"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Even and greater than 10."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `~big` keep from 4 and 12?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "Both"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Not greater than 10."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why use specifications?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Shorter code always"
+        },
+        {
+          "id": "b",
+          "text": "Faster code always"
+        },
+        {
+          "id": "c",
+          "text": "Reusable, testable, combinable rules"
+        },
+        {
+          "id": "d",
+          "text": "No tests needed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rules become values."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where do you see Specification?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Product filters, validation and search"
+        },
+        {
+          "id": "c",
+          "text": "Constants"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Any combinable condition."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a specification differ from a plain lambda?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is identical"
+        },
+        {
+          "id": "b",
+          "text": "It is slower"
+        },
+        {
+          "id": "c",
+          "text": "It cannot be called"
+        },
+        {
+          "id": "d",
+          "text": "It names, tests and combines the rule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Structure around the predicate."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you test a specification?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Call it with matching and non-matching inputs"
+        },
+        {
+          "id": "b",
+          "text": "Skip it"
+        },
+        {
+          "id": "c",
+          "text": "Read it"
+        },
+        {
+          "id": "d",
+          "text": "Use production"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Edge values too."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a Python way to default to null?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global variable"
+        },
+        {
+          "id": "b",
+          "text": "`logger = logger or NullLogger()`"
+        },
+        {
+          "id": "c",
+          "text": "Threads"
+        },
+        {
+          "id": "d",
+          "text": "Reflection"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One line at the boundary."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle do both support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "Open/Closed"
+        },
+        {
+          "id": "d",
+          "text": "Only Liskov"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Add rules or implementations without editing callers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are caches"
+        },
+        {
+          "id": "b",
+          "text": "Null Object avoids None checks; Specification makes rules combinable values"
+        },
+        {
+          "id": "c",
+          "text": "They are loops"
+        },
+        {
+          "id": "d",
+          "text": "They copy objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Name where silence is correct."
+    }
+  ]
+}

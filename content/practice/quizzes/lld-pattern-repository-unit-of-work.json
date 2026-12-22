@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: repository and unit of work",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/27-repository-and-unit-of-work/README.md",
+  "description": "Hiding storage behind a collection-like API and committing changes together.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a repository provide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A thread pool"
+        },
+        {
+          "id": "b",
+          "text": "A cache only"
+        },
+        {
+          "id": "c",
+          "text": "A UI"
+        },
+        {
+          "id": "d",
+          "text": "A collection-like API that hides the storage"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`add`, `get`, `remove`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a unit of work do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Collects changes and commits them together"
+        },
+        {
+          "id": "b",
+          "text": "Copies objects"
+        },
+        {
+          "id": "c",
+          "text": "Shares an instance"
+        },
+        {
+          "id": "d",
+          "text": "Builds in steps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "All or nothing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happened to `cy` in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was not saved because another change was invalid"
+        },
+        {
+          "id": "b",
+          "text": "It was saved"
+        },
+        {
+          "id": "c",
+          "text": "It was deleted later"
+        },
+        {
+          "id": "d",
+          "text": "It was frozen"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Whole commit rolled back."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why swap in the new state at the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "So a failure leaves the old state untouched"
+        },
+        {
+          "id": "d",
+          "text": "To sort rows"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Atomic commit."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should the domain depend on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ORM"
+        },
+        {
+          "id": "b",
+          "text": "The SQL text"
+        },
+        {
+          "id": "c",
+          "text": "The repository interface"
+        },
+        {
+          "id": "d",
+          "text": "The database driver"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Tests use an in-memory version."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should not leak out of a repository?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Query language and ORM types"
+        },
+        {
+          "id": "b",
+          "text": "Domain objects"
+        },
+        {
+          "id": "c",
+          "text": "Method names"
+        },
+        {
+          "id": "d",
+          "text": "Return values"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keep the domain clean."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you test domain code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With production data"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "With threads"
+        },
+        {
+          "id": "d",
+          "text": "With an in-memory repository"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Fast and isolated."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a rollback?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new commit"
+        },
+        {
+          "id": "b",
+          "text": "Undoing staged changes after a failure"
+        },
+        {
+          "id": "c",
+          "text": "A copy"
+        },
+        {
+          "id": "d",
+          "text": "A lock"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Leave no partial state."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Is a repository the same as a DAO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Identical always"
+        },
+        {
+          "id": "b",
+          "text": "Similar, but a repository speaks the domain's language"
+        },
+        {
+          "id": "c",
+          "text": "Unrelated"
+        },
+        {
+          "id": "d",
+          "text": "A DAO is a loop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Aggregate-oriented."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is an aggregate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single field"
+        },
+        {
+          "id": "b",
+          "text": "A cluster of objects saved and loaded as one unit"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Repositories work per aggregate."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a risk of generic repositories?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are faster"
+        },
+        {
+          "id": "b",
+          "text": "They use less memory"
+        },
+        {
+          "id": "c",
+          "text": "They hide useful queries and become leaky"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Add specific methods."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `get` return for a missing id?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A random row"
+        },
+        {
+          "id": "b",
+          "text": "The last row"
+        },
+        {
+          "id": "c",
+          "text": "Zero"
+        },
+        {
+          "id": "d",
+          "text": "None (or a clear error, by design)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Decide and document."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where does a unit of work often live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Around one request or one use case"
+        },
+        {
+          "id": "b",
+          "text": "Forever"
+        },
+        {
+          "id": "c",
+          "text": "In a global"
+        },
+        {
+          "id": "d",
+          "text": "In a thread pool"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Short-lived."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do transactions relate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are unrelated"
+        },
+        {
+          "id": "b",
+          "text": "A transaction is a loop"
+        },
+        {
+          "id": "c",
+          "text": "A unit of work usually maps to a database transaction"
+        },
+        {
+          "id": "d",
+          "text": "A unit of work is a cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Commit or roll back together."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle does a repository support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "Only Liskov"
+        },
+        {
+          "id": "d",
+          "text": "Dependency Inversion"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Domain owns the interface."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repository is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Repository hides storage; unit of work commits changes atomically"
+        },
+        {
+          "id": "c",
+          "text": "It is a loop"
+        },
+        {
+          "id": "d",
+          "text": "It copies objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mention the in-memory test double."
+    }
+  ]
+}
