@@ -108,6 +108,87 @@ console.log(JSON.stringify(lowest_common_ancestor(t,t.left.left,t.left.right).va
 
 [Solve Lowest Common Ancestor in the Practice Center](/practice/code/lowest-common-ancestor/)
 
+### When a target might be missing
+
+The short version trusts its input. If `q` is not in the tree, it returns `p` anyway, which looks like a valid answer. To be safe, let every call report **which targets its subtree contains** as a two-bit mask (`p` is bit 1, `q` is bit 2) and keep the first node whose mask becomes `11`. If no node ever reaches `11`, one target is missing and the answer is empty.
+
+````carousel
+
+```python
+class TreeNode:
+    def __init__(self, val=0, left=None, right=None):
+        self.val, self.left, self.right = val, left, right
+
+
+def quick(root, p, q):
+    if root is None or root is p or root is q:
+        return root
+    a, b = quick(root.left, p, q), quick(root.right, p, q)
+    return root if a and b else a or b
+
+
+def checked(root, p, q):
+    def walk(node):
+        if node is None:
+            return 0, None
+        lm, la = walk(node.left)
+        rm, ra = walk(node.right)
+        mask = lm | rm | (1 if node is p else 0) | (2 if node is q else 0)
+        if la or ra:
+            return mask, la or ra
+        return mask, node if mask == 3 else None
+    return walk(root)[1]
+
+
+N = TreeNode
+t = N(7, N(4, N(2), N(9)), N(1, N(8), N(3)))
+two, nine, four, ghost = t.left.left, t.left.right, t.left, N(5)
+print(checked(t, two, nine).val, checked(t, four, nine).val)
+print(checked(t, two, ghost), quick(t, two, ghost).val)
+```
+
+```text
+4 4
+None 2
+```
+
+<!-- slide -->
+
+```javascript
+function N(val, left = null, right = null) {
+  return {val, left, right};
+}
+function quick(root, p, q) {
+  if (!root || root === p || root === q) return root;
+  const a = quick(root.left, p, q), b = quick(root.right, p, q);
+  return a && b ? root : a || b;
+}
+function checked(root, p, q) {
+  function walk(node) {
+    if (!node) return [0, null];
+    const [lm, la] = walk(node.left);
+    const [rm, ra] = walk(node.right);
+    const mask = lm | rm | (node === p ? 1 : 0) | (node === q ? 2 : 0);
+    if (la || ra) return [mask, la || ra];
+    return [mask, mask === 3 ? node : null];
+  }
+  return walk(root)[1];
+}
+const t = N(7, N(4, N(2), N(9)), N(1, N(8), N(3)));
+const two = t.left.left, nine = t.left.right, four = t.left, ghost = N(5);
+console.log(checked(t, two, nine).val, checked(t, four, nine).val);
+console.log(checked(t, two, ghost), quick(t, two, ghost).val);
+```
+
+```text
+4 4
+null 2
+```
+
+````
+
+The checked version costs the same O(n) time and O(h) stack. Pay for it when the targets come from user input; skip it when they are known to be nodes of this tree.
+
 ## Walk exactly C edges
 
 ### By hand
@@ -186,10 +267,12 @@ def at_distance(root, target, c):
 N = TreeNode
 t = N(7, N(4, N(2), N(9)), N(1, N(8), N(3)))
 print(at_distance(t,4,2))
+print(at_distance(t,4,0), at_distance(t,4,1), at_distance(t,4,3), at_distance(t,5,1))
 ```
 
 ```text
 [1]
+[4] [2, 7, 9] [3, 8] []
 ```
 
 <!-- slide -->
@@ -231,10 +314,12 @@ function at_distance(root, target, c) {
 
 const t = N(7, N(4, N(2), N(9)), N(1, N(8), N(3)));
 console.log(JSON.stringify(at_distance(t,4,2)));
+console.log(JSON.stringify([0,1,3].map(c => at_distance(t,4,c))), JSON.stringify(at_distance(t,5,1)));
 ```
 
 ```text
 [1]
+[[4],[2,7,9],[3,8]] []
 ```
 
 ````
@@ -402,10 +487,12 @@ def max_path(root):
 N = TreeNode
 t = N(7, N(4, N(2), N(9)), N(1, N(8), N(3)))
 print(max_path(N(-20,t.left,t.right)))
+print(max_path(N(-6, N(-3), N(-9))), max_path(N(5)))
 ```
 
 ```text
 15
+-3 5
 ```
 
 <!-- slide -->
@@ -430,10 +517,12 @@ function max_path(root) {
 
 const t = N(7, N(4, N(2), N(9)), N(1, N(8), N(3)));
 console.log(JSON.stringify(max_path(N(-20,t.left,t.right))));
+console.log(max_path(N(-6, N(-3), N(-9))), max_path(N(5)));
 ```
 
 ```text
 15
+-3 5
 ```
 
 ````
@@ -510,10 +599,12 @@ def boundary(root):
 N = TreeNode
 t = N(7, N(4, N(2), N(9)), N(1, N(8), N(3)))
 print(boundary(t))
+print(boundary(N(1)), boundary(N(1, None, N(2, None, N(3)))), boundary(N(1, N(2, N(3)))))
 ```
 
 ```text
 [7, 4, 2, 9, 8, 3, 1]
+[1] [1, 3, 2] [1, 2, 3]
 ```
 
 <!-- slide -->
@@ -544,10 +635,12 @@ function boundary(root) {
 
 const t = N(7, N(4, N(2), N(9)), N(1, N(8), N(3)));
 console.log(JSON.stringify(boundary(t)));
+console.log(JSON.stringify([boundary(N(1)), boundary(N(1, null, N(2, null, N(3)))), boundary(N(1, N(2, N(3))))]));
 ```
 
 ```text
 [7,4,2,9,8,3,1]
+[[1],[1,3,2],[1,2,3]]
 ```
 
 ````
