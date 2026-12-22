@@ -87,10 +87,12 @@ def encode(root):
 N = TreeNode
 t = N(5, N(2, N(1), N(3)), N(8, N(7), N(9)))
 print(encode(N(5,None,t.right)))
+print(encode(None), encode(N(1)), encode(N(1, N(2))))
 ```
 
 ```text
 [5, -1, 8, 7, 9, -1, -1, -1, -1]
+[] [1, -1, -1] [1, 2, -1, -1, -1]
 ```
 
 <!-- slide -->
@@ -119,10 +121,12 @@ function encode(root) {
 
 const t = N(5, N(2, N(1), N(3)), N(8, N(7), N(9)));
 console.log(JSON.stringify(encode(N(5,null,t.right))));
+console.log(JSON.stringify([encode(null), encode(N(1)), encode(N(1, N(2)))]));
 ```
 
 ```text
 [5,-1,8,7,9,-1,-1,-1,-1]
+[[],[1,-1,-1],[1,2,-1,-1,-1]]
 ```
 
 ````
@@ -197,10 +201,18 @@ def decode(values):
 
 N = TreeNode
 print(decode([4,-1,6,2,-1,-1,-1]).right.left.val)
+def shape(p):
+    return None if p is None else [p.val, shape(p.left), shape(p.right)]
+
+
+print(shape(decode([5,-1,8,7,9,-1,-1,-1,-1])))
+print(decode([]), decode([7,-1,-1]).val)
 ```
 
 ```text
 2
+[5, None, [8, [7, None, None], [9, None, None]]]
+None 7
 ```
 
 <!-- slide -->
@@ -230,10 +242,17 @@ function decode(values) {
   return root;
 }
 console.log(JSON.stringify(decode([4,-1,6,2,-1,-1,-1]).right.left.val));
+function shape(p) {
+  return p ? [p.val, shape(p.left), shape(p.right)] : null;
+}
+console.log(JSON.stringify(shape(decode([5,-1,8,7,9,-1,-1,-1,-1]))));
+console.log(decode([]), decode([7,-1,-1]).val);
 ```
 
 ```text
 2
+[5,null,[8,[7,null,null],[9,null,null]]]
+null 7
 ```
 
 ````
@@ -298,10 +317,12 @@ def level_difference(root):
 N = TreeNode
 t = N(5, N(2, N(1), N(3)), N(8, N(7), N(9)))
 print(level_difference(t))
+print(level_difference(N(5)), level_difference(N(5,N(9),N(-4))))
 ```
 
 ```text
 15
+5 0
 ```
 
 <!-- slide -->
@@ -318,10 +339,12 @@ function level_difference(p) {
 
 const t = N(5, N(2, N(1), N(3)), N(8, N(7), N(9)));
 console.log(JSON.stringify(level_difference(t)));
+console.log(level_difference(N(5)), level_difference(N(5,N(9),N(-4))));
 ```
 
 ```text
 15
+5 0
 ```
 
 ````
@@ -383,10 +406,12 @@ def can_split(root):
 N = TreeNode
 t = N(5, N(2, N(1), N(3)), N(8, N(7), N(9)))
 print(can_split(t))
+print(can_split(N(1,N(2),N(3))), can_split(N(0,N(0))), can_split(N(5)), can_split(N(7,N(-3),N(3))))
 ```
 
 ```text
 False
+True True False False
 ```
 
 <!-- slide -->
@@ -410,10 +435,12 @@ function can_split(root) {
 
 const t = N(5, N(2, N(1), N(3)), N(8, N(7), N(9)));
 console.log(JSON.stringify(can_split(t)));
+console.log(can_split(N(1,N(2),N(3))), can_split(N(0,N(0))), can_split(N(5)), can_split(N(7,N(-3),N(3))));
 ```
 
 ```text
 false
+true true false false
 ```
 
 ````
@@ -480,10 +507,13 @@ def connect(root):
 
 N = TreeNode
 print(connect(N(5,N(2,N(1)),N(8,None,N(9)))).left.left.next.val)
+r = connect(N(5,N(2,N(1)),N(8,None,N(9))))
+print(r.next, r.left.next.val, r.right.next, r.left.left.next.val, r.left.left.next.next)
 ```
 
 ```text
 9
+None 8 None 9 None
 ```
 
 <!-- slide -->
@@ -507,10 +537,13 @@ function connect(root) {
   return root;
 }
 console.log(JSON.stringify(connect(N(5,N(2,N(1)),N(8,null,N(9)))).left.left.next.val));
+const r = connect(N(5,N(2,N(1)),N(8,null,N(9))));
+console.log(r.next, r.left.next.val, r.right.next, r.left.left.next.val, r.left.left.next.next);
 ```
 
 ```text
 9
+null 8 null 9 null
 ```
 
 ````
@@ -571,10 +604,12 @@ def has_path_sum(root, target_sum):
 N = TreeNode
 t = N(5, N(2, N(1), N(3)), N(8, N(7), N(9)))
 print(has_path_sum(t,7))
+print(has_path_sum(t,8), has_path_sum(t,13), has_path_sum(t,5), has_path_sum(N(-1,N(-2)),-3), has_path_sum(None,0))
 ```
 
 ```text
 False
+True False False True False
 ```
 
 <!-- slide -->
@@ -593,10 +628,12 @@ function has_path_sum(p, target) {
 
 const t = N(5, N(2, N(1), N(3)), N(8, N(7), N(9)));
 console.log(JSON.stringify(has_path_sum(t,7)));
+console.log(has_path_sum(t,8), has_path_sum(t,13), has_path_sum(t,5), has_path_sum(N(-1,N(-2)),-3), has_path_sum(null,0));
 ```
 
 ```text
 false
+true false false true false
 ```
 
 ````
