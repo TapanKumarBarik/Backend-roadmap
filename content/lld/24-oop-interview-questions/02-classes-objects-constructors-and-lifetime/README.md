@@ -785,7 +785,13 @@ Do not rely on the finalizer or `__del__`; timing is non-deterministic. Implemen
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Objects: Carts That Do Not Share](/practice/code/objects-separate-carts/):** state that belongs to each object, a counter that belongs to the class, and a copy instead of a leak.
+- **[Objects: Valid From the First Moment](/practice/code/objects-valid-temperature/):** a constructor that refuses impossible values, and a class method that also works for subclasses.
+- **[Objects: Always Release the Resource](/practice/code/objects-release-resource/):** a with-block that closes on every path and never hides an exception.
+
+More practice on the same ideas:
 
 - **[Server Config Builder](/practice/code/lld-config-builder/):** build a valid object step by step and fail on a bad one (construction and validation).
 - **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose what to create in one place instead of at every call site (factories).

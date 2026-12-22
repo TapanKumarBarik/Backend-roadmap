@@ -1,0 +1,45 @@
+{
+  "title": "Objects: Valid From the First Moment",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/02-classes-objects-constructors-and-lifetime/README.md",
+  "description": "Write a Temperature that cannot be created below absolute zero, with a classmethod factory that also works for subclasses.",
+  "related": [
+    {
+      "slug": "strict-percentage",
+      "why": "Also an object that refuses a bad value when it is created."
+    },
+    {
+      "slug": "oop-rectangle-basics",
+      "why": "Also a small class with a constructor and methods."
+    }
+  ],
+  "statement": "An object should be valid **before anyone else can hold it**. Write a temperature that refuses impossible values in its constructor.\n\n- `Temperature(celsius)`: `celsius` is an `int` or `float` (not a `bool`) that is **at least** `-273.15`, otherwise `ValueError`. It is stored as a `float`.\n- `celsius` is a read-only property. `kelvin` is a read-only property: `celsius + 273.15`, rounded to 2 decimals.\n- `to_fahrenheit()` returns `celsius * 9 / 5 + 32`.\n- `Temperature.from_fahrenheit(f)` is a **class method**: it takes an `int` or `float` (not a `bool`, otherwise `ValueError`), converts it with `(f - 32) * 5 / 9` and returns an instance **of the class it was called on** (so `Reading.from_fahrenheit(32)` on a subclass `Reading` gives a `Reading`). A value below absolute zero is refused by the constructor.\n\n**Examples**\n\n```python\nTemperature(100).kelvin            # 373.15\nTemperature(100).to_fahrenheit()   # 212.0\nTemperature.from_fahrenheit(32).celsius   # 0.0\nTemperature(-300)                  # ValueError\n```",
+  "starter": "class Temperature:\n    def __init__(self, celsius):\n        ...\n\n    @property\n    def celsius(self):\n        ...\n\n    @property\n    def kelvin(self):\n        ...\n\n    def to_fahrenheit(self):\n        ...\n\n    @classmethod\n    def from_fahrenheit(cls, f):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nt = Temperature(100)",
+    "assert t.celsius == 100.0 and type(t.celsius) is float",
+    "assert t.kelvin == 373.15 and t.to_fahrenheit() == 212.0",
+    "assert Temperature(0).kelvin == 273.15 and Temperature(0).to_fahrenheit() == 32.0",
+    "assert Temperature(-273.15).kelvin == 0.0",
+    "assert Temperature(37.5).celsius == 37.5",
+    "assert Temperature(0.2).kelvin == 273.35 and Temperature(-10.3).kelvin == 262.85",
+    "assert raises(ValueError, Temperature, -273.16) and raises(ValueError, Temperature, -300) and raises(ValueError, Temperature, \"20\") and raises(ValueError, Temperature, None) and raises(ValueError, Temperature, True)",
+    "assert raises(AttributeError, setattr, t, 'celsius', 5) and raises(AttributeError, setattr, t, 'kelvin', 5)",
+    "f = Temperature.from_fahrenheit(32)",
+    "assert type(f) is Temperature and f.celsius == 0.0",
+    "assert Temperature.from_fahrenheit(212).celsius == 100.0 and Temperature.from_fahrenheit(-40).celsius == -40.0",
+    "class Reading(Temperature):\n    pass\nr = Reading.from_fahrenheit(212)",
+    "assert type(r) is Reading and r.celsius == 100.0",
+    "assert raises(ValueError, Temperature.from_fahrenheit, -500) and raises(ValueError, Temperature.from_fahrenheit, \"32\") and raises(ValueError, Temperature.from_fahrenheit, True)",
+    "assert Temperature.from_fahrenheit(-459.67).celsius < -273.14",
+    "assert Temperature(25).to_fahrenheit() == 77.0"
+  ],
+  "hints": [
+    "Use `type(value) in (int, float)` to refuse a `bool` too.",
+    "A property with no setter is read-only.",
+    "In the class method, return `cls(...)`, not `Temperature(...)`."
+  ],
+  "solution": "def _number(value):\n    return type(value) in (int, float)\n\n\nclass Temperature:\n    def __init__(self, celsius):\n        if not _number(celsius) or celsius < -273.15:\n            raise ValueError(\"celsius must be a number of at least -273.15\")\n        self._celsius = float(celsius)\n\n    @property\n    def celsius(self):\n        return self._celsius\n\n    @property\n    def kelvin(self):\n        return round(self._celsius + 273.15, 2)\n\n    def to_fahrenheit(self):\n        return self._celsius * 9 / 5 + 32\n\n    @classmethod\n    def from_fahrenheit(cls, f):\n        if not _number(f):\n            raise ValueError(\"f must be a number\")\n        return cls((f - 32) * 5 / 9)\n",
+  "explanation": "All the checking is in `__init__`, so there is **no way to hold a `Temperature` below absolute zero**: the constructor raises before the object exists. `from_fahrenheit` does not repeat the rule; it builds the answer and passes it to the constructor, so the one rule still guards both ways in.\n\n`cls(...)` instead of `Temperature(...)` is what makes the factory work for subclasses: `Reading.from_fahrenheit(32)` calls `Reading(...)`. `type(value) in (int, float)` refuses `True` as well, because `type(True)` is `bool`."
+}

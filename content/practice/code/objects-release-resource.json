@@ -1,0 +1,48 @@
+{
+  "title": "Objects: Always Release the Resource",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/02-classes-objects-constructors-and-lifetime/README.md",
+  "description": "Write a resource that works in a with-block and is closed on every path, including an exception, without closing twice.",
+  "related": [
+    {
+      "slug": "lld-object-pool",
+      "why": "Also about borrowing and always giving back."
+    },
+    {
+      "slug": "lld-timeout-connection-pool",
+      "why": "Also about releasing a connection."
+    }
+  ],
+  "statement": "The garbage collector frees memory, not files or sockets. Write a resource that you release yourself, and that is released even when the code inside the `with` fails. It writes what happens into a list so the tests can see it.\n\n- `Resource(log, name)`: `log` must be a `list` and `name` a non-empty string, otherwise `ValueError`.\n- `with Resource(log, \"db\") as r:` opens it: it appends `\"open db\"` to the log and sets `is_open` (a read-only property) to `True`. Entering a resource that is already open **or already closed** raises `RuntimeError`.\n- `use(what)` appends `\"db <what>\"` to the log. If the resource is not open it raises `ValueError`.\n- Leaving the `with` block closes it: it appends `\"close db\"` and `is_open` becomes `False`. This happens when the block ends normally **and** when it raises; an exception from the block must **not** be swallowed.\n- `close()` can also be called by hand; closing a resource that is not open does nothing (no log line), so closing twice logs once.\n\n**Examples**\n\n```python\nlog = []\nwith Resource(log, \"db\") as r:\n    r.use(\"query\")\nlog        # ['open db', 'db query', 'close db']\n```",
+  "starter": "class Resource:\n    def __init__(self, log, name):\n        ...\n\n    @property\n    def is_open(self):\n        ...\n\n    def __enter__(self):\n        ...\n\n    def use(self, what):\n        ...\n\n    def close(self):\n        ...\n\n    def __exit__(self, exc_type, exc, tb):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\nr = Resource(log, \"db\")",
+    "assert r.is_open is False and log == []",
+    "with r as got:\n    assert got is r and r.is_open is True\n    r.use(\"query\")",
+    "assert log == [\"open db\", \"db query\", \"close db\"] and r.is_open is False",
+    "assert raises(ValueError, r.use, \"late\")",
+    "assert raises(RuntimeError, r.__enter__)",
+    "log2 = []\nboom = Resource(log2, \"f\")\ntry:\n    with boom:\n        boom.use(\"a\")\n        raise KeyError(\"bad\")\nexcept KeyError:\n    caught = True\nelse:\n    caught = False",
+    "assert caught is True and log2 == [\"open f\", \"f a\", \"close f\"] and boom.is_open is False",
+    "log3 = []\nx = Resource(log3, \"x\")\nx.close()",
+    "assert log3 == []",
+    "with x:\n    x.close()\n    x.close()",
+    "assert log3 == [\"open x\", \"close x\"]",
+    "log4 = []\nwith Resource(log4, \"a\") as a:\n    with Resource(log4, \"b\") as b:\n        b.use(\"1\")\n    a.use(\"2\")",
+    "assert log4 == [\"open a\", \"open b\", \"b 1\", \"close b\", \"a 2\", \"close a\"]",
+    "fresh = Resource([], \"z\")",
+    "assert raises(ValueError, fresh.use, \"x\")",
+    "assert raises(ValueError, Resource, \"not a list\", \"n\") and raises(ValueError, Resource, [], \"\") and raises(ValueError, Resource, [], \"  \") and raises(ValueError, Resource, [], 5)",
+    "again = Resource([], \"y\")\nwith again:\n    assert raises(RuntimeError, again.__enter__)",
+    "assert again.is_open is False",
+    "assert raises(AttributeError, setattr, again, 'is_open', True)"
+  ],
+  "hints": [
+    "`__exit__` should call `self.close()` and return `False` so an exception still propagates.",
+    "`close()` should do nothing when the resource is not open.",
+    "Keep a second flag (closed) so entering a closed resource is refused."
+  ],
+  "solution": "class Resource:\n    def __init__(self, log, name):\n        if type(log) is not list:\n            raise ValueError(\"log must be a list\")\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        self._log = log\n        self._name = name\n        self._open = False\n        self._closed = False\n\n    @property\n    def is_open(self):\n        return self._open\n\n    def __enter__(self):\n        if self._open or self._closed:\n            raise RuntimeError(\"a resource can be opened once\")\n        self._open = True\n        self._log.append(f\"open {self._name}\")\n        return self\n\n    def use(self, what):\n        if not self._open:\n            raise ValueError(\"the resource is not open\")\n        self._log.append(f\"{self._name} {what}\")\n\n    def close(self):\n        if not self._open:\n            return\n        self._open = False\n        self._closed = True\n        self._log.append(f\"close {self._name}\")\n\n    def __exit__(self, exc_type, exc, tb):\n        self.close()\n        return False\n",
+  "explanation": "`__exit__` runs when the block ends **either way**, and it calls `close()`, so there is no path that leaves the resource open. It returns `False`, which tells Python to **re-raise** the exception: a `with` block must not hide errors.\n\n`close()` checks `self._open` first, so closing twice (by hand and then by the block) logs once. The `_closed` flag is what stops a resource from being reused after it was released."
+}
