@@ -1,142 +1,253 @@
-# Classic LLD: Ride-Sharing — Matching, Pricing & Live Locations
+# 17 · Ride-Sharing: Matching, Pricing and Live Locations
 
-> **Prerequisites:** [08 · Behavioral Patterns I](../08-behavioral-patterns-i/README.md), [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md), [11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md), [16 · Movie Ticket Booking](../16-movie-ticket-booking/README.md)  
-> **Reading time:** ~35 minutes  
-> **Audience:** LLD / machine-coding rounds — "design Uber" without drowning in maps
+<!-- hero: lld -->
+**Low-Level Design · Lecture 17 · 70 minutes** · Prerequisites: [08 · Behavioral Patterns I](../08-behavioral-patterns-i/README.md), [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md), [11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md) and [16 · Movie Ticket Booking](../16-movie-ticket-booking/README.md).
 
-> [!NOTE]
-> **In one line:** A ride request is **price → find nearby drivers → rank → claim one atomically → track**. *Ranking* is a **Strategy** (nearest, scored), *pricing* is a **Strategy** plus a surge provider whose result is frozen in an **expiring quote**, *location updates* are an **Observer** feed (spatial index and rider tracking both subscribe), and the "two riders, one driver" race is solved by an **atomic claim on the driver**, not by a global lock.
+> [!sixty]
+> 1. **A ride request is five steps:** price, search, rank, claim, track.
+> 2. **Ranking is a Strategy that returns a list**, not one driver, so a decline or timeout falls through to the next candidate without a new search. Pricing is a Strategy plus a surge provider.
+> 3. **Price before you search.** The result is an immutable, expiring, single-use quote in integer cents, with surge rounded once; the fare charged is the quote.
+> 4. **The index is a hint; the driver owns availability.** Search without a lock, then claim with an atomic `AVAILABLE → RESERVED` on the driver, then offer. No fleet-wide lock.
+> 5. **Locations are an Observer.** Copy the subscriber list before notifying, isolate failing listeners, and unsubscribe when the ride ends.
 
-> [!TIP]
-> **Golden rule:** The spatial index is a **hint**, never the owner. It may be stale or list a driver in two cells; the driver object's own atomic `try_reserve()` is the single point that decides who gets them. Search lock-free, claim atomically.
+## Roadmap
 
-> [!TIP]
-> **Try it:** Draw `Dispatcher → MatchingStrategy / PricingService / LocationBus → Driver` in [LLD Studio](/tools/lld-studio/), then run the Python example below and watch 20 riders fight over 3 drivers with zero double assignments.
+*"Design a ride-sharing backend. Riders request a ride, nearby drivers get matched, drivers stream their location, the fare may surge. Support different matching and pricing rules."* The trap is one `RideService` full of `if surge`, `if premium`, `for driver in all_drivers` and a global lock. This lecture pulls each concern into its own small piece and builds it with runnable code.
 
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Ride Sharing (Python PDF)](/notes/lld-study-pack/lld-case-17-ride-sharing.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+After this lecture you will be able to:
 
----
+- split pricing, matching, claiming and tracking
+- return a ranked list and walk it as a waterfall
+- price a ride in integer cents with a locked, expiring quote
+- claim a driver atomically without a fleet lock
+- use an Observer for locations without lapsed listeners
+- explain why the spatial index is only a hint
 
-## 1. Interview pressure
+> [!key] **Search is lock-free and approximate; the claim is atomic and exact.**
 
-Interviewer: *"Design a ride-sharing backend. Riders request a ride, nearby drivers get matched, drivers stream their location, the fare may surge. Support different matching and pricing rules."*
+> [!tip] **Try it:** Draw `Dispatcher → MatchingStrategy / PricingService / LocationBus → Driver` in [LLD Studio](/tools/lld-studio/). PDF: [Ride Sharing](/notes/lld-study-pack/lld-case-17-ride-sharing.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
-Mixing these concerns is the trap: a `RideService` with `if surge`, `if premium`, `for driver in all_drivers`, and a global lock.
+## A puzzle: the listener that unsubscribes itself
+
+A rider's map screen listens to a driver's location. When the ride ends, the tracker unsubscribes itself, in the middle of the notification loop. Three listeners are subscribed in this order: `map`, `tracker`, `billing`. The tracker removes itself when it hears the update. Who hears it?
+
+```python
+listeners = []
+heard = []
+
+
+def map_view(x):
+    heard.append("map")
+
+
+def tracker(x):
+    heard.append("tracker")
+    listeners.remove(tracker)          # the ride ended: unsubscribe
+
+
+def billing(x):
+    heard.append("billing")
+
+
+listeners.extend([map_view, tracker, billing])
+for fn in listeners:
+    fn(1)
+print(heard)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['map', 'tracker']
+```
+
+`billing` **never heard the update**: removing an element from a list while looping over it shifts the later elements, so the next one was skipped. The fix is to iterate over a **copy** of the subscriber list.
+
+</details>
+
+## When this shows up in an interview
 
 **Clarify first:**
 
 | Question | Why it changes the design |
 | :--- | :--- |
-| Matching goal: nearest, rating, or global optimum? | Strategy interface returns a **ranked list** (supports fallbacks) |
-| Does the driver accept/decline? Timeout? | Offer **waterfall**: reserve → offer → release → next |
-| Price shown vs charged? | **Quote** with expiry; price is locked before the search |
-| How often do locations update (every 4 s)? | Don't lock the fleet; cheap fan-out + index updates |
-| Scale: one city or global? | Partition the index (cells/geohash/H3); one lock per driver |
-| Pool / premium / airport flat rate? | Pricing is a Strategy; don't `if tier ==` |
-
-**Step 1: Pricing & Quote**
+| Matching goal: nearest, rating, or a global optimum? | The strategy returns a **ranked list** (supports fallbacks) |
+| Does the driver accept or decline? A timeout? | An offer **waterfall**: reserve, offer, release, next |
+| Price shown versus charged? | A **quote** with an expiry; price is locked before the search |
+| How often do locations update (every 4 s)? | Do not lock the fleet; cheap fan-out and index updates |
+| One city or global? | Partition the index (cells, geohash, H3); one lock per driver |
+| Pool, premium, airport flat rate? | Pricing is a Strategy; no `if tier ==` |
 
 ```mermaid
 flowchart TD
-  Rider["Rider app"] -->|"1 quote(pickup, dropoff)"| Pricing["PricingService"]
-  Pricing --> PS["PricingStrategy (metered / flat)"]
-  Pricing --> SP["SurgeProvider (supply / demand)"]
+  Q["quote (price locked)"] --> S["index: nearby drivers"]
+  S --> R["MatchingStrategy: rank"]
+  R --> C["claim: try_reserve"]
+  C --> O["offer: accept or decline"]
+  O --> T["track: LocationBus"]
 ```
 
-**Step 2: Ride Dispatch & Driver Matching**
+| Strategy | Optimizes | Complexity | When |
+| :--- | :--- | :--- | :--- |
+| `NearestFirst` | Pickup ETA for this rider | O(D log D) on D nearby drivers | Default, off-peak |
+| `ScoredMatch` | Distance blended with rating | O(D log D) | Premium tier |
+| Batch bipartite (Hungarian) | Fleet-wide wait time | O(n³) per batch | Rush hour, mention only |
+| `MeteredPricing` | Cost recovery | O(1) | Standard rides |
+| `FlatRatePricing` | Predictability | O(1) | Airport routes |
+| `SupplyDemandSurge` | Balance supply and demand | O(D) | Peaks, weather |
 
-```mermaid
-flowchart LR
-  Disp["Dispatcher<br/>(2 request_ride)"] --> Idx["GridIndex (read hint)"]
-  Disp --> MS["MatchingStrategy (rank)"]
-  Disp -->|"3 try_reserve (atomic)"| Drv["Driver"]
-  Disp -->|"4 offer"| GW["DriverGateway (accept / decline)"]
+## Step 1: lock the price first
+
+### By hand
+
+The fare is `max(minimum, base + per_km × km + per_minute × minutes)` in **integer cents**. Surge is expressed in **basis points** (`10000` is 1x) and applied **once**, at the end, with one rounding. The result is an immutable `FareQuote` with an expiry that the rider redeems once, so the price they accepted is the price they pay even if surge moves seconds later.
+
+### Step 1: round once
+
+```python
+fare = 250 + 120 * 10 + 30 * 20            # base + 10 km + 20 minutes, in cents
+surge_bp = 15000                           # 1.5x
+amount = (fare * surge_bp + 5000) // 10000
+print(fare, amount)
+
+parts = [101, 101]
+per_part = sum((p * surge_bp + 5000) // 10000 for p in parts)
+once = (sum(parts) * surge_bp + 5000) // 10000
+print(per_part, once)
 ```
 
-**Step 3: Live Location Updates**
-
-```mermaid
-flowchart TD
-  Drv["Driver"] -->|"location updates"| Bus["LocationBus (Observer)"]
-  Bus --> Idx["GridIndex"]
-  Bus --> Trk["RideTracker (rider's live map)"]
+```text
+2050 3075
+304 303
 ```
 
----
+Surge on the fare gives `3075`. Rounding each part separately is not the same as rounding the total: two parts of `101` cents at 1.5x give `152 + 152 = 304` one way and `303` the other, so the same ride would cost different amounts depending on the order of the steps. **Round once**, on integers. You build the expiring, single-use `QuoteDesk` in the editor below.
 
-## 2. Comparison matrix (memorize this)
+## Step 2: rank, do not pick
 
-### Strategies and what they optimize
+### By hand
 
-| Strategy | Optimizes | Input | Complexity | When |
-| :--- | :--- | :--- | :--- | :--- |
-| `NearestFirst` | Pickup ETA for this rider | Distance | O(D log D) on D nearby drivers | Default, off-peak |
-| `ScoredMatch` | Blend of distance and rating | `w_d·km − w_r·rating` | O(D log D) | Premium tier |
-| Batch bipartite (Hungarian) | Fleet-wide wait time | All riders × drivers in a window | O(n³) per batch | Rush hour, mention only |
-| `MeteredPricing` | Cost recovery | base + km + minutes, minimum | O(1) | Standard rides |
-| `FlatRatePricing` | Predictability | fixed amount | O(1) | Airport routes |
-| `SupplyDemandSurge` | Balance supply and demand | demand / supply in the cell | O(D) | Peaks, weather |
+Matching is a strategy whose output is a **list**. A driver may decline, time out, or be claimed by a rival, so the dispatcher needs candidate two and three without searching again. Nearest-first sorts by distance; a scored strategy lets a better rating buy distance.
 
-### Observer vs polling vs queue for locations
+### Step 1: two strategies, one list
 
-| Approach | Good for | Cost |
-| :--- | :--- | :--- |
-| In-process Observer (`LocationBus`) | Index updates, a tracker per active ride | Subscribers must be removed (lapsed listener) |
-| Poll the driver table | Simple admin screens | Stale, wasteful |
-| Message queue / stream between services | Durable fan-out, replay | Latency, infra; use *between* services |
+```python
+drivers = [("a", 1, 5), ("b", 0, 1), ("c", 4, 5)]       # id, distance, rating
 
-### Spatial index options
 
-| Index | Search | Notes |
-| :--- | :--- | :--- |
-| Flat list | O(N) scan | Fine only for demos; **never** inside a global lock |
-| Grid cells (this module) | Neighbor-ring scan, near O(1) | Easy to explain and code |
-| Geohash / H3 | Same idea with hierarchical cells | Production; shard by cell |
-| Quadtree | Adapts to density | Rebalancing cost |
+def nearest(ds):
+    return [d[0] for d in sorted(ds, key=lambda d: (d[1], d[0]))]
 
-```mermaid
-stateDiagram-v2
-  [*] --> AVAILABLE
-  AVAILABLE --> RESERVED: try_reserve (atomic)
-  RESERVED --> AVAILABLE: offer declined / timeout / rider cancels
-  RESERVED --> ON_TRIP: start_trip
-  ON_TRIP --> AVAILABLE: complete
-  AVAILABLE --> OFFLINE: go offline
-  OFFLINE --> AVAILABLE: go online
+
+def scored(ds):
+    return [d[0] for d in sorted(ds, key=lambda d: (10 * d[1] - 4 * d[2], d[1], d[0]))]
+
+
+print(nearest(drivers), scored(drivers))
+print(nearest(drivers)[:2])
 ```
 
-```mermaid
-stateDiagram-v2
-  [*] --> REQUESTED
-  REQUESTED --> MATCHED: driver accepted
-  REQUESTED --> NO_DRIVER: waterfall exhausted
-  REQUESTED --> CANCELLED: rider cancels
-  MATCHED --> IN_PROGRESS: pickup done
-  MATCHED --> CANCELLED: either side cancels
-  IN_PROGRESS --> COMPLETED: dropoff
+```text
+['b', 'a', 'c'] ['a', 'b', 'c']
+['b', 'a']
 ```
 
----
+Nearest puts `b` first because it is on the doorstep; the scored rule prefers `a` (a five-star driver one cell away) over a one-star driver at distance zero. `Dispatcher` calls whichever strategy it was given and never contains distance math. You write the filtered, validated version in the editor below.
 
-## 3. Walkthrough — match, price, track
+## Step 3: claim, then offer
 
-**Requirements**
+### By hand
 
-1. `quote(pickup, dropoff)` returns an **immutable, expiring** `FareQuote` (price × surge). It is single-use: `request_ride` redeems it.
-2. Pricing algorithm and surge source are **pluggable**. Adding airport flat rate is a new class.
-3. `request_ride` finds nearby available drivers from a **spatial index**, ranks them with a **MatchingStrategy**, and offers to the best few in order (waterfall) until one accepts.
-4. A driver can only be reserved by **one** rider at a time. Under 20 concurrent riders and 3 drivers, exactly 3 rides match.
-5. Drivers stream locations through a `LocationBus`. The index and a per-ride `RideTracker` are **subscribers**. Trackers are unsubscribed when the ride ends.
-6. Rides follow a guarded state machine; illegal transitions raise.
+The spatial index may be a few seconds stale or list a driver in two cells, so it can only **suggest**. Ownership lives on the driver: `try_reserve()` flips `AVAILABLE → RESERVED` atomically, and only the winner makes the offer. A loser, or a driver who declines or times out, falls through to the next ranked candidate. No lock covers the fleet; contention exists only between riders who want the *same* driver.
 
-**Design choices to defend**
+### Step 1: a waterfall
 
-- **`rank()` returns a list, not one driver** — decline/timeouts need the next candidate without re-querying.
-- **Claim before offer** — `try_reserve()` makes the driver invisible to other riders while the offer is outstanding.
-- **Price locked before search** — the rider never sees a different amount than they accepted (surge can change in 4 seconds).
-- **Observers are isolated** — a failing subscriber must not break the publish loop; the subscriber list is **copied** before notifying.
-- **Lock per driver, not per fleet** — contention is limited to riders that want the *same* driver.
+```python
+drivers = {"d1": "AVAILABLE", "d2": "RESERVED", "d3": "AVAILABLE"}
+answers = {"d1": False, "d3": True}
+offered = []
+
+for driver in ["d1", "d2", "d3"]:
+    if drivers[driver] != "AVAILABLE":
+        continue                           # a rival claimed it: skip, no offer
+    drivers[driver] = "RESERVED"
+    offered.append(driver)
+    if answers[driver]:
+        drivers[driver] = "ON_TRIP"
+        break
+    drivers[driver] = "AVAILABLE"          # declined: release
+
+print(offered)
+print(drivers)
+```
+
+```text
+['d1', 'd3']
+{'d1': 'AVAILABLE', 'd2': 'RESERVED', 'd3': 'ON_TRIP'}
+```
+
+`d1` was offered and declined, so it was released; `d2` was already claimed by someone else and was never offered; `d3` accepted. The release only runs if the status is still `RESERVED`, a detail you write in the editor below.
+
+## Step 4: locations as an Observer
+
+### By hand
+
+Drivers publish locations onto a `LocationBus`. The grid index and a per-ride tracker both subscribe. Three rules: **copy** the subscriber list before notifying (the puzzle), **isolate** listeners so one that throws cannot stop the others, and **unsubscribe** when the ride ends.
+
+### Step 1: a safe bus
+
+```python
+class Bus:
+    def __init__(self):
+        self.listeners = []
+
+    def subscribe(self, fn):
+        self.listeners.append(fn)
+
+    def unsubscribe(self, fn):
+        if fn in self.listeners:
+            self.listeners.remove(fn)
+
+    def publish(self, event):
+        for fn in list(self.listeners):         # a copy: safe against self-removal
+            try:
+                fn(event)
+            except Exception as error:           # isolated: one failure does not stop the rest
+                print("listener failed:", error)
+
+
+bus = Bus()
+heard = []
+
+
+def tracker(e):
+    heard.append("tracker")
+    bus.unsubscribe(tracker)
+
+
+def broken(e):
+    raise RuntimeError("socket closed")
+
+
+bus.subscribe(lambda e: heard.append("map"))
+bus.subscribe(tracker)
+bus.subscribe(broken)
+bus.subscribe(lambda e: heard.append("billing"))
+bus.publish((3, 4))
+bus.publish((3, 5))
+print(heard)
+```
+
+```text
+listener failed: socket closed
+listener failed: socket closed
+['map', 'tracker', 'billing', 'map', 'billing']
+```
+
+On the first publish the tracker unsubscribed itself and a broken listener threw, yet `billing` still heard it. On the second publish the tracker is gone, so it is not called again. In production the bus is in-process for the index and trackers, and a durable queue *between* services.
+
+## Step 5: the full code
 
 ````carousel
 ```python
@@ -1091,153 +1202,331 @@ public static class Program
 ```
 ````
 
-**Reading the code once:** `Dispatcher` contains no distance math, no price math, and no `if tier ==`. Everything that varies is behind an interface (`MatchingStrategy`, `PricingStrategy`, `SurgeProvider`, `DriverGateway`), and everything shared-mutable (`Driver.status`, `GridIndex`, `LocationBus`) owns its own small lock.
+**Reading the code once:** `Dispatcher` contains no distance math, no price math and no `if tier ==`. Everything that varies sits behind an interface (`MatchingStrategy`, `PricingStrategy`, `SurgeProvider`, `DriverGateway`), and everything shared and mutable (`Driver.status`, `GridIndex`, `LocationBus`) owns its own small lock.
 
-**Extension points:** premium tier → inject `ScoredMatch`; airport route → `FlatRatePricing` selected by a pricing router; pooling → a new `MatchingStrategy` that returns drivers already on a compatible route; driver cancellation penalty → a new observer on ride events.
+**Extension points:** a premium tier injects `ScoredMatch`; an airport route selects `FlatRatePricing`; pooling is a new strategy that returns drivers already on a compatible route; a cancellation penalty is a new observer on ride events.
 
----
+```mermaid
+stateDiagram-v2
+  [*] --> AVAILABLE
+  AVAILABLE --> RESERVED: try_reserve
+  RESERVED --> AVAILABLE: declined, timeout, cancel
+  RESERVED --> ON_TRIP: accept
+  ON_TRIP --> AVAILABLE: complete
+```
 
-## 4. Concurrency & edge cases
+## Concurrency and edge cases
 
 | # | Scenario | Risk | Mitigation |
 | :--- | :--- | :--- | :--- |
-| 1 | Two riders pick the same nearest driver | Driver double-assigned | `Driver.try_reserve()` is an atomic compare-and-set; loser moves to the next candidate |
-| 2 | Global fleet lock around search | Throughput = 1 / (search time) | Search a **snapshot** from the index; hold only the per-driver CAS |
-| 3 | Driver sits on a cell boundary | Listed in two cells / stale cell | Index is a **hint**; ownership lives on `Driver.status`; losers retry next candidate |
-| 4 | Driver declines or times out | Rider waits for a full re-search | `rank()` returns a list; waterfall to candidate 2, 3 without re-querying |
-| 5 | Offer outstanding, rider cancels | Driver stuck `RESERVED` | `cancel` releases the driver; offer expiry also releases |
-| 6 | Surge changes between display and confirm | Price dispute | Immutable `FareQuote`, expiry, single use; final fare is the quote |
-| 7 | Quote reused or replayed | Free re-priced rides | `redeem` pops the quote (single use) |
-| 8 | Location update storm (every 4 s per driver) | Index lock + fan-out overload | Short critical sections; publish outside driver lock; throttle/coalesce; shard by cell |
-| 9 | Tracker never unsubscribed | Lapsed-listener leak, pushes to dead sessions | Unsubscribe in `complete` / `cancel`; scoped lifetimes |
-| 10 | One observer throws | Other observers never notified | Catch per listener; **copy** subscriber list before notifying |
-| 11 | Illegal state jump (complete a cancelled ride) | Corrupt billing | Transition table in `Ride.move`; raise `IllegalTransition` |
-| 12 | Driver finishes trip but update arrives late | Index shows old cell | Next location publish repairs it; matching re-checks status and distance |
-| 13 | Multiple dispatcher nodes | In-memory CAS no longer sufficient | Move `status` CAS into shared storage (Redis/DB conditional update); keep the same logic |
-| 14 | Money as floats | Rounding drift | Integer cents; round once, when applying surge |
-| 15 | Ride is created but no driver exists | Dangling state | Terminal `NO_DRIVER`; release the redeemed quote policy (re-issue or void) |
+| 1 | Two riders pick the same nearest driver | Double assignment | An atomic `try_reserve`; the loser takes the next candidate |
+| 2 | A global fleet lock around the search | Throughput is one over the search time | Search a snapshot; hold only the per-driver CAS |
+| 3 | A driver sits on a cell boundary | Listed twice or stale | The index is a hint; the driver status owns availability |
+| 4 | A driver declines or times out | A full re-search | `rank()` returns a list; waterfall |
+| 5 | An offer is out and the rider cancels | The driver stuck `RESERVED` | Cancel releases the driver; expiry also releases |
+| 6 | Surge changes between display and confirm | A price dispute | An immutable quote with expiry and single use |
+| 7 | A quote is reused | Free re-priced rides | `redeem` consumes the quote |
+| 8 | A location storm (every 4 s per driver) | Index lock and fan-out overload | Short critical sections; throttle; shard by cell |
+| 9 | A tracker never unsubscribes | A leak and pushes to dead sessions | Unsubscribe on complete or cancel |
+| 10 | One observer throws | The others never hear | Catch per listener; copy the list |
+| 11 | An illegal jump (complete a cancelled ride) | Corrupt billing | A transition table; raise on illegal moves |
+| 12 | A late location update | The index shows an old cell | The next publish repairs it; matching re-checks status |
+| 13 | Several dispatcher nodes | An in-memory CAS is not enough | The status CAS moves to shared storage |
+| 14 | Money as floats | Rounding drift | Integer cents; round once |
+| 15 | No driver exists | A dangling ride | Terminal `NO_DRIVER`; void the quote |
 
----
+## Edges and when not to use the fancy version
 
-## 5. War story — one driver, two riders, then no drivers at all
+| Situation | Do this instead |
+| :--- | :--- |
+| One city, a few dozen drivers | A flat list scan is fine outside any lock |
+| Only one matching rule ever | A function, not a strategy hierarchy |
+| One process, no real concurrency | Skip the CAS; name where it goes |
+| Pooling or batch matching | Mention bipartite matching and move on |
 
-A dispatch service first did the obvious thing. **ANTI-PATTERN — not runnable:** the sketch below is a pseudocode fragment (`pickup`, `nearest_available` are deliberately undefined). The runnable lesson code is the single Python block in section 3.
+| Index | Search | Notes |
+| :--- | :--- | :--- |
+| Flat list | O(N) scan | A demo; never inside a global lock |
+| Grid cells | A neighbour-ring scan | Easy to explain and code |
+| Geohash or H3 | The same idea with hierarchical cells | Production; shard by cell |
+| Quadtree | Adapts to density | Rebalancing cost |
 
-```text
-# ANTI-PATTERN — sketch only (not runnable): read then write without a CAS/claim
-driver = nearest_available(pickup)     # step 1: read
-driver.available = False               # step 2: write
-```
+## Which tool?
 
-Two riders in the same block read the **same** driver before either wrote; both received a confirmation, and the driver's phone was overloaded with conflicting trips. The quick fix was a single global mutex around the whole function. It was correct — and the scan over every driver (with trigonometry per driver) now ran *inside* that lock. During a New Year's surge the lock capped throughput at a few hundred matches per second; queues grew, gateways timed out, apps showed "no cars available" everywhere.
+| You see | Do this |
+| :--- | :--- |
+| "Different matching rules" | A `MatchingStrategy` returning a ranked list |
+| "Surge pricing" | A surge provider and a locked, expiring quote |
+| "Two riders, one driver" | An atomic reserve on the driver |
+| "Live driver location" | An Observer bus; copy, isolate, unsubscribe |
+| "Millions of drivers" | Shard the index by cell; the CAS in shared storage |
+
+## A recipe
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant R as Riders 1 & 2
-  participant D as Dispatcher (global lock)
-  participant F as Fleet (95k drivers)
-
-  R->>D: Rider 1: request_ride
-  Note over D: lock acquired
-  D->>F: haversine over every driver (2.5 ms)
-  R->>D: Rider 2: request_ride (blocked)
-  R->>D: ...thousands more (blocked)
-  Note over D: queue grows, timeouts, OOM
+flowchart TD
+  A["Quote: integer cents, locked"] --> B["Index: nearby hint"]
+  B --> C["Rank: a list"]
+  C --> D["Claim: atomic reserve"]
+  D --> E["Offer: accept or release"]
+  E --> F["Track: Observer bus"]
 ```
 
-**Fix:** (1) shard drivers by spatial cell and **search without any lock** against the index; (2) make the *claim* a tiny atomic `AVAILABLE → RESERVED` on the driver; (3) rank to a short list so a lost claim falls through to candidate #2 instantly. Throughput scales with the number of cells, and contention only occurs between riders who want the *same* driver.
+## Tricks and traps
 
----
-
-## 6. Anti-patterns
+> [!pitfall]
+> **One driver, two riders, then no drivers at all.** A dispatch service read the nearest driver, then set `available = False`, as two steps. Two riders in the same block read the **same** driver before either wrote, and both got a confirmation. The quick fix was one global mutex around the whole function, which was correct, but the scan over every driver (with trigonometry each) now ran **inside** that lock. During a New Year's surge the lock capped throughput at a few hundred matches per second; queues grew, gateways timed out, and apps showed "no cars available" everywhere. **Fix:** shard drivers by cell and search **without a lock** against the index, make the claim a tiny atomic `AVAILABLE → RESERVED` on the driver, and rank to a short list so a lost claim falls to candidate two instantly.
 
 | Smell | Fix |
 | :--- | :--- |
-| `if tier == "premium"` inside `RideService` | `MatchingStrategy` / `PricingStrategy` injected |
-| `find_nearest()` returns one driver | Return a **ranked list**; waterfall on decline |
-| Check `available` then set it (two steps) | Atomic `try_reserve` (CAS) |
-| One global lock over the fleet | Per-driver CAS + sharded spatial index |
-| Heavy math inside the critical section | Compute on a snapshot; lock only the state flip |
-| Recomputing price at completion | Locked `FareQuote` with expiry, single use |
+| `if tier == "premium"` inside `RideService` | Inject a `MatchingStrategy` or `PricingStrategy` |
+| `find_nearest()` returns one driver | A ranked list and a waterfall |
+| Check `available`, then set it | An atomic `try_reserve` |
+| One global lock over the fleet | Per-driver CAS and a sharded index |
+| Heavy math inside the critical section | Compute on a snapshot; lock only the flip |
+| Recomputing the price at completion | A locked quote, single use |
 | Float money | Integer cents |
-| Dispatcher notifies riders directly | `LocationBus` observers; the dispatcher knows only the bus |
-| Observers never removed | Unsubscribe on ride end; avoid lapsed listeners |
-| One failing observer kills the feed | Isolate each listener; copy the subscriber list |
-| Index treated as source of truth | Index is a hint; `Driver.status` owns availability |
-| Boolean `is_busy` | Explicit `DriverStatus` and `RideState` transitions |
+| The dispatcher notifies riders directly | A `LocationBus`; the dispatcher knows only the bus |
+| Observers never removed | Unsubscribe on ride end |
+| One failing observer kills the feed | Isolate each listener |
+| The index treated as the source of truth | The driver status owns availability |
+| A boolean `is_busy` | Explicit `DriverStatus` and `RideState` |
 
----
+## Real-world examples
 
-## 7. What you'd say in two minutes
+- **Uber and Lyft:** a ranked offer waterfall; H3 hexagonal cells for the index.
+- **Food delivery (Swiggy, DoorDash):** the same match, claim and offer loop with couriers.
+- **Surge and fare estimates:** a quote locked for a short time, then re-priced.
+- **Live maps:** an event stream of locations fanned out to subscribers.
 
-> "A request is: **price, search, rank, claim, track**. Pricing is a **Strategy** — metered or flat — plus a **SurgeProvider** based on demand over supply. The result is an immutable **FareQuote** with an expiry that the rider redeems once, so the price they accepted is the price they pay. Matching is another **Strategy** whose `rank()` returns an ordered list, not a single driver, so a decline or timeout falls through to the next candidate without a new search.
->
-> Drivers publish locations onto a **LocationBus** — an Observer. The spatial grid index and a per-ride tracker both subscribe; trackers are unsubscribed when the ride ends, listeners are isolated, and the subscriber list is copied before notifying. The index is only a hint: it may be stale at cell boundaries. The decisive step is `driver.try_reserve()` — an atomic compare-and-set from `AVAILABLE` to `RESERVED` — so two riders can never get the same driver and there's no fleet-wide lock. Rides follow a guarded state machine, and at scale I'd shard by cell and move that CAS into shared storage."
+## Practice
 
----
+Try each item before opening the answer.
 
-## 8. Interview questions
+### 1. By hand
+
+A fare is `500` cents and surge is `12500` basis points. What does the rider pay?
 
 <details>
-<summary><strong>1. Why does `rank()` return a list instead of the best driver? [BASIC]</strong></summary>
+<summary>Answer</summary>
 
-Offers can be declined or time out, and another rider may claim your first choice. A ranked list lets the dispatcher fall through to candidates 2 and 3 immediately, without repeating the spatial search.
+`(500 × 12500 + 5000) // 10000 = 625` cents: `$6.25`, rounded once on integers.
+
+</details>
+
+### 2. Predict the output
+
+```python
+listeners = ["a", "b", "c"]
+for name in list(listeners):
+    if name == "a":
+        listeners.remove("b")
+    print(name)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+a
+b
+c
+```
+
+Looping over a **copy** visits all three names even though `b` was removed from the real list.
+
+</details>
+
+### 3. Find the bug
+
+```python
+def claim(driver):
+    if driver["status"] == "AVAILABLE":
+        driver["status"] = "RESERVED"
+        return True
+    return False
+```
+
+Is this safe with many riders on many threads?
+
+<details>
+<summary>Answer</summary>
+
+Not on its own: the check and the write are two steps, so two threads can both see `AVAILABLE` and both return `True`. In a real service the flip must be atomic: a lock on the **driver**, or a conditional update in shared storage.
+
+</details>
+
+### 4. Why a list and not a driver?
+
+<details>
+<summary>Answer</summary>
+
+Offers get declined, time out or lose a race. A ranked list lets the dispatcher try the next driver immediately instead of re-running the spatial search.
+
+</details>
+
+### 5. Why single-use quotes?
+
+<details>
+<summary>Answer</summary>
+
+Otherwise a rider could replay an old quote at a lower surge many times. Redeeming deletes it, and expiry stops a stale price being honoured.
+
+</details>
+
+### 6. Where does the lock live?
+
+<details>
+<summary>Answer</summary>
+
+On each driver (a tiny critical section), plus brief locks inside the index and the bus. Never one lock over the fleet and never around the search.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Rank Drivers: Nearest or Scored, as a List](/practice/code/rank-drivers-strategies/):** two strategies, one ranked list.
+- **[Fare Quote: Integer Cents, Round Once, Expire, Use Once](/practice/code/quote-surge-expiry/):** a locked, expiring, single-use price.
+- **[Claim, Then Offer: The Driver Waterfall](/practice/code/driver-claim-waterfall/):** reserve, offer, release on a decline or timeout.
+
+More: [Ride Matching](/practice/code/lld-ride-matching/) (the whole service).
+
+## What you'd say in two minutes
+
+> "A request is **price, search, rank, claim, track**. Pricing is a **Strategy**, metered or flat, plus a **SurgeProvider** based on demand over supply. The result is an immutable **FareQuote** with an expiry that the rider redeems once, in integer cents rounded once, so the price they accepted is the price they pay. Matching is another **Strategy** whose `rank()` returns an ordered list, so a decline or timeout falls through to the next candidate without a new search.
+>
+> Drivers publish locations onto a **LocationBus**, an Observer. The grid index and a per-ride tracker both subscribe; I copy the subscriber list before notifying, isolate failing listeners, and unsubscribe when the ride ends. The index is only a hint and may be stale. The decisive step is `driver.try_reserve()`, an atomic compare-and-set from `AVAILABLE` to `RESERVED`, so two riders can never get the same driver and there is no fleet-wide lock. At scale I shard by cell and move that CAS into shared storage."
+
+## Mini interview Q&A
+
+<details>
+<summary><strong>1. Why does `rank()` return a list? [BASIC]</strong></summary>
+
+Offers get declined or time out and another rider may claim the first choice. A list lets the dispatcher fall through to candidates two and three without repeating the search.
 
 </details>
 
 <details>
 <summary><strong>2. How do you prevent two riders getting the same driver? [TRICKY]</strong></summary>
 
-Make the state change atomic on the driver: `try_reserve()` does a compare-and-set `AVAILABLE → RESERVED` under the driver's own lock (or `Interlocked.CompareExchange`). Only one caller wins; the loser tries the next ranked driver. No fleet-wide lock needed.
+An atomic `try_reserve()`: a compare-and-set `AVAILABLE → RESERVED` under the driver's own lock. One caller wins; the loser tries the next candidate. No fleet-wide lock.
 
 </details>
 
 <details>
-<summary><strong>3. Why is the spatial index "a hint"? [TRICKY]</strong></summary>
+<summary><strong>3. Why is the spatial index a hint? [TRICKY]</strong></summary>
 
-Location updates arrive asynchronously, so the index can be a few seconds stale or list a driver in a neighboring cell. Correctness must not depend on it: ownership is the driver's atomic status, and the dispatcher re-checks status during the claim. A stale index only costs a slightly worse ranking.
+Updates arrive asynchronously, so the index can be a few seconds stale. Correctness must not depend on it: ownership is the driver's atomic status. A stale index only costs a slightly worse ranking.
 
 </details>
 
 <details>
-<summary><strong>4. How do you add airport flat-rate or pool pricing? [BASIC]</strong></summary>
+<summary><strong>4. Add airport flat rate or pool pricing. [BASIC]</strong></summary>
 
-Add a `PricingStrategy` implementation (e.g. `FlatRatePricing`) and select it at the composition root or by route. `Dispatcher` and `PricingService` do not change — Open/Closed.
+Add a `PricingStrategy` (for example `FlatRatePricing`) and select it at the composition root or by route. Nothing else changes: Open/Closed.
 
 </details>
 
 <details>
 <summary><strong>5. Surge dropped between "show price" and "confirm". Which price applies? [SCENARIO]</strong></summary>
 
-The price shown. `quote()` returns an immutable `FareQuote` with `expires_at`; `request_ride` redeems it (single use). If it expired, the client must fetch a fresh quote and re-confirm. The completed ride is charged the quote's amount, never a recomputation.
+The price shown. The quote is immutable, expires and is redeemed once. If it expired, the client fetches a fresh quote.
 
 </details>
 
 <details>
-<summary><strong>6. Where is the Observer pattern used, and what are its pitfalls here? [SCENARIO]</strong></summary>
+<summary><strong>6. Pitfalls of the Observer here? [SCENARIO]</strong></summary>
 
-`LocationBus` publishes driver locations to the index (all drivers) and to a per-ride tracker (one driver). Pitfalls: lapsed listeners (unsubscribe when the ride ends), mutation during notify (copy the list), slow or failing observers (isolate with try/catch, or hand off to a queue), and ordering (no guarantee across listeners).
-
-</details>
-
-<details>
-<summary><strong>7. Location updates arrive every 4 seconds from 100k drivers. What breaks first? [SCENARIO]</strong></summary>
-
-The index lock and fan-out. Keep critical sections tiny (swap one cell entry), publish outside the driver lock, drop updates when the cell hasn't changed, throttle/coalesce per driver, and shard the index by cell/region. Between services, move this stream onto a durable queue instead of in-process Observer calls.
+Lapsed listeners (unsubscribe when the ride ends), mutation during notify (copy the list), failing or slow observers (isolate them), and no ordering guarantee.
 
 </details>
 
 <details>
-<summary><strong>8. Rider cancels while an offer is outstanding. What state is the driver in? [TRICKY]</strong></summary>
+<summary><strong>7. 100k drivers update every 4 seconds. What breaks first? [SCENARIO]</strong></summary>
 
-`RESERVED`. `cancel()` moves the ride to `CANCELLED` (only allowed from `REQUESTED/MATCHED`) and calls `driver.release()` which does the guarded `RESERVED → AVAILABLE`. If the driver accepts at the same instant, the guarded transitions make exactly one of `start_trip` / `release` succeed, and the ride's own state machine rejects the loser.
+The index lock and the fan-out. Keep critical sections tiny, drop updates when the cell did not change, throttle per driver, and shard by cell. Between services use a durable queue.
 
 </details>
 
----
+<details>
+<summary><strong>8. The rider cancels while an offer is outstanding. [TRICKY]</strong></summary>
 
-## 9. One-page cheat sheet
+The driver is `RESERVED`. Cancel moves the ride to `CANCELLED` and releases the driver with a guarded `RESERVED → AVAILABLE`. If the driver accepts at the same instant, the guarded transitions let exactly one succeed.
+
+</details>
+
+## Quiz
+
+1. What does a ride request do, in order?
+   - A) Track, claim, price
+   - B) Price, search, rank, claim, track
+   - C) Rank, price, track
+   - D) Claim, search, price
+2. Why does the matching strategy return a list?
+   - A) A decline can fall through to the next candidate without a new search
+   - B) Lists are faster
+   - C) Python needs it
+   - D) It sorts the riders
+3. How is two riders getting one driver prevented?
+   - A) A global fleet lock
+   - B) A bigger index
+   - C) Sorting riders
+   - D) An atomic reserve on the driver
+4. Why is the spatial index only a hint?
+   - A) It is slow
+   - B) It can be stale, so the driver status owns availability
+   - C) It has no cells
+   - D) It is read-only
+5. Why integer cents rounded once?
+   - A) Floats drift and per-part rounding can disagree
+   - B) Integers are shorter
+   - C) Cents are legal tender
+   - D) Rounding is slow
+6. What is a quote for?
+   - A) To store receipts
+   - B) To log requests
+   - C) To lock the shown price, with an expiry, for single use
+   - D) To rank drivers
+7. Why copy the subscriber list before notifying?
+   - A) A listener that unsubscribes would make the loop skip the next one
+   - B) Copies are faster
+   - C) Lists are immutable
+   - D) The bus is slow
+8. A driver declines an offer. What happens to the reservation?
+   - A) It stays reserved
+   - B) It is released if still `RESERVED`, then the next candidate is tried
+   - C) The driver goes offline
+   - D) The ride is cancelled
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **B**: price, search, rank, claim, track.
+2. **A**: waterfall without a new search.
+3. **D**: the claim is atomic on the driver.
+4. **B**: ownership lives on the driver.
+5. **A**: round once on integers.
+6. **C**: the price shown is the price paid.
+7. **A**: avoid skipped listeners.
+8. **B**: release only your own reservation.
+
+</details>
+
+For more practice, take the full quiz set [Ride-sharing design](/practice/quiz/lld-ride-sharing-matching/) (16 questions).
+
+## Glossary
+
+- **Strategy:** a replaceable rule behind an interface.
+- **Waterfall:** try ranked candidates one by one until one accepts.
+- **Quote:** an immutable, expiring, single-use price.
+- **Basis points:** hundredths of a percent; `10000` is 1x.
+- **Observer:** subscribers notified when a publisher emits an event.
+- **Lapsed listener:** a subscriber that was never removed.
+- **Compare-and-set:** change a value only if it still holds what you read.
+
+## One-page cheat sheet
 
 ```text
 FLOW       quote -> request_ride(quote_id) -> index.nearby -> rank -> try_reserve -> offer -> MATCHED -> track
@@ -1257,14 +1546,28 @@ SCALE      shard by cell; move status CAS to Redis/DB for multi-node; location s
 Say aloud: "Search is lock-free and approximate; the claim is atomic and exact."
 ```
 
----
+## Check yourself
+
+> [!check]
+> - I can split pricing, matching, claiming and tracking
+> - I can return a ranked list and walk it as a waterfall
+> - I can lock a price in a single-use quote
+> - I can claim a driver atomically without a fleet lock
+> - I can use an Observer safely
+> - I can explain why the index is a hint
+
+## Go deeper on the site
+
+- [Behavioral Patterns I](../08-behavioral-patterns-i/README.md): Strategy and Observer
+- [Concurrency-Safe Design](../10-concurrency-safe-design/README.md): atomic check-then-act
+- [Movie Ticket Booking](../16-movie-ticket-booking/README.md): holds with a TTL and compare-and-set
 
 ## Further reading
 
-- Uber Engineering — [H3: Uber's Hexagonal Hierarchical Spatial Index](https://www.uber.com/blog/h3/)
-- [Geohash](https://en.wikipedia.org/wiki/Geohash) — cell-based partitioning
-- GoF: Strategy, Observer, State; Refactoring.Guru: [Strategy](https://refactoring.guru/design-patterns/strategy), [Observer](https://refactoring.guru/design-patterns/observer)
+- Uber Engineering: [H3: Uber's Hexagonal Hierarchical Spatial Index](https://www.uber.com/blog/h3/)
+- [Geohash](https://en.wikipedia.org/wiki/Geohash): cell-based partitioning
+- Refactoring Guru: [Strategy](https://refactoring.guru/design-patterns/strategy) and [Observer](https://refactoring.guru/design-patterns/observer)
 
 ## Next
 
-**[18 · LRU / LFU Cache & Rate Limiter](../18-lru-lfu-cache-and-rate-limiter/README.md)** — Eviction policies, O(1) data structures, and token buckets.
+**[18 · LRU / LFU Cache & Rate Limiter](../18-lru-lfu-cache-and-rate-limiter/README.md)**: eviction policies, O(1) data structures and token buckets.

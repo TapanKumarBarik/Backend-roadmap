@@ -178678,6 +178678,447 @@
     }
    ]
   },
+  "lld-ride-sharing-matching": {
+   "title": "LLD: ride-sharing matching",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/17-ride-sharing/README.md",
+   "description": "Ranked strategies, locked single-use quotes in integer cents, claim-then-offer waterfall and an Observer location bus.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What are the steps of a ride request, in order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Price, search, rank, claim, track"
+      },
+      {
+       "id": "b",
+       "text": "Track, claim, price"
+      },
+      {
+       "id": "c",
+       "text": "Rank, price, track"
+      },
+      {
+       "id": "d",
+       "text": "Claim, search, price"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Price is locked before the search."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does the matching strategy return a list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lists are faster"
+      },
+      {
+       "id": "b",
+       "text": "A decline can fall through to the next candidate without a new search"
+      },
+      {
+       "id": "c",
+       "text": "Python needs it"
+      },
+      {
+       "id": "d",
+       "text": "It sorts the riders"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Offers fail often."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How is two riders getting one driver prevented?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A global fleet lock"
+      },
+      {
+       "id": "b",
+       "text": "A bigger index"
+      },
+      {
+       "id": "c",
+       "text": "An atomic reserve on the driver"
+      },
+      {
+       "id": "d",
+       "text": "Sorting the riders"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`AVAILABLE -> RESERVED` is a compare-and-set."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why is the spatial index only a hint?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slow"
+      },
+      {
+       "id": "b",
+       "text": "It has no cells"
+      },
+      {
+       "id": "c",
+       "text": "It is read-only"
+      },
+      {
+       "id": "d",
+       "text": "It can be stale, so the driver status owns availability"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Updates arrive asynchronously."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why must the search not run under a fleet-wide lock?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Throughput would be one over the search time"
+      },
+      {
+       "id": "b",
+       "text": "Locks are banned"
+      },
+      {
+       "id": "c",
+       "text": "The index is immutable"
+      },
+      {
+       "id": "d",
+       "text": "Drivers dislike it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Search a snapshot; lock only the flip."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why integer cents with one rounding?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Integers are shorter"
+      },
+      {
+       "id": "b",
+       "text": "Floats drift and per-part rounding can disagree with the total"
+      },
+      {
+       "id": "c",
+       "text": "Cents are legal tender"
+      },
+      {
+       "id": "d",
+       "text": "Rounding is slow"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "101 + 101 at 1.5x is 304 or 303."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does a quote guarantee?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The cheapest driver"
+      },
+      {
+       "id": "b",
+       "text": "A free ride"
+      },
+      {
+       "id": "c",
+       "text": "The shown price, until it expires, for a single use"
+      },
+      {
+       "id": "d",
+       "text": "A faster pickup"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Surge may move; the quote does not."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why does `redeem` delete the quote?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To save memory"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "To sort quotes"
+      },
+      {
+       "id": "d",
+       "text": "A replayed request must not buy a second ride at the old price"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Single use."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Surge is 12500 basis points. What multiplier is that?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1.25x"
+      },
+      {
+       "id": "b",
+       "text": "12.5x"
+      },
+      {
+       "id": "c",
+       "text": "0.125x"
+      },
+      {
+       "id": "d",
+       "text": "125x"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "10000 is 1x."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does a timeout on an offer count as?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An accept"
+      },
+      {
+       "id": "b",
+       "text": "A decline: release the driver and try the next"
+      },
+      {
+       "id": "c",
+       "text": "A cancelled ride"
+      },
+      {
+       "id": "d",
+       "text": "A reason to stop"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Never strand a driver in RESERVED."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "When may a release set a driver to AVAILABLE?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Only if the status is still RESERVED"
+      },
+      {
+       "id": "d",
+       "text": "Only at night"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Never overwrite a status someone else set."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why copy the subscriber list before notifying?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies are faster"
+      },
+      {
+       "id": "b",
+       "text": "Lists are immutable"
+      },
+      {
+       "id": "c",
+       "text": "The bus is slow"
+      },
+      {
+       "id": "d",
+       "text": "A listener that unsubscribes would make the loop skip the next one"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The puzzle's billing listener."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why isolate each listener with a try/except?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One failing listener must not stop the others"
+      },
+      {
+       "id": "b",
+       "text": "Exceptions are slow"
+      },
+      {
+       "id": "c",
+       "text": "To hide errors"
+      },
+      {
+       "id": "d",
+       "text": "To sort listeners"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A closed socket should not silence billing."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "When should the tracker unsubscribe?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never"
+      },
+      {
+       "id": "b",
+       "text": "When the ride ends or is cancelled"
+      },
+      {
+       "id": "c",
+       "text": "At midnight"
+      },
+      {
+       "id": "d",
+       "text": "When the driver goes offline"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Otherwise a lapsed listener pushes to dead sessions."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How do you add an airport flat rate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An `if` in `Dispatcher`"
+      },
+      {
+       "id": "b",
+       "text": "A new database"
+      },
+      {
+       "id": "c",
+       "text": "A new pricing strategy selected by route"
+      },
+      {
+       "id": "d",
+       "text": "A second dispatcher"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Open/Closed."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "With several dispatcher nodes, where must the status CAS live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In each process"
+      },
+      {
+       "id": "b",
+       "text": "In the client"
+      },
+      {
+       "id": "c",
+       "text": "In the load balancer"
+      },
+      {
+       "id": "d",
+       "text": "In shared storage such as a conditional DB or Redis update"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "An in-memory lock cannot see other nodes."
+    }
+   ]
+  },
   "lld-solid-principles": {
    "title": "LLD: SOLID principles",
    "topic": "object-oriented-design",
@@ -315409,6 +315850,39 @@
    "solution": "def remove_pairs(s):\n    stack = []\n    for ch in s:\n        if stack and stack[-1] == ch:\n            stack.pop()\n        else:\n            stack.append(ch)\n    return \"\".join(stack)\n",
    "explanation": "**The slow way.** Delete the pairs you can see, then look again, and repeat until a look changes nothing. A deleted pair can make two new neighbours, so the number of rounds can be as large as half the length: for a string such as `abcd...dcba` every round deletes only the middle pair, and the work is O(n²). Checking it with `replace` in a loop is the reference in the tests.\n\n**The observation.** Read the string from left to right and keep the characters that are **not deleted yet** on a stack. The top is the last one still standing. When the next character equals the top, they are two equal neighbours (everything between them is already gone), so delete them both: pop. Otherwise push it. A deleted pair makes the new top and the next character meet, which is exactly the case the next step looks at.\n\n**Why the order does not matter.** Any pair you delete first, the same string is left, so the left-to-right order is as good as any.\n\n**Checking it.** The tests compare with the slow way on 300 random strings of up to 14 letters, and use a string of 200,000 characters that needs 100,000 rounds of deleting the slow way.\n\n**Complexity.** O(n) time and O(n) memory: each character is pushed once and popped at most once. Mistakes to avoid: building the answer with `+` on a string (use a list and join once), and comparing with the character before in the **original** string instead of the top of the stack."
   },
+  "driver-claim-waterfall": {
+   "title": "Claim, Then Offer: The Driver Waterfall",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/17-ride-sharing/README.md",
+   "description": "Walk a ranked list of drivers: reserve one atomically, offer the ride, and release it on a decline or timeout, until one accepts or the list runs out.",
+   "related": [
+    {
+     "slug": "rank-drivers-strategies",
+     "why": "Where the ranked list comes from."
+    },
+    {
+     "slug": "quote-surge-expiry",
+     "why": "The price that was locked before the search."
+    }
+   ],
+   "statement": "The index only suggests drivers; the **driver's own status** decides who gets one. Write:\n\n`dispatch(drivers, ranked, gateway)`\n\n- `drivers` maps a driver id to a dict `{\"status\": ...}` with status `\"AVAILABLE\"`, `\"RESERVED\"`, `\"ON_TRIP\"` or `\"OFFLINE\"`.\n- `ranked` is the list of driver ids, best first (distinct, all present in `drivers`, else `ValueError` **before** anything changes).\n- `gateway.offer(driver_id)` asks the driver: `True` accepts, `False` declines, or it raises `TimeoutError`.\n\nFor each id in order:\n\n1. If the driver is not `AVAILABLE` (another rider claimed it, or it went offline) **skip** it without offering.\n2. **Claim** it: set the status to `RESERVED`.\n3. Offer the ride. A `TimeoutError` counts as a decline. Any other exception must **release** the driver and then propagate.\n4. On an accept, if the driver is **still `RESERVED`**, set it to `\"ON_TRIP\"` and return the id. (If someone changed it during the offer, the accept is void: carry on.)\n5. On a decline, or a void accept, **release**: set `AVAILABLE`, but only if the status is still `RESERVED`; never overwrite a status someone else set.\n\nReturn `None` when the list is exhausted. At most one driver is ever left `RESERVED` or `ON_TRIP` by this call.\n\n**Example**\n\n```python\ndispatch(drivers, [\"d1\", \"d2\", \"d3\"], gateway)   # d1 declines, d2 times out, d3 accepts -> 'd3'\n```",
+   "starter": "def dispatch(drivers, ranked, gateway):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Gateway:\n    def __init__(self, answers, hook=None):\n        self.answers, self.hook, self.offered = answers, hook, []\n    def offer(self, driver_id):\n        self.offered.append(driver_id)\n        if self.hook:\n            self.hook(driver_id)\n        a = self.answers[driver_id]\n        if isinstance(a, BaseException):\n            raise a\n        return a\ndef fleet(*ids, **status):\n    return {i: {\"status\": status.get(i, \"AVAILABLE\")} for i in ids}\ndef st(d):\n    return {i: v[\"status\"] for i, v in d.items()}\ndef part1():\n    d = fleet(\"d1\", \"d2\", \"d3\")\n    g = Gateway({\"d1\": False, \"d2\": TimeoutError(), \"d3\": True})\n    assert dispatch(d, [\"d1\", \"d2\", \"d3\"], g) == \"d3\"\n    assert g.offered == [\"d1\", \"d2\", \"d3\"]\n    assert st(d) == {\"d1\": \"AVAILABLE\", \"d2\": \"AVAILABLE\", \"d3\": \"ON_TRIP\"}\n    d = fleet(\"d1\", \"d2\")\n    g = Gateway({\"d1\": True, \"d2\": True})\n    assert dispatch(d, [\"d1\", \"d2\"], g) == \"d1\"\n    assert g.offered == [\"d1\"] and st(d) == {\"d1\": \"ON_TRIP\", \"d2\": \"AVAILABLE\"}\n    d = fleet(\"d1\", \"d2\")\n    g = Gateway({\"d1\": False, \"d2\": TimeoutError()})\n    assert dispatch(d, [\"d1\", \"d2\"], g) is None\n    assert st(d) == {\"d1\": \"AVAILABLE\", \"d2\": \"AVAILABLE\"}\n    d = fleet(\"d1\")\n    assert dispatch(d, [], Gateway({})) is None and st(d) == {\"d1\": \"AVAILABLE\"}\n    return True\ndef part2():\n    d = fleet(\"d1\", \"d2\", \"d3\", d2=\"RESERVED\", d3=\"OFFLINE\")\n    g = Gateway({\"d1\": False, \"d2\": True, \"d3\": True})\n    assert dispatch(d, [\"d2\", \"d3\", \"d1\"], g) is None\n    assert g.offered == [\"d1\"]\n    assert st(d) == {\"d1\": \"AVAILABLE\", \"d2\": \"RESERVED\", \"d3\": \"OFFLINE\"}\n    d = fleet(\"d1\", \"d2\", d1=\"ON_TRIP\")\n    g = Gateway({\"d2\": True})\n    assert dispatch(d, [\"d1\", \"d2\"], g) == \"d2\" and g.offered == [\"d2\"]\n    assert st(d) == {\"d1\": \"ON_TRIP\", \"d2\": \"ON_TRIP\"}\n    d = fleet(\"d1\", \"d2\")\n    def rival(driver_id):\n        if driver_id == \"d1\":\n            d[\"d2\"][\"status\"] = \"RESERVED\"\n    g = Gateway({\"d1\": False, \"d2\": True}, rival)\n    assert dispatch(d, [\"d1\", \"d2\"], g) is None\n    assert g.offered == [\"d1\"] and st(d) == {\"d1\": \"AVAILABLE\", \"d2\": \"RESERVED\"}\n    return True\ndef part3():\n    d = fleet(\"d1\", \"d2\")\n    def offline(driver_id):\n        if driver_id == \"d1\":\n            d[\"d1\"][\"status\"] = \"OFFLINE\"\n    g = Gateway({\"d1\": False, \"d2\": True}, offline)\n    assert dispatch(d, [\"d1\", \"d2\"], g) == \"d2\"\n    assert st(d) == {\"d1\": \"OFFLINE\", \"d2\": \"ON_TRIP\"}\n    d = fleet(\"d1\", \"d2\")\n    def cancelled(driver_id):\n        if driver_id == \"d1\":\n            d[\"d1\"][\"status\"] = \"AVAILABLE\"\n    g = Gateway({\"d1\": True, \"d2\": True}, cancelled)\n    assert dispatch(d, [\"d1\", \"d2\"], g) == \"d2\"\n    assert g.offered == [\"d1\", \"d2\"] and st(d) == {\"d1\": \"AVAILABLE\", \"d2\": \"ON_TRIP\"}\n    d = fleet(\"d1\", \"d2\")\n    g = Gateway({\"d1\": ConnectionError(\"down\"), \"d2\": True})\n    assert raises(ConnectionError, dispatch, d, [\"d1\", \"d2\"], g)\n    assert g.offered == [\"d1\"] and st(d) == {\"d1\": \"AVAILABLE\", \"d2\": \"AVAILABLE\"}\n    d = fleet(\"d1\", \"d2\")\n    def flip(driver_id):\n        d[\"d1\"][\"status\"] = \"OFFLINE\"\n    g = Gateway({\"d1\": ConnectionError(\"down\"), \"d2\": True}, flip)\n    assert raises(ConnectionError, dispatch, d, [\"d1\", \"d2\"], g)\n    assert st(d) == {\"d1\": \"OFFLINE\", \"d2\": \"AVAILABLE\"}\n    d = fleet(\"d1\")\n    seen = []\n    g = Gateway({\"d1\": True}, lambda i: seen.append(d[i][\"status\"]))\n    dispatch(d, [\"d1\"], g)\n    assert seen == [\"RESERVED\"]\n    return True\ndef part4():\n    d = fleet(\"d1\", \"d2\")\n    g = Gateway({\"d1\": True, \"d2\": True})\n    for bad in (None, \"d1\", (\"d1\",), [\"d1\", \"d1\"], [\"d1\", \"zz\"], [1], [\"d1\", None]):\n        assert raises(ValueError, dispatch, d, bad, g)\n    assert g.offered == [] and st(d) == {\"d1\": \"AVAILABLE\", \"d2\": \"AVAILABLE\"}\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Skip drivers that are not `AVAILABLE`; otherwise set `RESERVED` before calling `offer`.",
+    "Treat `TimeoutError` as a decline; for any other exception release the driver and re-raise.",
+    "Only ever release or confirm when the status is still `RESERVED`."
+   ],
+   "solution": "def dispatch(drivers, ranked, gateway):\n    if type(ranked) is not list or len(set(map(str, ranked))) != len(ranked) \\\n            or any(type(i) is not str or i not in drivers for i in ranked):\n        raise ValueError(\"ranked must be distinct known driver ids\")\n    for driver_id in ranked:\n        driver = drivers[driver_id]\n        if driver[\"status\"] != \"AVAILABLE\":\n            continue\n        driver[\"status\"] = \"RESERVED\"\n        try:\n            try:\n                accepted = gateway.offer(driver_id)\n            except TimeoutError:\n                accepted = False\n            if accepted and driver[\"status\"] == \"RESERVED\":\n                driver[\"status\"] = \"ON_TRIP\"\n                return driver_id\n        except BaseException:\n            if driver[\"status\"] == \"RESERVED\":\n                driver[\"status\"] = \"AVAILABLE\"\n            raise\n        if driver[\"status\"] == \"RESERVED\":\n            driver[\"status\"] = \"AVAILABLE\"\n    return None\n",
+   "explanation": "The dispatcher never trusts the index: for every candidate it **claims first** (`AVAILABLE -> RESERVED`) and only then offers. While an offer is outstanding the driver is invisible to every other rider, which is what prevents a double assignment without any fleet-wide lock. A driver that is no longer `AVAILABLE` when the loop reaches it is simply skipped, which is how a stale ranked list stays harmless.\n\nEvery exit path **releases what this call reserved**, but only if the status is still `RESERVED`: a driver who went offline or whose ride was cancelled during the offer must keep the status someone else set. A timeout is a decline; an unexpected error releases the driver and propagates, so a gateway outage cannot strand a driver in `RESERVED`. An accept that arrives after the reservation was lost is void, and the waterfall moves on. In production the status flip is a conditional update in shared storage and the offer carries its own deadline."
+  },
   "earliest-free-slot": {
    "title": "Earliest Free Slot Across Rooms",
    "topic": "python-fundamentals",
@@ -336192,6 +336666,38 @@
    "solution": "def quicksort(nums):\n    a = list(nums)\n    seed = 12345\n    ranges = [(0, len(a) - 1)]\n    while ranges:\n        lo, hi = ranges.pop()\n        while lo < hi:\n            seed = seed * 48271 % 2147483647\n            pivot = a[lo + seed % (hi - lo + 1)]\n            lt, i, gt = lo, lo, hi\n            while i <= gt:\n                if a[i] < pivot:\n                    a[lt], a[i] = a[i], a[lt]\n                    lt += 1\n                    i += 1\n                elif a[i] > pivot:\n                    a[i], a[gt] = a[gt], a[i]\n                    gt -= 1\n                else:\n                    i += 1\n            if lt - lo < hi - gt:\n                ranges.append((gt + 1, hi))\n                hi = lt - 1\n            else:\n                ranges.append((lo, lt - 1))\n                lo = gt + 1\n    return a\n",
    "explanation": "**The idea.** **Partition** the list around a pivot: put every value smaller than the pivot before it, every value bigger after it, and the values equal to it in the middle, where they are already in their final places. Then sort the smaller part and the bigger part the same way. There is nothing to merge afterwards and no second list: the partition did the work in place.\n\n**The partition.** Three pointers walk the range (the Dutch national flag of lecture 17, with the pivot in the place of 1): everything before `lt` is smaller than the pivot, from `lt` to `i - 1` is equal to it, from `gt + 1` on is bigger, and `i` is the value being looked at. A smaller value is swapped to `lt`, a bigger one to `gt`, and an equal one stays.\n\n**What can go wrong.** A pivot that is always the first or the last value splits a **sorted** list into nothing and everything else, so the sort does `n * (n - 1) / 2` comparisons, 4,999,950,000 for 100,000 values, and goes `n` levels deep. A partition into only two parts does the same on a list of **equal** values. This solution picks the pivot **at random**, so no list is bad on purpose (about `1.39 * n * log2(n)` comparisons are expected for every list), and uses three parts, so equal values are never looked at again. It also keeps the larger side on a stack of ranges and loops on the smaller one, so the stack never holds more than about `log2(n)` ranges, and there is no recursion to overflow.\n\n**Checking it.** The tests compare with `sorted` for 300 random lists with many repeated values and negative numbers, check that `nums` is unchanged and that a new list is returned, and use the four lists that break a careless quicksort at 100,000 values: sorted, reversed, all equal and ten different values.\n\n**Complexity.** About `n * log2(n)` comparisons expected, O(n) extra memory for the copy and O(log n) for the stack of ranges. Mistakes to avoid: a fixed first or last pivot, two parts when there are repeated values, recursing on the larger side first (a deep stack), and sorting `nums` in place when a new list is wanted."
   },
+  "quote-surge-expiry": {
+   "title": "Fare Quote: Integer Cents, Round Once, Expire, Use Once",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/17-ride-sharing/README.md",
+   "description": "Price a ride in integer cents with a minimum fare and a surge in basis points rounded once, issue an expiring quote and let it be redeemed exactly once.",
+   "related": [
+    {
+     "slug": "driver-claim-waterfall",
+     "why": "After the price is locked, find and claim a driver."
+    },
+    {
+     "slug": "lld-ride-matching",
+     "why": "The whole ride service with matching and fares."
+    }
+   ],
+   "statement": "The rider must pay the price they were shown, even if surge moves seconds later. Write a class `QuoteDesk`:\n\n`QuoteDesk(base=250, per_km=120, per_min=30, minimum=500, ttl=120)`: all money in **integer cents**, `ttl` in seconds.\n\n- `quote(km, minutes, surge_bp, now)`: `km` and `minutes` are whole numbers `>= 0`; `surge_bp` is the surge in **basis points** (`10000` is 1x) and must be a whole number `>= 10000`; `now` is a number. The fare is `max(minimum, base + per_km * km + per_min * minutes)`, then the surge is applied **once**: `amount = (fare * surge_bp + 5000) // 10000` (round half up). Returns `{\"id\": \"q1\", \"amount\": cents, \"surge_bp\": surge_bp, \"expires\": now + ttl}`; ids are `q1`, `q2`, ... in order.\n- `redeem(quote_id, now)`: returns the quote's `amount` and **consumes** it. A quote is valid while `now < expires`.\n  - Unknown, or already redeemed: `ValueError(\"unknown quote\")`.\n  - Expired: `RuntimeError(\"quote expired\")`; the expired quote is removed, so asking again says unknown.\n- `open_quotes`: a property, the number of quotes issued and neither redeemed nor expired-and-removed.\n\n`ValueError` for bad numbers (`bool` is not a number), raised before a quote is created.\n\n**Example**\n\n```python\ndesk = QuoteDesk()\nq = desk.quote(10, 20, 15000, now=0)    # fare 2050, surge 1.5x\nq[\"amount\"]                              # 3075\ndesk.redeem(\"q1\", now=60)                # 3075\ndesk.redeem(\"q1\", now=61)                # ValueError: unknown quote\n```",
+   "starter": "class QuoteDesk:\n    def __init__(self, base=250, per_km=120, per_min=30, minimum=500, ttl=120):\n        ...\n\n    def quote(self, km, minutes, surge_bp, now):\n        ...\n\n    def redeem(self, quote_id, now):\n        ...\n\n    @property\n    def open_quotes(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    desk = QuoteDesk()\n    q = desk.quote(10, 20, 15000, 0)\n    assert q == {\"id\": \"q1\", \"amount\": 3075, \"surge_bp\": 15000, \"expires\": 120}\n    assert desk.open_quotes == 1\n    assert desk.quote(1, 1, 10000, 5)[\"amount\"] == 500\n    assert desk.quote(10, 20, 10000, 5)[\"amount\"] == 2050\n    assert desk.quote(10, 20, 12500, 5)[\"amount\"] == 2563\n    assert desk.quote(0, 0, 10000, 5)[\"amount\"] == 500\n    assert desk.quote(0, 0, 20000, 5)[\"amount\"] == 1000\n    assert desk.quote(1, 1, 10010, 5)[\"amount\"] == 501\n    assert desk.quote(1, 1, 10009, 5)[\"amount\"] == 500\n    assert desk.quote(1, 1, 10001, 5)[\"amount\"] == 500\n    last = desk.quote(3, 4, 10000, 7)\n    assert last[\"id\"] == \"q10\" and last[\"amount\"] == 250 + 360 + 120 and last[\"expires\"] == 127\n    assert desk.open_quotes == 10\n    return True\ndef part2():\n    desk = QuoteDesk()\n    q = desk.quote(10, 20, 15000, 100)\n    assert desk.redeem(q[\"id\"], 219) == 3075\n    assert desk.open_quotes == 0\n    assert raises(ValueError, desk.redeem, q[\"id\"], 219)\n    q2 = desk.quote(2, 2, 10000, 0)\n    assert raises(RuntimeError, desk.redeem, q2[\"id\"], 120)\n    assert raises(ValueError, desk.redeem, q2[\"id\"], 0)\n    assert desk.open_quotes == 0\n    q3 = desk.quote(2, 2, 10000, 0)\n    assert desk.redeem(q3[\"id\"], 119) == 550\n    assert raises(ValueError, desk.redeem, \"q99\", 0)\n    assert raises(ValueError, desk.redeem, 5, 0)\n    assert raises(ValueError, desk.redeem, [], 0)\n    keep = desk.quote(3, 3, 10000, 0)\n    keep[\"amount\"] = 1\n    assert desk.redeem(keep[\"id\"], 1) == 700\n    try:\n        desk.redeem(\"nope\", 0)\n        assert False\n    except ValueError as e:\n        assert str(e) == \"unknown quote\"\n    q4 = desk.quote(1, 1, 10000, 0)\n    try:\n        desk.redeem(q4[\"id\"], 500)\n        assert False\n    except RuntimeError as e:\n        assert str(e) == \"quote expired\"\n    return True\ndef part3():\n    custom = QuoteDesk(base=100, per_km=50, per_min=10, minimum=300, ttl=10)\n    q = custom.quote(4, 5, 10000, 1000)\n    assert q[\"amount\"] == 350 and q[\"expires\"] == 1010\n    assert custom.redeem(q[\"id\"], 1009) == 350\n    q = custom.quote(0, 0, 10000, 1000)\n    assert q[\"amount\"] == 300\n    assert raises(RuntimeError, custom.redeem, q[\"id\"], 1010)\n    desk = QuoteDesk()\n    for args in ((-1, 1, 10000, 0), (1, -1, 10000, 0), (1.5, 1, 10000, 0), (1, 1.5, 10000, 0), (True, 1, 10000, 0),\n                 (1, True, 10000, 0), (1, 1, 9999, 0), (1, 1, 10000.0, 0), (1, 1, True, 0), (1, 1, 10000, \"0\"),\n                 (1, 1, 10000, None), (1, 1, 10000, True), (\"1\", 1, 10000, 0)):\n        assert raises(ValueError, desk.quote, *args)\n    assert desk.open_quotes == 0\n    assert desk.quote(1, 1, 10000, 0)[\"id\"] == \"q1\"\n    assert desk.quote(1, 1, 10000, 0.5)[\"expires\"] == 120.5\n    a = QuoteDesk()\n    b = QuoteDesk()\n    a.quote(1, 1, 10000, 0)\n    assert b.quote(1, 1, 10000, 0)[\"id\"] == \"q1\"\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()"
+   ],
+   "hints": [
+    "Validate the numbers first; a `bool` is not a whole number here. Compute `fare = max(minimum, base + per_km*km + per_min*minutes)`.",
+    "Apply surge once at the end: `(fare * surge_bp + 5000) // 10000`.",
+    "`redeem` must delete the quote in every case where it was found, valid or expired."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass QuoteDesk:\n    def __init__(self, base=250, per_km=120, per_min=30, minimum=500, ttl=120):\n        self._base, self._per_km, self._per_min = base, per_km, per_min\n        self._minimum, self._ttl = minimum, ttl\n        self._quotes = {}\n        self._n = 0\n\n    def quote(self, km, minutes, surge_bp, now):\n        if not _whole(km) or km < 0 or not _whole(minutes) or minutes < 0:\n            raise ValueError(\"km and minutes must be whole numbers >= 0\")\n        if not _whole(surge_bp) or surge_bp < 10000:\n            raise ValueError(\"surge must be whole basis points >= 10000\")\n        if type(now) is bool or not isinstance(now, (int, float)):\n            raise ValueError(\"now must be a number\")\n        fare = max(self._minimum, self._base + self._per_km * km + self._per_min * minutes)\n        amount = (fare * surge_bp + 5000) // 10000\n        self._n += 1\n        quote = {\"id\": \"q%d\" % self._n, \"amount\": amount, \"surge_bp\": surge_bp, \"expires\": now + self._ttl}\n        self._quotes[quote[\"id\"]] = quote\n        return dict(quote)\n\n    def redeem(self, quote_id, now):\n        quote = self._quotes.get(quote_id) if type(quote_id) is str else None\n        if quote is None:\n            raise ValueError(\"unknown quote\")\n        del self._quotes[quote_id]\n        if now >= quote[\"expires\"]:\n            raise RuntimeError(\"quote expired\")\n        return quote[\"amount\"]\n\n    @property\n    def open_quotes(self):\n        return len(self._quotes)\n",
+   "explanation": "Three rules make the price trustworthy. **Integer cents, rounded once:** the fare is summed in whole cents and surge, expressed in basis points, is applied at the very end with a single half-up rounding. Rounding each component separately would let the same ride cost different amounts depending on the order of the steps. **Lock the price before the search:** the quote is immutable and carries its own expiry, so a surge that moves four seconds later cannot change what the rider accepted; the charge at the end of the trip is the quote's `amount`, never a recomputation.\n\n**Single use:** `redeem` deletes the quote whether it is valid or expired, so a replayed or duplicated request cannot buy a second ride at the old price, and an expired quote is simply gone. Quotes are returned as copies so a caller cannot edit the stored amount. In a service the dictionary becomes a table with a unique quote id and the delete becomes a conditional update."
+  },
   "range-sum": {
    "title": "Sum of a Range",
    "topic": "math-and-bits",
@@ -336290,6 +336796,60 @@
    ],
    "solution": "def range_sums(nums, queries):\n    P = [0]                          # P[k] = sum of the first k values\n    for x in nums:\n        P.append(P[-1] + x)\n    return [P[r + 1] - P[l] for l, r in queries]\n",
    "explanation": "**The idea.** Build a **prefix sum array** once: `P[0] = 0` and `P[k + 1] = P[k] + nums[k]`, so `P[k]` is the sum of the first k values. The range `nums[l..r]` is the first r + 1 values with the first l values taken away, so its sum is `P[r + 1] - P[l]`: one subtraction, whatever the length of the range. The leading 0 is what makes a range starting at index 0 need no special case.\n\n**Complexity.** O(n) to build and O(1) per query: O(n + q) time and O(n) extra space. Adding up each range is O(n × q), about 4 × 10¹⁰ steps for the large tests.\n\n**Where it is used.** Any repeated \"total between two points\" question on data that does not change: sales between two dates, errors between two timestamps, distance between two points of a route. Monitoring counters and SQL running totals (`SUM() OVER`) are prefix sums. If the data changes between queries, a Fenwick tree or a segment tree is needed instead.\n\n**Mistakes to avoid.** `P[r] - P[l]`, which misses `nums[r]` (it passes any test whose range ends at a 0). `P[r + 1] - P[l + 1]`, which misses `nums[l]`. A prefix array without the leading 0, used with the formula meant for one with it. Recomputing the sum with `sum(nums[l:r + 1])`, which is the slow method in disguise."
+  },
+  "rank-drivers-strategies": {
+   "title": "Rank Drivers: Nearest or Scored, as a List",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/17-ride-sharing/README.md",
+   "description": "Return a ranked list of the available drivers near a pickup, by a nearest-first or a distance-and-rating rule, so a decline can fall through to the next one.",
+   "related": [
+    {
+     "slug": "driver-claim-waterfall",
+     "why": "Offer to the ranked drivers one by one, claiming each atomically."
+    },
+    {
+     "slug": "lld-ride-matching",
+     "why": "The whole ride service with matching and fares."
+    }
+   ],
+   "statement": "Matching is a **strategy** that returns a **ranked list**, not one driver, so a decline or a timeout can fall through to the next candidate without searching again. Write:\n\n`rank_drivers(drivers, pickup, strategy, k)`\n\n- `drivers` is a list of dicts `{\"id\": str, \"x\": int, \"y\": int, \"rating\": 1..5, \"status\": str}`; `status` is one of `\"AVAILABLE\"`, `\"RESERVED\"`, `\"ON_TRIP\"`, `\"OFFLINE\"`. Ids are unique.\n- `pickup` is a tuple `(x, y)` of ints. **Distance** is `abs(dx) + abs(dy)`.\n- Only `AVAILABLE` drivers are ranked.\n- `strategy` is `\"nearest\"` or `\"scored\"`:\n  - **nearest**: smallest distance first; ties by id.\n  - **scored**: smallest `10 * distance - 4 * rating` first (a better rating buys distance); ties by distance, then id.\n- Return at most `k` driver **ids**, best first. `k` is a whole number `>= 1` (`bool` is not a number).\n\n`ValueError` for any malformed input: a non-list, a driver that is not a dict with those five keys, a duplicate id, a non-string id, non-integer coordinates or rating, a rating outside `1..5`, an unknown status or strategy, a `pickup` that is not two ints, or a bad `k`.\n\n**Example**\n\n```python\ndrivers = [{\"id\": \"a\", \"x\": 0, \"y\": 0, \"rating\": 5, \"status\": \"AVAILABLE\"},\n           {\"id\": \"b\", \"x\": 1, \"y\": 0, \"rating\": 1, \"status\": \"AVAILABLE\"}]\nrank_drivers(drivers, (1, 0), \"nearest\", 2)   # ['b', 'a']\nrank_drivers(drivers, (1, 0), \"scored\", 2)    # ['a', 'b']\n```",
+   "starter": "def rank_drivers(drivers, pickup, strategy, k):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef d(i, x, y, r, s=\"AVAILABLE\"):\n    return {\"id\": i, \"x\": x, \"y\": y, \"rating\": r, \"status\": s}\nfleet = [d(\"a\", 0, 0, 5), d(\"b\", 1, 0, 1), d(\"c\", 0, 3, 5), d(\"d\", 5, 5, 4, \"OFFLINE\"), d(\"e\", 2, 2, 3, \"RESERVED\"), d(\"f\", 0, 0, 2, \"ON_TRIP\")]",
+    "assert rank_drivers(fleet, (0, 0), \"nearest\", 10) == [\"a\", \"b\", \"c\"]",
+    "assert rank_drivers(fleet, (0, 0), \"nearest\", 2) == [\"a\", \"b\"]",
+    "assert rank_drivers(fleet, (0, 0), \"nearest\", 1) == [\"a\"]",
+    "assert rank_drivers(fleet, (1, 0), \"nearest\", 3) == [\"b\", \"a\", \"c\"]",
+    "assert rank_drivers(fleet, (1, 0), \"scored\", 3) == [\"a\", \"b\", \"c\"]",
+    "assert rank_drivers(fleet, (0, 0), \"scored\", 10) == [\"a\", \"b\", \"c\"]",
+    "assert rank_drivers(fleet, (9, 9), \"nearest\", 5) == [\"c\", \"b\", \"a\"]",
+    "assert rank_drivers(fleet, (9, 9), \"scored\", 5) == [\"c\", \"a\", \"b\"]",
+    "tie = [d(\"y\", 1, 0, 3), d(\"x\", 0, 1, 3), d(\"z\", -1, 0, 3)]",
+    "assert rank_drivers(tie, (0, 0), \"nearest\", 3) == [\"x\", \"y\", \"z\"]",
+    "assert rank_drivers(tie, (0, 0), \"scored\", 3) == [\"x\", \"y\", \"z\"]",
+    "mix = [d(\"p\", 2, 0, 5), d(\"q\", 1, 0, 1), d(\"r\", 3, 0, 5)]",
+    "assert rank_drivers(mix, (0, 0), \"scored\", 3) == [\"p\", \"q\", \"r\"]",
+    "assert rank_drivers(mix, (0, 0), \"nearest\", 3) == [\"q\", \"p\", \"r\"]",
+    "same = [d(\"m\", 2, 0, 5), d(\"n\", 1, 0, 2)]",
+    "assert rank_drivers(same, (0, 0), \"scored\", 2) == [\"m\", \"n\"]",
+    "assert rank_drivers(same, (0, 0), \"nearest\", 2) == [\"n\", \"m\"]",
+    "negs = [d(\"u\", -3, -4, 3), d(\"v\", 4, 4, 3)]",
+    "assert rank_drivers(negs, (0, 0), \"nearest\", 2) == [\"u\", \"v\"]",
+    "assert rank_drivers([], (0, 0), \"nearest\", 3) == []",
+    "assert rank_drivers([d(\"o\", 0, 0, 5, \"OFFLINE\")], (0, 0), \"scored\", 3) == []",
+    "snap = [dict(x) for x in fleet]\nrank_drivers(fleet, (0, 0), \"scored\", 3)",
+    "assert fleet == snap",
+    "for bad in (None, \"abc\", (d(\"a\", 0, 0, 1),), [d(\"a\", 0, 0, 1), d(\"a\", 1, 1, 1)], [5], [{\"id\": \"a\"}], [d(1, 0, 0, 1)],\n            [d(\"a\", 0.5, 0, 1)], [d(\"a\", 0, True, 1)], [d(\"a\", 0, 0, 0)], [d(\"a\", 0, 0, 6)], [d(\"a\", 0, 0, 2.5)], [d(\"a\", 0, 0, 1, \"BUSY\")]):\n    assert raises(ValueError, rank_drivers, bad, (0, 0), \"nearest\", 1)\nextra = d(\"a\", 0, 0, 1)\nextra[\"note\"] = \"x\"",
+    "assert raises(ValueError, rank_drivers, [extra], (0, 0), \"nearest\", 1)",
+    "for bad in (\"fastest\", None, \"NEAREST\"):\n    assert raises(ValueError, rank_drivers, fleet, (0, 0), bad, 1)\nfor bad in ((0,), (0, 0, 0), [0, 0], (0.5, 1), (True, 0), None, \"00\"):\n    assert raises(ValueError, rank_drivers, fleet, bad, \"nearest\", 1)\nfor bad in (0, -1, 1.5, True, \"2\", None):\n    assert raises(ValueError, rank_drivers, fleet, (0, 0), \"nearest\", bad)"
+   ],
+   "hints": [
+    "Validate everything first, even drivers that are not available, then keep only the `AVAILABLE` ones with their distance.",
+    "Sort with a key tuple: for `nearest` it is `(distance, id)`; for `scored` it is `(10 * distance - 4 * rating, distance, id)`."
+   ],
+   "solution": "_STATUSES = (\"AVAILABLE\", \"RESERVED\", \"ON_TRIP\", \"OFFLINE\")\n_KEYS = {\"id\", \"x\", \"y\", \"rating\", \"status\"}\n\n\ndef _int(x):\n    return type(x) is int\n\n\ndef rank_drivers(drivers, pickup, strategy, k):\n    if type(drivers) is not list:\n        raise ValueError(\"drivers must be a list\")\n    if strategy not in (\"nearest\", \"scored\"):\n        raise ValueError(\"unknown strategy\")\n    if not _int(k) or k < 1:\n        raise ValueError(\"k must be a whole number >= 1\")\n    if type(pickup) is not tuple or len(pickup) != 2 or not all(_int(c) for c in pickup):\n        raise ValueError(\"pickup must be (x, y)\")\n    seen = set()\n    candidates = []\n    for dr in drivers:\n        if type(dr) is not dict or set(dr) != _KEYS:\n            raise ValueError(\"bad driver\")\n        if type(dr[\"id\"]) is not str or dr[\"id\"] in seen:\n            raise ValueError(\"ids must be unique strings\")\n        seen.add(dr[\"id\"])\n        if not _int(dr[\"x\"]) or not _int(dr[\"y\"]) or not _int(dr[\"rating\"]) or not 1 <= dr[\"rating\"] <= 5:\n            raise ValueError(\"bad coordinates or rating\")\n        if dr[\"status\"] not in _STATUSES:\n            raise ValueError(\"bad status\")\n        if dr[\"status\"] == \"AVAILABLE\":\n            dist = abs(dr[\"x\"] - pickup[0]) + abs(dr[\"y\"] - pickup[1])\n            candidates.append((dist, dr))\n    if strategy == \"nearest\":\n        candidates.sort(key=lambda c: (c[0], c[1][\"id\"]))\n    else:\n        candidates.sort(key=lambda c: (10 * c[0] - 4 * c[1][\"rating\"], c[0], c[1][\"id\"]))\n    return [dr[\"id\"] for _, dr in candidates[:k]]\n",
+   "explanation": "The ranking rule is a **strategy** and the result is a **list**: `Dispatcher` never does distance math and never asks for \"the\" driver. A decline, a timeout or a lost claim then costs one list step instead of a new search. Distances are integers (Manhattan here) so every test is exact; in production the distance would come from a spatial index, which is only a hint, and the ranking runs on that snapshot without any lock.\n\n`scored` trades distance for rating: each rating point is worth `4 / 10` of a distance unit, so a five-star driver two cells away can beat a one-star driver on the doorstep, while `nearest` ignores rating entirely. Ties are broken by id so the order is stable and testable. The function copies nothing and mutates nothing: the input list is the caller's, and ranking must never change driver state, because **claiming** is a separate atomic step."
   },
   "rank-salaries-in-department": {
    "title": "Rank Salaries Within a Department",

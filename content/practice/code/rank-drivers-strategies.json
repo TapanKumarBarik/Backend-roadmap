@@ -1,0 +1,54 @@
+{
+  "title": "Rank Drivers: Nearest or Scored, as a List",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/17-ride-sharing/README.md",
+  "description": "Return a ranked list of the available drivers near a pickup, by a nearest-first or a distance-and-rating rule, so a decline can fall through to the next one.",
+  "related": [
+    {
+      "slug": "driver-claim-waterfall",
+      "why": "Offer to the ranked drivers one by one, claiming each atomically."
+    },
+    {
+      "slug": "lld-ride-matching",
+      "why": "The whole ride service with matching and fares."
+    }
+  ],
+  "statement": "Matching is a **strategy** that returns a **ranked list**, not one driver, so a decline or a timeout can fall through to the next candidate without searching again. Write:\n\n`rank_drivers(drivers, pickup, strategy, k)`\n\n- `drivers` is a list of dicts `{\"id\": str, \"x\": int, \"y\": int, \"rating\": 1..5, \"status\": str}`; `status` is one of `\"AVAILABLE\"`, `\"RESERVED\"`, `\"ON_TRIP\"`, `\"OFFLINE\"`. Ids are unique.\n- `pickup` is a tuple `(x, y)` of ints. **Distance** is `abs(dx) + abs(dy)`.\n- Only `AVAILABLE` drivers are ranked.\n- `strategy` is `\"nearest\"` or `\"scored\"`:\n  - **nearest**: smallest distance first; ties by id.\n  - **scored**: smallest `10 * distance - 4 * rating` first (a better rating buys distance); ties by distance, then id.\n- Return at most `k` driver **ids**, best first. `k` is a whole number `>= 1` (`bool` is not a number).\n\n`ValueError` for any malformed input: a non-list, a driver that is not a dict with those five keys, a duplicate id, a non-string id, non-integer coordinates or rating, a rating outside `1..5`, an unknown status or strategy, a `pickup` that is not two ints, or a bad `k`.\n\n**Example**\n\n```python\ndrivers = [{\"id\": \"a\", \"x\": 0, \"y\": 0, \"rating\": 5, \"status\": \"AVAILABLE\"},\n           {\"id\": \"b\", \"x\": 1, \"y\": 0, \"rating\": 1, \"status\": \"AVAILABLE\"}]\nrank_drivers(drivers, (1, 0), \"nearest\", 2)   # ['b', 'a']\nrank_drivers(drivers, (1, 0), \"scored\", 2)    # ['a', 'b']\n```",
+  "starter": "def rank_drivers(drivers, pickup, strategy, k):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef d(i, x, y, r, s=\"AVAILABLE\"):\n    return {\"id\": i, \"x\": x, \"y\": y, \"rating\": r, \"status\": s}\nfleet = [d(\"a\", 0, 0, 5), d(\"b\", 1, 0, 1), d(\"c\", 0, 3, 5), d(\"d\", 5, 5, 4, \"OFFLINE\"), d(\"e\", 2, 2, 3, \"RESERVED\"), d(\"f\", 0, 0, 2, \"ON_TRIP\")]",
+    "assert rank_drivers(fleet, (0, 0), \"nearest\", 10) == [\"a\", \"b\", \"c\"]",
+    "assert rank_drivers(fleet, (0, 0), \"nearest\", 2) == [\"a\", \"b\"]",
+    "assert rank_drivers(fleet, (0, 0), \"nearest\", 1) == [\"a\"]",
+    "assert rank_drivers(fleet, (1, 0), \"nearest\", 3) == [\"b\", \"a\", \"c\"]",
+    "assert rank_drivers(fleet, (1, 0), \"scored\", 3) == [\"a\", \"b\", \"c\"]",
+    "assert rank_drivers(fleet, (0, 0), \"scored\", 10) == [\"a\", \"b\", \"c\"]",
+    "assert rank_drivers(fleet, (9, 9), \"nearest\", 5) == [\"c\", \"b\", \"a\"]",
+    "assert rank_drivers(fleet, (9, 9), \"scored\", 5) == [\"c\", \"a\", \"b\"]",
+    "tie = [d(\"y\", 1, 0, 3), d(\"x\", 0, 1, 3), d(\"z\", -1, 0, 3)]",
+    "assert rank_drivers(tie, (0, 0), \"nearest\", 3) == [\"x\", \"y\", \"z\"]",
+    "assert rank_drivers(tie, (0, 0), \"scored\", 3) == [\"x\", \"y\", \"z\"]",
+    "mix = [d(\"p\", 2, 0, 5), d(\"q\", 1, 0, 1), d(\"r\", 3, 0, 5)]",
+    "assert rank_drivers(mix, (0, 0), \"scored\", 3) == [\"p\", \"q\", \"r\"]",
+    "assert rank_drivers(mix, (0, 0), \"nearest\", 3) == [\"q\", \"p\", \"r\"]",
+    "same = [d(\"m\", 2, 0, 5), d(\"n\", 1, 0, 2)]",
+    "assert rank_drivers(same, (0, 0), \"scored\", 2) == [\"m\", \"n\"]",
+    "assert rank_drivers(same, (0, 0), \"nearest\", 2) == [\"n\", \"m\"]",
+    "negs = [d(\"u\", -3, -4, 3), d(\"v\", 4, 4, 3)]",
+    "assert rank_drivers(negs, (0, 0), \"nearest\", 2) == [\"u\", \"v\"]",
+    "assert rank_drivers([], (0, 0), \"nearest\", 3) == []",
+    "assert rank_drivers([d(\"o\", 0, 0, 5, \"OFFLINE\")], (0, 0), \"scored\", 3) == []",
+    "snap = [dict(x) for x in fleet]\nrank_drivers(fleet, (0, 0), \"scored\", 3)",
+    "assert fleet == snap",
+    "for bad in (None, \"abc\", (d(\"a\", 0, 0, 1),), [d(\"a\", 0, 0, 1), d(\"a\", 1, 1, 1)], [5], [{\"id\": \"a\"}], [d(1, 0, 0, 1)],\n            [d(\"a\", 0.5, 0, 1)], [d(\"a\", 0, True, 1)], [d(\"a\", 0, 0, 0)], [d(\"a\", 0, 0, 6)], [d(\"a\", 0, 0, 2.5)], [d(\"a\", 0, 0, 1, \"BUSY\")]):\n    assert raises(ValueError, rank_drivers, bad, (0, 0), \"nearest\", 1)\nextra = d(\"a\", 0, 0, 1)\nextra[\"note\"] = \"x\"",
+    "assert raises(ValueError, rank_drivers, [extra], (0, 0), \"nearest\", 1)",
+    "for bad in (\"fastest\", None, \"NEAREST\"):\n    assert raises(ValueError, rank_drivers, fleet, (0, 0), bad, 1)\nfor bad in ((0,), (0, 0, 0), [0, 0], (0.5, 1), (True, 0), None, \"00\"):\n    assert raises(ValueError, rank_drivers, fleet, bad, \"nearest\", 1)\nfor bad in (0, -1, 1.5, True, \"2\", None):\n    assert raises(ValueError, rank_drivers, fleet, (0, 0), \"nearest\", bad)"
+  ],
+  "hints": [
+    "Validate everything first, even drivers that are not available, then keep only the `AVAILABLE` ones with their distance.",
+    "Sort with a key tuple: for `nearest` it is `(distance, id)`; for `scored` it is `(10 * distance - 4 * rating, distance, id)`."
+  ],
+  "solution": "_STATUSES = (\"AVAILABLE\", \"RESERVED\", \"ON_TRIP\", \"OFFLINE\")\n_KEYS = {\"id\", \"x\", \"y\", \"rating\", \"status\"}\n\n\ndef _int(x):\n    return type(x) is int\n\n\ndef rank_drivers(drivers, pickup, strategy, k):\n    if type(drivers) is not list:\n        raise ValueError(\"drivers must be a list\")\n    if strategy not in (\"nearest\", \"scored\"):\n        raise ValueError(\"unknown strategy\")\n    if not _int(k) or k < 1:\n        raise ValueError(\"k must be a whole number >= 1\")\n    if type(pickup) is not tuple or len(pickup) != 2 or not all(_int(c) for c in pickup):\n        raise ValueError(\"pickup must be (x, y)\")\n    seen = set()\n    candidates = []\n    for dr in drivers:\n        if type(dr) is not dict or set(dr) != _KEYS:\n            raise ValueError(\"bad driver\")\n        if type(dr[\"id\"]) is not str or dr[\"id\"] in seen:\n            raise ValueError(\"ids must be unique strings\")\n        seen.add(dr[\"id\"])\n        if not _int(dr[\"x\"]) or not _int(dr[\"y\"]) or not _int(dr[\"rating\"]) or not 1 <= dr[\"rating\"] <= 5:\n            raise ValueError(\"bad coordinates or rating\")\n        if dr[\"status\"] not in _STATUSES:\n            raise ValueError(\"bad status\")\n        if dr[\"status\"] == \"AVAILABLE\":\n            dist = abs(dr[\"x\"] - pickup[0]) + abs(dr[\"y\"] - pickup[1])\n            candidates.append((dist, dr))\n    if strategy == \"nearest\":\n        candidates.sort(key=lambda c: (c[0], c[1][\"id\"]))\n    else:\n        candidates.sort(key=lambda c: (10 * c[0] - 4 * c[1][\"rating\"], c[0], c[1][\"id\"]))\n    return [dr[\"id\"] for _, dr in candidates[:k]]\n",
+  "explanation": "The ranking rule is a **strategy** and the result is a **list**: `Dispatcher` never does distance math and never asks for \"the\" driver. A decline, a timeout or a lost claim then costs one list step instead of a new search. Distances are integers (Manhattan here) so every test is exact; in production the distance would come from a spatial index, which is only a hint, and the ranking runs on that snapshot without any lock.\n\n`scored` trades distance for rating: each rating point is worth `4 / 10` of a distance unit, so a five-star driver two cells away can beat a one-star driver on the doorstep, while `nearest` ignores rating entirely. Ties are broken by id so the order is stable and testable. The function copies nothing and mutates nothing: the input list is the caller's, and ranking must never change driver state, because **claiming** is a separate atomic step."
+}

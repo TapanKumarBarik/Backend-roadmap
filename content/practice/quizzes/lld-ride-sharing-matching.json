@@ -1,0 +1,441 @@
+{
+  "title": "LLD: ride-sharing matching",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/17-ride-sharing/README.md",
+  "description": "Ranked strategies, locked single-use quotes in integer cents, claim-then-offer waterfall and an Observer location bus.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the steps of a ride request, in order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Price, search, rank, claim, track"
+        },
+        {
+          "id": "b",
+          "text": "Track, claim, price"
+        },
+        {
+          "id": "c",
+          "text": "Rank, price, track"
+        },
+        {
+          "id": "d",
+          "text": "Claim, search, price"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Price is locked before the search."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the matching strategy return a list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lists are faster"
+        },
+        {
+          "id": "b",
+          "text": "A decline can fall through to the next candidate without a new search"
+        },
+        {
+          "id": "c",
+          "text": "Python needs it"
+        },
+        {
+          "id": "d",
+          "text": "It sorts the riders"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Offers fail often."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How is two riders getting one driver prevented?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global fleet lock"
+        },
+        {
+          "id": "b",
+          "text": "A bigger index"
+        },
+        {
+          "id": "c",
+          "text": "An atomic reserve on the driver"
+        },
+        {
+          "id": "d",
+          "text": "Sorting the riders"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`AVAILABLE -> RESERVED` is a compare-and-set."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is the spatial index only a hint?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "It has no cells"
+        },
+        {
+          "id": "c",
+          "text": "It is read-only"
+        },
+        {
+          "id": "d",
+          "text": "It can be stale, so the driver status owns availability"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Updates arrive asynchronously."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must the search not run under a fleet-wide lock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Throughput would be one over the search time"
+        },
+        {
+          "id": "b",
+          "text": "Locks are banned"
+        },
+        {
+          "id": "c",
+          "text": "The index is immutable"
+        },
+        {
+          "id": "d",
+          "text": "Drivers dislike it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Search a snapshot; lock only the flip."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why integer cents with one rounding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Integers are shorter"
+        },
+        {
+          "id": "b",
+          "text": "Floats drift and per-part rounding can disagree with the total"
+        },
+        {
+          "id": "c",
+          "text": "Cents are legal tender"
+        },
+        {
+          "id": "d",
+          "text": "Rounding is slow"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "101 + 101 at 1.5x is 304 or 303."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a quote guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cheapest driver"
+        },
+        {
+          "id": "b",
+          "text": "A free ride"
+        },
+        {
+          "id": "c",
+          "text": "The shown price, until it expires, for a single use"
+        },
+        {
+          "id": "d",
+          "text": "A faster pickup"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Surge may move; the quote does not."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `redeem` delete the quote?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To save memory"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "To sort quotes"
+        },
+        {
+          "id": "d",
+          "text": "A replayed request must not buy a second ride at the old price"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Single use."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Surge is 12500 basis points. What multiplier is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.25x"
+        },
+        {
+          "id": "b",
+          "text": "12.5x"
+        },
+        {
+          "id": "c",
+          "text": "0.125x"
+        },
+        {
+          "id": "d",
+          "text": "125x"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "10000 is 1x."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a timeout on an offer count as?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An accept"
+        },
+        {
+          "id": "b",
+          "text": "A decline: release the driver and try the next"
+        },
+        {
+          "id": "c",
+          "text": "A cancelled ride"
+        },
+        {
+          "id": "d",
+          "text": "A reason to stop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Never strand a driver in RESERVED."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When may a release set a driver to AVAILABLE?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Only if the status is still RESERVED"
+        },
+        {
+          "id": "d",
+          "text": "Only at night"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Never overwrite a status someone else set."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why copy the subscriber list before notifying?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies are faster"
+        },
+        {
+          "id": "b",
+          "text": "Lists are immutable"
+        },
+        {
+          "id": "c",
+          "text": "The bus is slow"
+        },
+        {
+          "id": "d",
+          "text": "A listener that unsubscribes would make the loop skip the next one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The puzzle's billing listener."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why isolate each listener with a try/except?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One failing listener must not stop the others"
+        },
+        {
+          "id": "b",
+          "text": "Exceptions are slow"
+        },
+        {
+          "id": "c",
+          "text": "To hide errors"
+        },
+        {
+          "id": "d",
+          "text": "To sort listeners"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A closed socket should not silence billing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When should the tracker unsubscribe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "When the ride ends or is cancelled"
+        },
+        {
+          "id": "c",
+          "text": "At midnight"
+        },
+        {
+          "id": "d",
+          "text": "When the driver goes offline"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Otherwise a lapsed listener pushes to dead sessions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you add an airport flat rate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An `if` in `Dispatcher`"
+        },
+        {
+          "id": "b",
+          "text": "A new database"
+        },
+        {
+          "id": "c",
+          "text": "A new pricing strategy selected by route"
+        },
+        {
+          "id": "d",
+          "text": "A second dispatcher"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Open/Closed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "With several dispatcher nodes, where must the status CAS live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In each process"
+        },
+        {
+          "id": "b",
+          "text": "In the client"
+        },
+        {
+          "id": "c",
+          "text": "In the load balancer"
+        },
+        {
+          "id": "d",
+          "text": "In shared storage such as a conditional DB or Redis update"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An in-memory lock cannot see other nodes."
+    }
+  ]
+}
