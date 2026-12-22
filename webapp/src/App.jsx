@@ -299,9 +299,15 @@ export default function App() {
     else if (open === 'incident') setIncidentOpen(true);
   }, [openPalette]);
 
+  // Keep path membership available even when browsing All, so choosing
+  // My path can leave an area with no matching tracks in one click.
+  const pathVisibility = useMemo(
+    () => activePath && computeTreeVisibility(treeData, {}, 'path', activePath.fileSet),
+    [treeData, activePath]
+  );
   const visibility = useMemo(
-    () => computeTreeVisibility(treeData, statusMap, filter, activePath?.fileSet),
-    [treeData, statusMap, filter, activePath]
+    () => filter === 'path' && pathVisibility ? pathVisibility : computeTreeVisibility(treeData, statusMap, filter, null),
+    [treeData, statusMap, filter, pathVisibility]
   );
 
   // The tree opens by itself only around where you are (and, under a status filter, around the matches);
@@ -675,6 +681,7 @@ export default function App() {
               counts={counts}
               pathCount={activePath ? activePath.files.length : null}
               offPath={filter === 'path' && outsidePath}
+              pathVisibleFiles={pathVisibility?.visibleFiles}
               visibleFiles={visibility.visibleFiles}
               currentFile={currentFile}
               onOpenFile={openFile}

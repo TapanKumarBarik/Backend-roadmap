@@ -28,7 +28,7 @@ const FILTERS = [
 // Every prop is replaced rather than changed in place, so skipping the render when none has changed is safe.
 function Sidebar({
   treeData, statusMap, openDirs, onToggleDir, filter, onSetFilter, counts, pathCount, offPath,
-  visibleFiles, currentFile, onOpenFile, onToggleStatus, onCollapse, areas, area, onSetArea
+  pathVisibleFiles, visibleFiles, currentFile, onOpenFile, onToggleStatus, onCollapse, areas, area, onSetArea
 }) {
   const filters = pathCount == null ? FILTERS : [FILTERS[0], { key: 'path', label: PATH_COPY.chipLabel }, ...FILTERS.slice(1)];
   const countOf = (key) => (key === 'all' ? counts.total : key === 'path' ? pathCount : counts[key]);
@@ -38,6 +38,18 @@ function Sidebar({
   const picked = byArea && area !== 'all' ? areas.find((a) => a.id === area && a.node) : null;
   const sections = picked ? groupTracks(picked, picked.node.children, AREA_COPY.more, areas) : null;
 
+  // Explore lists the whole area. If the path has no tracks here, let the
+  // reader browse this area without changing their saved path or filter.
+  // Check the displayed groups because tracks can be listed in another area.
+  const emptyPathArea = pathVisibleFiles && sections &&
+    !sections.some((section) => section.nodes.some((node) => pathVisibleFiles.has(node.file)));
+  const shownFilter = filter === 'path' && emptyPathArea ? 'all' : filter;
+
+  function chooseFilter(key) {
+    if (key === 'path' && emptyPathArea) onSetArea('all');
+    onSetFilter(key);
+  }
+
   return (
     <aside id="sidebar" className="scroll">
       <div id="sidebarHead">
@@ -45,8 +57,8 @@ function Sidebar({
           {filters.map((f) => (
             <button
               key={f.key}
-              className={'chip' + (filter === f.key ? ' on' : '')}
-              onClick={() => onSetFilter(f.key)}
+              className={'chip' + (shownFilter === f.key ? ' on' : '')}
+              onClick={() => chooseFilter(f.key)}
             >
               {f.label} <span className="n">{countOf(f.key)}</span>
             </button>
@@ -67,7 +79,7 @@ function Sidebar({
       </div>
       {/* The tree shows only the path, so a module opened from outside it (a search, a link) would otherwise
           vanish from the panel with no explanation. */}
-      {offPath && (
+      {offPath && shownFilter === 'path' && (
         <p className="lpath-hint">
           {PATH_COPY.notInPath} <button type="button" onClick={() => onSetFilter('all')}>{PATH_COPY.showAll}</button>
         </p>
@@ -82,7 +94,7 @@ function Sidebar({
           statusMap={statusMap}
           openDirs={openDirs}
           onToggleDir={onToggleDir}
-          filter={filter}
+          filter={shownFilter}
           visibleFiles={visibleFiles}
           currentFile={currentFile}
           onOpenFile={onOpenFile}

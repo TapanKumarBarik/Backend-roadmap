@@ -25,9 +25,9 @@ function aLessonOnThePath() {
   return `/${ON_PATH_TRACK}/${lesson}/`;
 }
 
-async function open(url) {
+async function open(url, picked = PICKED) {
   const { context, page, goto } = await openPage(browser, url);
-  await context.addInitScript(([key, id]) => { try { localStorage.setItem(key, id); } catch { /* blocked */ } }, [config.storage.activePath, PICKED.id]);
+  await context.addInitScript(([key, id]) => { try { localStorage.setItem(key, id); } catch { /* blocked */ } }, [config.storage.activePath, picked.id]);
   await answerApiInProcess(context, { email: null });
   await goto();
   await page.locator('#filterRow .chip.on').waitFor();
@@ -68,4 +68,31 @@ test('pressing "My path" on a lesson outside it is kept, with the note and a way
   assert.match(await chosen(page), /^All/);
   assert.equal(await page.locator('.lpath-hint').count(), 0);
   await context.close();
+});
+
+test('Explore shows the full SDE tree when the selected LLD path has no SDE lessons', async () => {
+  const picked = paths.paths.find((p) => p.id === 'lld-interview-sprint');
+  const { context, page } = await open('/#__explore', picked);
+  try {
+    const select = (area) => page.locator('#areaRow button[data-area="' + area + '"]').click();
+    await select('lld');
+    assert.match(await chosen(page), /^My path/);
+    await page.locator('#tree .row:visible').first().waitFor();
+    await select('sde-program');
+    assert.match(await chosen(page), /^All/);
+    await page.locator('#tree .row:visible', { hasText: 'Advanced DSA 3' }).first().waitFor({ timeout: 5000 });
+    await select('lld');
+    assert.match(await chosen(page), /^My path/);
+    await page.locator('button[data-area="sde-program"]:visible').last().click();
+    assert.match(await chosen(page), /^All/);
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.match(await chosen(page), /^All/);
+    assert.ok(await page.locator('#tree .row:visible').count() > 0);
+    await page.locator('#filterRow .chip', { hasText: /^All/ }).click();
+    await page.locator('#filterRow .chip', { hasText: 'My path' }).click();
+    assert.match(await chosen(page), /^My path/);
+    assert.ok(await page.locator('#tree .row:visible').count() > 0);
+  } finally {
+    await context.close();
+  }
 });
