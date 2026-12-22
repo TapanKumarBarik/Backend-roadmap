@@ -1,0 +1,63 @@
+{
+  "title": "Properties: A Cached Value That Stays Correct",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+  "description": "Write a box whose area is computed once and cached, and thrown away exactly when a side changes.",
+  "related": [
+    {
+      "slug": "lld-hit-counter",
+      "why": "Also state that must stay consistent when inputs change."
+    },
+    {
+      "slug": "oop-rectangle-basics",
+      "why": "Also a rectangle class."
+    }
+  ],
+  "statement": "Properties let you hide **how** a value is produced: stored, computed, or cached. Build a box with a cached area.\n\n- `Box(width, height)`: both are whole numbers of at least 1 (a `bool` is not accepted), otherwise `ValueError`.\n- `width` and `height` are properties with the same rule on assignment. A refused value leaves the box unchanged.\n- `area` is a read-only property equal to `width * height`. It is computed **only when needed and only once** for the same sides: reading it again does not compute again.\n- `computations` is a read-only property: how many times the area has actually been computed so far (0 for a new box).\n- Assigning a **different** value to a side makes the cached area stale, so the next read computes again. Assigning the **same** value does not.\n- `scale(k)` (`k` a whole number of at least 1, otherwise `ValueError`) multiplies both sides by `k` and returns `None`; the area is recomputed on the next read (once, even though two sides changed).\n\n**Examples**\n\n```python\nb = Box(2, 3)\nb.area             # 6, computations == 1\nb.area             # 6, computations is still 1\nb.width = 4\nb.area             # 12, computations == 2\n```",
+  "starter": "class Box:\n    def __init__(self, width, height):\n        ...\n\n    @property\n    def width(self):\n        ...\n\n    @width.setter\n    def width(self, value):\n        ...\n\n    @property\n    def height(self):\n        ...\n\n    @height.setter\n    def height(self, value):\n        ...\n\n    @property\n    def area(self):\n        ...\n\n    @property\n    def computations(self):\n        ...\n\n    def scale(self, k):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nb = Box(2, 3)",
+    "assert b.width == 2 and b.height == 3 and b.computations == 0",
+    "assert b.area == 6 and b.computations == 1",
+    "assert b.area == 6 and b.area == 6 and b.computations == 1",
+    "b.width = 4",
+    "assert b.computations == 1",
+    "assert b.area == 12 and b.computations == 2",
+    "b.width = 4",
+    "assert b.area == 12 and b.computations == 2",
+    "b.height = 5",
+    "assert b.area == 20 and b.computations == 3",
+    "b.height = 5",
+    "assert b.area == 20 and b.computations == 3",
+    "assert b.scale(2) is None and b.width == 8 and b.height == 10",
+    "assert b.computations == 3",
+    "assert b.area == 80 and b.computations == 4",
+    "assert b.area == 80 and b.computations == 4",
+    "c = Box(1, 1)",
+    "assert c.computations == 0",
+    "c.width = 2",
+    "assert c.computations == 0",
+    "assert c.area == 2 and c.computations == 1",
+    "assert raises(ValueError, setattr, c, 'width', 0) and raises(ValueError, setattr, c, 'width', -1) and raises(ValueError, setattr, c, 'width', 1.5) and raises(ValueError, setattr, c, 'width', True)",
+    "assert raises(ValueError, setattr, c, 'height', 0) and raises(ValueError, setattr, c, 'height', \"2\")",
+    "assert c.width == 2 and c.height == 1 and c.area == 2 and c.computations == 1",
+    "assert raises(ValueError, Box, 0, 1) and raises(ValueError, Box, 1, 0) and raises(ValueError, Box, 1.5, 1) and raises(ValueError, Box, 1, True)",
+    "assert raises(ValueError, c.scale, 0) and raises(ValueError, c.scale, -2) and raises(ValueError, c.scale, 1.5) and raises(ValueError, c.scale, True)",
+    "assert c.width == 2 and c.height == 1 and c.area == 2 and c.computations == 1",
+    "assert raises(AttributeError, setattr, c, 'area', 5) and raises(AttributeError, setattr, c, 'computations', 5)",
+    "d = Box(3, 3)\nd.scale(1)",
+    "assert d.area == 9 and d.computations == 1",
+    "d.scale(1)",
+    "assert d.area == 9 and d.computations == 2",
+    "e, f = Box(2, 2), Box(5, 5)",
+    "assert e.area == 4 and f.area == 25 and e.computations == 1 and f.computations == 1"
+  ],
+  "hints": [
+    "Keep `_area = None` for \"stale\"; compute and store it in the `area` getter.",
+    "In each setter, validate first, and clear the cache only when the value really changes.",
+    "Count a computation only inside the getter's `if self._area is None:` branch."
+  ],
+  "solution": "class Box:\n    def __init__(self, width, height):\n        self._width = self._checked(width)\n        self._height = self._checked(height)\n        self._area = None\n        self._computations = 0\n\n    @staticmethod\n    def _checked(value):\n        if type(value) is not int or value < 1:\n            raise ValueError(\"a side must be a whole number of at least 1\")\n        return value\n\n    @property\n    def width(self):\n        return self._width\n\n    @width.setter\n    def width(self, value):\n        value = self._checked(value)\n        if value != self._width:\n            self._width = value\n            self._area = None\n\n    @property\n    def height(self):\n        return self._height\n\n    @height.setter\n    def height(self, value):\n        value = self._checked(value)\n        if value != self._height:\n            self._height = value\n            self._area = None\n\n    @property\n    def area(self):\n        if self._area is None:\n            self._area = self._width * self._height\n            self._computations += 1\n        return self._area\n\n    @property\n    def computations(self):\n        return self._computations\n\n    def scale(self, k):\n        if type(k) is not int or k < 1:\n            raise ValueError(\"k must be a whole number of at least 1\")\n        self._width *= k\n        self._height *= k\n        self._area = None\n",
+  "explanation": "The cache is the private `_area`: `None` means \"not computed yet or stale\". The **only** places that change a side set it back to `None`, and the only place that fills it is the `area` getter, so the value can never be stale. Callers cannot tell whether `area` is stored, computed or cached, and that freedom to change the inside is exactly what a property buys you.\n\nBoth setters first validate, then compare with `!=`, so a refused value changes nothing and assigning the same value does not throw away a good cache. `scale` clears the cache once, whatever the number of sides it changed."
+}

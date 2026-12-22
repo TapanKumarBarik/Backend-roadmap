@@ -685,7 +685,13 @@ In C# turn it into a property: the call sites recompile unchanged (binary compat
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Properties: A Speaker With Rules](/practice/code/access-speaker-volume/):** a property that validates on write, a read-only derived value and a mute that follows real rules.
+- **[Access: A Guard in Front of an Object](/practice/code/access-guard-proxy/):** real enforcement in a language with only conventions: a proxy that lists what may be read and written.
+- **[Properties: A Cached Value That Stays Correct](/practice/code/access-cached-area/):** a value computed once and thrown away exactly when an input changes.
+
+More practice on the same ideas:
 
 - **[Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/):** guard a balance behind methods.
 - **[Guarded Locker](/practice/code/guarded-locker/):** state changes only through checked operations.

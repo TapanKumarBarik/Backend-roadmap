@@ -357371,6 +357371,182 @@
    "solution": "import json\nfrom abc import ABC, abstractmethod\n\n\nclass Exporter(ABC):\n    @abstractmethod\n    def export(self, rows):\n        ...\n\n    def export_many(self, batches):\n        return \"\\n--\\n\".join(self.export(batch) for batch in batches)\n\n\nclass CsvExporter(Exporter):\n    def export(self, rows):\n        return \"\\n\".join(\",\".join(str(cell) for cell in row) for row in rows)\n\n\nclass JsonLinesExporter(Exporter):\n    def export(self, rows):\n        return \"\\n\".join(json.dumps(list(row)) for row in rows)\n",
    "explanation": "`export_many` lives in the base class and calls **`self.export`**, so any subclass, even one written before `export_many` existed (`Upper` and `Counting` in the tests), gets it for free and it uses that subclass's own `export`. Adding the default did not change a single existing class: that is *evolving a contract safely*.\n\nWith a pure interface in an older language you could not add a method without breaking every implementer; abstract classes (and, since C# 8, default interface methods) are the way out. `\"\\n--\\n\".join(...)` on an empty list gives `\"\"` without a special case."
   },
+  "access-cached-area": {
+   "title": "Properties: A Cached Value That Stays Correct",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+   "description": "Write a box whose area is computed once and cached, and thrown away exactly when a side changes.",
+   "related": [
+    {
+     "slug": "lld-hit-counter",
+     "why": "Also state that must stay consistent when inputs change."
+    },
+    {
+     "slug": "oop-rectangle-basics",
+     "why": "Also a rectangle class."
+    }
+   ],
+   "statement": "Properties let you hide **how** a value is produced: stored, computed, or cached. Build a box with a cached area.\n\n- `Box(width, height)`: both are whole numbers of at least 1 (a `bool` is not accepted), otherwise `ValueError`.\n- `width` and `height` are properties with the same rule on assignment. A refused value leaves the box unchanged.\n- `area` is a read-only property equal to `width * height`. It is computed **only when needed and only once** for the same sides: reading it again does not compute again.\n- `computations` is a read-only property: how many times the area has actually been computed so far (0 for a new box).\n- Assigning a **different** value to a side makes the cached area stale, so the next read computes again. Assigning the **same** value does not.\n- `scale(k)` (`k` a whole number of at least 1, otherwise `ValueError`) multiplies both sides by `k` and returns `None`; the area is recomputed on the next read (once, even though two sides changed).\n\n**Examples**\n\n```python\nb = Box(2, 3)\nb.area             # 6, computations == 1\nb.area             # 6, computations is still 1\nb.width = 4\nb.area             # 12, computations == 2\n```",
+   "starter": "class Box:\n    def __init__(self, width, height):\n        ...\n\n    @property\n    def width(self):\n        ...\n\n    @width.setter\n    def width(self, value):\n        ...\n\n    @property\n    def height(self):\n        ...\n\n    @height.setter\n    def height(self, value):\n        ...\n\n    @property\n    def area(self):\n        ...\n\n    @property\n    def computations(self):\n        ...\n\n    def scale(self, k):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nb = Box(2, 3)",
+    "assert b.width == 2 and b.height == 3 and b.computations == 0",
+    "assert b.area == 6 and b.computations == 1",
+    "assert b.area == 6 and b.area == 6 and b.computations == 1",
+    "b.width = 4",
+    "assert b.computations == 1",
+    "assert b.area == 12 and b.computations == 2",
+    "b.width = 4",
+    "assert b.area == 12 and b.computations == 2",
+    "b.height = 5",
+    "assert b.area == 20 and b.computations == 3",
+    "b.height = 5",
+    "assert b.area == 20 and b.computations == 3",
+    "assert b.scale(2) is None and b.width == 8 and b.height == 10",
+    "assert b.computations == 3",
+    "assert b.area == 80 and b.computations == 4",
+    "assert b.area == 80 and b.computations == 4",
+    "c = Box(1, 1)",
+    "assert c.computations == 0",
+    "c.width = 2",
+    "assert c.computations == 0",
+    "assert c.area == 2 and c.computations == 1",
+    "assert raises(ValueError, setattr, c, 'width', 0) and raises(ValueError, setattr, c, 'width', -1) and raises(ValueError, setattr, c, 'width', 1.5) and raises(ValueError, setattr, c, 'width', True)",
+    "assert raises(ValueError, setattr, c, 'height', 0) and raises(ValueError, setattr, c, 'height', \"2\")",
+    "assert c.width == 2 and c.height == 1 and c.area == 2 and c.computations == 1",
+    "assert raises(ValueError, Box, 0, 1) and raises(ValueError, Box, 1, 0) and raises(ValueError, Box, 1.5, 1) and raises(ValueError, Box, 1, True)",
+    "assert raises(ValueError, c.scale, 0) and raises(ValueError, c.scale, -2) and raises(ValueError, c.scale, 1.5) and raises(ValueError, c.scale, True)",
+    "assert c.width == 2 and c.height == 1 and c.area == 2 and c.computations == 1",
+    "assert raises(AttributeError, setattr, c, 'area', 5) and raises(AttributeError, setattr, c, 'computations', 5)",
+    "d = Box(3, 3)\nd.scale(1)",
+    "assert d.area == 9 and d.computations == 1",
+    "d.scale(1)",
+    "assert d.area == 9 and d.computations == 2",
+    "e, f = Box(2, 2), Box(5, 5)",
+    "assert e.area == 4 and f.area == 25 and e.computations == 1 and f.computations == 1"
+   ],
+   "hints": [
+    "Keep `_area = None` for \"stale\"; compute and store it in the `area` getter.",
+    "In each setter, validate first, and clear the cache only when the value really changes.",
+    "Count a computation only inside the getter's `if self._area is None:` branch."
+   ],
+   "solution": "class Box:\n    def __init__(self, width, height):\n        self._width = self._checked(width)\n        self._height = self._checked(height)\n        self._area = None\n        self._computations = 0\n\n    @staticmethod\n    def _checked(value):\n        if type(value) is not int or value < 1:\n            raise ValueError(\"a side must be a whole number of at least 1\")\n        return value\n\n    @property\n    def width(self):\n        return self._width\n\n    @width.setter\n    def width(self, value):\n        value = self._checked(value)\n        if value != self._width:\n            self._width = value\n            self._area = None\n\n    @property\n    def height(self):\n        return self._height\n\n    @height.setter\n    def height(self, value):\n        value = self._checked(value)\n        if value != self._height:\n            self._height = value\n            self._area = None\n\n    @property\n    def area(self):\n        if self._area is None:\n            self._area = self._width * self._height\n            self._computations += 1\n        return self._area\n\n    @property\n    def computations(self):\n        return self._computations\n\n    def scale(self, k):\n        if type(k) is not int or k < 1:\n            raise ValueError(\"k must be a whole number of at least 1\")\n        self._width *= k\n        self._height *= k\n        self._area = None\n",
+   "explanation": "The cache is the private `_area`: `None` means \"not computed yet or stale\". The **only** places that change a side set it back to `None`, and the only place that fills it is the `area` getter, so the value can never be stale. Callers cannot tell whether `area` is stored, computed or cached, and that freedom to change the inside is exactly what a property buys you.\n\nBoth setters first validate, then compare with `!=`, so a refused value changes nothing and assigning the same value does not throw away a good cache. `scale` clears the cache once, whatever the number of sides it changed."
+  },
+  "access-guard-proxy": {
+   "title": "Access: A Guard in Front of an Object",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+   "description": "Python only has naming conventions, so write a guard object that really allows some names to be read, some to be written and refuses everything else.",
+   "related": [
+    {
+     "slug": "lld-repository-cache-proxy",
+     "why": "Also a stand-in in front of another object."
+    },
+    {
+     "slug": "guarded-locker",
+     "why": "Also controlled access to state."
+    }
+   ],
+   "statement": "C# enforces `private`; Python only has the `_name` convention. When you need real enforcement you can put a **guard** in front of the object. Write it.\n\n`Guard(target, readable=(), writable=())`:\n\n- Any name that starts with an underscore listed in `readable` or `writable` is a mistake: raise `ValueError`.\n- Reading `guard.name` returns `getattr(target, name)` **only** if `name` is in `readable` or in `writable`; otherwise it raises `AttributeError`. Names that start with an underscore are always refused, even if the target has them.\n- Assigning `guard.name = value` sets it on the **target** only if `name` is in `writable`; otherwise `AttributeError`. The guard must not store the value on itself.\n- Deleting any attribute through the guard raises `AttributeError`.\n- Methods listed in `readable` can be read and called, and act on the target.\n\n**Examples**\n\n```python\nclass Account:\n    def __init__(self): self.owner = \"ann\"; self.balance = 10; self._pin = 1234\n    def deposit(self, n): self.balance += n\n\ng = Guard(Account(), readable=[\"owner\", \"balance\", \"deposit\"], writable=[\"owner\"])\ng.owner = \"bob\"       # allowed\ng.deposit(5)          # allowed, g.balance is now 15\ng.balance = 0         # AttributeError\ng._pin                # AttributeError\n```",
+   "starter": "class Guard:\n    def __init__(self, target, readable=(), writable=()):\n        ...\n\n    def __getattr__(self, name):\n        ...\n\n    def __setattr__(self, name, value):\n        ...\n\n    def __delattr__(self, name):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Account:\n    def __init__(self):\n        self.owner = \"ann\"\n        self.balance = 10\n        self.note = \"x\"\n        self._pin = 1234\n\n    def deposit(self, n):\n        self.balance += n\n        return self.balance\n\n    def _secret(self):\n        return \"s\"\nacc = Account()\ng = Guard(acc, readable=[\"owner\", \"balance\", \"deposit\"], writable=[\"owner\", \"note\"])",
+    "assert g.owner == \"ann\" and g.balance == 10 and g.note == \"x\"",
+    "g.owner = \"bob\"",
+    "assert acc.owner == \"bob\" and g.owner == \"bob\"",
+    "g.note = \"y\"",
+    "assert acc.note == \"y\" and g.note == \"y\"",
+    "assert g.deposit(5) == 15 and acc.balance == 15 and g.balance == 15",
+    "assert raises(AttributeError, setattr, g, 'balance', 0) and acc.balance == 15",
+    "assert raises(AttributeError, setattr, g, 'deposit', None)",
+    "assert raises(AttributeError, getattr, g, '_pin') and raises(AttributeError, getattr, g, '_secret') and raises(AttributeError, getattr, g, 'missing')",
+    "assert raises(AttributeError, setattr, g, '_pin', 1) and acc._pin == 1234",
+    "assert raises(AttributeError, setattr, g, 'other', 1) and not hasattr(acc, 'other') and not hasattr(g, 'other')",
+    "assert raises(AttributeError, delattr, g, 'owner') and raises(AttributeError, delattr, g, 'balance') and raises(AttributeError, delattr, g, 'zzz')",
+    "assert acc.owner == \"bob\"",
+    "h = Guard(acc, writable=[\"owner\"])",
+    "assert h.owner == \"bob\"",
+    "h.owner = \"cy\"",
+    "assert acc.owner == \"cy\"",
+    "assert raises(AttributeError, getattr, h, 'balance')",
+    "none = Guard(acc)",
+    "assert raises(AttributeError, getattr, none, 'owner') and raises(AttributeError, setattr, none, 'owner', 1)",
+    "assert raises(ValueError, Guard, acc, [\"_pin\"]) and raises(ValueError, Guard, acc, [], [\"_pin\"]) and raises(ValueError, Guard, acc, [\"owner\", \"_x\"])",
+    "g2 = Guard(Account(), readable=[\"owner\"])\ng3 = Guard(Account(), readable=[\"owner\"], writable=[\"owner\"])\ng3.owner = \"dee\"",
+    "assert g2.owner == \"ann\" and g3.owner == \"dee\"",
+    "assert \"owner\" not in vars(g3) and \"balance\" not in vars(g3)",
+    "assert not hasattr(g, 'zzz') and hasattr(g, 'owner') and not hasattr(g, '_pin')"
+   ],
+   "hints": [
+    "Set the guard's own fields with `object.__setattr__` so your own `__setattr__` does not refuse them.",
+    "`__getattr__` is only called for names that are not found normally; refuse underscores and unlisted names.",
+    "`__setattr__` must write to the target, not to `self`."
+   ],
+   "solution": "class Guard:\n    def __init__(self, target, readable=(), writable=()):\n        for name in list(readable) + list(writable):\n            if name.startswith(\"_\"):\n                raise ValueError(\"a name that starts with an underscore cannot be exposed\")\n        object.__setattr__(self, \"_target\", target)\n        object.__setattr__(self, \"_readable\", frozenset(readable) | frozenset(writable))\n        object.__setattr__(self, \"_writable\", frozenset(writable))\n\n    def __getattr__(self, name):\n        if name.startswith(\"_\") or name not in self._readable:\n            raise AttributeError(name)\n        return getattr(self._target, name)\n\n    def __setattr__(self, name, value):\n        if name.startswith(\"_\") or name not in self._writable:\n            raise AttributeError(name)\n        setattr(self._target, name, value)\n\n    def __delattr__(self, name):\n        raise AttributeError(name)\n",
+   "explanation": "`__getattr__` runs only when normal lookup **fails**, so the guard's own fields (`_target`, `_readable`, `_writable`) are found normally and never go through it, and every other name is forwarded only if it is on the list. `__setattr__` runs on **every** assignment, so the guard writes to the target itself and never stores the value on the guard (the `vars(g3)` test). The constructor uses `object.__setattr__` to set its own fields, because the guard's `__setattr__` would refuse them.\n\nThis is the Proxy pattern used for **protection**. It is real enforcement only against code that goes through the guard: anyone who holds `acc` directly can still read `_pin`, which is why Python's answer to \"does it have private?\" is \"by convention, or by a proxy like this\"."
+  },
+  "access-speaker-volume": {
+   "title": "Properties: A Speaker With Rules",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+   "description": "Write a speaker whose volume is a property that validates on write, with a read-only effective volume and a mute that follows real-world rules.",
+   "related": [
+    {
+     "slug": "strict-percentage",
+     "why": "Also a value that refuses anything outside its range."
+    },
+    {
+     "slug": "oop-wallet-encapsulation",
+     "why": "Also state that only methods may change."
+    }
+   ],
+   "statement": "A property looks like a field but runs code, so you can add rules **without changing how callers use it**. Build a speaker.\n\n- `Speaker(volume=30)`. `volume` is a property: reading returns the number; assigning checks it first. It must be a whole number from 0 to 100 (a `bool` is not accepted), otherwise `ValueError` and the old value stays. The constructor uses the same rule.\n- `muted` is a read-only property, `False` at the start. `mute()` and `unmute()` return `None`.\n- `effective` is a read-only property: `0` while muted, otherwise the volume.\n- `step(delta)` (a whole number, not a `bool`, otherwise `ValueError`) moves the volume by `delta`, **clamped** to 0..100, and returns the new volume. A positive `delta` also **unmutes** the speaker; a zero or negative one leaves the mute as it is.\n\n**Examples**\n\n```python\ns = Speaker()\ns.volume = 80\ns.mute()\ns.effective        # 0\ns.step(5)          # 85, and the speaker is unmuted\ns.effective        # 85\ns.volume = 101     # ValueError\n```",
+   "starter": "class Speaker:\n    def __init__(self, volume=30):\n        ...\n\n    @property\n    def volume(self):\n        ...\n\n    @volume.setter\n    def volume(self, value):\n        ...\n\n    @property\n    def muted(self):\n        ...\n\n    def mute(self):\n        ...\n\n    def unmute(self):\n        ...\n\n    @property\n    def effective(self):\n        ...\n\n    def step(self, delta):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Speaker()",
+    "assert s.volume == 30 and s.muted is False and s.effective == 30",
+    "s.volume = 80",
+    "assert s.volume == 80",
+    "s.volume = 0",
+    "assert s.volume == 0",
+    "s.volume = 100",
+    "assert s.volume == 100",
+    "assert raises(ValueError, setattr, s, 'volume', 101) and raises(ValueError, setattr, s, 'volume', -1) and raises(ValueError, setattr, s, 'volume', 5.5) and raises(ValueError, setattr, s, 'volume', \"9\") and raises(ValueError, setattr, s, 'volume', True)",
+    "assert s.volume == 100",
+    "assert Speaker(0).volume == 0 and Speaker(100).volume == 100",
+    "assert raises(ValueError, Speaker, 101) and raises(ValueError, Speaker, -1) and raises(ValueError, Speaker, 1.5) and raises(ValueError, Speaker, True)",
+    "t = Speaker(40)",
+    "assert t.mute() is None and t.muted is True and t.effective == 0 and t.volume == 40",
+    "assert t.unmute() is None and t.muted is False and t.effective == 40",
+    "assert raises(AttributeError, setattr, t, 'muted', True) and raises(AttributeError, setattr, t, 'effective', 5)",
+    "u = Speaker(40)\nu.mute()",
+    "assert u.step(5) == 45 and u.muted is False and u.effective == 45",
+    "v = Speaker(40)\nv.mute()",
+    "assert v.step(-5) == 35 and v.muted is True and v.effective == 0",
+    "w = Speaker(40)\nw.mute()",
+    "assert w.step(0) == 40 and w.muted is True",
+    "x = Speaker(95)",
+    "assert x.step(20) == 100 and x.volume == 100",
+    "y = Speaker(5)",
+    "assert y.step(-20) == 0 and y.volume == 0",
+    "z = Speaker(50)",
+    "assert z.step(10) == 60 and z.step(-30) == 30 and z.volume == 30",
+    "assert raises(ValueError, z.step, 1.5) and raises(ValueError, z.step, True) and raises(ValueError, z.step, \"1\") and z.volume == 30",
+    "a, b = Speaker(10), Speaker(20)\na.mute()",
+    "assert b.muted is False and b.effective == 20"
+   ],
+   "hints": [
+    "Put the 0..100 check in one helper and call it from the constructor and the setter.",
+    "A property without a setter is read-only.",
+    "`max(0, min(100, volume + delta))` clamps."
+   ],
+   "solution": "class Speaker:\n    def __init__(self, volume=30):\n        self._volume = self._checked(volume)\n        self._muted = False\n\n    @staticmethod\n    def _checked(value):\n        if type(value) is not int or not 0 <= value <= 100:\n            raise ValueError(\"volume must be a whole number from 0 to 100\")\n        return value\n\n    @property\n    def volume(self):\n        return self._volume\n\n    @volume.setter\n    def volume(self, value):\n        self._volume = self._checked(value)\n\n    @property\n    def muted(self):\n        return self._muted\n\n    def mute(self):\n        self._muted = True\n\n    def unmute(self):\n        self._muted = False\n\n    @property\n    def effective(self):\n        return 0 if self._muted else self._volume\n\n    def step(self, delta):\n        if type(delta) is not int:\n            raise ValueError(\"delta must be a whole number\")\n        self._volume = max(0, min(100, self._volume + delta))\n        if delta > 0:\n            self._muted = False\n        return self._volume\n",
+   "explanation": "`speaker.volume = 80` looks like a plain field, but it runs `_checked`, so the rule is in **one** place and the constructor reuses it: no way to create a speaker that a later assignment would have refused. Because the check happens before the assignment, a refused value leaves the old one in place.\n\n`muted` and `effective` have **no setter**, so they are read-only; `effective` is derived (it is not stored), so it cannot go out of date. `step` clamps with `max(0, min(100, ...))` and applies the one real-world rule (turning the volume up unmutes) in the object, not in every caller."
+  },
   "add-binary-strings": {
    "title": "Add Binary Strings",
    "topic": "strings-and-parsing",

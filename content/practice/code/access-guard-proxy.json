@@ -1,0 +1,54 @@
+{
+  "title": "Access: A Guard in Front of an Object",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+  "description": "Python only has naming conventions, so write a guard object that really allows some names to be read, some to be written and refuses everything else.",
+  "related": [
+    {
+      "slug": "lld-repository-cache-proxy",
+      "why": "Also a stand-in in front of another object."
+    },
+    {
+      "slug": "guarded-locker",
+      "why": "Also controlled access to state."
+    }
+  ],
+  "statement": "C# enforces `private`; Python only has the `_name` convention. When you need real enforcement you can put a **guard** in front of the object. Write it.\n\n`Guard(target, readable=(), writable=())`:\n\n- Any name that starts with an underscore listed in `readable` or `writable` is a mistake: raise `ValueError`.\n- Reading `guard.name` returns `getattr(target, name)` **only** if `name` is in `readable` or in `writable`; otherwise it raises `AttributeError`. Names that start with an underscore are always refused, even if the target has them.\n- Assigning `guard.name = value` sets it on the **target** only if `name` is in `writable`; otherwise `AttributeError`. The guard must not store the value on itself.\n- Deleting any attribute through the guard raises `AttributeError`.\n- Methods listed in `readable` can be read and called, and act on the target.\n\n**Examples**\n\n```python\nclass Account:\n    def __init__(self): self.owner = \"ann\"; self.balance = 10; self._pin = 1234\n    def deposit(self, n): self.balance += n\n\ng = Guard(Account(), readable=[\"owner\", \"balance\", \"deposit\"], writable=[\"owner\"])\ng.owner = \"bob\"       # allowed\ng.deposit(5)          # allowed, g.balance is now 15\ng.balance = 0         # AttributeError\ng._pin                # AttributeError\n```",
+  "starter": "class Guard:\n    def __init__(self, target, readable=(), writable=()):\n        ...\n\n    def __getattr__(self, name):\n        ...\n\n    def __setattr__(self, name, value):\n        ...\n\n    def __delattr__(self, name):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Account:\n    def __init__(self):\n        self.owner = \"ann\"\n        self.balance = 10\n        self.note = \"x\"\n        self._pin = 1234\n\n    def deposit(self, n):\n        self.balance += n\n        return self.balance\n\n    def _secret(self):\n        return \"s\"\nacc = Account()\ng = Guard(acc, readable=[\"owner\", \"balance\", \"deposit\"], writable=[\"owner\", \"note\"])",
+    "assert g.owner == \"ann\" and g.balance == 10 and g.note == \"x\"",
+    "g.owner = \"bob\"",
+    "assert acc.owner == \"bob\" and g.owner == \"bob\"",
+    "g.note = \"y\"",
+    "assert acc.note == \"y\" and g.note == \"y\"",
+    "assert g.deposit(5) == 15 and acc.balance == 15 and g.balance == 15",
+    "assert raises(AttributeError, setattr, g, 'balance', 0) and acc.balance == 15",
+    "assert raises(AttributeError, setattr, g, 'deposit', None)",
+    "assert raises(AttributeError, getattr, g, '_pin') and raises(AttributeError, getattr, g, '_secret') and raises(AttributeError, getattr, g, 'missing')",
+    "assert raises(AttributeError, setattr, g, '_pin', 1) and acc._pin == 1234",
+    "assert raises(AttributeError, setattr, g, 'other', 1) and not hasattr(acc, 'other') and not hasattr(g, 'other')",
+    "assert raises(AttributeError, delattr, g, 'owner') and raises(AttributeError, delattr, g, 'balance') and raises(AttributeError, delattr, g, 'zzz')",
+    "assert acc.owner == \"bob\"",
+    "h = Guard(acc, writable=[\"owner\"])",
+    "assert h.owner == \"bob\"",
+    "h.owner = \"cy\"",
+    "assert acc.owner == \"cy\"",
+    "assert raises(AttributeError, getattr, h, 'balance')",
+    "none = Guard(acc)",
+    "assert raises(AttributeError, getattr, none, 'owner') and raises(AttributeError, setattr, none, 'owner', 1)",
+    "assert raises(ValueError, Guard, acc, [\"_pin\"]) and raises(ValueError, Guard, acc, [], [\"_pin\"]) and raises(ValueError, Guard, acc, [\"owner\", \"_x\"])",
+    "g2 = Guard(Account(), readable=[\"owner\"])\ng3 = Guard(Account(), readable=[\"owner\"], writable=[\"owner\"])\ng3.owner = \"dee\"",
+    "assert g2.owner == \"ann\" and g3.owner == \"dee\"",
+    "assert \"owner\" not in vars(g3) and \"balance\" not in vars(g3)",
+    "assert not hasattr(g, 'zzz') and hasattr(g, 'owner') and not hasattr(g, '_pin')"
+  ],
+  "hints": [
+    "Set the guard's own fields with `object.__setattr__` so your own `__setattr__` does not refuse them.",
+    "`__getattr__` is only called for names that are not found normally; refuse underscores and unlisted names.",
+    "`__setattr__` must write to the target, not to `self`."
+  ],
+  "solution": "class Guard:\n    def __init__(self, target, readable=(), writable=()):\n        for name in list(readable) + list(writable):\n            if name.startswith(\"_\"):\n                raise ValueError(\"a name that starts with an underscore cannot be exposed\")\n        object.__setattr__(self, \"_target\", target)\n        object.__setattr__(self, \"_readable\", frozenset(readable) | frozenset(writable))\n        object.__setattr__(self, \"_writable\", frozenset(writable))\n\n    def __getattr__(self, name):\n        if name.startswith(\"_\") or name not in self._readable:\n            raise AttributeError(name)\n        return getattr(self._target, name)\n\n    def __setattr__(self, name, value):\n        if name.startswith(\"_\") or name not in self._writable:\n            raise AttributeError(name)\n        setattr(self._target, name, value)\n\n    def __delattr__(self, name):\n        raise AttributeError(name)\n",
+  "explanation": "`__getattr__` runs only when normal lookup **fails**, so the guard's own fields (`_target`, `_readable`, `_writable`) are found normally and never go through it, and every other name is forwarded only if it is on the list. `__setattr__` runs on **every** assignment, so the guard writes to the target itself and never stores the value on the guard (the `vars(g3)` test). The constructor uses `object.__setattr__` to set its own fields, because the guard's `__setattr__` would refuse them.\n\nThis is the Proxy pattern used for **protection**. It is real enforcement only against code that goes through the guard: anyone who holds `acc` directly can still read `_pin`, which is why Python's answer to \"does it have private?\" is \"by convention, or by a proxy like this\"."
+}

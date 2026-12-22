@@ -1,0 +1,59 @@
+{
+  "title": "Properties: A Speaker With Rules",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+  "description": "Write a speaker whose volume is a property that validates on write, with a read-only effective volume and a mute that follows real-world rules.",
+  "related": [
+    {
+      "slug": "strict-percentage",
+      "why": "Also a value that refuses anything outside its range."
+    },
+    {
+      "slug": "oop-wallet-encapsulation",
+      "why": "Also state that only methods may change."
+    }
+  ],
+  "statement": "A property looks like a field but runs code, so you can add rules **without changing how callers use it**. Build a speaker.\n\n- `Speaker(volume=30)`. `volume` is a property: reading returns the number; assigning checks it first. It must be a whole number from 0 to 100 (a `bool` is not accepted), otherwise `ValueError` and the old value stays. The constructor uses the same rule.\n- `muted` is a read-only property, `False` at the start. `mute()` and `unmute()` return `None`.\n- `effective` is a read-only property: `0` while muted, otherwise the volume.\n- `step(delta)` (a whole number, not a `bool`, otherwise `ValueError`) moves the volume by `delta`, **clamped** to 0..100, and returns the new volume. A positive `delta` also **unmutes** the speaker; a zero or negative one leaves the mute as it is.\n\n**Examples**\n\n```python\ns = Speaker()\ns.volume = 80\ns.mute()\ns.effective        # 0\ns.step(5)          # 85, and the speaker is unmuted\ns.effective        # 85\ns.volume = 101     # ValueError\n```",
+  "starter": "class Speaker:\n    def __init__(self, volume=30):\n        ...\n\n    @property\n    def volume(self):\n        ...\n\n    @volume.setter\n    def volume(self, value):\n        ...\n\n    @property\n    def muted(self):\n        ...\n\n    def mute(self):\n        ...\n\n    def unmute(self):\n        ...\n\n    @property\n    def effective(self):\n        ...\n\n    def step(self, delta):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Speaker()",
+    "assert s.volume == 30 and s.muted is False and s.effective == 30",
+    "s.volume = 80",
+    "assert s.volume == 80",
+    "s.volume = 0",
+    "assert s.volume == 0",
+    "s.volume = 100",
+    "assert s.volume == 100",
+    "assert raises(ValueError, setattr, s, 'volume', 101) and raises(ValueError, setattr, s, 'volume', -1) and raises(ValueError, setattr, s, 'volume', 5.5) and raises(ValueError, setattr, s, 'volume', \"9\") and raises(ValueError, setattr, s, 'volume', True)",
+    "assert s.volume == 100",
+    "assert Speaker(0).volume == 0 and Speaker(100).volume == 100",
+    "assert raises(ValueError, Speaker, 101) and raises(ValueError, Speaker, -1) and raises(ValueError, Speaker, 1.5) and raises(ValueError, Speaker, True)",
+    "t = Speaker(40)",
+    "assert t.mute() is None and t.muted is True and t.effective == 0 and t.volume == 40",
+    "assert t.unmute() is None and t.muted is False and t.effective == 40",
+    "assert raises(AttributeError, setattr, t, 'muted', True) and raises(AttributeError, setattr, t, 'effective', 5)",
+    "u = Speaker(40)\nu.mute()",
+    "assert u.step(5) == 45 and u.muted is False and u.effective == 45",
+    "v = Speaker(40)\nv.mute()",
+    "assert v.step(-5) == 35 and v.muted is True and v.effective == 0",
+    "w = Speaker(40)\nw.mute()",
+    "assert w.step(0) == 40 and w.muted is True",
+    "x = Speaker(95)",
+    "assert x.step(20) == 100 and x.volume == 100",
+    "y = Speaker(5)",
+    "assert y.step(-20) == 0 and y.volume == 0",
+    "z = Speaker(50)",
+    "assert z.step(10) == 60 and z.step(-30) == 30 and z.volume == 30",
+    "assert raises(ValueError, z.step, 1.5) and raises(ValueError, z.step, True) and raises(ValueError, z.step, \"1\") and z.volume == 30",
+    "a, b = Speaker(10), Speaker(20)\na.mute()",
+    "assert b.muted is False and b.effective == 20"
+  ],
+  "hints": [
+    "Put the 0..100 check in one helper and call it from the constructor and the setter.",
+    "A property without a setter is read-only.",
+    "`max(0, min(100, volume + delta))` clamps."
+  ],
+  "solution": "class Speaker:\n    def __init__(self, volume=30):\n        self._volume = self._checked(volume)\n        self._muted = False\n\n    @staticmethod\n    def _checked(value):\n        if type(value) is not int or not 0 <= value <= 100:\n            raise ValueError(\"volume must be a whole number from 0 to 100\")\n        return value\n\n    @property\n    def volume(self):\n        return self._volume\n\n    @volume.setter\n    def volume(self, value):\n        self._volume = self._checked(value)\n\n    @property\n    def muted(self):\n        return self._muted\n\n    def mute(self):\n        self._muted = True\n\n    def unmute(self):\n        self._muted = False\n\n    @property\n    def effective(self):\n        return 0 if self._muted else self._volume\n\n    def step(self, delta):\n        if type(delta) is not int:\n            raise ValueError(\"delta must be a whole number\")\n        self._volume = max(0, min(100, self._volume + delta))\n        if delta > 0:\n            self._muted = False\n        return self._volume\n",
+  "explanation": "`speaker.volume = 80` looks like a plain field, but it runs `_checked`, so the rule is in **one** place and the constructor reuses it: no way to create a speaker that a later assignment would have refused. Because the check happens before the assignment, a refused value leaves the old one in place.\n\n`muted` and `effective` have **no setter**, so they are read-only; `effective` is derived (it is not stored), so it cannot go out of date. `step` clamps with `max(0, min(100, ...))` and applies the one real-world rule (turning the volume up unmutes) in the object, not in every caller."
+}
