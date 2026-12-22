@@ -1,0 +1,441 @@
+{
+  "title": "LLD capstone: hotel reservation",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/22-capstone-project/README.md",
+  "description": "Half-open DateRange, one lock per room, re-checking book, Strategy pricing, Observer notifications and idempotent cancel.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a boolean `is_booked` the wrong model for a hotel room?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot represent partial date ranges"
+        },
+        {
+          "id": "b",
+          "text": "It is too slow"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids booleans"
+        },
+        {
+          "id": "d",
+          "text": "It needs a lock"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The invariant is on (room, interval)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the overlap test for half-open ranges?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`a.start <= b.end and b.start <= a.end`"
+        },
+        {
+          "id": "b",
+          "text": "`a.start < b.end and b.start < a.end`"
+        },
+        {
+          "id": "c",
+          "text": "`a.start == b.start`"
+        },
+        {
+          "id": "d",
+          "text": "`a.end > b.end`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Strict comparisons."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why use half-open `[check_in, check_out)` for stays?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It saves memory"
+        },
+        {
+          "id": "c",
+          "text": "A guest can leave and another arrive on the same day"
+        },
+        {
+          "id": "d",
+          "text": "Dates must be exclusive in Python"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Back-to-back is legal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `DateRange` a value object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is immutable and compared by value"
+        },
+        {
+          "id": "b",
+          "text": "It has an id"
+        },
+        {
+          "id": "c",
+          "text": "It owns a lock"
+        },
+        {
+          "id": "d",
+          "text": "It is a singleton"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Safe as a key and across threads."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where does the lock belong in the hotel design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On each date"
+        },
+        {
+          "id": "b",
+          "text": "On the room"
+        },
+        {
+          "id": "c",
+          "text": "On the guest"
+        },
+        {
+          "id": "d",
+          "text": "On the price list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The room owns the invariant."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What goes wrong with a lock per day?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is too fast"
+        },
+        {
+          "id": "b",
+          "text": "It cannot compile"
+        },
+        {
+          "id": "c",
+          "text": "Lock-order deadlocks and partial rollbacks"
+        },
+        {
+          "id": "d",
+          "text": "It allows overbooking by design"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two overlapping stays take the locks in different orders."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must `book` re-check after `search`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Search is private"
+        },
+        {
+          "id": "b",
+          "text": "Search is slow"
+        },
+        {
+          "id": "c",
+          "text": "The UI needs it"
+        },
+        {
+          "id": "d",
+          "text": "Search results can be stale by the time you book"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Search is advisory."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must check-and-insert be one atomic step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two callers could both see the room free"
+        },
+        {
+          "id": "b",
+          "text": "It uses less memory"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "It speeds up search"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "TOCTOU double booking."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which pattern prices a stay by season and weekend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Strategy"
+        },
+        {
+          "id": "c",
+          "text": "Observer"
+        },
+        {
+          "id": "d",
+          "text": "Facade"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An injected `RateStrategy`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why keep money in integer cents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Integers are shorter"
+        },
+        {
+          "id": "b",
+          "text": "Currencies are integers"
+        },
+        {
+          "id": "c",
+          "text": "Floats cannot represent most decimals exactly"
+        },
+        {
+          "id": "d",
+          "text": "Python has no floats"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sums drift with floats."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the order of two integer percentage uplifts matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each `//` rounds down, so the result differs"
+        },
+        {
+          "id": "b",
+          "text": "It never matters"
+        },
+        {
+          "id": "c",
+          "text": "Python reorders them"
+        },
+        {
+          "id": "d",
+          "text": "Only for negative prices"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "3 cents gives 4 one way and 5 the other."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When should observers be notified?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside the lock"
+        },
+        {
+          "id": "b",
+          "text": "After the state change, outside the room lock"
+        },
+        {
+          "id": "c",
+          "text": "Before saving"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "I/O must not hold a room."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should happen when an observer raises?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The booking stays; the failure is counted and the others still run"
+        },
+        {
+          "id": "b",
+          "text": "The booking is cancelled"
+        },
+        {
+          "id": "c",
+          "text": "The server restarts"
+        },
+        {
+          "id": "d",
+          "text": "All observers stop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A dead SMS provider is not a booking outage."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does an idempotent cancel do the second time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Refunds again"
+        },
+        {
+          "id": "b",
+          "text": "Raises an error"
+        },
+        {
+          "id": "c",
+          "text": "Returns without a second refund or notification"
+        },
+        {
+          "id": "d",
+          "text": "Re-books the room"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Network retries are normal."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Is an in-process lock enough with two servers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, always"
+        },
+        {
+          "id": "b",
+          "text": "No: enforce the invariant in the database"
+        },
+        {
+          "id": "c",
+          "text": "Yes, if it is a fair lock"
+        },
+        {
+          "id": "d",
+          "text": "Only on weekends"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An exclusion constraint or optimistic versioning."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which database feature enforces non-overlapping ranges directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A unique index on guest"
+        },
+        {
+          "id": "b",
+          "text": "A foreign key"
+        },
+        {
+          "id": "c",
+          "text": "A view"
+        },
+        {
+          "id": "d",
+          "text": "A PostgreSQL exclusion constraint"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`EXCLUDE USING gist (room_id WITH =, daterange(...) WITH &&)`."
+    }
+  ]
+}

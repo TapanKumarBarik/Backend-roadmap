@@ -175591,6 +175591,447 @@
     }
    ]
   },
+  "lld-capstone-hotel-reservation": {
+   "title": "LLD capstone: hotel reservation",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/22-capstone-project/README.md",
+   "description": "Half-open DateRange, one lock per room, re-checking book, Strategy pricing, Observer notifications and idempotent cancel.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why is a boolean `is_booked` the wrong model for a hotel room?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It cannot represent partial date ranges"
+      },
+      {
+       "id": "b",
+       "text": "It is too slow"
+      },
+      {
+       "id": "c",
+       "text": "Python forbids booleans"
+      },
+      {
+       "id": "d",
+       "text": "It needs a lock"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The invariant is on (room, interval)."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the overlap test for half-open ranges?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`a.start <= b.end and b.start <= a.end`"
+      },
+      {
+       "id": "b",
+       "text": "`a.start < b.end and b.start < a.end`"
+      },
+      {
+       "id": "c",
+       "text": "`a.start == b.start`"
+      },
+      {
+       "id": "d",
+       "text": "`a.end > b.end`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Strict comparisons."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why use half-open `[check_in, check_out)` for stays?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "It saves memory"
+      },
+      {
+       "id": "c",
+       "text": "A guest can leave and another arrive on the same day"
+      },
+      {
+       "id": "d",
+       "text": "Dates must be exclusive in Python"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Back-to-back is legal."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why is `DateRange` a value object?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is immutable and compared by value"
+      },
+      {
+       "id": "b",
+       "text": "It has an id"
+      },
+      {
+       "id": "c",
+       "text": "It owns a lock"
+      },
+      {
+       "id": "d",
+       "text": "It is a singleton"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Safe as a key and across threads."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where does the lock belong in the hotel design?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On each date"
+      },
+      {
+       "id": "b",
+       "text": "On the room"
+      },
+      {
+       "id": "c",
+       "text": "On the guest"
+      },
+      {
+       "id": "d",
+       "text": "On the price list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The room owns the invariant."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What goes wrong with a lock per day?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is too fast"
+      },
+      {
+       "id": "b",
+       "text": "It cannot compile"
+      },
+      {
+       "id": "c",
+       "text": "Lock-order deadlocks and partial rollbacks"
+      },
+      {
+       "id": "d",
+       "text": "It allows overbooking by design"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Two overlapping stays take the locks in different orders."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why must `book` re-check after `search`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Search is private"
+      },
+      {
+       "id": "b",
+       "text": "Search is slow"
+      },
+      {
+       "id": "c",
+       "text": "The UI needs it"
+      },
+      {
+       "id": "d",
+       "text": "Search results can be stale by the time you book"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Search is advisory."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why must check-and-insert be one atomic step?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two callers could both see the room free"
+      },
+      {
+       "id": "b",
+       "text": "It uses less memory"
+      },
+      {
+       "id": "c",
+       "text": "Python requires it"
+      },
+      {
+       "id": "d",
+       "text": "It speeds up search"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "TOCTOU double booking."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which pattern prices a stay by season and weekend?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Strategy"
+      },
+      {
+       "id": "c",
+       "text": "Observer"
+      },
+      {
+       "id": "d",
+       "text": "Facade"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An injected `RateStrategy`."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why keep money in integer cents?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Integers are shorter"
+      },
+      {
+       "id": "b",
+       "text": "Currencies are integers"
+      },
+      {
+       "id": "c",
+       "text": "Floats cannot represent most decimals exactly"
+      },
+      {
+       "id": "d",
+       "text": "Python has no floats"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Sums drift with floats."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why does the order of two integer percentage uplifts matter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each `//` rounds down, so the result differs"
+      },
+      {
+       "id": "b",
+       "text": "It never matters"
+      },
+      {
+       "id": "c",
+       "text": "Python reorders them"
+      },
+      {
+       "id": "d",
+       "text": "Only for negative prices"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "3 cents gives 4 one way and 5 the other."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "When should observers be notified?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Inside the lock"
+      },
+      {
+       "id": "b",
+       "text": "After the state change, outside the room lock"
+      },
+      {
+       "id": "c",
+       "text": "Before saving"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "I/O must not hold a room."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What should happen when an observer raises?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The booking stays; the failure is counted and the others still run"
+      },
+      {
+       "id": "b",
+       "text": "The booking is cancelled"
+      },
+      {
+       "id": "c",
+       "text": "The server restarts"
+      },
+      {
+       "id": "d",
+       "text": "All observers stop"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A dead SMS provider is not a booking outage."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does an idempotent cancel do the second time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Refunds again"
+      },
+      {
+       "id": "b",
+       "text": "Raises an error"
+      },
+      {
+       "id": "c",
+       "text": "Returns without a second refund or notification"
+      },
+      {
+       "id": "d",
+       "text": "Re-books the room"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Network retries are normal."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Is an in-process lock enough with two servers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, always"
+      },
+      {
+       "id": "b",
+       "text": "No: enforce the invariant in the database"
+      },
+      {
+       "id": "c",
+       "text": "Yes, if it is a fair lock"
+      },
+      {
+       "id": "d",
+       "text": "Only on weekends"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An exclusion constraint or optimistic versioning."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which database feature enforces non-overlapping ranges directly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A unique index on guest"
+      },
+      {
+       "id": "b",
+       "text": "A foreign key"
+      },
+      {
+       "id": "c",
+       "text": "A view"
+      },
+      {
+       "id": "d",
+       "text": "A PostgreSQL exclusion constraint"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`EXCLUDE USING gist (room_id WITH =, daterange(...) WITH &&)`."
+    }
+   ]
+  },
   "lld-chess-legality": {
    "title": "LLD: chess pieces and legality",
    "topic": "object-oriented-design",
@@ -321928,6 +322369,42 @@
    ],
    "explanation": "**Why Hashed Timing Wheels?** Standard priority queue timers take $O(\\log N)$ time per insertion and tick. Hashed Timing Wheels reduce both scheduling and expiration to $O(1)$ amortized time by trading clock resolution for constant-time ring indexing, enabling Kafka and Netty to handle millions of active network deadlines."
   },
+  "hotel-capstone": {
+   "title": "Capstone: Hotel with Strategy, Observer and Idempotent Cancel",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/22-capstone-project/README.md",
+   "description": "Search, book (re-checking), price through an injected strategy, notify observers after the change, and cancel idempotently.",
+   "related": [
+    {
+     "slug": "stay-date-range",
+     "why": "The value object the rooms are keyed on."
+    },
+    {
+     "slug": "seasonal-rate-total",
+     "why": "A ready-made rate strategy to plug in."
+    },
+    {
+     "slug": "all-or-nothing-seat-claim",
+     "why": "The same all-or-nothing booking idea for seats."
+    }
+   ],
+   "statement": "Assemble the capstone. `DateRange` and `RoomUnavailable` are **provided** in the starter code. Write `Hotel(rooms, rates, observers=None)`.\n\n- `rooms` maps a room id (non-empty `str`) to its room type (non-empty `str`); it must be a non-empty `dict`. The hotel keeps its own copy.\n- `rates` is a **callable** `rates(room_type, stay) -> int` (cents). `observers` is an optional `list` of objects with `on_confirmed(reservation)` and `on_cancelled(reservation)`; the hotel keeps its own copy of the list.\n- A `Reservation` has `id`, `room_id`, `guest`, `stay`, `total_cents` and `status` (`\"CONFIRMED\"` or `\"CANCELLED\"`).\n\nMethods:\n\n- `search(room_type, stay)`: the **sorted** list of room ids of that type with no `CONFIRMED` reservation overlapping `stay`. Unknown type: `ValueError`. It is advisory only.\n- `book(guest, room_type, stay)`: validate first (`guest` a non-empty `str`, `room_type` known, `stay` a `DateRange`, else `ValueError`, and a failed validation uses **no id**). Then take the next id `\"RES-1\"`, `\"RES-2\"`, ... (an attempt that finds **no free room still uses its id**), **re-check** the rooms in sorted id order and take the **first free one**. If none is free raise `RoomUnavailable`. Otherwise store a `CONFIRMED` reservation priced with `rates(room_type, stay)`, **then** notify every observer's `on_confirmed(reservation)` in list order, and return the reservation.\n- `cancel(reservation_id)`: unknown id (or a non-string): `ValueError`. If the reservation is already `CANCELLED` return `False` and notify nobody. Otherwise set it `CANCELLED`, notify `on_cancelled(reservation)`, and return `True`. The room is free again.\n- `reservation(reservation_id)`: the stored reservation, or `ValueError`.\n- `observer_failures`: a property, the number of observer calls that raised. **An observer that raises must never undo or block the booking or cancel**: swallow the exception, count it, and keep notifying the others.",
+   "starter": "from datetime import date, timedelta\n\n\nclass DateRange:\n    \"\"\"Given: an immutable half-open range [check_in, check_out) of dates.\"\"\"\n    __slots__ = (\"check_in\", \"check_out\")\n\n    def __init__(self, check_in, check_out):\n        if type(check_in) is not date or type(check_out) is not date or check_in >= check_out:\n            raise ValueError(\"a stay is two dates with check_in before check_out\")\n        object.__setattr__(self, \"check_in\", check_in)\n        object.__setattr__(self, \"check_out\", check_out)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"DateRange is immutable\")\n\n    def overlaps(self, other):\n        return self.check_in < other.check_out and other.check_in < self.check_out\n\n    def nights(self):\n        return [self.check_in + timedelta(days=i) for i in range((self.check_out - self.check_in).days)]\n\n    def __eq__(self, other):\n        return isinstance(other, DateRange) and (self.check_in, self.check_out) == (other.check_in, other.check_out)\n\n    def __hash__(self):\n        return hash((self.check_in, self.check_out))\n\n    def __repr__(self):\n        return \"DateRange(%s, %s)\" % (self.check_in, self.check_out)\n\n\nclass RoomUnavailable(Exception):\n    pass\n\n\nclass Hotel:\n    ...\n",
+   "tests": [
+    "from datetime import date\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef span(a, b):\n    return DateRange(date(2026, 10, a), date(2026, 10, b))\nROOMS = {\"101\": \"standard\", \"102\": \"standard\", \"201\": \"suite\"}\ndef rates(room_type, stay):\n    return (10000 if room_type == \"standard\" else 30000) * len(stay.nights())\nclass Rec:\n    def __init__(self, tag, log):\n        self.tag, self.log = tag, log\n    def on_confirmed(self, res):\n        self.log.append((self.tag, \"confirmed\", res.id, res.status))\n    def on_cancelled(self, res):\n        self.log.append((self.tag, \"cancelled\", res.id, res.status))\nclass Boom:\n    def on_confirmed(self, res):\n        raise RuntimeError(\"sms down\")\n    def on_cancelled(self, res):\n        raise RuntimeError(\"sms down\")\ndef part1():\n    h = Hotel(ROOMS, rates)\n    assert h.search(\"standard\", span(1, 3)) == [\"101\", \"102\"] and h.search(\"suite\", span(1, 3)) == [\"201\"]\n    a = h.book(\"Ada\", \"standard\", span(1, 3))\n    assert (a.id, a.room_id, a.guest, a.stay, a.total_cents, a.status) == (\"RES-1\", \"101\", \"Ada\", span(1, 3), 20000, \"CONFIRMED\")\n    assert h.search(\"standard\", span(1, 3)) == [\"102\"] and h.search(\"standard\", span(2, 4)) == [\"102\"]\n    b = h.book(\"Bob\", \"standard\", span(2, 5))\n    assert (b.id, b.room_id, b.total_cents) == (\"RES-2\", \"102\", 30000)\n    assert raises(RoomUnavailable, h.book, \"Cy\", \"standard\", span(2, 3))\n    d = h.book(\"Dee\", \"standard\", span(3, 5))\n    assert d.id == \"RES-4\" and d.room_id == \"101\"\n    assert h.book(\"Eve\", \"suite\", span(1, 2)).room_id == \"201\"\n    assert h.search(\"standard\", span(5, 6)) == [\"101\", \"102\"]\n    assert h.reservation(\"RES-1\") is a\n    return True\ndef part2():\n    h = Hotel(ROOMS, rates)\n    a = h.book(\"Ada\", \"standard\", span(1, 3))\n    h.book(\"Bob\", \"standard\", span(1, 3))\n    assert raises(RoomUnavailable, h.book, \"Cy\", \"standard\", span(1, 3))\n    assert h.cancel(\"RES-1\") is True and a.status == \"CANCELLED\"\n    assert h.cancel(\"RES-1\") is False and h.cancel(\"RES-1\") is False\n    assert h.search(\"standard\", span(1, 3)) == [\"101\"]\n    c = h.book(\"Cy\", \"standard\", span(1, 3))\n    assert c.id == \"RES-4\" and c.room_id == \"101\"\n    assert raises(ValueError, h.cancel, \"RES-99\") and raises(ValueError, h.cancel, 1) and raises(ValueError, h.cancel, None) and raises(ValueError, h.cancel, [])\n    assert raises(ValueError, h.reservation, \"nope\")\n    return True\ndef part3():\n    log = []\n    h = Hotel(ROOMS, rates, [Rec(\"first\", log), Boom(), Rec(\"last\", log)])\n    a = h.book(\"Ada\", \"standard\", span(1, 3))\n    assert log == [(\"first\", \"confirmed\", \"RES-1\", \"CONFIRMED\"), (\"last\", \"confirmed\", \"RES-1\", \"CONFIRMED\")]\n    assert h.observer_failures == 1 and h.reservation(\"RES-1\") is a\n    del log[:]\n    assert h.cancel(\"RES-1\") is True\n    assert log == [(\"first\", \"cancelled\", \"RES-1\", \"CANCELLED\"), (\"last\", \"cancelled\", \"RES-1\", \"CANCELLED\")]\n    assert h.observer_failures == 2\n    del log[:]\n    assert h.cancel(\"RES-1\") is False and log == [] and h.observer_failures == 2\n    h.book(\"Bob\", \"standard\", span(1, 3))\n    h.book(\"Cy\", \"standard\", span(1, 3))\n    del log[:]\n    assert raises(RoomUnavailable, h.book, \"Di\", \"standard\", span(1, 3)) and log == []\n    seen = []\n    class Lookup:\n        def on_confirmed(self, res):\n            seen.append(h2.reservation(res.id).status)\n    h2 = Hotel(ROOMS, rates, [Lookup()])\n    h2.book(\"Ann\", \"suite\", span(1, 2))\n    assert seen == [\"CONFIRMED\"] and h2.observer_failures == 0\n    return True\ndef part4():\n    h = Hotel(ROOMS, rates)\n    for bad in ((\"\", \"standard\", span(1, 2)), (None, \"standard\", span(1, 2)), (\"A\", \"villa\", span(1, 2)), (\"A\", None, span(1, 2)),\n                (\"A\", \"standard\", (1, 2)), (\"A\", \"standard\", None)):\n        assert raises(ValueError, h.book, *bad), bad\n    assert raises(ValueError, h.search, \"villa\", span(1, 2)) and raises(ValueError, h.search, None, span(1, 2))\n    assert h.book(\"Ada\", \"standard\", span(1, 2)).id == \"RES-1\"\n    rooms = {\"a\": \"t\"}\n    obs = []\n    h2 = Hotel(rooms, rates, obs)\n    rooms[\"b\"] = \"t\"\n    obs.append(Boom())\n    assert h2.search(\"t\", span(1, 2)) == [\"a\"] and h2.book(\"X\", \"t\", span(1, 2)).room_id == \"a\" and h2.observer_failures == 0\n    for bad in ({}, None, [(\"a\", \"t\")], {\"\": \"t\"}, {\"a\": \"\"}, {1: \"t\"}, {\"a\": 5}):\n        assert raises(ValueError, Hotel, bad, rates), bad\n    assert raises(ValueError, Hotel, ROOMS, None) and raises(ValueError, Hotel, ROOMS, \"rates\")\n    assert raises(ValueError, Hotel, ROOMS, rates, \"obs\") and raises(ValueError, Hotel, ROOMS, rates, (Boom(),))\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Keep `{id: Reservation}`; a room is free for `stay` when no `CONFIRMED` reservation of that room overlaps. Search and book both use this one helper.",
+    "In `book`: validate, then bump the counter, then try rooms in sorted order; store, then notify. In `_notify` wrap each call in `try/except Exception` and count failures."
+   ],
+   "solution": "from datetime import date, timedelta\n\n\nclass DateRange:\n    \"\"\"Given: an immutable half-open range [check_in, check_out) of dates.\"\"\"\n    __slots__ = (\"check_in\", \"check_out\")\n\n    def __init__(self, check_in, check_out):\n        if type(check_in) is not date or type(check_out) is not date or check_in >= check_out:\n            raise ValueError(\"a stay is two dates with check_in before check_out\")\n        object.__setattr__(self, \"check_in\", check_in)\n        object.__setattr__(self, \"check_out\", check_out)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"DateRange is immutable\")\n\n    def overlaps(self, other):\n        return self.check_in < other.check_out and other.check_in < self.check_out\n\n    def nights(self):\n        return [self.check_in + timedelta(days=i) for i in range((self.check_out - self.check_in).days)]\n\n    def __eq__(self, other):\n        return isinstance(other, DateRange) and (self.check_in, self.check_out) == (other.check_in, other.check_out)\n\n    def __hash__(self):\n        return hash((self.check_in, self.check_out))\n\n    def __repr__(self):\n        return \"DateRange(%s, %s)\" % (self.check_in, self.check_out)\n\n\nclass RoomUnavailable(Exception):\n    pass\n\n\nclass Reservation:\n    def __init__(self, id, room_id, guest, stay, total_cents):\n        self.id, self.room_id, self.guest, self.stay = id, room_id, guest, stay\n        self.total_cents, self.status = total_cents, \"CONFIRMED\"\n\n\nclass Hotel:\n    def __init__(self, rooms, rates, observers=None):\n        if type(rooms) is not dict or not rooms:\n            raise ValueError(\"rooms must be a non-empty dict\")\n        for room_id, room_type in rooms.items():\n            if type(room_id) is not str or room_id == \"\" or type(room_type) is not str or room_type == \"\":\n                raise ValueError(\"bad room\")\n        if not callable(rates):\n            raise ValueError(\"rates must be callable\")\n        if observers is not None and type(observers) is not list:\n            raise ValueError(\"observers must be a list\")\n        self._rooms = dict(rooms)\n        self._rates = rates\n        self._observers = list(observers or [])\n        self._reservations = {}\n        self._counter = 0\n        self._failures = 0\n\n    @property\n    def observer_failures(self):\n        return self._failures\n\n    def _free(self, room_id, stay):\n        return all(r.status != \"CONFIRMED\" or r.room_id != room_id or not r.stay.overlaps(stay)\n                   for r in self._reservations.values())\n\n    def _of_type(self, room_type):\n        if type(room_type) is not str or room_type not in self._rooms.values():\n            raise ValueError(\"unknown room type\")\n        return sorted(r for r, t in self._rooms.items() if t == room_type)\n\n    def search(self, room_type, stay):\n        return [r for r in self._of_type(room_type) if self._free(r, stay)]\n\n    def _notify(self, method, reservation):\n        for observer in self._observers:\n            try:\n                getattr(observer, method)(reservation)\n            except Exception:\n                self._failures += 1\n\n    def book(self, guest, room_type, stay):\n        if type(guest) is not str or guest == \"\" or not isinstance(stay, DateRange):\n            raise ValueError(\"bad booking\")\n        candidates = self._of_type(room_type)\n        self._counter += 1\n        reservation_id = \"RES-%d\" % self._counter\n        for room_id in candidates:\n            if self._free(room_id, stay):\n                reservation = Reservation(reservation_id, room_id, guest, stay, self._rates(room_type, stay))\n                self._reservations[reservation_id] = reservation\n                self._notify(\"on_confirmed\", reservation)\n                return reservation\n        raise RoomUnavailable(room_type)\n\n    def reservation(self, reservation_id):\n        if type(reservation_id) is not str or reservation_id not in self._reservations:\n            raise ValueError(\"unknown reservation\")\n        return self._reservations[reservation_id]\n\n    def cancel(self, reservation_id):\n        reservation = self.reservation(reservation_id)\n        if reservation.status == \"CANCELLED\":\n            return False\n        reservation.status = \"CANCELLED\"\n        self._notify(\"on_cancelled\", reservation)\n        return True\n",
+   "explanation": "This is the capstone's whole design in one class. The **invariant** (no two `CONFIRMED` reservations of one room overlap) is enforced where the data lives: `book` does not trust an earlier `search`, it **re-checks** each candidate room and takes the first free one, so a stale answer simply becomes `RoomUnavailable`. In a threaded service the re-check and the insert are one critical section under that room's lock, and the notification happens **after** the lock is released; here, with no threads, the order of operations (check, store, then notify) is what the tests pin.\n\nPricing is injected (`rates` is any callable, so `SeasonalRate(...).total_cents` plugs straight in) and observers are called only after the state has changed, with their failures **counted and swallowed**, so a dead SMS provider can neither undo a confirmed booking nor stop the other observers. `cancel` is **idempotent**: a retry returns `False` and fires no second notification. Two details are easy to miss and are tested: validation errors use no id, while an attempt that finds no free room does burn one (the ids are an audit trail of attempts); and the hotel copies the `rooms` dict and the observer list, so later mutation by the caller cannot change its behaviour."
+  },
   "house-robber": {
    "title": "House Robber",
    "topic": "dynamic-programming",
@@ -341791,6 +342268,38 @@
    "solution": "def search_matrix(M, target):\n    n, m = len(M), len(M[0])\n    i, j = 0, m - 1                  # the top-right corner\n    while i < n and j >= 0:\n        if M[i][j] > target:\n            j -= 1                   # column j is too big from here down\n        elif M[i][j] < target:\n            i += 1                   # row i is too small from here left\n        else:\n            while j > 0 and M[i][j - 1] == target:\n                j -= 1               # the first copy in this row\n            return [i, j]\n    return [-1, -1]\n",
    "explanation": "**The idea.** Start at the top-right corner, which is the largest value of its row and the smallest of its column. If it is bigger than the target, the whole rest of its column (below it) is bigger too, so step left. If it is smaller, the whole rest of its row (to its left) is smaller too, so step down. Every step throws away a row or a column, and the walk ends after at most n + m steps, either on the target or off the grid. The path looks like a staircase going down and to the left.\n\n**Why it finds the smallest row.** The walk only leaves a row when that row cannot hold the target: the cells to the left of the corner are too small, and the columns to the right were already thrown away because a cell above was too big. So the first row where it meets the target is the smallest one. In that row it meets the rightmost copy, so it steps left over the equal values to reach the first.\n\n**Complexity.** O(n + m) per search and O(1) extra space; a 500 x 500 matrix needs at most 1,000 steps instead of 250,000. Binary search in each row is O(n log m) and also fast enough here. The bottom-left corner works just as well for finding *a* copy (bigger: step up; smaller: step right), but it would meet the largest row first.\n\n**Where it is used.** Any table sorted two ways: shipping prices by weight band and distance band, life insurance premiums by age and amount of cover, Young tableaux in combinatorics. The same walk counts how many cells are at most x, which is the step inside \"k-th smallest value in a sorted matrix\" and in counting pairs from two sorted lists.\n\n**Mistakes to avoid.** Starting at the top-left or bottom-right corner, where both neighbours are bigger (or both smaller), so a comparison does not say which way to go. Returning the first cell the walk meets without stepping left over equal values. Starting at the bottom-left and returning the largest row instead of the smallest. Checking `j > 0` in the main loop instead of `j >= 0`, which never looks at column 0."
   },
+  "seasonal-rate-total": {
+   "title": "Seasonal Rate Strategy: Weekend and Peak Nights in Integer Cents",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/22-capstone-project/README.md",
+   "description": "Price a stay night by night with a weekend uplift and a December/January uplift, using integer percentages in a fixed order.",
+   "related": [
+    {
+     "slug": "stay-date-range",
+     "why": "The DateRange whose nights() this prices."
+    },
+    {
+     "slug": "hotel-capstone",
+     "why": "Plugged into the Hotel as the RateStrategy."
+    }
+   ],
+   "statement": "The hotel prices through an injected **rate strategy**. Write `SeasonalRate(base)` with one method, `total_cents(room_type, stay)`. The `DateRange` class is **provided** in the starter code.\n\n- `base` maps a room type (a non-empty `str`) to a nightly price in **whole cents** (an `int` of at least 1). The dict must be non-empty; the strategy keeps its own copy. Otherwise `ValueError`.\n- `total_cents` adds up the price of every night of `stay` (`stay.nights()`). An unknown `room_type` raises `ValueError`.\n- A night's price starts at `base[room_type]` and then, **in this order**:\n  1. **Weekend night**: a **Friday or Saturday** night (`date.weekday()` is `4` or `5`; a night belongs to the day it starts) is multiplied by 125 percent: `price = price * 125 // 100`.\n  2. **Peak season**: a night in **December or January** is multiplied by 140 percent: `price = price * 140 // 100`.\n\nUse integer arithmetic with `//` only (never floats), and apply the two steps in that order, because the rounding differs if you swap them.\n\n**Example**\n\n```python\nrate = SeasonalRate({\"standard\": 10000, \"suite\": 35000})\nrate.total_cents(\"standard\", DateRange(date(2026, 10, 8), date(2026, 10, 12)))   # 45000\n```",
+   "starter": "from datetime import date, timedelta\n\n\nclass DateRange:\n    \"\"\"Given: an immutable half-open range [check_in, check_out) of dates.\"\"\"\n    __slots__ = (\"check_in\", \"check_out\")\n\n    def __init__(self, check_in, check_out):\n        if type(check_in) is not date or type(check_out) is not date or check_in >= check_out:\n            raise ValueError(\"a stay is two dates with check_in before check_out\")\n        object.__setattr__(self, \"check_in\", check_in)\n        object.__setattr__(self, \"check_out\", check_out)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"DateRange is immutable\")\n\n    def overlaps(self, other):\n        return self.check_in < other.check_out and other.check_in < self.check_out\n\n    def nights(self):\n        return [self.check_in + timedelta(days=i) for i in range((self.check_out - self.check_in).days)]\n\n    def __eq__(self, other):\n        return isinstance(other, DateRange) and (self.check_in, self.check_out) == (other.check_in, other.check_out)\n\n    def __hash__(self):\n        return hash((self.check_in, self.check_out))\n\n    def __repr__(self):\n        return \"DateRange(%s, %s)\" % (self.check_in, self.check_out)\n\n\nclass SeasonalRate:\n    ...\n",
+   "tests": [
+    "from datetime import date\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nBASE = {\"standard\": 10000, \"suite\": 35000}\ndef span(a, b):\n    return DateRange(date(*a), date(*b))\ndef part1():\n    r = SeasonalRate(BASE)\n    assert r.total_cents(\"standard\", span((2026, 10, 8), (2026, 10, 9))) == 10000          # Thursday\n    assert r.total_cents(\"standard\", span((2026, 10, 9), (2026, 10, 10))) == 12500         # Friday\n    assert r.total_cents(\"standard\", span((2026, 10, 10), (2026, 10, 11))) == 12500        # Saturday\n    assert r.total_cents(\"standard\", span((2026, 10, 11), (2026, 10, 12))) == 10000        # Sunday\n    assert r.total_cents(\"standard\", span((2026, 10, 8), (2026, 10, 12))) == 45000\n    assert r.total_cents(\"suite\", span((2026, 10, 9), (2026, 10, 11))) == 87500\n    return True\ndef part2():\n    r = SeasonalRate(BASE)\n    assert r.total_cents(\"standard\", span((2026, 12, 1), (2026, 12, 2))) == 14000          # Tuesday, peak\n    assert r.total_cents(\"standard\", span((2027, 1, 1), (2027, 1, 2))) == 17500            # Friday, peak\n    assert r.total_cents(\"suite\", span((2027, 1, 1), (2027, 1, 2))) == 61250\n    assert r.total_cents(\"standard\", span((2026, 12, 31), (2027, 1, 2))) == 14000 + 17500\n    assert r.total_cents(\"standard\", span((2027, 1, 31), (2027, 2, 2))) == 14000 + 10000   # Sunday Jan, Monday Feb\n    assert r.total_cents(\"standard\", span((2026, 11, 30), (2026, 12, 1))) == 10000\n    return True\ndef part3():\n    assert SeasonalRate({\"t\": 3}).total_cents(\"t\", span((2027, 1, 1), (2027, 1, 2))) == 4       # weekend first, then peak\n    assert SeasonalRate({\"t\": 999}).total_cents(\"t\", span((2026, 10, 9), (2026, 10, 10))) == 1248\n    assert SeasonalRate({\"t\": 999}).total_cents(\"t\", span((2026, 12, 1), (2026, 12, 2))) == 1398\n    assert SeasonalRate({\"t\": 1}).total_cents(\"t\", span((2026, 10, 9), (2026, 10, 10))) == 1\n    return True\ndef part4():\n    base = {\"standard\": 10000}\n    r = SeasonalRate(base)\n    base[\"standard\"] = 1\n    assert r.total_cents(\"standard\", span((2026, 10, 8), (2026, 10, 9))) == 10000\n    assert raises(ValueError, r.total_cents, \"villa\", span((2026, 10, 8), (2026, 10, 9)))\n    assert raises(ValueError, SeasonalRate, {}) and raises(ValueError, SeasonalRate, None) and raises(ValueError, SeasonalRate, [(\"a\", 1)])\n    assert raises(ValueError, SeasonalRate, {\"\": 100}) and raises(ValueError, SeasonalRate, {1: 100})\n    assert raises(ValueError, SeasonalRate, {\"a\": 0}) and raises(ValueError, SeasonalRate, {\"a\": -5})\n    assert raises(ValueError, SeasonalRate, {\"a\": 1.5}) and raises(ValueError, SeasonalRate, {\"a\": True}) and raises(ValueError, SeasonalRate, {\"a\": \"100\"})\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Loop over `stay.nights()`; for each night start from the base price, apply the weekend step if `weekday() in (4, 5)`, then the peak step if `month in (12, 1)`.",
+    "Use `price * 125 // 100` and `price * 140 // 100` in that order, and copy the `base` dict in the constructor."
+   ],
+   "solution": "from datetime import date, timedelta\n\n\nclass DateRange:\n    \"\"\"Given: an immutable half-open range [check_in, check_out) of dates.\"\"\"\n    __slots__ = (\"check_in\", \"check_out\")\n\n    def __init__(self, check_in, check_out):\n        if type(check_in) is not date or type(check_out) is not date or check_in >= check_out:\n            raise ValueError(\"a stay is two dates with check_in before check_out\")\n        object.__setattr__(self, \"check_in\", check_in)\n        object.__setattr__(self, \"check_out\", check_out)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"DateRange is immutable\")\n\n    def overlaps(self, other):\n        return self.check_in < other.check_out and other.check_in < self.check_out\n\n    def nights(self):\n        return [self.check_in + timedelta(days=i) for i in range((self.check_out - self.check_in).days)]\n\n    def __eq__(self, other):\n        return isinstance(other, DateRange) and (self.check_in, self.check_out) == (other.check_in, other.check_out)\n\n    def __hash__(self):\n        return hash((self.check_in, self.check_out))\n\n    def __repr__(self):\n        return \"DateRange(%s, %s)\" % (self.check_in, self.check_out)\n\n\nclass SeasonalRate:\n    def __init__(self, base):\n        if type(base) is not dict or not base:\n            raise ValueError(\"base must be a non-empty dict\")\n        for name, cents in base.items():\n            if type(name) is not str or name == \"\" or type(cents) is not int or cents < 1:\n                raise ValueError(\"bad room type or price\")\n        self._base = dict(base)\n\n    def total_cents(self, room_type, stay):\n        if room_type not in self._base:\n            raise ValueError(\"unknown room type\")\n        total = 0\n        for night in stay.nights():\n            price = self._base[room_type]\n            if night.weekday() in (4, 5):\n                price = price * 125 // 100\n            if night.month in (12, 1):\n                price = price * 140 // 100\n            total += price\n        return total\n",
+   "explanation": "A pricing rule is a **pure function** of room type and dates, which is exactly what makes it a Strategy: the hotel calls `rates.total_cents(...)` and never learns about weekends or seasons. Each night is priced on its own (the night belongs to the day it starts), then summed, so a stay that crosses a boundary (Thursday to Monday, or December into January) is priced correctly night by night.\n\nMoney stays in **integer cents** with `// 100`, so there is no float drift and the result is reproducible. The **order of the two uplifts is part of the contract**: with a base of 3 cents, weekend-then-peak gives `3 -> 3 -> 4`, while peak-then-weekend would give `3 -> 4 -> 5`, because each `//` rounds down. The strategy also copies the price table on the way in, so mutating the dictionary afterwards cannot change an existing strategy."
+  },
   "seat-expiry-sweeper": {
    "title": "Lazy Expiry: Correct Without the Sweeper",
    "topic": "python-fundamentals",
@@ -345388,6 +345897,38 @@
    ],
    "solution": "class StandardScaler:\n    def __init__(self):\n        self.means = None\n        self.stds = None\n\n    def fit(self, rows):\n        columns = list(zip(*rows))\n        self.means = [sum(col) / len(col) for col in columns]\n        self.stds = [(sum((v - m) ** 2 for v in col) / len(col)) ** 0.5 for col, m in zip(columns, self.means)]\n        return self\n\n    def transform(self, rows):\n        if self.means is None:\n            raise RuntimeError(\"call fit before transform\")\n        return [\n            [(v - m) / s if s else 0.0 for v, m, s in zip(row, self.means, self.stds)]\n            for row in rows\n        ]\n\n    def fit_transform(self, rows):\n        return self.fit(rows).transform(rows)\n",
    "explanation": "**The idea.** `fit` computes per-column statistics once and stores them. `transform` only reads them. That separation is the whole lesson: the statistics describe the **training** data, and every later row (validation, test, or a request to your model server) is scaled with those same numbers.\n\n**What goes wrong otherwise.** If you call `fit` on all the data before splitting, the test rows have influenced the mean and spread your model trains on. Scores look better than they will in production. It is called *data leakage*, and it is one of the most common reasons a model that looked great offline disappoints live. The same applies to any learned preprocessing: imputers, encoders, PCA.\n\n**Complexity.** O(rows x columns) for each method.\n\n**Usual mistakes.** Dividing by zero on a constant column; using `n - 1` (the sample standard deviation) when the statement says `n`; modifying the rows in place; recomputing the statistics inside `transform`."
+  },
+  "stay-date-range": {
+   "title": "DateRange: The Half-Open Stay Value Object",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/22-capstone-project/README.md",
+   "description": "An immutable [check_in, check_out) range with overlap, back-to-back, intersection and containment, compared by value.",
+   "related": [
+    {
+     "slug": "seasonal-rate-total",
+     "why": "Prices a DateRange night by night."
+    },
+    {
+     "slug": "hotel-capstone",
+     "why": "The whole hotel built on this value object."
+    }
+   ],
+   "statement": "A hotel stay is reserved for a **range** of nights, so the invariant lives on (room, interval). Write the value object `DateRange` using `datetime.date`.\n\n`DateRange(check_in, check_out)`: both must be `datetime.date` objects (a `datetime` is **not** accepted) and `check_in` must be **strictly before** `check_out`; otherwise `ValueError`. The range is **half-open**: the guest sleeps the nights `check_in .. check_out - 1` and leaves on the morning of `check_out`.\n\nAttributes and methods:\n\n- `check_in`, `check_out`: read-only (assigning raises `AttributeError`).\n- `nights()`: the list of the dates slept, in order. `len(range.nights())` is the number of nights.\n- `overlaps(other)`: `True` if they share at least one night. **Back-to-back** (`a.check_out == b.check_in`) does **not** overlap.\n- `touches(other)`: `True` if one ends on the day the other starts (either order).\n- `intersection(other)`: the shared nights as a `DateRange`, or `None` if they do not overlap.\n- `contains(day)`: `True` if `day` (a `date`) is one of the nights; `check_out` itself is not.\n- equality and hash **by value**; never equal to a tuple.\n\n**Example**\n\n```python\na = DateRange(date(2026, 10, 1), date(2026, 10, 4))\nb = DateRange(date(2026, 10, 4), date(2026, 10, 6))\na.overlaps(b), a.touches(b), len(a.nights())     # (False, True, 3)\n```",
+   "starter": "from datetime import date, timedelta\n\n\nclass DateRange:\n    ...\n",
+   "tests": [
+    "from datetime import date, datetime, timedelta\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef d(day, month=10):\n    return date(2026, month, day)\ndef part1():\n    a, b = DateRange(d(1), d(4)), DateRange(d(4), d(6))\n    assert (a.check_in, a.check_out) == (d(1), d(4))\n    assert a.nights() == [d(1), d(2), d(3)] and len(b.nights()) == 2\n    assert a.overlaps(b) is False and b.overlaps(a) is False\n    assert a.touches(b) is True and b.touches(a) is True\n    assert DateRange(d(1), d(2)).nights() == [d(1)]\n    assert DateRange(date(2026, 12, 30), date(2027, 1, 2)).nights() == [date(2026, 12, 30), date(2026, 12, 31), date(2027, 1, 1)]\n    assert DateRange(date(2028, 2, 28), date(2028, 3, 1)).nights() == [date(2028, 2, 28), date(2028, 2, 29)]\n    return True\ndef part2():\n    a = DateRange(d(1), d(10))\n    assert a.overlaps(DateRange(d(9), d(12))) and DateRange(d(9), d(12)).overlaps(a)\n    assert a.overlaps(DateRange(d(2), d(3))) and DateRange(d(2), d(3)).overlaps(a)\n    assert a.overlaps(DateRange(d(1), d(10))) and a.overlaps(DateRange(d(5), d(30)))\n    assert a.overlaps(DateRange(d(1, 9), d(2))) and not a.overlaps(DateRange(d(1, 9), d(1)))\n    assert not a.overlaps(DateRange(d(10), d(12))) and not a.overlaps(DateRange(d(20), d(25)))\n    assert not a.touches(DateRange(d(9), d(12))) and not a.touches(DateRange(d(11), d(12)))\n    assert a.touches(DateRange(d(10), d(12))) and a.touches(DateRange(d(1, 9), d(1)))\n    return True\ndef part3():\n    a = DateRange(d(1), d(10))\n    assert a.intersection(DateRange(d(5), d(20))) == DateRange(d(5), d(10))\n    assert DateRange(d(5), d(20)).intersection(a) == DateRange(d(5), d(10))\n    assert a.intersection(DateRange(d(2), d(4))) == DateRange(d(2), d(4))\n    assert a.intersection(a) == a\n    assert a.intersection(DateRange(d(10), d(12))) is None and a.intersection(DateRange(d(20), d(22))) is None\n    assert a.contains(d(1)) and a.contains(d(9)) and not a.contains(d(10)) and not a.contains(d(30, 9))\n    return True\ndef part4():\n    a = DateRange(d(1), d(4))\n    assert a == DateRange(d(1), d(4)) and a != DateRange(d(1), d(5)) and a != DateRange(d(2), d(4))\n    assert a != (d(1), d(4)) and a != None\n    assert hash(a) == hash(DateRange(d(1), d(4))) and len({a, DateRange(d(1), d(4)), DateRange(d(2), d(5))}) == 2\n    for name in (\"check_in\", \"check_out\", \"extra\"):\n        assert raises(AttributeError, setattr, a, name, d(9))\n    assert a.check_in == d(1)\n    assert raises(ValueError, DateRange, d(4), d(1)) and raises(ValueError, DateRange, d(4), d(4))\n    assert raises(ValueError, DateRange, \"2026-10-01\", \"2026-10-04\") and raises(ValueError, DateRange, None, d(4))\n    assert raises(ValueError, DateRange, d(1), 5) and raises(ValueError, DateRange, 1, 2)\n    assert raises(ValueError, DateRange, datetime(2026, 10, 1), datetime(2026, 10, 4))\n    assert raises(ValueError, DateRange, datetime(2026, 10, 1), d(4)) and raises(ValueError, DateRange, d(1), datetime(2026, 10, 4))\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "`overlaps` is two strict comparisons; `touches` is `a.check_out == b.check_in` in either direction.",
+    "`intersection` is `DateRange(max(check_ins), min(check_outs))` when the ranges overlap, otherwise `None`; check `type(x) is date` so a `datetime` is refused."
+   ],
+   "solution": "from datetime import date, timedelta\n\n\nclass DateRange:\n    __slots__ = (\"check_in\", \"check_out\")\n\n    def __init__(self, check_in, check_out):\n        if type(check_in) is not date or type(check_out) is not date or check_in >= check_out:\n            raise ValueError(\"a stay is two dates with check_in before check_out\")\n        object.__setattr__(self, \"check_in\", check_in)\n        object.__setattr__(self, \"check_out\", check_out)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"DateRange is immutable\")\n\n    def nights(self):\n        return [self.check_in + timedelta(days=i) for i in range((self.check_out - self.check_in).days)]\n\n    def overlaps(self, other):\n        return self.check_in < other.check_out and other.check_in < self.check_out\n\n    def touches(self, other):\n        return self.check_out == other.check_in or other.check_out == self.check_in\n\n    def intersection(self, other):\n        if not self.overlaps(other):\n            return None\n        return DateRange(max(self.check_in, other.check_in), min(self.check_out, other.check_out))\n\n    def contains(self, day):\n        return self.check_in <= day < self.check_out\n\n    def __eq__(self, other):\n        return isinstance(other, DateRange) and (self.check_in, self.check_out) == (other.check_in, other.check_out)\n\n    def __hash__(self):\n        return hash((self.check_in, self.check_out))\n\n    def __repr__(self):\n        return \"DateRange(%s, %s)\" % (self.check_in, self.check_out)\n",
+   "explanation": "The whole design rests on one line: `a.check_in < b.check_out and b.check_in < a.check_out`. With **half-open** ranges `[check_in, check_out)`, a guest who leaves on the 4th and one who arrives on the 4th share no night, so back-to-back stays are legal and the overlap test needs only strict comparisons. `touches` is the complementary question (\"do they meet end to start?\") and is the building block for merging adjacent stays.\n\n`intersection` is the shared nights: the later check-in and the earlier check-out, or `None` when `overlaps` is false (computing it without that guard would raise, because the range would be empty). Holding the dates as `datetime.date` and refusing `datetime` matters: `datetime` is a subclass of `date`, so `isinstance` would accept `2026-10-01 14:00` and the \"number of nights\" arithmetic would silently include time of day; the exact `type(...) is date` check keeps the value a calendar day. Immutability (`__slots__` plus a refusing `__setattr__`) and value equality make it safe as a dictionary key and shareable across threads."
   },
   "strange-equality": {
    "title": "Strange Equality",
