@@ -1,0 +1,51 @@
+{
+  "title": "Concurrency: Pick Threads, Processes or asyncio",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/README.md",
+  "description": "Turn the interview rule \"choose by what the work waits on\" into a function that validates its input and returns the tool and the worker count.",
+  "related": [
+    {
+      "slug": "striped-counters",
+      "why": "Once you picked threads, shared state needs care."
+    },
+    {
+      "slug": "lld-cooperative-event-loop",
+      "why": "What the asyncio choice runs on."
+    }
+  ],
+  "statement": "Write `choose_tool(workload)` that returns `{\"tool\": ..., \"workers\": ...}`.\n\n`workload` is a dict with these keys:\n\n- `\"kind\"`: `\"io\"` (mostly waiting on network or disk), `\"cpu\"` (mostly computing) or `\"mixed\"`.\n- `\"tasks\"`: how many independent tasks, an `int` of at least 1 (a `bool` is not accepted).\n- `\"blocking_library\"`: `True` if the only client library you have blocks (not async), else `False`.\n- `\"releases_gil\"`: `True` if the heavy work is native code that releases the GIL (for example NumPy), else `False`.\n- `\"cpus\"`: the number of CPU cores, an `int` of at least 1.\n\nAnything else (a missing key, a wrong type, an unknown kind, a non-dict) raises `ValueError`. `blocking_library` and `releases_gil` must be real booleans.\n\nRules:\n\n1. `\"cpu\"` and `releases_gil`: `\"threads\"`, with `min(tasks, cpus)` workers.\n2. `\"cpu\"` and not `releases_gil`: `\"processes\"`, with `min(tasks, cpus)` workers (the GIL stops threads from using more than one core).\n3. `\"io\"` with **at most 10** tasks, or `blocking_library`: `\"threads\"`, with `min(tasks, 32)` workers.\n4. `\"io\"` with more than 10 tasks and no blocking library: `\"asyncio\"`, with `workers` equal to `1` (one thread, one event loop).\n5. `\"mixed\"`: `\"asyncio+processes\"`, with `min(tasks, cpus)` workers for the CPU part.",
+  "starter": "def choose_tool(workload):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef w(kind=\"io\", tasks=5, blocking_library=False, releases_gil=False, cpus=4):\n    return {\"kind\": kind, \"tasks\": tasks, \"blocking_library\": blocking_library, \"releases_gil\": releases_gil, \"cpus\": cpus}",
+    "assert choose_tool(w(\"cpu\", 100, releases_gil=True, cpus=8)) == {\"tool\": \"threads\", \"workers\": 8}",
+    "assert choose_tool(w(\"cpu\", 3, releases_gil=True, cpus=8)) == {\"tool\": \"threads\", \"workers\": 3}",
+    "assert choose_tool(w(\"cpu\", 100, cpus=4)) == {\"tool\": \"processes\", \"workers\": 4}",
+    "assert choose_tool(w(\"cpu\", 2, cpus=4)) == {\"tool\": \"processes\", \"workers\": 2}",
+    "assert choose_tool(w(\"cpu\", 1, cpus=1)) == {\"tool\": \"processes\", \"workers\": 1}",
+    "assert choose_tool(w(\"cpu\", 50, blocking_library=True, cpus=2)) == {\"tool\": \"processes\", \"workers\": 2}",
+    "assert choose_tool(w(\"io\", 5)) == {\"tool\": \"threads\", \"workers\": 5}",
+    "assert choose_tool(w(\"io\", 10)) == {\"tool\": \"threads\", \"workers\": 10}",
+    "assert choose_tool(w(\"io\", 11)) == {\"tool\": \"asyncio\", \"workers\": 1}",
+    "assert choose_tool(w(\"io\", 1000)) == {\"tool\": \"asyncio\", \"workers\": 1}",
+    "assert choose_tool(w(\"io\", 11, blocking_library=True)) == {\"tool\": \"threads\", \"workers\": 11}",
+    "assert choose_tool(w(\"io\", 32, blocking_library=True)) == {\"tool\": \"threads\", \"workers\": 32}",
+    "assert choose_tool(w(\"io\", 33, blocking_library=True)) == {\"tool\": \"threads\", \"workers\": 32}",
+    "assert choose_tool(w(\"io\", 1000, blocking_library=True, cpus=2)) == {\"tool\": \"threads\", \"workers\": 32}",
+    "assert choose_tool(w(\"io\", 1000, releases_gil=True)) == {\"tool\": \"asyncio\", \"workers\": 1}",
+    "assert choose_tool(w(\"mixed\", 100, cpus=4)) == {\"tool\": \"asyncio+processes\", \"workers\": 4}",
+    "assert choose_tool(w(\"mixed\", 2, cpus=4)) == {\"tool\": \"asyncio+processes\", \"workers\": 2}",
+    "base = w()\nfor key in (\"kind\", \"tasks\", \"blocking_library\", \"releases_gil\", \"cpus\"):\n    broken = dict(base)\n    del broken[key]\n    assert raises(ValueError, choose_tool, broken), key\nfor bad in (\"gpu\", \"IO\", None, 5):\n    assert raises(ValueError, choose_tool, w(bad)), bad\nfor bad in (0, -1, 2.5, \"5\", None, True):\n    assert raises(ValueError, choose_tool, w(\"io\", bad)), bad\nfor bad in (0, -2, 1.5, None, True):\n    assert raises(ValueError, choose_tool, w(\"cpu\", 5, cpus=bad)), bad\nfor bad in (1, 0, \"yes\", None):\n    assert raises(ValueError, choose_tool, w(\"io\", 5, blocking_library=bad)), bad\n    assert raises(ValueError, choose_tool, w(\"cpu\", 5, releases_gil=bad)), bad",
+    "assert raises(ValueError, choose_tool, [(\"kind\", \"io\")])",
+    "assert raises(ValueError, choose_tool, None)",
+    "extra = w(\"io\", 5)\nextra[\"note\"] = \"ignored\"",
+    "assert choose_tool(extra) == {\"tool\": \"threads\", \"workers\": 5}"
+  ],
+  "hints": [
+    "Validate first (`type(x) is int` rejects booleans), then branch on `kind`.",
+    "For `\"io\"` the blocking-library check comes before the many-tasks check.",
+    "Worker counts: `min(tasks, cpus)` for CPU work, `min(tasks, 32)` for threads doing I/O, `1` for asyncio."
+  ],
+  "solution": "def choose_tool(workload):\n    if type(workload) is not dict:\n        raise ValueError(\"workload must be a dict\")\n    try:\n        kind = workload[\"kind\"]\n        tasks = workload[\"tasks\"]\n        blocking = workload[\"blocking_library\"]\n        releases = workload[\"releases_gil\"]\n        cpus = workload[\"cpus\"]\n    except KeyError as error:\n        raise ValueError(\"missing key \" + str(error)) from error\n    if kind not in (\"io\", \"cpu\", \"mixed\"):\n        raise ValueError(\"unknown kind\")\n    for number in (tasks, cpus):\n        if type(number) is not int or number < 1:\n            raise ValueError(\"tasks and cpus must be ints of at least 1\")\n    if type(blocking) is not bool or type(releases) is not bool:\n        raise ValueError(\"blocking_library and releases_gil must be booleans\")\n    if kind == \"cpu\":\n        tool = \"threads\" if releases else \"processes\"\n        return {\"tool\": tool, \"workers\": min(tasks, cpus)}\n    if kind == \"mixed\":\n        return {\"tool\": \"asyncio+processes\", \"workers\": min(tasks, cpus)}\n    if tasks <= 10 or blocking:\n        return {\"tool\": \"threads\", \"workers\": min(tasks, 32)}\n    return {\"tool\": \"asyncio\", \"workers\": 1}\n",
+  "explanation": "The rule behind the code is the one in the lecture: ask what the work waits on. Waiting on I/O with a few tasks is simplest with threads, because the GIL is released while blocked. With many waits and an async client, one event loop scales better than thousands of threads, but if the only library blocks you are back to a thread pool. CPU-bound pure Python needs processes, since threads share one GIL; native code that releases the GIL (NumPy) can use threads. Mixed work puts asyncio in front and a process pool behind."
+}

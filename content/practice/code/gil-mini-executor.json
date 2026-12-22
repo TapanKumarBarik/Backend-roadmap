@@ -1,0 +1,70 @@
+{
+  "title": "Concurrency: A Small Executor with Futures",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/README.md",
+  "description": "Write the object a thread pool hands back: a Future with result, exception, cancel and callbacks, and an executor that runs submitted work in waves of max_workers.",
+  "related": [
+    {
+      "slug": "lld-job-queue-retries",
+      "why": "Queued work with failures."
+    },
+    {
+      "slug": "lld-micro-batcher",
+      "why": "Grouping work into batches."
+    }
+  ],
+  "statement": "Write `CancelledError`, `Future` and `MiniExecutor`. Nothing runs on real threads: the executor runs the work itself when you ask it to, which makes everything deterministic.\n\n`CancelledError` is a subclass of `Exception`.\n\n`MiniExecutor(max_workers)`: `max_workers` is an `int` of at least 1 (not a `bool`), else `ValueError`.\n\n- `submit(fn, *args, **kwargs)` returns a new `Future` and does **not** run `fn` yet. `fn` must be callable (`TypeError`). After `shutdown()`, `submit` raises `RuntimeError`. Futures get ids `0, 1, 2, ...` in submission order (`future.id`).\n- `run_pending()` runs every pending, not cancelled future in submission order, in **waves** of at most `max_workers` futures, and returns the waves as a list of lists of future ids, for example `[[0, 1], [2, 3], [4]]`. Running a future stores its return value, or the `Exception` it raised (other exceptions such as `KeyboardInterrupt` are not caught: they propagate and the future stays pending). A future runs at most once.\n- `shutdown()` runs what is pending, then closes the executor. The executor is a context manager that calls `shutdown()` on exit; `__enter__` returns the executor.\n\n`Future`:\n\n- `done()` is `True` once it has run or was cancelled; `cancelled()` is `True` only after a successful `cancel()`.\n- `cancel()` cancels a future that has not run and returns `True`; it returns `False` if the future already ran (and `True` again if it was already cancelled).\n- `result()` returns the value, re-raises the stored exception, raises `CancelledError` if cancelled, and raises `RuntimeError` if it has not finished.\n- `exception()` returns the stored exception or `None`; it raises `CancelledError` if cancelled and `RuntimeError` if not finished.\n- `add_done_callback(fn)` calls `fn(future)` once when the future finishes (including by cancel), in the order the callbacks were added. If it is already done, call it at once. An error in a callback is swallowed and the other callbacks still run.",
+  "starter": "class CancelledError(Exception):\n    ...\n\n\nclass Future:\n    ...\n\n\nclass MiniExecutor:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(CancelledError, Exception)",
+    "ex = MiniExecutor(2)\nlog = []\ndef job(n):\n    log.append(n)\n    return n * 10\nfutures = [ex.submit(job, i) for i in range(5)]",
+    "assert [f.id for f in futures] == [0, 1, 2, 3, 4] and log == []",
+    "assert not any(f.done() for f in futures)",
+    "assert raises(RuntimeError, futures[0].result) and raises(RuntimeError, futures[0].exception)",
+    "assert ex.run_pending() == [[0, 1], [2, 3], [4]]",
+    "assert log == [0, 1, 2, 3, 4] and [f.result() for f in futures] == [0, 10, 20, 30, 40]",
+    "assert all(f.done() and not f.cancelled() and f.exception() is None for f in futures)",
+    "assert ex.run_pending() == [] and log == [0, 1, 2, 3, 4]",
+    "f = ex.submit(job, 9)",
+    "assert ex.run_pending() == [[5]] and f.result() == 90",
+    "def kw(a, b=1, *, c=2):\n    return (a, b, c)\nkwf = ex.submit(kw, 1, c=5)\nex.run_pending()",
+    "assert kwf.result() == (1, 1, 5)",
+    "boom = ValueError(\"boom\")\ndef fail():\n    raise boom\nbad = ex.submit(fail)\nok = ex.submit(job, 1)\nex.run_pending()",
+    "assert bad.done() and bad.exception() is boom and ok.result() == 10",
+    "try:\n    bad.result()\nexcept ValueError as error:\n    assert error is boom\nelse:\n    raise AssertionError(\"result must re-raise\")\nex = MiniExecutor(3)\nlog = []\na, b, c, d = (ex.submit(job, i) for i in range(4))",
+    "assert b.cancel() is True and b.cancelled() and b.done()",
+    "assert ex.run_pending() == [[0, 2, 3]] and log == [0, 2, 3]",
+    "assert raises(CancelledError, b.result) and raises(CancelledError, b.exception)",
+    "assert a.cancel() is False and not a.cancelled() and a.result() == 0",
+    "assert b.cancel() is True",
+    "seen = []\nex = MiniExecutor(1)\nf = ex.submit(job, 7)\nf.add_done_callback(lambda fut: seen.append((\"first\", fut.id)))\nf.add_done_callback(lambda fut: seen.append((\"second\", fut.result())))",
+    "assert seen == []",
+    "ex.run_pending()",
+    "assert seen == [(\"first\", 0), (\"second\", 70)]",
+    "f.add_done_callback(lambda fut: seen.append(\"late\"))",
+    "assert seen[-1] == \"late\" and len(seen) == 3",
+    "g = ex.submit(job, 1)\ndef broken(fut):\n    raise RuntimeError(\"callback failed\")\ng.add_done_callback(broken)\ng.add_done_callback(lambda fut: seen.append(\"after broken\"))\nex.run_pending()",
+    "assert seen[-1] == \"after broken\" and g.result() == 10",
+    "h = ex.submit(job, 2)\nh.add_done_callback(lambda fut: seen.append((\"cancelled\", fut.cancelled())))\nh.cancel()",
+    "assert seen[-1] == (\"cancelled\", True)",
+    "ex = MiniExecutor(2)\nlog = []\nwith ex as same:\n    assert same is ex\n    late = ex.submit(job, 3)",
+    "assert late.result() == 30 and log == [3]",
+    "assert raises(RuntimeError, ex.submit, job, 1)",
+    "ex2 = MiniExecutor(1)\nex2.submit(job, 4)\nex2.shutdown()",
+    "assert raises(RuntimeError, ex2.submit, job, 5)",
+    "ex3 = MiniExecutor(1)\ndef interrupt():\n    raise KeyboardInterrupt()\nstuck = ex3.submit(interrupt)",
+    "assert raises(KeyboardInterrupt, ex3.run_pending) and not stuck.done()",
+    "for bad_size in (0, -1, 2.5, \"2\", None, True):\n    assert raises(ValueError, MiniExecutor, bad_size), bad_size",
+    "assert raises(TypeError, MiniExecutor(1).submit, 5)",
+    "assert raises(TypeError, MiniExecutor(1).submit, \"job\")"
+  ],
+  "hints": [
+    "Give `Future` a state (`pending`, `finished`, `cancelled`) and make every method read it.",
+    "Run callbacks from one helper that is called both when the future finishes and when `add_done_callback` sees a finished future.",
+    "`run_pending` collects the pending futures first, then slices them into waves of `max_workers`."
+  ],
+  "solution": "class CancelledError(Exception):\n    pass\n\n\nclass Future:\n    def __init__(self, ident, fn, args, kwargs):\n        self.id = ident\n        self._call = (fn, args, kwargs)\n        self._state = \"pending\"\n        self._value = None\n        self._error = None\n        self._callbacks = []\n\n    def done(self):\n        return self._state != \"pending\"\n\n    def cancelled(self):\n        return self._state == \"cancelled\"\n\n    def cancel(self):\n        if self._state == \"pending\":\n            self._state = \"cancelled\"\n            self._finish()\n        return self._state == \"cancelled\"\n\n    def _run(self):\n        fn, args, kwargs = self._call\n        try:\n            self._value = fn(*args, **kwargs)\n        except Exception as error:\n            self._error = error\n        self._state = \"finished\"\n        self._finish()\n\n    def _finish(self):\n        callbacks, self._callbacks = self._callbacks, []\n        for callback in callbacks:\n            self._notify(callback)\n\n    def _notify(self, callback):\n        try:\n            callback(self)\n        except Exception:\n            pass\n\n    def _check(self):\n        if self._state == \"pending\":\n            raise RuntimeError(\"future has not finished\")\n        if self._state == \"cancelled\":\n            raise CancelledError(\"future was cancelled\")\n\n    def result(self):\n        self._check()\n        if self._error is not None:\n            raise self._error\n        return self._value\n\n    def exception(self):\n        self._check()\n        return self._error\n\n    def add_done_callback(self, fn):\n        if self.done():\n            self._notify(fn)\n        else:\n            self._callbacks.append(fn)\n\n\nclass MiniExecutor:\n    def __init__(self, max_workers):\n        if type(max_workers) is not int or max_workers < 1:\n            raise ValueError(\"max_workers must be an int of at least 1\")\n        self.max_workers = max_workers\n        self._futures = []\n        self._closed = False\n\n    def submit(self, fn, *args, **kwargs):\n        if self._closed:\n            raise RuntimeError(\"executor is shut down\")\n        if not callable(fn):\n            raise TypeError(\"fn must be callable\")\n        future = Future(len(self._futures), fn, args, kwargs)\n        self._futures.append(future)\n        return future\n\n    def run_pending(self):\n        todo = [f for f in self._futures if f._state == \"pending\"]\n        waves = []\n        for start in range(0, len(todo), self.max_workers):\n            wave = todo[start:start + self.max_workers]\n            for future in wave:\n                future._run()\n            waves.append([future.id for future in wave])\n        return waves\n\n    def shutdown(self):\n        self.run_pending()\n        self._closed = True\n\n    def __enter__(self):\n        return self\n\n    def __exit__(self, kind, value, tb):\n        self.shutdown()\n        return False\n",
+  "explanation": "A `Future` is a small state machine: pending, then finished or cancelled, and it never moves again. `result()` is where the stored error comes back to life, so the failure shows up in the thread that asks, not in the worker. Callbacks run once, in order, and one bad callback must not stop the rest. The executor's waves model the worker limit: with `max_workers=2`, five jobs take three rounds. Only `Exception` is stored; `KeyboardInterrupt` has to stop the program, as in the earlier lessons."
+}

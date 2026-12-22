@@ -1,0 +1,65 @@
+{
+  "title": "Rapid Fire: A Money Value Object (eq, hash, order, sum)",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/20-rapid-fire-python/README.md",
+  "description": "Use the data model properly: equal objects hash equal, ordering works for sorted and max, sum() works through __radd__, and mixing currencies fails loudly.",
+  "related": [
+    {
+      "slug": "python-dict-grouping-and-counter",
+      "why": "Hashable keys and grouping."
+    },
+    {
+      "slug": "python-sets-and-permissions",
+      "why": "Equal objects collapse in a set."
+    }
+  ],
+  "statement": "Write `Money(cents, currency)`, an **immutable value object**.\n\n- `cents` must be an `int` (not a `bool`), else `TypeError`. `currency` must be a string of exactly three upper-case ASCII letters, else `ValueError` (a non-string raises `TypeError`). Both are readable as `cents` and `currency`.\n- It cannot be changed: assigning to any attribute (existing or new) raises `AttributeError`.\n- `==` is true for the same cents **and** currency. Compared with another type it is false and must not raise. Equal objects have equal hashes, so they collapse in a `set` and work as dict keys.\n- Ordering (`<`, `<=`, `>`, `>=`) compares cents and works for `sorted`, `min`, `max`. Different currencies raise `ValueError`. Comparing with another type raises `TypeError` (what Python does when you return `NotImplemented`).\n- `a + b` adds two `Money` of the same currency (`ValueError` otherwise) and returns a new `Money`. `sum([m1, m2, m3])` must work (it starts from `0`), and `sum([])` is `0`. Adding anything else raises `TypeError`.\n- `m * n` and `n * m` with an `int` `n` (not a `bool`) multiply the cents; any other type raises `TypeError`.\n- `bool(m)` is false only for zero cents.\n- `repr(m)` is `Money(1050, 'EUR')`; `str(m)` is `10.50 EUR` (cents divided by 100 with two decimals; for negative amounts the sign goes first: `-0.05 EUR`).",
+  "starter": "class Money:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nm = Money(1050, \"EUR\")",
+    "assert m.cents == 1050 and m.currency == \"EUR\"",
+    "assert repr(m) == \"Money(1050, 'EUR')\" and str(m) == \"10.50 EUR\"",
+    "assert str(Money(5, \"USD\")) == \"0.05 USD\" and str(Money(0, \"USD\")) == \"0.00 USD\" and str(Money(100, \"GBP\")) == \"1.00 GBP\"",
+    "assert str(Money(-5, \"USD\")) == \"-0.05 USD\" and str(Money(-1050, \"EUR\")) == \"-10.50 EUR\" and str(Money(-100, \"USD\")) == \"-1.00 USD\"",
+    "for name, value in ((\"cents\", 1), (\"currency\", \"USD\"), (\"extra\", 5)):\n    assert raises(AttributeError, setattr, m, name, value), name",
+    "assert raises(AttributeError, setattr, m, \"_cents\", 5) and raises(AttributeError, setattr, m, \"_currency\", \"USD\")",
+    "assert m.cents == 1050 and m.currency == \"EUR\"",
+    "assert Money(100, \"EUR\") == Money(100, \"EUR\") and Money(100, \"EUR\") != Money(101, \"EUR\") and Money(100, \"EUR\") != Money(100, \"USD\")",
+    "assert (m == 1050) is False and (m == \"10.50 EUR\") is False and (m == None) is False and (m != (1050, \"EUR\")) is True",
+    "assert hash(Money(100, \"EUR\")) == hash(Money(100, \"EUR\"))",
+    "assert len({Money(100, \"EUR\"), Money(100, \"EUR\"), Money(100, \"USD\")}) == 2",
+    "assert {Money(1, \"EUR\"): \"one\"}[Money(1, \"EUR\")] == \"one\"",
+    "assert Money(1, \"EUR\") < Money(2, \"EUR\") and Money(2, \"EUR\") > Money(1, \"EUR\")",
+    "assert Money(2, \"EUR\") <= Money(2, \"EUR\") and Money(2, \"EUR\") >= Money(2, \"EUR\")",
+    "assert not Money(2, \"EUR\") < Money(2, \"EUR\") and not Money(1, \"EUR\") > Money(2, \"EUR\")",
+    "prices = [Money(300, \"EUR\"), Money(100, \"EUR\"), Money(200, \"EUR\")]",
+    "assert sorted(prices) == [Money(100, \"EUR\"), Money(200, \"EUR\"), Money(300, \"EUR\")]",
+    "assert min(prices) == Money(100, \"EUR\") and max(prices) == Money(300, \"EUR\")",
+    "assert raises(ValueError, lambda: Money(1, \"EUR\") < Money(1, \"USD\"))",
+    "assert raises(ValueError, lambda: Money(1, \"EUR\") >= Money(1, \"USD\"))",
+    "assert raises(TypeError, lambda: Money(1, \"EUR\") < 5) and raises(TypeError, lambda: 5 < Money(1, \"EUR\"))",
+    "assert raises(TypeError, lambda: Money(1, \"EUR\") <= \"1\") and raises(TypeError, lambda: Money(1, \"EUR\") > None)",
+    "total = Money(100, \"EUR\") + Money(250, \"EUR\")",
+    "assert total == Money(350, \"EUR\")",
+    "a = Money(100, \"EUR\")\nb = a + Money(1, \"EUR\")",
+    "assert a == Money(100, \"EUR\") and b == Money(101, \"EUR\")",
+    "assert raises(ValueError, lambda: Money(1, \"EUR\") + Money(1, \"USD\"))",
+    "assert raises(TypeError, lambda: Money(1, \"EUR\") + 5) and raises(TypeError, lambda: Money(1, \"EUR\") + \"x\") and raises(TypeError, lambda: Money(1, \"EUR\") + None)",
+    "assert sum(prices) == Money(600, \"EUR\") and sum([Money(5, \"USD\")]) == Money(5, \"USD\") and sum([]) == 0",
+    "assert raises(ValueError, sum, [Money(1, \"EUR\"), Money(1, \"USD\")])",
+    "assert raises(TypeError, lambda: 5 + Money(1, \"EUR\")) and raises(TypeError, lambda: 1.5 + Money(1, \"EUR\")) and raises(TypeError, lambda: 0.0 + Money(1, \"EUR\"))",
+    "assert Money(25, \"EUR\") * 3 == Money(75, \"EUR\") and 3 * Money(25, \"EUR\") == Money(75, \"EUR\") and Money(25, \"EUR\") * 0 == Money(0, \"EUR\")",
+    "assert Money(25, \"EUR\") * -2 == Money(-50, \"EUR\")",
+    "for bad in (1.5, \"2\", None, True, Money(1, \"EUR\")):\n    assert raises(TypeError, lambda bad=bad: Money(1, \"EUR\") * bad), bad\n    assert raises(TypeError, lambda bad=bad: bad * Money(1, \"EUR\")), bad",
+    "assert bool(Money(0, \"EUR\")) is False and bool(Money(1, \"EUR\")) is True and bool(Money(-1, \"EUR\")) is True",
+    "for bad in (1.5, \"100\", None, True, [1]):\n    assert raises(TypeError, Money, bad, \"EUR\"), bad\nfor bad in (\"eur\", \"EURO\", \"EU\", \"\", \"E1R\", \"\\u00c9UR\", \"EU R\"):\n    assert raises(ValueError, Money, 1, bad), bad\nfor bad in (None, 978, b\"EUR\"):\n    assert raises(TypeError, Money, 1, bad), bad"
+  ],
+  "hints": [
+    "Return `NotImplemented` for other types in `__eq__`, the ordering methods, `__add__` and `__mul__`.",
+    "`sum` starts with `0`: handle exactly `0 + money` in `__radd__`.",
+    "For the string, format `divmod(abs(cents), 100)` and put the sign in front yourself."
+  ],
+  "solution": "class Money:\n    __slots__ = (\"_cents\", \"_currency\")\n\n    def __init__(self, cents, currency):\n        if type(cents) is not int:\n            raise TypeError(\"cents must be an int\")\n        if type(currency) is not str:\n            raise TypeError(\"currency must be a str\")\n        if len(currency) != 3 or not all(\"A\" <= ch <= \"Z\" for ch in currency):\n            raise ValueError(\"currency must be three capital letters\")\n        object.__setattr__(self, \"_cents\", cents)\n        object.__setattr__(self, \"_currency\", currency)\n\n    @property\n    def cents(self):\n        return self._cents\n\n    @property\n    def currency(self):\n        return self._currency\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"Money cannot be changed\")\n\n    def __eq__(self, other):\n        if not isinstance(other, Money):\n            return NotImplemented\n        return (self._cents, self._currency) == (other._cents, other._currency)\n\n    def __hash__(self):\n        return hash((self._cents, self._currency))\n\n    def _compare(self, other):\n        if not isinstance(other, Money):\n            return None\n        if other._currency != self._currency:\n            raise ValueError(\"cannot compare different currencies\")\n        return other._cents\n\n    def __lt__(self, other):\n        cents = self._compare(other)\n        return NotImplemented if cents is None else self._cents < cents\n\n    def __le__(self, other):\n        cents = self._compare(other)\n        return NotImplemented if cents is None else self._cents <= cents\n\n    def __gt__(self, other):\n        cents = self._compare(other)\n        return NotImplemented if cents is None else self._cents > cents\n\n    def __ge__(self, other):\n        cents = self._compare(other)\n        return NotImplemented if cents is None else self._cents >= cents\n\n    def __add__(self, other):\n        if not isinstance(other, Money):\n            return NotImplemented\n        if other._currency != self._currency:\n            raise ValueError(\"cannot add different currencies\")\n        return Money(self._cents + other._cents, self._currency)\n\n    def __radd__(self, other):\n        if type(other) is int and other == 0:\n            return self\n        return NotImplemented\n\n    def __mul__(self, other):\n        if type(other) is not int:\n            return NotImplemented\n        return Money(self._cents * other, self._currency)\n\n    __rmul__ = __mul__\n\n    def __bool__(self):\n        return self._cents != 0\n\n    def __repr__(self):\n        return f\"Money({self._cents}, {self._currency!r})\"\n\n    def __str__(self):\n        sign = \"-\" if self._cents < 0 else \"\"\n        whole, part = divmod(abs(self._cents), 100)\n        return f\"{sign}{whole}.{part:02d} {self._currency}\"\n",
+  "explanation": "Each interview one-liner shows up here. `__eq__` and `__hash__` must agree, or equal objects land in different set buckets. Returning `NotImplemented` (not raising, not returning `False`) lets Python try the reflected operation and finally raise `TypeError` for ordering, or answer \"not equal\" for `==`. `sum()` starts from the integer `0`, so `0 + m` calls `m.__radd__(0)`; accepting exactly that case makes `sum` work without accepting arbitrary numbers. `__slots__` plus a `__setattr__` that always raises makes the object immutable, which is what makes it safe to hash. Formatting uses `divmod` on the absolute value, so `-5` cents is `-0.05` and not `-1.95`."
+}

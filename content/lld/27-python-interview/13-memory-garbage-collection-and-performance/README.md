@@ -1,17 +1,9 @@
-# Lesson 13: Memory, Garbage Collection and Performance
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 13 of 20**
 
-> **Prerequisites:** [Lesson 01: How Python Runs Your Code](../01-how-python-runs-your-code/README.md) · [Lesson 06: Classes and `__slots__`](../06-classes-init-new-and-slots/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked "how does Python manage memory?", "what's a reference cycle?", "how do you find a memory leak?", or "this is slow — what do you do?"
+# 27.13 · Memory, Garbage Collection and Performance
 
-> [!NOTE]
-> **In one line:** CPython frees most objects the instant their **reference count** hits zero, and a separate **cycle collector** (`gc`) reclaims groups of objects that only reference each other; performance work means **measuring first** (`timeit`, `cProfile`, `tracemalloc`) and then fixing algorithms, data structures and I/O before touching micro-optimisations.
-
-> [!TIP]
-> **Golden rule:** "Python is slow" is not a diagnosis. Profile, find the one hot spot, and fix *that* — usually an algorithm (`list` membership → `set`), a repeated I/O/DB call, or a blocking call in async code. Leaks in Python are almost always *objects you still reference* (caches, globals, closures, listeners), not lost memory.
-
-> [!TIP]
-> **Try it:** Run the section 3 file (expected output is just below it) and watch `freed n1 / freed n2` appear only at `gc.collect()`, while the `weakref` parent is freed the instant `del p` runs. Then run the [memory lab](#try-it--memory-lab-runnable) — it reproduces the `lru_cache` leak, the stored-traceback leak and the `+=` slowdown with asserts. Draw the object graph of the cycle in [LLD Studio](/tools/lld-studio/) — a cycle is just two arrows pointing at each other.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.13 · 22 minutes** · Prerequisites: [Lesson 01: How Python Runs Your Code](../01-how-python-runs-your-code/README.md) · [Lesson 06: Classes and `__slots__`](../06-classes-init-new-and-slots/README.md) · [27.12 · Exceptions Done Right](../12-exceptions-done-right/README.md).
 
 > [!sixty]
 > 1. CPython frees an object **immediately** when its reference count drops to zero.
@@ -20,7 +12,21 @@
 > 4. Performance comes first from the right data structure: `x in set` is fast, `x in list` is a scan.
 > 5. Measure with `timeit` or a profiler before optimising.
 
----
+## Roadmap
+
+CPython frees most objects the instant their **reference count** hits zero, and a separate **cycle collector** (`gc`) reclaims groups of objects that only reference each other; performance work means **measuring first** (`timeit`, `cProfile`, `tracemalloc`) and then fixing algorithms, data structures and I/O before touching micro-optimisations.
+
+After this lecture you will be able to:
+
+- explain reference counting and the cycle collector
+- spot a reference cycle and break it with `weakref`
+- find where a leak is held with `tracemalloc`
+- measure before optimising with `timeit` and `cProfile`
+- fix the usual slow spots: list membership, repeated I/O, blocking calls
+
+> [!key] "Python is slow" is not a diagnosis. Profile, find the one hot spot, and fix *that* — usually an algorithm (`list` membership → `set`), a repeated I/O/DB call, or a blocking call in async code. Leaks in Python are almost always *objects you still reference* (caches, globals, closures, listeners), not lost memory.
+
+> [!tip] **Try it:** Run the section 3 file (expected output is just below it) and watch `freed n1 / freed n2` appear only at `gc.collect()`, while the `weakref` parent is freed the instant `del p` runs. Then run the [memory lab](#try-it--memory-lab-runnable) — it reproduces the `lru_cache` leak, the stored-traceback leak and the `+=` slowdown with asserts. Draw the object graph of the cycle in [LLD Studio](/tools/lld-studio/) — a cycle is just two arrows pointing at each other.
 
 ## A puzzle: the object that vanished on del
 
@@ -417,7 +423,7 @@ memory lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "CPython uses reference counting: when an object's count hits zero it's freed immediately, which is deterministic and why `with` and refcounts feel prompt. Reference counting can't free cycles — two objects pointing at each other — so there's also a generational cycle collector in the `gc` module that finds unreachable groups; I break cycles with `weakref` for back-pointers and caches. Memory 'leaks' in Python are nearly always objects I'm still referencing — an unbounded cache, a registered callback, a global list — so I find them with `tracemalloc` snapshots and diffs. For performance I measure first: `cProfile` or `py-spy` for where time goes, `timeit` for micro-comparisons. Then the order is algorithm and data structure — list to set — reducing I/O, the right concurrency model, built-ins and C-backed libraries, lazy iteration, and only then micro-tuning. `__slots__` and generators help memory when there are millions of objects or records."
 
@@ -497,7 +503,7 @@ Python: refcount + cycle collector; deterministic frees for most objects. .NET: 
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 Freed when   refcount == 0 (immediately)  |  unreachable cycle -> gc (generations 0/1/2)
@@ -514,7 +520,13 @@ Strings      "".join(parts), not s += x in loops
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Memory: A Cache That Does Not Keep Objects Alive](/practice/code/mem-weak-cache/):** a cache that does not keep objects alive.
+- **[Memory: Reference Counts and Why Cycles Leak](/practice/code/mem-refcount-simulator/):** reference counts, and why cycles need the collector.
+- **[Memory: Memoize Without a Leak](/practice/code/mem-bounded-memoize/):** memoize with a size limit so it cannot leak.
+
+More practice on the same ideas:
 
 - **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** objects whose life you control.
 - **[LRU Cache With Stats](/practice/code/lld-lru-cache/):** trade memory for speed.
@@ -523,9 +535,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: memory, garbage collection and performance](/practice/quiz/python-interview-memory-gc-performance/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can explain reference counting and the cycle collector
+> - I can spot a reference cycle and break it with `weakref`
+> - I can find where a leak is held with `tracemalloc`
+> - I can measure before optimising with `timeit` and `cProfile`
+> - I can fix the usual slow spots: list membership, repeated I/O, blocking calls
+
+## Go deeper on the site
+
+- [27.12 · Exceptions Done Right](../12-exceptions-done-right/README.md): the previous lecture
+- [27.14 · The GIL, Threads, Processes and `asyncio`](../14-the-gil-threads-processes-and-asyncio/README.md): the next lecture
+- [Python interview: memory, garbage collection and performance](/practice/quiz/python-interview-memory-gc-performance/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -533,4 +557,6 @@ For more practice, take the full quiz set [Python interview: memory, garbage col
 - [`tracemalloc`](https://docs.python.org/3/library/tracemalloc.html) · [`weakref`](https://docs.python.org/3/library/weakref.html)
 - [The Python Profilers](https://docs.python.org/3/library/profile.html) · [PEP 442: safe object finalization](https://peps.python.org/pep-0442/)
 
-Previous: [Exceptions Done Right](../12-exceptions-done-right/README.md) · Next: [The GIL, Threads, Processes and asyncio](../14-the-gil-threads-processes-and-asyncio/README.md)
+## Next
+
+**[27.14 · The GIL, Threads, Processes and `asyncio`](../14-the-gil-threads-processes-and-asyncio/README.md)**: what the GIL does and which tool fits which workload.

@@ -1,17 +1,9 @@
-# Lesson 18: Web Apps — `app.run`, WSGI, ASGI and FastAPI
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 18 of 20**
 
-> **Prerequisites:** [Lesson 15: asyncio in Depth](../15-asyncio-in-depth/README.md) · [Lesson 17: Modules and Imports](../17-modules-packages-and-imports/README.md) · [Lesson 04: Decorators](../04-decorators/README.md)  
-> **Reading time:** ~25 minutes  
-> **Audience:** Candidates asked "what does `app.run()` do?", "WSGI vs ASGI?", "why not use the Flask dev server in production?", "how does FastAPI dependency injection work?"
+# 27.18 · Web Apps — `app.run`, WSGI, ASGI and FastAPI
 
-> [!NOTE]
-> **In one line:** A Python web framework is just a **callable** that follows a protocol — **WSGI** `app(environ, start_response)` (sync) or **ASGI** `async app(scope, receive, send)` (async) — and a **server** (gunicorn, uvicorn) calls it for every request; `app.run()` merely starts a *development* server around that callable.
-
-> [!TIP]
-> **Golden rule:** `app.run()` / `flask run` / `uvicorn --reload` are for development. In production run the app under a real server (gunicorn with workers, or uvicorn/gunicorn+uvicorn workers) behind a reverse proxy (nginx / cloud LB), with the `if __name__ == "__main__"` guard around any `app.run`.
-
-> [!TIP]
-> **Try it:** Run the section 3 file — sections 1–4 need only the standard library; section 5 needs `pip install fastapi httpx` (and `pydantic`, which FastAPI pulls in). Then run the [web lab](#try-it--web-lab-runnable) below: it serves a WSGI app with the stdlib's `wsgiref` (that is all `app.run()` is), writes an ASGI middleware, and **measures** a blocking call inside `async def` against a plain `def` on a real uvicorn server. Draw request flow through proxy → server → middleware → handler in [LLD Studio](/tools/lld-studio/).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.18 · 25 minutes** · Prerequisites: [Lesson 15: asyncio in Depth](../15-asyncio-in-depth/README.md) · [Lesson 17: Modules and Imports](../17-modules-packages-and-imports/README.md) · [Lesson 04: Decorators](../04-decorators/README.md) · [27.17 · Modules, Packages and Imports](../17-modules-packages-and-imports/README.md).
 
 > [!sixty]
 > 1. **WSGI**: a function `app(environ, start_response)` returning an iterable of bytes. Synchronous.
@@ -20,7 +12,21 @@
 > 4. `app.run()` is a development server; use a production server such as gunicorn or uvicorn.
 > 5. Middleware wraps the app, as in the chain-of-responsibility pattern.
 
----
+## Roadmap
+
+A Python web framework is just a **callable** that follows a protocol — **WSGI** `app(environ, start_response)` (sync) or **ASGI** `async app(scope, receive, send)` (async) — and a **server** (gunicorn, uvicorn) calls it for every request; `app.run()` merely starts a *development* server around that callable.
+
+After this lecture you will be able to:
+
+- say what `app.run()` actually starts
+- write a tiny WSGI app and call it with a dict
+- tell WSGI from ASGI
+- explain how FastAPI `Depends` injects a dependency
+- say why the dev server is not for production
+
+> [!key] `app.run()` / `flask run` / `uvicorn --reload` are for development. In production run the app under a real server (gunicorn with workers, or uvicorn/gunicorn+uvicorn workers) behind a reverse proxy (nginx / cloud LB), with the `if __name__ == "__main__"` guard around any `app.run`.
+
+> [!tip] **Try it:** Run the section 3 file — sections 1–4 need only the standard library; section 5 needs `pip install fastapi httpx` (and `pydantic`, which FastAPI pulls in). Then run the [web lab](#try-it--web-lab-runnable) below: it serves a WSGI app with the stdlib's `wsgiref` (that is all `app.run()` is), writes an ASGI middleware, and **measures** a blocking call inside `async def` against a plain `def` on a real uvicorn server. Draw request flow through proxy → server → middleware → handler in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: a web app in ten lines
 
@@ -522,7 +528,7 @@ web lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "A Python web app is a callable that implements a protocol. WSGI is the synchronous one — `app(environ, start_response)` returning an iterable of bytes — and ASGI is its async successor, `await app(scope, receive, send)`, which also covers WebSockets and lifespan events. An application server such as gunicorn or uvicorn calls that callable for each request; middleware is just a callable wrapping another. `app.run()` in Flask, or `uvicorn.run`, only starts a convenience development server, which is why it sits under `if __name__ == "__main__"` and why `debug=True` must never reach production, since the debugger allows code execution. In production I run several worker processes behind nginx or a load balancer — each has its own GIL and memory, so shared state goes to Redis or the database. I'd pick FastAPI for typed APIs: pydantic validation, OpenAPI docs and `Depends` for dependency injection, which I override in tests with `dependency_overrides`. The key trap is a blocking call inside an `async def` endpoint; I either use async clients or write a plain `def` so FastAPI runs it in a threadpool."
 
@@ -603,7 +609,7 @@ Kestrel hosts a request-delegate pipeline of middleware; DI is built in; minimal
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 WSGI   app(environ, start_response) -> [bytes]      sync, HTTP only      gunicorn / uWSGI / waitress
@@ -619,7 +625,13 @@ Never: debug=True in prod | blocking in async def | global state across workers 
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[WSGI: A Router You Call with a Dict](/practice/code/web-wsgi-router/):** a WSGI app you call with a dict: 404, 405, 500.
+- **[ASGI: An App You Drive By Hand](/practice/code/web-asgi-echo-app/):** an ASGI app driven by hand, with chunked bodies and lifespan.
+- **[FastAPI: A Dependency Resolver (Depends)](/practice/code/web-depends-resolver/):** a FastAPI-style Depends resolver with teardown and overrides.
+
+More practice on the same ideas:
 
 - **[Design Pattern: Middleware Chain of Responsibility](/practice/code/python-pattern-chain-middleware/):** wrap an app with middleware.
 - **[Request Middleware Pipeline](/practice/code/lld-request-middleware/):** a request pipeline.
@@ -628,9 +640,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: web apps, WSGI, ASGI and FastAPI](/practice/quiz/python-interview-web-apps-wsgi-asgi/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say what `app.run()` actually starts
+> - I can write a tiny WSGI app and call it with a dict
+> - I can tell WSGI from ASGI
+> - I can explain how FastAPI `Depends` injects a dependency
+> - I can say why the dev server is not for production
+
+## Go deeper on the site
+
+- [27.17 · Modules, Packages and Imports](../17-modules-packages-and-imports/README.md): the previous lecture
+- [27.19 · Testing — `pytest`, Fixtures and Mocking](../19-testing-pytest-fixtures-and-mocking/README.md): the next lecture
+- [Python interview: web apps, WSGI, ASGI and FastAPI](/practice/quiz/python-interview-web-apps-wsgi-asgi/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -638,4 +662,6 @@ For more practice, take the full quiz set [Python interview: web apps, WSGI, ASG
 - [FastAPI: Dependencies](https://fastapi.tiangolo.com/tutorial/dependencies/) · [Concurrency and async/await](https://fastapi.tiangolo.com/async/)
 - [Flask: Deploying to production](https://flask.palletsprojects.com/en/stable/deploying/)
 
-Previous: [Modules, Packages and Imports](../17-modules-packages-and-imports/README.md) · Next: [Testing: pytest, Fixtures and Mocking](../19-testing-pytest-fixtures-and-mocking/README.md)
+## Next
+
+**[27.19 · Testing — `pytest`, Fixtures and Mocking](../19-testing-pytest-fixtures-and-mocking/README.md)**: fixtures, parametrize and mocking.

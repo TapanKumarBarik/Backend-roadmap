@@ -1,17 +1,9 @@
-# Lesson 20: Rapid-Fire Python
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 20 of 20**
 
-> **Prerequisites:** Lessons [01](../01-how-python-runs-your-code/README.md)–[19](../19-testing-pytest-fixtures-and-mocking/README.md) of this track (this is the revision sheet)  
-> **Reading time:** ~30 minutes (then re-read the tables the night before)  
-> **Audience:** Candidates facing a phone screen full of one-liner questions: "`is` vs `==`?", "list vs tuple?", "what does `*args` do?", "what's printed here?"
+# 27.20 · Rapid-Fire Python
 
-> [!NOTE]
-> **In one line:** Rapid-fire rounds reward a **short, correct, one-sentence answer plus one example or caveat** — this lesson condenses the whole track into ~80 such answers, plus the "what does this print?" traps interviewers love.
-
-> [!TIP]
-> **Golden rule:** Answer in the shape **definition → tiny example → the gotcha** (15 seconds). Interviewers follow up on the gotcha, so volunteer it. Say "it depends" only when followed by *on what*.
-
-> [!TIP]
-> **Try it:** Cover the right-hand column of each table and answer aloud, then run the section 3 "prove it" block (it prints `every trick confirmed` or fails with the line that disproves you) and the [rapid-fire lab](#try-it--rapid-fire-lab-runnable) that checks the table claims the block does not cover. Time yourself — 80 answers in 20 minutes is the target.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.20 · 30 minutes** · Prerequisites: Lessons [01](../01-how-python-runs-your-code/README.md)–[19](../19-testing-pytest-fixtures-and-mocking/README.md) of this track (this is the revision sheet) · [27.19 · Testing — `pytest`, Fixtures and Mocking](../19-testing-pytest-fixtures-and-mocking/README.md).
 
 > [!sixty]
 > 1. `0.1 + 0.2 != 0.3` in binary floating point; compare with a tolerance or use `Decimal`/integers.
@@ -20,7 +12,21 @@
 > 4. Empty containers, `0`, `0.0`, `None` are falsy; a string with a space is truthy.
 > 5. Slicing never raises for out-of-range ends: `x[5:]` is `[]`.
 
----
+## Roadmap
+
+Rapid-fire rounds reward a **short, correct, one-sentence answer plus one example or caveat** — this lesson condenses the whole track into ~80 such answers, plus the "what does this print?" traps interviewers love.
+
+After this lecture you will be able to:
+
+- answer a one-liner in definition, example, gotcha form
+- predict the output of the classic trap snippets
+- tell `is` from `==` and `list` from `tuple`
+- recall what `*args` and `**kwargs` do
+- revise the whole track from one sheet
+
+> [!key] Answer in the shape **definition → tiny example → the gotcha** (15 seconds). Interviewers follow up on the gotcha, so volunteer it. Say "it depends" only when followed by *on what*.
+
+> [!tip] **Try it:** Cover the right-hand column of each table and answer aloud, then run the section 3 "prove it" block (it prints `every trick confirmed` or fails with the line that disproves you) and the [rapid-fire lab](#try-it--rapid-fire-lab-runnable) that checks the table claims the block does not cover. Time yourself — 80 answers in 20 minutes is the target.
 
 ## A puzzle: seven lines that interviewers love
 
@@ -503,7 +509,7 @@ rapid-fire lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "If you asked me to sum up Python in a minute: everything is an object and names are references, so assignment aliases and mutable defaults or `[[0]*3]*3` bite; `is` is identity, `==` is value. Built-ins are chosen by complexity — list for ordered data, dict and set for O(1) lookups, tuple for fixed records, deque for queues. Functions are first-class, closures capture variables late, decorators are functions that return functions, and generators give lazy, constant-memory pipelines. The data model — `__init__`, `__repr__`, `__eq__`/`__hash__`, `__iter__`, `__enter__` — is how my classes join the language, with dataclasses for boilerplate and Protocols for structural typing. Errors are handled EAFP with specific exceptions, chained with `from`. Under the hood CPython compiles to bytecode, frees memory by reference counting plus a cycle collector, and the GIL means CPU-bound parallelism needs processes while I/O concurrency works with threads or asyncio. In production I use pytest, type hints with mypy or pyright, ruff for linting, and run apps under gunicorn or uvicorn behind a proxy."
 
@@ -584,7 +590,7 @@ Tight CPU-bound loops, hard real-time, tiny-footprint targets. Mitigate: vectori
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 Identity   is vs ==         names are references     assignment aliases      copy.copy / deepcopy
@@ -602,7 +608,13 @@ Answer     definition -> example -> gotcha (15 s) ; state the Python version ; t
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Rapid Fire: Mutable Defaults, Aliases and Copies](/practice/code/rf-defaults-and-copies/):** mutable defaults, aliases and copies.
+- **[Rapid Fire: Closures, Late Binding and nonlocal](/practice/code/rf-closure-factories/):** closures, late binding and nonlocal.
+- **[Rapid Fire: A Money Value Object (eq, hash, order, sum)](/practice/code/rf-money-data-model/):** equality, hash, ordering and sum on a value object.
+
+More practice on the same ideas:
 
 - **[List Ops, Slicing & Stable Deduplication](/practice/code/python-list-and-slicing-ops/):** slicing and stable order.
 - **[Dictionary Grouping & Frequency Aggregation](/practice/code/python-dict-grouping-and-counter/):** dict order and counting.
@@ -611,9 +623,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: rapid-fire Python](/practice/quiz/python-interview-rapid-fire/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can answer a one-liner in definition, example, gotcha form
+> - I can predict the output of the classic trap snippets
+> - I can tell `is` from `==` and `list` from `tuple`
+> - I can recall what `*args` and `**kwargs` do
+> - I can revise the whole track from one sheet
+
+## Go deeper on the site
+
+- [27.19 · Testing — `pytest`, Fixtures and Mocking](../19-testing-pytest-fixtures-and-mocking/README.md): the previous lecture
+- [Python interview: rapid-fire Python](/practice/quiz/python-interview-rapid-fire/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -621,4 +644,6 @@ For more practice, take the full quiz set [Python interview: rapid-fire Python](
 - [Python Gotchas: Hitchhiker's Guide](https://docs.python-guide.org/writing/gotchas/)
 - Practice set for this track: [PRACTICE.md](../PRACTICE.md)
 
-Previous: [Testing: pytest, Fixtures and Mocking](../19-testing-pytest-fixtures-and-mocking/README.md) · Back to: [Python Interview Track](../README.md)
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

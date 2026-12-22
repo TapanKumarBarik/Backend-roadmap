@@ -1,0 +1,71 @@
+{
+  "title": "ASGI: An App You Drive By Hand",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md",
+  "description": "Write an async ASGI application (scope, receive, send): read a request body that arrives in chunks, answer with the start and body messages, handle disconnects and the lifespan protocol.",
+  "related": [
+    {
+      "slug": "lld-request-middleware",
+      "why": "What wraps an app like this."
+    },
+    {
+      "slug": "lld-cooperative-event-loop",
+      "why": "What runs await underneath."
+    }
+  ],
+  "statement": "An ASGI application is `async def app(scope, receive, send)`. The server passes a `scope` dict, an awaitable `receive()` that returns the next incoming message, and an awaitable `send(message)`.\n\nWrite `app`.\n\n**HTTP** (`scope[\"type\"] == \"http\"`; `scope` also has `\"method\"` and `\"path\"`):\n\n- Read the body: call `receive()` until a message has no `more_body` (or `more_body` is false), concatenating the `\"body\"` bytes of every `{\"type\": \"http.request\", ...}` message (`\"body\"` may be missing). If a `{\"type\": \"http.disconnect\"}` message arrives instead, **return at once without sending anything**.\n- `GET`, and any method, to `/health`: only `GET` is allowed there. Answer `GET` with status 200 and body `b\"ok\"` (`content-type: text/plain`); any other method with status 405 and the header `allow: GET`, body `b\"method not allowed\"`.\n- Any other path: if the body is not valid UTF-8, status 400 with body `b\"bad body\"` (`text/plain`). Otherwise status 200, `content-type: application/json` and a JSON body (from `json.dumps`) with the keys `\"method\"`, `\"path\"`, `\"length\"` (the number of **bytes** of the body) and `\"body\"` (the decoded text).\n- Send exactly two messages: `{\"type\": \"http.response.start\", \"status\": ..., \"headers\": [(b\"name\", b\"value\"), ...]}` with lower-case byte-string header names, including `content-length`, then `{\"type\": \"http.response.body\", \"body\": ...}`.\n\n**Lifespan** (`scope[\"type\"] == \"lifespan\"`): loop on `receive()`: for `\"lifespan.startup\"` send `{\"type\": \"lifespan.startup.complete\"}`; for `\"lifespan.shutdown\"` send `{\"type\": \"lifespan.shutdown.complete\"}` and return.\n\nAny other scope type raises `ValueError`.",
+  "starter": "async def app(scope, receive, send):\n    ...\n",
+  "tests": [
+    "import json\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef drive(scope, messages):\n    sent = []\n    queue = list(messages)\n    async def receive():\n        return queue.pop(0)\n    async def send(message):\n        sent.append(message)\n    coroutine = app(scope, receive, send)\n    try:\n        coroutine.send(None)\n    except StopIteration:\n        pass\n    else:\n        raise AssertionError(\"the app waited for something that never arrives\")\n    return sent, queue\ndef http(method, path, messages):\n    return drive({\"type\": \"http\", \"method\": method, \"path\": path}, messages)\nsent, left = http(\"POST\", \"/echo\", [{\"type\": \"http.request\", \"body\": b\"hello\", \"more_body\": False}])",
+    "assert [m[\"type\"] for m in sent] == [\"http.response.start\", \"http.response.body\"] and left == []",
+    "start, body = sent",
+    "assert start[\"status\"] == 200",
+    "headers = dict(start[\"headers\"])",
+    "assert all(type(k) is bytes and type(v) is bytes for k, v in start[\"headers\"])",
+    "assert headers[b\"content-type\"] == b\"application/json\" and headers[b\"content-length\"] == str(len(body[\"body\"])).encode()",
+    "assert json.loads(body[\"body\"]) == {\"method\": \"POST\", \"path\": \"/echo\", \"length\": 5, \"body\": \"hello\"}",
+    "sent, left = http(\"POST\", \"/chunks\", [\n    {\"type\": \"http.request\", \"body\": b\"he\", \"more_body\": True},\n    {\"type\": \"http.request\", \"body\": b\"ll\", \"more_body\": True},\n    {\"type\": \"http.request\", \"body\": b\"o\", \"more_body\": False},\n])",
+    "assert left == [] and json.loads(sent[1][\"body\"])[\"body\"] == \"hello\" and json.loads(sent[1][\"body\"])[\"length\"] == 5",
+    "sent, left = http(\"GET\", \"/x\", [{\"type\": \"http.request\"}])",
+    "assert json.loads(sent[1][\"body\"]) == {\"method\": \"GET\", \"path\": \"/x\", \"length\": 0, \"body\": \"\"}",
+    "sent, left = http(\"GET\", \"/x\", [{\"type\": \"http.request\", \"body\": b\"\", \"more_body\": True}, {\"type\": \"http.request\", \"body\": b\"z\"}])",
+    "assert left == [] and json.loads(sent[1][\"body\"])[\"body\"] == \"z\"",
+    "sent, left = http(\"POST\", \"/u\", [{\"type\": \"http.request\", \"body\": \"caf\\u00e9\".encode(\"utf-8\")}])\ndata = json.loads(sent[1][\"body\"])",
+    "assert data[\"body\"] == \"caf\\u00e9\" and data[\"length\"] == 5",
+    "assert dict(sent[0][\"headers\"])[b\"content-length\"] == str(len(sent[1][\"body\"])).encode()",
+    "sent, left = http(\"POST\", \"/u\", [{\"type\": \"http.request\", \"body\": b\"\\xff\\xfe\"}])",
+    "assert sent[0][\"status\"] == 400 and sent[1][\"body\"] == b\"bad body\" and dict(sent[0][\"headers\"])[b\"content-type\"] == b\"text/plain\"",
+    "assert dict(sent[0][\"headers\"])[b\"content-length\"] == b\"8\"",
+    "sent, left = http(\"GET\", \"/health\", [{\"type\": \"http.request\"}])",
+    "assert sent[0][\"status\"] == 200 and sent[1][\"body\"] == b\"ok\" and dict(sent[0][\"headers\"])[b\"content-type\"] == b\"text/plain\"",
+    "assert dict(sent[0][\"headers\"])[b\"content-length\"] == b\"2\"",
+    "sent, left = http(\"POST\", \"/health\", [{\"type\": \"http.request\", \"body\": b\"x\"}])",
+    "assert sent[0][\"status\"] == 405 and dict(sent[0][\"headers\"])[b\"allow\"] == b\"GET\" and sent[1][\"body\"] == b\"method not allowed\" and len(sent) == 2",
+    "sent, left = http(\"GET\", \"/healthz\", [{\"type\": \"http.request\"}])",
+    "assert json.loads(sent[1][\"body\"])[\"path\"] == \"/healthz\" and len(sent) == 2",
+    "sent, left = http(\"GET\", \"/\", [{\"type\": \"http.request\"}])",
+    "assert json.loads(sent[1][\"body\"])[\"path\"] == \"/\"",
+    "sent, left = http(\"POST\", \"/health\", [{\"type\": \"http.request\", \"body\": b\"ab\", \"more_body\": True}, {\"type\": \"http.request\", \"body\": b\"cd\"}])",
+    "assert sent[0][\"status\"] == 405 and left == []",
+    "sent, left = http(\"POST\", \"/echo\", [{\"type\": \"http.request\", \"body\": b\"par\", \"more_body\": True}, {\"type\": \"http.disconnect\"}])",
+    "assert sent == [] and left == []",
+    "sent, left = http(\"POST\", \"/echo\", [{\"type\": \"http.disconnect\"}, {\"type\": \"http.request\", \"body\": b\"late\"}])",
+    "assert sent == [] and len(left) == 1",
+    "sent, left = drive({\"type\": \"lifespan\"}, [{\"type\": \"lifespan.startup\"}, {\"type\": \"lifespan.shutdown\"}])",
+    "assert sent == [{\"type\": \"lifespan.startup.complete\"}, {\"type\": \"lifespan.shutdown.complete\"}] and left == []",
+    "sent, left = drive({\"type\": \"lifespan\"}, [{\"type\": \"lifespan.startup\"}, {\"type\": \"lifespan.shutdown\"}, {\"type\": \"lifespan.startup\"}])",
+    "assert len(sent) == 2 and len(left) == 1",
+    "sent, left = drive({\"type\": \"lifespan\"}, [{\"type\": \"lifespan.shutdown\"}])",
+    "assert sent == [{\"type\": \"lifespan.shutdown.complete\"}]",
+    "assert raises(ValueError, drive, {\"type\": \"websocket\", \"path\": \"/ws\"}, [])",
+    "assert raises(ValueError, drive, {\"type\": \"other\"}, [])"
+  ],
+  "hints": [
+    "Loop on `await receive()`; stop when the message has no `more_body`; return when it is `http.disconnect`.",
+    "Write one helper that sends the start message (with `content-length`) and then the body message.",
+    "The lifespan scope is a loop that answers startup and shutdown messages until shutdown."
+  ],
+  "solution": "import json\n\n\nasync def _respond(send, status, headers, body):\n    headers = list(headers) + [(b\"content-length\", str(len(body)).encode())]\n    await send({\"type\": \"http.response.start\", \"status\": status, \"headers\": headers})\n    await send({\"type\": \"http.response.body\", \"body\": body})\n\n\nasync def app(scope, receive, send):\n    kind = scope[\"type\"]\n    if kind == \"lifespan\":\n        while True:\n            message = await receive()\n            if message[\"type\"] == \"lifespan.startup\":\n                await send({\"type\": \"lifespan.startup.complete\"})\n            elif message[\"type\"] == \"lifespan.shutdown\":\n                await send({\"type\": \"lifespan.shutdown.complete\"})\n                return\n    if kind != \"http\":\n        raise ValueError(\"unsupported scope type: \" + str(kind))\n    body = b\"\"\n    while True:\n        message = await receive()\n        if message[\"type\"] == \"http.disconnect\":\n            return\n        body += message.get(\"body\", b\"\")\n        if not message.get(\"more_body\", False):\n            break\n    text_plain = [(b\"content-type\", b\"text/plain\")]\n    if scope[\"path\"] == \"/health\":\n        if scope[\"method\"] == \"GET\":\n            await _respond(send, 200, text_plain, b\"ok\")\n        else:\n            await _respond(send, 405, text_plain + [(b\"allow\", b\"GET\")], b\"method not allowed\")\n        return\n    try:\n        text = body.decode(\"utf-8\")\n    except UnicodeDecodeError:\n        await _respond(send, 400, text_plain, b\"bad body\")\n        return\n    payload = json.dumps({\"method\": scope[\"method\"], \"path\": scope[\"path\"], \"length\": len(body), \"body\": text}).encode(\"utf-8\")\n    await _respond(send, 200, [(b\"content-type\", b\"application/json\")], payload)\n",
+  "explanation": "ASGI is the async cousin of WSGI: the server calls `app(scope, receive, send)` once per connection, and the app talks to it in messages. Because `receive` and `send` are awaitables, one event loop can serve many connections while this coroutine waits. Here they never really wait, so the test can step the coroutine once with `.send(None)`, which also shows that an `async def` is just a coroutine object until something drives it. Three details are interview material: a request body can arrive in several messages (`more_body`), a client may disconnect half-way (stop quietly), and the lifespan scope is how startup and shutdown hooks reach the app."
+}

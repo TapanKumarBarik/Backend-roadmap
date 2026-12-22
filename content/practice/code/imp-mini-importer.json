@@ -1,0 +1,72 @@
+{
+  "title": "Imports: A Tiny Import System",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/17-modules-packages-and-imports/README.md",
+  "description": "Write the import machinery in miniature: look in the cache, run the module source once, register the module before running it so cycles see a half-built one, and forget a module whose import failed.",
+  "related": [
+    {
+      "slug": "sender-registry",
+      "why": "A registry that modules can add to."
+    },
+    {
+      "slug": "lld-notification-factory",
+      "why": "Finding an implementation by name."
+    }
+  ],
+  "statement": "Write `MiniImporter(sources)`. `sources` is a dict from module name to the module's **source code** (a `str`; otherwise `TypeError`).\n\n`import_module(name)`:\n\n1. If `name` is already in `importer.modules` (a dict of module objects), return that module. Module code never runs twice.\n2. If `name` is not in `sources`, raise `ModuleNotFoundError` (give it `name=name`).\n3. Otherwise create a `types.ModuleType(name)` and put it in `importer.modules` **before** running its code. Then run the source in the module's own namespace, count the run in `importer.runs[name]`, and return the module.\n4. The namespace of every module contains `import_module` (this importer's function, so sources can import others) and `log(message)` which appends to `importer.log`. The module's `__name__` is its name.\n5. If running the code raises, remove the module from `importer.modules` again (a half-built module must not stay), and let the error propagate. The next import tries again, and `runs` counts that attempt too.\n\nBecause of step 3, a circular import returns the **partially initialised** module instead of recursing forever.\n\n`reload(name)` runs the source again **in the same module object** (the identity stays, old names stay unless the new code replaces them), counts the run and returns the module. A module that is not imported yet raises `ImportError`.\n\nThe importer keeps its own copy of `sources` (changing the dict afterwards changes nothing).\n\n`importer.runs` is a `dict` from name to how many times its code ran (a module never run has no entry).",
+  "starter": "class MiniImporter:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nsources = {\n    \"config\": 'log(\"config runs\")\\nDEBUG = True\\nLEVEL = 3',\n    \"app\": 'log(\"app runs\")\\nconfig = import_module(\"config\")\\nSETTING = config.LEVEL * 2',\n    \"other\": 'log(\"other runs\")\\nconfig = import_module(\"config\")',\n    \"main\": 'log(\"name is \" + __name__)',\n}\nimp = MiniImporter(sources)",
+    "assert imp.modules == {} and imp.runs == {} and imp.log == []",
+    "config = imp.import_module(\"config\")",
+    "assert config.DEBUG is True and config.LEVEL == 3 and config.__name__ == \"config\"",
+    "assert imp.import_module(\"config\") is config and imp.runs == {\"config\": 1} and imp.log == [\"config runs\"]",
+    "app = imp.import_module(\"app\")",
+    "assert app.SETTING == 6 and app.config is config and imp.modules[\"app\"] is app",
+    "assert imp.import_module(\"other\").config is config",
+    "assert imp.runs == {\"config\": 1, \"app\": 1, \"other\": 1}",
+    "assert imp.log == [\"config runs\", \"app runs\", \"other runs\"]",
+    "imp.import_module(\"main\")",
+    "assert imp.log[-1] == \"name is main\" and imp.modules[\"main\"].__name__ == \"main\"",
+    "assert sorted(imp.modules) == [\"app\", \"config\", \"main\", \"other\"]",
+    "mine = {\"m\": \"VALUE = 1\"}\ncopy_importer = MiniImporter(mine)\nmine[\"m\"] = \"VALUE = 2\"",
+    "assert copy_importer.import_module(\"m\").VALUE == 1",
+    "other = MiniImporter(sources)",
+    "assert other.import_module(\"config\") is not config and other.runs == {\"config\": 1}",
+    "try:\n    imp.import_module(\"missing\")\nexcept ModuleNotFoundError as error:\n    assert error.name == \"missing\"\nelse:\n    raise AssertionError(\"an unknown module must not import\")",
+    "assert \"missing\" not in imp.modules and \"missing\" not in imp.runs",
+    "cycle = MiniImporter({\n    \"a\": 'log(\"a start\")\\nx = 1\\nb = import_module(\"b\")\\ny = 2\\nlog(\"a end\")',\n    \"b\": 'log(\"b start\")\\na = import_module(\"a\")\\nseen = (hasattr(a, \"x\"), hasattr(a, \"y\"))\\nlog(\"b end\")',\n})\na = cycle.import_module(\"a\")",
+    "assert cycle.log == [\"a start\", \"b start\", \"b end\", \"a end\"]",
+    "assert a.b.seen == (True, False) and a.b.a is a and a.y == 2",
+    "assert cycle.runs == {\"a\": 1, \"b\": 1}",
+    "failing = MiniImporter({\"bad\": 'log(\"bad runs\")\\nraise ValueError(\"broken module\")', \"uses\": 'bad = import_module(\"bad\")'})",
+    "assert raises(ValueError, failing.import_module, \"bad\")",
+    "assert \"bad\" not in failing.modules and failing.runs == {\"bad\": 1}",
+    "assert raises(ValueError, failing.import_module, \"bad\")",
+    "assert failing.runs == {\"bad\": 2} and failing.log == [\"bad runs\", \"bad runs\"]",
+    "assert raises(ValueError, failing.import_module, \"uses\")",
+    "assert \"uses\" not in failing.modules and \"bad\" not in failing.modules",
+    "partial = MiniImporter({\"p\": 'x = 1\\nraise KeyError(\"late\")'})",
+    "assert raises(KeyError, partial.import_module, \"p\")",
+    "assert partial.modules == {}",
+    "state = MiniImporter({\"counter\": 'COUNT = globals().get(\"COUNT\", 0) + 1\\nOTHER = 5'})\ncounter = state.import_module(\"counter\")",
+    "assert counter.COUNT == 1",
+    "counter.EXTRA = \"kept\"",
+    "assert state.reload(\"counter\") is counter",
+    "assert counter.COUNT == 2 and counter.EXTRA == \"kept\" and state.runs == {\"counter\": 2}",
+    "assert state.import_module(\"counter\") is counter and state.runs == {\"counter\": 2}",
+    "assert raises(ImportError, state.reload, \"never\")",
+    "assert raises(ImportError, MiniImporter({\"x\": \"pass\"}).reload, \"x\")",
+    "assert raises(TypeError, MiniImporter, {\"x\": 5})",
+    "assert raises(TypeError, MiniImporter, {\"x\": None})",
+    "assert raises(TypeError, MiniImporter, {\"x\": b\"pass\"})"
+  ],
+  "hints": [
+    "Keep `self.modules` as the cache; check it first.",
+    "Insert the new `types.ModuleType(name)` into the cache before `exec`, and remove it in an `except` that re-raises.",
+    "Use `exec(compile(source, name, \"exec\"), module.__dict__)`, after putting `import_module` and `log` into that dict."
+  ],
+  "solution": "import types\n\n\nclass MiniImporter:\n    def __init__(self, sources):\n        for name, source in sources.items():\n            if type(source) is not str:\n                raise TypeError(\"the source of \" + str(name) + \" must be a str\")\n        self.sources = dict(sources)\n        self.modules = {}\n        self.runs = {}\n        self.log = []\n\n    def _run(self, name, module):\n        namespace = module.__dict__\n        namespace[\"import_module\"] = self.import_module\n        namespace[\"log\"] = self.log.append\n        self.runs[name] = self.runs.get(name, 0) + 1\n        exec(compile(self.sources[name], name, \"exec\"), namespace)\n\n    def import_module(self, name):\n        if name in self.modules:\n            return self.modules[name]\n        if name not in self.sources:\n            raise ModuleNotFoundError(f\"No module named {name!r}\", name=name)\n        module = types.ModuleType(name)\n        self.modules[name] = module\n        try:\n            self._run(name, module)\n        except BaseException:\n            self.modules.pop(name, None)\n            raise\n        return module\n\n    def reload(self, name):\n        if name not in self.modules:\n            raise ImportError(f\"module {name!r} not in modules\")\n        self._run(name, self.modules[name])\n        return self.modules[name]\n",
+  "explanation": "This is what `import x` does in CPython, minus the file search. The cache lookup is why module code runs once and why a module behaves like a singleton. Registering the module **before** running it is what makes a circular import finish: the second importer gets the module object that is still being built, and sees only the names defined so far (`seen == (True, False)`). That is the reason cycles produce `AttributeError` or `ImportError` (\"partially initialised module\") rather than an infinite loop. A failed import must be removed from the cache, otherwise the next `import` would return a broken module. `reload` reuses the same module dict, so objects holding a reference to the module see the new code."
+}

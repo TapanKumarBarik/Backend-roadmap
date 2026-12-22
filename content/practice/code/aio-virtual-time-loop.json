@@ -1,0 +1,50 @@
+{
+  "title": "asyncio: Write the Event Loop with a Virtual Clock",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/15-asyncio-in-depth/README.md",
+  "description": "Run generator tasks that sleep, in one thread, on a clock you control: concurrent sleeps overlap, sleeps inside one task add up, and ties go to whoever waited first.",
+  "related": [
+    {
+      "slug": "lld-cooperative-event-loop",
+      "why": "The same idea, built another way."
+    },
+    {
+      "slug": "lld-task-scheduler",
+      "why": "Work ordered by time."
+    }
+  ],
+  "statement": "`await asyncio.sleep(d)` lets the event loop run something else for `d` seconds. Build that loop with generators and a **virtual clock**, so nothing really sleeps.\n\nWrite `run_all(tasks)`. `tasks` is a list of `(name, make)` pairs; `make()` returns a generator. Names must be unique, else `ValueError`.\n\n- A task runs until it `yield`s `(\"sleep\", d)`, where `d` is a number that is not negative and not a `bool`; any other yielded value raises `ValueError`. The loop then wakes the task at `now + d` and runs others meanwhile.\n- All tasks start at time `0`, in list order. The loop always runs the task with the **earliest wake time**; tasks with the same wake time run in the order they went to sleep (first to sleep, first to wake). `(\"sleep\", 0)` gives other ready tasks a turn.\n- A task ends when its generator returns (the `return` value is its result) or raises an `Exception`; an error ends only that task, the others go on.\n- Return a dict: `\"results\"` (`{name: return value}` for tasks that returned), `\"errors\"` (`{name: exception}` for tasks that raised), `\"finished\"` (a list of `(name, time)` in the order tasks ended, failed ones included) and `\"now\"` (the clock when the last task ended, `0` if there were no tasks).\n\n**Example**\n\n```python\ndef job(delay):\n    yield (\"sleep\", delay)\n    return delay\nrun_all([(\"a\", lambda: job(3)), (\"b\", lambda: job(1))])[\"now\"]   # 3, not 4: the sleeps overlap\n```",
+  "starter": "def run_all(tasks):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef job(delay, value=None):\n    yield (\"sleep\", delay)\n    return delay if value is None else value\nout = run_all([(\"a\", lambda: job(3)), (\"b\", lambda: job(1)), (\"c\", lambda: job(2))])",
+    "assert out[\"results\"] == {\"a\": 3, \"b\": 1, \"c\": 2} and out[\"errors\"] == {}",
+    "assert out[\"finished\"] == [(\"b\", 1), (\"c\", 2), (\"a\", 3)] and out[\"now\"] == 3",
+    "def chain():\n    yield (\"sleep\", 1)\n    yield (\"sleep\", 2)\n    yield (\"sleep\", 0.5)\n    return \"chained\"\nout = run_all([(\"x\", chain), (\"y\", lambda: job(2))])",
+    "assert out[\"finished\"] == [(\"y\", 2), (\"x\", 3.5)] and out[\"now\"] == 3.5 and out[\"results\"][\"x\"] == \"chained\"",
+    "out = run_all([(\"p\", lambda: job(1)), (\"q\", lambda: job(1)), (\"r\", lambda: job(1))])",
+    "assert [name for name, _ in out[\"finished\"]] == [\"p\", \"q\", \"r\"] and out[\"now\"] == 1",
+    "out = run_all([(\"slow\", lambda: job(2)), (\"first\", lambda: job(1)), (\"second\", lambda: job(1))])",
+    "assert [name for name, _ in out[\"finished\"]] == [\"first\", \"second\", \"slow\"]",
+    "log = []\ndef talker(name, count):\n    for i in range(count):\n        log.append(name + str(i))\n        yield (\"sleep\", 0)\n    return name\nout = run_all([(\"a\", lambda: talker(\"a\", 2)), (\"b\", lambda: talker(\"b\", 2))])",
+    "assert log == [\"a0\", \"b0\", \"a1\", \"b1\"] and out[\"now\"] == 0 and out[\"results\"] == {\"a\": \"a\", \"b\": \"b\"}",
+    "log = []\ndef sleeper(name, first, second):\n    log.append(name + \" start\")\n    yield (\"sleep\", first)\n    log.append(name + \" middle\")\n    yield (\"sleep\", second)\n    log.append(name + \" end\")\nrun_all([(\"a\", lambda: sleeper(\"a\", 2, 1)), (\"b\", lambda: sleeper(\"b\", 1, 1)), (\"c\", lambda: sleeper(\"c\", 1, 2))])",
+    "assert log == [\"a start\", \"b start\", \"c start\", \"b middle\", \"c middle\", \"a middle\", \"b end\", \"c end\", \"a end\"]",
+    "def failing():\n    yield (\"sleep\", 1)\n    raise KeyError(\"lost\")\nboom = ValueError(\"boom\")\ndef failing_now():\n    raise boom\n    yield\nout = run_all([(\"ok\", lambda: job(2)), (\"bad\", failing), (\"early\", failing_now)])",
+    "assert out[\"results\"] == {\"ok\": 2} and set(out[\"errors\"]) == {\"bad\", \"early\"}",
+    "assert out[\"errors\"][\"early\"] is boom and type(out[\"errors\"][\"bad\"]) is KeyError",
+    "assert out[\"finished\"] == [(\"early\", 0), (\"bad\", 1), (\"ok\", 2)] and out[\"now\"] == 2",
+    "def instant():\n    return \"now\"\n    yield",
+    "assert run_all([(\"i\", instant)]) == {\"results\": {\"i\": \"now\"}, \"errors\": {}, \"finished\": [(\"i\", 0)], \"now\": 0}",
+    "assert run_all([]) == {\"results\": {}, \"errors\": {}, \"finished\": [], \"now\": 0}",
+    "def bad_yield(value):\n    def make():\n        yield value\n    return make\nfor value in (5, None, (\"wait\", 1), (\"sleep\",), (\"sleep\", -1), (\"sleep\", \"1\"), (\"sleep\", True), (\"sleep\", None)):\n    assert raises(ValueError, run_all, [(\"t\", bad_yield(value))]), value",
+    "assert raises(ValueError, run_all, [(\"t\", instant), (\"t\", instant)])"
+  ],
+  "hints": [
+    "Use `heapq` with entries `(wake_time, sequence_number, name)`; the sequence number breaks ties.",
+    "Resume with `next(gen)`: a `yield` gives you the request, `StopIteration.value` is the result.",
+    "Every task starts with wake time 0, in list order."
+  ],
+  "solution": "import heapq\n\n\ndef run_all(tasks):\n    names = [name for name, _ in tasks]\n    if len(set(names)) != len(names):\n        raise ValueError(\"task names must be unique\")\n    gens = {name: make() for name, make in tasks}\n    results, errors, finished = {}, {}, []\n    queue = []\n    seq = 0\n    for name in names:\n        heapq.heappush(queue, (0, seq, name))\n        seq += 1\n    now = 0\n    while queue:\n        now, _, name = heapq.heappop(queue)\n        try:\n            op = next(gens[name])\n        except StopIteration as stop:\n            results[name] = stop.value\n            finished.append((name, now))\n            continue\n        except Exception as error:\n            errors[name] = error\n            finished.append((name, now))\n            continue\n        if type(op) is not tuple or len(op) != 2 or op[0] != \"sleep\" or isinstance(op[1], bool) or not isinstance(op[1], (int, float)) or op[1] < 0:\n            raise ValueError(\"a task may only yield ('sleep', seconds)\")\n        heapq.heappush(queue, (now + op[1], seq, name))\n        seq += 1\n    return {\"results\": results, \"errors\": errors, \"finished\": finished, \"now\": now}\n",
+  "explanation": "An event loop is a priority queue of \"who wakes when\" plus a loop that resumes one generator at a time. That is why a sleeping task costs nothing: it is just an entry in the heap. Three sleeps of 3, 1 and 2 take 3 seconds in total because the loop keeps all of them in the queue at once. The sequence number makes ties fair and the run reproducible. A task that raises only ends itself, as in `asyncio.gather(..., return_exceptions=True)`. Because there is one thread and a task only gives up control at `yield`, a task that never yields blocks every other one, which is the lecture's warning about blocking calls."
+}

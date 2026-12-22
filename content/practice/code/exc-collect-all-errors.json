@@ -1,0 +1,43 @@
+{
+  "title": "Exceptions: Run Everything, Report Every Failure",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/12-exceptions-done-right/README.md",
+  "description": "Run a list of tasks even when some fail, then raise one AggregateError that lists every failure by position, while Ctrl+C and sys.exit still stop everything at once.",
+  "related": [
+    {
+      "slug": "python-custom-exceptions-and-retry",
+      "why": "Your own exception type that carries data."
+    },
+    {
+      "slug": "sum-valid-numbers",
+      "why": "Keep going past bad items, then report."
+    }
+  ],
+  "statement": "Write `AggregateError` and `run_all(tasks)`.\n\n`run_all` takes an iterable of zero-argument callables.\n\n- If any item is not callable, raise `TypeError` **before running anything**.\n- Otherwise run the tasks in order. A task that raises an `Exception` does **not** stop the others.\n- If every task succeeded, return the list of their results, in order.\n- If some failed, raise `AggregateError` **after all tasks ran**. It is a subclass of `Exception`, has `errors` (a list of `(index, exception)` pairs in order) and a message such as `\"2 of 3 tasks failed\"`. Its `__cause__` is the **first** error.\n- A `BaseException` that is not an `Exception` (`KeyboardInterrupt`, `SystemExit`) is **not** collected: it propagates at once and the remaining tasks do not run.\n\n**Example**\n\n```python\nrun_all([lambda: 1, lambda: 1 / 0, lambda: 3])\n# AggregateError: 1 of 3 tasks failed   (errors == [(1, ZeroDivisionError(...))])\n```",
+  "starter": "class AggregateError(Exception):\n    ...\n\n\ndef run_all(tasks):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert run_all([]) == []",
+    "assert run_all([lambda: 1, lambda: \"two\", lambda: None]) == [1, \"two\", None]",
+    "assert run_all(iter([lambda: 5])) == [5]",
+    "ran = []\ndef ok(name):\n    def task():\n        ran.append(name)\n        return name\n    return task\ndef bad(name, error):\n    def task():\n        ran.append(name)\n        raise error\n    return task\nfirst, second = ZeroDivisionError(\"z\"), KeyError(\"k\")\ntry:\n    run_all([ok(\"a\"), bad(\"b\", first), ok(\"c\"), bad(\"d\", second)])\nexcept AggregateError as error:\n    assert isinstance(error, Exception)\n    assert error.errors == [(1, first), (3, second)]\n    assert error.errors[0][1] is first\n    assert str(error) == \"2 of 4 tasks failed\"\n    assert error.__cause__ is first\nelse:\n    raise AssertionError(\"failures must be reported\")",
+    "assert ran == [\"a\", \"b\", \"c\", \"d\"]",
+    "try:\n    run_all([bad(\"only\", ValueError(\"v\"))])\nexcept AggregateError as error:\n    assert str(error) == \"1 of 1 tasks failed\" and len(error.errors) == 1 and error.errors[0][0] == 0\nelse:\n    raise AssertionError(\"one failure is still reported\")\nran.clear()\ntry:\n    run_all([ok(\"a\"), bad(\"stop\", KeyboardInterrupt()), ok(\"never\")])\nexcept KeyboardInterrupt:\n    pass\nelse:\n    raise AssertionError(\"Ctrl+C must stop the run\")",
+    "assert ran == [\"a\", \"stop\"]",
+    "ran.clear()",
+    "assert raises(SystemExit, run_all, [bad(\"exit\", SystemExit(1)), ok(\"never\")]) and ran == [\"exit\"]",
+    "ran.clear()",
+    "assert raises(TypeError, run_all, [ok(\"a\"), 5]) and ran == []",
+    "assert raises(TypeError, run_all, [None])",
+    "assert raises(TypeError, run_all, 5)",
+    "assert issubclass(AggregateError, Exception)"
+  ],
+  "hints": [
+    "Convert `tasks` to a list first, so you can check all of them and count them.",
+    "Catch `Exception` inside the loop, store `(index, error)` and continue.",
+    "After the loop, `raise AggregateError(...) from errors[0][1]` when `errors` is not empty."
+  ],
+  "solution": "class AggregateError(Exception):\n    def __init__(self, errors, total):\n        super().__init__(f\"{len(errors)} of {total} tasks failed\")\n        self.errors = errors\n\n\ndef run_all(tasks):\n    tasks = list(tasks)\n    if not all(callable(task) for task in tasks):\n        raise TypeError(\"every task must be callable\")\n    results = []\n    errors = []\n    for index, task in enumerate(tasks):\n        try:\n            results.append(task())\n        except Exception as error:\n            errors.append((index, error))\n    if errors:\n        raise AggregateError(errors, len(tasks)) from errors[0][1]\n    return results\n",
+  "explanation": "One failing task should not hide the others, so each `Exception` is stored with its position and the loop goes on. The error is raised once, at the end, and carries all of them. `except Exception` leaves `KeyboardInterrupt` and `SystemExit` alone on purpose: those mean \"stop now\", not \"this task failed\". Checking every task up front means a typo in the list does not leave half the work done. Python 3.11 has `ExceptionGroup` for the same job."
+}

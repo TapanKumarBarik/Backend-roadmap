@@ -1,17 +1,9 @@
-# Lesson 12: Exceptions Done Right
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 12 of 20**
 
-> **Prerequisites:** [Lesson 11: Context Managers](../11-context-managers/README.md) · [Refresher: Errors, files and modules](../../../learn/00-python-refresher/07-errors-files-and-modules/README.md)  
-> **Reading time:** ~22 minutes  
-> **Audience:** Candidates asked about `try/except/else/finally`, `raise ... from`, custom exceptions, EAFP vs LBYL, or "what's wrong with `except Exception: pass`?"
+# 27.12 · Exceptions Done Right
 
-> [!NOTE]
-> **In one line:** Raise **specific** exceptions at the point of failure, catch only what you can **handle**, translate low-level errors into domain errors with `raise NewError(...) from err` (so the cause is kept), and let everything else propagate to one boundary that logs and responds.
-
-> [!TIP]
-> **Golden rule:** Never `except:` or `except Exception: pass` in business code. Each `except` clause should answer: *what do I do about this here that the caller can't?* If the answer is "nothing", don't catch it.
-
-> [!TIP]
-> **Try it:** Run the section 3 file — it prints `__cause__` for the translated errors and `__context__` vs `__cause__` for an implicit chain — then run the [exceptions lab](#try-it--exceptions-lab-runnable) below (14 asserted probes, including a deterministic EAFP-vs-LBYL race). The section 3 code needs Python 3.11+ (`except*`, `add_note`). Then design the exception tree for your own service in [LLD Studio](/tools/lld-studio/): one base `AppError`, a few domain subclasses, and a single boundary handler.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.12 · 22 minutes** · Prerequisites: [Lesson 11: Context Managers](../11-context-managers/README.md) · [Refresher: Errors, files and modules](../../../learn/00-python-refresher/07-errors-files-and-modules/README.md) · [27.11 · Context Managers and `with`](../11-context-managers/README.md).
 
 > [!sixty]
 > 1. `finally` always runs; `else` runs only if nothing was raised.
@@ -20,7 +12,21 @@
 > 4. Define your own exception classes for your domain.
 > 5. Do not use exceptions for ordinary control flow in hot paths; check first or use `dict.get`.
 
----
+## Roadmap
+
+Raise **specific** exceptions at the point of failure, catch only what you can **handle**, translate low-level errors into domain errors with `raise NewError(...) from err` (so the cause is kept), and let everything else propagate to one boundary that logs and responds.
+
+After this lecture you will be able to:
+
+- say which `except` clause runs and in what order
+- raise a domain error with `raise ... from err`
+- tell `__cause__` from `__context__`
+- explain why `except Exception: pass` is wrong
+- choose between EAFP and LBYL
+
+> [!key] Never `except:` or `except Exception: pass` in business code. Each `except` clause should answer: *what do I do about this here that the caller can't?* If the answer is "nothing", don't catch it.
+
+> [!tip] **Try it:** Run the section 3 file — it prints `__cause__` for the translated errors and `__context__` vs `__cause__` for an implicit chain — then run the [exceptions lab](#try-it--exceptions-lab-runnable) below (14 asserted probes, including a deterministic EAFP-vs-LBYL race). The section 3 code needs Python 3.11+ (`except*`, `add_note`). Then design the exception tree for your own service in [LLD Studio](/tools/lld-studio/): one base `AppError`, a few domain subclasses, and a single boundary handler.
 
 ## A puzzle: the finally that beat the return
 
@@ -544,7 +550,7 @@ exceptions lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "I raise specific exceptions where the failure happens and catch only what I can meaningfully handle. In `try/except/else/finally`, `else` runs only on success and `finally` always runs for cleanup — though for resources I prefer `with`. When a low-level error crosses a layer, I translate it into a domain exception with `raise PaymentError(...) from err` so the original stays in `__cause__`; implicit chaining sets `__context__`, and `from None` hides it. I'd define one base `AppError` with a few domain subclasses carrying structured fields, and map them to HTTP status codes in a single boundary handler — anything unexpected becomes a 500 and gets logged with the traceback once. I avoid bare `except` and `except Exception: pass`. Pythonic style is EAFP — try the operation and handle the failure — because checks are racy, but I use LBYL when failure is common and the check is cheap."
 
@@ -624,7 +630,7 @@ Python 3.11 feature to raise several unrelated exceptions at once (used by `asyn
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 try:        risky                    except Specific as e:  handle/translate
@@ -641,7 +647,13 @@ Never       except: pass | return in finally | parse str(err) | log+raise at eve
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Exceptions: Translate Low-Level Errors into Domain Errors](/practice/code/exc-error-translator/):** translate low-level errors into domain errors with raise-from.
+- **[Exceptions: Run Everything, Report Every Failure](/practice/code/exc-collect-all-errors/):** run every task and report every failure at once.
+- **[Exceptions: Retry Only What Is Worth Retrying](/practice/code/exc-retry-with-backoff/):** retry only what is worth retrying, then give up with the cause.
+
+More practice on the same ideas:
 
 - **[Custom Exception Hierarchy & Classifier](/practice/code/python-custom-exceptions-and-retry/):** your own exceptions and retry rules.
 - **[Whole Number or Default](/practice/code/to-int-or-default/):** convert safely.
@@ -650,9 +662,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: exceptions done right](/practice/quiz/python-interview-exceptions/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say which `except` clause runs and in what order
+> - I can raise a domain error with `raise ... from err`
+> - I can tell `__cause__` from `__context__`
+> - I can explain why `except Exception: pass` is wrong
+> - I can choose between EAFP and LBYL
+
+## Go deeper on the site
+
+- [27.11 · Context Managers and `with`](../11-context-managers/README.md): the previous lecture
+- [27.13 · Memory, Garbage Collection and Performance](../13-memory-garbage-collection-and-performance/README.md): the next lecture
+- [Python interview: exceptions done right](/practice/quiz/python-interview-exceptions/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -660,4 +684,6 @@ For more practice, take the full quiz set [Python interview: exceptions done rig
 - [Built-in exceptions](https://docs.python.org/3/library/exceptions.html)
 - [PEP 654: Exception Groups and `except*`](https://peps.python.org/pep-0654/)
 
-Previous: [Context Managers and with](../11-context-managers/README.md) · Next: [Memory, Garbage Collection and Performance](../13-memory-garbage-collection-and-performance/README.md)
+## Next
+
+**[27.13 · Memory, Garbage Collection and Performance](../13-memory-garbage-collection-and-performance/README.md)**: how Python frees memory and how to find a leak.

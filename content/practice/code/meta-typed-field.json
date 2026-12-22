@@ -1,0 +1,65 @@
+{
+  "title": "Descriptors: A Validating Field with __set_name__",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/16-metaclasses-descriptors-and-property/README.md",
+  "description": "Write one descriptor class that checks type and range on assignment, keeps each instance's value on the instance itself, and learns its own attribute name from the class body.",
+  "related": [
+    {
+      "slug": "strict-percentage",
+      "why": "The same idea with a property."
+    },
+    {
+      "slug": "oop-wallet-encapsulation",
+      "why": "Guarding state behind attribute access."
+    }
+  ],
+  "statement": "Write the descriptor class `Typed(kind, minimum=None, maximum=None)`, used like this:\n\n```python\nclass Person:\n    name = Typed(str)\n    age = Typed(int, minimum=0, maximum=150)\n```\n\n- `kind` must be a class, else `TypeError` when the descriptor is created. `minimum` and `maximum` are optional bounds for numbers.\n- The descriptor learns its attribute name in `__set_name__`. The value of each instance is stored **on that instance** (not on the descriptor), so two instances never share a value.\n- Reading from the **class** (`Person.age`) returns the descriptor itself. Reading from an instance returns its value, or raises `AttributeError` if nothing was assigned yet.\n- Assigning checks the value:\n  - not an instance of `kind` raises `TypeError` with the message `\"age must be int\"` (the attribute name and `kind.__name__`);\n  - a `bool` is **not** accepted where `kind` is `int` or `float` (`TypeError`);\n  - below `minimum` raises `ValueError(\"age must be >= 0\")`; above `maximum` raises `ValueError(\"age must be <= 150\")`.\n  - a rejected assignment leaves the old value untouched.\n- `del person.age` removes the value (so reading raises `AttributeError` again); deleting a value that is not set raises `AttributeError`.\n- The same descriptor class can be used for several attributes of one class, each with its own name.",
+  "starter": "class Typed:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Person:\n    name = Typed(str)\n    age = Typed(int, minimum=0, maximum=150)\n    score = Typed(float, minimum=0.5)\np = Person()\np.name = \"Ada\"\np.age = 36",
+    "assert p.name == \"Ada\" and p.age == 36",
+    "assert isinstance(Person.age, Typed) and isinstance(Person.name, Typed) and Person.age is not Person.name",
+    "q = Person()\nq.age = 5",
+    "assert p.age == 36 and q.age == 5",
+    "assert raises(AttributeError, lambda: q.name)",
+    "for bad in (\"36\", 3.5, None, [1], True, False):\n    assert raises(TypeError, setattr, p, \"age\", bad), bad",
+    "assert p.age == 36",
+    "try:\n    p.age = \"x\"\nexcept TypeError as error:\n    assert str(error) == \"age must be int\"\ntry:\n    p.name = 5\nexcept TypeError as error:\n    assert str(error) == \"name must be str\"\ntry:\n    p.age = -1\nexcept ValueError as error:\n    assert str(error) == \"age must be >= 0\"\ntry:\n    p.age = 151\nexcept ValueError as error:\n    assert str(error) == \"age must be <= 150\"",
+    "assert p.age == 36",
+    "p.age = 0",
+    "assert p.age == 0",
+    "p.age = 150",
+    "assert p.age == 150",
+    "assert raises(TypeError, setattr, p, \"score\", 1)",
+    "assert raises(TypeError, setattr, p, \"score\", True)",
+    "assert raises(ValueError, setattr, p, \"score\", 0.25)",
+    "p.score = 0.5",
+    "assert p.score == 0.5",
+    "assert \"age\" in p.__dict__ and p.__dict__[\"age\"] == 150",
+    "del p.age",
+    "assert raises(AttributeError, lambda: p.age) and \"age\" not in p.__dict__",
+    "assert raises(AttributeError, delattr, p, \"age\")",
+    "p.age = 7",
+    "assert p.age == 7",
+    "assert q.age == 5",
+    "class Flags:\n    on = Typed(bool)\n    items = Typed(list)\nf = Flags()\nf.on = True\nf.items = [1]",
+    "assert f.on is True and f.items == [1]",
+    "assert raises(TypeError, setattr, f, \"on\", 1)",
+    "assert raises(TypeError, setattr, f, \"items\", (1,))",
+    "class Child(Person):\n    pass\nc = Child()\nc.age = 9",
+    "assert c.age == 9 and raises(TypeError, setattr, c, \"age\", \"9\")",
+    "class Shout(str):\n    pass\np.name = Shout(\"ADA\")",
+    "assert p.name == \"ADA\"",
+    "assert raises(TypeError, Typed, \"int\")",
+    "assert raises(TypeError, Typed, None)",
+    "assert raises(TypeError, Typed, 5)"
+  ],
+  "hints": [
+    "Implement `__set_name__`, `__get__`, `__set__` and `__delete__`. Keep the value in `instance.__dict__[self.name]`.",
+    "`isinstance(True, int)` is `True`, so test for `bool` explicitly.",
+    "Run all checks before writing the value."
+  ],
+  "solution": "class Typed:\n    def __init__(self, kind, minimum=None, maximum=None):\n        if not isinstance(kind, type):\n            raise TypeError(\"kind must be a class\")\n        self.kind = kind\n        self.minimum = minimum\n        self.maximum = maximum\n        self.name = None\n\n    def __set_name__(self, owner, name):\n        self.name = name\n\n    def __get__(self, instance, owner=None):\n        if instance is None:\n            return self\n        try:\n            return instance.__dict__[self.name]\n        except KeyError:\n            raise AttributeError(f\"{self.name} is not set\") from None\n\n    def __set__(self, instance, value):\n        if not isinstance(value, self.kind) or (isinstance(value, bool) and self.kind in (int, float)):\n            raise TypeError(f\"{self.name} must be {self.kind.__name__}\")\n        if self.minimum is not None and value < self.minimum:\n            raise ValueError(f\"{self.name} must be >= {self.minimum}\")\n        if self.maximum is not None and value > self.maximum:\n            raise ValueError(f\"{self.name} must be <= {self.maximum}\")\n        instance.__dict__[self.name] = value\n\n    def __delete__(self, instance):\n        try:\n            del instance.__dict__[self.name]\n        except KeyError:\n            raise AttributeError(f\"{self.name} is not set\") from None\n",
+  "explanation": "A class that defines `__set__` (or `__delete__`) is a **data descriptor**: it wins over the instance `__dict__`, so storing the value in `instance.__dict__[name]` is safe and keeps every instance's value on the instance. `__set_name__` (Python 3.6+) is called when the class body finishes, which is how the descriptor learns that it was called `age` without being told twice. Returning `self` when `instance is None` is what lets `Person.age` show the descriptor, as `property` does. Validation happens before the store, so a rejected value cannot damage the old one."
+}

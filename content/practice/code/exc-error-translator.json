@@ -1,0 +1,51 @@
+{
+  "title": "Exceptions: Translate Low-Level Errors into Domain Errors",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/12-exceptions-done-right/README.md",
+  "description": "Write a decorator that turns chosen low-level exceptions into domain exceptions with raise-from, picks the most specific rule, and leaves everything else alone.",
+  "related": [
+    {
+      "slug": "python-custom-exceptions-and-retry",
+      "why": "A hierarchy of your own exceptions."
+    },
+    {
+      "slug": "to-int-or-default",
+      "why": "Deciding what to catch and what to let through."
+    }
+  ],
+  "statement": "Write `translating(mapping)`, a decorator factory.\n\n`mapping` is a `dict` from low-level exception classes to domain exception classes (both subclasses of `Exception`); anything else raises `TypeError`. The decorator also raises `TypeError` if it is applied to something that is not callable.\n\nThe wrapped function behaves like the original (same return value, arguments, `__name__`), except when it raises an `Exception`:\n\n- Look for the **most specific** rule: walk `type(error).__mro__` from the class itself upwards and use the first class that is a key of `mapping`. The order of keys in the dict does not matter.\n- Raise `mapping[cls](str(error))` **from the original error**, so `__cause__` is the original exception.\n- If no class matches, the original exception propagates **unchanged** (the same object).\n- Exceptions that are not `Exception` subclasses (`KeyboardInterrupt`, `SystemExit`) always pass through.\n\n**Example**\n\n```python\n@translating({OSError: StorageError, FileNotFoundError: MissingFile})\ndef read(path): ...\n# FileNotFoundError becomes MissingFile (not StorageError); PermissionError becomes StorageError\n```",
+  "starter": "def translating(mapping):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass StorageError(Exception):\n    pass\nclass MissingFile(Exception):\n    pass\nclass BadKey(Exception):\n    pass\nRULES = {OSError: StorageError, FileNotFoundError: MissingFile, LookupError: BadKey}\n@translating(RULES)\ndef op(exc=None, *, value=\"ok\"):\n    \"\"\"Do something.\"\"\"\n    if exc is not None:\n        raise exc\n    return value",
+    "assert op() == \"ok\" and op(value=5) == 5",
+    "assert op.__name__ == \"op\" and op.__doc__ == \"Do something.\"",
+    "try:\n    op(FileNotFoundError(\"a.txt\"))\nexcept MissingFile as error:\n    assert str(error) == \"a.txt\"\n    assert type(error.__cause__) is FileNotFoundError\n    assert error.__suppress_context__ is True\nelse:\n    raise AssertionError(\"FileNotFoundError must become MissingFile\")\ntry:\n    op(PermissionError(\"denied\"))\nexcept StorageError as error:\n    assert str(error) == \"denied\" and type(error.__cause__) is PermissionError\nelse:\n    raise AssertionError(\"PermissionError must become StorageError\")\ntry:\n    op(KeyError(\"k\"))\nexcept BadKey as error:\n    assert type(error.__cause__) is KeyError\nelse:\n    raise AssertionError(\"KeyError must become BadKey\")\ntry:\n    op(IndexError(\"i\"))\nexcept BadKey as error:\n    assert type(error.__cause__) is IndexError\nelse:\n    raise AssertionError(\"IndexError must become BadKey\")\nother = ValueError(\"untouched\")\ntry:\n    op(other)\nexcept ValueError as error:\n    assert error is other and error.__cause__ is None\nelse:\n    raise AssertionError(\"ValueError must propagate\")",
+    "assert raises(KeyboardInterrupt, op, KeyboardInterrupt())",
+    "assert raises(SystemExit, op, SystemExit(3))",
+    "reverse = {FileNotFoundError: MissingFile, OSError: StorageError}\n@translating(reverse)\ndef op2(exc):\n    raise exc",
+    "assert raises(MissingFile, op2, FileNotFoundError(\"x\")) and raises(StorageError, op2, IsADirectoryError(\"y\"))",
+    "@translating({})\ndef nothing(exc):\n    raise exc",
+    "assert raises(ValueError, nothing, ValueError(\"v\"))",
+    "@translating({ValueError: BadKey})\ndef sub(exc):\n    raise exc\nclass MyValue(ValueError):\n    pass",
+    "assert raises(BadKey, sub, MyValue(\"m\"))",
+    "domain = StorageError(\"already domain\")\ntry:\n    sub(domain)\nexcept StorageError as error:\n    assert error is domain\n@translating({ZeroDivisionError: BadKey})\ndef divide(a, b):\n    return a / b",
+    "assert divide(6, 3) == 2.0 and raises(BadKey, divide, 1, 0)",
+    "assert raises(TypeError, translating, [(OSError, StorageError)])",
+    "assert raises(TypeError, translating, None)",
+    "assert raises(TypeError, translating, {\"OSError\": StorageError})",
+    "assert raises(TypeError, translating, {OSError: \"StorageError\"})",
+    "assert raises(TypeError, translating, {int: StorageError})",
+    "assert raises(TypeError, translating, {KeyboardInterrupt: StorageError})",
+    "assert raises(TypeError, translating, {OSError: KeyboardInterrupt})",
+    "assert raises(TypeError, translating, {OSError: int})",
+    "assert raises(TypeError, translating({OSError: StorageError}), 5)"
+  ],
+  "hints": [
+    "Catch `Exception` (not a bare `except`), then look at `type(error).__mro__`.",
+    "`raise Domain(str(error)) from error` sets `__cause__`.",
+    "A bare `raise` at the end re-raises the original unchanged; use `functools.wraps` on the wrapper."
+  ],
+  "solution": "import functools\n\n\ndef _is_error_class(value):\n    return isinstance(value, type) and issubclass(value, Exception)\n\n\ndef translating(mapping):\n    if type(mapping) is not dict or not all(_is_error_class(k) and _is_error_class(v) for k, v in mapping.items()):\n        raise TypeError(\"mapping must be a dict from exception classes to exception classes\")\n\n    def decorator(fn):\n        if not callable(fn):\n            raise TypeError(\"translating decorates a callable\")\n\n        @functools.wraps(fn)\n        def wrapper(*args, **kwargs):\n            try:\n                return fn(*args, **kwargs)\n            except Exception as error:\n                for cls in type(error).__mro__:\n                    if cls in mapping:\n                        raise mapping[cls](str(error)) from error\n                raise\n        return wrapper\n    return decorator\n",
+  "explanation": "`raise New(...) from error` keeps the low-level error as `__cause__`, so a log shows both the domain error the caller handles and the real reason. Choosing the rule by walking the MRO makes the most specific class win whatever the order of the dict. The `except Exception` clause is deliberately not `except BaseException`: Ctrl+C and `sys.exit()` must never be turned into a domain error. Errors with no rule are re-raised with a bare `raise`, which keeps the same object and traceback."
+}

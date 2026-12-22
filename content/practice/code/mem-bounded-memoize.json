@@ -1,0 +1,69 @@
+{
+  "title": "Memory: Memoize Without a Leak",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/13-memory-garbage-collection-and-performance/README.md",
+  "description": "Write a memoize decorator whose cache has a size limit and drops the least recently used result, so caching a slow function cannot grow without bound.",
+  "related": [
+    {
+      "slug": "lld-lru-cache",
+      "why": "The same eviction rule as a class."
+    },
+    {
+      "slug": "weighted-lru-cache",
+      "why": "Bounding a cache by weight instead of count."
+    }
+  ],
+  "statement": "Write `memoize(maxsize)`, a decorator factory.\n\n- `maxsize` must be an `int` of at least 1 (a `bool` is not accepted), otherwise `ValueError`.\n- The decorated function returns the cached result when it is called again with the **same arguments**. The key is the positional arguments plus the keyword arguments **in any order** (`f(a=1, b=2)` and `f(b=2, a=1)` share an entry). `f(1)` and `f(a=1)` are different keys. An unhashable argument raises `TypeError` (and does not change the cache).\n- At most `maxsize` results are kept. When a new result would exceed it, drop the **least recently used** one. A cache hit counts as a use. A result of `None` is a valid cached value.\n- If the function raises, the error propagates and nothing is cached.\n- The wrapper keeps the `__name__` of the function and has `cache_info()` returning a dict `{\"hits\": h, \"misses\": m, \"size\": s, \"maxsize\": maxsize}` and `cache_clear()` which empties the cache and resets the counters. A call that raises counts as a miss.\n\n**Example**\n\n```python\n@memoize(2)\ndef square(n): return n * n\nsquare(1); square(2); square(1); square(3)   # 2 was the least recently used, so it is dropped\n```",
+  "starter": "def memoize(maxsize):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\n@memoize(2)\ndef square(n):\n    \"\"\"Square it.\"\"\"\n    calls.append(n)\n    return n * n",
+    "assert square.__name__ == \"square\" and square.__doc__ == \"Square it.\"",
+    "assert square.cache_info() == {\"hits\": 0, \"misses\": 0, \"size\": 0, \"maxsize\": 2}",
+    "assert square(3) == 9 and square(3) == 9 and calls == [3]",
+    "assert square.cache_info() == {\"hits\": 1, \"misses\": 1, \"size\": 1, \"maxsize\": 2}",
+    "assert square(4) == 16 and square(5) == 25 and calls == [3, 4, 5]",
+    "assert square.cache_info()[\"size\"] == 2",
+    "assert square(3) == 9 and calls == [3, 4, 5, 3]",
+    "calls.clear()\nsquare.cache_clear()",
+    "assert square.cache_info() == {\"hits\": 0, \"misses\": 0, \"size\": 0, \"maxsize\": 2}",
+    "square(1)\nsquare(2)\nsquare(1)\nsquare(3)",
+    "assert calls == [1, 2, 3]",
+    "square(1)",
+    "assert calls == [1, 2, 3]",
+    "square(2)",
+    "assert calls == [1, 2, 3, 2]",
+    "calls.clear()\nsquare.cache_clear()\nsquare(1)\nsquare(2)\nsquare(2)\nsquare(3)\nsquare(1)",
+    "assert calls == [1, 2, 3, 1]",
+    "log = []\n@memoize(3)\ndef add(a, b=0, *, c=0):\n    log.append((a, b, c))\n    return a + b + c",
+    "assert add(1, 2, c=3) == 6 and add(1, 2, c=3) == 6 and log == [(1, 2, 3)]",
+    "assert add(1, b=2, c=3) == 6 and len(log) == 2",
+    "assert add(1, c=3, b=2) == 6 and len(log) == 2",
+    "assert add(a=1) == 1 and add(1) == 1 and len(log) == 4",
+    "@memoize(2)\ndef nothing():\n    log.append(\"nothing\")",
+    "assert nothing() is None and nothing() is None and log.count(\"nothing\") == 1",
+    "info = nothing.cache_info()",
+    "assert info[\"hits\"] == 1 and info[\"misses\"] == 1 and info[\"size\"] == 1",
+    "state = {\"fail\": True}\n@memoize(2)\ndef flaky(n):\n    if state[\"fail\"]:\n        raise ValueError(\"not yet\")\n    return n * 2",
+    "assert raises(ValueError, flaky, 1)",
+    "assert flaky.cache_info() == {\"hits\": 0, \"misses\": 1, \"size\": 0, \"maxsize\": 2}",
+    "state[\"fail\"] = False",
+    "assert flaky(1) == 2 and flaky.cache_info()[\"size\"] == 1",
+    "@memoize(2)\ndef ident(x):\n    return x",
+    "assert raises(TypeError, ident, [1])",
+    "assert raises(TypeError, lambda: ident(x={\"a\": 1}))",
+    "assert ident.cache_info()[\"size\"] == 0",
+    "@memoize(1)\ndef one(n):\n    return n\none(1)\none(2)",
+    "assert one.cache_info()[\"size\"] == 1",
+    "other = memoize(2)(lambda n: n)",
+    "assert other(1) == 1 and other.cache_info()[\"misses\"] == 1",
+    "for bad in (0, -3, 1.5, \"2\", None, True):\n    assert raises(ValueError, memoize, bad), bad"
+  ],
+  "hints": [
+    "Use an `OrderedDict`: `move_to_end(key)` on a hit and `popitem(last=False)` to evict.",
+    "Build the key as `(args, tuple(sorted(kwargs.items())))`.",
+    "Check `key in cache` instead of testing the value, so a cached `None` still counts as a hit."
+  ],
+  "solution": "import functools\nfrom collections import OrderedDict\n\n\ndef memoize(maxsize):\n    if type(maxsize) is not int or maxsize < 1:\n        raise ValueError(\"maxsize must be an int of at least 1\")\n\n    def decorator(fn):\n        cache = OrderedDict()\n        stats = {\"hits\": 0, \"misses\": 0}\n\n        @functools.wraps(fn)\n        def wrapper(*args, **kwargs):\n            key = (args, tuple(sorted(kwargs.items())))\n            hash(key)\n            if key in cache:\n                cache.move_to_end(key)\n                stats[\"hits\"] += 1\n                return cache[key]\n            stats[\"misses\"] += 1\n            result = fn(*args, **kwargs)\n            cache[key] = result\n            if len(cache) > maxsize:\n                cache.popitem(last=False)\n            return result\n\n        def cache_info():\n            return {\"hits\": stats[\"hits\"], \"misses\": stats[\"misses\"], \"size\": len(cache), \"maxsize\": maxsize}\n\n        def cache_clear():\n            cache.clear()\n            stats[\"hits\"] = 0\n            stats[\"misses\"] = 0\n\n        wrapper.cache_info = cache_info\n        wrapper.cache_clear = cache_clear\n        return wrapper\n    return decorator\n",
+  "explanation": "An unbounded cache is the classic Python \"leak\": nothing is lost, every result is still referenced, so it grows forever. Bounding it with least-recently-used eviction trades a recomputation for a ceiling on memory. `OrderedDict` makes that cheap: `move_to_end` on a hit, `popitem(last=False)` to drop the oldest. Sorting the keyword items makes the key independent of argument order, and calling `hash(key)` up front rejects unhashable arguments before the function runs or the counters move."
+}

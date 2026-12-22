@@ -1,0 +1,56 @@
+{
+  "title": "Concurrency: A Round-Robin Scheduler with Locks and Deadlock Detection",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/README.md",
+  "description": "Run generator \"threads\" in turns, give them locks, show how a lost update happens without a lock, and report a deadlock instead of hanging.",
+  "related": [
+    {
+      "slug": "lost-update-interleavings",
+      "why": "The same lost update, listed by hand."
+    },
+    {
+      "slug": "ordered-transfer",
+      "why": "Lock ordering avoids the deadlock this scheduler detects."
+    }
+  ],
+  "statement": "Real threads are not deterministic, so simulate them. A \"thread\" is a generator function; every `yield` is a point where the scheduler may switch to another thread. Code between two yields runs without interruption.\n\nWrite `Deadlock` and `run_threads(threads)`. `threads` is a list of `(name, make)` pairs where `make()` returns the generator; names must be unique, else `ValueError`.\n\nThe scheduler works in **passes**. In a pass it visits the unfinished threads in list order and gives each one **one turn**:\n\n- A thread that is **waiting for a lock** is not resumed. If that lock is free now, the thread takes it (that is its whole turn); otherwise it is skipped.\n- Any other thread is resumed with `next(...)` and runs to its next `yield`. What it yields is the operation:\n  - `None`: just a switch point.\n  - `(\"acquire\", lock)`: if the lock is free the thread owns it now, otherwise the thread starts waiting for it. Locks are not re-entrant: acquiring a lock you hold waits forever.\n  - `(\"release\", lock)`: frees the lock. If the thread does not hold it, raise `RuntimeError`.\n  - anything else: `ValueError`.\n- If the generator finishes during its turn, the thread is done. If it still holds a lock, raise `RuntimeError`.\n\n`run_threads` returns the list of thread names in the order they finished.\n\nIf a whole pass makes **no progress** (every unfinished thread is waiting for a lock that is held), raise `Deadlock`. It is an `Exception` with `waiting`, a dict `{thread name: lock}`, and the message `\"deadlock: A waits for y, B waits for x\"` (threads sorted by name, joined with `\", \"`).\n\n**Example**\n\n```python\ndef worker(shared):\n    value = shared[\"n\"]\n    yield\n    shared[\"n\"] = value + 1\n# two such workers on {\"n\": 0} end with n == 1: one update was lost\n```",
+  "starter": "class Deadlock(Exception):\n    ...\n\n\ndef run_threads(threads):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef unsafe(shared):\n    value = shared[\"n\"]\n    yield\n    shared[\"n\"] = value + 1\nshared = {\"n\": 0}",
+    "assert run_threads([(\"A\", lambda: unsafe(shared)), (\"B\", lambda: unsafe(shared))]) == [\"A\", \"B\"]",
+    "assert shared[\"n\"] == 1",
+    "def safe(shared):\n    yield (\"acquire\", \"L\")\n    value = shared[\"n\"]\n    yield\n    shared[\"n\"] = value + 1\n    yield (\"release\", \"L\")\nshared = {\"n\": 0}",
+    "assert run_threads([(\"A\", lambda: safe(shared)), (\"B\", lambda: safe(shared))]) == [\"A\", \"B\"]",
+    "assert shared[\"n\"] == 2",
+    "shared = {\"n\": 0}\nthreads = [(name, (lambda: safe(shared))) for name in (\"t1\", \"t2\", \"t3\", \"t4\")]",
+    "assert run_threads(threads) == [\"t1\", \"t2\", \"t3\", \"t4\"] and shared[\"n\"] == 4",
+    "log = []\ndef steps(name, count):\n    for i in range(count):\n        log.append(name + str(i))\n        yield",
+    "assert run_threads([(\"A\", lambda: steps(\"a\", 2)), (\"B\", lambda: steps(\"b\", 3))]) == [\"A\", \"B\"]",
+    "assert log == [\"a0\", \"b0\", \"a1\", \"b1\", \"b2\"]",
+    "assert run_threads([(\"A\", lambda: steps(\"a\", 2)), (\"B\", lambda: steps(\"b\", 1))]) == [\"B\", \"A\"]",
+    "log = []\ndef holder():\n    yield (\"acquire\", \"L\")\n    log.append(\"holder has L\")\n    yield\n    log.append(\"holder still has L\")\n    yield\n    yield (\"release\", \"L\")\n    log.append(\"holder released\")\ndef waiter():\n    yield (\"acquire\", \"L\")\n    log.append(\"waiter has L\")\n    yield (\"release\", \"L\")",
+    "assert run_threads([(\"H\", holder), (\"W\", waiter)]) == [\"H\", \"W\"]",
+    "assert log == [\"holder has L\", \"holder still has L\", \"holder released\", \"waiter has L\"]",
+    "def grab(first, second, log, name):\n    yield (\"acquire\", first)\n    yield\n    yield (\"acquire\", second)\n    log.append(name)\n    yield (\"release\", second)\n    yield (\"release\", first)\nlog = []\ntry:\n    run_threads([(\"A\", lambda: grab(\"x\", \"y\", log, \"A\")), (\"B\", lambda: grab(\"y\", \"x\", log, \"B\"))])\nexcept Deadlock as error:\n    assert error.waiting == {\"A\": \"y\", \"B\": \"x\"} and log == []\n    assert str(error) == \"deadlock: A waits for y, B waits for x\"\nelse:\n    raise AssertionError(\"opposite lock order must deadlock\")\nlog = []",
+    "assert run_threads([(\"A\", lambda: grab(\"x\", \"y\", log, \"A\")), (\"B\", lambda: grab(\"x\", \"y\", log, \"B\"))]) == [\"A\", \"B\"] and log == [\"A\", \"B\"]",
+    "def twice():\n    yield (\"acquire\", \"L\")\n    yield (\"acquire\", \"L\")\ntry:\n    run_threads([(\"T\", twice)])\nexcept Deadlock as error:\n    assert error.waiting == {\"T\": \"L\"}\nelse:\n    raise AssertionError(\"a lock is not re-entrant\")\ndef quick():\n    yield\nlog = []\ntry:\n    run_threads([(\"A\", lambda: grab(\"x\", \"y\", log, \"A\")), (\"Q\", quick), (\"B\", lambda: grab(\"y\", \"x\", log, \"B\"))])\nexcept Deadlock as error:\n    assert error.waiting == {\"A\": \"y\", \"B\": \"x\"} and \"Q\" not in error.waiting\nelse:\n    raise AssertionError(\"a deadlock among two threads must be reported\")\ndef finishes_holding():\n    yield (\"acquire\", \"L\")",
+    "assert raises(RuntimeError, run_threads, [(\"X\", finishes_holding)])",
+    "def bad_release():\n    yield (\"release\", \"L\")",
+    "assert raises(RuntimeError, run_threads, [(\"X\", bad_release)])",
+    "def steals():\n    yield (\"release\", \"L\")",
+    "assert raises(RuntimeError, run_threads, [(\"O\", finishes_holding), (\"S\", steals)])",
+    "def odd(op):\n    def make():\n        yield op\n    return make\nfor op in ((\"grab\", \"L\"), \"acquire\", 5, (\"acquire\",)):\n    assert raises(ValueError, run_threads, [(\"X\", odd(op))]), op",
+    "assert raises(ValueError, run_threads, [(\"A\", quick), (\"A\", quick)])",
+    "assert run_threads([]) == []",
+    "def empty():\n    return\n    yield",
+    "assert run_threads([(\"E\", empty), (\"Q\", quick)]) == [\"E\", \"Q\"]"
+  ],
+  "hints": [
+    "Keep three things: who owns each lock, which lock each waiting thread wants, and the list of unfinished threads.",
+    "A pass makes progress if any thread ran, took a lock it was waiting for, or finished.",
+    "Code between two `yield`s is one atomic step, so `next(gen)` is one turn."
+  ],
+  "solution": "class Deadlock(Exception):\n    def __init__(self, waiting):\n        names = \", \".join(f\"{thread} waits for {lock}\" for thread, lock in sorted(waiting.items()))\n        super().__init__(\"deadlock: \" + names)\n        self.waiting = waiting\n\n\ndef run_threads(threads):\n    names = [name for name, _ in threads]\n    if len(set(names)) != len(names):\n        raise ValueError(\"thread names must be unique\")\n    gens = {name: make() for name, make in threads}\n    owner = {}\n    waiting = {}\n    finished = []\n    active = list(names)\n    while active:\n        progress = False\n        for name in list(active):\n            if name in waiting:\n                lock = waiting[name]\n                if lock not in owner:\n                    owner[lock] = name\n                    del waiting[name]\n                    progress = True\n                continue\n            progress = True\n            try:\n                op = next(gens[name])\n            except StopIteration:\n                held = sorted(str(lock) for lock, who in owner.items() if who == name)\n                if held:\n                    raise RuntimeError(f\"{name} finished while holding {held[0]}\")\n                active.remove(name)\n                finished.append(name)\n                continue\n            if op is None:\n                continue\n            if type(op) is not tuple or len(op) != 2 or op[0] not in (\"acquire\", \"release\"):\n                raise ValueError(\"unknown operation\")\n            kind, lock = op\n            if kind == \"acquire\":\n                if lock in owner:\n                    waiting[name] = lock\n                else:\n                    owner[lock] = name\n            else:\n                if owner.get(lock) != name:\n                    raise RuntimeError(f\"{name} does not hold {lock}\")\n                del owner[lock]\n        if not progress:\n            raise Deadlock(dict(waiting))\n    return finished\n",
+  "explanation": "The scheduler is the interpreter's thread switching with the randomness removed. The unlocked workers show the lost update: both read 0, both write 1. The lock makes the read-modify-write one critical section, so the second thread waits until the first releases. A deadlock is simply a pass where every live thread is waiting: with opposite lock order each holds what the other wants. The fix the lecture gives is the same in real code: take locks in one global order."
+}

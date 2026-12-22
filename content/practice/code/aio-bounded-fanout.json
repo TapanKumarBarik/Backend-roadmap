@@ -1,0 +1,60 @@
+{
+  "title": "asyncio: Bounded Fan-Out with a Timeout",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/15-asyncio-in-depth/README.md",
+  "description": "Simulate a Semaphore(limit) around many calls under one overall timeout: at most limit run at once, and when time runs out the running ones time out and the waiting ones are cancelled.",
+  "related": [
+    {
+      "slug": "lld-micro-batcher",
+      "why": "Working through a queue in groups."
+    },
+    {
+      "slug": "lld-job-queue-retries",
+      "why": "Jobs with outcomes and failures."
+    }
+  ],
+  "statement": "Fanning out 100 calls with `asyncio.Semaphore(limit)` and `asyncio.wait_for(..., timeout)` is a favourite question. Simulate it with a virtual clock.\n\nWrite `fan_out(jobs, limit, timeout)`.\n\n- `jobs` is a list of `(name, duration, outcome)`: `name` a unique string, `duration` a number that is not negative (not a `bool`), `outcome` either `(\"ok\", value)` or `(\"error\", message)`. Anything else raises `ValueError`.\n- `limit` is an `int` of at least 1 (not a `bool`): at most `limit` jobs run at the same time. `timeout` is `None` (no limit) or a number greater than 0 (not a `bool`). Otherwise `ValueError`.\n- At time 0 the first `limit` jobs start, in list order. Whenever a running job finishes, the next job in the list starts **at that moment**. If several jobs finish at the same time, they are handled in list order.\n- A job that is running or waiting when the clock reaches `timeout` is cut off. A job whose end time is **at most** `timeout` counts as finished. A job that starts exactly at `timeout` has started: it times out unless its duration is 0.\n- Return `{\"outcomes\": ..., \"elapsed\": ...}`. `outcomes` maps each name to `(\"ok\", value)`, `(\"error\", message)`, `(\"timeout\",)` for a job that had started but did not finish, or `(\"cancelled\",)` for a job that never started. `elapsed` is the time the last job finished, or `timeout` if anything was cut off (`0` with no jobs).\n\n**Example**\n\n```python\nfan_out([(\"a\", 2, (\"ok\", 1)), (\"b\", 2, (\"ok\", 2)), (\"c\", 2, (\"ok\", 3))], 2, None)[\"elapsed\"]   # 4: c waits for a slot\n```",
+  "starter": "def fan_out(jobs, limit, timeout):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef ok(v):\n    return (\"ok\", v)",
+    "assert fan_out([], 3, None) == {\"outcomes\": {}, \"elapsed\": 0}",
+    "jobs = [(\"a\", 2, ok(1)), (\"b\", 2, ok(2)), (\"c\", 2, ok(3))]",
+    "assert fan_out(jobs, 2, None) == {\"outcomes\": {\"a\": ok(1), \"b\": ok(2), \"c\": ok(3)}, \"elapsed\": 4}",
+    "assert fan_out(jobs, 3, None)[\"elapsed\"] == 2",
+    "assert fan_out(jobs, 1, None)[\"elapsed\"] == 6",
+    "assert fan_out(jobs, 10, None)[\"elapsed\"] == 2",
+    "mixed = [(\"a\", 3, ok(\"A\")), (\"b\", 1, ok(\"B\")), (\"c\", 1, (\"error\", \"bad c\")), (\"d\", 4, ok(\"D\"))]",
+    "assert fan_out(mixed, 2, None) == {\"outcomes\": {\"a\": ok(\"A\"), \"b\": ok(\"B\"), \"c\": (\"error\", \"bad c\"), \"d\": ok(\"D\")}, \"elapsed\": 6}",
+    "assert fan_out(mixed, 2, 4)[\"outcomes\"] == {\"a\": ok(\"A\"), \"b\": ok(\"B\"), \"c\": (\"error\", \"bad c\"), \"d\": (\"timeout\",)}",
+    "assert fan_out(mixed, 2, 4)[\"elapsed\"] == 4",
+    "assert fan_out(mixed, 2, 6)[\"elapsed\"] == 6 and fan_out(mixed, 2, 6)[\"outcomes\"][\"d\"] == ok(\"D\")",
+    "assert fan_out(mixed, 2, 5.5)[\"outcomes\"][\"d\"] == (\"timeout\",)",
+    "late = [(\"a\", 5, ok(1)), (\"b\", 5, ok(2)), (\"c\", 1, ok(3)), (\"d\", 1, ok(4))]\nout = fan_out(late, 2, 3)",
+    "assert out == {\"outcomes\": {\"a\": (\"timeout\",), \"b\": (\"timeout\",), \"c\": (\"cancelled\",), \"d\": (\"cancelled\",)}, \"elapsed\": 3}",
+    "tie = [(\"a\", 2, ok(1)), (\"b\", 2, ok(2)), (\"c\", 1, ok(3)), (\"d\", 1, ok(4))]\nout = fan_out(tie, 2, None)",
+    "assert out[\"elapsed\"] == 3 and out[\"outcomes\"][\"c\"] == ok(3)",
+    "assert fan_out(tie, 2, 3)[\"outcomes\"] == {\"a\": ok(1), \"b\": ok(2), \"c\": ok(3), \"d\": ok(4)}",
+    "assert fan_out(tie, 2, 2.5)[\"outcomes\"] == {\"a\": ok(1), \"b\": ok(2), \"c\": (\"timeout\",), \"d\": (\"timeout\",)}",
+    "exact = [(\"a\", 2, ok(1))]",
+    "assert fan_out(exact, 1, 2) == {\"outcomes\": {\"a\": ok(1)}, \"elapsed\": 2}",
+    "assert fan_out(exact, 1, 1.5) == {\"outcomes\": {\"a\": (\"timeout\",)}, \"elapsed\": 1.5}",
+    "zero = [(\"a\", 0, ok(1)), (\"b\", 0, ok(2)), (\"c\", 0, ok(3))]",
+    "assert fan_out(zero, 1, 1) == {\"outcomes\": {\"a\": ok(1), \"b\": ok(2), \"c\": ok(3)}, \"elapsed\": 0}",
+    "chain = [(\"a\", 1, ok(1)), (\"b\", 1, ok(2)), (\"c\", 1, ok(3)), (\"d\", 1, ok(4))]",
+    "assert fan_out(chain, 1, 2.5)[\"outcomes\"] == {\"a\": ok(1), \"b\": ok(2), \"c\": (\"timeout\",), \"d\": (\"cancelled\",)}",
+    "assert fan_out(chain, 1, 3)[\"outcomes\"] == {\"a\": ok(1), \"b\": ok(2), \"c\": ok(3), \"d\": (\"timeout\",)}",
+    "errs = [(\"e1\", 1, (\"error\", \"x\")), (\"e2\", 1, (\"error\", \"y\"))]",
+    "assert fan_out(errs, 2, None) == {\"outcomes\": {\"e1\": (\"error\", \"x\"), \"e2\": (\"error\", \"y\")}, \"elapsed\": 1}",
+    "assert raises(ValueError, fan_out, [(\"a\", 1, ok(1)), (\"a\", 1, ok(2))], 1, None)",
+    "for bad in ((\"a\", -1, ok(1)), (\"a\", \"1\", ok(1)), (\"a\", True, ok(1)), (5, 1, ok(1)), (\"a\", 1, \"ok\"), (\"a\", 1, (\"done\", 1)), (\"a\", 1, (\"ok\",)), (\"a\", 1), (\"a\", 1, (\"ok\", 1), 4), \"abc\", [\"a\", 1, ok(1)]):\n    assert raises(ValueError, fan_out, [bad], 1, None), bad\nfor bad in (0, -1, 1.5, \"2\", None, True):\n    assert raises(ValueError, fan_out, [(\"a\", 1, ok(1))], bad, None), bad\nfor bad in (0, -1, \"3\", True):\n    assert raises(ValueError, fan_out, [(\"a\", 1, ok(1))], 1, bad), bad",
+    "assert raises(ValueError, fan_out, None, 1, None)"
+  ],
+  "hints": [
+    "Keep a queue of jobs not yet started and a list of `(end_time, index)` for running ones.",
+    "Process the running job with the smallest `(end, index)`; stop when its end is after the deadline.",
+    "After the loop, whatever is still running timed out and whatever is still queued was cancelled."
+  ],
+  "solution": "from collections import deque\n\n\ndef _number(value):\n    return isinstance(value, (int, float)) and not isinstance(value, bool)\n\n\ndef fan_out(jobs, limit, timeout):\n    if type(jobs) is not list:\n        raise ValueError(\"jobs must be a list\")\n    seen = set()\n    for job in jobs:\n        if type(job) is not tuple or len(job) != 3:\n            raise ValueError(\"a job is (name, duration, outcome)\")\n        name, duration, outcome = job\n        if type(name) is not str or name in seen or not _number(duration) or duration < 0:\n            raise ValueError(\"bad name or duration\")\n        if type(outcome) is not tuple or len(outcome) != 2 or outcome[0] not in (\"ok\", \"error\"):\n            raise ValueError(\"bad outcome\")\n        seen.add(name)\n    if type(limit) is not int or limit < 1:\n        raise ValueError(\"limit must be an int of at least 1\")\n    if timeout is not None and (not _number(timeout) or timeout <= 0):\n        raise ValueError(\"timeout must be None or greater than 0\")\n    deadline = float(\"inf\") if timeout is None else timeout\n    waiting = deque(range(len(jobs)))\n    running = []\n    outcomes = {}\n    last = 0\n\n    def start(now):\n        while waiting and len(running) < limit:\n            index = waiting.popleft()\n            running.append((now + jobs[index][1], index))\n\n    start(0)\n    while running:\n        running.sort()\n        end, index = running[0]\n        if end > deadline:\n            break\n        running.pop(0)\n        outcomes[jobs[index][0]] = jobs[index][2]\n        last = end\n        start(end)\n    cut = bool(running or waiting)\n    for end, index in running:\n        outcomes[jobs[index][0]] = (\"timeout\",)\n    for index in waiting:\n        outcomes[jobs[index][0]] = (\"cancelled\",)\n    ordered = {name: outcomes[name] for name, _, _ in jobs}\n    return {\"outcomes\": ordered, \"elapsed\": deadline if cut else last}\n",
+  "explanation": "The semaphore is the `limit` check in `start`: a job begins only when fewer than `limit` are running, and a finishing job hands its slot to the next one at the same instant. The timeout wraps the whole group, as `wait_for(gather(...), timeout)` does: when it fires, running calls are cancelled (reported as timeouts) and calls that never got a slot are cancelled before they started. Notice what the simulation shows: with limit 2 and three 2-second jobs the elapsed time is 4, not 2, because the third waits for a slot."
+}

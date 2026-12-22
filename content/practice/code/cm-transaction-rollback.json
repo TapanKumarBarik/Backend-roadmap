@@ -1,0 +1,52 @@
+{
+  "title": "Context Manager: A Transaction That Rolls Back",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/11-context-managers/README.md",
+  "description": "Write a context manager over a dict that keeps changes on success, restores the old contents on any exception, and lets the exception continue unless you named it.",
+  "related": [
+    {
+      "slug": "python-context-manager-pool",
+      "why": "The same enter and exit contract around a borrowed resource."
+    },
+    {
+      "slug": "lld-object-pool",
+      "why": "Release in a finally block is the same promise."
+    }
+  ],
+  "statement": "Write `Transaction(store, swallow=())`, a context manager around a dict.\n\n- `store` must be a `dict`, else `TypeError`. `swallow` must be a tuple of exception **classes** (subclasses of `Exception`), else `TypeError`.\n- `__enter__` takes a **deep copy** of the store as a snapshot and returns **the store itself** (the same object, not a copy).\n- Leaving the block normally keeps every change (a commit).\n- Leaving it with an exception **restores the store in place** to the snapshot (the same dict object, the same keys and values, nested lists and dicts as they were) and counts a rollback.\n- The exception then **propagates**, unless it is an instance of one of the classes in `swallow`: then `__exit__` returns `True` and the `with` statement ends quietly.\n- `commits` and `rollbacks` are counters of how many blocks ended each way.\n- Entering a transaction that is already open raises `RuntimeError`. The open transaction is not damaged by the failed attempt. After a block ends, the same object can be entered again.\n\n**Example**\n\n```python\ndb = {\"a\": [1]}\ntry:\n    with Transaction(db) as d:\n        d[\"a\"].append(2)\n        d[\"b\"] = 3\n        raise ValueError(\"boom\")\nexcept ValueError:\n    pass\ndb        # {'a': [1]}\n```",
+  "starter": "class Transaction:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndb = {\"a\": 1}\ntx = Transaction(db)\nwith tx as d:\n    assert d is db\n    d[\"a\"] = 2\n    d[\"b\"] = [1]",
+    "assert db == {\"a\": 2, \"b\": [1]} and tx.commits == 1 and tx.rollbacks == 0",
+    "db = {\"a\": [1], \"n\": {\"x\": 1}, \"k\": 5}\ntx = Transaction(db)\ntry:\n    with tx as d:\n        d[\"a\"].append(2)\n        d[\"n\"][\"y\"] = 2\n        d[\"z\"] = 9\n        del d[\"k\"]\n        raise ValueError(\"boom\")\nexcept ValueError as error:\n    assert str(error) == \"boom\"\nelse:\n    raise AssertionError(\"the exception must propagate\")",
+    "assert db == {\"a\": [1], \"n\": {\"x\": 1}, \"k\": 5} and list(db) == [\"a\", \"n\", \"k\"]",
+    "assert tx.commits == 0 and tx.rollbacks == 1",
+    "keep = db\nwith tx as d:\n    d[\"a\"] = \"after\"",
+    "assert keep is db and db[\"a\"] == \"after\" and tx.commits == 1 and tx.rollbacks == 1",
+    "db = {\"a\": 1}\ntx = Transaction(db, swallow=(KeyError,))\nwith tx as d:\n    d[\"a\"] = 2\n    d[\"missing\"]",
+    "assert db == {\"a\": 1} and tx.rollbacks == 1",
+    "class MyKey(KeyError):\n    pass\nwith tx as d:\n    d[\"a\"] = 3\n    raise MyKey(\"sub\")",
+    "assert db == {\"a\": 1} and tx.rollbacks == 2",
+    "try:\n    with tx as d:\n        d[\"a\"] = 4\n        raise ValueError(\"not swallowed\")\nexcept ValueError:\n    pass",
+    "assert db == {\"a\": 1} and tx.rollbacks == 3 and tx.commits == 0",
+    "try:\n    with Transaction({}, swallow=(KeyError,)) as d:\n        raise KeyboardInterrupt()\nexcept KeyboardInterrupt:\n    pass\ndb = {\"a\": 1}\ntx = Transaction(db)\ntry:\n    with tx as d:\n        d[\"a\"] = 2\n        with tx:\n            raise AssertionError(\"inner enter must fail\")\nexcept RuntimeError:\n    pass",
+    "assert db == {\"a\": 1} and tx.rollbacks == 1",
+    "with tx as d:\n    d[\"a\"] = 5",
+    "assert db == {\"a\": 5} and tx.commits == 1",
+    "assert raises(TypeError, Transaction, [])",
+    "assert raises(TypeError, Transaction, None)",
+    "assert raises(TypeError, Transaction, {}, KeyError)",
+    "assert raises(TypeError, Transaction, {}, [KeyError])",
+    "assert raises(TypeError, Transaction, {}, (\"KeyError\",))",
+    "assert raises(TypeError, Transaction, {}, (int,))",
+    "assert raises(TypeError, Transaction, {}, (KeyError, 5))"
+  ],
+  "hints": [
+    "Take the snapshot in `__enter__` with `copy.deepcopy`; a shallow copy shares the inner lists.",
+    "To restore the same dict object, clear it and update it from the snapshot; do not rebind a new dict.",
+    "`__exit__` returns a truthy value only to swallow. `issubclass(kind, ())` is `False`, so an empty tuple needs no special case."
+  ],
+  "solution": "import copy\n\n\nclass Transaction:\n    def __init__(self, store, swallow=()):\n        if type(store) is not dict:\n            raise TypeError(\"store must be a dict\")\n        if type(swallow) is not tuple or not all(isinstance(c, type) and issubclass(c, Exception) for c in swallow):\n            raise TypeError(\"swallow must be a tuple of exception classes\")\n        self.store = store\n        self.swallow = swallow\n        self.commits = 0\n        self.rollbacks = 0\n        self._snapshot = None\n\n    def __enter__(self):\n        if self._snapshot is not None:\n            raise RuntimeError(\"transaction already open\")\n        self._snapshot = copy.deepcopy(self.store)\n        return self.store\n\n    def __exit__(self, kind, value, tb):\n        snapshot = self._snapshot\n        self._snapshot = None\n        if kind is None:\n            self.commits += 1\n            return False\n        self.store.clear()\n        self.store.update(snapshot)\n        self.rollbacks += 1\n        return issubclass(kind, self.swallow)\n",
+  "explanation": "`__exit__` is called with the exception details, so it can undo the work and decide whether the exception goes on. Restoring **in place** (`clear` then `update`) keeps the dict that callers already hold. The snapshot is a deep copy, otherwise a shared inner list would keep the new items after a rollback. Returning `issubclass(kind, self.swallow)` is `False` for an empty tuple, so the default lets every exception propagate, which is almost always what you want."
+}

@@ -1,0 +1,66 @@
+{
+  "title": "monkeypatch: A Patch That Always Puts Things Back",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/19-testing-pytest-fixtures-and-mocking/README.md",
+  "description": "Write patch_attr, a context manager and decorator that replaces an attribute for a while and restores it exactly, including attributes that were only inherited or did not exist.",
+  "related": [
+    {
+      "slug": "lld-testable-retry-client",
+      "why": "Replacing time or a client during a test."
+    },
+    {
+      "slug": "lld-testable-token-service",
+      "why": "Fake the clock instead of waiting."
+    }
+  ],
+  "statement": "Write the class `patch_attr(target, name, value, create=False)`, a small `monkeypatch.setattr` / `mock.patch.object`.\n\nUse it as a context manager (`with patch_attr(obj, \"x\", 5) as new:`) or as a decorator (`@patch_attr(obj, \"x\", 5)` on a function; the patch is active during each call and nothing is passed to the function).\n\n- On entering, replace the attribute `name` of `target` (a module, a namespace, a class or an instance) with `value`, and return `value`.\n- If `target` does not have the attribute at all, raise `AttributeError` unless `create=True`, in which case it is created.\n- On leaving **normally or because of an exception**, put things back exactly as they were:\n  - an attribute that was stored on the target itself gets its old value back (the very same object; a `staticmethod` or `classmethod` stays one);\n  - an attribute that was only **inherited** (found on a class or a base, not in the target's own `vars`) is **removed** from the target again, so the inherited one shows through;\n  - an attribute that was created by the patch is removed.\n- Leaving never swallows the exception.\n- Entering a patch that is already active raises `RuntimeError` (and does not change anything). After leaving, the same patch object can be used again.\n- `name` must be a `str`, else `TypeError`.",
+  "starter": "class patch_attr:\n    ...\n",
+  "tests": [
+    "import types\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclock = types.SimpleNamespace(now=lambda: \"real time\", tz=\"UTC\")\nwith patch_attr(clock, \"now\", lambda: \"fake time\") as fake:\n    assert clock.now() == \"fake time\" and fake() == \"fake time\"",
+    "assert clock.now() == \"real time\"",
+    "original = clock.now\nwith patch_attr(clock, \"now\", None):\n    assert clock.now is None",
+    "assert clock.now is original",
+    "try:\n    with patch_attr(clock, \"tz\", \"CET\"):\n        assert clock.tz == \"CET\"\n        raise ValueError(\"test failed\")\nexcept ValueError as error:\n    assert str(error) == \"test failed\"\nelse:\n    raise AssertionError(\"the exception must not be swallowed\")",
+    "assert clock.tz == \"UTC\"",
+    "assert raises(AttributeError, patch_attr(clock, \"missing\", 1).__enter__)",
+    "assert not hasattr(clock, \"missing\")",
+    "with patch_attr(clock, \"missing\", 5, create=True) as created:\n    assert clock.missing == 5 and created == 5",
+    "assert not hasattr(clock, \"missing\") and \"missing\" not in vars(clock)",
+    "class Base:\n    greeting = \"hello\"\n    def name(self):\n        return \"base\"\n    @staticmethod\n    def make():\n        return \"static\"\n    @classmethod\n    def kind(cls):\n        return \"class \" + cls.__name__\nclass Child(Base):\n    pass\nobj = Child()",
+    "assert \"greeting\" not in vars(obj)",
+    "with patch_attr(obj, \"greeting\", \"hi\"):\n    assert obj.greeting == \"hi\" and Base.greeting == \"hello\" and Child().greeting == \"hello\"",
+    "assert \"greeting\" not in vars(obj) and obj.greeting == \"hello\"",
+    "with patch_attr(obj, \"name\", lambda: \"patched\"):\n    assert obj.name() == \"patched\" and Base().name() == \"base\"",
+    "assert \"name\" not in vars(obj) and obj.name() == \"base\"",
+    "raw = vars(Base)[\"make\"]\nwith patch_attr(Base, \"make\", lambda: \"fake\"):\n    assert Base.make() == \"fake\"",
+    "assert vars(Base)[\"make\"] is raw and Base.make() == \"static\" and Child.make() == \"static\"",
+    "rawk = vars(Base)[\"kind\"]\nwith patch_attr(Base, \"kind\", lambda: \"fake\"):\n    assert Base.kind() == \"fake\"",
+    "assert vars(Base)[\"kind\"] is rawk and Child.kind() == \"class Child\"",
+    "with patch_attr(Child, \"greeting\", \"child hello\"):\n    assert Child.greeting == \"child hello\" and Base.greeting == \"hello\"",
+    "assert \"greeting\" not in vars(Child) and Child.greeting == \"hello\"",
+    "patch = patch_attr(clock, \"tz\", \"PST\")\nwith patch:\n    assert clock.tz == \"PST\"\n    assert raises(RuntimeError, patch.__enter__)\n    assert clock.tz == \"PST\"",
+    "assert clock.tz == \"UTC\"",
+    "with patch:\n    assert clock.tz == \"PST\"",
+    "assert clock.tz == \"UTC\"",
+    "with patch_attr(clock, \"tz\", \"A\"):\n    with patch_attr(clock, \"tz\", \"B\"):\n        assert clock.tz == \"B\"\n    assert clock.tz == \"A\"",
+    "assert clock.tz == \"UTC\"",
+    "service = types.SimpleNamespace(fetch=lambda: \"real\")\nother = types.SimpleNamespace(fetch=service.fetch)\nwith patch_attr(service, \"fetch\", lambda: \"fake\"):\n    assert service.fetch() == \"fake\" and other.fetch() == \"real\"\n@patch_attr(clock, \"tz\", \"decorated\")\ndef uses_patch(extra):\n    return clock.tz + extra",
+    "assert uses_patch(\"!\") == \"decorated!\" and clock.tz == \"UTC\"",
+    "assert uses_patch(extra=\"?\") == \"decorated?\"",
+    "@patch_attr(clock, \"tz\", \"oops\")\ndef fails():\n    raise KeyError(\"inside\")",
+    "assert raises(KeyError, fails) and clock.tz == \"UTC\"",
+    "assert uses_patch.__name__ == \"uses_patch\"",
+    "@patch_attr(clock, \"tz\", \"again\")\ndef recurse(n):\n    return clock.tz if n == 0 else recurse(n - 1)",
+    "assert raises(RuntimeError, recurse, 1) and clock.tz == \"UTC\"",
+    "assert raises(TypeError, patch_attr, clock, 5, \"x\")",
+    "assert raises(TypeError, patch_attr, clock, None, \"x\")"
+  ],
+  "hints": [
+    "Save `vars(target).get(name, MISSING)`: that distinguishes \"own\", \"inherited\" and \"absent\" with one value.",
+    "On exit: if nothing was saved, `delattr`; otherwise `setattr` the saved object back.",
+    "For the decorator, wrap the function in `with self:`; the `_active` flag makes recursion raise `RuntimeError`."
+  ],
+  "solution": "import functools\n\n_MISSING = object()\n\n\nclass patch_attr:\n    def __init__(self, target, name, value, create=False):\n        if type(name) is not str:\n            raise TypeError(\"name must be a str\")\n        self.target = target\n        self.name = name\n        self.value = value\n        self.create = create\n        self._saved = _MISSING\n        self._active = False\n\n    def __enter__(self):\n        if self._active:\n            raise RuntimeError(\"patch is already active\")\n        if not hasattr(self.target, self.name) and not self.create:\n            raise AttributeError(f\"{self.target!r} has no attribute {self.name!r}\")\n        self._saved = vars(self.target).get(self.name, _MISSING)\n        setattr(self.target, self.name, self.value)\n        self._active = True\n        return self.value\n\n    def __exit__(self, kind, value, tb):\n        if self._saved is _MISSING:\n            delattr(self.target, self.name)\n        else:\n            setattr(self.target, self.name, self._saved)\n        self._active = False\n        return False\n\n    def __call__(self, fn):\n        @functools.wraps(fn)\n        def wrapper(*args, **kwargs):\n            with self:\n                return fn(*args, **kwargs)\n        return wrapper\n",
+  "explanation": "The restore step has three cases, and getting them right is the exercise. If the target owned the attribute, put the saved object back, taken from `vars(target)` and not through `getattr`, so a `staticmethod` is not turned into a plain function. If the attribute was only inherited, patching writes an instance attribute that shadows it, and restoring must delete it, not copy the inherited value onto the object. If the patch created it, delete it. This is what `monkeypatch` and `mock.patch` do for you, and the reason to patch the name **where it is looked up** (`service.fetch`, not the module `service` copied it from): `other` still holds the original in the test above."
+}

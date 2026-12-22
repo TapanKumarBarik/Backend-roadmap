@@ -1,17 +1,9 @@
-# Lesson 16: Metaclasses, Descriptors and `@property`
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 16 of 20**
 
-> **Prerequisites:** [Lesson 06: Classes, `__init__`, `__new__`, `__slots__`](../06-classes-init-new-and-slots/README.md) · [Lesson 07: Dunder Methods](../07-dunder-methods-and-the-data-model/README.md) · [Lesson 04: Decorators](../04-decorators/README.md)  
-> **Reading time:** ~25 minutes  
-> **Audience:** Candidates asked "how does `@property` work?", "what is a metaclass?", "how do ORMs/Django models/dataclasses do their magic?"
+# 27.16 · Metaclasses, Descriptors and `@property`
 
-> [!NOTE]
-> **In one line:** Attribute access is governed by the **descriptor protocol** (`__get__`/`__set__`/`__set_name__`) — `property`, methods, `classmethod`, `staticmethod` and `__slots__` are all descriptors — and a **metaclass** is the class of a class (`type` by default) that customizes how classes get *created*.
-
-> [!TIP]
-> **Golden rule:** "Metaclasses are deeper magic than 99% of users should ever worry about." Prefer, in order: a plain function/decorator → `__init_subclass__` → a class decorator → a descriptor → a metaclass.
-
-> [!TIP]
-> **Try it:** Run the section 3 file (expected output is right below it). Then run the [descriptor lab](#try-it--descriptor-lab-runnable) — probe 1 shows the shared-state bug when a descriptor stores its value on itself, and probe 3 shows `__set_name__` being skipped when a descriptor is attached after class creation. Sketch the lookup order in [LLD Studio](/tools/lld-studio/).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.16 · 25 minutes** · Prerequisites: [Lesson 06: Classes, `__init__`, `__new__`, `__slots__`](../06-classes-init-new-and-slots/README.md) · [Lesson 07: Dunder Methods](../07-dunder-methods-and-the-data-model/README.md) · [Lesson 04: Decorators](../04-decorators/README.md) · [27.15 · `asyncio` in Depth](../15-asyncio-in-depth/README.md).
 
 > [!sixty]
 > 1. A **descriptor** defines `__get__`, `__set__` or `__set_name__`; it controls an attribute on the class.
@@ -20,7 +12,21 @@
 > 4. `type(name, bases, dict)` creates a class dynamically.
 > 5. Use these sparingly: prefer decorators, `__init_subclass__` or dataclasses.
 
----
+## Roadmap
+
+Attribute access is governed by the **descriptor protocol** (`__get__`/`__set__`/`__set_name__`) — `property`, methods, `classmethod`, `staticmethod` and `__slots__` are all descriptors — and a **metaclass** is the class of a class (`type` by default) that customizes how classes get *created*.
+
+After this lecture you will be able to:
+
+- explain how `@property` is a descriptor
+- write a validating descriptor with `__set_name__`
+- say what a metaclass is and when `__init_subclass__` is enough
+- build a plugin registry with a class hook
+- order the tools from decorator to metaclass
+
+> [!key] "Metaclasses are deeper magic than 99% of users should ever worry about." Prefer, in order: a plain function/decorator → `__init_subclass__` → a class decorator → a descriptor → a metaclass.
+
+> [!tip] **Try it:** Run the section 3 file (expected output is right below it). Then run the [descriptor lab](#try-it--descriptor-lab-runnable) — probe 1 shows the shared-state bug when a descriptor stores its value on itself, and probe 3 shows `__set_name__` being skipped when a descriptor is attached after class creation. Sketch the lookup order in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: an attribute that refuses bad values
 
@@ -514,7 +520,7 @@ descriptor lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "Attribute lookup goes through the descriptor protocol. If the class attribute defines `__get__` and `__set__`, it's a data descriptor and wins over the instance dict; if only `__get__`, it's non-data and the instance can shadow it. Functions are non-data descriptors, which is how `obj.method` becomes a bound method; `property`, `classmethod` and `staticmethod` are descriptors too, so `@property` isn't magic — I can write it in ten lines. For reusable validation I write a descriptor, store the value in the instance dict, and use `__set_name__` to learn the attribute name. A metaclass is the class of a class — `type` by default — and customizes class creation (`__new__`, `__init__`) or instance creation (`__call__`). I rarely need one: `__init_subclass__` handles plugin registries, class decorators handle most transformations, and dataclasses or pydantic already cover field validation. Frameworks like Django models or SQLAlchemy use metaclasses plus descriptors to turn class bodies into schemas."
 
@@ -594,7 +600,7 @@ C# properties with accessors cover `@property`; there are no descriptors or runt
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 Lookup:  data descriptor (class MRO)  >  instance __dict__  >  non-data descriptor / class attr  >  __getattr__
@@ -610,7 +616,13 @@ type(name, bases, ns)  creates classes dynamically;  type(type) is type
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Descriptors: A Validating Field with __set_name__](/practice/code/meta-typed-field/):** a validating descriptor with __set_name__.
+- **[Class Hooks: A Plugin Registry with __init_subclass__](/practice/code/meta-plugin-registry/):** register subclasses with __init_subclass__.
+- **[Descriptors: Write cached_property Yourself](/practice/code/meta-lazy-attribute/):** cached_property written from scratch.
+
+More practice on the same ideas:
 
 - **[Strict Percentage](/practice/code/strict-percentage/):** validate a value on assignment.
 - **[Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/):** guard state behind properties.
@@ -619,9 +631,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: metaclasses, descriptors and property](/practice/quiz/python-interview-metaclasses-descriptors/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can explain how `@property` is a descriptor
+> - I can write a validating descriptor with `__set_name__`
+> - I can say what a metaclass is and when `__init_subclass__` is enough
+> - I can build a plugin registry with a class hook
+> - I can order the tools from decorator to metaclass
+
+## Go deeper on the site
+
+- [27.15 · `asyncio` in Depth](../15-asyncio-in-depth/README.md): the previous lecture
+- [27.17 · Modules, Packages and Imports](../17-modules-packages-and-imports/README.md): the next lecture
+- [Python interview: metaclasses, descriptors and property](/practice/quiz/python-interview-metaclasses-descriptors/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -629,4 +653,6 @@ For more practice, take the full quiz set [Python interview: metaclasses, descri
 - [Data model: customizing class creation](https://docs.python.org/3/reference/datamodel.html#customizing-class-creation)
 - [PEP 487: `__init_subclass__` and `__set_name__`](https://peps.python.org/pep-0487/)
 
-Previous: [asyncio in Depth](../15-asyncio-in-depth/README.md) · Next: [Modules, Packages and Imports](../17-modules-packages-and-imports/README.md)
+## Next
+
+**[27.17 · Modules, Packages and Imports](../17-modules-packages-and-imports/README.md)**: what happens on `import` and how to fix cycles.

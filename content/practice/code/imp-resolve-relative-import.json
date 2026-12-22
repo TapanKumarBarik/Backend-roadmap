@@ -1,0 +1,48 @@
+{
+  "title": "Imports: Resolve a Relative Import Name",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/17-modules-packages-and-imports/README.md",
+  "description": "Turn \"from . import x\" and \"from ..utils import y\" into absolute module names given the package of the importing module, and refuse to climb above the top package.",
+  "related": [
+    {
+      "slug": "semver-bump-and-caret",
+      "why": "Parsing a small string format with strict rules."
+    },
+    {
+      "slug": "load-scores",
+      "why": "Working with files and paths."
+    }
+  ],
+  "statement": "Write `resolve_name(name, package)`, which behaves like `importlib.util.resolve_name`.\n\n- `name` is the module name as written after `from` (or in `import_module`): `\"os.path\"` is absolute, `\".sibling\"` and `\"..utils\"` are relative. `package` is the dotted name of the **package that contains the importing module**, for a module in `app/models/user.py` that is `\"app.models\"`.\n- An absolute `name` is returned unchanged (even when `package` is `None`).\n- A relative name starts with `level` dots (`.` is level 1, `..` is level 2). One dot means \"this package\", each extra dot goes up one package. The result is that package, a dot, and the rest of the name; if nothing follows the dots, the result is the package itself.\n- If `package` is `None` or empty for a relative name, raise `ImportError` (\"no known parent package\"). If there are more dots than the package has levels (you would climb above the top package), raise `ImportError`.\n- `name` must be a `str`, otherwise `TypeError`; an empty `name` raises `ValueError`; `package` must be `None` or a `str`, else `TypeError`.\n\n**Examples**\n\n```python\nresolve_name(\".sibling\", \"app.models\")   # 'app.models.sibling'\nresolve_name(\"..utils\", \"app.models\")    # 'app.utils'\nresolve_name(\"..\", \"app.models\")         # 'app'\n```",
+  "starter": "def resolve_name(name, package):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert resolve_name(\"os.path\", \"app\") == \"os.path\"",
+    "assert resolve_name(\"os.path\", None) == \"os.path\"",
+    "assert resolve_name(\"json\", \"\") == \"json\"",
+    "assert resolve_name(\".sibling\", \"app.models\") == \"app.models.sibling\"",
+    "assert resolve_name(\".\", \"app.models\") == \"app.models\"",
+    "assert resolve_name(\"..utils\", \"app.models\") == \"app.utils\"",
+    "assert resolve_name(\"..\", \"app.models\") == \"app\"",
+    "assert resolve_name(\"..utils.fmt\", \"app.models\") == \"app.utils.fmt\"",
+    "assert resolve_name(\"...top\", \"a.b.c\") == \"a.top\"",
+    "assert resolve_name(\"...\", \"a.b.c\") == \"a\"",
+    "assert resolve_name(\".x\", \"top\") == \"top.x\"",
+    "assert resolve_name(\".\", \"top\") == \"top\"",
+    "assert resolve_name(\".deep.name\", \"pkg\") == \"pkg.deep.name\"",
+    "assert resolve_name(\"..x\", \"a.b\") == \"a.x\"",
+    "assert resolve_name(\"....x\", \"a.b.c.d\") == \"a.x\"",
+    "for call in ((\".x\", None), (\".x\", \"\"), (\"..x\", None), (\".\", None)):\n    assert raises(ImportError, resolve_name, *call), call\nfor call in ((\"..x\", \"top\"), (\"...x\", \"a.b\"), (\"....x\", \"a.b.c\"), (\"..\", \"top\"), (\"...\", \"a.b\")):\n    assert raises(ImportError, resolve_name, *call), call\nfor bad in (5, None, [\".x\"], b\".x\"):\n    assert raises(TypeError, resolve_name, bad, \"app\"), bad",
+    "assert raises(ValueError, resolve_name, \"\", \"app\")",
+    "assert raises(TypeError, resolve_name, \".x\", 5)",
+    "assert raises(TypeError, resolve_name, \"x\", [\"app\"])"
+  ],
+  "hints": [
+    "Count the leading dots: `len(name) - len(name.lstrip(\".\"))`.",
+    "`package.rsplit(\".\", level - 1)` splits off `level - 1` trailing parts; check you got enough pieces.",
+    "With nothing after the dots the result is just the base package."
+  ],
+  "solution": "def resolve_name(name, package):\n    if type(name) is not str:\n        raise TypeError(\"name must be a str\")\n    if package is not None and type(package) is not str:\n        raise TypeError(\"package must be a str or None\")\n    if not name:\n        raise ValueError(\"name must not be empty\")\n    if not name.startswith(\".\"):\n        return name\n    if not package:\n        raise ImportError(\"no known parent package\")\n    level = len(name) - len(name.lstrip(\".\"))\n    parts = package.rsplit(\".\", level - 1)\n    if len(parts) < level:\n        raise ImportError(\"attempted relative import beyond top-level package\")\n    base = parts[0]\n    rest = name[level:]\n    return f\"{base}.{rest}\" if rest else base\n",
+  "explanation": "A relative import is resolved against `__package__`, not against the file system. One dot is the package itself, so `package.rsplit(\".\", level - 1)` drops `level - 1` trailing parts; if the package does not have that many parts, the import would leave the top-level package, which Python refuses. Absolute names never need the package, which is why `None` is fine for them. This is also why a script run directly (no package) cannot use relative imports."
+}

@@ -1,17 +1,9 @@
-# Lesson 14: The GIL, Threads, Processes and `asyncio`
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 14 of 20**
 
-> **Prerequisites:** [Lesson 05: Generators](../05-iterators-generators-and-yield/README.md) · [Lesson 13: Memory and Performance](../13-memory-garbage-collection-and-performance/README.md) · [LLD 10 · Concurrency-Safe Design](../../10-concurrency-safe-design/README.md)  
-> **Reading time:** ~25 minutes  
-> **Audience:** Candidates asked "what is the GIL?", "threads vs processes vs asyncio?", or "design a service that makes 1,000 outbound calls"
+# 27.14 · The GIL, Threads, Processes and `asyncio`
 
-> [!NOTE]
-> **In one line:** The **GIL** lets only one thread run Python bytecode at a time in a CPython process, so threads don't speed up CPU-bound pure-Python code but **do** help I/O-bound code (the GIL is released while waiting); use **processes** for CPU parallelism and **asyncio** (or threads) for many concurrent I/O waits.
-
-> [!TIP]
-> **Golden rule:** Choose by *what the work waits on*. Waiting on network/disk → **asyncio** (best at scale) or **threads** (simplest with blocking libraries). Burning CPU → **`multiprocessing` / `ProcessPoolExecutor`** (or C/NumPy code that releases the GIL). Mixed → async front, process pool for CPU.
-
-> [!TIP]
-> **Try it:** Run the benchmark and compare the timings for your machine, then run the lab at the end of section 3 (a deterministic lost update, a frozen event loop, a measured `Semaphore` cap, and `run_in_executor` with a process pool). Change the CPU task size and watch the process pool's start-up overhead matter for tiny jobs. Draw the three models as lanes in [LLD Studio](/tools/lld-studio/): *threads share memory; processes don't; coroutines share a thread*.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.14 · 25 minutes** · Prerequisites: [Lesson 05: Generators](../05-iterators-generators-and-yield/README.md) · [Lesson 13: Memory and Performance](../13-memory-garbage-collection-and-performance/README.md) · [LLD 10 · Concurrency-Safe Design](../../10-concurrency-safe-design/README.md) · [27.13 · Memory, Garbage Collection and Performance](../13-memory-garbage-collection-and-performance/README.md).
 
 > [!sixty]
 > 1. The **GIL** lets only one thread run Python bytecode at a time in CPython.
@@ -20,7 +12,21 @@
 > 4. `ThreadPoolExecutor.map` keeps results in input order.
 > 5. asyncio is single-threaded cooperative concurrency for many I/O waits.
 
----
+## Roadmap
+
+The **GIL** lets only one thread run Python bytecode at a time in a CPython process, so threads don't speed up CPU-bound pure-Python code but **do** help I/O-bound code (the GIL is released while waiting); use **processes** for CPU parallelism and **asyncio** (or threads) for many concurrent I/O waits.
+
+After this lecture you will be able to:
+
+- say what the GIL protects and what it does not
+- explain why `counter += 1` still needs a lock
+- choose threads, processes or asyncio from what the work waits on
+- avoid a deadlock with a fixed lock order
+- design a service that makes many outbound calls
+
+> [!key] Choose by *what the work waits on*. Waiting on network/disk → **asyncio** (best at scale) or **threads** (simplest with blocking libraries). Burning CPU → **`multiprocessing` / `ProcessPoolExecutor`** (or C/NumPy code that releases the GIL). Mixed → async front, process pool for CPU.
+
+> [!tip] **Try it:** Run the benchmark and compare the timings for your machine, then run the lab at the end of section 3 (a deterministic lost update, a frozen event loop, a measured `Semaphore` cap, and `run_in_executor` with a process pool). Change the CPU task size and watch the process pool's start-up overhead matter for tiny jobs. Draw the three models as lanes in [LLD Studio](/tools/lld-studio/): *threads share memory; processes don't; coroutines share a thread*.
 
 ## A puzzle: four threads, one lock, 4000
 
@@ -389,7 +395,7 @@ What each probe settles:
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "The GIL is a mutex in CPython that lets only one thread execute Python bytecode at a time; it exists because reference counting isn't thread-safe and it keeps the interpreter and C extensions simple. So threads don't give me CPU parallelism for pure Python, but they're fine for I/O because the GIL is released while a thread blocks. My rule: I/O-bound with many concurrent waits → asyncio, with async libraries and a semaphore for bounded concurrency; I/O-bound with blocking libraries → a thread pool; CPU-bound → `ProcessPoolExecutor`, accepting the pickling and start-up costs, or NumPy/C code that releases the GIL; mixed workloads → async front with `run_in_executor` for the CPU part. `counter += 1` isn't atomic, so shared state needs a lock or a queue. PEP 703 adds an optional free-threaded build in 3.13, but it's not the default."
 
@@ -469,7 +475,7 @@ With the `spawn` start method children re-import the main module; without the gu
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 GIL            1 thread runs bytecode per process; released on blocking I/O and in many C extensions
@@ -485,7 +491,13 @@ Deadlock       fixed lock order, with-blocks, no I/O under locks
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Concurrency: A Round-Robin Scheduler with Locks and Deadlock Detection](/practice/code/gil-lock-scheduler/):** lost updates, locks and deadlock detection on simulated threads.
+- **[Concurrency: Pick Threads, Processes or asyncio](/practice/code/gil-choose-concurrency/):** pick threads, processes or asyncio from what the work waits on.
+- **[Concurrency: A Small Executor with Futures](/practice/code/gil-mini-executor/):** a Future and an executor that runs work in waves.
+
+More practice on the same ideas:
 
 - **[Thread-Safe Ledger with Locks & Lock Ordering](/practice/code/python-thread-safe-counter-and-lock/):** protect shared state.
 - **[Striped Counters](/practice/code/striped-counters/):** reduce lock contention.
@@ -494,9 +506,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: the GIL, threads, processes and asyncio](/practice/quiz/python-interview-gil-threads-processes/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say what the GIL protects and what it does not
+> - I can explain why `counter += 1` still needs a lock
+> - I can choose threads, processes or asyncio from what the work waits on
+> - I can avoid a deadlock with a fixed lock order
+> - I can design a service that makes many outbound calls
+
+## Go deeper on the site
+
+- [27.13 · Memory, Garbage Collection and Performance](../13-memory-garbage-collection-and-performance/README.md): the previous lecture
+- [27.15 · `asyncio` in Depth](../15-asyncio-in-depth/README.md): the next lecture
+- [Python interview: the GIL, threads, processes and asyncio](/practice/quiz/python-interview-gil-threads-processes/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -504,4 +528,6 @@ For more practice, take the full quiz set [Python interview: the GIL, threads, p
 - [PEP 703: making the GIL optional](https://peps.python.org/pep-0703/)
 - [Python docs: GIL FAQ](https://docs.python.org/3/faq/library.html#can-t-we-get-rid-of-the-global-interpreter-lock)
 
-Previous: [Memory, Garbage Collection and Performance](../13-memory-garbage-collection-and-performance/README.md) · Next: [asyncio in Depth](../15-asyncio-in-depth/README.md)
+## Next
+
+**[27.15 · `asyncio` in Depth](../15-asyncio-in-depth/README.md)**: the event loop, tasks, timeouts and fan-out.

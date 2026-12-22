@@ -1,0 +1,70 @@
+{
+  "title": "asyncio: A Task You Can Cancel",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/15-asyncio-in-depth/README.md",
+  "description": "Wrap a generator in a Task that you step by hand, deliver CancelledError at its current await, and get the three subtle outcomes right: cleaned up, swallowed, or still finishing.",
+  "related": [
+    {
+      "slug": "lld-cooperative-event-loop",
+      "why": "A loop that steps tasks like this one."
+    },
+    {
+      "slug": "lld-job-queue-retries",
+      "why": "Jobs that finish, fail or are dropped."
+    }
+  ],
+  "statement": "`task.cancel()` throws `asyncio.CancelledError` into a coroutine at the point where it is waiting. Write that with generators.\n\nWrite `CancelledError` (a subclass of **`BaseException`**, as in asyncio, so `except Exception` does not catch it) and `Task(gen)`. `gen` must be a generator, else `TypeError`.\n\n- `task.state` is one of `\"pending\"` (never stepped), `\"running\"`, `\"done\"`, `\"cancelled\"`, `\"failed\"`. `done()` is `True` for the last three; `cancelled()` is `True` only for `\"cancelled\"`.\n- `step()` resumes the generator with `next` until its next `yield` and returns `True` if the task is still unfinished afterwards. When the generator returns, the task is `\"done\"` and keeps the return value. When it raises an `Exception`, the task is `\"failed\"` and keeps the error. Stepping a finished task raises `RuntimeError`.\n- `cancel()` returns `False` if the task is already finished. Otherwise it returns `True` and:\n  - a task that was **never stepped** is closed without running any of its code and becomes `\"cancelled\"`;\n  - otherwise `CancelledError()` is **thrown into the generator** at its current `yield`, and the result decides the state: the generator lets it out (even after `finally` blocks ran): `\"cancelled\"`; the generator **catches it and returns**: the task is `\"done\"` with that return value (the cancellation was swallowed); the generator catches it and **yields again** (it is cleaning up): the task is still `\"running\"` and the next `step()` continues the cleanup; it raises another `Exception`: `\"failed\"`.\n- `result()` returns the value of a `\"done\"` task, re-raises the error of a `\"failed\"` one, raises `CancelledError` for a `\"cancelled\"` one and `RuntimeError` if not finished.",
+  "starter": "class CancelledError(BaseException):\n    ...\n\n\nclass Task:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(CancelledError, BaseException) and not issubclass(CancelledError, Exception)",
+    "log = []\ndef worker():\n    log.append(\"start\")\n    try:\n        yield\n        log.append(\"middle\")\n        yield\n        log.append(\"end\")\n        return \"value\"\n    finally:\n        log.append(\"cleanup\")\nt = Task(worker())",
+    "assert t.state == \"pending\" and not t.done() and not t.cancelled()",
+    "assert t.step() is True and t.state == \"running\" and log == [\"start\"]",
+    "assert t.step() is True and log == [\"start\", \"middle\"]",
+    "assert t.step() is False and t.state == \"done\" and t.done() and t.result() == \"value\"",
+    "assert log == [\"start\", \"middle\", \"end\", \"cleanup\"]",
+    "assert raises(RuntimeError, t.step) and t.cancel() is False",
+    "log.clear()\nt = Task(worker())\nt.step()",
+    "assert t.cancel() is True and t.state == \"cancelled\" and t.cancelled() and t.done()",
+    "assert log == [\"start\", \"cleanup\"]",
+    "assert raises(CancelledError, t.result)",
+    "assert raises(RuntimeError, t.step) and t.cancel() is False",
+    "log.clear()\nt = Task(worker())",
+    "assert t.cancel() is True and t.state == \"cancelled\" and log == []",
+    "assert raises(CancelledError, t.result)",
+    "def swallows():\n    try:\n        yield\n    except CancelledError:\n        log.append(\"ignored cancel\")\n        return \"survived\"\nlog.clear()\nt = Task(swallows())\nt.step()",
+    "assert t.cancel() is True and t.state == \"done\" and not t.cancelled() and t.result() == \"survived\"",
+    "def catches_exception_only():\n    try:\n        yield\n    except Exception:\n        log.append(\"wrong handler\")\n        return \"caught\"\nt = Task(catches_exception_only())\nt.step()\nt.cancel()",
+    "assert t.state == \"cancelled\" and \"wrong handler\" not in log",
+    "def slow_cleanup():\n    try:\n        yield\n    except CancelledError:\n        log.append(\"cleanup begins\")\n        yield\n        log.append(\"cleanup ends\")\n        raise\nt = Task(slow_cleanup())\nt.step()",
+    "assert t.cancel() is True and t.state == \"running\" and not t.done() and not t.cancelled()",
+    "assert raises(RuntimeError, t.result)",
+    "assert t.step() is False and t.state == \"cancelled\" and t.cancelled()",
+    "assert log[-2:] == [\"cleanup begins\", \"cleanup ends\"]",
+    "def replaces():\n    try:\n        yield\n    except CancelledError:\n        raise ValueError(\"cleanup failed\")\nt = Task(replaces())\nt.step()",
+    "assert t.cancel() is True and t.state == \"failed\" and not t.cancelled()",
+    "assert raises(ValueError, t.result)",
+    "boom = RuntimeError(\"boom\")\ndef fails():\n    yield\n    raise boom\nt = Task(fails())",
+    "assert t.step() is True",
+    "assert t.step() is False and t.state == \"failed\" and t.done()",
+    "try:\n    t.result()\nexcept RuntimeError as error:\n    assert error is boom\ndef quick():\n    return 5\n    yield\nt = Task(quick())",
+    "assert t.step() is False and t.state == \"done\" and t.result() == 5",
+    "t = Task(worker())",
+    "assert raises(RuntimeError, t.result)",
+    "t.step()",
+    "assert raises(RuntimeError, t.result)",
+    "assert raises(TypeError, Task, worker)",
+    "assert raises(TypeError, Task, [1, 2])",
+    "assert raises(TypeError, Task, None)",
+    "assert raises(TypeError, Task, iter([1, 2]))"
+  ],
+  "hints": [
+    "One helper that calls either `next(gen)` or `gen.throw(...)` and turns the outcome into a state is enough for both `step` and `cancel`.",
+    "`StopIteration` means returned (done), `CancelledError` means cancelled, another `Exception` means failed, no exception means still running.",
+    "For a task in the `\"pending\"` state call `gen.close()` instead of throwing."
+  ],
+  "solution": "import inspect\n\n\nclass CancelledError(BaseException):\n    pass\n\n\nclass Task:\n    def __init__(self, gen):\n        if not inspect.isgenerator(gen):\n            raise TypeError(\"a Task needs a generator\")\n        self._gen = gen\n        self.state = \"pending\"\n        self._value = None\n        self._error = None\n\n    def done(self):\n        return self.state in (\"done\", \"cancelled\", \"failed\")\n\n    def cancelled(self):\n        return self.state == \"cancelled\"\n\n    def _advance(self, resume, *args):\n        try:\n            resume(*args)\n        except StopIteration as stop:\n            self._value = stop.value\n            self.state = \"done\"\n        except CancelledError:\n            self.state = \"cancelled\"\n        except Exception as error:\n            self._error = error\n            self.state = \"failed\"\n        else:\n            self.state = \"running\"\n\n    def step(self):\n        if self.done():\n            raise RuntimeError(\"task already finished\")\n        self._advance(next, self._gen)\n        return not self.done()\n\n    def cancel(self):\n        if self.done():\n            return False\n        if self.state == \"pending\":\n            self._gen.close()\n            self.state = \"cancelled\"\n            return True\n        self._advance(self._gen.throw, CancelledError())\n        return True\n\n    def result(self):\n        if self.state == \"done\":\n            return self._value\n        if self.state == \"failed\":\n            raise self._error\n        if self.state == \"cancelled\":\n            raise CancelledError()\n        raise RuntimeError(\"task has not finished\")\n",
+  "explanation": "Cancellation is an exception delivered at the `await`. That has three consequences, all visible here. `finally` blocks run, so cleanup happens. A coroutine that catches `CancelledError` and returns has swallowed the cancellation: the task ends as \"done\", which is why you should re-raise it. And a coroutine may `await` during cleanup, so `cancel()` is a request, not an instant stop. `CancelledError` derives from `BaseException` so that the common `except Exception:` handler does not accidentally swallow it. A task that was never started has no code to unwind, so it is simply closed."
+}

@@ -1,0 +1,63 @@
+{
+  "title": "Memory: Reference Counts and Why Cycles Leak",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/13-memory-garbage-collection-and-performance/README.md",
+  "description": "Simulate CPython freeing objects when their reference count reaches zero, and find which unreachable objects only the cycle collector can reclaim.",
+  "related": [
+    {
+      "slug": "count-distinct-objects",
+      "why": "Identity and references of Python objects."
+    },
+    {
+      "slug": "lifetime-container",
+      "why": "Who owns an object and for how long."
+    }
+  ],
+  "statement": "Write `simulate_refcounts(refs, roots)`.\n\n`refs` maps an object name to the **list** of names it references (names may repeat, and an object may reference itself). `roots` is a list of names held by the running program (for example local variables); a name that appears twice in `roots` is held twice. Every name in `refs` or `roots` must be a key of `refs`, and `refs` values must be lists, otherwise `ValueError`.\n\nThe reference count of an object is the number of times it appears in `roots` plus the number of times it appears in the lists of **all** objects (itself included).\n\nSimulate reference counting:\n\n1. The first objects to free are those whose count is 0, in sorted order of their names.\n2. Freeing an object removes its outgoing references: for each target, in the listed order, decrease its count by 1. A target whose count reaches 0 is **appended** to the queue of objects to free. Objects are freed first in, first out.\n\nReturn a dict with three lists:\n\n- `\"freed\"`: the objects freed by counting alone, in the order they were freed;\n- `\"leaked\"`: the objects that were **not** freed and are **not reachable** from any root (they can only be reclaimed by the cycle collector), sorted by name;\n- `\"alive\"`: the objects reachable from the roots, sorted by name.\n\n**Example**\n\n```python\nrefs = {\"a\": [\"b\"], \"b\": [\"a\"], \"c\": [\"d\"], \"d\": []}\nsimulate_refcounts(refs, [])\n# {'freed': ['c', 'd'], 'leaked': ['a', 'b'], 'alive': []}\n```",
+  "starter": "def simulate_refcounts(refs, roots):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert simulate_refcounts({}, []) == {\"freed\": [], \"leaked\": [], \"alive\": []}",
+    "assert simulate_refcounts({\"a\": [\"b\"], \"b\": [\"a\"], \"c\": [\"d\"], \"d\": []}, []) == {\"freed\": [\"c\", \"d\"], \"leaked\": [\"a\", \"b\"], \"alive\": []}",
+    "assert simulate_refcounts({\"a\": [\"b\"], \"b\": [\"c\"], \"c\": []}, [\"a\"]) == {\"freed\": [], \"leaked\": [], \"alive\": [\"a\", \"b\", \"c\"]}",
+    "assert simulate_refcounts({\"a\": [\"b\"], \"b\": [\"c\"], \"c\": []}, []) == {\"freed\": [\"a\", \"b\", \"c\"], \"leaked\": [], \"alive\": []}",
+    "assert simulate_refcounts({\"x\": [\"x\"]}, []) == {\"freed\": [], \"leaked\": [\"x\"], \"alive\": []}",
+    "assert simulate_refcounts({\"x\": [\"x\"]}, [\"x\"]) == {\"freed\": [], \"leaked\": [], \"alive\": [\"x\"]}",
+    "cycle = {\"a\": [\"b\"], \"b\": [\"a\"]}",
+    "assert simulate_refcounts(cycle, [\"a\"]) == {\"freed\": [], \"leaked\": [], \"alive\": [\"a\", \"b\"]}",
+    "tail = {\"a\": [\"b\"], \"b\": [\"a\", \"t\"], \"t\": []}",
+    "assert simulate_refcounts(tail, []) == {\"freed\": [], \"leaked\": [\"a\", \"b\", \"t\"], \"alive\": []}",
+    "assert simulate_refcounts(tail, [\"t\"]) == {\"freed\": [], \"leaked\": [\"a\", \"b\"], \"alive\": [\"t\"]}",
+    "shared = {\"p\": [\"s\"], \"q\": [\"s\"], \"s\": []}",
+    "assert simulate_refcounts(shared, [\"p\"]) == {\"freed\": [\"q\"], \"leaked\": [], \"alive\": [\"p\", \"s\"]}",
+    "assert simulate_refcounts(shared, []) == {\"freed\": [\"p\", \"q\", \"s\"], \"leaked\": [], \"alive\": []}",
+    "twice = {\"a\": [\"b\", \"b\"], \"b\": []}",
+    "assert simulate_refcounts(twice, []) == {\"freed\": [\"a\", \"b\"], \"leaked\": [], \"alive\": []}",
+    "assert simulate_refcounts(twice, [\"a\"]) == {\"freed\": [], \"leaked\": [], \"alive\": [\"a\", \"b\"]}",
+    "assert simulate_refcounts({\"a\": [], \"b\": []}, [\"b\", \"b\"]) == {\"freed\": [\"a\"], \"leaked\": [], \"alive\": [\"b\"]}",
+    "order = {\"z\": [\"m\", \"k\"], \"y\": [\"k\"], \"m\": [], \"k\": []}",
+    "assert simulate_refcounts(order, []) == {\"freed\": [\"y\", \"z\", \"m\", \"k\"], \"leaked\": [], \"alive\": []}",
+    "fifo = {\"a\": [\"c\"], \"b\": [\"d\"], \"c\": [\"e\"], \"d\": [], \"e\": []}",
+    "assert simulate_refcounts(fifo, []) == {\"freed\": [\"a\", \"b\", \"c\", \"d\", \"e\"], \"leaked\": [], \"alive\": []}",
+    "mixed = {\"r\": [\"a\"], \"a\": [\"b\"], \"b\": [\"a\"], \"g\": [\"h\"], \"h\": [\"g\", \"r\"], \"junk\": []}",
+    "assert simulate_refcounts(mixed, [\"r\"]) == {\"freed\": [\"junk\"], \"leaked\": [\"g\", \"h\"], \"alive\": [\"a\", \"b\", \"r\"]}",
+    "dup = {\"p\": [\"s\", \"s\"], \"q\": [\"s\"], \"s\": []}",
+    "assert simulate_refcounts(dup, [\"q\"]) == {\"freed\": [\"p\"], \"leaked\": [], \"alive\": [\"q\", \"s\"]}",
+    "chain = {\"n%d\" % i: [\"n%d\" % (i + 1)] for i in range(8)}\nchain[\"n8\"] = []",
+    "assert simulate_refcounts(chain, [\"n0\"])[\"alive\"] == [\"n%d\" % i for i in range(9)]",
+    "before = {\"a\": [\"b\"], \"b\": []}\nsimulate_refcounts(before, [\"a\"])",
+    "assert before == {\"a\": [\"b\"], \"b\": []}",
+    "assert raises(ValueError, simulate_refcounts, {\"a\": [\"nope\"]}, [])",
+    "assert raises(ValueError, simulate_refcounts, {\"a\": []}, [\"nope\"])",
+    "assert raises(ValueError, simulate_refcounts, {\"a\": \"b\", \"b\": []}, [])",
+    "assert raises(ValueError, simulate_refcounts, {\"a\": (\"b\",), \"b\": []}, [])"
+  ],
+  "hints": [
+    "First count: roots plus every appearance in any list, self references included.",
+    "Use a queue for the objects at zero; freeing one lowers the counts of its targets in listed order.",
+    "Leaked = not freed and not reachable from the roots (walk the graph from the roots)."
+  ],
+  "solution": "from collections import deque\n\n\ndef simulate_refcounts(refs, roots):\n    for name, targets in refs.items():\n        if type(targets) is not list or any(t not in refs for t in targets):\n            raise ValueError(\"bad reference list for \" + str(name))\n    if any(r not in refs for r in roots):\n        raise ValueError(\"unknown root\")\n    count = {name: 0 for name in refs}\n    for name in roots:\n        count[name] += 1\n    for targets in refs.values():\n        for t in targets:\n            count[t] += 1\n    queue = deque(sorted(name for name in refs if count[name] == 0))\n    freed = []\n    while queue:\n        name = queue.popleft()\n        freed.append(name)\n        for t in refs[name]:\n            count[t] -= 1\n            if count[t] == 0:\n                queue.append(t)\n    reachable = set()\n    stack = list(roots)\n    while stack:\n        name = stack.pop()\n        if name not in reachable:\n            reachable.add(name)\n            stack.extend(refs[name])\n    leaked = sorted(set(refs) - set(freed) - reachable)\n    return {\"freed\": freed, \"leaked\": leaked, \"alive\": sorted(reachable)}\n",
+  "explanation": "This is CPython's first line of defence: every object counts the references to it and is freed the moment the count is 0, which in turn lowers the counts of what it pointed to. A chain unwinds completely. A cycle never gets to 0, because its members keep each other counted, so they stay in memory even though no root can reach them: that group is exactly what the separate cycle collector (`gc`) finds by looking at reachability. Objects hanging off a cycle are stuck with it, as the `tail` example shows."
+}

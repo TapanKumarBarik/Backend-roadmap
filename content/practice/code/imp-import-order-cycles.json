@@ -1,0 +1,48 @@
+{
+  "title": "Imports: Import Order and Circular Import Detection",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/17-modules-packages-and-imports/README.md",
+  "description": "From a map of who imports whom, produce an order in which every module comes after the modules it imports, or report the exact import cycle.",
+  "related": [
+    {
+      "slug": "semver-bump-and-caret",
+      "why": "Another problem about what depends on what."
+    },
+    {
+      "slug": "lld-task-scheduler",
+      "why": "Ordering work with dependencies."
+    }
+  ],
+  "statement": "Write `ImportCycle` and `import_order(deps)`.\n\n`deps` maps each module name to the **list** of module names it imports. Every imported name must also be a key of `deps`; a value that is not a list, or an unknown module, raises `ValueError`.\n\nReturn a list of all modules in an order where **every module appears after the modules it imports**. Make the result deterministic: visit the modules in **sorted** order of name, and for each module visit its imports in the **listed** order, adding a module to the result after all its imports are in.\n\nIf the imports contain a cycle, raise `ImportCycle`, a subclass of `Exception` with an attribute `cycle`: the list of module names along the cycle that the walk meets first, starting and ending with the same name, for example `[\"a\", \"b\", \"a\"]`, and the message `\"circular import: a -> b -> a\"`. A module that imports itself is a cycle `[\"a\", \"a\"]`.\n\n(The walk is a depth-first search: when it reaches a module that is still being visited, the cycle is the part of the current path from that module to the end, plus that module again.)\n\n**Example**\n\n```python\nimport_order({\"app\": [\"db\", \"log\"], \"db\": [\"log\"], \"log\": []})   # ['log', 'db', 'app']\n```",
+  "starter": "class ImportCycle(Exception):\n    ...\n\n\ndef import_order(deps):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert import_order({}) == []",
+    "assert import_order({\"a\": []}) == [\"a\"]",
+    "assert import_order({\"app\": [\"db\", \"log\"], \"db\": [\"log\"], \"log\": []}) == [\"log\", \"db\", \"app\"]",
+    "assert import_order({\"b\": [], \"a\": []}) == [\"a\", \"b\"]",
+    "assert import_order({\"a\": [\"c\", \"b\"], \"b\": [], \"c\": []}) == [\"c\", \"b\", \"a\"]",
+    "assert import_order({\"a\": [\"b\"], \"b\": [\"c\"], \"c\": []}) == [\"c\", \"b\", \"a\"]",
+    "assert import_order({\"top\": [\"x\", \"y\"], \"x\": [\"base\"], \"y\": [\"base\"], \"base\": []}) == [\"base\", \"x\", \"y\", \"top\"]",
+    "assert import_order({\"a\": [\"b\", \"b\"], \"b\": []}) == [\"b\", \"a\"]",
+    "order = import_order({\"z\": [\"m\"], \"m\": [\"a\"], \"a\": [], \"q\": []})",
+    "assert order == [\"a\", \"m\", \"q\", \"z\"]",
+    "diamond = {\"d\": [\"b\", \"c\"], \"b\": [\"a\"], \"c\": [\"a\"], \"a\": []}",
+    "assert import_order(diamond) == [\"a\", \"b\", \"c\", \"d\"]",
+    "try:\n    import_order({\"a\": [\"b\"], \"b\": [\"a\"]})\nexcept ImportCycle as error:\n    assert error.cycle == [\"a\", \"b\", \"a\"] and str(error) == \"circular import: a -> b -> a\"\n    assert isinstance(error, Exception)\nelse:\n    raise AssertionError(\"a cycle must be reported\")\ntry:\n    import_order({\"a\": [\"a\"]})\nexcept ImportCycle as error:\n    assert error.cycle == [\"a\", \"a\"] and str(error) == \"circular import: a -> a\"\nelse:\n    raise AssertionError(\"a self import is a cycle\")\ntry:\n    import_order({\"a\": [\"b\"], \"b\": [\"c\"], \"c\": [\"b\"]})\nexcept ImportCycle as error:\n    assert error.cycle == [\"b\", \"c\", \"b\"]\nelse:\n    raise AssertionError(\"the cycle must not include the module that leads into it\")\ntry:\n    import_order({\"x\": [\"y\"], \"y\": [\"z\"], \"z\": [\"x\"], \"ok\": []})\nexcept ImportCycle as error:\n    assert error.cycle == [\"x\", \"y\", \"z\", \"x\"]\nelse:\n    raise AssertionError(\"a three module cycle\")\ntry:\n    import_order({\"ok\": [], \"b\": [\"c\"], \"c\": [\"d\"], \"d\": [\"b\", \"ok\"]})\nexcept ImportCycle as error:\n    assert error.cycle == [\"b\", \"c\", \"d\", \"b\"]\nelse:\n    raise AssertionError(\"a cycle that ends at a module with another import\")\ntry:\n    import_order({\"a\": [\"b\", \"c\"], \"b\": [], \"c\": [\"a\"]})\nexcept ImportCycle as error:\n    assert error.cycle == [\"a\", \"c\", \"a\"]\nelse:\n    raise AssertionError(\"a finished import is not part of the cycle\")\ndeps = {\"a\": [\"b\"], \"b\": []}\nimport_order(deps)",
+    "assert deps == {\"a\": [\"b\"], \"b\": []}",
+    "assert raises(ValueError, import_order, {\"a\": [\"missing\"]})",
+    "assert raises(ValueError, import_order, {\"a\": \"b\", \"b\": []})",
+    "assert raises(ValueError, import_order, {\"a\": (\"b\",), \"b\": []})",
+    "assert raises(ValueError, import_order, {\"a\": None})",
+    "assert raises(ValueError, import_order, [\"a\", \"b\"])"
+  ],
+  "hints": [
+    "Visit modules in sorted order; keep `done` (finished) and `path` (being visited).",
+    "If you reach a name that is in `path`, the cycle is `path[path.index(name):] + [name]`.",
+    "Append a module to the result only after all its imports were visited."
+  ],
+  "solution": "class ImportCycle(Exception):\n    def __init__(self, cycle):\n        super().__init__(\"circular import: \" + \" -> \".join(cycle))\n        self.cycle = cycle\n\n\ndef import_order(deps):\n    if type(deps) is not dict:\n        raise ValueError(\"deps must be a dict\")\n    for name, imports in deps.items():\n        if type(imports) is not list or any(i not in deps for i in imports):\n            raise ValueError(\"bad imports for \" + str(name))\n    order = []\n    done = set()\n    path = []\n\n    def visit(name):\n        if name in done:\n            return\n        if name in path:\n            raise ImportCycle(path[path.index(name):] + [name])\n        path.append(name)\n        for imported in deps[name]:\n            visit(imported)\n        path.pop()\n        done.add(name)\n        order.append(name)\n\n    for name in sorted(deps):\n        visit(name)\n    return order\n",
+  "explanation": "This is a depth-first topological sort. A module is added to the result only after everything it imports, which is the order Python would need to execute them in. The \"path\" is the set of modules currently being visited: meeting one of them again means a cycle, and slicing the path from that module gives the cycle without the modules that merely lead into it (`b -> c -> b`, not `a -> b -> c -> b`). The usual fixes for the cycle are the ones in the lecture: move the shared code to a third module, or import inside the function that needs it."
+}

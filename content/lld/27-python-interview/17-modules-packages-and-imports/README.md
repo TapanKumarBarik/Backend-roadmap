@@ -1,17 +1,9 @@
-# Lesson 17: Modules, Packages and Imports
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 17 of 20**
 
-> **Prerequisites:** [Lesson 01: How Python Runs Your Code](../01-how-python-runs-your-code/README.md) · [Lesson 03: Scope](../03-functions-args-kwargs-closures-and-scope/README.md)  
-> **Reading time:** ~20 minutes  
-> **Audience:** Candidates asked "what happens on `import x`?", "why does importing run code?", "how do you fix a circular import?", "what is `if __name__ == '__main__'`?"
+# 27.17 · Modules, Packages and Imports
 
-> [!NOTE]
-> **In one line:** `import x` finds a module (via `sys.modules` cache, then `sys.path` finders), **executes its file once**, binds the resulting module object to a name, and caches it — so module-level code runs once per process and a module is effectively a singleton.
-
-> [!TIP]
-> **Golden rule:** Keep module top-level light (definitions only, no I/O or side effects), put runnable code under `if __name__ == "__main__":`, and break import cycles by moving shared code to a third module or importing inside the function that needs it.
-
-> [!TIP]
-> **Try it:** Run the section 3 file (it builds a throwaway package in a temp directory and deletes it at the end). Step 5 of its output is the circular-import error for `cyc_a`/`cyc_b`; step 3 shows the stale `from`-import. Then run the [import lab](#try-it--import-lab-runnable) — it launches real subprocesses to reproduce `no known parent package`, a file imported under two names, and a local `json.py` shadowing the standard library. Visualise the import graph in [LLD Studio](/tools/lld-studio/).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.17 · 20 minutes** · Prerequisites: [Lesson 01: How Python Runs Your Code](../01-how-python-runs-your-code/README.md) · [Lesson 03: Scope](../03-functions-args-kwargs-closures-and-scope/README.md) · [27.16 · Metaclasses, Descriptors and `@property`](../16-metaclasses-descriptors-and-property/README.md).
 
 > [!sixty]
 > 1. `import` finds a module, runs its code **once**, and caches it in `sys.modules`.
@@ -20,7 +12,21 @@
 > 4. Circular imports happen when two modules import each other at the top; fix with a late import or by restructuring.
 > 5. Imports are searched in `sys.path` order.
 
----
+## Roadmap
+
+`import x` finds a module (via `sys.modules` cache, then `sys.path` finders), **executes its file once**, binds the resulting module object to a name, and caches it — so module-level code runs once per process and a module is effectively a singleton.
+
+After this lecture you will be able to:
+
+- say what `import x` does step by step
+- explain why module code runs once
+- break a circular import
+- use `if __name__ == "__main__"` correctly
+- tell absolute from relative imports
+
+> [!key] Keep module top-level light (definitions only, no I/O or side effects), put runnable code under `if __name__ == "__main__":`, and break import cycles by moving shared code to a third module or importing inside the function that needs it.
+
+> [!tip] **Try it:** Run the section 3 file (it builds a throwaway package in a temp directory and deletes it at the end). Step 5 of its output is the circular-import error for `cyc_a`/`cyc_b`; step 3 shows the stale `from`-import. Then run the [import lab](#try-it--import-lab-runnable) — it launches real subprocesses to reproduce `no known parent package`, a file imported under two names, and a local `json.py` shadowing the standard library. Visualise the import graph in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: a module that ran only once
 
@@ -430,7 +436,7 @@ import lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "`import x` first checks `sys.modules`; if it's not cached, Python runs the finders along `sys.path`, creates a module object, **inserts it into `sys.modules` before executing it**, runs the file top to bottom once, and binds the name. So module-level code runs once per process and modules behave like singletons. `from x import y` binds the object at that moment, so later rebinding in `x` isn't seen, which also explains most confusion after `reload`. Circular imports are the visible side effect of that early insertion: you get a half-initialised module. I fix them by extracting shared code into a third module, importing the module rather than its names, or importing lazily inside a function — but really it's a design smell about dependency direction. I keep top-level code free of side effects, guard scripts with `if __name__ == "__main__"`, run packages with `python -m`, and avoid `sys.path` hacks in favour of an installable project."
 
@@ -510,7 +516,7 @@ Effectively yes per process (`sys.modules`), so module-level state is shared —
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 import x      sys.modules? -> else find (sys.path) -> create -> cache -> EXECUTE once -> bind
@@ -526,7 +532,13 @@ Do:    pyproject + pip install -e . | thin __init__ | absolute imports
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Imports: A Tiny Import System](/practice/code/imp-mini-importer/):** the import system in miniature: cache, run once, cycles, failure.
+- **[Imports: Import Order and Circular Import Detection](/practice/code/imp-import-order-cycles/):** import order and the exact import cycle.
+- **[Imports: Resolve a Relative Import Name](/practice/code/imp-resolve-relative-import/):** turn a relative import into an absolute name.
+
+More practice on the same ideas:
 
 - **[Sender Registry (Factory)](/practice/code/sender-registry/):** a registry modules can add to.
 - **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose implementations in one place.
@@ -535,9 +547,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: modules, packages and imports](/practice/quiz/python-interview-modules-packages-imports/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say what `import x` does step by step
+> - I can explain why module code runs once
+> - I can break a circular import
+> - I can use `if __name__ == "__main__"` correctly
+> - I can tell absolute from relative imports
+
+## Go deeper on the site
+
+- [27.16 · Metaclasses, Descriptors and `@property`](../16-metaclasses-descriptors-and-property/README.md): the previous lecture
+- [27.18 · Web Apps — `app.run`, WSGI, ASGI and FastAPI](../18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md): the next lecture
+- [Python interview: modules, packages and imports](/practice/quiz/python-interview-modules-packages-imports/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -545,4 +569,6 @@ For more practice, take the full quiz set [Python interview: modules, packages a
 - [Modules tutorial](https://docs.python.org/3/tutorial/modules.html)
 - [Python Packaging User Guide](https://packaging.python.org/)
 
-Previous: [Metaclasses, Descriptors and @property](../16-metaclasses-descriptors-and-property/README.md) · Next: [Web Apps: app.run, WSGI, ASGI and FastAPI](../18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md)
+## Next
+
+**[27.18 · Web Apps — `app.run`, WSGI, ASGI and FastAPI](../18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md)**: what `app.run`, WSGI and ASGI really are.

@@ -1,0 +1,60 @@
+{
+  "title": "Memory: A Cache That Does Not Keep Objects Alive",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/13-memory-garbage-collection-and-performance/README.md",
+  "description": "Share one object per key while someone uses it, and let it go when nobody does, with weak references instead of a dict that holds everything forever.",
+  "related": [
+    {
+      "slug": "lld-lru-cache",
+      "why": "A cache that bounds memory by evicting, instead of by weak references."
+    },
+    {
+      "slug": "count-distinct-objects",
+      "why": "What is one object and what is many."
+    }
+  ],
+  "statement": "Write `WeakCache`: it hands out the **same object** for the same key while some other part of the program still holds that object, and forgets it once nobody does. It must **not** keep objects alive by itself.\n\n- `get_or_create(key, factory)`: if a live object is cached under `key`, return it (a **hit**). Otherwise call `factory(key)` (a **miss**), remember the result **weakly** and return it. A key must be hashable (an unhashable key raises `TypeError`).\n- If `factory` raises, the error propagates and nothing is cached. If the result cannot be weakly referenced (for example an `int` or a `tuple`), raise `TypeError` and cache nothing.\n- `hits` and `misses` count the two cases. A miss is counted when `factory` is called, even if it then fails.\n- `len(cache)` is the number of entries whose object is still alive, and `key in cache` is `True` only for a live entry. Entries whose object has been freed must not be counted (the tests call `gc.collect()` after dropping the last reference).\n- `keys()` returns the live keys as a list, in the order they were first created.\n\n**Example**\n\n```python\ncache = WeakCache()\na = cache.get_or_create(\"k\", Blob)\ncache.get_or_create(\"k\", Blob) is a     # True: a hit\ndel a\nlen(cache)                              # 0: nothing holds it any more\n```",
+  "starter": "class WeakCache:\n    ...\n",
+  "tests": [
+    "import gc\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Blob:\n    def __init__(self, key):\n        self.key = key\ncache = WeakCache()",
+    "assert len(cache) == 0 and cache.hits == 0 and cache.misses == 0 and cache.keys() == []",
+    "a = cache.get_or_create(\"a\", Blob)",
+    "assert isinstance(a, Blob) and a.key == \"a\" and cache.misses == 1 and cache.hits == 0",
+    "assert cache.get_or_create(\"a\", Blob) is a and cache.hits == 1 and cache.misses == 1",
+    "b = cache.get_or_create(\"b\", Blob)",
+    "assert b is not a and len(cache) == 2 and \"a\" in cache and \"b\" in cache and \"c\" not in cache",
+    "assert cache.keys() == [\"a\", \"b\"]",
+    "calls = []\ndef counting(key):\n    calls.append(key)\n    return Blob(key)",
+    "assert cache.get_or_create(\"a\", counting) is a and calls == []",
+    "del a\ngc.collect()",
+    "assert len(cache) == 1 and \"a\" not in cache and cache.keys() == [\"b\"]",
+    "again = cache.get_or_create(\"a\", counting)",
+    "assert calls == [\"a\"] and again.key == \"a\" and len(cache) == 2 and cache.keys() == [\"b\", \"a\"]",
+    "del again, b\ngc.collect()",
+    "assert len(cache) == 0 and cache.keys() == []",
+    "class Node:\n    def __init__(self, key):\n        self.key = key\n        self.me = self\ncycle = cache.get_or_create(\"cycle\", Node)",
+    "assert \"cycle\" in cache",
+    "del cycle\ngc.collect()",
+    "assert \"cycle\" not in cache and len(cache) == 0",
+    "cache = WeakCache()\ndef boom(key):\n    raise ValueError(\"no object for \" + key)",
+    "assert raises(ValueError, cache.get_or_create, \"x\", boom)",
+    "assert len(cache) == 0 and \"x\" not in cache and cache.misses == 1 and cache.hits == 0",
+    "for plain in (5, \"text\", (1, 2), None):\n    assert raises(TypeError, cache.get_or_create, \"p\", lambda key, plain=plain: plain), plain",
+    "assert len(cache) == 0 and \"p\" not in cache",
+    "assert raises(TypeError, cache.get_or_create, [\"unhashable\"], Blob)",
+    "keep = cache.get_or_create(\"k\", Blob)\nother = WeakCache()",
+    "assert \"k\" not in other and other.get_or_create(\"k\", Blob) is not keep",
+    "class Slotted:\n    __slots__ = (\"key\",)\n    def __init__(self, key):\n        self.key = key",
+    "assert raises(TypeError, cache.get_or_create, \"s\", Slotted)",
+    "class WeakSlotted:\n    __slots__ = (\"key\", \"__weakref__\")\n    def __init__(self, key):\n        self.key = key\nws = cache.get_or_create(\"ws\", WeakSlotted)",
+    "assert ws.key == \"ws\" and cache.get_or_create(\"ws\", WeakSlotted) is ws"
+  ],
+  "hints": [
+    "Store `weakref.ref(obj)` in the dict, not the object.",
+    "To read an entry, call the reference: it returns the object or `None`.",
+    "Compute `len` and `keys` from the live entries only; drop the dead ones as you meet them."
+  ],
+  "solution": "import weakref\n\n\nclass WeakCache:\n    def __init__(self):\n        self._refs = {}\n        self.hits = 0\n        self.misses = 0\n\n    def _live(self, key):\n        ref = self._refs.get(key)\n        obj = ref() if ref is not None else None\n        if obj is None:\n            self._refs.pop(key, None)\n        return obj\n\n    def get_or_create(self, key, factory):\n        obj = self._live(key)\n        if obj is not None:\n            self.hits += 1\n            return obj\n        self.misses += 1\n        obj = factory(key)\n        self._refs[key] = weakref.ref(obj)\n        return obj\n\n    def __contains__(self, key):\n        return self._live(key) is not None\n\n    def keys(self):\n        return [key for key in list(self._refs) if self._live(key) is not None]\n\n    def __len__(self):\n        return len(self.keys())\n",
+  "explanation": "A normal dict holds a strong reference, so the cache itself keeps every object alive: a leak that looks like a feature. `weakref.ref(obj)` does not add to the reference count, so when the last real owner lets go, CPython frees the object and the reference then answers `None`. The cache checks the reference every time it is read and drops dead entries. Objects that are in a cycle (the `Node` in the test) are only freed by the cycle collector, which is why the test calls `gc.collect()`. Objects with `__slots__` need a `__weakref__` slot to be referenced weakly."
+}

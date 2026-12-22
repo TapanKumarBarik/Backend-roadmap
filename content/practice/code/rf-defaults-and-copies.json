@@ -1,0 +1,63 @@
+{
+  "title": "Rapid Fire: Mutable Defaults, Aliases and Copies",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/20-rapid-fire-python/README.md",
+  "description": "Fix the three traps behind half of all Python screens: the shared default list, the caller's list that you kept by reference, and the copy that is not deep enough.",
+  "related": [
+    {
+      "slug": "python-list-and-slicing-ops",
+      "why": "Slicing makes copies too."
+    },
+    {
+      "slug": "count-distinct-objects",
+      "why": "Which names point at the same object."
+    }
+  ],
+  "statement": "Write `append_to` and the class `Inventory`.\n\n**`append_to(item, bucket=None)`** appends `item` to `bucket` and returns the bucket. If no bucket is given it starts a **new** empty list, so two calls without a bucket never share one (the classic `bucket=[]` trap). A bucket that is not a list or `None` raises `TypeError`.\n\n**`Inventory(stock=None)`** keeps a dict `{name: [lot numbers]}`.\n\n- `stock` is `None` (an empty inventory) or a dict from `str` names to **lists of ints**; anything else raises `TypeError`. The inventory keeps its **own deep copy**: later changes to the dict or lists the caller passed in must not change it.\n- `add(name, lot)` appends an `int` lot (not a `bool`) to the list of `name`, creating the list when needed. A wrong type raises `TypeError`.\n- `lots(name)` returns a **copy** of the list for `name` (an empty list for an unknown name); changing it does not change the inventory.\n- `snapshot()` returns a **deep copy** of the whole dict: changing a list inside the snapshot does not change the inventory.\n- `copy()` returns a new `Inventory` that shares nothing with this one.\n- `==` compares the contents of two inventories (`Inventory == other type` is not equal and must not raise). An inventory is mutable, so it must **not** be hashable (`hash(inv)` raises `TypeError`).\n- `repr(inv)` is `Inventory({'a': [1, 2]})` (names in the order they were first added).",
+  "starter": "def append_to(item, bucket=None):\n    ...\n\n\nclass Inventory:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfirst = append_to(1)\nsecond = append_to(2)",
+    "assert first == [1] and second == [2] and first is not second",
+    "mine = []",
+    "assert append_to(\"x\", mine) is mine and mine == [\"x\"]",
+    "assert append_to(\"y\", mine) == [\"x\", \"y\"]",
+    "assert append_to(3) == [3]",
+    "assert raises(TypeError, append_to, 1, \"text\") and raises(TypeError, append_to, 1, (1,)) and raises(TypeError, append_to, 1, {})",
+    "assert append_to.__defaults__ == (None,)",
+    "inv = Inventory()",
+    "assert inv.snapshot() == {} and inv.lots(\"a\") == [] and repr(inv) == \"Inventory({})\"",
+    "inv.add(\"a\", 1)\ninv.add(\"a\", 2)\ninv.add(\"b\", 7)",
+    "assert inv.lots(\"a\") == [1, 2] and inv.lots(\"b\") == [7] and inv.lots(\"zzz\") == []",
+    "assert repr(inv) == \"Inventory({'a': [1, 2], 'b': [7]})\"",
+    "other = Inventory()",
+    "assert other.lots(\"a\") == [] and other.snapshot() == {}",
+    "source = {\"a\": [1, 2]}\nmade = Inventory(source)\nsource[\"a\"].append(99)\nsource[\"b\"] = [5]",
+    "assert made.snapshot() == {\"a\": [1, 2]}",
+    "made.add(\"a\", 3)",
+    "assert source == {\"a\": [1, 2, 99], \"b\": [5]}",
+    "got = inv.lots(\"a\")\ngot.append(500)",
+    "assert inv.lots(\"a\") == [1, 2]",
+    "snap = inv.snapshot()\nsnap[\"a\"].append(600)\nsnap[\"new\"] = [1]",
+    "assert inv.snapshot() == {\"a\": [1, 2], \"b\": [7]}",
+    "clone = inv.copy()",
+    "assert clone == inv and clone is not inv",
+    "clone.add(\"a\", 3)",
+    "assert inv.lots(\"a\") == [1, 2] and clone.lots(\"a\") == [1, 2, 3] and clone != inv",
+    "assert Inventory({\"a\": [1]}) == Inventory({\"a\": [1]}) and Inventory({\"a\": [1]}) != Inventory({\"a\": [2]})",
+    "assert Inventory() == Inventory() and Inventory() != Inventory({\"a\": []})",
+    "assert (Inventory() == {}) is False and (Inventory() == None) is False and (Inventory() != 5) is True",
+    "assert raises(TypeError, hash, Inventory())",
+    "assert raises(TypeError, set, [Inventory()])",
+    "for bad in ([], [(\"a\", [1])], {\"a\": 1}, {\"a\": [1.5]}, {\"a\": [True]}, {1: [1]}, {\"a\": (1,)}, \"stock\"):\n    assert raises(TypeError, Inventory, bad), bad",
+    "assert raises(TypeError, inv.add, \"a\", \"1\") and raises(TypeError, inv.add, \"a\", True) and raises(TypeError, inv.add, 5, 1)",
+    "assert raises(TypeError, inv.add, \"a\", None) and inv.lots(\"a\") == [1, 2]"
+  ],
+  "hints": [
+    "`None` as the default, then `bucket = []` inside the function.",
+    "Copy at the boundary with `copy.deepcopy` in `__init__`, `snapshot` and (through `Inventory(self._stock)`) `copy`.",
+    "Return `NotImplemented` from `__eq__` for other types; set `__hash__ = None`."
+  ],
+  "solution": "import copy\n\n\ndef append_to(item, bucket=None):\n    if bucket is None:\n        bucket = []\n    elif type(bucket) is not list:\n        raise TypeError(\"bucket must be a list or None\")\n    bucket.append(item)\n    return bucket\n\n\nclass Inventory:\n    __hash__ = None\n\n    def __init__(self, stock=None):\n        if stock is None:\n            stock = {}\n        if type(stock) is not dict or not all(\n            type(name) is str and type(lots) is list and all(type(lot) is int for lot in lots)\n            for name, lots in stock.items()\n        ):\n            raise TypeError(\"stock must map names to lists of ints\")\n        self._stock = copy.deepcopy(stock)\n\n    def add(self, name, lot):\n        if type(name) is not str or type(lot) is not int:\n            raise TypeError(\"name must be a str and lot an int\")\n        self._stock.setdefault(name, []).append(lot)\n\n    def lots(self, name):\n        return list(self._stock.get(name, []))\n\n    def snapshot(self):\n        return copy.deepcopy(self._stock)\n\n    def copy(self):\n        return Inventory(self._stock)\n\n    def __eq__(self, other):\n        if not isinstance(other, Inventory):\n            return NotImplemented\n        return self._stock == other._stock\n\n    def __repr__(self):\n        return f\"Inventory({self._stock!r})\"\n",
+  "explanation": "All three traps are one fact: a name is a label on an object, and objects can be shared. A default value is evaluated **once**, when `def` runs, so `bucket=[]` is one list for every call; `None` plus \"create inside\" gives each call its own. Storing the caller's list keeps their object, so their later edits leak in; copying at the boundary stops that, and a **deep** copy is needed because a shallow one still shares the inner lists. Defining `__eq__` makes Python set `__hash__` to `None`, and we say so explicitly because equal mutable objects must not be dictionary keys. Returning `NotImplemented` for a foreign type lets Python fall back to \"not equal\" instead of raising."
+}

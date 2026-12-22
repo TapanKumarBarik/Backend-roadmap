@@ -1,17 +1,9 @@
-# Lesson 15: `asyncio` in Depth
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 15 of 20**
 
-> **Prerequisites:** [Lesson 05: Generators](../05-iterators-generators-and-yield/README.md) · [Lesson 11: Context Managers](../11-context-managers/README.md) · [Lesson 14: The GIL, Threads, Processes and asyncio](../14-the-gil-threads-processes-and-asyncio/README.md)  
-> **Reading time:** ~25 minutes  
-> **Audience:** Candidates asked "how does `await` work?", "`gather` vs `TaskGroup`?", "why did my async code freeze?", or to fan out 100 calls with a timeout
+# 27.15 · `asyncio` in Depth
 
-> [!NOTE]
-> **In one line:** `asyncio` runs many **coroutines** on **one thread** with an **event loop**; `await` is a *voluntary yield point* where the loop can run something else, so concurrency comes from overlapping **waits**, and a single blocking call freezes everything.
-
-> [!TIP]
-> **Golden rule:** Never block the loop. Use `await asyncio.sleep`, async libraries, or `await asyncio.to_thread(blocking_fn)`. Calling a coroutine function only creates a coroutine object — it **does nothing until awaited or scheduled** (`create_task`, `gather`, `TaskGroup`).
-
-> [!TIP]
-> **Try it:** Run the section 3 file. Then, in `fetch`, replace `await asyncio.sleep(delay)` with `time.sleep(delay)` and re-run: the `gather` line jumps from about 0.25 s to about 0.5 s (no overlap at all), **and the `timeout: url 3 …` line disappears** — a deadline cannot fire while the loop is blocked. Then run the [asyncio lab](#try-it--asyncio-lab-runnable) below. Draw the loop as a single lane with coroutines taking turns in [LLD Studio](/tools/lld-studio/).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.15 · 25 minutes** · Prerequisites: [Lesson 05: Generators](../05-iterators-generators-and-yield/README.md) · [Lesson 11: Context Managers](../11-context-managers/README.md) · [Lesson 14: The GIL, Threads, Processes and asyncio](../14-the-gil-threads-processes-and-asyncio/README.md) · [27.14 · The GIL, Threads, Processes and `asyncio`](../14-the-gil-threads-processes-and-asyncio/README.md).
 
 > [!sixty]
 > 1. `async def` creates a coroutine; it runs only when awaited or scheduled on the event loop.
@@ -20,7 +12,21 @@
 > 4. `asyncio.wait_for` enforces a timeout and raises `TimeoutError`.
 > 5. Use `asyncio.to_thread` or an executor for blocking work.
 
----
+## Roadmap
+
+`asyncio` runs many **coroutines** on **one thread** with an **event loop**; `await` is a *voluntary yield point* where the loop can run something else, so concurrency comes from overlapping **waits**, and a single blocking call freezes everything.
+
+After this lecture you will be able to:
+
+- explain what `await` does on an event loop
+- tell a coroutine object from a running task
+- fan out work with `gather` or `TaskGroup` and a timeout
+- say why one blocking call freezes the loop
+- bound concurrency with a semaphore
+
+> [!key] Never block the loop. Use `await asyncio.sleep`, async libraries, or `await asyncio.to_thread(blocking_fn)`. Calling a coroutine function only creates a coroutine object — it **does nothing until awaited or scheduled** (`create_task`, `gather`, `TaskGroup`).
+
+> [!tip] **Try it:** Run the section 3 file. Then, in `fetch`, replace `await asyncio.sleep(delay)` with `time.sleep(delay)` and re-run: the `gather` line jumps from about 0.25 s to about 0.5 s (no overlap at all), **and the `timeout: url 3 …` line disappears** — a deadline cannot fire while the loop is blocked. Then run the [asyncio lab](#try-it--asyncio-lab-runnable) below. Draw the loop as a single lane with coroutines taking turns in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: finished in one order, reported in another
 
@@ -457,7 +463,7 @@ asyncio lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "`asyncio` is cooperative concurrency on a single thread. An `async def` call returns a coroutine; nothing runs until it's awaited or wrapped in a Task. The event loop runs a task until it hits an `await` on something not ready, parks it, and runs another, so I get concurrency by overlapping waits — which is why 1,000 outbound calls are cheap, and why a single blocking call or CPU loop freezes everything. For fan-out I prefer `TaskGroup` over `gather` because it cancels siblings on failure and gives me an `ExceptionGroup`; I bound concurrency with a `Semaphore` and put a deadline on every network call with `asyncio.timeout`. Blocking libraries go through `asyncio.to_thread`, CPU work through a process pool via `run_in_executor`. I keep references to background tasks, never swallow `CancelledError`, and note FastAPI runs `async def` endpoints on the loop but sync ones in a thread pool."
 
@@ -537,7 +543,7 @@ A C# `async` method runs synchronously until its first incomplete `await`; after
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 async def f()      returns a coroutine; runs only when awaited / scheduled
@@ -555,7 +561,13 @@ Debug              asyncio.run(main(), debug=True)
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[asyncio: Write the Event Loop with a Virtual Clock](/practice/code/aio-virtual-time-loop/):** an event loop with a virtual clock.
+- **[asyncio: Bounded Fan-Out with a Timeout](/practice/code/aio-bounded-fanout/):** a semaphore and a timeout around many calls.
+- **[asyncio: A Task You Can Cancel](/practice/code/aio-task-cancellation/):** deliver CancelledError and get the three outcomes right.
+
+More practice on the same ideas:
 
 - **[Cooperative Event Loop](/practice/code/lld-cooperative-event-loop/):** build a tiny event loop.
 - **[Micro-Batcher](/practice/code/lld-micro-batcher/):** group work over time.
@@ -564,9 +576,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: asyncio in depth](/practice/quiz/python-interview-asyncio/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can explain what `await` does on an event loop
+> - I can tell a coroutine object from a running task
+> - I can fan out work with `gather` or `TaskGroup` and a timeout
+> - I can say why one blocking call freezes the loop
+> - I can bound concurrency with a semaphore
+
+## Go deeper on the site
+
+- [27.14 · The GIL, Threads, Processes and `asyncio`](../14-the-gil-threads-processes-and-asyncio/README.md): the previous lecture
+- [27.16 · Metaclasses, Descriptors and `@property`](../16-metaclasses-descriptors-and-property/README.md): the next lecture
+- [Python interview: asyncio in depth](/practice/quiz/python-interview-asyncio/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -574,4 +598,6 @@ For more practice, take the full quiz set [Python interview: asyncio in depth](/
 - [PEP 3156](https://peps.python.org/pep-3156/) · [PEP 492: `async`/`await`](https://peps.python.org/pep-0492/)
 - [Structured concurrency with `TaskGroup`](https://docs.python.org/3/library/asyncio-task.html#task-groups)
 
-Previous: [The GIL, Threads, Processes and asyncio](../14-the-gil-threads-processes-and-asyncio/README.md) · Next: [Metaclasses, Descriptors and @property](../16-metaclasses-descriptors-and-property/README.md)
+## Next
+
+**[27.16 · Metaclasses, Descriptors and `@property`](../16-metaclasses-descriptors-and-property/README.md)**: how attribute access works under `@property`.

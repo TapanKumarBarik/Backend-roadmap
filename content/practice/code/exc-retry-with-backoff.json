@@ -1,0 +1,50 @@
+{
+  "title": "Exceptions: Retry Only What Is Worth Retrying",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/12-exceptions-done-right/README.md",
+  "description": "Retry a flaky call with doubling waits, give up with a clear error that keeps the cause, let non-retryable errors through at once, and always report how many attempts were used.",
+  "related": [
+    {
+      "slug": "python-custom-exceptions-and-retry",
+      "why": "Classifying which errors to retry."
+    },
+    {
+      "slug": "lld-job-queue-retries",
+      "why": "Retries in a queue."
+    }
+  ],
+  "statement": "Write `GaveUp` and `call_with_retry(fn, attempts, retry_on, delay, sleep, on_done=None)`.\n\n- `attempts` is an `int` of at least 1 (a `bool` is not accepted) and `retry_on` is a **tuple** of exception classes; otherwise `ValueError`. `delay` is a number that is not negative, otherwise `ValueError`. `sleep` is a function taking seconds (the tests pass a recorder, so nothing really sleeps).\n- Call `fn()`. If it returns, return its value.\n- If it raises an exception that is an instance of one of `retry_on` and attempts are left, call `sleep(...)` and try again. The wait before retry number `k` (1, 2, 3, ...) is `delay * 2 ** (k - 1)`.\n- An exception that is **not** in `retry_on` propagates immediately, unchanged, with no sleep.\n- If the last attempt fails with a retryable error, raise `GaveUp(\"gave up after N attempts\")` **from** that last error, where `N` is `attempts`. No sleep happens after the last attempt. `GaveUp` is a subclass of `Exception`.\n- If `on_done` is given, call `on_done(used)` **exactly once** when the call ends, however it ends (success, give up or an immediate error), where `used` is the number of times `fn` was called.\n\n**Example**\n\n```python\nwaits = []\ncall_with_retry(flaky, 3, (OSError,), 0.5, waits.append)   # waits == [0.5, 1.0] if the first two calls fail\n```",
+  "starter": "class GaveUp(Exception):\n    ...\n\n\ndef call_with_retry(fn, attempts, retry_on, delay, sleep, on_done=None):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef flaky(failures, error=OSError):\n    state = {\"calls\": 0}\n    def fn():\n        state[\"calls\"] += 1\n        if state[\"calls\"] <= failures:\n            raise error(\"fail \" + str(state[\"calls\"]))\n        return \"done \" + str(state[\"calls\"])\n    fn.state = state\n    return fn\nwaits, done = [], []\nf = flaky(0)",
+    "assert call_with_retry(f, 3, (OSError,), 0.5, waits.append, done.append) == \"done 1\"",
+    "assert waits == [] and done == [1] and f.state[\"calls\"] == 1",
+    "waits, done = [], []\nf = flaky(2)",
+    "assert call_with_retry(f, 4, (OSError,), 0.5, waits.append, done.append) == \"done 3\"",
+    "assert waits == [0.5, 1.0] and done == [3]",
+    "waits, done = [], []\nf = flaky(3)",
+    "assert call_with_retry(f, 4, (OSError,), 0.25, waits.append, done.append) == \"done 4\"",
+    "assert waits == [0.25, 0.5, 1.0] and done == [4]",
+    "waits, done = [], []\nf = flaky(10)\ntry:\n    call_with_retry(f, 3, (OSError,), 0.5, waits.append, done.append)\nexcept GaveUp as error:\n    assert str(error) == \"gave up after 3 attempts\" and isinstance(error, Exception)\n    assert type(error.__cause__) is OSError and str(error.__cause__) == \"fail 3\"\nelse:\n    raise AssertionError(\"must give up\")",
+    "assert f.state[\"calls\"] == 3 and waits == [0.5, 1.0] and done == [3]",
+    "waits, done = [], []\nf = flaky(5, error=ValueError)\ntry:\n    call_with_retry(f, 5, (OSError,), 0.5, waits.append, done.append)\nexcept ValueError as error:\n    assert str(error) == \"fail 1\"\nelse:\n    raise AssertionError(\"a non-retryable error must propagate\")",
+    "assert f.state[\"calls\"] == 1 and waits == [] and done == [1]",
+    "waits = []\nf = flaky(1, error=ConnectionResetError)",
+    "assert call_with_retry(f, 2, (OSError, TimeoutError), 1, waits.append) == \"done 2\" and waits == [1]",
+    "waits, done = [], []\nf = flaky(3)",
+    "assert raises(GaveUp, call_with_retry, f, 1, (OSError,), 0.5, waits.append, done.append)",
+    "assert f.state[\"calls\"] == 1 and waits == [] and done == [1]",
+    "def stubborn():\n    raise KeyboardInterrupt()\ndone = []\ntry:\n    call_with_retry(stubborn, 3, (OSError,), 0.5, [].append, done.append)\nexcept KeyboardInterrupt:\n    pass",
+    "assert done == [1]",
+    "for bad in (0, -1, 1.5, \"3\", None, True):\n    assert raises(ValueError, call_with_retry, flaky(0), bad, (OSError,), 0.5, [].append), bad\nfor bad in ([OSError], OSError, None, \"OSError\"):\n    assert raises(ValueError, call_with_retry, flaky(0), 2, bad, 0.5, [].append), bad\nfor bad in (-0.5, None, \"1\", True):\n    assert raises(ValueError, call_with_retry, flaky(0), 2, (OSError,), bad, [].append), bad\nwaits = []",
+    "assert call_with_retry(flaky(1), 2, (OSError,), 0, waits.append) == \"done 2\" and waits == [0]"
+  ],
+  "hints": [
+    "Use `except retry_on as error:` with the tuple itself.",
+    "Put the loop inside `try:` and the `on_done` call in `finally:`.",
+    "Sleep only when another attempt is coming; the wait is `delay * 2 ** (used - 1)`."
+  ],
+  "solution": "class GaveUp(Exception):\n    pass\n\n\ndef call_with_retry(fn, attempts, retry_on, delay, sleep, on_done=None):\n    if type(attempts) is not int or attempts < 1:\n        raise ValueError(\"attempts must be an int of at least 1\")\n    if type(retry_on) is not tuple:\n        raise ValueError(\"retry_on must be a tuple of exception classes\")\n    if isinstance(delay, bool) or not isinstance(delay, (int, float)) or delay < 0:\n        raise ValueError(\"delay must not be negative\")\n    used = 0\n    try:\n        while True:\n            used += 1\n            try:\n                return fn()\n            except retry_on as error:\n                if used >= attempts:\n                    raise GaveUp(f\"gave up after {attempts} attempts\") from error\n            sleep(delay * 2 ** (used - 1))\n    finally:\n        if on_done is not None:\n            on_done(used)\n",
+  "explanation": "Three decisions are the whole exercise. First, `except retry_on` catches only the errors named by the caller, so a `ValueError` (a bug) is never retried. Second, giving up raises a new error with `from`, so the last real failure stays visible as `__cause__`. Third, `finally` makes the `on_done` report run exactly once on every path, including the immediate error. The wait is computed from the number of attempts already used, and nothing sleeps after the last attempt, which would only delay the failure."
+}

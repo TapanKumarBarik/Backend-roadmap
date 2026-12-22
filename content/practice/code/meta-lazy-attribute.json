@@ -1,0 +1,64 @@
+{
+  "title": "Descriptors: Write cached_property Yourself",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/16-metaclasses-descriptors-and-property/README.md",
+  "description": "Write a non-data descriptor that computes an attribute once per instance and then steps out of the way, because the value now lives in the instance dict.",
+  "related": [
+    {
+      "slug": "oop-wallet-encapsulation",
+      "why": "Properties guard attribute access."
+    },
+    {
+      "slug": "lifetime-container",
+      "why": "Create once, then reuse."
+    }
+  ],
+  "statement": "Write `lazy`, a decorator class like `functools.cached_property`.\n\n```python\nclass Report:\n    @lazy\n    def total(self):\n        ...      # runs once per instance\n```\n\n- `lazy(func)`: `func` must be callable, else `TypeError`.\n- `__set_name__` records the attribute name.\n- Reading from the **class** returns the `lazy` object. Reading from an instance calls `func(instance)` once, stores the result in `instance.__dict__` under the attribute name and returns it. Later reads must give the same value **without calling `func` again**.\n- The cache is per instance. If `func` raises, nothing is cached and the error propagates.\n- Assigning `obj.total = 5` just sets the value; `del obj.total` removes the cached value, so the next read computes again. Deleting an attribute that was never computed raises `AttributeError`. (This means `lazy` must **not** define `__set__` or `__delete__`.)\n- `lazy.reset(obj)` is a static method: it removes every cached `lazy` value of `obj` (looking through its class and base classes) and returns how many it removed.",
+  "starter": "class lazy:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ncalls = []\nclass Report:\n    def __init__(self, rows):\n        self.rows = rows\n    @lazy\n    def total(self):\n        calls.append(\"total\")\n        return sum(self.rows)\n    @lazy\n    def count(self):\n        calls.append(\"count\")\n        return len(self.rows)\nr = Report([1, 2, 3])",
+    "assert calls == []",
+    "assert r.total == 6 and calls == [\"total\"]",
+    "assert r.total == 6 and r.total == 6 and calls == [\"total\"]",
+    "assert r.__dict__[\"total\"] == 6 and \"count\" not in r.__dict__",
+    "assert r.count == 3 and calls == [\"total\", \"count\"]",
+    "other = Report([10])",
+    "assert other.total == 10 and r.total == 6 and calls == [\"total\", \"count\", \"total\"]",
+    "assert isinstance(Report.total, lazy) and isinstance(Report.count, lazy) and Report.total is not Report.count",
+    "r.rows.append(100)",
+    "assert r.total == 6",
+    "del r.total",
+    "assert \"total\" not in r.__dict__",
+    "assert r.total == 106 and calls[-1] == \"total\"",
+    "assert raises(AttributeError, delattr, Report([1]), \"total\")",
+    "r.total = 5",
+    "assert r.total == 5 and r.__dict__[\"total\"] == 5",
+    "class Flaky:\n    state = {\"fail\": True}\n    @lazy\n    def value(self):\n        if Flaky.state[\"fail\"]:\n            raise ValueError(\"not ready\")\n        return 42\nf = Flaky()",
+    "assert raises(ValueError, lambda: f.value) and \"value\" not in f.__dict__",
+    "Flaky.state[\"fail\"] = False",
+    "assert f.value == 42 and f.value == 42",
+    "assert not hasattr(lazy, \"__set__\") and not hasattr(lazy, \"__delete__\")",
+    "class Base:\n    @lazy\n    def a(self):\n        calls.append(\"a\")\n        return \"a\"\nclass Derived(Base):\n    @lazy\n    def b(self):\n        calls.append(\"b\")\n        return \"b\"\nd = Derived()",
+    "assert d.a == \"a\" and d.b == \"b\"",
+    "assert lazy.reset(d) == 2 and \"a\" not in d.__dict__ and \"b\" not in d.__dict__",
+    "assert lazy.reset(d) == 0",
+    "d.a",
+    "assert lazy.reset(d) == 1 and d.__dict__ == {}",
+    "plain = Report([1])\nplain.rows = [4, 5]",
+    "assert lazy.reset(plain) == 0 and plain.rows == [4, 5]",
+    "plain.total",
+    "assert lazy.reset(plain) == 1 and plain.__dict__ == {\"rows\": [4, 5]}",
+    "class WithLabel:\n    label = \"class default\"\n    @lazy\n    def size(self):\n        return 3\nwl = WithLabel()\nwl.label = \"own\"\nwl.size",
+    "assert lazy.reset(wl) == 1 and wl.label == \"own\" and \"size\" not in wl.__dict__",
+    "assert raises(TypeError, lazy, 5)",
+    "assert raises(TypeError, lazy, \"total\")"
+  ],
+  "hints": [
+    "Define `__get__` only. Do not define `__set__` or `__delete__`, or the instance dict loses its priority.",
+    "In `__get__`, return `self` when `instance is None`, otherwise compute and store in `instance.__dict__[self.name]`.",
+    "`reset` can walk `type(obj).__mro__` and look at `vars(cls)` for `lazy` objects whose name is in `obj.__dict__`."
+  ],
+  "solution": "class lazy:\n    def __init__(self, func):\n        if not callable(func):\n            raise TypeError(\"lazy needs a callable\")\n        self.func = func\n        self.name = None\n\n    def __set_name__(self, owner, name):\n        self.name = name\n\n    def __get__(self, instance, owner=None):\n        if instance is None:\n            return self\n        value = self.func(instance)\n        instance.__dict__[self.name] = value\n        return value\n\n    @staticmethod\n    def reset(obj):\n        removed = 0\n        for cls in type(obj).__mro__:\n            for name, member in vars(cls).items():\n                if isinstance(member, lazy) and name in obj.__dict__:\n                    del obj.__dict__[name]\n                    removed += 1\n        return removed\n",
+  "explanation": "`lazy` has `__get__` but no `__set__`, so it is a **non-data descriptor**: an entry in the instance `__dict__` takes priority over it. That is the whole trick. The first read runs `__get__`, which stores the answer under the same name; every later read finds the instance entry and never reaches the descriptor, so there is no `if cached` check on the hot path. For the same reason `del obj.total` or `obj.total = 5` need no code: they act on the instance dict. `reset` walks the MRO because a `lazy` may be defined on a base class."
+}

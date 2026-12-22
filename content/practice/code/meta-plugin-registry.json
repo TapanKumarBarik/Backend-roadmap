@@ -1,0 +1,64 @@
+{
+  "title": "Class Hooks: A Plugin Registry with __init_subclass__",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/16-metaclasses-descriptors-and-property/README.md",
+  "description": "Register every subclass automatically by name when its class statement runs, reject duplicates, and create instances by name, with no metaclass.",
+  "related": [
+    {
+      "slug": "sender-registry",
+      "why": "A registry of implementations by key."
+    },
+    {
+      "slug": "lld-notification-factory",
+      "why": "Creating the right class from a name."
+    }
+  ],
+  "statement": "Write `Plugin`, a base class whose subclasses register themselves. Use `__init_subclass__`; do not use a metaclass.\n\n```python\nclass Csv(Plugin): ...                      # registered as \"csv\"\nclass Json(Plugin, name=\"js\"): ...          # registered as \"js\"\nclass Base(Plugin, abstract=True): ...      # not registered\nclass Xml(Base): ...                        # registered as \"xml\"\n```\n\n- A subclass is registered when its `class` statement runs, under `name` if given, otherwise under `cls.__name__.lower()`. `name` must be a non-empty `str`, else `TypeError`.\n- `abstract=True` skips registration of that class (its subclasses still register, unless they say `abstract=True` too).\n- The registry is shared by the whole hierarchy. Registering a name that is already taken raises `ValueError` **while the class statement runs**, and the registry stays as it was.\n- Other keyword arguments in the class statement are passed on to `super().__init_subclass__`, so an unknown one raises `TypeError`.\n- `Plugin.create(name, *args, **kwargs)` returns a new instance of the registered class built with those arguments; an unknown name raises `KeyError`.\n- `Plugin.registered()` returns the sorted list of names; `Plugin.clear()` empties the registry. `Plugin` itself is never registered.",
+  "starter": "class Plugin:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nPlugin.clear()",
+    "assert Plugin.registered() == []",
+    "class Csv(Plugin):\n    def __init__(self, sep=\",\"):\n        self.sep = sep\nclass Json(Plugin, name=\"js\"):\n    pass",
+    "assert Plugin.registered() == [\"csv\", \"js\"]",
+    "class Base(Plugin, abstract=True):\n    pass",
+    "assert Plugin.registered() == [\"csv\", \"js\"]",
+    "class Xml(Base):\n    pass",
+    "assert Plugin.registered() == [\"csv\", \"js\", \"xml\"]",
+    "assert type(Plugin.create(\"csv\")) is Csv and Plugin.create(\"csv\", sep=\";\").sep == \";\" and Plugin.create(\"csv\", \"|\").sep == \"|\"",
+    "assert type(Plugin.create(\"js\")) is Json and type(Plugin.create(\"xml\")) is Xml",
+    "assert isinstance(Plugin.create(\"xml\"), Base) and isinstance(Plugin.create(\"xml\"), Plugin)",
+    "assert Csv.create(\"js\").__class__ is Json",
+    "assert raises(KeyError, Plugin.create, \"yaml\")",
+    "assert raises(KeyError, Plugin.create, \"Csv\")",
+    "assert raises(KeyError, Plugin.create, \"base\")",
+    "def define_duplicate():\n    class Again(Plugin, name=\"csv\"):\n        pass",
+    "assert raises(ValueError, define_duplicate)",
+    "assert Plugin.registered() == [\"csv\", \"js\", \"xml\"] and type(Plugin.create(\"csv\")) is Csv",
+    "class Sub(Csv):\n    pass",
+    "assert \"sub\" in Plugin.registered() and type(Plugin.create(\"sub\")) is Sub",
+    "class Hidden(Sub, abstract=True):\n    pass\nclass Shown(Hidden):\n    pass",
+    "assert \"hidden\" not in Plugin.registered() and \"shown\" in Plugin.registered()",
+    "class Named(Plugin, name=\"a-b c\"):\n    pass",
+    "assert \"a-b c\" in Plugin.registered()",
+    "for bad in (\"\", 5, [\"x\"]):\n    def define(bad=bad):\n        class Bad(Plugin, name=bad):\n            pass\n    assert raises(TypeError, define), bad\ndef define_unknown():\n    class Odd(Plugin, flavour=\"spicy\"):\n        pass",
+    "assert raises(TypeError, define_unknown)",
+    "assert \"odd\" not in Plugin.registered()",
+    "before = Plugin.registered()\ndef define_abstract_dup():\n    class Csv(Plugin, abstract=True):\n        pass\ndefine_abstract_dup()",
+    "assert Plugin.registered() == before",
+    "assert \"plugin\" not in Plugin.registered()",
+    "Plugin.clear()",
+    "assert Plugin.registered() == [] and raises(KeyError, Plugin.create, \"csv\")",
+    "class Csv2(Plugin, name=\"csv\"):\n    pass",
+    "assert Plugin.registered() == [\"csv\"] and type(Plugin.create(\"csv\")) is Csv2",
+    "Csv2.clear()",
+    "assert Plugin.registered() == []"
+  ],
+  "hints": [
+    "Define `__init_subclass__(cls, name=None, abstract=False, **kwargs)` and call `super().__init_subclass__(**kwargs)`.",
+    "Keep the dict on `Plugin` itself (`Plugin._registry`), not on `cls`.",
+    "Check for the duplicate before inserting."
+  ],
+  "solution": "class Plugin:\n    _registry = {}\n\n    def __init_subclass__(cls, name=None, abstract=False, **kwargs):\n        super().__init_subclass__(**kwargs)\n        if name is not None and (type(name) is not str or not name):\n            raise TypeError(\"name must be a non-empty str\")\n        if abstract:\n            return\n        key = name if name is not None else cls.__name__.lower()\n        if key in Plugin._registry:\n            raise ValueError(f\"plugin name {key!r} is already registered\")\n        Plugin._registry[key] = cls\n\n    @classmethod\n    def create(cls, name, *args, **kwargs):\n        return Plugin._registry[name](*args, **kwargs)\n\n    @classmethod\n    def registered(cls):\n        return sorted(Plugin._registry)\n\n    @classmethod\n    def clear(cls):\n        Plugin._registry.clear()\n",
+  "explanation": "`__init_subclass__` runs once for every subclass, right after its class body, so the registration needs no decorator and no metaclass. It is the middle step of the lecture's \"simplest tool first\" ladder. Keyword arguments in the `class` line arrive as parameters; the rest must be passed to `super().__init_subclass__`, otherwise a typo in a keyword is silently ignored. The duplicate check happens before the class is stored, so a failed `class` statement leaves the registry unchanged. Note that the registry lives on `Plugin`, not on `cls`, otherwise every subclass would get its own."
+}

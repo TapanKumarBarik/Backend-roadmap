@@ -1,0 +1,69 @@
+{
+  "title": "Context Manager: Your Own ExitStack",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/11-context-managers/README.md",
+  "description": "Build a stack that enters many context managers and callbacks, unwinds them in reverse, keeps going when a cleanup fails, and can hand its cleanups to another stack.",
+  "related": [
+    {
+      "slug": "python-context-manager-pool",
+      "why": "One resource instead of many."
+    },
+    {
+      "slug": "lld-timeout-connection-pool",
+      "why": "Releasing resources in a safe order."
+    }
+  ],
+  "statement": "Write `MiniExitStack`, a small version of `contextlib.ExitStack`.\n\n- `enter_context(cm)` calls `cm.__enter__()`, remembers `cm.__exit__` and returns the value `__enter__` returned. An object whose type has no `__enter__` or no `__exit__` raises `TypeError` and nothing is remembered. If `__enter__` itself raises, nothing is remembered and the error propagates.\n- `callback(fn, *args, **kwargs)` remembers a plain function to call at unwind time (no exception details are passed to it) and returns `fn`.\n- The stack itself is a context manager: `__enter__` returns the stack, and `close()` is the same as leaving the block with no error.\n- When the block ends, the remembered cleanups run in **reverse order** (last in, first out). Each cleanup gets `(exc_type, exc, tb)` of the exception **as it stands at that moment**: the original one, or `(None, None, None)`.\n- If a cleanup returns a truthy value while an exception is being handled, the exception is **suppressed**: later cleanups see `(None, None, None)` and `__exit__` of the stack returns `True`. Without an exception, `__exit__` returns `False` whatever the cleanups return.\n- If a cleanup **raises**, the remaining cleanups still run; they see the new exception, and in the end the **new** exception is raised (it replaces the old one).\n- Otherwise the stack returns `False` and the original exception goes on.\n- Every cleanup runs once: a second `close()` does nothing.\n- `pop_all()` returns a **new** `MiniExitStack` that now owns every cleanup, and leaves this one empty (so leaving this block does nothing). It is how you keep resources open when setup succeeds.\n\n**Example**\n\n```python\nlog = []\nwith MiniExitStack() as stack:\n    stack.callback(log.append, \"first registered\")\n    stack.callback(log.append, \"second registered\")\nlog     # ['second registered', 'first registered']\n```",
+  "starter": "class MiniExitStack:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Rec:\n    def __init__(self, name, log, suppress=False, fail=None):\n        self.name, self.log, self.suppress, self.fail = name, log, suppress, fail\n\n    def __enter__(self):\n        self.log.append(\"enter \" + self.name)\n        return self.name.upper()\n\n    def __exit__(self, kind, value, tb):\n        self.log.append(\"exit \" + self.name + \" \" + (kind.__name__ if kind else \"-\"))\n        if self.fail:\n            raise self.fail\n        return self.suppress\nlog = []\nwith MiniExitStack() as stack:\n    assert isinstance(stack, MiniExitStack)\n    assert stack.enter_context(Rec(\"a\", log)) == \"A\"\n    assert stack.enter_context(Rec(\"b\", log)) == \"B\"\n    stack.callback(log.append, \"cb\")",
+    "assert log == [\"enter a\", \"enter b\", \"cb\", \"exit b -\", \"exit a -\"]",
+    "log = []\ndef work(x, y=0):\n    log.append((x, y))\n    return \"ignored\"\nwith MiniExitStack() as stack:\n    assert stack.callback(work, 1, y=2) is work",
+    "assert log == [(1, 2)]",
+    "log = []\ntry:\n    with MiniExitStack() as stack:\n        stack.enter_context(Rec(\"a\", log))\n        stack.enter_context(Rec(\"b\", log))\n        raise ValueError(\"boom\")\nexcept ValueError as error:\n    assert str(error) == \"boom\"\nelse:\n    raise AssertionError(\"must propagate\")",
+    "assert log == [\"enter a\", \"enter b\", \"exit b ValueError\", \"exit a ValueError\"]",
+    "seen = []\nclass Spy:\n    def __enter__(self):\n        return self\n    def __exit__(self, kind, value, tb):\n        seen.append((kind, value))\n        return False\noriginal = KeyError(\"k\")\ntry:\n    with MiniExitStack() as stack:\n        stack.enter_context(Spy())\n        raise original\nexcept KeyError as error:\n    assert error is original",
+    "assert seen == [(KeyError, original)]",
+    "log = []\nwith MiniExitStack() as stack:\n    stack.enter_context(Rec(\"a\", log))\n    stack.enter_context(Rec(\"b\", log, suppress=True))\n    stack.enter_context(Rec(\"c\", log))\n    raise KeyError(\"quiet\")",
+    "assert log == [\"enter a\", \"enter b\", \"enter c\", \"exit c KeyError\", \"exit b KeyError\", \"exit a -\"]",
+    "log = []\nquiet = MiniExitStack()\nquiet.enter_context(Rec(\"a\", log, suppress=True))",
+    "assert quiet.__exit__(KeyError, KeyError(\"x\"), None) is True",
+    "quiet.enter_context(Rec(\"b\", log, suppress=True))",
+    "assert quiet.__exit__(None, None, None) is False",
+    "log = []\ntry:\n    with MiniExitStack() as stack:\n        stack.enter_context(Rec(\"a\", log))\n        stack.enter_context(Rec(\"b\", log, fail=RuntimeError(\"cleanup broke\")))\n        stack.enter_context(Rec(\"c\", log))\n        raise ValueError(\"first\")\nexcept RuntimeError as error:\n    assert str(error) == \"cleanup broke\"\nelse:\n    raise AssertionError(\"the new error must be raised\")",
+    "assert log == [\"enter a\", \"enter b\", \"enter c\", \"exit c ValueError\", \"exit b ValueError\", \"exit a RuntimeError\"]",
+    "log = []\ntry:\n    with MiniExitStack() as stack:\n        stack.enter_context(Rec(\"a\", log))\n        stack.enter_context(Rec(\"b\", log, fail=RuntimeError(\"only cleanup fails\")))\nexcept RuntimeError as error:\n    assert str(error) == \"only cleanup fails\"\nelse:\n    raise AssertionError(\"a failing cleanup must raise\")",
+    "assert log == [\"enter a\", \"enter b\", \"exit b -\", \"exit a RuntimeError\"]",
+    "log = []\nclass Broken:\n    def __enter__(self):\n        raise OSError(\"cannot open\")\n    def __exit__(self, kind, value, tb):\n        log.append(\"never\")\ntry:\n    with MiniExitStack() as stack:\n        stack.enter_context(Rec(\"a\", log))\n        stack.enter_context(Broken())\nexcept OSError as error:\n    assert str(error) == \"cannot open\"",
+    "assert log == [\"enter a\", \"exit a OSError\"]",
+    "log = []\nwith MiniExitStack() as stack:\n    stack.enter_context(Rec(\"a\", log))\n    keep = stack.pop_all()\n    assert isinstance(keep, MiniExitStack) and keep is not stack",
+    "assert log == [\"enter a\"]",
+    "keep.close()",
+    "assert log == [\"enter a\", \"exit a -\"]",
+    "keep.close()",
+    "assert log == [\"enter a\", \"exit a -\"]",
+    "log = []\ntry:\n    with MiniExitStack() as stack:\n        stack.enter_context(Rec(\"a\", log))\n        moved = stack.pop_all()\n        raise ValueError(\"late\")\nexcept ValueError:\n    pass",
+    "assert log == [\"enter a\"]",
+    "moved.__exit__(ValueError, ValueError(\"x\"), None)",
+    "assert log == [\"enter a\", \"exit a ValueError\"]",
+    "log = []\nstack = MiniExitStack()\nstack.callback(log.append, 1)\nstack.close()\nstack.close()",
+    "assert log == [1]",
+    "assert MiniExitStack().__exit__(None, None, None) is False",
+    "log = []\ntry:\n    with MiniExitStack() as stack:\n        stack.enter_context(Rec(\"a\", log))\n        stack.callback(lambda: True)\n        raise ValueError(\"still raised\")\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"a callback result must not suppress\")\nlog = []\nwith MiniExitStack() as stack:\n    stack.enter_context(Rec(\"s\", log, suppress=True))\n    stack.enter_context(Rec(\"f\", log, fail=RuntimeError(\"seen by s\")))",
+    "assert log == [\"enter s\", \"enter f\", \"exit f -\", \"exit s RuntimeError\"]",
+    "log = []\ntry:\n    with MiniExitStack() as stack:\n        stack.enter_context(Rec(\"a\", log))\n        stack.enter_context(Rec(\"b\", log, fail=KeyboardInterrupt(\"stop\")))\nexcept KeyboardInterrupt:\n    pass\nelse:\n    raise AssertionError(\"a BaseException from a cleanup must come out\")",
+    "assert log == [\"enter a\", \"enter b\", \"exit b -\", \"exit a KeyboardInterrupt\"]",
+    "assert raises(TypeError, MiniExitStack().enter_context, 42)",
+    "assert raises(TypeError, MiniExitStack().enter_context, object())",
+    "class OnlyEnter:\n    def __enter__(self):\n        return 1",
+    "assert raises(TypeError, MiniExitStack().enter_context, OnlyEnter())"
+  ],
+  "hints": [
+    "Keep a list of functions with the signature `(exc_type, exc, tb)`; a `callback` is one that ignores the arguments and returns `False`.",
+    "In `__exit__`, pop from the end. Track three things: the exception the next cleanup should see, whether something suppressed it, and whether a cleanup raised.",
+    "Catch `BaseException` around each cleanup, store the new error, and keep looping; raise it only after the list is empty."
+  ],
+  "solution": "class MiniExitStack:\n    def __init__(self):\n        self._exits = []\n\n    def __enter__(self):\n        return self\n\n    def enter_context(self, cm):\n        kind = type(cm)\n        if not hasattr(kind, \"__enter__\") or not hasattr(kind, \"__exit__\"):\n            raise TypeError(\"not a context manager\")\n        value = kind.__enter__(cm)\n        self._exits.append(lambda exc_type, exc, tb: kind.__exit__(cm, exc_type, exc, tb))\n        return value\n\n    def callback(self, fn, *args, **kwargs):\n        def run(exc_type, exc, tb):\n            fn(*args, **kwargs)\n            return False\n        self._exits.append(run)\n        return fn\n\n    def pop_all(self):\n        other = MiniExitStack()\n        other._exits = self._exits\n        self._exits = []\n        return other\n\n    def close(self):\n        self.__exit__(None, None, None)\n\n    def __exit__(self, exc_type, exc, tb):\n        received = exc_type is not None\n        suppressed = False\n        pending = False\n        while self._exits:\n            cleanup = self._exits.pop()\n            try:\n                if cleanup(exc_type, exc, tb):\n                    suppressed = True\n                    pending = False\n                    exc_type, exc, tb = None, None, None\n            except BaseException as error:\n                pending = True\n                exc_type, exc, tb = type(error), error, error.__traceback__\n        if pending:\n            raise exc\n        return received and suppressed\n",
+  "explanation": "The loop is the whole idea: pop the last cleanup, call it with the exception as it stands now, and let the answer change what the next cleanup sees. A truthy answer clears the exception; a raised error replaces it but never stops the loop, because the remaining resources still have to be released. At the end a cleanup's error is raised, and the stack only reports \"suppressed\" if there was an exception to suppress. `pop_all` moves the list into a new stack, which is how code keeps several resources open after setup succeeded."
+}

@@ -1,0 +1,58 @@
+{
+  "title": "Context Manager: Write @contextmanager Yourself",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/11-context-managers/README.md",
+  "description": "Turn a generator with one yield into a context manager: run the setup, hand over the value, throw the body error into the generator, and reject generators that misbehave.",
+  "related": [
+    {
+      "slug": "python-context-manager-pool",
+      "why": "A context manager written as a class."
+    },
+    {
+      "slug": "lld-object-pool",
+      "why": "Setup before the yield, release in finally."
+    }
+  ],
+  "statement": "Write `contextmanager(func)`, the decorator from `contextlib`, without importing it.\n\n- `contextmanager(func)` returns a function `helper(*args, **kwargs)`; each call creates a **new** generator `func(*args, **kwargs)` and returns an object usable in a `with` statement. `helper` keeps the `__name__` and `__doc__` of `func`. If `func` is not callable, raise `TypeError`.\n- `__enter__` runs the generator up to its first `yield` and returns the yielded value. If the generator finishes without yielding, raise `RuntimeError`.\n- Leaving the block **without** an exception resumes the generator once more. It must finish (that is the cleanup). If it yields a second time, raise `RuntimeError`.\n- Leaving the block **with** an exception throws that exception **into the generator** at the `yield`:\n  - if the generator does not catch it, the same exception comes out again, and `__exit__` returns `False` (the exception goes on);\n  - if the generator catches it and finishes, `__exit__` returns `True` (the exception is suppressed);\n  - if the generator raises a different exception, that one propagates (so `raise Other from err` works);\n  - if the generator yields again after catching it, raise `RuntimeError`.\n- `__exit__` can be called with an exception class and no instance (`value is None`): it must still work.\n\n**Example**\n\n```python\n@contextmanager\ndef opened(log):\n    log.append(\"open\")\n    try:\n        yield \"res\"\n    finally:\n        log.append(\"close\")\n\nlog = []\nwith opened(log) as r:\n    log.append(r)\nlog     # ['open', 'res', 'close']\n```",
+  "starter": "def contextmanager(func):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = []\n@contextmanager\ndef res(name):\n    \"\"\"Open a named resource.\"\"\"\n    log.append(\"open \" + name)\n    try:\n        yield name.upper()\n    finally:\n        log.append(\"close \" + name)\nwith res(\"a\") as v:\n    assert v == \"A\"\n    log.append(\"body\")",
+    "assert log == [\"open a\", \"body\", \"close a\"]",
+    "assert res.__name__ == \"res\" and res.__doc__ == \"Open a named resource.\"",
+    "log.clear()\nwith res(\"x\") as one:\n    with res(\"y\") as two:\n        assert (one, two) == (\"X\", \"Y\")",
+    "assert log == [\"open x\", \"open y\", \"close y\", \"close x\"]",
+    "log.clear()\nfailure = ValueError(\"boom\")\ntry:\n    with res(\"b\"):\n        raise failure\nexcept ValueError as error:\n    assert error is failure\nelse:\n    raise AssertionError(\"must propagate\")",
+    "assert log == [\"open b\", \"close b\"]",
+    "log.clear()\ndef early():\n    with res(\"r\"):\n        return \"done\"",
+    "assert early() == \"done\" and log == [\"open r\", \"close r\"]",
+    "@contextmanager\ndef quiet(*kinds):\n    try:\n        yield\n    except kinds:\n        log.append(\"swallowed\")\nlog.clear()\nwith quiet(KeyError):\n    raise KeyError(\"k\")\nlog.append(\"after\")",
+    "assert log == [\"swallowed\", \"after\"]",
+    "try:\n    with quiet(KeyError):\n        raise ValueError(\"other\")\nexcept ValueError:\n    log.append(\"propagated\")",
+    "assert log == [\"swallowed\", \"after\", \"propagated\"]",
+    "@contextmanager\ndef translate():\n    try:\n        yield\n    except KeyError as err:\n        raise LookupError(\"wrapped\") from err\ntry:\n    with translate():\n        raise KeyError(\"inner\")\nexcept LookupError as error:\n    assert str(error) == \"wrapped\" and isinstance(error.__cause__, KeyError)\nelse:\n    raise AssertionError(\"the new error must come out\")\n@contextmanager\ndef never():\n    return\n    yield",
+    "assert raises(RuntimeError, never().__enter__)",
+    "@contextmanager\ndef twice():\n    yield 1\n    yield 2\ncm = twice()",
+    "assert cm.__enter__() == 1",
+    "assert raises(RuntimeError, cm.__exit__, None, None, None)",
+    "@contextmanager\ndef stubborn():\n    try:\n        yield\n    except Exception:\n        yield\ncm = stubborn()\ncm.__enter__()",
+    "assert raises(RuntimeError, cm.__exit__, ValueError, ValueError(\"v\"), None)",
+    "cm = res(\"c\")\ncm.__enter__()",
+    "assert cm.__exit__(ValueError, None, None) is False",
+    "cm = quiet(ValueError)\ncm.__enter__()",
+    "assert cm.__exit__(ValueError, None, None) is True",
+    "cm = res(\"d\")\ncm.__enter__()",
+    "assert cm.__exit__(None, None, None) is False",
+    "@contextmanager\ndef args(a, b=2, *, c=3):\n    yield (a, b, c)\nwith args(1, c=9) as got:\n    assert got == (1, 2, 9)\nfirst, second = args(1), args(1)",
+    "assert first is not second",
+    "assert raises(TypeError, contextmanager, 5)",
+    "assert raises(TypeError, contextmanager(lambda: 5)().__enter__)"
+  ],
+  "hints": [
+    "`__enter__` is `next(gen)`; turn a `StopIteration` there into a `RuntimeError`.",
+    "With an error, call `gen.throw(exc)`. If `exc` is `None` build it with `exc_type()`.",
+    "After `throw`, three outcomes: it raises the same error (return `False`), it raises `StopIteration` (return `True`), or it returns normally (the generator yielded again: `RuntimeError`)."
+  ],
+  "solution": "import functools\n\n\nclass _GeneratorContext:\n    def __init__(self, gen):\n        self._gen = gen\n\n    def __enter__(self):\n        try:\n            return next(self._gen)\n        except StopIteration:\n            raise RuntimeError(\"generator didn't yield\") from None\n\n    def __exit__(self, exc_type, exc, tb):\n        if exc_type is None:\n            try:\n                next(self._gen)\n            except StopIteration:\n                return False\n            raise RuntimeError(\"generator didn't stop\")\n        if exc is None:\n            exc = exc_type()\n        try:\n            self._gen.throw(exc)\n        except StopIteration:\n            return True\n        except BaseException as error:\n            if error is exc:\n                return False\n            raise\n        raise RuntimeError(\"generator didn't stop after throw()\")\n\n\ndef contextmanager(func):\n    if not callable(func):\n        raise TypeError(\"contextmanager needs a callable\")\n\n    @functools.wraps(func)\n    def helper(*args, **kwargs):\n        return _GeneratorContext(func(*args, **kwargs))\n    return helper\n",
+  "explanation": "The generator is split at its `yield`: the part before is `__enter__`, the part after is `__exit__`. On a normal exit you resume it and it must finish. On an error you `throw` the error in, so the generator's own `try/finally` or `except` sees it. Three outcomes then matter: the same error comes back (propagate, return `False`), the generator ends quietly (suppressed, return `True`), or a different error appears (let it propagate). Each call to `helper` makes a fresh generator, which is why the same function can be used again and nested."
+}

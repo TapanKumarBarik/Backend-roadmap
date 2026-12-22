@@ -1,17 +1,9 @@
-# Lesson 19: Testing — `pytest`, Fixtures and Mocking
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 19 of 20**
 
-> **Prerequisites:** [Lesson 04: Decorators](../04-decorators/README.md) · [Lesson 11: Context Managers](../11-context-managers/README.md) · [Lesson 12: Exceptions](../12-exceptions-done-right/README.md) · [Lesson 18: Web Apps](../18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md)  
-> **Reading time:** ~25 minutes  
-> **Audience:** Candidates asked "how do pytest fixtures work?", "mock vs patch vs monkeypatch?", "where do you patch?", "how do you test code that calls the network/time/DB?"
+# 27.19 · Testing — `pytest`, Fixtures and Mocking
 
-> [!NOTE]
-> **In one line:** `pytest` finds `test_*` functions, runs plain `assert`s with rich failure output, injects **fixtures** by parameter name (with setup/teardown via `yield`), multiplies cases with `@pytest.mark.parametrize`, and isolates collaborators with `Mock`/`monkeypatch` — **inject dependencies first, patch only what you can't inject.**
-
-> [!TIP]
-> **Golden rule:** Test behaviour through the public interface, fake only the *boundaries* (network, clock, filesystem, DB), and patch an object **where it is looked up**, not where it is defined. Use `Mock(spec=Real)` so typos fail.
-
-> [!TIP]
-> **Try it:** Save the section 3 file (needs `pip install pytest`) and run it — it executes its own tests via `pytest.main` and ends with `14 passed, 1 xfailed`. Break `apply_discount` (return `price`) and watch the assertion rewrite explain the diff, then remove `spec=` from the `gateway` fixture: `test_spec_catches_typos` now fails because the typo passes silently. Then run the [testing lab](#try-it--testing-lab-runnable), which runs real pytest sessions on throwaway test files to prove the fixture and patching claims. Compare with xUnit (C# tab) and sketch the test pyramid in [LLD Studio](/tools/lld-studio/).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.19 · 25 minutes** · Prerequisites: [Lesson 04: Decorators](../04-decorators/README.md) · [Lesson 11: Context Managers](../11-context-managers/README.md) · [Lesson 12: Exceptions](../12-exceptions-done-right/README.md) · [Lesson 18: Web Apps](../18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md) · [27.18 · Web Apps — `app.run`, WSGI, ASGI and FastAPI](../18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md).
 
 > [!sixty]
 > 1. A test is a function with plain `assert`; pytest finds `test_*` functions.
@@ -20,7 +12,21 @@
 > 4. Inject dependencies so tests pass fakes instead of patching.
 > 5. Test behaviour and edge cases, not implementation details.
 
----
+## Roadmap
+
+`pytest` finds `test_*` functions, runs plain `assert`s with rich failure output, injects **fixtures** by parameter name (with setup/teardown via `yield`), multiplies cases with `@pytest.mark.parametrize`, and isolates collaborators with `Mock`/`monkeypatch` — **inject dependencies first, patch only what you can't inject.**
+
+After this lecture you will be able to:
+
+- explain how a fixture is found and torn down
+- use `parametrize` to multiply cases
+- tell `Mock`, `patch` and `monkeypatch` apart
+- patch a name where it is looked up
+- prefer injecting a dependency over patching
+
+> [!key] Test behaviour through the public interface, fake only the *boundaries* (network, clock, filesystem, DB), and patch an object **where it is looked up**, not where it is defined. Use `Mock(spec=Real)` so typos fail.
+
+> [!tip] **Try it:** Save the section 3 file (needs `pip install pytest`) and run it — it executes its own tests via `pytest.main` and ends with `14 passed, 1 xfailed`. Break `apply_discount` (return `price`) and watch the assertion rewrite explain the diff, then remove `spec=` from the `gateway` fixture: `test_spec_catches_typos` now fails because the typo passes silently. Then run the [testing lab](#try-it--testing-lab-runnable), which runs real pytest sessions on throwaway test files to prove the fixture and patching claims. Compare with xUnit (C# tab) and sketch the test pyramid in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: a mailer that never sent anything
 
@@ -499,7 +505,7 @@ testing lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "I use pytest because plain asserts, assertion rewriting, fixtures and parametrization remove boilerplate. A fixture is a function injected by parameter name; code after `yield` is teardown, `scope` controls how often it runs, and `conftest.py` shares fixtures across a folder. I design for testability first: pass collaborators in through the constructor so tests hand in a `Mock(spec=Gateway)` or an in-memory fake — then I rarely need `patch`. When I do patch — environment, the clock, a module-level client — I use `monkeypatch` or `patch` at the place the name is *looked up*, which is the classic trap with `from x import y`. I always add `spec`/autospec so a typo can't silently pass, verify behaviour more than call sequences, and keep the pyramid shaped: many fast unit tests, fewer integration tests using `TestClient` or a real database in a container, very few end-to-end. Flaky tests I fix at the source — time, order, shared state — instead of retrying."
 
@@ -581,7 +587,7 @@ xUnit `[Fact]`/`[Theory]` ≈ test/`parametrize`; constructor and `IDisposable`/
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 pytest            test_*.py / test_*() ; plain assert (rewritten) ; pytest -k name -x -q ; --lf
@@ -599,7 +605,13 @@ Avoid             bare Mock()  order-dependent tests  sleep  over-asserting inte
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[pytest: Write a Fixture Engine](/practice/code/test-mini-fixtures/):** a fixture engine with scopes and teardown.
+- **[unittest.mock: Write a Mock That Catches Typos](/practice/code/test-mini-mock/):** a Mock that records calls and catches typos.
+- **[monkeypatch: A Patch That Always Puts Things Back](/practice/code/test-mini-patch/):** a patch that always puts things back.
+
+More practice on the same ideas:
 
 - **[Make the Order Service Testable](/practice/code/lld-testable-order-service/):** inject so tests use fakes.
 - **[Make the Retry Client Testable](/practice/code/lld-testable-retry-client/):** control time and failures in tests.
@@ -608,9 +620,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: testing with pytest, fixtures and mocking](/practice/quiz/python-interview-testing-pytest-mocking/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can explain how a fixture is found and torn down
+> - I can use `parametrize` to multiply cases
+> - I can tell `Mock`, `patch` and `monkeypatch` apart
+> - I can patch a name where it is looked up
+> - I can prefer injecting a dependency over patching
+
+## Go deeper on the site
+
+- [27.18 · Web Apps — `app.run`, WSGI, ASGI and FastAPI](../18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md): the previous lecture
+- [27.20 · Rapid-Fire Python](../20-rapid-fire-python/README.md): the next lecture
+- [Python interview: testing with pytest, fixtures and mocking](/practice/quiz/python-interview-testing-pytest-mocking/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -618,4 +642,6 @@ For more practice, take the full quiz set [Python interview: testing with pytest
 - [`unittest.mock`](https://docs.python.org/3/library/unittest.mock.html) · [Where to patch](https://docs.python.org/3/library/unittest.mock.html#where-to-patch)
 - [FastAPI: Testing](https://fastapi.tiangolo.com/tutorial/testing/)
 
-Previous: [Web Apps: app.run, WSGI, ASGI and FastAPI](../18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md) · Next: [Rapid-Fire Python](../20-rapid-fire-python/README.md)
+## Next
+
+**[27.20 · Rapid-Fire Python](../20-rapid-fire-python/README.md)**: one revision sheet for the whole track.

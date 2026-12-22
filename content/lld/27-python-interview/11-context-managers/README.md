@@ -1,17 +1,9 @@
-# Lesson 11: Context Managers and `with`
+> **Track:** [27 · Python Interview Questions](../README.md) · **Part 11 of 20**
 
-> **Prerequisites:** [Lesson 04: Decorators](../04-decorators/README.md) · [Lesson 05: Generators](../05-iterators-generators-and-yield/README.md)  
-> **Reading time:** ~20 minutes  
-> **Audience:** Candidates asked "what does `with` guarantee?", "write a context manager", or "`@contextmanager` vs a class?"
+# 27.11 · Context Managers and `with`
 
-> [!NOTE]
-> **In one line:** `with expr as x:` calls `expr.__enter__()` (its return value becomes `x`) and **always** calls `__exit__(exc_type, exc, tb)` when the block ends — normally or by exception — which makes it Python's tool for deterministic cleanup (files, locks, transactions, temporary state).
-
-> [!TIP]
-> **Golden rule:** Anything you must "undo" — release a lock, close a file, roll back a transaction, restore a setting — belongs in a context manager. Return **`True` from `__exit__` only if you really mean to swallow the exception**; the default (`None`/`False`) lets it propagate.
-
-> [!TIP]
-> **Try it:** Run the file; then make `Transaction.__exit__` return `True` and notice the exception disappears — the classic bug (`propagated: boom` is no longer printed). Then run the [context-manager lab](#try-it--context-manager-lab-runnable) below. Model the transaction as `begin → work → commit | rollback` in [LLD Studio](/tools/lld-studio/) — it's the Template Method / RAII shape.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 27.11 · 20 minutes** · Prerequisites: [Lesson 04: Decorators](../04-decorators/README.md) · [Lesson 05: Generators](../05-iterators-generators-and-yield/README.md) · [27.10 · `dataclasses`, `NamedTuple`, `Enum` and pydantic](../10-dataclasses-namedtuples-enums-and-pydantic/README.md).
 
 > [!sixty]
 > 1. `with` runs `__enter__` first and `__exit__` last, **even if the body raises**.
@@ -20,7 +12,21 @@
 > 4. `contextlib.suppress` ignores chosen exceptions.
 > 5. Use it for files, locks, connections and temporary state.
 
----
+## Roadmap
+
+`with expr as x:` calls `expr.__enter__()` (its return value becomes `x`) and **always** calls `__exit__(exc_type, exc, tb)` when the block ends — normally or by exception — which makes it Python's tool for deterministic cleanup (files, locks, transactions, temporary state).
+
+After this lecture you will be able to:
+
+- say what `with` guarantees when the body raises
+- write a context manager as a class and with `@contextmanager`
+- explain what `__exit__` returning `True` does
+- use `suppress` and `ExitStack` for ignored errors and many resources
+- tell `with` from `try/finally`
+
+> [!key] Anything you must "undo" — release a lock, close a file, roll back a transaction, restore a setting — belongs in a context manager. Return **`True` from `__exit__` only if you really mean to swallow the exception**; the default (`None`/`False`) lets it propagate.
+
+> [!tip] **Try it:** Run the file; then make `Transaction.__exit__` return `True` and notice the exception disappears — the classic bug (`propagated: boom` is no longer printed). Then run the [context-manager lab](#try-it--context-manager-lab-runnable) below. Model the transaction as `begin → work → commit | rollback` in [LLD Studio](/tools/lld-studio/) — it's the Template Method / RAII shape.
 
 ## A puzzle: the cleanup that always ran
 
@@ -480,7 +486,7 @@ context-manager lab ok
 
 ---
 
-## 5. What you'd say in two minutes
+## What you'd say in two minutes
 
 > "`with` is deterministic cleanup. Python calls `__enter__` — whose return value binds to `as` — runs the block, then *always* calls `__exit__` with the exception type, value and traceback, or three `None`s on success. If `__exit__` returns a truthy value the exception is suppressed; otherwise it propagates, which is what I want almost always — for a transaction I roll back in `__exit__` and let the error continue. I can write one as a class or, more concisely, with `@contextlib.contextmanager` — a generator with a single `yield`, where I must wrap the `yield` in `try/finally` so cleanup runs on exceptions. For a variable number of resources I use `ExitStack`. It's the same job as C# `using` and `IDisposable`, with the extra ability to see and suppress the exception."
 
@@ -559,7 +565,7 @@ Both give deterministic cleanup. C# calls `Dispose()` (no access to the exceptio
 
 ---
 
-## 8. One-page cheat sheet
+## One-page cheat sheet
 
 ```text
 with cm as x:      x = cm.__enter__() ... cm.__exit__(exc_type, exc, tb)   ALWAYS runs (if enter succeeded)
@@ -575,7 +581,13 @@ C#                 using / IDisposable / await using
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Context Manager: A Transaction That Rolls Back](/practice/code/cm-transaction-rollback/):** keep changes on success, restore the old contents on any error, and let the error continue.
+- **[Context Manager: Your Own ExitStack](/practice/code/cm-exit-stack/):** unwind many resources in reverse and keep going when a cleanup fails.
+- **[Context Manager: Write @contextmanager Yourself](/practice/code/cm-generator-contextmanager/):** turn a generator with one yield into a context manager.
+
+More practice on the same ideas:
 
 - **[Context Manager for Bounded Resource Lease](/practice/code/python-context-manager-pool/):** borrow and always return.
 - **[Object Pool](/practice/code/lld-object-pool/):** release in a finally block.
@@ -584,9 +596,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python interview: context managers](/practice/quiz/python-interview-context-managers/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say what `with` guarantees when the body raises
+> - I can write a context manager as a class and with `@contextmanager`
+> - I can explain what `__exit__` returning `True` does
+> - I can use `suppress` and `ExitStack` for ignored errors and many resources
+> - I can tell `with` from `try/finally`
+
+## Go deeper on the site
+
+- [27.10 · `dataclasses`, `NamedTuple`, `Enum` and pydantic](../10-dataclasses-namedtuples-enums-and-pydantic/README.md): the previous lecture
+- [27.12 · Exceptions Done Right](../12-exceptions-done-right/README.md): the next lecture
+- [Python interview: context managers](/practice/quiz/python-interview-context-managers/): the quiz set for this lecture
+- [Track 27 overview](../README.md)
 
 ## Further reading
 
@@ -594,4 +618,6 @@ For more practice, take the full quiz set [Python interview: context managers](/
 - [`contextlib` documentation](https://docs.python.org/3/library/contextlib.html)
 - [PEP 343: the "with" statement](https://peps.python.org/pep-0343/)
 
-Previous: [dataclasses, NamedTuple, Enum and pydantic](../10-dataclasses-namedtuples-enums-and-pydantic/README.md) · Next: [Exceptions Done Right](../12-exceptions-done-right/README.md)
+## Next
+
+**[27.12 · Exceptions Done Right](../12-exceptions-done-right/README.md)**: raise the right error, catch only what you can handle.
