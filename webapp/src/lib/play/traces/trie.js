@@ -42,4 +42,3 @@ export function bitTrace(value) {
   }
   return steps;
 }
-

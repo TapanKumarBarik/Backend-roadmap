@@ -70,4 +70,3 @@ export function mountTrie(body, binary) {
 export function mount(body) {
   return mountTrie(body, false);
 }
-
