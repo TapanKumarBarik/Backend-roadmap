@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Builder",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/05-builder/README.md",
+  "description": "Building an object step by step with defaults and validation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is Builder for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deleting objects"
+        },
+        {
+          "id": "b",
+          "text": "Sharing one instance"
+        },
+        {
+          "id": "c",
+          "text": "Hiding classes"
+        },
+        {
+          "id": "d",
+          "text": "Constructing a complex object step by step"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Named steps and one final `build()`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What problem does it fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slow loops"
+        },
+        {
+          "id": "b",
+          "text": "Memory leaks"
+        },
+        {
+          "id": "c",
+          "text": "Race conditions"
+        },
+        {
+          "id": "d",
+          "text": "Many positional parameters that are easy to mix up"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`Request('/a', 'GET', {}, 5)`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `return self` in a setter enable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Immutability"
+        },
+        {
+          "id": "b",
+          "text": "Chained calls"
+        },
+        {
+          "id": "c",
+          "text": "Thread safety"
+        },
+        {
+          "id": "d",
+          "text": "Inheritance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It is a convenience, not the pattern itself."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where do defaults usually live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In every caller"
+        },
+        {
+          "id": "b",
+          "text": "In the builder"
+        },
+        {
+          "id": "c",
+          "text": "In a global"
+        },
+        {
+          "id": "d",
+          "text": "In the database"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The caller sets only what differs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should validation happen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "Only in the caller"
+        },
+        {
+          "id": "c",
+          "text": "In steps and again in `build()` for cross-field rules"
+        },
+        {
+          "id": "d",
+          "text": "Only in tests"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A built object must be valid."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why copy the headers dict in `build()`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To save memory"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "So later builder changes cannot alter the built object"
+        },
+        {
+          "id": "d",
+          "text": "To sort keys"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Defensive copy."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is Builder overkill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For ten optional fields"
+        },
+        {
+          "id": "b",
+          "text": "For an object with two or three simple fields"
+        },
+        {
+          "id": "c",
+          "text": "For immutable objects"
+        },
+        {
+          "id": "d",
+          "text": "For tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use keyword arguments."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Python feature often replaces a builder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keyword arguments with defaults or a dataclass"
+        },
+        {
+          "id": "b",
+          "text": "Global variables"
+        },
+        {
+          "id": "c",
+          "text": "Threads"
+        },
+        {
+          "id": "d",
+          "text": "Metaclasses always"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Simpler for small objects."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a director in the classic pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Code that runs the build steps in a set order"
+        },
+        {
+          "id": "b",
+          "text": "A subclass of dict"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Optional; many designs skip it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the example print for the builder result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GET {} 30"
+        },
+        {
+          "id": "b",
+          "text": "POST {} 30"
+        },
+        {
+          "id": "c",
+          "text": "POST {'x': '1'} 5"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The method, headers and timeout set by the steps."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens on `timeout(0)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is stored"
+        },
+        {
+          "id": "b",
+          "text": "ValueError: timeout must be positive"
+        },
+        {
+          "id": "c",
+          "text": "It is ignored"
+        },
+        {
+          "id": "d",
+          "text": "It becomes 30"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rejected in the step."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Is the built object usually mutable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Often immutable, so it cannot change after build"
+        },
+        {
+          "id": "b",
+          "text": "Always mutable"
+        },
+        {
+          "id": "c",
+          "text": "Always a singleton"
+        },
+        {
+          "id": "d",
+          "text": "Always abstract"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is a common goal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What distinguishes Builder from Factory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Builder picks classes"
+        },
+        {
+          "id": "c",
+          "text": "Factory has steps"
+        },
+        {
+          "id": "d",
+          "text": "Builder focuses on how one object is assembled, Factory on which class to make"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Different questions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a fluent interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A fast network"
+        },
+        {
+          "id": "b",
+          "text": "A pattern for threads"
+        },
+        {
+          "id": "c",
+          "text": "A logging style"
+        },
+        {
+          "id": "d",
+          "text": "Methods that return the object so calls read as a sentence"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Builder often uses one."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When do you reach for the builder in an LLD interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A one-field value"
+        },
+        {
+          "id": "b",
+          "text": "A static helper"
+        },
+        {
+          "id": "c",
+          "text": "A configurable object with several optional parts"
+        },
+        {
+          "id": "d",
+          "text": "A loop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Say why the constructor is not enough."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Builder assembles an object in named steps with defaults and validation"
+        },
+        {
+          "id": "b",
+          "text": "Builder is a cache"
+        },
+        {
+          "id": "c",
+          "text": "Builder is a thread"
+        },
+        {
+          "id": "d",
+          "text": "Builder is a loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mention the many-argument constructor."
+    }
+  ]
+}

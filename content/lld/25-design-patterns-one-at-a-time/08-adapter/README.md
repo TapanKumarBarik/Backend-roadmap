@@ -13,6 +13,58 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-08-adapter.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Adapter** wraps an object so its interface matches the one the caller expects.
+> 2. Use it for third-party or legacy code you cannot change.
+> 3. The adapter translates names, units and error types, nothing more.
+> 4. Callers depend on your port, so you can swap vendors.
+> 5. Do not put business rules in an adapter.
+
+---
+
+## A puzzle: dollars in, cents out
+
+Our code calls `pay(dollars)`, the legacy gateway wants `make_payment(cents)`. What does each call pay, including a few-cent amount?
+
+```python
+class OldGateway:                      # we cannot change this class
+    def make_payment(self, cents):
+        return f"paid {cents} cents"
+
+
+class PaymentPort:
+    def pay(self, dollars):
+        raise NotImplementedError
+
+
+class GatewayAdapter(PaymentPort):     # translates our call to theirs
+    def __init__(self, gateway):
+        self._gateway = gateway
+
+    def pay(self, dollars):
+        return self._gateway.make_payment(round(dollars * 100))
+
+
+def checkout(port, amount):
+    return port.pay(amount)
+
+
+print(checkout(GatewayAdapter(OldGateway()), 12.5))
+print(checkout(GatewayAdapter(OldGateway()), 0.07))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+paid 1250 cents
+paid 7 cents
+```
+
+The adapter converts units and names: `12.5` dollars becomes `1250` cents, and `0.07` becomes `7` because the rounding happens once, in the adapter. `checkout` only knows the `PaymentPort`, so a different gateway can be swapped in by writing another adapter. The legacy class was never touched.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -646,6 +698,19 @@ When it starts adding rules, caching or retries (that is Decorator/Proxy), or wh
 `StreamReader` adapts a `Stream` to a text-reading interface; Python's `io.TextIOWrapper` adapts a binary buffer to text.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Payment Adapter](/practice/code/payment-adapter/):** translate one interface into another.
+- **[Payment Gateway Adapters](/practice/code/lld-payment-adapters/):** several gateways behind one port.
+- **[Gateway Contract Check](/practice/code/gateway-contract-check/):** test that every adapter obeys the contract.
+- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on a port you own.
+
+For more practice, take the full quiz set [Design patterns: Adapter](/practice/quiz/lld-pattern-adapter/) (16 questions).
 
 ---
 

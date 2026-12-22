@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Factory Method and Simple Factory",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+  "description": "Choosing which class to create in one place, and when subclasses decide.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a simple factory do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes objects"
+        },
+        {
+          "id": "b",
+          "text": "Makes classes abstract"
+        },
+        {
+          "id": "c",
+          "text": "Hides all fields"
+        },
+        {
+          "id": "d",
+          "text": "Centralises the choice of which class to create"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One decision, one place."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does Factory Method add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Subclasses decide which concrete type to create"
+        },
+        {
+          "id": "b",
+          "text": "A database"
+        },
+        {
+          "id": "c",
+          "text": "A thread pool"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A hook in the base class."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the caller depend on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The base type or interface"
+        },
+        {
+          "id": "b",
+          "text": "The concrete class"
+        },
+        {
+          "id": "c",
+          "text": "The file name"
+        },
+        {
+          "id": "d",
+          "text": "The module path"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is the benefit."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should a factory do with an unknown kind?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return None"
+        },
+        {
+          "id": "b",
+          "text": "Raise a clear error"
+        },
+        {
+          "id": "c",
+          "text": "Return a random type"
+        },
+        {
+          "id": "d",
+          "text": "Print and continue"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fail early."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which smell does a factory remove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A short function"
+        },
+        {
+          "id": "b",
+          "text": "A constant"
+        },
+        {
+          "id": "c",
+          "text": "`Email()` and `Sms()` constructed in many places"
+        },
+        {
+          "id": "d",
+          "text": "A docstring"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Duplicate creation logic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you add a new sender with a registry-style factory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit every caller"
+        },
+        {
+          "id": "b",
+          "text": "Register it without editing existing code"
+        },
+        {
+          "id": "c",
+          "text": "Subclass the registry"
+        },
+        {
+          "id": "d",
+          "text": "Restart the database"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That supports Open/Closed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Is a simple factory one of the Gang of Four patterns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, the main one"
+        },
+        {
+          "id": "b",
+          "text": "No, it is a common idiom, Factory Method is the GoF one"
+        },
+        {
+          "id": "c",
+          "text": "It is Abstract Factory"
+        },
+        {
+          "id": "d",
+          "text": "It is Builder"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Interviewers like the distinction."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is a factory overkill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When many types exist"
+        },
+        {
+          "id": "b",
+          "text": "When tests exist"
+        },
+        {
+          "id": "c",
+          "text": "When there is a single fixed class and no variation"
+        },
+        {
+          "id": "d",
+          "text": "When types change"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Call the constructor."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a registry factory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A log file"
+        },
+        {
+          "id": "b",
+          "text": "A cache of results"
+        },
+        {
+          "id": "c",
+          "text": "A dict from key to class that code can add to"
+        },
+        {
+          "id": "d",
+          "text": "A singleton only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Plugins register themselves."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Factory Method, who owns `notify()`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The base class, using the hook `create_sender()`"
+        },
+        {
+          "id": "b",
+          "text": "The subclass only"
+        },
+        {
+          "id": "c",
+          "text": "The caller only"
+        },
+        {
+          "id": "d",
+          "text": "A global"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Template plus creation hook."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does `make('fax')` raise `KeyError` in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class is abstract"
+        },
+        {
+          "id": "b",
+          "text": "Python forbids it"
+        },
+        {
+          "id": "c",
+          "text": "The key is not in the mapping"
+        },
+        {
+          "id": "d",
+          "text": "The sender is None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Wrap it in a clearer error if you like."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What do factories help testing with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster loops"
+        },
+        {
+          "id": "b",
+          "text": "Swapping in a fake type"
+        },
+        {
+          "id": "c",
+          "text": "Smaller files"
+        },
+        {
+          "id": "d",
+          "text": "Static typing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Return a test double from the factory."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which language feature is a factory in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any callable that returns an object, such as a class itself"
+        },
+        {
+          "id": "b",
+          "text": "Only abstract classes"
+        },
+        {
+          "id": "c",
+          "text": "Only decorators"
+        },
+        {
+          "id": "d",
+          "text": "Only modules"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Classes are first-class."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a constructor's limitation that factories fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot take arguments"
+        },
+        {
+          "id": "b",
+          "text": "It is slow"
+        },
+        {
+          "id": "c",
+          "text": "It is private"
+        },
+        {
+          "id": "d",
+          "text": "It must return that exact class and cannot choose a subtype"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A factory can return any subtype."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle does a registry factory support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Liskov only"
+        },
+        {
+          "id": "b",
+          "text": "Single responsibility only"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Open/Closed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Add types without editing the factory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Factory builds a factory"
+        },
+        {
+          "id": "b",
+          "text": "Factory is a loop"
+        },
+        {
+          "id": "c",
+          "text": "Factory is a cache"
+        },
+        {
+          "id": "d",
+          "text": "Factory chooses the class so callers depend on the abstraction"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Then give the trade-off."
+    }
+  ]
+}

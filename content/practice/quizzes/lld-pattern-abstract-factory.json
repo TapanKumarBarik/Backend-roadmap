@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Abstract Factory",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/04-abstract-factory/README.md",
+  "description": "Families of related objects that must be used together.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Abstract Factory create?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single object"
+        },
+        {
+          "id": "b",
+          "text": "A family of related objects"
+        },
+        {
+          "id": "c",
+          "text": "A database row"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Window plus button of one theme."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What bug does it prevent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slow code"
+        },
+        {
+          "id": "b",
+          "text": "Memory leaks"
+        },
+        {
+          "id": "c",
+          "text": "Deadlocks"
+        },
+        {
+          "id": "d",
+          "text": "Mixing products from different families"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The mixed `(light)[dark]` result."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the caller pick the family?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By editing each product"
+        },
+        {
+          "id": "b",
+          "text": "By reflection only"
+        },
+        {
+          "id": "c",
+          "text": "By a global flag"
+        },
+        {
+          "id": "d",
+          "text": "By choosing one concrete factory"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One decision, consistent result."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the cost of adding a new product type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "Only one class changes"
+        },
+        {
+          "id": "c",
+          "text": "Every factory needs a new method"
+        },
+        {
+          "id": "d",
+          "text": "The caller is rewritten"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A known trade-off."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the cost of adding a new family?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Editing all callers"
+        },
+        {
+          "id": "b",
+          "text": "Editing all products"
+        },
+        {
+          "id": "c",
+          "text": "A new language"
+        },
+        {
+          "id": "d",
+          "text": "Only a new factory and its products"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That direction is easy."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does it differ from Factory Method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes one product"
+        },
+        {
+          "id": "b",
+          "text": "It is a function"
+        },
+        {
+          "id": "c",
+          "text": "It makes several related products, not one"
+        },
+        {
+          "id": "d",
+          "text": "It uses threads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Family versus single product."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where do you see it in real systems?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "UI toolkits and database drivers per vendor"
+        },
+        {
+          "id": "c",
+          "text": "Constants"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A vendor's connection, command and reader."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `screen(factory)` depend on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Light classes only"
+        },
+        {
+          "id": "b",
+          "text": "Dark classes only"
+        },
+        {
+          "id": "c",
+          "text": "The factory's interface, not concrete classes"
+        },
+        {
+          "id": "d",
+          "text": "Both concrete"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is why it works with either."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is it overkill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When you have one product type or one family"
+        },
+        {
+          "id": "b",
+          "text": "When families exist"
+        },
+        {
+          "id": "c",
+          "text": "When themes change"
+        },
+        {
+          "id": "d",
+          "text": "When tests need fakes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A plain factory suffices."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which two ideas does it combine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Several factory methods behind one interface"
+        },
+        {
+          "id": "b",
+          "text": "Singleton and loops"
+        },
+        {
+          "id": "c",
+          "text": "Adapter and Proxy"
+        },
+        {
+          "id": "d",
+          "text": "Builder and Memento"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One interface, many creators."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a test usually do with it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skips it"
+        },
+        {
+          "id": "b",
+          "text": "Passes a fake factory"
+        },
+        {
+          "id": "c",
+          "text": "Patches imports only"
+        },
+        {
+          "id": "d",
+          "text": "Uses threads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Return stubs for each product."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does consistent family mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Products with the same name"
+        },
+        {
+          "id": "b",
+          "text": "Products in one file"
+        },
+        {
+          "id": "c",
+          "text": "Products designed to work together"
+        },
+        {
+          "id": "d",
+          "text": "Products of one size"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A dark button on a light window looks wrong."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Is the factory usually a singleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Only in C#"
+        },
+        {
+          "id": "d",
+          "text": "Often one instance is enough, but it is not required"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Do not couple the patterns."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the key abstraction's name in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The factory with `window()` and `button()`"
+        },
+        {
+          "id": "b",
+          "text": "Screen"
+        },
+        {
+          "id": "c",
+          "text": "Render"
+        },
+        {
+          "id": "d",
+          "text": "Mixed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Callers use only those."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle does it support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Single Responsibility only"
+        },
+        {
+          "id": "b",
+          "text": "Dependency Inversion"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Interface Segregation only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers depend on abstractions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Abstract Factory builds matching families behind one interface"
+        },
+        {
+          "id": "b",
+          "text": "Abstract Factory builds one class"
+        },
+        {
+          "id": "c",
+          "text": "It is a cache"
+        },
+        {
+          "id": "d",
+          "text": "It is a loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Name the mixed-family bug."
+    }
+  ]
+}

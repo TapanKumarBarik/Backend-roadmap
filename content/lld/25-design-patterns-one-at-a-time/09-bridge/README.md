@@ -13,6 +13,64 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-09-bridge.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Bridge** splits what you draw (shapes) from how you draw it (renderers).
+> 2. The abstraction holds a reference to an implementation object.
+> 3. It avoids a class explosion: shapes x renderers becomes shapes + renderers.
+> 4. Choose it when two dimensions vary independently.
+> 5. It looks like Strategy; the intent is a long-lived split of two hierarchies.
+
+---
+
+## A puzzle: two shapes, two renderers, four classes avoided
+
+A `Circle` is drawn by an SVG renderer and an ASCII renderer. How many classes does each approach need, and what does each draw?
+
+```python
+class Renderer:
+    def circle(self, r):
+        raise NotImplementedError
+
+
+class SvgRenderer(Renderer):
+    def circle(self, r):
+        return f"<circle r={r}>"
+
+
+class AsciiRenderer(Renderer):
+    def circle(self, r):
+        return f"(o) r={r}"
+
+
+class Shape:                           # abstraction holds a renderer
+    def __init__(self, renderer):
+        self.renderer = renderer
+
+
+class Circle(Shape):
+    def __init__(self, renderer, r):
+        super().__init__(renderer)
+        self.r = r
+
+    def draw(self):
+        return self.renderer.circle(self.r)
+
+
+print(Circle(SvgRenderer(), 3).draw(), Circle(AsciiRenderer(), 3).draw())
+# 2 shapes x 2 renderers needs 2 + 2 classes with a bridge, not 4
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+<circle r=3> (o) r=3
+```
+
+Both renderers draw the same circle with different output (`<circle r=3>` and `(o) r=3`) without any `SvgCircle` or `AsciiCircle` class. With two shapes and two renderers a subclass-per-combination needs four classes; the bridge needs two shapes plus two renderers. Add a third renderer and it is one class, not one per shape.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -712,6 +770,19 @@ With inheritance only, every combination of two varying dimensions needs its own
 Bridge is designed up front to let abstraction and implementation vary; Adapter is applied later to make an existing incompatible class fit.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Payment Gateway Adapters](/practice/code/lld-payment-adapters/):** compare the two-sided split with adaptation.
+- **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** another way to vary behaviour.
+- **[Shipping Strategies](/practice/code/lld-shipping-strategies/):** strategy, the close cousin of bridge.
+- **[UML: Choose the Relationship](/practice/code/uml-choose-the-relationship/):** draw the has-a link between the two sides.
+
+For more practice, take the full quiz set [Design patterns: Bridge](/practice/quiz/lld-pattern-bridge/) (16 questions).
 
 ---
 

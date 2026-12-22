@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Object Pool",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/07-object-pool/README.md",
+  "description": "Reusing expensive objects safely: acquire, release and exhaustion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why use an object pool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To use more memory"
+        },
+        {
+          "id": "b",
+          "text": "Creating the object is expensive, so reuse it"
+        },
+        {
+          "id": "c",
+          "text": "To avoid classes"
+        },
+        {
+          "id": "d",
+          "text": "To make objects mutable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Database connections are the classic case."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `acquire()` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creates a new class"
+        },
+        {
+          "id": "b",
+          "text": "Deletes an object"
+        },
+        {
+          "id": "c",
+          "text": "Lends out a free object"
+        },
+        {
+          "id": "d",
+          "text": "Locks the file"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It takes from the free list."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `release()` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Destroys it"
+        },
+        {
+          "id": "b",
+          "text": "Copies it"
+        },
+        {
+          "id": "c",
+          "text": "Logs it only"
+        },
+        {
+          "id": "d",
+          "text": "Returns the object to the pool"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It becomes available again."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What can an empty pool do on acquire?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return None silently"
+        },
+        {
+          "id": "b",
+          "text": "Create unlimited objects"
+        },
+        {
+          "id": "c",
+          "text": "Crash the program"
+        },
+        {
+          "id": "d",
+          "text": "Block and wait, time out, or raise"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Choose and document one."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why reject a double release?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two borrowers could end up with the same object"
+        },
+        {
+          "id": "b",
+          "text": "It uses memory"
+        },
+        {
+          "id": "c",
+          "text": "It is slow"
+        },
+        {
+          "id": "d",
+          "text": "It breaks the GC"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That corrupts the pool."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should callers make sure they release?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hope they remember"
+        },
+        {
+          "id": "b",
+          "text": "Use `finally` or a context manager"
+        },
+        {
+          "id": "c",
+          "text": "Use a global"
+        },
+        {
+          "id": "d",
+          "text": "Sleep"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Leaks drain the pool."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is pool exhaustion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The pool is deleted"
+        },
+        {
+          "id": "b",
+          "text": "Too many files"
+        },
+        {
+          "id": "c",
+          "text": "All objects are lent out and none are free"
+        },
+        {
+          "id": "d",
+          "text": "A deadlock only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Callers wait or fail."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the pool size control?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The object's size"
+        },
+        {
+          "id": "b",
+          "text": "The file size"
+        },
+        {
+          "id": "c",
+          "text": "The maximum number of simultaneous borrowers"
+        },
+        {
+          "id": "d",
+          "text": "The number of tests"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A hard limit on the resource."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must a pool be thread-safe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many threads acquire and release at once"
+        },
+        {
+          "id": "b",
+          "text": "Threads are faster"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "It is optional always"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use a lock or a queue."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which resource is NOT a good pool candidate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tiny immutable value"
+        },
+        {
+          "id": "b",
+          "text": "A database connection"
+        },
+        {
+          "id": "c",
+          "text": "A worker thread"
+        },
+        {
+          "id": "d",
+          "text": "A parsed template"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Creation is cheap, so pooling adds cost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should a returned object be reset to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its old state"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "A random state"
+        },
+        {
+          "id": "d",
+          "text": "A clean state before reuse"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise data leaks between borrowers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a connection pool timeout prevent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Waiting forever for a free connection"
+        },
+        {
+          "id": "b",
+          "text": "Fast queries"
+        },
+        {
+          "id": "c",
+          "text": "Cache misses"
+        },
+        {
+          "id": "d",
+          "text": "Typos"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fail fast and shed load."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How is a pool different from a cache?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "A cache is smaller"
+        },
+        {
+          "id": "c",
+          "text": "A pool is a database"
+        },
+        {
+          "id": "d",
+          "text": "A pool lends exclusive use, a cache shares results"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Borrowers do not share an item at once."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `pool.acquire() == a` show after release?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new object was made"
+        },
+        {
+          "id": "b",
+          "text": "The same object is reused"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is reuse."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a leaked object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One that was released twice"
+        },
+        {
+          "id": "b",
+          "text": "One that was copied"
+        },
+        {
+          "id": "c",
+          "text": "One that was acquired and never released"
+        },
+        {
+          "id": "d",
+          "text": "One that was frozen"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It shrinks the pool forever."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pool is a singleton"
+        },
+        {
+          "id": "b",
+          "text": "Pool reuses costly objects; guard release, exhaustion and thread safety"
+        },
+        {
+          "id": "c",
+          "text": "Pool is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Pool is a cache"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Name the leak and the double release."
+    }
+  ]
+}

@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Adapter",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/08-adapter/README.md",
+  "description": "Making an incompatible interface fit the one your code expects.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Adapter do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creates objects"
+        },
+        {
+          "id": "b",
+          "text": "Converts one interface to another the caller expects"
+        },
+        {
+          "id": "c",
+          "text": "Copies objects"
+        },
+        {
+          "id": "d",
+          "text": "Shares an instance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A translator."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When do you use it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For your own new code only"
+        },
+        {
+          "id": "b",
+          "text": "For constants"
+        },
+        {
+          "id": "c",
+          "text": "For third-party or legacy code you cannot change"
+        },
+        {
+          "id": "d",
+          "text": "For loops"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Wrap, do not edit."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the adapter in the example convert?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Strings to numbers only"
+        },
+        {
+          "id": "b",
+          "text": "Lists to dicts"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "Dollars to cents and the method name"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Units and names."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Who owns the port interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Your code"
+        },
+        {
+          "id": "b",
+          "text": "The vendor"
+        },
+        {
+          "id": "c",
+          "text": "The framework"
+        },
+        {
+          "id": "d",
+          "text": "The database"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That gives you freedom to swap vendors."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should rounding to cents happen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Everywhere"
+        },
+        {
+          "id": "b",
+          "text": "Once, in one place"
+        },
+        {
+          "id": "c",
+          "text": "Nowhere"
+        },
+        {
+          "id": "d",
+          "text": "In the UI"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Avoid double rounding."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should an adapter not contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Name translation"
+        },
+        {
+          "id": "b",
+          "text": "Business rules"
+        },
+        {
+          "id": "c",
+          "text": "Unit conversion"
+        },
+        {
+          "id": "d",
+          "text": "Error translation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It is a thin shim."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Adapter differ from Facade?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adapter fits one interface to another, Facade simplifies many"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Facade converts units"
+        },
+        {
+          "id": "d",
+          "text": "Adapter hides many classes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Adapter keeps the shape of one object."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Adapter differ from Proxy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Proxy keeps the same interface, Adapter changes it"
+        },
+        {
+          "id": "c",
+          "text": "Proxy changes interface"
+        },
+        {
+          "id": "d",
+          "text": "Adapter caches"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A proxy stands in for the same type."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does an adapter often translate besides names?",
+      "options": [
+        {
+          "id": "a",
+          "text": "File formats only"
+        },
+        {
+          "id": "b",
+          "text": "Colors"
+        },
+        {
+          "id": "c",
+          "text": "Threads"
+        },
+        {
+          "id": "d",
+          "text": "Exceptions and error codes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Map vendor errors to your own."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you test an adapter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Against a fake of the vendor class and the contract"
+        },
+        {
+          "id": "b",
+          "text": "It cannot be tested"
+        },
+        {
+          "id": "c",
+          "text": "With a real payment"
+        },
+        {
+          "id": "d",
+          "text": "By reading it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A contract test runs for every adapter."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which relation does the adapter have to the legacy class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It holds a reference (composition)"
+        },
+        {
+          "id": "b",
+          "text": "It inherits all of it always"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "It copies it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Object adapter."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a class adapter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loop"
+        },
+        {
+          "id": "b",
+          "text": "A decorator"
+        },
+        {
+          "id": "c",
+          "text": "A cache"
+        },
+        {
+          "id": "d",
+          "text": "An adapter built by inheritance"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Possible in C++ and similar; composition is preferred."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does `checkout(port, amount)` work with any vendor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is generic"
+        },
+        {
+          "id": "b",
+          "text": "It uses eval"
+        },
+        {
+          "id": "c",
+          "text": "It uses globals"
+        },
+        {
+          "id": "d",
+          "text": "It depends on the port, not the gateway"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dependency inversion."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which smell suggests an adapter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A short function"
+        },
+        {
+          "id": "b",
+          "text": "A constant"
+        },
+        {
+          "id": "c",
+          "text": "Vendor types and units leaking through your code"
+        },
+        {
+          "id": "d",
+          "text": "A docstring"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Isolate the vendor at one edge."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the risk of too many adapters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Fewer classes"
+        },
+        {
+          "id": "c",
+          "text": "Layers of indirection with little value"
+        },
+        {
+          "id": "d",
+          "text": "Safer code"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Adapt only at real boundaries."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adapter is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Adapter is a loop"
+        },
+        {
+          "id": "c",
+          "text": "Adapter makes an incompatible interface fit the one you expect"
+        },
+        {
+          "id": "d",
+          "text": "Adapter builds in steps"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mention the vendor swap."
+    }
+  ]
+}

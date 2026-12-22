@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Singleton",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+  "description": "One instance per process, how to build it and why it is a risk.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Singleton guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many instances"
+        },
+        {
+          "id": "b",
+          "text": "Thread safety by itself"
+        },
+        {
+          "id": "c",
+          "text": "Immutability"
+        },
+        {
+          "id": "d",
+          "text": "At most one instance and a global access point"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Uniqueness is the whole promise."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Python, what is a natural singleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A module"
+        },
+        {
+          "id": "b",
+          "text": "A list"
+        },
+        {
+          "id": "c",
+          "text": "A tuple"
+        },
+        {
+          "id": "d",
+          "text": "A lambda"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It is imported and cached once."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `__new__` returning a cached object do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Creates two objects"
+        },
+        {
+          "id": "b",
+          "text": "Gives every call the same instance"
+        },
+        {
+          "id": "c",
+          "text": "Deletes the class"
+        },
+        {
+          "id": "d",
+          "text": "Raises"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Allocation decides identity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the main testing problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tests run slower"
+        },
+        {
+          "id": "b",
+          "text": "Tests cannot import"
+        },
+        {
+          "id": "c",
+          "text": "Tests need threads"
+        },
+        {
+          "id": "d",
+          "text": "Shared state leaks between tests"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Order of tests starts to matter."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What race can happen on first creation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The instance deletes itself"
+        },
+        {
+          "id": "b",
+          "text": "Two threads both see no instance and create two"
+        },
+        {
+          "id": "c",
+          "text": "Python blocks"
+        },
+        {
+          "id": "d",
+          "text": "No race is possible"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use a lock or create at startup."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which is a better alternative in most services?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use more singletons"
+        },
+        {
+          "id": "b",
+          "text": "Create one object at startup and inject it"
+        },
+        {
+          "id": "c",
+          "text": "Use a global dict"
+        },
+        {
+          "id": "d",
+          "text": "Create it on every call"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The composition root owns lifetimes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is Singleton justified?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For every service"
+        },
+        {
+          "id": "b",
+          "text": "When there truly must be one, such as a pool or a registry"
+        },
+        {
+          "id": "c",
+          "text": "For all data classes"
+        },
+        {
+          "id": "d",
+          "text": "For constants"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Be able to defend it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is double-checked locking for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Making the object immutable"
+        },
+        {
+          "id": "b",
+          "text": "Faster reads of every field"
+        },
+        {
+          "id": "c",
+          "text": "Garbage collection"
+        },
+        {
+          "id": "d",
+          "text": "Cheap checking before taking the lock on first creation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It avoids locking on every call."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is a singleton called a hidden dependency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Callers reach it without it appearing in their signature"
+        },
+        {
+          "id": "b",
+          "text": "It is invisible in memory"
+        },
+        {
+          "id": "c",
+          "text": "It has no methods"
+        },
+        {
+          "id": "d",
+          "text": "It is private"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Constructor injection shows dependencies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the puzzle's `a is b` show for the singleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "True"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Same object."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the puzzle show for the ordinary class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One object"
+        },
+        {
+          "id": "b",
+          "text": "A crash"
+        },
+        {
+          "id": "c",
+          "text": "Two separate objects with separate state"
+        },
+        {
+          "id": "d",
+          "text": "Shared state"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Normal classes do not share."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Does Singleton make an object immutable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "Only in Python"
+        },
+        {
+          "id": "c",
+          "text": "No, it only limits instances"
+        },
+        {
+          "id": "d",
+          "text": "Only with locks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "State can still change."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a lifetime container?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "A test runner"
+        },
+        {
+          "id": "d",
+          "text": "Something that decides when instances are created and shared"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Singleton is one lifetime among several."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which lifetime is shorter than singleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Forever"
+        },
+        {
+          "id": "b",
+          "text": "Global"
+        },
+        {
+          "id": "c",
+          "text": "Scoped or per-request"
+        },
+        {
+          "id": "d",
+          "text": "Process"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A new one per request or scope."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How would you reset a singleton for a test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Avoid needing to: inject a fresh instance"
+        },
+        {
+          "id": "b",
+          "text": "Restart the OS"
+        },
+        {
+          "id": "c",
+          "text": "Delete the file"
+        },
+        {
+          "id": "d",
+          "text": "Use eval"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Reset hooks are a smell."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the one-line interview answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One shared instance; powerful and risky, so prefer injection"
+        },
+        {
+          "id": "b",
+          "text": "Always use it"
+        },
+        {
+          "id": "c",
+          "text": "Never use it"
+        },
+        {
+          "id": "d",
+          "text": "It is a loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "State both sides."
+    }
+  ]
+}

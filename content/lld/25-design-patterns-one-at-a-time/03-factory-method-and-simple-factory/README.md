@@ -13,6 +13,71 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-03-factory-method-and-simple-factory.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Simple factory** = one function or class that picks and builds the right type.
+> 2. **Factory Method** = a base class defines `create_x()`; subclasses decide the concrete type.
+> 3. The caller depends on the base type, not on `Email` or `Sms` directly.
+> 4. Unknown kinds must fail loudly, not return `None`.
+> 5. Use it when construction logic varies or is repeated; skip it for one fixed class.
+
+---
+
+## A puzzle: which sender do we build
+
+A simple factory maps a kind to a sender, and a `Notifier` subclass chooses its own sender. What prints, and what happens with an unknown kind?
+
+```python
+class Sender:
+    def send(self, text):
+        raise NotImplementedError
+
+
+class Email(Sender):
+    def send(self, text):
+        return "email:" + text
+
+
+class Sms(Sender):
+    def send(self, text):
+        return "sms:" + text
+
+
+def make(kind):                       # simple factory: one place chooses the class
+    return {"email": Email, "sms": Sms}[kind]()
+
+
+class Notifier:                       # factory method: subclasses choose
+    def create_sender(self):
+        raise NotImplementedError
+
+    def notify(self, text):
+        return self.create_sender().send(text)
+
+
+class EmailNotifier(Notifier):
+    def create_sender(self):
+        return Email()
+
+
+print(make("sms").send("hi"), EmailNotifier().notify("hi"))
+try:
+    make("fax")
+except KeyError as e:
+    print("unknown kind:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+sms:hi email:hi
+unknown kind: 'fax'
+```
+
+Both routes give a sender of the right kind (`sms:hi` and `email:hi`), and the code that calls `send()` never names the concrete class. The unknown kind `fax` raises `KeyError: 'fax'`, which is the right behaviour: a factory should fail loudly instead of returning something that crashes later. The simple factory is one decision in one place; the factory method moves that decision into subclasses.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -609,6 +674,19 @@ Replace the switch with a registry (`dict[str, Callable]`) or DI keyed services 
 No. If there is one concrete type, it never varies, and construction is trivial, `new` is fine. A factory pays off when the type varies, construction is complex, or you need to swap it in tests.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose the channel in one place.
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** register new kinds without editing the factory.
+- **[Notification Builder](/practice/code/notification-builder/):** compare with building step by step.
+- **[Payment Gateway Adapters](/practice/code/lld-payment-adapters/):** several implementations behind one port.
+
+For more practice, take the full quiz set [Design patterns: Factory Method and Simple Factory](/practice/quiz/lld-pattern-factory-method/) (16 questions).
 
 ---
 

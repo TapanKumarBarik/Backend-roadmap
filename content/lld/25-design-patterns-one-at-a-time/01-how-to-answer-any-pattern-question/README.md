@@ -13,6 +13,69 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-01-how-to-answer-any-pattern-question.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-enterprise-and-drills-guide.pdf).
 
+> [!sixty]
+> 1. Start from the **pain** (a branch that keeps growing, a hard-wired dependency), not from the pattern name.
+> 2. Then give the **shape**: the two or three classes and who calls whom.
+> 3. Name the **trade-off**: more classes and indirection for easier change.
+> 4. Say **when not to use it**: if there is one case and no change coming, plain code wins.
+> 5. Many patterns are a lookup table or a function in disguise; say so.
+
+---
+
+## A puzzle: one task, three answers
+
+A fee depends on the vehicle kind. The same rule is written with branches, a lookup table and classes. What do they print, and which one survives a new kind of vehicle?
+
+```python
+# The same task, answered three ways: branching, a lookup table, polymorphism.
+def fee_branching(kind, km):
+    if kind == "bike":
+        return 10 + km * 2
+    elif kind == "car":
+        return 30 + km * 5
+    raise ValueError(kind)
+
+
+FEES = {"bike": (10, 2), "car": (30, 5)}
+
+
+def fee_table(kind, km):
+    base, per_km = FEES[kind]            # data replaces branches
+    return base + km * per_km
+
+
+class Bike:
+    def fee(self, km):
+        return 10 + km * 2
+
+
+class Car:
+    def fee(self, km):
+        return 30 + km * 5
+
+
+print(fee_branching("car", 4), fee_table("car", 4), Car().fee(4))
+FEES["truck"] = (50, 9)                  # a new kind: no code edited
+print(fee_table("truck", 4))
+try:
+    fee_branching("truck", 4)
+except ValueError as e:
+    print("branching needed an edit:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+50 50 50
+86
+branching needed an edit: truck
+```
+
+All three agree on `50`, so the pattern is not about the answer; it is about **change**. Adding `truck` to the table needs no code edit (`86`), while the branching version has to be opened and edited (it raises for the unknown kind). That is the interview shape: name the pain (a branch that grows), show the smallest fix that removes it (a table, or one class per kind), and say what it costs.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -445,6 +508,19 @@ After the requirements, once I see what varies. Channels vary, so Strategy/Facto
 It works but hides a global dependency and makes tests share state. I'd inject one config object (a DI singleton *lifetime*, not the Singleton pattern) so tests can pass a different one.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[The 45-Minute Clock: Split Any Length into Whole Minutes](/practice/code/interview-time-plan/):** plan an interview round.
+- **[Name the Smell: Smell, Principle, Refactoring](/practice/code/smell-report/):** say the smell, the principle and the fix.
+- **[Checkout with Pluggable Discounts](/practice/code/lld-checkout-discounts/):** replace a branch with pluggable rules.
+- **[Pricing Strategies](/practice/code/pricing-strategies/):** the same fee idea as strategy objects.
+
+For more practice, take the full quiz set [Design patterns: how to answer any pattern question](/practice/quiz/lld-pattern-how-to-answer/) (16 questions).
 
 ---
 

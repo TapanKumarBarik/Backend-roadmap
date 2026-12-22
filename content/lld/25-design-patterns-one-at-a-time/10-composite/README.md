@@ -13,6 +13,53 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-10-composite.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Composite** lets a group and a single item share one interface (`total()`).
+> 2. A folder holds files and other folders; a call on the root recurses.
+> 3. The caller never checks "is this a file or a folder?".
+> 4. An empty group must still answer correctly (`0`).
+> 5. Use it for trees: file systems, menus, org charts, expression trees.
+
+---
+
+## A puzzle: the folder that added up everything below it
+
+A root folder holds a file and a docs folder with two files. What does `total()` return for the root, for docs, for one file and for an empty folder?
+
+```python
+class File:
+    def __init__(self, name, size):
+        self.name, self.size = name, size
+
+    def total(self):
+        return self.size
+
+
+class Folder:
+    def __init__(self, name, *children):
+        self.name, self.children = name, list(children)
+
+    def total(self):
+        return sum(c.total() for c in self.children)
+
+
+root = Folder("root", File("a", 10), Folder("docs", File("b", 5), File("c", 7)))
+print(root.total(), root.children[1].total(), root.children[0].total())
+print(Folder("empty").total())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+22 12 10
+0
+```
+
+Files return their own size and folders sum their children, so the same call works at every level: root `22`, docs `12`, the file `10` and the empty folder `0`. The caller never asks what kind of node it has; the recursion is hidden in `Folder.total()`. That uniform interface is the entire pattern.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -692,6 +739,19 @@ A `Panel` contains buttons, labels and other panels; `render()` or `layout()` on
 Cycles (a folder containing itself) cause infinite recursion, and very deep trees can overflow the stack. Guard against cycles on `add` and consider iterative traversal for large trees.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[File Tree (Composite)](/practice/code/file-tree-composite/):** one interface for files and folders.
+- **[Menu Tree (Composite)](/practice/code/lld-menu-composite/):** a menu of items and submenus.
+- **[In-Memory File System](/practice/code/lld-in-memory-file-system/):** a fuller tree with paths.
+- **[Tree Iterator](/practice/code/lld-tree-iterator/):** walk a composite without recursion in the caller.
+
+For more practice, take the full quiz set [Design patterns: Composite](/practice/quiz/lld-pattern-composite/) (16 questions).
 
 ---
 

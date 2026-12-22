@@ -13,6 +13,57 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-02-singleton.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Singleton** = exactly one instance with a global access point.
+> 2. In Python a module is already a singleton; `__new__` can also return the same object.
+> 3. The risk: hidden global state, hard tests and thread races on first creation.
+> 4. Prefer creating one object in the composition root and passing it in.
+> 5. Say when you would use it: a config, a pool or a registry that truly must be unique.
+
+---
+
+## A puzzle: two configs, or one
+
+A `Config` returns the same object every time, while `Config2` is an ordinary class. After setting `debug` on the first, what does the second see?
+
+```python
+class Config:
+    _instance = None
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+            cls._instance.values = {}
+        return cls._instance
+
+
+a, b = Config(), Config()
+a.values["debug"] = True
+print(a is b, b.values)
+
+
+class Config2:
+    def __init__(self):
+        self.values = {}
+
+
+c, d = Config2(), Config2()
+c.values["debug"] = True
+print(c is d, d.values)                  # two objects, two states
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True {'debug': True}
+False {}
+```
+
+With `__new__` returning a cached instance, `a is b` is `True`, so `b.values` shows `{'debug': True}`: the state is **shared**. The ordinary class makes two objects, and `d.values` stays `{}`. That sharing is the point and the danger: any code anywhere can change the unique object, so tests leak into each other. Create it once at startup and inject it when you can.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -653,6 +704,19 @@ In contrast, with `AddSingleton<IService, ServiceImpl>()`:
 - The application gains all benefits of a single shared instance (memory conservation, centralized state) while maintaining total loose coupling, interface abstraction, and seamless mockability in unit tests.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** one shared instance, created on demand.
+- **[Make the Order Service Testable](/practice/code/lld-testable-order-service/):** replace a global with an injected dependency.
+- **[Thread-Safe Ledger with Locks & Lock Ordering](/practice/code/python-thread-safe-counter-and-lock/):** protect shared state.
+- **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** the alternative to a singleton.
+
+For more practice, take the full quiz set [Design patterns: Singleton](/practice/quiz/lld-pattern-singleton/) (16 questions).
 
 ---
 

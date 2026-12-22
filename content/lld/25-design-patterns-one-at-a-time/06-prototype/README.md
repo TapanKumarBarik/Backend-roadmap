@@ -13,6 +13,54 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-06-prototype.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Prototype** creates a new object by cloning an existing one.
+> 2. A **shallow copy** shares nested objects with the original; a **deep copy** does not.
+> 3. Use it when building from scratch is costly or you keep ready-made templates.
+> 4. After cloning, change only what differs from the template.
+> 5. Copying objects that hold open resources (files, sockets) needs care.
+
+---
+
+## A puzzle: the tag that appeared in two documents
+
+A document is copied twice, once shallow and once deep, and a tag is added to the shallow copy. What do the original and the deep copy show?
+
+```python
+import copy
+
+
+class Doc:
+    def __init__(self, title, tags):
+        self.title, self.tags = title, tags
+
+
+original = Doc("plan", ["draft"])
+shallow = copy.copy(original)
+deep = copy.deepcopy(original)
+shallow.tags.append("shared")
+print(original.tags, deep.tags)
+print(shallow.tags is original.tags, deep.tags is original.tags)
+
+template = Doc("invoice", ["finance"])
+invoice = copy.deepcopy(template)
+invoice.title = "invoice #7"
+print(template.title, invoice.title)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['draft', 'shared'] ['draft']
+True False
+invoice invoice #7
+```
+
+The shallow copy duplicated only the outer object, so its `tags` list is the **same list** as the original: `['draft', 'shared']` shows up in the original too, while the deep copy still has `['draft']`. `shallow.tags is original.tags` is `True` and `deep.tags is original.tags` is `False`. The last lines show the pattern used well: clone a template deeply, then change the title.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -627,6 +675,19 @@ A naive recursive copy loops forever on cycles (Python's `deepcopy` uses a memo 
 `with` produces a modified *copy* of an immutable record, which is Prototype-like copy-and-tweak, though it is a shallow copy.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Prototype Registry](/practice/code/lld-prototype-document/):** clone from registered templates.
+- **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** copy with one change instead of cloning mutable state.
+- **[Game Save Snapshots](/practice/code/lld-game-save/):** snapshots that must not share state.
+- **[Bounded Undo Editor (Memento)](/practice/code/bounded-undo-editor/):** copy state to restore it later.
+
+For more practice, take the full quiz set [Design patterns: Prototype](/practice/quiz/lld-pattern-prototype/) (16 questions).
 
 ---
 

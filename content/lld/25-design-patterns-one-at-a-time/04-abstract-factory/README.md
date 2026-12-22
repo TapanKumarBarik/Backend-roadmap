@@ -13,6 +13,77 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-04-abstract-factory.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Abstract Factory** creates a **family** of related objects (button, window) that must match.
+> 2. Callers pick one factory (Light or Dark) and get a consistent set.
+> 3. The risk it removes: mixing parts from different families.
+> 4. The cost: adding a new product type means changing every factory.
+> 5. Use it for themes, databases and platforms; skip it for a single product.
+
+---
+
+## A puzzle: the light window with a dark button
+
+Two factories each build a window and a button. What does `screen` print with each, and what goes wrong if you pick parts by hand?
+
+```python
+class LightButton:
+    def render(self):
+        return "[light]"
+
+
+class DarkButton:
+    def render(self):
+        return "[dark]"
+
+
+class LightWindow:
+    def render(self):
+        return "(light)"
+
+
+class DarkWindow:
+    def render(self):
+        return "(dark)"
+
+
+class LightFactory:
+    def button(self):
+        return LightButton()
+
+    def window(self):
+        return LightWindow()
+
+
+class DarkFactory:
+    def button(self):
+        return DarkButton()
+
+    def window(self):
+        return DarkWindow()
+
+
+def screen(factory):
+    return factory.window().render() + factory.button().render()
+
+
+print(screen(LightFactory()), screen(DarkFactory()))
+mixed = LightFactory().window().render() + DarkFactory().button().render()
+print("mixed family:", mixed)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+(light)[light] (dark)[dark]
+mixed family: (light)[dark]
+```
+
+Through one factory the pieces always match: `(light)[light]` and `(dark)[dark]`. Picking parts separately produced the **mixed family** `(light)[dark]`, which is the bug Abstract Factory exists to prevent: the caller chooses a family once and cannot get an inconsistent set. The price is that a new product type (say a menu) means a new method on every factory.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -658,6 +729,19 @@ If the family is chosen once at startup (e.g. one DB provider), register the con
 `DbProviderFactory`: one factory per provider that creates a matching `DbConnection`, `DbCommand`, and `DbParameter`.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** a single factory to start from.
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** the registry style of creation.
+- **[Payment Gateway Adapters](/practice/code/lld-payment-adapters/):** a family of gateways behind one contract.
+- **[UML: Choose the Relationship](/practice/code/uml-choose-the-relationship/):** draw the factory-to-product relationship.
+
+For more practice, take the full quiz set [Design patterns: Abstract Factory](/practice/quiz/lld-pattern-abstract-factory/) (16 questions).
 
 ---
 

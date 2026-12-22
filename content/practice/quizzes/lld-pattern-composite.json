@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Composite",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/10-composite/README.md",
+  "description": "Treating a single item and a group of items through the same interface.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Composite let you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copy a tree"
+        },
+        {
+          "id": "b",
+          "text": "Treat a single item and a group through one interface"
+        },
+        {
+          "id": "c",
+          "text": "Share one instance"
+        },
+        {
+          "id": "d",
+          "text": "Hide a class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The same call works at every level."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `Folder.total()` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Counts only files"
+        },
+        {
+          "id": "b",
+          "text": "Returns zero"
+        },
+        {
+          "id": "c",
+          "text": "Deletes children"
+        },
+        {
+          "id": "d",
+          "text": "Sums the totals of its children"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Recursion through children."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `File.total()` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its own size"
+        },
+        {
+          "id": "b",
+          "text": "Zero"
+        },
+        {
+          "id": "c",
+          "text": "The folder size"
+        },
+        {
+          "id": "d",
+          "text": "The sum of siblings"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The leaf case."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should an empty folder's total be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "An error"
+        },
+        {
+          "id": "c",
+          "text": "-1"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The sum of nothing is zero."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the caller avoid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling methods"
+        },
+        {
+          "id": "b",
+          "text": "Using classes"
+        },
+        {
+          "id": "c",
+          "text": "Checking whether a node is a file or a folder"
+        },
+        {
+          "id": "d",
+          "text": "Recursion in general"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Polymorphism hides it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a leaf?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The root"
+        },
+        {
+          "id": "b",
+          "text": "A folder"
+        },
+        {
+          "id": "c",
+          "text": "A cache"
+        },
+        {
+          "id": "d",
+          "text": "A node with no children"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A file in the example."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a composite node?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A node that holds children"
+        },
+        {
+          "id": "b",
+          "text": "A node with no data"
+        },
+        {
+          "id": "c",
+          "text": "A leaf"
+        },
+        {
+          "id": "d",
+          "text": "An integer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A folder in the example."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where do you see Composite?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "File systems, menus, org charts and expression trees"
+        },
+        {
+          "id": "c",
+          "text": "Constants"
+        },
+        {
+          "id": "d",
+          "text": "Logs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Anything tree-shaped."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What risk does a deep tree add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Less memory"
+        },
+        {
+          "id": "c",
+          "text": "Safer code"
+        },
+        {
+          "id": "d",
+          "text": "Recursion depth limits"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Use iteration or limits for huge trees."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a cycle in a composite?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loop in code"
+        },
+        {
+          "id": "b",
+          "text": "A leaf"
+        },
+        {
+          "id": "c",
+          "text": "A node that contains itself, causing infinite recursion"
+        },
+        {
+          "id": "d",
+          "text": "A cache hit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Guard against adding an ancestor."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Composite relate to polymorphism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It avoids it"
+        },
+        {
+          "id": "b",
+          "text": "It replaces it"
+        },
+        {
+          "id": "c",
+          "text": "Leaves and composites answer the same call differently"
+        },
+        {
+          "id": "d",
+          "text": "Unrelated"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One interface, two behaviours."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which design issue is common: should leaves have `add()`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always on leaves"
+        },
+        {
+          "id": "b",
+          "text": "Keep child management only on composites to stay safe"
+        },
+        {
+          "id": "c",
+          "text": "Never anywhere"
+        },
+        {
+          "id": "d",
+          "text": "Only in Python"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Safety versus transparency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `root.children[1].total()` return in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "22"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The docs folder."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you compute the number of files in a composite?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Count strings"
+        },
+        {
+          "id": "b",
+          "text": "Leaves return 1, folders sum children"
+        },
+        {
+          "id": "c",
+          "text": "Use a global"
+        },
+        {
+          "id": "d",
+          "text": "Use threads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same shape as total."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What pattern often walks a composite?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Prototype"
+        },
+        {
+          "id": "c",
+          "text": "Visitor or Iterator"
+        },
+        {
+          "id": "d",
+          "text": "Proxy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To add operations without editing nodes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composite makes a tree of parts and wholes use one interface"
+        },
+        {
+          "id": "b",
+          "text": "Composite is a cache"
+        },
+        {
+          "id": "c",
+          "text": "Composite copies objects"
+        },
+        {
+          "id": "d",
+          "text": "Composite is a thread"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Give the file system example."
+    }
+  ]
+}

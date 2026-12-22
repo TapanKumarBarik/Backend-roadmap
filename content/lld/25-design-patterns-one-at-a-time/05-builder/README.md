@@ -13,6 +13,71 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-05-builder.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Builder** assembles a complex object through named steps, then `build()` returns it.
+> 2. It replaces a constructor with many positional parameters where order is easy to mix up.
+> 3. Defaults live in the builder; validation can run per step and again in `build()`.
+> 4. Chaining (`return self`) is style, not the pattern.
+> 5. Skip it for objects with two or three fields; use keyword arguments.
+
+---
+
+## A puzzle: which argument was five
+
+A `Request` takes four positional arguments, and a builder offers named steps. What does each style show, and what happens with a bad timeout?
+
+```python
+class Request:
+    def __init__(self, url, method, headers, timeout):
+        self.url, self.method, self.headers, self.timeout = url, method, headers, timeout
+
+
+print(Request("/a", "GET", {}, 5).timeout)     # which argument was 5?
+
+
+class RequestBuilder:
+    def __init__(self, url):
+        self._url, self._method, self._headers, self._timeout = url, "GET", {}, 30
+
+    def method(self, m):
+        self._method = m
+        return self
+
+    def header(self, k, v):
+        self._headers[k] = v
+        return self
+
+    def timeout(self, t):
+        if t <= 0:
+            raise ValueError("timeout must be positive")
+        self._timeout = t
+        return self
+
+    def build(self):
+        return Request(self._url, self._method, dict(self._headers), self._timeout)
+
+
+r = RequestBuilder("/a").method("POST").header("x", "1").timeout(5).build()
+print(r.method, r.headers, r.timeout)
+try:
+    RequestBuilder("/a").timeout(0)
+except ValueError as e:
+    print("rejected:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+5
+POST {'x': '1'} 5
+rejected: timeout must be positive
+```
+
+The constructor call `Request("/a", "GET", {}, 5)` works, but nothing on the line says that `5` is the timeout. The builder reads like a sentence: `.method("POST").header("x", "1").timeout(5)`, defaults (`GET`, 30 s) fill the rest, and `timeout(0)` is **rejected** in the step with a clear message. The builder also copies the headers so later changes cannot reach the built object.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -760,6 +825,19 @@ So the product can be immutable and validated once. If the builder doubles as th
 In Python use keyword args / a dataclass with defaults. In C# use object initialisers, `required`/`init` properties, or a builder if validation or step ordering matters. Reach for Builder only when construction has rules, not just many fields.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Server Config Builder](/practice/code/lld-config-builder/):** named steps, defaults and validation.
+- **[Notification Builder](/practice/code/notification-builder/):** chained construction of a message.
+- **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** the immutable cousin of a builder.
+- **[Strict Percentage](/practice/code/strict-percentage/):** validate every value you accept.
+
+For more practice, take the full quiz set [Design patterns: Builder](/practice/quiz/lld-pattern-builder/) (16 questions).
 
 ---
 

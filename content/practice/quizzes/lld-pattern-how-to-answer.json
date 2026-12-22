@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: how to answer any pattern question",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+  "description": "The four-beat pattern answer: the pain, the shape, the trade-off and when not to use it.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How should you start a pattern answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With the pattern's name"
+        },
+        {
+          "id": "b",
+          "text": "With the pain the pattern removes"
+        },
+        {
+          "id": "c",
+          "text": "With a UML diagram"
+        },
+        {
+          "id": "d",
+          "text": "With its inventor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A pattern without a pain is pattern bingo."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the second beat of the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The history of patterns"
+        },
+        {
+          "id": "b",
+          "text": "A list of languages"
+        },
+        {
+          "id": "c",
+          "text": "A joke"
+        },
+        {
+          "id": "d",
+          "text": "The shape: which classes exist and who calls whom"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Two or three boxes are enough."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the third beat?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The trade-off, usually more classes and indirection"
+        },
+        {
+          "id": "b",
+          "text": "The price"
+        },
+        {
+          "id": "c",
+          "text": "The author"
+        },
+        {
+          "id": "d",
+          "text": "The file size"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every pattern costs something."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the fourth beat?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Where to buy it"
+        },
+        {
+          "id": "b",
+          "text": "Another pattern"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "When not to use it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "If nothing varies, plain code is better."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which smell most often calls for Strategy or polymorphism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A short function"
+        },
+        {
+          "id": "b",
+          "text": "A constant"
+        },
+        {
+          "id": "c",
+          "text": "A long if/elif on a type or kind"
+        },
+        {
+          "id": "d",
+          "text": "A comment"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each branch becomes a class or a table entry."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What can replace a type-branching `if` without any pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More branches"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A lookup table"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Data instead of code."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which of the three fee versions needed an edit for `truck`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The branching version"
+        },
+        {
+          "id": "b",
+          "text": "The table version"
+        },
+        {
+          "id": "c",
+          "text": "The class version only"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The table just got a new entry."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does 'pattern bingo' mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A card game"
+        },
+        {
+          "id": "b",
+          "text": "Naming patterns with no stated problem"
+        },
+        {
+          "id": "c",
+          "text": "A testing method"
+        },
+        {
+          "id": "d",
+          "text": "A concurrency bug"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It scores badly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a good answer to 'why not just an if?'",
+      "options": [
+        {
+          "id": "a",
+          "text": "The if is illegal"
+        },
+        {
+          "id": "b",
+          "text": "Patterns are always better"
+        },
+        {
+          "id": "c",
+          "text": "Ifs are slower"
+        },
+        {
+          "id": "d",
+          "text": "For one stable rule an if is better; the pattern pays off when rules change"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Concede what is true."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many classes does a typical pattern sketch need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Twenty"
+        },
+        {
+          "id": "b",
+          "text": "One hundred"
+        },
+        {
+          "id": "c",
+          "text": "Two or three"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Keep the picture small."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does an interviewer want after the shape?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More jargon"
+        },
+        {
+          "id": "b",
+          "text": "A longer name"
+        },
+        {
+          "id": "c",
+          "text": "A concrete example from real code"
+        },
+        {
+          "id": "d",
+          "text": "A memorised table"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Say where you have seen it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which sentence is a trade-off?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is great"
+        },
+        {
+          "id": "b",
+          "text": "It adds a class per rule but removes edits to checkout"
+        },
+        {
+          "id": "c",
+          "text": "It is the best pattern"
+        },
+        {
+          "id": "d",
+          "text": "It is popular"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Name what you pay and what you gain."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is a pattern over-engineering?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When there is one case and no change on the horizon"
+        },
+        {
+          "id": "b",
+          "text": "When there are many cases"
+        },
+        {
+          "id": "c",
+          "text": "When tests exist"
+        },
+        {
+          "id": "d",
+          "text": "When code is readable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "YAGNI applies."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What do you say if you do not remember a pattern's name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stay silent"
+        },
+        {
+          "id": "b",
+          "text": "Describe the problem and the structure you would build"
+        },
+        {
+          "id": "c",
+          "text": "Guess a name"
+        },
+        {
+          "id": "d",
+          "text": "Change the topic"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The design matters more than the label."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why practise the answer out loud?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Voice is scored"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "Interviews grade how you communicate the design"
+        },
+        {
+          "id": "d",
+          "text": "It avoids code"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Silent coding hides your thinking."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the whole shape in one line?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pain, shape, trade-off, when not to use it"
+        },
+        {
+          "id": "b",
+          "text": "Name, year, author, license"
+        },
+        {
+          "id": "c",
+          "text": "Class, method, field, test"
+        },
+        {
+          "id": "d",
+          "text": "Plan, code, ship, rest"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Four beats, two minutes."
+    }
+  ]
+}

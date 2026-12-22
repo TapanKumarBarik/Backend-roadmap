@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Bridge",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/09-bridge/README.md",
+  "description": "Separating an abstraction from its implementation so both can vary.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Bridge separate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Data from code"
+        },
+        {
+          "id": "b",
+          "text": "Classes from files"
+        },
+        {
+          "id": "c",
+          "text": "Tests from code"
+        },
+        {
+          "id": "d",
+          "text": "An abstraction from its implementation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "So each can vary alone."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the abstraction hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reference to an implementation object"
+        },
+        {
+          "id": "b",
+          "text": "A copy of its code"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A global"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The bridge itself."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What problem does it avoid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class explosion across two varying dimensions"
+        },
+        {
+          "id": "b",
+          "text": "Memory leaks"
+        },
+        {
+          "id": "c",
+          "text": "Slow loops"
+        },
+        {
+          "id": "d",
+          "text": "Deadlocks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2 x 2 classes become 2 + 2."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With 3 shapes and 4 renderers, how many classes does the bridge need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "3 + 4 instead of 3 x 4."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does it differ from Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Bridge has no interface"
+        },
+        {
+          "id": "c",
+          "text": "Bridge is a structural split of two hierarchies, Strategy swaps one algorithm"
+        },
+        {
+          "id": "d",
+          "text": "Strategy has two hierarchies"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The code looks alike; the intent differs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does it differ from Adapter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bridge is designed up front, Adapter fixes a mismatch afterwards"
+        },
+        {
+          "id": "b",
+          "text": "Adapter is designed up front"
+        },
+        {
+          "id": "c",
+          "text": "They are identical"
+        },
+        {
+          "id": "d",
+          "text": "Bridge converts units"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Plan versus patch."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the example's `draw()` call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "A global"
+        },
+        {
+          "id": "d",
+          "text": "The renderer's `circle`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Delegation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is Bridge worth it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For one fixed pairing"
+        },
+        {
+          "id": "b",
+          "text": "When two dimensions really vary independently"
+        },
+        {
+          "id": "c",
+          "text": "For constants"
+        },
+        {
+          "id": "d",
+          "text": "For static helpers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Otherwise plain classes win."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does adding a renderer cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One per shape"
+        },
+        {
+          "id": "b",
+          "text": "One new class"
+        },
+        {
+          "id": "c",
+          "text": "Editing every shape"
+        },
+        {
+          "id": "d",
+          "text": "Nothing impossible"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is the benefit."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does adding a shape cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One per renderer"
+        },
+        {
+          "id": "b",
+          "text": "One new class"
+        },
+        {
+          "id": "c",
+          "text": "Editing every renderer"
+        },
+        {
+          "id": "d",
+          "text": "A rewrite"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both sides grow independently."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which language idea does a bridge rely on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global state"
+        },
+        {
+          "id": "b",
+          "text": "Reflection only"
+        },
+        {
+          "id": "c",
+          "text": "Composition and polymorphism"
+        },
+        {
+          "id": "d",
+          "text": "Threads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Has-a plus an interface."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where do you see Bridge in real software?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Comments"
+        },
+        {
+          "id": "d",
+          "text": "Graphics APIs, device drivers and database layers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Abstraction over a driver."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is a Bridge testable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "You can pass a fake implementation"
+        },
+        {
+          "id": "b",
+          "text": "It has no state"
+        },
+        {
+          "id": "c",
+          "text": "It has no methods"
+        },
+        {
+          "id": "d",
+          "text": "It is static"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Swap the renderer."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the abstraction usually expose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only fields"
+        },
+        {
+          "id": "b",
+          "text": "Private keys"
+        },
+        {
+          "id": "c",
+          "text": "Higher-level operations built on the implementor's primitives"
+        },
+        {
+          "id": "d",
+          "text": "Raw sockets"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`draw()` uses `circle()`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the risk of over-using it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fewer classes"
+        },
+        {
+          "id": "b",
+          "text": "Faster code"
+        },
+        {
+          "id": "c",
+          "text": "Safer threads"
+        },
+        {
+          "id": "d",
+          "text": "Extra indirection for little gain"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Use it for two real dimensions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bridge is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Bridge decouples an abstraction from its implementation so both vary"
+        },
+        {
+          "id": "c",
+          "text": "Bridge is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Bridge copies objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Give the shapes x renderers example."
+    }
+  ]
+}

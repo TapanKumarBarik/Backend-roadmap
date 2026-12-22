@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Prototype",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/06-prototype/README.md",
+  "description": "Creating objects by copying, and the shallow versus deep copy trap.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Prototype do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Shares one instance"
+        },
+        {
+          "id": "b",
+          "text": "Creates new objects by copying an existing one"
+        },
+        {
+          "id": "c",
+          "text": "Builds in steps"
+        },
+        {
+          "id": "d",
+          "text": "Chooses a class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Clone a template."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a shallow copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A copy of everything"
+        },
+        {
+          "id": "b",
+          "text": "A copy that shares nested objects with the original"
+        },
+        {
+          "id": "c",
+          "text": "A pointer only"
+        },
+        {
+          "id": "d",
+          "text": "A frozen copy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only the top level is duplicated."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a deep copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A copy of the class"
+        },
+        {
+          "id": "b",
+          "text": "A hash"
+        },
+        {
+          "id": "c",
+          "text": "A reference"
+        },
+        {
+          "id": "d",
+          "text": "A copy where nested objects are copied too"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Changes do not reach the original."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What went wrong with the shallow copy in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tags list was shared, so the original changed too"
+        },
+        {
+          "id": "b",
+          "text": "The title changed"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "It raised"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`shallow.tags is original.tags` was True."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Python call performs a deep copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`copy.copy`"
+        },
+        {
+          "id": "b",
+          "text": "`copy.deepcopy`"
+        },
+        {
+          "id": "c",
+          "text": "`list()`"
+        },
+        {
+          "id": "d",
+          "text": "`id()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`copy.copy` is shallow."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is Prototype useful?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For constants"
+        },
+        {
+          "id": "b",
+          "text": "When creating from scratch is costly or you keep templates"
+        },
+        {
+          "id": "c",
+          "text": "For one-field objects"
+        },
+        {
+          "id": "d",
+          "text": "For static helpers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Clone and tweak."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What do you change after cloning a template?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Everything"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "Only the fields that differ"
+        },
+        {
+          "id": "d",
+          "text": "The class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is the point of cloning."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are immutable objects easy to copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sharing them is safe, so no deep copy is needed"
+        },
+        {
+          "id": "b",
+          "text": "They cannot be copied"
+        },
+        {
+          "id": "c",
+          "text": "They are slow"
+        },
+        {
+          "id": "d",
+          "text": "They are global"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing can change underneath you."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a prototype registry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A log"
+        },
+        {
+          "id": "b",
+          "text": "A database index"
+        },
+        {
+          "id": "c",
+          "text": "A store of named templates to clone"
+        },
+        {
+          "id": "d",
+          "text": "A thread pool"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Ask for 'invoice' and get a fresh copy."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a risk when cloning an object with an open file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The file doubles"
+        },
+        {
+          "id": "b",
+          "text": "Python closes it"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "Both copies share one handle"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Resources need explicit handling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you customise copying in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Override `__init__` only"
+        },
+        {
+          "id": "b",
+          "text": "Use globals"
+        },
+        {
+          "id": "c",
+          "text": "Use a decorator"
+        },
+        {
+          "id": "d",
+          "text": "Implement `__copy__` or `__deepcopy__`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Hooks for the copy module."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `deep.tags is original.tags` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False"
+        },
+        {
+          "id": "b",
+          "text": "True"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They are different lists."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which pattern uses copies to restore state later?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Proxy"
+        },
+        {
+          "id": "c",
+          "text": "Memento"
+        },
+        {
+          "id": "d",
+          "text": "Facade"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Snapshots are copies."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Is a copy constructor the same idea?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, an object built from another of its type"
+        },
+        {
+          "id": "b",
+          "text": "No, unrelated"
+        },
+        {
+          "id": "c",
+          "text": "Only in Java"
+        },
+        {
+          "id": "d",
+          "text": "Only for strings"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same goal, different style."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a shallow copy fine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "When all fields are lists"
+        },
+        {
+          "id": "c",
+          "text": "When nested values are immutable"
+        },
+        {
+          "id": "d",
+          "text": "Only for dicts"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Nothing shared can change."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prototype is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Prototype is a thread"
+        },
+        {
+          "id": "c",
+          "text": "Prototype is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Prototype clones a template; know the shallow versus deep trap"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the shared-list bug."
+    }
+  ]
+}

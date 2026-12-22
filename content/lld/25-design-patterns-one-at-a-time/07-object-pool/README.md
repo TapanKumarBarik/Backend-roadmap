@@ -13,6 +13,63 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-07-object-pool.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-creational-complete-guide.pdf).
 
+> [!sixty]
+> 1. An **object pool** keeps a fixed set of expensive objects (connections) and lends them out.
+> 2. `acquire()` takes one; `release()` puts it back. An empty pool must block, wait or fail.
+> 3. Releasing the same object twice corrupts the pool, so guard against it.
+> 4. Always release in a `finally` or context manager.
+> 5. Use it for connections and threads; not for cheap objects the GC handles well.
+
+---
+
+## A puzzle: the connection returned twice
+
+A pool of two connections is emptied, a third request is made, and one connection is released twice. What happens at each step?
+
+```python
+class Pool:
+    def __init__(self, size):
+        self._free = [f"conn{i}" for i in range(size)]
+
+    def acquire(self):
+        if not self._free:
+            raise RuntimeError("pool exhausted")
+        return self._free.pop()
+
+    def release(self, item):
+        if item in self._free:
+            raise ValueError("already released")
+        self._free.append(item)
+
+
+pool = Pool(2)
+a = pool.acquire()
+b = pool.acquire()
+try:
+    pool.acquire()
+except RuntimeError as e:
+    print(e)
+pool.release(a)
+try:
+    pool.release(a)
+except ValueError as e:
+    print(e)
+print(pool.acquire() == a)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+pool exhausted
+already released
+True
+```
+
+The third `acquire()` raises `pool exhausted` because nothing is free. The first `release(a)` works, but releasing `a` again would let two borrowers get the **same** connection, so the pool rejects it with `already released`. After the valid release, `acquire()` returns `a` again, which is the whole point: reuse instead of recreate.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -736,6 +793,19 @@ Block with a timeout, fail fast with an error, or grow up to a hard maximum. Unb
 Allocation is cheap in managed runtimes and pooling adds complexity, locking and reset bugs. Pool only objects that are expensive to create and measured to matter.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Object Pool](/practice/code/lld-object-pool/):** acquire, release and exhaustion.
+- **[Connection Pool With Timeouts](/practice/code/lld-timeout-connection-pool/):** wait for a free item with a deadline.
+- **[Thread-Safe Ledger with Locks & Lock Ordering](/practice/code/python-thread-safe-counter-and-lock/):** keep shared counters correct.
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** compare with sharing one instance.
+
+For more practice, take the full quiz set [Design patterns: Object Pool](/practice/quiz/lld-pattern-object-pool/) (16 questions).
 
 ---
 

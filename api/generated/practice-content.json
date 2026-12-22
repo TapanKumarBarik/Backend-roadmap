@@ -186929,6 +186929,4416 @@
     }
    ]
   },
+  "lld-pattern-abstract-factory": {
+   "title": "Design patterns: Abstract Factory",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/04-abstract-factory/README.md",
+   "description": "Families of related objects that must be used together.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Abstract Factory create?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A single object"
+      },
+      {
+       "id": "b",
+       "text": "A family of related objects"
+      },
+      {
+       "id": "c",
+       "text": "A database row"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Window plus button of one theme."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What bug does it prevent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Slow code"
+      },
+      {
+       "id": "b",
+       "text": "Memory leaks"
+      },
+      {
+       "id": "c",
+       "text": "Deadlocks"
+      },
+      {
+       "id": "d",
+       "text": "Mixing products from different families"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The mixed `(light)[dark]` result."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How does the caller pick the family?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By editing each product"
+      },
+      {
+       "id": "b",
+       "text": "By reflection only"
+      },
+      {
+       "id": "c",
+       "text": "By a global flag"
+      },
+      {
+       "id": "d",
+       "text": "By choosing one concrete factory"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One decision, consistent result."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the cost of adding a new product type?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "Only one class changes"
+      },
+      {
+       "id": "c",
+       "text": "Every factory needs a new method"
+      },
+      {
+       "id": "d",
+       "text": "The caller is rewritten"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A known trade-off."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the cost of adding a new family?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Editing all callers"
+      },
+      {
+       "id": "b",
+       "text": "Editing all products"
+      },
+      {
+       "id": "c",
+       "text": "A new language"
+      },
+      {
+       "id": "d",
+       "text": "Only a new factory and its products"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "That direction is easy."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How does it differ from Factory Method?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It makes one product"
+      },
+      {
+       "id": "b",
+       "text": "It is a function"
+      },
+      {
+       "id": "c",
+       "text": "It makes several related products, not one"
+      },
+      {
+       "id": "d",
+       "text": "It uses threads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Family versus single product."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Where do you see it in real systems?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "UI toolkits and database drivers per vendor"
+      },
+      {
+       "id": "c",
+       "text": "Constants"
+      },
+      {
+       "id": "d",
+       "text": "Comments"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A vendor's connection, command and reader."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `screen(factory)` depend on?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Light classes only"
+      },
+      {
+       "id": "b",
+       "text": "Dark classes only"
+      },
+      {
+       "id": "c",
+       "text": "The factory's interface, not concrete classes"
+      },
+      {
+       "id": "d",
+       "text": "Both concrete"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "That is why it works with either."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "When is it overkill?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When you have one product type or one family"
+      },
+      {
+       "id": "b",
+       "text": "When families exist"
+      },
+      {
+       "id": "c",
+       "text": "When themes change"
+      },
+      {
+       "id": "d",
+       "text": "When tests need fakes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A plain factory suffices."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which two ideas does it combine?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Several factory methods behind one interface"
+      },
+      {
+       "id": "b",
+       "text": "Singleton and loops"
+      },
+      {
+       "id": "c",
+       "text": "Adapter and Proxy"
+      },
+      {
+       "id": "d",
+       "text": "Builder and Memento"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "One interface, many creators."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does a test usually do with it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skips it"
+      },
+      {
+       "id": "b",
+       "text": "Passes a fake factory"
+      },
+      {
+       "id": "c",
+       "text": "Patches imports only"
+      },
+      {
+       "id": "d",
+       "text": "Uses threads"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Return stubs for each product."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does consistent family mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Products with the same name"
+      },
+      {
+       "id": "b",
+       "text": "Products in one file"
+      },
+      {
+       "id": "c",
+       "text": "Products designed to work together"
+      },
+      {
+       "id": "d",
+       "text": "Products of one size"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A dark button on a light window looks wrong."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Is the factory usually a singleton?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Only in C#"
+      },
+      {
+       "id": "d",
+       "text": "Often one instance is enough, but it is not required"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Do not couple the patterns."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the key abstraction's name in the example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The factory with `window()` and `button()`"
+      },
+      {
+       "id": "b",
+       "text": "Screen"
+      },
+      {
+       "id": "c",
+       "text": "Render"
+      },
+      {
+       "id": "d",
+       "text": "Mixed"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Callers use only those."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which principle does it support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Single Responsibility only"
+      },
+      {
+       "id": "b",
+       "text": "Dependency Inversion"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "Interface Segregation only"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Callers depend on abstractions."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Abstract Factory builds matching families behind one interface"
+      },
+      {
+       "id": "b",
+       "text": "Abstract Factory builds one class"
+      },
+      {
+       "id": "c",
+       "text": "It is a cache"
+      },
+      {
+       "id": "d",
+       "text": "It is a loop"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Name the mixed-family bug."
+    }
+   ]
+  },
+  "lld-pattern-adapter": {
+   "title": "Design patterns: Adapter",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/08-adapter/README.md",
+   "description": "Making an incompatible interface fit the one your code expects.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Adapter do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Creates objects"
+      },
+      {
+       "id": "b",
+       "text": "Converts one interface to another the caller expects"
+      },
+      {
+       "id": "c",
+       "text": "Copies objects"
+      },
+      {
+       "id": "d",
+       "text": "Shares an instance"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A translator."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "When do you use it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For your own new code only"
+      },
+      {
+       "id": "b",
+       "text": "For constants"
+      },
+      {
+       "id": "c",
+       "text": "For third-party or legacy code you cannot change"
+      },
+      {
+       "id": "d",
+       "text": "For loops"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Wrap, do not edit."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does the adapter in the example convert?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Strings to numbers only"
+      },
+      {
+       "id": "b",
+       "text": "Lists to dicts"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "Dollars to cents and the method name"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Units and names."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Who owns the port interface?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Your code"
+      },
+      {
+       "id": "b",
+       "text": "The vendor"
+      },
+      {
+       "id": "c",
+       "text": "The framework"
+      },
+      {
+       "id": "d",
+       "text": "The database"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "That gives you freedom to swap vendors."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where should rounding to cents happen?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Everywhere"
+      },
+      {
+       "id": "b",
+       "text": "Once, in one place"
+      },
+      {
+       "id": "c",
+       "text": "Nowhere"
+      },
+      {
+       "id": "d",
+       "text": "In the UI"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Avoid double rounding."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What should an adapter not contain?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Name translation"
+      },
+      {
+       "id": "b",
+       "text": "Business rules"
+      },
+      {
+       "id": "c",
+       "text": "Unit conversion"
+      },
+      {
+       "id": "d",
+       "text": "Error translation"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It is a thin shim."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How does Adapter differ from Facade?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Adapter fits one interface to another, Facade simplifies many"
+      },
+      {
+       "id": "b",
+       "text": "They are identical"
+      },
+      {
+       "id": "c",
+       "text": "Facade converts units"
+      },
+      {
+       "id": "d",
+       "text": "Adapter hides many classes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Adapter keeps the shape of one object."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How does Adapter differ from Proxy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Proxy keeps the same interface, Adapter changes it"
+      },
+      {
+       "id": "c",
+       "text": "Proxy changes interface"
+      },
+      {
+       "id": "d",
+       "text": "Adapter caches"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A proxy stands in for the same type."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does an adapter often translate besides names?",
+     "options": [
+      {
+       "id": "a",
+       "text": "File formats only"
+      },
+      {
+       "id": "b",
+       "text": "Colors"
+      },
+      {
+       "id": "c",
+       "text": "Threads"
+      },
+      {
+       "id": "d",
+       "text": "Exceptions and error codes"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Map vendor errors to your own."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How do you test an adapter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Against a fake of the vendor class and the contract"
+      },
+      {
+       "id": "b",
+       "text": "It cannot be tested"
+      },
+      {
+       "id": "c",
+       "text": "With a real payment"
+      },
+      {
+       "id": "d",
+       "text": "By reading it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A contract test runs for every adapter."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which relation does the adapter have to the legacy class?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It holds a reference (composition)"
+      },
+      {
+       "id": "b",
+       "text": "It inherits all of it always"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "It copies it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Object adapter."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is a class adapter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A loop"
+      },
+      {
+       "id": "b",
+       "text": "A decorator"
+      },
+      {
+       "id": "c",
+       "text": "A cache"
+      },
+      {
+       "id": "d",
+       "text": "An adapter built by inheritance"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Possible in C++ and similar; composition is preferred."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why does `checkout(port, amount)` work with any vendor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is generic"
+      },
+      {
+       "id": "b",
+       "text": "It uses eval"
+      },
+      {
+       "id": "c",
+       "text": "It uses globals"
+      },
+      {
+       "id": "d",
+       "text": "It depends on the port, not the gateway"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Dependency inversion."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which smell suggests an adapter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A short function"
+      },
+      {
+       "id": "b",
+       "text": "A constant"
+      },
+      {
+       "id": "c",
+       "text": "Vendor types and units leaking through your code"
+      },
+      {
+       "id": "d",
+       "text": "A docstring"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Isolate the vendor at one edge."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the risk of too many adapters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster code"
+      },
+      {
+       "id": "b",
+       "text": "Fewer classes"
+      },
+      {
+       "id": "c",
+       "text": "Layers of indirection with little value"
+      },
+      {
+       "id": "d",
+       "text": "Safer code"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Adapt only at real boundaries."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Adapter is a cache"
+      },
+      {
+       "id": "b",
+       "text": "Adapter is a loop"
+      },
+      {
+       "id": "c",
+       "text": "Adapter makes an incompatible interface fit the one you expect"
+      },
+      {
+       "id": "d",
+       "text": "Adapter builds in steps"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Mention the vendor swap."
+    }
+   ]
+  },
+  "lld-pattern-bridge": {
+   "title": "Design patterns: Bridge",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/09-bridge/README.md",
+   "description": "Separating an abstraction from its implementation so both can vary.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Bridge separate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Data from code"
+      },
+      {
+       "id": "b",
+       "text": "Classes from files"
+      },
+      {
+       "id": "c",
+       "text": "Tests from code"
+      },
+      {
+       "id": "d",
+       "text": "An abstraction from its implementation"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "So each can vary alone."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does the abstraction hold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A reference to an implementation object"
+      },
+      {
+       "id": "b",
+       "text": "A copy of its code"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A global"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The bridge itself."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What problem does it avoid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A class explosion across two varying dimensions"
+      },
+      {
+       "id": "b",
+       "text": "Memory leaks"
+      },
+      {
+       "id": "c",
+       "text": "Slow loops"
+      },
+      {
+       "id": "d",
+       "text": "Deadlocks"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "2 x 2 classes become 2 + 2."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "With 3 shapes and 4 renderers, how many classes does the bridge need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "3 + 4 instead of 3 x 4."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How does it differ from Strategy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Bridge has no interface"
+      },
+      {
+       "id": "c",
+       "text": "Bridge is a structural split of two hierarchies, Strategy swaps one algorithm"
+      },
+      {
+       "id": "d",
+       "text": "Strategy has two hierarchies"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The code looks alike; the intent differs."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How does it differ from Adapter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bridge is designed up front, Adapter fixes a mismatch afterwards"
+      },
+      {
+       "id": "b",
+       "text": "Adapter is designed up front"
+      },
+      {
+       "id": "c",
+       "text": "They are identical"
+      },
+      {
+       "id": "d",
+       "text": "Bridge converts units"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Plan versus patch."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does the example's `draw()` call?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A database"
+      },
+      {
+       "id": "b",
+       "text": "A thread"
+      },
+      {
+       "id": "c",
+       "text": "A global"
+      },
+      {
+       "id": "d",
+       "text": "The renderer's `circle`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Delegation."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "When is Bridge worth it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For one fixed pairing"
+      },
+      {
+       "id": "b",
+       "text": "When two dimensions really vary independently"
+      },
+      {
+       "id": "c",
+       "text": "For constants"
+      },
+      {
+       "id": "d",
+       "text": "For static helpers"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Otherwise plain classes win."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does adding a renderer cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One per shape"
+      },
+      {
+       "id": "b",
+       "text": "One new class"
+      },
+      {
+       "id": "c",
+       "text": "Editing every shape"
+      },
+      {
+       "id": "d",
+       "text": "Nothing impossible"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "That is the benefit."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does adding a shape cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One per renderer"
+      },
+      {
+       "id": "b",
+       "text": "One new class"
+      },
+      {
+       "id": "c",
+       "text": "Editing every renderer"
+      },
+      {
+       "id": "d",
+       "text": "A rewrite"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Both sides grow independently."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which language idea does a bridge rely on?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Global state"
+      },
+      {
+       "id": "b",
+       "text": "Reflection only"
+      },
+      {
+       "id": "c",
+       "text": "Composition and polymorphism"
+      },
+      {
+       "id": "d",
+       "text": "Threads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Has-a plus an interface."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Where do you see Bridge in real software?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Constants"
+      },
+      {
+       "id": "c",
+       "text": "Comments"
+      },
+      {
+       "id": "d",
+       "text": "Graphics APIs, device drivers and database layers"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Abstraction over a driver."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is a Bridge testable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "You can pass a fake implementation"
+      },
+      {
+       "id": "b",
+       "text": "It has no state"
+      },
+      {
+       "id": "c",
+       "text": "It has no methods"
+      },
+      {
+       "id": "d",
+       "text": "It is static"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Swap the renderer."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does the abstraction usually expose?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only fields"
+      },
+      {
+       "id": "b",
+       "text": "Private keys"
+      },
+      {
+       "id": "c",
+       "text": "Higher-level operations built on the implementor's primitives"
+      },
+      {
+       "id": "d",
+       "text": "Raw sockets"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`draw()` uses `circle()`."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the risk of over-using it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Fewer classes"
+      },
+      {
+       "id": "b",
+       "text": "Faster code"
+      },
+      {
+       "id": "c",
+       "text": "Safer threads"
+      },
+      {
+       "id": "d",
+       "text": "Extra indirection for little gain"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Use it for two real dimensions."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bridge is a cache"
+      },
+      {
+       "id": "b",
+       "text": "Bridge decouples an abstraction from its implementation so both vary"
+      },
+      {
+       "id": "c",
+       "text": "Bridge is a loop"
+      },
+      {
+       "id": "d",
+       "text": "Bridge copies objects"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Give the shapes x renderers example."
+    }
+   ]
+  },
+  "lld-pattern-builder": {
+   "title": "Design patterns: Builder",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/05-builder/README.md",
+   "description": "Building an object step by step with defaults and validation.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is Builder for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deleting objects"
+      },
+      {
+       "id": "b",
+       "text": "Sharing one instance"
+      },
+      {
+       "id": "c",
+       "text": "Hiding classes"
+      },
+      {
+       "id": "d",
+       "text": "Constructing a complex object step by step"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Named steps and one final `build()`."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What problem does it fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Slow loops"
+      },
+      {
+       "id": "b",
+       "text": "Memory leaks"
+      },
+      {
+       "id": "c",
+       "text": "Race conditions"
+      },
+      {
+       "id": "d",
+       "text": "Many positional parameters that are easy to mix up"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`Request('/a', 'GET', {}, 5)`."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `return self` in a setter enable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Immutability"
+      },
+      {
+       "id": "b",
+       "text": "Chained calls"
+      },
+      {
+       "id": "c",
+       "text": "Thread safety"
+      },
+      {
+       "id": "d",
+       "text": "Inheritance"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It is a convenience, not the pattern itself."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Where do defaults usually live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In every caller"
+      },
+      {
+       "id": "b",
+       "text": "In the builder"
+      },
+      {
+       "id": "c",
+       "text": "In a global"
+      },
+      {
+       "id": "d",
+       "text": "In the database"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The caller sets only what differs."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where should validation happen?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never"
+      },
+      {
+       "id": "b",
+       "text": "Only in the caller"
+      },
+      {
+       "id": "c",
+       "text": "In steps and again in `build()` for cross-field rules"
+      },
+      {
+       "id": "d",
+       "text": "Only in tests"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A built object must be valid."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why copy the headers dict in `build()`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To save memory"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "So later builder changes cannot alter the built object"
+      },
+      {
+       "id": "d",
+       "text": "To sort keys"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Defensive copy."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "When is Builder overkill?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For ten optional fields"
+      },
+      {
+       "id": "b",
+       "text": "For an object with two or three simple fields"
+      },
+      {
+       "id": "c",
+       "text": "For immutable objects"
+      },
+      {
+       "id": "d",
+       "text": "For tests"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use keyword arguments."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which Python feature often replaces a builder?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Keyword arguments with defaults or a dataclass"
+      },
+      {
+       "id": "b",
+       "text": "Global variables"
+      },
+      {
+       "id": "c",
+       "text": "Threads"
+      },
+      {
+       "id": "d",
+       "text": "Metaclasses always"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Simpler for small objects."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a director in the classic pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Code that runs the build steps in a set order"
+      },
+      {
+       "id": "b",
+       "text": "A subclass of dict"
+      },
+      {
+       "id": "c",
+       "text": "A database"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Optional; many designs skip it."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does the example print for the builder result?",
+     "options": [
+      {
+       "id": "a",
+       "text": "GET {} 30"
+      },
+      {
+       "id": "b",
+       "text": "POST {} 30"
+      },
+      {
+       "id": "c",
+       "text": "POST {'x': '1'} 5"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The method, headers and timeout set by the steps."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What happens on `timeout(0)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is stored"
+      },
+      {
+       "id": "b",
+       "text": "ValueError: timeout must be positive"
+      },
+      {
+       "id": "c",
+       "text": "It is ignored"
+      },
+      {
+       "id": "d",
+       "text": "It becomes 30"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Rejected in the step."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Is the built object usually mutable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Often immutable, so it cannot change after build"
+      },
+      {
+       "id": "b",
+       "text": "Always mutable"
+      },
+      {
+       "id": "c",
+       "text": "Always a singleton"
+      },
+      {
+       "id": "d",
+       "text": "Always abstract"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "That is a common goal."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What distinguishes Builder from Factory?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Builder picks classes"
+      },
+      {
+       "id": "c",
+       "text": "Factory has steps"
+      },
+      {
+       "id": "d",
+       "text": "Builder focuses on how one object is assembled, Factory on which class to make"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Different questions."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a fluent interface?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A fast network"
+      },
+      {
+       "id": "b",
+       "text": "A pattern for threads"
+      },
+      {
+       "id": "c",
+       "text": "A logging style"
+      },
+      {
+       "id": "d",
+       "text": "Methods that return the object so calls read as a sentence"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Builder often uses one."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When do you reach for the builder in an LLD interview?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A one-field value"
+      },
+      {
+       "id": "b",
+       "text": "A static helper"
+      },
+      {
+       "id": "c",
+       "text": "A configurable object with several optional parts"
+      },
+      {
+       "id": "d",
+       "text": "A loop"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Say why the constructor is not enough."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Builder assembles an object in named steps with defaults and validation"
+      },
+      {
+       "id": "b",
+       "text": "Builder is a cache"
+      },
+      {
+       "id": "c",
+       "text": "Builder is a thread"
+      },
+      {
+       "id": "d",
+       "text": "Builder is a loop"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Mention the many-argument constructor."
+    }
+   ]
+  },
+  "lld-pattern-composite": {
+   "title": "Design patterns: Composite",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/10-composite/README.md",
+   "description": "Treating a single item and a group of items through the same interface.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Composite let you do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copy a tree"
+      },
+      {
+       "id": "b",
+       "text": "Treat a single item and a group through one interface"
+      },
+      {
+       "id": "c",
+       "text": "Share one instance"
+      },
+      {
+       "id": "d",
+       "text": "Hide a class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The same call works at every level."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `Folder.total()` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Counts only files"
+      },
+      {
+       "id": "b",
+       "text": "Returns zero"
+      },
+      {
+       "id": "c",
+       "text": "Deletes children"
+      },
+      {
+       "id": "d",
+       "text": "Sums the totals of its children"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Recursion through children."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `File.total()` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its own size"
+      },
+      {
+       "id": "b",
+       "text": "Zero"
+      },
+      {
+       "id": "c",
+       "text": "The folder size"
+      },
+      {
+       "id": "d",
+       "text": "The sum of siblings"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The leaf case."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What should an empty folder's total be?",
+     "options": [
+      {
+       "id": "a",
+       "text": "None"
+      },
+      {
+       "id": "b",
+       "text": "An error"
+      },
+      {
+       "id": "c",
+       "text": "-1"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The sum of nothing is zero."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the caller avoid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Calling methods"
+      },
+      {
+       "id": "b",
+       "text": "Using classes"
+      },
+      {
+       "id": "c",
+       "text": "Checking whether a node is a file or a folder"
+      },
+      {
+       "id": "d",
+       "text": "Recursion in general"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Polymorphism hides it."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is a leaf?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The root"
+      },
+      {
+       "id": "b",
+       "text": "A folder"
+      },
+      {
+       "id": "c",
+       "text": "A cache"
+      },
+      {
+       "id": "d",
+       "text": "A node with no children"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A file in the example."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is a composite node?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A node that holds children"
+      },
+      {
+       "id": "b",
+       "text": "A node with no data"
+      },
+      {
+       "id": "c",
+       "text": "A leaf"
+      },
+      {
+       "id": "d",
+       "text": "An integer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A folder in the example."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Where do you see Composite?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "File systems, menus, org charts and expression trees"
+      },
+      {
+       "id": "c",
+       "text": "Constants"
+      },
+      {
+       "id": "d",
+       "text": "Logs"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Anything tree-shaped."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What risk does a deep tree add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster code"
+      },
+      {
+       "id": "b",
+       "text": "Less memory"
+      },
+      {
+       "id": "c",
+       "text": "Safer code"
+      },
+      {
+       "id": "d",
+       "text": "Recursion depth limits"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Use iteration or limits for huge trees."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is a cycle in a composite?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A loop in code"
+      },
+      {
+       "id": "b",
+       "text": "A leaf"
+      },
+      {
+       "id": "c",
+       "text": "A node that contains itself, causing infinite recursion"
+      },
+      {
+       "id": "d",
+       "text": "A cache hit"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Guard against adding an ancestor."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How does Composite relate to polymorphism?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It avoids it"
+      },
+      {
+       "id": "b",
+       "text": "It replaces it"
+      },
+      {
+       "id": "c",
+       "text": "Leaves and composites answer the same call differently"
+      },
+      {
+       "id": "d",
+       "text": "Unrelated"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One interface, two behaviours."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which design issue is common: should leaves have `add()`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always on leaves"
+      },
+      {
+       "id": "b",
+       "text": "Keep child management only on composites to stay safe"
+      },
+      {
+       "id": "c",
+       "text": "Never anywhere"
+      },
+      {
+       "id": "d",
+       "text": "Only in Python"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Safety versus transparency."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `root.children[1].total()` return in the puzzle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "22"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The docs folder."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How do you compute the number of files in a composite?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Count strings"
+      },
+      {
+       "id": "b",
+       "text": "Leaves return 1, folders sum children"
+      },
+      {
+       "id": "c",
+       "text": "Use a global"
+      },
+      {
+       "id": "d",
+       "text": "Use threads"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Same shape as total."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What pattern often walks a composite?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Prototype"
+      },
+      {
+       "id": "c",
+       "text": "Visitor or Iterator"
+      },
+      {
+       "id": "d",
+       "text": "Proxy"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "To add operations without editing nodes."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Composite makes a tree of parts and wholes use one interface"
+      },
+      {
+       "id": "b",
+       "text": "Composite is a cache"
+      },
+      {
+       "id": "c",
+       "text": "Composite copies objects"
+      },
+      {
+       "id": "d",
+       "text": "Composite is a thread"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Give the file system example."
+    }
+   ]
+  },
+  "lld-pattern-factory-method": {
+   "title": "Design patterns: Factory Method and Simple Factory",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+   "description": "Choosing which class to create in one place, and when subclasses decide.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does a simple factory do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deletes objects"
+      },
+      {
+       "id": "b",
+       "text": "Makes classes abstract"
+      },
+      {
+       "id": "c",
+       "text": "Hides all fields"
+      },
+      {
+       "id": "d",
+       "text": "Centralises the choice of which class to create"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One decision, one place."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does Factory Method add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Subclasses decide which concrete type to create"
+      },
+      {
+       "id": "b",
+       "text": "A database"
+      },
+      {
+       "id": "c",
+       "text": "A thread pool"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A hook in the base class."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does the caller depend on?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The base type or interface"
+      },
+      {
+       "id": "b",
+       "text": "The concrete class"
+      },
+      {
+       "id": "c",
+       "text": "The file name"
+      },
+      {
+       "id": "d",
+       "text": "The module path"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "That is the benefit."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What should a factory do with an unknown kind?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Return None"
+      },
+      {
+       "id": "b",
+       "text": "Raise a clear error"
+      },
+      {
+       "id": "c",
+       "text": "Return a random type"
+      },
+      {
+       "id": "d",
+       "text": "Print and continue"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Fail early."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which smell does a factory remove?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A short function"
+      },
+      {
+       "id": "b",
+       "text": "A constant"
+      },
+      {
+       "id": "c",
+       "text": "`Email()` and `Sms()` constructed in many places"
+      },
+      {
+       "id": "d",
+       "text": "A docstring"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Duplicate creation logic."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How do you add a new sender with a registry-style factory?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Edit every caller"
+      },
+      {
+       "id": "b",
+       "text": "Register it without editing existing code"
+      },
+      {
+       "id": "c",
+       "text": "Subclass the registry"
+      },
+      {
+       "id": "d",
+       "text": "Restart the database"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "That supports Open/Closed."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Is a simple factory one of the Gang of Four patterns?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, the main one"
+      },
+      {
+       "id": "b",
+       "text": "No, it is a common idiom, Factory Method is the GoF one"
+      },
+      {
+       "id": "c",
+       "text": "It is Abstract Factory"
+      },
+      {
+       "id": "d",
+       "text": "It is Builder"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Interviewers like the distinction."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "When is a factory overkill?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When many types exist"
+      },
+      {
+       "id": "b",
+       "text": "When tests exist"
+      },
+      {
+       "id": "c",
+       "text": "When there is a single fixed class and no variation"
+      },
+      {
+       "id": "d",
+       "text": "When types change"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Call the constructor."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a registry factory?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A log file"
+      },
+      {
+       "id": "b",
+       "text": "A cache of results"
+      },
+      {
+       "id": "c",
+       "text": "A dict from key to class that code can add to"
+      },
+      {
+       "id": "d",
+       "text": "A singleton only"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Plugins register themselves."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In Factory Method, who owns `notify()`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The base class, using the hook `create_sender()`"
+      },
+      {
+       "id": "b",
+       "text": "The subclass only"
+      },
+      {
+       "id": "c",
+       "text": "The caller only"
+      },
+      {
+       "id": "d",
+       "text": "A global"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Template plus creation hook."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why does `make('fax')` raise `KeyError` in the example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The class is abstract"
+      },
+      {
+       "id": "b",
+       "text": "Python forbids it"
+      },
+      {
+       "id": "c",
+       "text": "The key is not in the mapping"
+      },
+      {
+       "id": "d",
+       "text": "The sender is None"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Wrap it in a clearer error if you like."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What do factories help testing with?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster loops"
+      },
+      {
+       "id": "b",
+       "text": "Swapping in a fake type"
+      },
+      {
+       "id": "c",
+       "text": "Smaller files"
+      },
+      {
+       "id": "d",
+       "text": "Static typing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Return a test double from the factory."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which language feature is a factory in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Any callable that returns an object, such as a class itself"
+      },
+      {
+       "id": "b",
+       "text": "Only abstract classes"
+      },
+      {
+       "id": "c",
+       "text": "Only decorators"
+      },
+      {
+       "id": "d",
+       "text": "Only modules"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Classes are first-class."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a constructor's limitation that factories fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It cannot take arguments"
+      },
+      {
+       "id": "b",
+       "text": "It is slow"
+      },
+      {
+       "id": "c",
+       "text": "It is private"
+      },
+      {
+       "id": "d",
+       "text": "It must return that exact class and cannot choose a subtype"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A factory can return any subtype."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which principle does a registry factory support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Liskov only"
+      },
+      {
+       "id": "b",
+       "text": "Single responsibility only"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "Open/Closed"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Add types without editing the factory."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Factory builds a factory"
+      },
+      {
+       "id": "b",
+       "text": "Factory is a loop"
+      },
+      {
+       "id": "c",
+       "text": "Factory is a cache"
+      },
+      {
+       "id": "d",
+       "text": "Factory chooses the class so callers depend on the abstraction"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Then give the trade-off."
+    }
+   ]
+  },
+  "lld-pattern-how-to-answer": {
+   "title": "Design patterns: how to answer any pattern question",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+   "description": "The four-beat pattern answer: the pain, the shape, the trade-off and when not to use it.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How should you start a pattern answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "With the pattern's name"
+      },
+      {
+       "id": "b",
+       "text": "With the pain the pattern removes"
+      },
+      {
+       "id": "c",
+       "text": "With a UML diagram"
+      },
+      {
+       "id": "d",
+       "text": "With its inventor"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A pattern without a pain is pattern bingo."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the second beat of the answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The history of patterns"
+      },
+      {
+       "id": "b",
+       "text": "A list of languages"
+      },
+      {
+       "id": "c",
+       "text": "A joke"
+      },
+      {
+       "id": "d",
+       "text": "The shape: which classes exist and who calls whom"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Two or three boxes are enough."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the third beat?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The trade-off, usually more classes and indirection"
+      },
+      {
+       "id": "b",
+       "text": "The price"
+      },
+      {
+       "id": "c",
+       "text": "The author"
+      },
+      {
+       "id": "d",
+       "text": "The file size"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Every pattern costs something."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the fourth beat?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Where to buy it"
+      },
+      {
+       "id": "b",
+       "text": "Another pattern"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "When not to use it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "If nothing varies, plain code is better."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which smell most often calls for Strategy or polymorphism?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A short function"
+      },
+      {
+       "id": "b",
+       "text": "A constant"
+      },
+      {
+       "id": "c",
+       "text": "A long if/elif on a type or kind"
+      },
+      {
+       "id": "d",
+       "text": "A comment"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each branch becomes a class or a table entry."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What can replace a type-branching `if` without any pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "More branches"
+      },
+      {
+       "id": "b",
+       "text": "A global"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A lookup table"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Data instead of code."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which of the three fee versions needed an edit for `truck`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The branching version"
+      },
+      {
+       "id": "b",
+       "text": "The table version"
+      },
+      {
+       "id": "c",
+       "text": "The class version only"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The table just got a new entry."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does 'pattern bingo' mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A card game"
+      },
+      {
+       "id": "b",
+       "text": "Naming patterns with no stated problem"
+      },
+      {
+       "id": "c",
+       "text": "A testing method"
+      },
+      {
+       "id": "d",
+       "text": "A concurrency bug"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It scores badly."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a good answer to 'why not just an if?'",
+     "options": [
+      {
+       "id": "a",
+       "text": "The if is illegal"
+      },
+      {
+       "id": "b",
+       "text": "Patterns are always better"
+      },
+      {
+       "id": "c",
+       "text": "Ifs are slower"
+      },
+      {
+       "id": "d",
+       "text": "For one stable rule an if is better; the pattern pays off when rules change"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Concede what is true."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many classes does a typical pattern sketch need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Twenty"
+      },
+      {
+       "id": "b",
+       "text": "One hundred"
+      },
+      {
+       "id": "c",
+       "text": "Two or three"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Keep the picture small."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does an interviewer want after the shape?",
+     "options": [
+      {
+       "id": "a",
+       "text": "More jargon"
+      },
+      {
+       "id": "b",
+       "text": "A longer name"
+      },
+      {
+       "id": "c",
+       "text": "A concrete example from real code"
+      },
+      {
+       "id": "d",
+       "text": "A memorised table"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Say where you have seen it."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which sentence is a trade-off?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is great"
+      },
+      {
+       "id": "b",
+       "text": "It adds a class per rule but removes edits to checkout"
+      },
+      {
+       "id": "c",
+       "text": "It is the best pattern"
+      },
+      {
+       "id": "d",
+       "text": "It is popular"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Name what you pay and what you gain."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "When is a pattern over-engineering?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When there is one case and no change on the horizon"
+      },
+      {
+       "id": "b",
+       "text": "When there are many cases"
+      },
+      {
+       "id": "c",
+       "text": "When tests exist"
+      },
+      {
+       "id": "d",
+       "text": "When code is readable"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "YAGNI applies."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What do you say if you do not remember a pattern's name?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stay silent"
+      },
+      {
+       "id": "b",
+       "text": "Describe the problem and the structure you would build"
+      },
+      {
+       "id": "c",
+       "text": "Guess a name"
+      },
+      {
+       "id": "d",
+       "text": "Change the topic"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The design matters more than the label."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why practise the answer out loud?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Voice is scored"
+      },
+      {
+       "id": "b",
+       "text": "It is shorter"
+      },
+      {
+       "id": "c",
+       "text": "Interviews grade how you communicate the design"
+      },
+      {
+       "id": "d",
+       "text": "It avoids code"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Silent coding hides your thinking."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the whole shape in one line?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pain, shape, trade-off, when not to use it"
+      },
+      {
+       "id": "b",
+       "text": "Name, year, author, license"
+      },
+      {
+       "id": "c",
+       "text": "Class, method, field, test"
+      },
+      {
+       "id": "d",
+       "text": "Plan, code, ship, rest"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Four beats, two minutes."
+    }
+   ]
+  },
+  "lld-pattern-object-pool": {
+   "title": "Design patterns: Object Pool",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/07-object-pool/README.md",
+   "description": "Reusing expensive objects safely: acquire, release and exhaustion.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why use an object pool?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To use more memory"
+      },
+      {
+       "id": "b",
+       "text": "Creating the object is expensive, so reuse it"
+      },
+      {
+       "id": "c",
+       "text": "To avoid classes"
+      },
+      {
+       "id": "d",
+       "text": "To make objects mutable"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Database connections are the classic case."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `acquire()` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Creates a new class"
+      },
+      {
+       "id": "b",
+       "text": "Deletes an object"
+      },
+      {
+       "id": "c",
+       "text": "Lends out a free object"
+      },
+      {
+       "id": "d",
+       "text": "Locks the file"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It takes from the free list."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `release()` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Destroys it"
+      },
+      {
+       "id": "b",
+       "text": "Copies it"
+      },
+      {
+       "id": "c",
+       "text": "Logs it only"
+      },
+      {
+       "id": "d",
+       "text": "Returns the object to the pool"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It becomes available again."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What can an empty pool do on acquire?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Return None silently"
+      },
+      {
+       "id": "b",
+       "text": "Create unlimited objects"
+      },
+      {
+       "id": "c",
+       "text": "Crash the program"
+      },
+      {
+       "id": "d",
+       "text": "Block and wait, time out, or raise"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Choose and document one."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why reject a double release?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two borrowers could end up with the same object"
+      },
+      {
+       "id": "b",
+       "text": "It uses memory"
+      },
+      {
+       "id": "c",
+       "text": "It is slow"
+      },
+      {
+       "id": "d",
+       "text": "It breaks the GC"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "That corrupts the pool."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How should callers make sure they release?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hope they remember"
+      },
+      {
+       "id": "b",
+       "text": "Use `finally` or a context manager"
+      },
+      {
+       "id": "c",
+       "text": "Use a global"
+      },
+      {
+       "id": "d",
+       "text": "Sleep"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Leaks drain the pool."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is pool exhaustion?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The pool is deleted"
+      },
+      {
+       "id": "b",
+       "text": "Too many files"
+      },
+      {
+       "id": "c",
+       "text": "All objects are lent out and none are free"
+      },
+      {
+       "id": "d",
+       "text": "A deadlock only"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Callers wait or fail."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does the pool size control?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The object's size"
+      },
+      {
+       "id": "b",
+       "text": "The file size"
+      },
+      {
+       "id": "c",
+       "text": "The maximum number of simultaneous borrowers"
+      },
+      {
+       "id": "d",
+       "text": "The number of tests"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A hard limit on the resource."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why must a pool be thread-safe?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Many threads acquire and release at once"
+      },
+      {
+       "id": "b",
+       "text": "Threads are faster"
+      },
+      {
+       "id": "c",
+       "text": "Python requires it"
+      },
+      {
+       "id": "d",
+       "text": "It is optional always"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use a lock or a queue."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which resource is NOT a good pool candidate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A tiny immutable value"
+      },
+      {
+       "id": "b",
+       "text": "A database connection"
+      },
+      {
+       "id": "c",
+       "text": "A worker thread"
+      },
+      {
+       "id": "d",
+       "text": "A parsed template"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Creation is cheap, so pooling adds cost."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What should a returned object be reset to?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its old state"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "A random state"
+      },
+      {
+       "id": "d",
+       "text": "A clean state before reuse"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Otherwise data leaks between borrowers."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does a connection pool timeout prevent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Waiting forever for a free connection"
+      },
+      {
+       "id": "b",
+       "text": "Fast queries"
+      },
+      {
+       "id": "c",
+       "text": "Cache misses"
+      },
+      {
+       "id": "d",
+       "text": "Typos"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Fail fast and shed load."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How is a pool different from a cache?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "A cache is smaller"
+      },
+      {
+       "id": "c",
+       "text": "A pool is a database"
+      },
+      {
+       "id": "d",
+       "text": "A pool lends exclusive use, a cache shares results"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Borrowers do not share an item at once."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `pool.acquire() == a` show after release?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A new object was made"
+      },
+      {
+       "id": "b",
+       "text": "The same object is reused"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "That is reuse."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is a leaked object?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One that was released twice"
+      },
+      {
+       "id": "b",
+       "text": "One that was copied"
+      },
+      {
+       "id": "c",
+       "text": "One that was acquired and never released"
+      },
+      {
+       "id": "d",
+       "text": "One that was frozen"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It shrinks the pool forever."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pool is a singleton"
+      },
+      {
+       "id": "b",
+       "text": "Pool reuses costly objects; guard release, exhaustion and thread safety"
+      },
+      {
+       "id": "c",
+       "text": "Pool is a loop"
+      },
+      {
+       "id": "d",
+       "text": "Pool is a cache"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Name the leak and the double release."
+    }
+   ]
+  },
+  "lld-pattern-prototype": {
+   "title": "Design patterns: Prototype",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/06-prototype/README.md",
+   "description": "Creating objects by copying, and the shallow versus deep copy trap.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Prototype do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Shares one instance"
+      },
+      {
+       "id": "b",
+       "text": "Creates new objects by copying an existing one"
+      },
+      {
+       "id": "c",
+       "text": "Builds in steps"
+      },
+      {
+       "id": "d",
+       "text": "Chooses a class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Clone a template."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is a shallow copy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A copy of everything"
+      },
+      {
+       "id": "b",
+       "text": "A copy that shares nested objects with the original"
+      },
+      {
+       "id": "c",
+       "text": "A pointer only"
+      },
+      {
+       "id": "d",
+       "text": "A frozen copy"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Only the top level is duplicated."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is a deep copy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A copy of the class"
+      },
+      {
+       "id": "b",
+       "text": "A hash"
+      },
+      {
+       "id": "c",
+       "text": "A reference"
+      },
+      {
+       "id": "d",
+       "text": "A copy where nested objects are copied too"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Changes do not reach the original."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What went wrong with the shallow copy in the puzzle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The tags list was shared, so the original changed too"
+      },
+      {
+       "id": "b",
+       "text": "The title changed"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "It raised"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`shallow.tags is original.tags` was True."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which Python call performs a deep copy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`copy.copy`"
+      },
+      {
+       "id": "b",
+       "text": "`copy.deepcopy`"
+      },
+      {
+       "id": "c",
+       "text": "`list()`"
+      },
+      {
+       "id": "d",
+       "text": "`id()`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`copy.copy` is shallow."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "When is Prototype useful?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For constants"
+      },
+      {
+       "id": "b",
+       "text": "When creating from scratch is costly or you keep templates"
+      },
+      {
+       "id": "c",
+       "text": "For one-field objects"
+      },
+      {
+       "id": "d",
+       "text": "For static helpers"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Clone and tweak."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What do you change after cloning a template?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Everything"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "Only the fields that differ"
+      },
+      {
+       "id": "d",
+       "text": "The class"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "That is the point of cloning."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why are immutable objects easy to copy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sharing them is safe, so no deep copy is needed"
+      },
+      {
+       "id": "b",
+       "text": "They cannot be copied"
+      },
+      {
+       "id": "c",
+       "text": "They are slow"
+      },
+      {
+       "id": "d",
+       "text": "They are global"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Nothing can change underneath you."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a prototype registry?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A log"
+      },
+      {
+       "id": "b",
+       "text": "A database index"
+      },
+      {
+       "id": "c",
+       "text": "A store of named templates to clone"
+      },
+      {
+       "id": "d",
+       "text": "A thread pool"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Ask for 'invoice' and get a fresh copy."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is a risk when cloning an object with an open file?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The file doubles"
+      },
+      {
+       "id": "b",
+       "text": "Python closes it"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "Both copies share one handle"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Resources need explicit handling."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How do you customise copying in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Override `__init__` only"
+      },
+      {
+       "id": "b",
+       "text": "Use globals"
+      },
+      {
+       "id": "c",
+       "text": "Use a decorator"
+      },
+      {
+       "id": "d",
+       "text": "Implement `__copy__` or `__deepcopy__`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Hooks for the copy module."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `deep.tags is original.tags` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "False"
+      },
+      {
+       "id": "b",
+       "text": "True"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "They are different lists."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which pattern uses copies to restore state later?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Proxy"
+      },
+      {
+       "id": "c",
+       "text": "Memento"
+      },
+      {
+       "id": "d",
+       "text": "Facade"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Snapshots are copies."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Is a copy constructor the same idea?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, an object built from another of its type"
+      },
+      {
+       "id": "b",
+       "text": "No, unrelated"
+      },
+      {
+       "id": "c",
+       "text": "Only in Java"
+      },
+      {
+       "id": "d",
+       "text": "Only for strings"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Same goal, different style."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When is a shallow copy fine?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never"
+      },
+      {
+       "id": "b",
+       "text": "When all fields are lists"
+      },
+      {
+       "id": "c",
+       "text": "When nested values are immutable"
+      },
+      {
+       "id": "d",
+       "text": "Only for dicts"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Nothing shared can change."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Prototype is a cache"
+      },
+      {
+       "id": "b",
+       "text": "Prototype is a thread"
+      },
+      {
+       "id": "c",
+       "text": "Prototype is a loop"
+      },
+      {
+       "id": "d",
+       "text": "Prototype clones a template; know the shallow versus deep trap"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show the shared-list bug."
+    }
+   ]
+  },
+  "lld-pattern-singleton": {
+   "title": "Design patterns: Singleton",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+   "description": "One instance per process, how to build it and why it is a risk.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Singleton guarantee?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Many instances"
+      },
+      {
+       "id": "b",
+       "text": "Thread safety by itself"
+      },
+      {
+       "id": "c",
+       "text": "Immutability"
+      },
+      {
+       "id": "d",
+       "text": "At most one instance and a global access point"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Uniqueness is the whole promise."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In Python, what is a natural singleton?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A module"
+      },
+      {
+       "id": "b",
+       "text": "A list"
+      },
+      {
+       "id": "c",
+       "text": "A tuple"
+      },
+      {
+       "id": "d",
+       "text": "A lambda"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It is imported and cached once."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `__new__` returning a cached object do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Creates two objects"
+      },
+      {
+       "id": "b",
+       "text": "Gives every call the same instance"
+      },
+      {
+       "id": "c",
+       "text": "Deletes the class"
+      },
+      {
+       "id": "d",
+       "text": "Raises"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Allocation decides identity."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the main testing problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Tests run slower"
+      },
+      {
+       "id": "b",
+       "text": "Tests cannot import"
+      },
+      {
+       "id": "c",
+       "text": "Tests need threads"
+      },
+      {
+       "id": "d",
+       "text": "Shared state leaks between tests"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Order of tests starts to matter."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What race can happen on first creation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The instance deletes itself"
+      },
+      {
+       "id": "b",
+       "text": "Two threads both see no instance and create two"
+      },
+      {
+       "id": "c",
+       "text": "Python blocks"
+      },
+      {
+       "id": "d",
+       "text": "No race is possible"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use a lock or create at startup."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which is a better alternative in most services?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use more singletons"
+      },
+      {
+       "id": "b",
+       "text": "Create one object at startup and inject it"
+      },
+      {
+       "id": "c",
+       "text": "Use a global dict"
+      },
+      {
+       "id": "d",
+       "text": "Create it on every call"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The composition root owns lifetimes."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "When is Singleton justified?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For every service"
+      },
+      {
+       "id": "b",
+       "text": "When there truly must be one, such as a pool or a registry"
+      },
+      {
+       "id": "c",
+       "text": "For all data classes"
+      },
+      {
+       "id": "d",
+       "text": "For constants"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Be able to defend it."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is double-checked locking for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Making the object immutable"
+      },
+      {
+       "id": "b",
+       "text": "Faster reads of every field"
+      },
+      {
+       "id": "c",
+       "text": "Garbage collection"
+      },
+      {
+       "id": "d",
+       "text": "Cheap checking before taking the lock on first creation"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It avoids locking on every call."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why is a singleton called a hidden dependency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Callers reach it without it appearing in their signature"
+      },
+      {
+       "id": "b",
+       "text": "It is invisible in memory"
+      },
+      {
+       "id": "c",
+       "text": "It has no methods"
+      },
+      {
+       "id": "d",
+       "text": "It is private"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Constructor injection shows dependencies."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does the puzzle's `a is b` show for the singleton?",
+     "options": [
+      {
+       "id": "a",
+       "text": "False"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "True"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Same object."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does the puzzle show for the ordinary class?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One object"
+      },
+      {
+       "id": "b",
+       "text": "A crash"
+      },
+      {
+       "id": "c",
+       "text": "Two separate objects with separate state"
+      },
+      {
+       "id": "d",
+       "text": "Shared state"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Normal classes do not share."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Does Singleton make an object immutable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes"
+      },
+      {
+       "id": "b",
+       "text": "Only in Python"
+      },
+      {
+       "id": "c",
+       "text": "No, it only limits instances"
+      },
+      {
+       "id": "d",
+       "text": "Only with locks"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "State can still change."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is a lifetime container?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A database"
+      },
+      {
+       "id": "b",
+       "text": "A thread"
+      },
+      {
+       "id": "c",
+       "text": "A test runner"
+      },
+      {
+       "id": "d",
+       "text": "Something that decides when instances are created and shared"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Singleton is one lifetime among several."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which lifetime is shorter than singleton?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Forever"
+      },
+      {
+       "id": "b",
+       "text": "Global"
+      },
+      {
+       "id": "c",
+       "text": "Scoped or per-request"
+      },
+      {
+       "id": "d",
+       "text": "Process"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A new one per request or scope."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How would you reset a singleton for a test?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Avoid needing to: inject a fresh instance"
+      },
+      {
+       "id": "b",
+       "text": "Restart the OS"
+      },
+      {
+       "id": "c",
+       "text": "Delete the file"
+      },
+      {
+       "id": "d",
+       "text": "Use eval"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Reset hooks are a smell."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the one-line interview answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One shared instance; powerful and risky, so prefer injection"
+      },
+      {
+       "id": "b",
+       "text": "Always use it"
+      },
+      {
+       "id": "c",
+       "text": "Never use it"
+      },
+      {
+       "id": "d",
+       "text": "It is a loop"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "State both sides."
+    }
+   ]
+  },
   "lld-requirements-to-class-diagrams": {
    "title": "LLD: requirements to class diagrams",
    "topic": "object-oriented-design",
