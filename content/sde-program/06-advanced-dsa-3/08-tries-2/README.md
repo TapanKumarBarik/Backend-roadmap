@@ -75,10 +75,12 @@ def unique_prefixes(words):
             out.append(None)
     return out
 print(unique_prefixes(["000","001","110"]))
+print(unique_prefixes(["0","01"]), unique_prefixes(["1"]), unique_prefixes([]))
 ```
 
 ```text
 ['000', '001', '1']
+[None, '01'] ['1'] []
 ```
 
 <!-- slide -->
@@ -103,10 +105,12 @@ function unique_prefixes(words) {
   });
 }
 console.log(JSON.stringify(unique_prefixes(["000","001","110"])));
+console.log(JSON.stringify([unique_prefixes(["0","01"]), unique_prefixes(["1"]), unique_prefixes([])]));
 ```
 
 ```text
 ["000","001","1"]
+[[null,"01"],["1"],[]]
 ```
 
 ````
@@ -182,10 +186,12 @@ def maximum_xor(nums):
         put(nums[i], i)
     return best
 print(maximum_xor([3,10,12,5]))
+print(maximum_xor([7]), maximum_xor([5,5]), maximum_xor([0,0,0]), maximum_xor([1,2]))
 ```
 
 ```text
 15
+0 0 0 3
 ```
 
 <!-- slide -->
@@ -227,10 +233,98 @@ function maximum_xor(nums) {
   return best;
 }
 console.log(JSON.stringify(maximum_xor([3,10,12,5])));
+console.log(JSON.stringify([maximum_xor([7]), maximum_xor([5,5]), maximum_xor([0,0,0]), maximum_xor([1,2])]));
 ```
 
 ```text
 15
+[0,0,0,3]
+```
+
+````
+
+### Check it against brute force
+
+The greedy descent is easy to get subtly wrong, so test it. The check below builds the trie over a whole list, queries each number against all of them and compares with the O(n²) answer on 2000 random lists. The two last numbers show the width limit: with 16 bits the highest usable bit is 15, so `2 ** 15` against 0 scores 32768, and keys of 2¹⁶ or more would need a wider trie.
+
+````carousel
+
+```python
+def trie_xor(nums):
+    root = {}
+    for x in nums:
+        p = root
+        for shift in range(15, -1, -1):
+            p = p.setdefault((x >> shift) & 1, {})
+    best = 0
+    for x in nums:
+        p, score = root, 0
+        for shift in range(15, -1, -1):
+            b = (x >> shift) & 1
+            if 1 - b in p:
+                p, score = p[1 - b], score | (1 << shift)
+            else:
+                p = p[b]
+        best = max(best, score)
+    return best
+
+seed = 11
+def rnd(n):
+    global seed
+    seed = seed * 48271 % 2147483647
+    return seed % n
+
+for case in range(2000):
+    nums = [rnd(1 << (rnd(15) + 1)) for _ in range(rnd(6) + 1)]
+    slow = max(a ^ b for a in nums for b in nums)
+    assert trie_xor(nums) == slow, nums
+print("2000 random lists match brute force")
+print(trie_xor([2 ** 15, 0]), trie_xor([32767, 0]))
+```
+
+```text
+2000 random lists match brute force
+32768 32767
+```
+
+<!-- slide -->
+
+```javascript
+function trieXor(nums) {
+  const root = {};
+  for (const x of nums) {
+    let p = root;
+    for (let b = 15; b >= 0; b--) p = (p[(x >> b) & 1] ??= {});
+  }
+  let best = 0;
+  for (const x of nums) {
+    let p = root, score = 0;
+    for (let b = 15; b >= 0; b--) {
+      const bit = (x >> b) & 1;
+      if (p[1 - bit]) { p = p[1 - bit]; score |= 1 << b; }
+      else p = p[bit];
+    }
+    best = Math.max(best, score);
+  }
+  return best;
+}
+
+let seed = 11;
+const rnd = n => (seed = seed * 48271 % 2147483647) % n;
+for (let c = 0; c < 2000; c++) {
+  const nums = [];
+  for (let k = rnd(6) + 1; k > 0; k--) nums.push(rnd(1 << (rnd(15) + 1)));
+  let slow = 0;
+  for (const a of nums) for (const b of nums) slow = Math.max(slow, a ^ b);
+  if (trieXor(nums) !== slow) throw Error("mismatch " + nums);
+}
+console.log("2000 random lists match brute force");
+console.log(trieXor([2 ** 15, 0]), trieXor([32767, 0]));
+```
+
+```text
+2000 random lists match brute force
+32768 32767
 ```
 
 ````
@@ -304,10 +398,12 @@ def best_segment(nums):
         put(prefix, end+1)
     return answer
 print(best_segment([1,2,3]))
+print(best_segment([0]), best_segment([5,5,5]), best_segment([3,3]), best_segment([4,1]))
 ```
 
 ```text
 (2, 2)
+(0, 0) (0, 0) (0, 0) (0, 1)
 ```
 
 <!-- slide -->
@@ -355,10 +451,12 @@ function best_segment(nums) {
   return [start, start + length - 1];
 }
 console.log(JSON.stringify(best_segment([1,2,3])));
+console.log(JSON.stringify([best_segment([0]), best_segment([5,5,5]), best_segment([3,3]), best_segment([4,1])]));
 ```
 
 ```text
 [2,2]
+[[0,0],[0,0],[0,0],[0,1]]
 ```
 
 ````
@@ -414,10 +512,12 @@ def map_sums(operations):
             result.append(p.get('#', 0))
     return result
 print(map_sums([["put","app",4],["put","apple",7],["put","app",-2],["sum","app"]]))
+print(map_sums([["sum","a"],["put","a",0],["sum","a"],["put","ab",3],["put","ab",3],["sum","a"],["sum","abc"]]))
 ```
 
 ```text
 [5]
+[0, 0, 3, 0]
 ```
 
 <!-- slide -->
@@ -443,10 +543,12 @@ function map_sums(operations) {
   return out;
 }
 console.log(JSON.stringify(map_sums([["put","app",4],["put","apple",7],["put","app",-2],["sum","app"]])));
+console.log(JSON.stringify(map_sums([["sum","a"],["put","a",0],["sum","a"],["put","ab",3],["put","ab",3],["sum","a"],["sum","abc"]])));
 ```
 
 ```text
 [5]
+[0,0,3,0]
 ```
 
 ````
@@ -500,10 +602,12 @@ def valid_directory(numbers):
         p['#'] = True
     return True
 print(valid_directory(["012","01"]))
+print(valid_directory([]), valid_directory(["01","01"]), valid_directory(["01","02"]), valid_directory(["01","012"]))
 ```
 
 ```text
 False
+True False True False
 ```
 
 <!-- slide -->
@@ -523,10 +627,12 @@ function valid_directory(numbers) {
   return true;
 }
 console.log(JSON.stringify(valid_directory(["012","01"])));
+console.log(JSON.stringify([valid_directory([]), valid_directory(["01","01"]), valid_directory(["01","02"]), valid_directory(["01","012"])]));
 ```
 
 ```text
 false
+[true,false,true,false]
 ```
 
 ````
