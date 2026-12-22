@@ -599,7 +599,13 @@ Its hash changes, so lookups probe the wrong bucket and the entry appears lost (
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Equality: An Immutable Coordinate](/practice/code/equality-immutable-coordinate/):** equality, hash and immutability that agree, and a copy-with-change instead of an edit.
+- **[Equality: Remove Duplicates by Value](/practice/code/equality-unique-by-value/):** use a set where items hash, and plain comparison where they cannot.
+- **[Equality: Entity by Id, Value by Content](/practice/code/equality-entity-and-address/):** a customer equal by id and an address equal by content, both safe in sets.
+
+More practice on the same ideas:
 
 - **[Money Value Object](/practice/code/money-value-object/):** equality, hashing and arithmetic on an immutable value.
 - **[Fraction Value Object](/practice/code/lld-fraction/):** normalize so equal fractions compare equal.

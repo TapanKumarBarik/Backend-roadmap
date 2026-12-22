@@ -1,0 +1,47 @@
+{
+  "title": "Equality: Remove Duplicates by Value",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/08-value-vs-reference-equality-and-immutability/README.md",
+  "description": "Write a de-duplicator that keeps the first of each equal item, using a set where it can and plain comparison where the items cannot be hashed.",
+  "related": [
+    {
+      "slug": "keep-first-appearance",
+      "why": "Also keeping the first appearance."
+    },
+    {
+      "slug": "python-list-and-slicing-ops",
+      "why": "Also stable list operations."
+    }
+  ],
+  "statement": "Hashing is what makes a `set` fast, but a list or a dict **cannot be hashed**. Write `unique_by_value(items)` that returns a new list with the **first** occurrence of every value, in the original order.\n\n- \"The same value\" means `==`. So `1`, `True` and `1.0` are the same value (the first of them is kept).\n- Hashable items (numbers, strings, tuples, ...) are compared through a set, so a long list of them stays fast.\n- Unhashable items (lists, dicts, sets) are compared with `==` against the unhashable items kept so far. A list is never equal to a tuple, so the two groups do not affect each other.\n- `items` can be any iterable (a list, a tuple, a generator). The input is not changed.\n\n**Examples**\n\n```python\nunique_by_value([1, True, 1.0, \"a\", \"a\", (1, 2), (1, 2), [1], [1], {\"a\": 1}, {\"a\": 1}, [2]])\n# [1, 'a', (1, 2), [1], {'a': 1}, [2]]\n```",
+  "starter": "def unique_by_value(items):\n    ...\n",
+  "tests": [
+    "assert unique_by_value([1, True, 1.0, \"a\", \"a\", (1, 2), (1, 2), [1], [1], {\"a\": 1}, {\"a\": 1}, [2]]) == [1, \"a\", (1, 2), [1], {\"a\": 1}, [2]]",
+    "r = unique_by_value([True, 1, 1.0, 0, False, 0.0])",
+    "assert r == [True, 0] and r[0] is True and r[1] == 0",
+    "assert unique_by_value([]) == [] and unique_by_value([5]) == [5]",
+    "assert unique_by_value([3, 1, 3, 2, 1]) == [3, 1, 2]",
+    "assert unique_by_value(\"abca\") == [\"a\", \"b\", \"c\"]",
+    "assert unique_by_value(x % 3 for x in range(10)) == [0, 1, 2]",
+    "assert unique_by_value((1, 1, 2)) == [1, 2]",
+    "original = [[1], [1], 2, 2]\ncopy = [list(x) if isinstance(x, list) else x for x in original]\nout = unique_by_value(original)",
+    "assert out == [[1], 2] and original == copy",
+    "assert unique_by_value([[1, [2]], [1, [2]], [1, [3]]]) == [[1, [2]], [1, [3]]]",
+    "assert unique_by_value([[1], (1,), {1}, {1}]) == [[1], (1,), {1}]",
+    "assert unique_by_value([{1, 2}, {2, 1}, frozenset({1, 2})]) == [{1, 2}, frozenset({1, 2})]",
+    "assert unique_by_value([[], [], (), ()]) == [[], ()]",
+    "assert unique_by_value([\"a\", [\"a\"], \"a\", [\"a\"]]) == [\"a\", [\"a\"]]",
+    "big = list(range(2000)) * 3",
+    "assert unique_by_value(big) == list(range(2000))",
+    "class Odd:\n    def __init__(self, v):\n        self.v = v\n\n    def __eq__(self, other):\n        return isinstance(other, Odd) and self.v == other.v\n\n    __hash__ = None",
+    "assert [o.v for o in unique_by_value([Odd(1), Odd(1), Odd(2)])] == [1, 2]"
+  ],
+  "hints": [
+    "Try `item in seen` inside a `try`; `TypeError` means the item cannot be hashed.",
+    "For unhashable items compare with `==` against a separate list of the ones already kept.",
+    "Add each kept item to the result in the same order you met it."
+  ],
+  "solution": "def unique_by_value(items):\n    seen = set()\n    unhashable = []\n    result = []\n    for item in items:\n        try:\n            if item in seen:\n                continue\n            seen.add(item)\n        except TypeError:\n            if any(item == other for other in unhashable):\n                continue\n            unhashable.append(item)\n        result.append(item)\n    return result\n",
+  "explanation": "`item in seen` needs the item's hash, so it raises `TypeError` for a list or a dict; the `except` branch handles exactly those with plain `==` against the unhashable items kept so far. That keeps the common case (hashable values) at the speed of a set, and is why the 6000-item test does not take quadratic time.\n\n`1`, `True` and `1.0` collapse because they are equal **and** have equal hashes, which is the rule `__eq__` and `__hash__` must obey together. The first one seen is the one kept, because `continue` skips later copies. An unhashable class like `Odd` (defining `__eq__` without `__hash__` sets the hash to `None`) lands in the second branch too."
+}
