@@ -176032,6 +176032,447 @@
     }
    ]
   },
+  "lld-capstone-supply-chain": {
+   "title": "LLD capstone: supply chain",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/23-supply-chain-platform/README.md",
+   "description": "Subsystems with one invariant each, delta and ledger stock, all-or-nothing reservation, a warehouse selector strategy and a shipment state machine.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why avoid a single `SupplyChainManager` class?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each subsystem owns a different invariant and reason to change"
+      },
+      {
+       "id": "b",
+       "text": "Python forbids large classes"
+      },
+      {
+       "id": "c",
+       "text": "It would be too fast"
+      },
+      {
+       "id": "d",
+       "text": "It needs no locks"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Inventory, Procurement, Fulfilment and Logistics stay separate."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the inventory invariant?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`reserved == on_hand`"
+      },
+      {
+       "id": "b",
+       "text": "`0 <= reserved <= on_hand`"
+      },
+      {
+       "id": "c",
+       "text": "`on_hand >= 100`"
+      },
+      {
+       "id": "d",
+       "text": "`reserved >= on_hand`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Per (warehouse, SKU)."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why change stock by deltas instead of absolute writes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deltas are shorter to type"
+      },
+      {
+       "id": "b",
+       "text": "Databases forbid absolute values"
+      },
+      {
+       "id": "c",
+       "text": "An absolute write from a stale read loses updates"
+      },
+      {
+       "id": "d",
+       "text": "It removes the need for tests"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`on_hand = 5010` against `on_hand = 9` loses the delivery."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does the append-only ledger give you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A balance you can recompute and audit"
+      },
+      {
+       "id": "b",
+       "text": "Faster reads"
+      },
+      {
+       "id": "c",
+       "text": "Automatic locking"
+      },
+      {
+       "id": "d",
+       "text": "Smaller memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sum of movements equals the balance."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What should a failed `try_reserve` write to the ledger?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A RESERVE entry with 0"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "A RELEASE entry"
+      },
+      {
+       "id": "d",
+       "text": "An ADJUSTMENT"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Only successful changes are movements."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does DISPATCH do to the numbers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lowers only reserved"
+      },
+      {
+       "id": "b",
+       "text": "Lowers only on_hand"
+      },
+      {
+       "id": "c",
+       "text": "Lowers both on_hand and reserved"
+      },
+      {
+       "id": "d",
+       "text": "Raises reserved"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The units leave the building."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why lock per (warehouse, SKU) rather than globally?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The invariant is per item, so contention should be too"
+      },
+      {
+       "id": "b",
+       "text": "Global locks are illegal"
+      },
+      {
+       "id": "c",
+       "text": "Per-item locks are slower"
+      },
+      {
+       "id": "d",
+       "text": "It avoids using a ledger"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Thousands of SKUs proceed in parallel."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How is multi-line reservation made all-or-nothing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reserve in random order"
+      },
+      {
+       "id": "b",
+       "text": "Remember what succeeded and undo it on the first failure"
+      },
+      {
+       "id": "c",
+       "text": "Ignore failures"
+      },
+      {
+       "id": "d",
+       "text": "Reserve only the first line"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "No phantom reservations remain."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What goes wrong if you reserve line 1, fail on line 2, and do not roll back?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The order ships anyway"
+      },
+      {
+       "id": "b",
+       "text": "The ledger is deleted"
+      },
+      {
+       "id": "c",
+       "text": "Stock stays reserved for an order that does not exist"
+      },
+      {
+       "id": "d",
+       "text": "Nothing, it is harmless"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Phantom reservations."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which pattern chooses the warehouse?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Strategy"
+      },
+      {
+       "id": "b",
+       "text": "Singleton"
+      },
+      {
+       "id": "c",
+       "text": "Decorator"
+      },
+      {
+       "id": "d",
+       "text": "Facade"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A `WarehouseSelector` ranking."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the usual interview boundary for warehouse choice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always split every order"
+      },
+      {
+       "id": "b",
+       "text": "Nearest single warehouse, with split shipment as an extension"
+      },
+      {
+       "id": "c",
+       "text": "Random warehouse"
+      },
+      {
+       "id": "d",
+       "text": "Global lock only"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Name the split planner, do not build it."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How should a shipment status be modelled?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An enum with a table of allowed transitions"
+      },
+      {
+       "id": "b",
+       "text": "A free string"
+      },
+      {
+       "id": "c",
+       "text": "A boolean"
+      },
+      {
+       "id": "d",
+       "text": "A counter"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Illegal jumps are rejected."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A carrier repeats the current status. What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is ignored as a duplicate"
+      },
+      {
+       "id": "b",
+       "text": "The state reverts"
+      },
+      {
+       "id": "c",
+       "text": "An exception is raised and the shipment cancelled"
+      },
+      {
+       "id": "d",
+       "text": "Stock doubles"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Webhooks deliver at least once."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "`DELIVERED` arrives while the shipment is `CREATED`. What do you do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Apply it"
+      },
+      {
+       "id": "b",
+       "text": "Delete the shipment"
+      },
+      {
+       "id": "c",
+       "text": "Reject or park the event, never overwrite"
+      },
+      {
+       "id": "d",
+       "text": "Ignore the table"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Out-of-order events are normal."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How do you avoid deadlock when moving stock A to B and B to A at once?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use a bigger thread pool"
+      },
+      {
+       "id": "b",
+       "text": "Acquire the locks in a canonical order"
+      },
+      {
+       "id": "c",
+       "text": "Retry with no delay"
+      },
+      {
+       "id": "d",
+       "text": "Lock nothing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Sort by warehouse id."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why not call the carrier API while holding an inventory lock?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It breaks the ledger"
+      },
+      {
+       "id": "b",
+       "text": "Carriers need the lock"
+      },
+      {
+       "id": "c",
+       "text": "It is a syntax error"
+      },
+      {
+       "id": "d",
+       "text": "Slow I/O under the lock blocks every buyer"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Commit the reservation, then publish an event."
+    }
+   ]
+  },
   "lld-chess-legality": {
    "title": "LLD: chess pieces and legality",
    "topic": "object-oriented-design",
@@ -344257,6 +344698,44 @@
    "solution": "import math\n\n\nclass Shape:\n    def __init__(self, name):\n        self.name = name\n\n    def area(self):\n        raise NotImplementedError(\"Subclasses must implement area\")\n\n    def describe(self):\n        return f\"{self.name} with area {self.area():.2f}\"\n\n\nclass Rectangle(Shape):\n    def __init__(self, width, height, name=\"Rectangle\"):\n        super().__init__(name)\n        self.width = width\n        self.height = height\n\n    def area(self):\n        return self.width * self.height\n\n\nclass Circle(Shape):\n    def __init__(self, radius):\n        super().__init__(\"Circle\")\n        self.radius = radius\n\n    def area(self):\n        return math.pi * self.radius ** 2\n\n\nclass Square(Rectangle):\n    def __init__(self, side):\n        super().__init__(side, side, name=\"Square\")\n",
    "explanation": "**The idea.** `Shape` says what every shape can do (`area`, `describe`) and the subclasses say *how* for their own kind. Code that holds a list of shapes can call `describe()` on each without asking what kind it is: `Rectangle`, `Circle` and `Square` each answer in their own way. That is polymorphism.\n\n**Inheritance.** A subclass starts with everything its parent has. `Rectangle` adds a width and a height and its own `area`. `Square` is *a* rectangle whose two sides are equal, so it only needs to pass `side` twice to `Rectangle.__init__`; it inherits `area` as it is (the last test checks it did not write its own).\n\n**`super()`.** `super().__init__(name)` runs the parent's setup, so `name` is stored in one place. Without it the subclass would have to set `self.name` itself, and a change to `Shape.__init__` would not reach it.\n\n**The base class contract.** `Shape.area` raises `NotImplementedError` so that forgetting to write `area` in a new subclass fails loudly instead of returning nonsense. `describe` is written once, in `Shape`, and calls `self.area()`, which finds the subclass's version.\n\n**Going further.** Python's `abc` module can make `Shape` impossible to create at all; this exercise uses the plain version to keep the idea in view."
   },
+  "shipment-state-machine": {
+   "title": "Shipment State Machine: Idempotent Events, Rejected Jumps",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/23-supply-chain-platform/README.md",
+   "description": "A shipment moves only along legal edges; repeating the current status is a no-op, illegal jumps are rejected, and a batch of carrier events is replayed safely.",
+   "related": [
+    {
+     "slug": "rich-order-lifecycle",
+     "why": "An entity that owns its transitions."
+    },
+    {
+     "slug": "warehouse-reserve-all",
+     "why": "The placement that creates the shipment."
+    },
+    {
+     "slug": "lld-order-state-machine",
+     "why": "Another transition table."
+    }
+   ],
+   "statement": "Carrier events arrive late, twice, and out of order. Model the shipment as an explicit **state machine** with a transition table. `IllegalTransition(Exception)` is **provided** in the starter code.\n\nStatuses and the **only** allowed moves:\n\n```\nCREATED          -> MANIFESTED, CANCELLED\nMANIFESTED       -> IN_TRANSIT, CANCELLED\nIN_TRANSIT       -> OUT_FOR_DELIVERY, EXCEPTION\nOUT_FOR_DELIVERY -> DELIVERED, EXCEPTION\nEXCEPTION        -> IN_TRANSIT, CANCELLED\nDELIVERED        (terminal)\nCANCELLED        (terminal)\n```\n\nWrite `Shipment(tracking)`:\n\n- `tracking` is a non-empty `str`, else `ValueError`. It starts `CREATED`.\n- `status`: the current status string. `history`: a **new list** of every status visited, in order, starting with `\"CREATED\"`. `is_terminal`: `True` in `DELIVERED` or `CANCELLED`.\n- `advance(to)`: `to` must be one of the seven status names (else `ValueError`).\n  - If `to` equals the **current** status: it is a **duplicate**, return `False` and change nothing (the history gets no new entry).\n  - If the move is allowed: change status, append to the history, return `True`.\n  - Otherwise raise `IllegalTransition(\"illegal transition A -> B\")` (with the real names) and change nothing.\n- `apply_events(events)`: apply a list of status names in order and return a list of results, one per event, **never raising** for an illegal jump: `\"ok\"` when it moved, `\"duplicate\"` when it repeated the current status, `\"rejected\"` when it was illegal. An unknown status name or a non-list still raises `ValueError` (and nothing is applied before the check).",
+   "starter": "class IllegalTransition(Exception):\n    pass\n\n\nclass Shipment:\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    s = Shipment(\"TRK-1\")\n    assert s.status == \"CREATED\" and s.history == [\"CREATED\"] and s.is_terminal is False\n    for step in (\"MANIFESTED\", \"IN_TRANSIT\", \"OUT_FOR_DELIVERY\", \"DELIVERED\"):\n        assert s.advance(step) is True and s.status == step\n    assert s.history == [\"CREATED\", \"MANIFESTED\", \"IN_TRANSIT\", \"OUT_FOR_DELIVERY\", \"DELIVERED\"]\n    assert s.is_terminal is True\n    return True\ndef part2():\n    n = Shipment(\"N\")\n    for target in (\"IN_TRANSIT\", \"OUT_FOR_DELIVERY\", \"DELIVERED\", \"EXCEPTION\"):\n        assert raises(IllegalTransition, n.advance, target), target\n    assert n.status == \"CREATED\" and n.history == [\"CREATED\"]\n    s = Shipment(\"T\")\n    assert s.advance(\"MANIFESTED\") is True\n    assert s.advance(\"MANIFESTED\") is False and s.advance(\"MANIFESTED\") is False\n    assert s.history == [\"CREATED\", \"MANIFESTED\"]\n    assert raises(IllegalTransition, s.advance, \"DELIVERED\")\n    assert s.status == \"MANIFESTED\" and s.history == [\"CREATED\", \"MANIFESTED\"]\n    assert raises(IllegalTransition, s.advance, \"CREATED\")\n    try:\n        s.advance(\"DELIVERED\")\n    except IllegalTransition as error:\n        assert str(error) == \"illegal transition MANIFESTED -> DELIVERED\"\n    assert raises(IllegalTransition, s.advance, \"OUT_FOR_DELIVERY\") and raises(IllegalTransition, s.advance, \"EXCEPTION\")\n    return True\ndef part3():\n    s = Shipment(\"T\")\n    for step in (\"MANIFESTED\", \"IN_TRANSIT\", \"EXCEPTION\"):\n        s.advance(step)\n    assert s.status == \"EXCEPTION\" and s.is_terminal is False\n    assert raises(IllegalTransition, s.advance, \"DELIVERED\") and raises(IllegalTransition, s.advance, \"OUT_FOR_DELIVERY\")\n    assert s.advance(\"IN_TRANSIT\") is True and s.advance(\"OUT_FOR_DELIVERY\") is True and s.advance(\"EXCEPTION\") is True\n    assert s.advance(\"CANCELLED\") is True and s.is_terminal is True\n    assert s.history == [\"CREATED\", \"MANIFESTED\", \"IN_TRANSIT\", \"EXCEPTION\", \"IN_TRANSIT\", \"OUT_FOR_DELIVERY\", \"EXCEPTION\", \"CANCELLED\"]\n    c = Shipment(\"C\")\n    assert c.advance(\"CANCELLED\") is True and c.is_terminal and raises(IllegalTransition, c.advance, \"MANIFESTED\")\n    m = Shipment(\"M\")\n    m.advance(\"MANIFESTED\")\n    assert m.advance(\"CANCELLED\") is True\n    t = Shipment(\"T\")\n    for step in (\"MANIFESTED\", \"IN_TRANSIT\"):\n        t.advance(step)\n    assert raises(IllegalTransition, t.advance, \"CANCELLED\") and raises(IllegalTransition, t.advance, \"MANIFESTED\") and raises(IllegalTransition, t.advance, \"DELIVERED\")\n    assert t.advance(\"EXCEPTION\") is True\n    return True\ndef part4():\n    d = Shipment(\"D\")\n    for step in (\"MANIFESTED\", \"IN_TRANSIT\", \"OUT_FOR_DELIVERY\", \"DELIVERED\"):\n        d.advance(step)\n    for target in (\"CREATED\", \"MANIFESTED\", \"IN_TRANSIT\", \"OUT_FOR_DELIVERY\", \"EXCEPTION\", \"CANCELLED\"):\n        assert raises(IllegalTransition, d.advance, target), target\n    assert d.advance(\"DELIVERED\") is False\n    o = Shipment(\"O\")\n    for step in (\"MANIFESTED\", \"IN_TRANSIT\", \"OUT_FOR_DELIVERY\"):\n        o.advance(step)\n    assert raises(IllegalTransition, o.advance, \"IN_TRANSIT\") and raises(IllegalTransition, o.advance, \"CANCELLED\")\n    assert o.advance(\"EXCEPTION\") is True\n    return True\ndef part5():\n    s = Shipment(\"E\")\n    out = s.apply_events([\"MANIFESTED\", \"DELIVERED\", \"MANIFESTED\", \"IN_TRANSIT\", \"IN_TRANSIT\", \"OUT_FOR_DELIVERY\", \"MANIFESTED\", \"DELIVERED\"])\n    assert out == [\"ok\", \"rejected\", \"duplicate\", \"ok\", \"duplicate\", \"ok\", \"rejected\", \"ok\"]\n    assert s.status == \"DELIVERED\" and s.history == [\"CREATED\", \"MANIFESTED\", \"IN_TRANSIT\", \"OUT_FOR_DELIVERY\", \"DELIVERED\"]\n    assert s.apply_events([]) == [] and s.apply_events([\"DELIVERED\", \"CREATED\"]) == [\"duplicate\", \"rejected\"]\n    g = Shipment(\"G\")\n    assert raises(ValueError, g.apply_events, [\"MANIFESTED\", \"TELEPORTED\"]) and g.status == \"CREATED\"\n    assert raises(ValueError, g.apply_events, \"MANIFESTED\") and raises(ValueError, g.apply_events, None) and raises(ValueError, g.apply_events, (\"MANIFESTED\",))\n    assert raises(ValueError, g.advance, \"TELEPORTED\") and raises(ValueError, g.advance, None) and raises(ValueError, g.advance, \"manifested\")\n    return True\ndef part6():\n    for bad in (\"\", None, 5, [\"T\"]):\n        assert raises(ValueError, Shipment, bad), bad\n    s = Shipment(\"T\")\n    h = s.history\n    h.append(\"HACK\")\n    assert s.history == [\"CREATED\"]\n    assert raises(AttributeError, setattr, s, \"status\", \"DELIVERED\") and raises(AttributeError, setattr, s, \"is_terminal\", True)\n    assert raises(AttributeError, setattr, s, \"history\", [])\n    assert s.tracking == \"T\"\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()",
+    "assert part5()",
+    "assert part6()"
+   ],
+   "hints": [
+    "Hold the table as a dict of status to the tuple of allowed next statuses; a terminal status has an empty tuple.",
+    "In `advance`: unknown name raises `ValueError`; same status returns `False`; not in the table raises `IllegalTransition`; otherwise record and return `True`."
+   ],
+   "solution": "class IllegalTransition(Exception):\n    pass\n\n\n_ALLOWED = {\n    \"CREATED\": (\"MANIFESTED\", \"CANCELLED\"),\n    \"MANIFESTED\": (\"IN_TRANSIT\", \"CANCELLED\"),\n    \"IN_TRANSIT\": (\"OUT_FOR_DELIVERY\", \"EXCEPTION\"),\n    \"OUT_FOR_DELIVERY\": (\"DELIVERED\", \"EXCEPTION\"),\n    \"EXCEPTION\": (\"IN_TRANSIT\", \"CANCELLED\"),\n    \"DELIVERED\": (),\n    \"CANCELLED\": (),\n}\n\n\nclass Shipment:\n    def __init__(self, tracking):\n        if type(tracking) is not str or tracking == \"\":\n            raise ValueError(\"tracking must be a non-empty string\")\n        self.tracking = tracking\n        self._status = \"CREATED\"\n        self._history = [\"CREATED\"]\n\n    @property\n    def status(self):\n        return self._status\n\n    @property\n    def history(self):\n        return list(self._history)\n\n    @property\n    def is_terminal(self):\n        return not _ALLOWED[self._status]\n\n    def advance(self, to):\n        if type(to) is not str or to not in _ALLOWED:\n            raise ValueError(\"unknown status\")\n        if to == self._status:\n            return False\n        if to not in _ALLOWED[self._status]:\n            raise IllegalTransition(\"illegal transition %s -> %s\" % (self._status, to))\n        self._status = to\n        self._history.append(to)\n        return True\n\n    def apply_events(self, events):\n        if type(events) is not list or any(type(e) is not str or e not in _ALLOWED for e in events):\n            raise ValueError(\"events must be a list of known statuses\")\n        results = []\n        for event in events:\n            try:\n                results.append(\"ok\" if self.advance(event) else \"duplicate\")\n            except IllegalTransition:\n                results.append(\"rejected\")\n        return results\n",
+   "explanation": "A status held as a free string lets any code overwrite it with anything; an explicit **transition table** makes the legal moves data that you can read, test and extend (a new carrier event is one new edge). `advance` has three outcomes that are easy to blur and are all tested: an **allowed** move changes the state and returns `True`; a **repeat of the current status** is a harmless duplicate and returns `False` without touching the history (carriers and brokers deliver at-least-once); an **illegal jump** raises and changes nothing, so a `DELIVERED` that arrives before `IN_TRANSIT` is rejected rather than silently overwriting the state.\n\n`EXCEPTION` is deliberately not terminal (a damaged parcel can resume `IN_TRANSIT` or be cancelled), while `DELIVERED` and `CANCELLED` are. `apply_events` is the webhook handler's loop: it classifies each event as `ok`, `duplicate` or `rejected` and never lets one bad event abort the rest, but it validates the whole batch up front, so a typo in the last event cannot leave the first ones half-applied."
+  },
   "shipping-cost-table": {
    "title": "Shipping Cost Table",
    "topic": "python-fundamentals",
@@ -346089,6 +346568,39 @@
    ],
    "solution": "from datetime import date, timedelta\n\n\nclass DateRange:\n    __slots__ = (\"check_in\", \"check_out\")\n\n    def __init__(self, check_in, check_out):\n        if type(check_in) is not date or type(check_out) is not date or check_in >= check_out:\n            raise ValueError(\"a stay is two dates with check_in before check_out\")\n        object.__setattr__(self, \"check_in\", check_in)\n        object.__setattr__(self, \"check_out\", check_out)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"DateRange is immutable\")\n\n    def nights(self):\n        return [self.check_in + timedelta(days=i) for i in range((self.check_out - self.check_in).days)]\n\n    def overlaps(self, other):\n        return self.check_in < other.check_out and other.check_in < self.check_out\n\n    def touches(self, other):\n        return self.check_out == other.check_in or other.check_out == self.check_in\n\n    def intersection(self, other):\n        if not self.overlaps(other):\n            return None\n        return DateRange(max(self.check_in, other.check_in), min(self.check_out, other.check_out))\n\n    def contains(self, day):\n        return self.check_in <= day < self.check_out\n\n    def __eq__(self, other):\n        return isinstance(other, DateRange) and (self.check_in, self.check_out) == (other.check_in, other.check_out)\n\n    def __hash__(self):\n        return hash((self.check_in, self.check_out))\n\n    def __repr__(self):\n        return \"DateRange(%s, %s)\" % (self.check_in, self.check_out)\n",
    "explanation": "The whole design rests on one line: `a.check_in < b.check_out and b.check_in < a.check_out`. With **half-open** ranges `[check_in, check_out)`, a guest who leaves on the 4th and one who arrives on the 4th share no night, so back-to-back stays are legal and the overlap test needs only strict comparisons. `touches` is the complementary question (\"do they meet end to start?\") and is the building block for merging adjacent stays.\n\n`intersection` is the shared nights: the later check-in and the earlier check-out, or `None` when `overlaps` is false (computing it without that guard would raise, because the range would be empty). Holding the dates as `datetime.date` and refusing `datetime` matters: `datetime` is a subclass of `date`, so `isinstance` would accept `2026-10-01 14:00` and the \"number of nights\" arithmetic would silently include time of day; the exact `type(...) is date` check keeps the value a calendar day. Immutability (`__slots__` plus a refusing `__setattr__`) and value equality make it safe as a dictionary key and shareable across threads."
+  },
+  "stock-ledger-item": {
+   "title": "Stock Item: Deltas, Reservations and an Audit Ledger",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/23-supply-chain-platform/README.md",
+   "description": "One (warehouse, SKU) item keeps on_hand and reserved, changes only by signed deltas, and can replay its balance from an append-only ledger.",
+   "related": [
+    {
+     "slug": "warehouse-reserve-all",
+     "why": "Reserves several items together with rollback, built on this item."
+    },
+    {
+     "slug": "lld-inventory-reservations",
+     "why": "Reservations held per order."
+    }
+   ],
+   "statement": "Stock must never be written as an absolute value (two writers lose updates); it changes by **deltas**, each recorded in an **append-only ledger**. Write `InventoryItem(sku, on_hand=0)`.\n\nState: `on_hand` (physical units), `reserved` (held for orders), and `available = on_hand - reserved`. The invariant is `0 <= reserved <= on_hand`.\n\n- `sku` is a non-empty `str`; `on_hand` an `int` of at least `0` (a `bool` is not an `int`), else `ValueError`. A starting `on_hand > 0` writes one ledger entry `(\"OPENING\", on_hand)`; `0` writes none.\n- `receive(qty)`: `on_hand += qty`; ledger `(\"RECEIPT\", qty)`.\n- `try_reserve(qty)`: if `available < qty` return `False` and change **nothing** (no ledger entry); otherwise `reserved += qty`, ledger `(\"RESERVE\", qty)`, return `True`.\n- `release(qty)`: `reserved -= qty`, ledger `(\"RELEASE\", qty)`. Releasing more than is reserved raises `ValueError(\"release more than reserved\")` and changes nothing.\n- `dispatch(qty)`: ships reserved stock out the door: `on_hand -= qty` **and** `reserved -= qty`, ledger `(\"DISPATCH\", qty)`. More than reserved raises `ValueError(\"dispatch more than reserved\")`, changing nothing.\n- `adjust(delta)`: a stock-count correction by a non-zero `int` (may be negative); `on_hand + delta` must stay at least `reserved`, else `ValueError(\"adjustment below reserved\")` and nothing changes. Ledger `(\"ADJUSTMENT\", delta)`.\n- `qty` for `receive`, `try_reserve`, `release` and `dispatch` must be an `int` of at least `1` (not a `bool`), else `ValueError` and nothing changes.\n- Properties `on_hand`, `reserved`, `available`; `ledger` returns a **new list** of the `(kind, number)` tuples, oldest first.\n- `replay()` recomputes `(on_hand, reserved)` **from the ledger alone**: `OPENING`, `RECEIPT` and `ADJUSTMENT` change `on_hand`; `RESERVE` and `RELEASE` change `reserved`; `DISPATCH` lowers both. It must always equal `(on_hand, reserved)`.\n\n**Example**\n\n```python\ni = InventoryItem(\"TV\", 10)\ni.try_reserve(4), i.dispatch(1), i.replay()      # (True, None, (9, 3))\n```",
+   "starter": "class InventoryItem:\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    i = InventoryItem(\"TV\", 10)\n    assert (i.on_hand, i.reserved, i.available) == (10, 0, 10) and i.ledger == [(\"OPENING\", 10)]\n    assert InventoryItem(\"x\").ledger == [] and InventoryItem(\"x\").available == 0\n    assert i.try_reserve(4) is True and (i.on_hand, i.reserved, i.available) == (10, 4, 6)\n    assert i.try_reserve(6) is True and i.available == 0\n    assert i.try_reserve(1) is False and i.reserved == 10 and i.ledger[-1] == (\"RESERVE\", 6)\n    assert i.release(3) is None and (i.reserved, i.available) == (7, 3)\n    assert i.dispatch(2) is None and (i.on_hand, i.reserved, i.available) == (8, 5, 3)\n    assert i.receive(5) is None and (i.on_hand, i.available) == (13, 8)\n    assert i.ledger == [(\"OPENING\", 10), (\"RESERVE\", 4), (\"RESERVE\", 6), (\"RELEASE\", 3), (\"DISPATCH\", 2), (\"RECEIPT\", 5)]\n    return True\ndef part2():\n    i = InventoryItem(\"TV\", 5)\n    assert i.try_reserve(5) is True and i.try_reserve(1) is False\n    assert raises(ValueError, i.adjust, -1) and i.on_hand == 5\n    assert i.release(5) is None and i.reserved == 0 and i.try_reserve(5) is True and i.dispatch(5) is None and (i.on_hand, i.reserved) == (0, 0)\n    assert i.adjust(2) is None and i.on_hand == 2 and i.try_reserve(2)\n    assert (i.on_hand, i.reserved, i.available) == (2, 2, 0)\n    return True\ndef part3():\n    i = InventoryItem(\"TV\", 10)\n    i.try_reserve(6)\n    assert raises(ValueError, i.adjust, -5) and i.on_hand == 10\n    assert i.adjust(-4) is None and (i.on_hand, i.reserved, i.available) == (6, 6, 0)\n    assert i.adjust(3) is None and i.on_hand == 9\n    assert i.ledger[-2:] == [(\"ADJUSTMENT\", -4), (\"ADJUSTMENT\", 3)]\n    assert raises(ValueError, i.release, 7) and i.reserved == 6\n    assert raises(ValueError, i.dispatch, 7) and (i.on_hand, i.reserved) == (9, 6)\n    assert i.dispatch(6) is None and (i.on_hand, i.reserved) == (3, 0)\n    assert raises(ValueError, i.dispatch, 1) and raises(ValueError, i.release, 1)\n    return True\ndef part4():\n    i = InventoryItem(\"TV\", 3)\n    before = list(i.ledger)\n    for call, arg in ((i.receive, 0), (i.receive, -1), (i.receive, True), (i.receive, 1.5), (i.receive, \"2\"), (i.try_reserve, 0), (i.try_reserve, True),\n                      (i.try_reserve, 1.0), (i.release, 0), (i.release, True), (i.dispatch, 0), (i.dispatch, True), (i.adjust, 0), (i.adjust, True), (i.adjust, 1.5)):\n        assert raises(ValueError, call, arg), (call.__name__, arg)\n    assert i.ledger == before and (i.on_hand, i.reserved) == (3, 0)\n    for args in ((\"\", 1), (None, 1), (5, 1), (\"a\", -1), (\"a\", True), (\"a\", 1.5), (\"a\", \"3\")):\n        assert raises(ValueError, InventoryItem, *args), args\n    ledger = i.ledger\n    ledger.append((\"HACK\", 99))\n    assert i.ledger == before\n    return True\ndef part5():\n    i = InventoryItem(\"TV\", 4)\n    steps = [(i.try_reserve, 3), (i.receive, 10), (i.release, 1), (i.try_reserve, 5), (i.dispatch, 4), (i.adjust, -2), (i.try_reserve, 99), (i.adjust, 7), (i.dispatch, 1)]\n    for call, arg in steps:\n        call(arg)\n        assert i.replay() == (i.on_hand, i.reserved) and 0 <= i.reserved <= i.on_hand\n    assert i.replay() == (14, 2) and (i.on_hand, i.reserved) == (14, 2)\n    assert InventoryItem(\"n\").replay() == (0, 0) and InventoryItem(\"n\", 7).replay() == (7, 0)\n    assert isinstance(i.replay(), tuple)\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()",
+    "assert part5()"
+   ],
+   "hints": [
+    "Validate first, change second, append to the ledger last; a refused call must leave both the numbers and the ledger untouched.",
+    "`replay()` walks the ledger: `OPENING/RECEIPT/ADJUSTMENT` add to `on_hand`, `RESERVE/RELEASE` move `reserved`, `DISPATCH` lowers both."
+   ],
+   "solution": "def _qty(x):\n    return type(x) is int and x >= 1\n\n\nclass InventoryItem:\n    def __init__(self, sku, on_hand=0):\n        if type(sku) is not str or sku == \"\" or type(on_hand) is not int or on_hand < 0:\n            raise ValueError(\"bad sku or opening stock\")\n        self.sku = sku\n        self._on_hand = on_hand\n        self._reserved = 0\n        self._ledger = [(\"OPENING\", on_hand)] if on_hand else []\n\n    @property\n    def on_hand(self):\n        return self._on_hand\n\n    @property\n    def reserved(self):\n        return self._reserved\n\n    @property\n    def available(self):\n        return self._on_hand - self._reserved\n\n    @property\n    def ledger(self):\n        return list(self._ledger)\n\n    def _check(self, qty):\n        if not _qty(qty):\n            raise ValueError(\"qty must be a positive int\")\n\n    def receive(self, qty):\n        self._check(qty)\n        self._on_hand += qty\n        self._ledger.append((\"RECEIPT\", qty))\n\n    def try_reserve(self, qty):\n        self._check(qty)\n        if self.available < qty:\n            return False\n        self._reserved += qty\n        self._ledger.append((\"RESERVE\", qty))\n        return True\n\n    def release(self, qty):\n        self._check(qty)\n        if qty > self._reserved:\n            raise ValueError(\"release more than reserved\")\n        self._reserved -= qty\n        self._ledger.append((\"RELEASE\", qty))\n\n    def dispatch(self, qty):\n        self._check(qty)\n        if qty > self._reserved:\n            raise ValueError(\"dispatch more than reserved\")\n        self._on_hand -= qty\n        self._reserved -= qty\n        self._ledger.append((\"DISPATCH\", qty))\n\n    def adjust(self, delta):\n        if type(delta) is not int or delta == 0:\n            raise ValueError(\"delta must be a non-zero int\")\n        if self._on_hand + delta < self._reserved:\n            raise ValueError(\"adjustment below reserved\")\n        self._on_hand += delta\n        self._ledger.append((\"ADJUSTMENT\", delta))\n\n    def replay(self):\n        on_hand = reserved = 0\n        for kind, n in self._ledger:\n            if kind in (\"OPENING\", \"RECEIPT\", \"ADJUSTMENT\"):\n                on_hand += n\n            elif kind == \"RESERVE\":\n                reserved += n\n            elif kind == \"RELEASE\":\n                reserved -= n\n            elif kind == \"DISPATCH\":\n                on_hand -= n\n                reserved -= n\n        return (on_hand, reserved)\n",
+   "explanation": "The item is the smallest unit that owns an invariant (`0 <= reserved <= on_hand`), so every method either keeps it true or refuses and changes nothing. The key habit is **deltas, never absolute writes**: `receive(5)` and `try_reserve(3)` are commutative, relative changes, so two writers cannot overwrite each other's work the way `on_hand = 5010` against `on_hand = 9` can. In a threaded service each method body runs under this item's lock (or as one atomic SQL `UPDATE ... SET on_hand = on_hand + :d`).\n\nThe **ledger** is append-only and the balance can be **replayed** from it, which is what makes drift detectable: if `replay()` ever disagrees with the cached `(on_hand, reserved)`, something wrote around the rules. Notice the small decisions that are tested: a failed `try_reserve` writes no entry, `dispatch` lowers both numbers (the units leave the building), a stock-count `adjust` may not drop below what is already promised to customers, validation happens before any change, and `ledger` hands out a copy so a caller cannot rewrite history."
   },
   "strange-equality": {
    "title": "Strange Equality",
@@ -349927,6 +350439,44 @@
    ],
    "solution": "class InsufficientFunds(ValueError):\n    pass\n\n\ndef _whole_positive(cents):\n    if type(cents) is not int or cents <= 0:\n        raise ValueError(\"amount must be a whole number of cents greater than 0\")\n\n\nclass Wallet:\n    def __init__(self, balance):\n        if type(balance) is not int or balance < 0:\n            raise ValueError(\"balance must be a whole number of cents, at least 0\")\n        self._balance = balance\n\n    @property\n    def balance(self):\n        return self._balance\n\n    def deduct(self, cents):\n        _whole_positive(cents)\n        if self._balance < cents:\n            return False\n        self._balance -= cents\n        return True\n\n    def refund(self, cents):\n        _whole_positive(cents)\n        self._balance += cents\n\n\nclass Customer:\n    def __init__(self, wallet):\n        if wallet is None:\n            raise ValueError(\"a wallet is required\")\n        self._wallet = wallet\n\n    def pay(self, cents):\n        return self._wallet.deduct(cents)\n\n    def refund(self, cents):\n        self._wallet.refund(cents)\n\n\nclass Checkout:\n    def charge(self, customer, cents):\n        if not customer.pay(cents):\n            raise InsufficientFunds(\"insufficient funds\")\n",
    "explanation": "`Checkout` calls exactly one method on exactly one friend, `customer.pay`. It never learns that a wallet exists, so swapping the wallet for a credit line later changes `Customer` only. That is the Law of Demeter, and \"tell, don't ask\": the caller **tells** the customer to pay instead of **asking** for the wallet and deciding itself.\n\nThe rules live **next to the data**: the wallet checks the amount and the balance, and the customer checks that it has a wallet at construction, so no caller has to repeat those checks. The test that `Customer` has no `wallet` attribute is the point of the exercise: a public `wallet` is a door that lets callers walk around the rules again."
+  },
+  "warehouse-reserve-all": {
+   "title": "Fulfilment: All-or-Nothing Placement Across Warehouses",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/23-supply-chain-platform/README.md",
+   "description": "Choose a warehouse with a selector strategy, reserve every line or roll back cleanly, and make a retried order idempotent.",
+   "related": [
+    {
+     "slug": "stock-ledger-item",
+     "why": "The per-item invariant each warehouse relies on."
+    },
+    {
+     "slug": "all-or-nothing-seat-claim",
+     "why": "The same all-or-nothing idea for cinema seats."
+    },
+    {
+     "slug": "shipment-state-machine",
+     "why": "What happens to an order after it is placed."
+    }
+   ],
+   "statement": "Write `Fulfilment(warehouses)`. `warehouses` maps a name to `(distance_km, stock)` where `stock` is a dict `sku -> units on hand`, for example `{\"east\": (10, {\"tv\": 5, \"cable\": 20}), \"west\": (40, {\"tv\": 50})}`. It must be a non-empty `dict`; names are non-empty `str`; `distance_km` an `int` of at least `0`; `stock` a dict of non-empty `str` to `int` of at least `0` (a `bool` is not an `int`), else `ValueError`. Keep your own copy.\n\nEach warehouse has `reserved` units per SKU; **available = on hand - reserved**.\n\n- `available(warehouse, sku)`: the available units; an unknown warehouse or SKU raises `ValueError`.\n- `receive(warehouse, sku, qty)`: add `qty` (an `int` of at least `1`) to on-hand stock; creates the SKU if new.\n- `place(order_id, lines, selector=\"nearest\")`:\n  - `order_id` is a non-empty `str`; `lines` a non-empty `dict` of `sku -> qty` (non-empty `str` to `int` of at least `1`); `selector` is `\"nearest\"` or `\"most_stock\"`. Otherwise `ValueError`.\n  - **Idempotent:** if `order_id` was already **placed successfully**, return the same warehouse name and change **nothing**.\n  - Order the candidates: `\"nearest\"` by `(distance_km, name)`; `\"most_stock\"` by **total available units** (all SKUs) descending, ties by name.\n  - Try each candidate in order. A candidate can serve the order only if it can reserve **every** line (a SKU it does not stock counts as 0 available). It reserves line by line and, if a later line fails, **rolls back** the earlier ones, so a failed attempt leaves **no** reservation behind.\n  - On the first candidate that succeeds, remember the order and return that warehouse's name. If none succeeds return `None` (the order is **not** remembered, so it can be retried).\n- `cancel(order_id)`: release everything that order reserved and return `True`; `False` if the order is unknown or already cancelled. After a cancel the same `order_id` may be placed again.",
+   "starter": "class Fulfilment:\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef make():\n    return Fulfilment({\"east\": (10, {\"tv\": 5, \"cable\": 20}), \"west\": (40, {\"tv\": 50, \"cable\": 100, \"mouse\": 9}), \"north\": (25, {\"tv\": 3})})\ndef part1():\n    f = make()\n    assert f.available(\"east\", \"tv\") == 5 and f.available(\"west\", \"mouse\") == 9\n    assert f.place(\"o1\", {\"tv\": 2, \"cable\": 4}) == \"east\"\n    assert (f.available(\"east\", \"tv\"), f.available(\"east\", \"cable\")) == (3, 16)\n    assert f.place(\"o2\", {\"tv\": 4}) == \"west\"\n    return True\ndef part2():\n    f = make()\n    assert f.place(\"o1\", {\"tv\": 2, \"mouse\": 1}) == \"west\"\n    assert f.available(\"east\", \"tv\") == 5 and f.available(\"east\", \"cable\") == 20      # east was tried first and rolled back\n    assert f.available(\"west\", \"tv\") == 48 and f.available(\"west\", \"mouse\") == 8\n    assert f.place(\"o2\", {\"tv\": 5, \"cable\": 20}) == \"east\"\n    assert f.available(\"east\", \"tv\") == 0 and f.available(\"east\", \"cable\") == 0\n    assert f.place(\"o3\", {\"tv\": 1}) == \"north\"\n    assert f.available(\"north\", \"tv\") == 2\n    return True\ndef part3():\n    f = make()\n    assert f.place(\"o1\", {\"tv\": 3, \"cable\": 10}) == \"east\"\n    again = f.place(\"o1\", {\"tv\": 3, \"cable\": 10})\n    assert again == \"east\" and f.available(\"east\", \"tv\") == 2 and f.available(\"east\", \"cable\") == 10\n    assert f.place(\"o1\", {\"tv\": 1}) == \"east\" and f.available(\"east\", \"tv\") == 2\n    assert f.cancel(\"o1\") is True and f.available(\"east\", \"tv\") == 5 and f.available(\"east\", \"cable\") == 20\n    mine = {\"tv\": 2}\n    assert f.place(\"o9\", mine) == \"east\"\n    mine[\"tv\"] = 99\n    assert f.cancel(\"o9\") is True and f.available(\"east\", \"tv\") == 5\n    assert f.cancel(\"o1\") is False and f.cancel(\"nope\") is False\n    assert f.available(\"east\", \"tv\") == 5\n    assert f.place(\"o1\", {\"tv\": 1}) == \"east\" and f.available(\"east\", \"tv\") == 4\n    return True\ndef part4():\n    f = make()\n    assert f.place(\"big\", {\"tv\": 60}) is None\n    assert (f.available(\"east\", \"tv\"), f.available(\"west\", \"tv\"), f.available(\"north\", \"tv\")) == (5, 50, 3)\n    assert f.place(\"mix\", {\"tv\": 1, \"mouse\": 10}) is None and f.available(\"west\", \"tv\") == 50 and f.available(\"west\", \"mouse\") == 9\n    assert f.place(\"ghost\", {\"widget\": 1}) is None\n    f.receive(\"east\", \"widget\", 4)\n    assert f.available(\"east\", \"widget\") == 4 and f.place(\"ghost\", {\"widget\": 1}) == \"east\"\n    f2 = make()\n    f2.receive(\"north\", \"tv\", 1)\n    assert f2.available(\"north\", \"tv\") == 4\n    assert f2.place(\"o\", {\"tv\": 60}) is None\n    f2.receive(\"west\", \"tv\", 20)\n    assert f2.place(\"o\", {\"tv\": 60}) == \"west\" and f2.available(\"west\", \"tv\") == 10\n    return True\ndef part5():\n    f = make()\n    assert f.place(\"a\", {\"tv\": 1}, \"most_stock\") == \"west\"\n    assert f.place(\"b\", {\"tv\": 1}, \"most_stock\") == \"west\"\n    g = Fulfilment({\"b\": (5, {\"x\": 10}), \"a\": (9, {\"x\": 10})})\n    assert g.place(\"1\", {\"x\": 1}, \"most_stock\") == \"a\" and g.place(\"2\", {\"x\": 1}, \"most_stock\") == \"b\"\n    assert g.place(\"3\", {\"x\": 1}, \"nearest\") == \"b\" and g.place(\"4\", {\"x\": 1}, \"nearest\") == \"b\"\n    h = Fulfilment({\"near\": (1, {\"x\": 1}), \"far\": (2, {\"x\": 1, \"y\": 100})})\n    assert h.place(\"1\", {\"x\": 1}, \"most_stock\") == \"far\"\n    t = Fulfilment({\"b\": (7, {\"x\": 5}), \"a\": (7, {\"x\": 5})})\n    assert t.place(\"1\", {\"x\": 1}) == \"a\" and t.place(\"2\", {\"x\": 1}, \"nearest\") == \"a\" and t.place(\"3\", {\"x\": 1}, \"most_stock\") == \"b\"\n    return True\ndef part6():\n    f = make()\n    for args in ((\"\", {\"tv\": 1}), (None, {\"tv\": 1}), (\"o\", {}), (\"o\", None), (\"o\", {\"tv\": 0}), (\"o\", {\"tv\": -1}), (\"o\", {\"tv\": True}),\n                 (\"o\", {\"tv\": 1.5}), (\"o\", {\"\": 1}), (\"o\", {1: 1}), (\"o\", [(\"tv\", 1)])):\n        assert raises(ValueError, f.place, *args), args\n    assert raises(ValueError, f.place, \"o\", {\"tv\": 1}, \"cheapest\") and raises(ValueError, f.place, \"o\", {\"tv\": 1}, None)\n    assert f.available(\"east\", \"tv\") == 5\n    assert raises(ValueError, f.available, \"nowhere\", \"tv\") and raises(ValueError, f.available, \"east\", \"nothing\")\n    assert raises(ValueError, f.receive, \"nowhere\", \"tv\", 1) and raises(ValueError, f.receive, \"east\", \"tv\", 0) and raises(ValueError, f.receive, \"east\", \"tv\", True)\n    assert raises(ValueError, f.receive, \"east\", \"tv\", 1.5) and raises(ValueError, f.receive, \"east\", \"\", 1)\n    for bad in ({}, None, [(\"a\", (1, {}))], {\"\": (1, {})}, {\"a\": (1,)}, {\"a\": [1, {}]}, {\"a\": (-1, {})}, {\"a\": (True, {})}, {\"a\": (1, [])},\n                {\"a\": (1, {\"x\": -1})}, {\"a\": (1, {\"x\": True})}, {\"a\": (1, {\"\": 1})}, {\"a\": (1.5, {})}):\n        assert raises(ValueError, Fulfilment, bad), bad\n    stock = {\"x\": 3}\n    wh = {\"a\": (1, stock)}\n    g = Fulfilment(wh)\n    stock[\"x\"] = 99\n    wh[\"b\"] = (1, {\"x\": 1})\n    assert g.available(\"a\", \"x\") == 3 and raises(ValueError, g.available, \"b\", \"x\")\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()",
+    "assert part5()",
+    "assert part6()"
+   ],
+   "hints": [
+    "Keep `stock[w][sku]` and `reserved[w][sku]`; the free amount of a SKU a warehouse does not stock is `0`.",
+    "Write `_try_reserve_all(warehouse, lines)`: reserve line by line, remember what you reserved, and on the first failure subtract it again before returning `False`."
+   ],
+   "solution": "def _units(x, low):\n    return type(x) is int and x >= low\n\n\nclass Fulfilment:\n    def __init__(self, warehouses):\n        if type(warehouses) is not dict or not warehouses:\n            raise ValueError(\"warehouses must be a non-empty dict\")\n        self._distance, self._stock, self._reserved = {}, {}, {}\n        for name, spec in warehouses.items():\n            if type(name) is not str or name == \"\" or type(spec) is not tuple or len(spec) != 2:\n                raise ValueError(\"bad warehouse\")\n            distance, stock = spec\n            if not _units(distance, 0) or type(stock) is not dict:\n                raise ValueError(\"bad warehouse\")\n            for sku, units in stock.items():\n                if type(sku) is not str or sku == \"\" or not _units(units, 0):\n                    raise ValueError(\"bad stock\")\n            self._distance[name] = distance\n            self._stock[name] = dict(stock)\n            self._reserved[name] = {}\n        self._orders = {}\n\n    def available(self, warehouse, sku):\n        if warehouse not in self._stock or sku not in self._stock[warehouse]:\n            raise ValueError(\"unknown warehouse or sku\")\n        return self._stock[warehouse][sku] - self._reserved[warehouse].get(sku, 0)\n\n    def receive(self, warehouse, sku, qty):\n        if warehouse not in self._stock or type(sku) is not str or sku == \"\" or not _units(qty, 1):\n            raise ValueError(\"bad receipt\")\n        self._stock[warehouse][sku] = self._stock[warehouse].get(sku, 0) + qty\n\n    def _free(self, warehouse, sku):\n        return self._stock[warehouse].get(sku, 0) - self._reserved[warehouse].get(sku, 0)\n\n    def _try_reserve_all(self, warehouse, lines):\n        done = []\n        for sku, qty in lines.items():\n            if self._free(warehouse, sku) < qty:\n                for d_sku, d_qty in done:\n                    self._reserved[warehouse][d_sku] -= d_qty\n                return False\n            self._reserved[warehouse][sku] = self._reserved[warehouse].get(sku, 0) + qty\n            done.append((sku, qty))\n        return True\n\n    def place(self, order_id, lines, selector=\"nearest\"):\n        if type(order_id) is not str or order_id == \"\" or type(lines) is not dict or not lines:\n            raise ValueError(\"bad order\")\n        for sku, qty in lines.items():\n            if type(sku) is not str or sku == \"\" or not _units(qty, 1):\n                raise ValueError(\"bad line\")\n        if selector not in (\"nearest\", \"most_stock\"):\n            raise ValueError(\"unknown selector\")\n        if order_id in self._orders:\n            return self._orders[order_id][0]\n        if selector == \"nearest\":\n            ranked = sorted(self._stock, key=lambda n: (self._distance[n], n))\n        else:\n            ranked = sorted(self._stock, key=lambda n: (-sum(self._free(n, s) for s in self._stock[n]), n))\n        for name in ranked:\n            if self._try_reserve_all(name, lines):\n                self._orders[order_id] = (name, dict(lines))\n                return name\n        return None\n\n    def cancel(self, order_id):\n        if order_id not in self._orders:\n            return False\n        name, lines = self._orders.pop(order_id)\n        for sku, qty in lines.items():\n            self._reserved[name][sku] -= qty\n        return True\n",
+   "explanation": "Three ideas carry this problem. First, the **selector is a Strategy**: the placement loop never mentions distance or stock; it only walks a ranked list of candidates, so a split-shipment planner would be a new ranking, not a new `if`. Second, reservation is **all-or-nothing per warehouse**: lines are reserved one at a time and remembered, and the first line that cannot be served triggers an undo of the earlier ones, so a failed attempt leaves no phantom reservation (the test checks that the nearest warehouse is back to its full stock after the order lands elsewhere). In a database the same thing is one transaction.\n\nThird, **idempotency** is deliberate and asymmetric: a placed order is remembered, so a retry returns the same warehouse and reserves nothing twice; a rejected order is not remembered, because after a restock the same request can legitimately succeed. `cancel` is the matching undo and is itself safe to repeat. The `\"most_stock\"` ranking is computed from currently **available** units, and ties on every ranking fall back to the warehouse name so the answer is deterministic."
   },
   "wave-array": {
    "title": "Wave Array",

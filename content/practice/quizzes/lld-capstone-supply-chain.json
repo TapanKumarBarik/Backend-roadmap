@@ -1,0 +1,441 @@
+{
+  "title": "LLD capstone: supply chain",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/23-supply-chain-platform/README.md",
+  "description": "Subsystems with one invariant each, delta and ledger stock, all-or-nothing reservation, a warehouse selector strategy and a shipment state machine.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why avoid a single `SupplyChainManager` class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each subsystem owns a different invariant and reason to change"
+        },
+        {
+          "id": "b",
+          "text": "Python forbids large classes"
+        },
+        {
+          "id": "c",
+          "text": "It would be too fast"
+        },
+        {
+          "id": "d",
+          "text": "It needs no locks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Inventory, Procurement, Fulfilment and Logistics stay separate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the inventory invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`reserved == on_hand`"
+        },
+        {
+          "id": "b",
+          "text": "`0 <= reserved <= on_hand`"
+        },
+        {
+          "id": "c",
+          "text": "`on_hand >= 100`"
+        },
+        {
+          "id": "d",
+          "text": "`reserved >= on_hand`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Per (warehouse, SKU)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why change stock by deltas instead of absolute writes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deltas are shorter to type"
+        },
+        {
+          "id": "b",
+          "text": "Databases forbid absolute values"
+        },
+        {
+          "id": "c",
+          "text": "An absolute write from a stale read loses updates"
+        },
+        {
+          "id": "d",
+          "text": "It removes the need for tests"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`on_hand = 5010` against `on_hand = 9` loses the delivery."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the append-only ledger give you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A balance you can recompute and audit"
+        },
+        {
+          "id": "b",
+          "text": "Faster reads"
+        },
+        {
+          "id": "c",
+          "text": "Automatic locking"
+        },
+        {
+          "id": "d",
+          "text": "Smaller memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sum of movements equals the balance."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should a failed `try_reserve` write to the ledger?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A RESERVE entry with 0"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "A RELEASE entry"
+        },
+        {
+          "id": "d",
+          "text": "An ADJUSTMENT"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only successful changes are movements."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does DISPATCH do to the numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lowers only reserved"
+        },
+        {
+          "id": "b",
+          "text": "Lowers only on_hand"
+        },
+        {
+          "id": "c",
+          "text": "Lowers both on_hand and reserved"
+        },
+        {
+          "id": "d",
+          "text": "Raises reserved"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The units leave the building."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why lock per (warehouse, SKU) rather than globally?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The invariant is per item, so contention should be too"
+        },
+        {
+          "id": "b",
+          "text": "Global locks are illegal"
+        },
+        {
+          "id": "c",
+          "text": "Per-item locks are slower"
+        },
+        {
+          "id": "d",
+          "text": "It avoids using a ledger"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Thousands of SKUs proceed in parallel."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How is multi-line reservation made all-or-nothing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reserve in random order"
+        },
+        {
+          "id": "b",
+          "text": "Remember what succeeded and undo it on the first failure"
+        },
+        {
+          "id": "c",
+          "text": "Ignore failures"
+        },
+        {
+          "id": "d",
+          "text": "Reserve only the first line"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No phantom reservations remain."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What goes wrong if you reserve line 1, fail on line 2, and do not roll back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The order ships anyway"
+        },
+        {
+          "id": "b",
+          "text": "The ledger is deleted"
+        },
+        {
+          "id": "c",
+          "text": "Stock stays reserved for an order that does not exist"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, it is harmless"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Phantom reservations."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which pattern chooses the warehouse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Strategy"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "Decorator"
+        },
+        {
+          "id": "d",
+          "text": "Facade"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A `WarehouseSelector` ranking."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the usual interview boundary for warehouse choice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always split every order"
+        },
+        {
+          "id": "b",
+          "text": "Nearest single warehouse, with split shipment as an extension"
+        },
+        {
+          "id": "c",
+          "text": "Random warehouse"
+        },
+        {
+          "id": "d",
+          "text": "Global lock only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Name the split planner, do not build it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should a shipment status be modelled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An enum with a table of allowed transitions"
+        },
+        {
+          "id": "b",
+          "text": "A free string"
+        },
+        {
+          "id": "c",
+          "text": "A boolean"
+        },
+        {
+          "id": "d",
+          "text": "A counter"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Illegal jumps are rejected."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A carrier repeats the current status. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is ignored as a duplicate"
+        },
+        {
+          "id": "b",
+          "text": "The state reverts"
+        },
+        {
+          "id": "c",
+          "text": "An exception is raised and the shipment cancelled"
+        },
+        {
+          "id": "d",
+          "text": "Stock doubles"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Webhooks deliver at least once."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "`DELIVERED` arrives while the shipment is `CREATED`. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Apply it"
+        },
+        {
+          "id": "b",
+          "text": "Delete the shipment"
+        },
+        {
+          "id": "c",
+          "text": "Reject or park the event, never overwrite"
+        },
+        {
+          "id": "d",
+          "text": "Ignore the table"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Out-of-order events are normal."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you avoid deadlock when moving stock A to B and B to A at once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a bigger thread pool"
+        },
+        {
+          "id": "b",
+          "text": "Acquire the locks in a canonical order"
+        },
+        {
+          "id": "c",
+          "text": "Retry with no delay"
+        },
+        {
+          "id": "d",
+          "text": "Lock nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Sort by warehouse id."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why not call the carrier API while holding an inventory lock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It breaks the ledger"
+        },
+        {
+          "id": "b",
+          "text": "Carriers need the lock"
+        },
+        {
+          "id": "c",
+          "text": "It is a syntax error"
+        },
+        {
+          "id": "d",
+          "text": "Slow I/O under the lock blocks every buyer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Commit the reservation, then publish an event."
+    }
+  ]
+}
