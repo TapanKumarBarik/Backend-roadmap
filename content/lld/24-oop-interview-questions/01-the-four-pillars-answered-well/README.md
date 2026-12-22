@@ -10,6 +10,76 @@
 > [!TIP]
 > **The One Rule of the Four Pillars:** Encapsulation protects **invariants** (data safety), Abstraction hides **complexity** (interface design), Inheritance shares **mechanics** (code reuse), and Polymorphism enables **pluggability** (uniform substitution). Never mix up abstraction with encapsulation: encapsulation is a lock on a bank vault; abstraction is the keypad on the door.
 
+> [!sixty]
+> 1. **Encapsulation** protects invariants: no outside code can put the object in an illegal state. Private fields are the means, not the goal.
+> 2. **Abstraction** is the small contract a caller sees (*what*), hiding the *how*.
+> 3. **Inheritance** shares an is-a base; keep it shallow and prefer composition.
+> 4. **Polymorphism** is one call with many behaviours, so callers never branch on type.
+> 5. Answer in four beats: definition, one example, a trade-off, the likely follow-up.
+
+---
+
+## A puzzle: the list that changed the total
+
+An order keeps its prices in a list and offers `total()`. A caller only "reads" the list. What does the total show afterwards, and how do you stop it?
+
+```python
+class Order:
+    def __init__(self):
+        self.items = [10, 20]
+
+    def total(self):
+        return sum(self.items)
+
+
+order = Order()
+view = order.items          # "just reading" the list
+view.append(-30)            # ...and one append later
+print(order.total())
+
+class SafeOrder:
+    def __init__(self):
+        self._items = [10, 20]
+
+    @property
+    def items(self):
+        return tuple(self._items)   # a copy: the caller cannot reach in
+
+    def add(self, price):
+        if price <= 0:
+            raise ValueError("price must be positive")
+        self._items.append(price)
+
+    def total(self):
+        return sum(self._items)
+
+
+safe = SafeOrder()
+try:
+    safe.items.append(-30)
+except AttributeError as e:
+    print("blocked:", e)
+try:
+    safe.add(-30)
+except ValueError as e:
+    print("blocked:", e)
+print(safe.total())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+0
+blocked: 'tuple' object has no attribute 'append'
+blocked: price must be positive
+30
+```
+
+The first total is `0`, not `30`: `order.items` handed out the **internal list**, so the append changed the order without going through any method. That is the whole point of encapsulation. The fix is to guard the state: expose a copy (a tuple), and let the only way to change the order be `add()`, which checks the rule. Both pieces are needed: a read-only view stops the back door, a validating method keeps the front door honest.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -483,6 +553,19 @@ Polymorphism, enabled by abstraction: define `Payment.pay()`, give each method i
 No. Encapsulation is not "fields are private"; it is *the object protects its invariants*. A setter that accepts any value is a public field in disguise. Expose behaviour (`deposit`, `withdraw`) that validates, and keep the state private.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/):** guard a balance so no outside code can break it (encapsulation).
+- **[Abstract Payment Methods](/practice/code/oop-abstract-payment/):** one contract, several payment types (abstraction and polymorphism).
+- **[Bank Account With Overdraft and Freeze](/practice/code/lld-bank-account/):** a subclass-style rule set on one guarded balance (inheritance and invariants).
+- **[Shipping Strategies](/practice/code/lld-shipping-strategies/):** the `if/elif` from Exercise 2, replaced with strategies (polymorphism and Open/Closed).
+
+For more practice, take the full quiz set [OOP interview: the four pillars](/practice/quiz/lld-oop-four-pillars/) (16 questions).
 
 ---
 

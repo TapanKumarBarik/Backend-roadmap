@@ -182078,6 +182078,447 @@
     }
    ]
   },
+  "lld-oop-four-pillars": {
+   "title": "OOP interview: the four pillars",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/24-oop-interview-questions/01-the-four-pillars-answered-well/README.md",
+   "description": "Encapsulation, abstraction, inheritance and polymorphism: what each one protects, how to tell them apart and how to answer in two minutes.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does encapsulation protect?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The object's invariants"
+      },
+      {
+       "id": "b",
+       "text": "The source code from copying"
+      },
+      {
+       "id": "c",
+       "text": "The class name"
+      },
+      {
+       "id": "d",
+       "text": "The file layout"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Private fields are only the means; the goal is that no outside code can put the object in an illegal state."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does abstraction give the caller?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster execution"
+      },
+      {
+       "id": "b",
+       "text": "A small contract that says what, not how"
+      },
+      {
+       "id": "c",
+       "text": "Private fields"
+      },
+      {
+       "id": "d",
+       "text": "A deeper hierarchy"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Abstraction is about the interface a caller needs; encapsulation is about guarding the inside."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A class has a public getter and setter for every field. Is it encapsulated?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, fields are private"
+      },
+      {
+       "id": "b",
+       "text": "Yes, getters hide data"
+      },
+      {
+       "id": "c",
+       "text": "No, a setter that accepts anything is a public field in disguise"
+      },
+      {
+       "id": "d",
+       "text": "Only in C#"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Expose behaviour (`withdraw`) that validates, not raw mutators."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "`order.items.append(-30)` changed the total. What went wrong?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python lists are slow"
+      },
+      {
+       "id": "b",
+       "text": "append is not allowed on lists"
+      },
+      {
+       "id": "c",
+       "text": "The total was cached"
+      },
+      {
+       "id": "d",
+       "text": "The class returned its internal list"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Return a copy or a tuple, or keep the list behind methods."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which pillar removes `if type == 'card' ... elif 'upi'` from checkout?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Polymorphism"
+      },
+      {
+       "id": "b",
+       "text": "Encapsulation"
+      },
+      {
+       "id": "c",
+       "text": "Overloading"
+      },
+      {
+       "id": "d",
+       "text": "Serialization"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each payment type answers `pay()` itself; checkout never branches on type."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does an `@abstractmethod` stop you from doing in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Calling the method"
+      },
+      {
+       "id": "b",
+       "text": "Instantiating a class that has not implemented it"
+      },
+      {
+       "id": "c",
+       "text": "Importing the module"
+      },
+      {
+       "id": "d",
+       "text": "Subclassing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`Payment()` raises `TypeError` until every abstract method is overridden."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Is OOP possible without inheritance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No, inheritance is the core"
+      },
+      {
+       "id": "b",
+       "text": "Only in Go"
+      },
+      {
+       "id": "c",
+       "text": "Yes, with interfaces, composition and polymorphism"
+      },
+      {
+       "id": "d",
+       "text": "Only with generics"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Go and Rust have no class inheritance and are still object-oriented in practice."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which pillar does an interface mainly give you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Abstraction, and with it polymorphism"
+      },
+      {
+       "id": "b",
+       "text": "Encapsulation"
+      },
+      {
+       "id": "c",
+       "text": "State sharing"
+      },
+      {
+       "id": "d",
+       "text": "Constructor chaining"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It specifies a contract with no state and no implementation to reuse."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the main danger of a deep inheritance hierarchy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slower to compile"
+      },
+      {
+       "id": "b",
+       "text": "The fragile base class: one change breaks many subclasses"
+      },
+      {
+       "id": "c",
+       "text": "It uses more memory"
+      },
+      {
+       "id": "d",
+       "text": "Python forbids it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Favour small composed parts over five levels of ancestors."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is an anemic domain model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A class with no methods at all"
+      },
+      {
+       "id": "b",
+       "text": "A class with too many private fields"
+      },
+      {
+       "id": "c",
+       "text": "A class that is only data with public setters, logic living elsewhere"
+      },
+      {
+       "id": "d",
+       "text": "An abstract class"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It looks like a class but behaves like a C struct."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the ATM analogy, what is the keypad?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Encapsulation"
+      },
+      {
+       "id": "b",
+       "text": "Inheritance"
+      },
+      {
+       "id": "c",
+       "text": "Polymorphism"
+      },
+      {
+       "id": "d",
+       "text": "Abstraction"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The vault is encapsulation; the keypad is the contract the user sees."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "`BankAccount.withdraw` returns False when funds are short. Which pillar is that?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Encapsulation, the balance invariant is enforced inside"
+      },
+      {
+       "id": "b",
+       "text": "Abstraction"
+      },
+      {
+       "id": "c",
+       "text": "Inheritance"
+      },
+      {
+       "id": "d",
+       "text": "Polymorphism"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The caller cannot overdraw; the rule lives with the data."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A subclass overrides `pay()`. The caller holds a `Payment`. Which `pay()` runs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always the base class's"
+      },
+      {
+       "id": "b",
+       "text": "The subclass's, chosen at runtime"
+      },
+      {
+       "id": "c",
+       "text": "Whichever was imported first"
+      },
+      {
+       "id": "d",
+       "text": "None, it is ambiguous"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "That runtime choice is polymorphism."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What shape should an interview answer on a pillar have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Definition only"
+      },
+      {
+       "id": "b",
+       "text": "Code only"
+      },
+      {
+       "id": "c",
+       "text": "Definition, one example, a trade-off, a likely follow-up"
+      },
+      {
+       "id": "d",
+       "text": "A list of languages"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Interviewers grade the example and the trade-off."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Replacing shipping `if/elif` with `ShippingStrategy` classes mainly satisfies which principle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Open/Closed"
+      },
+      {
+       "id": "b",
+       "text": "Single responsibility only"
+      },
+      {
+       "id": "c",
+       "text": "Dependency inversion only"
+      },
+      {
+       "id": "d",
+       "text": "Interface segregation only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Adding DroneShipping means adding a class, not editing existing branches."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which is a leaky abstraction?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An interface with one method"
+      },
+      {
+       "id": "b",
+       "text": "`get_user(id)` hides an HTTP call, but callers assume it is instant"
+      },
+      {
+       "id": "c",
+       "text": "A private field"
+      },
+      {
+       "id": "d",
+       "text": "A final class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Hiding a network call without exposing timeouts and failures breaks the caller's assumptions."
+    }
+   ]
+  },
   "lld-requirements-to-class-diagrams": {
    "title": "LLD: requirements to class diagrams",
    "topic": "object-oriented-design",
