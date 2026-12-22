@@ -701,7 +701,13 @@ Key characteristics of a mixin:
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Composition: A Duck That Changes How It Flies](/practice/code/compose-duck-behaviours/):** hold a behaviour as a part and swap it at run time, which a subclass cannot do.
+- **[Mixins: Order Changes the Result](/practice/code/mixin-save-pipeline/):** two cooperative mixins whose order in the class line decides the order of the steps.
+- **[Diamond: Compute the C3 Order](/practice/code/diamond-c3-linearization/):** write the C3 linearization Python uses, and refuse orders that cannot exist.
+
+More practice on the same ideas:
 
 - **[Multiple Inheritance and MRO](/practice/code/oop-multiple-inheritance-mro/):** predict the order Python walks a diamond.
 - **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a chain of three classes sharing and extending state.

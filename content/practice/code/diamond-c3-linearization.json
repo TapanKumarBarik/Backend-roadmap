@@ -1,0 +1,49 @@
+{
+  "title": "Diamond: Compute the C3 Order",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/24-oop-interview-questions/05-inheritance-composition-and-the-diamond-problem/README.md",
+  "description": "Write the C3 linearization that Python uses to order the classes in a diamond, and refuse the orders that cannot be made consistent.",
+  "related": [
+    {
+      "slug": "oop-multiple-inheritance-mro",
+      "why": "Also the method resolution order."
+    },
+    {
+      "slug": "course-schedule",
+      "why": "Also an ordering that cannot exist when constraints conflict."
+    }
+  ],
+  "statement": "Python resolves a diamond with **C3 linearization**. Write it yourself.\n\n`linearize(graph, name)` takes a dict that maps each class name to the list of its direct base names (in order) and returns the list of names in method resolution order, starting with `name` itself. The root `object` is **not** part of the graph or the result.\n\nThe rule: `L(C) = [C] + merge(L(B1), L(B2), ..., [B1, B2, ...])`, where `merge` repeatedly takes the first name of the first list that does **not appear in the tail** (everything after the first item) of any list, appends it to the result and removes it from the front of every list. A class with no bases has `L(C) = [C]`.\n\n- If at some point no name can be taken, the order is inconsistent: raise `ValueError`.\n- A name that is not in the graph (as the class itself or as a base) raises `KeyError`.\n- A cycle in the graph raises `ValueError`.\n\n**Examples**\n\n```python\ngraph = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\", \"C\"]}\nlinearize(graph, \"D\")    # ['D', 'B', 'C', 'A']\n```",
+  "starter": "def linearize(graph, name):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef real(graph, name, made=None):\n    made = {} if made is None else made\n    if name not in made:\n        bases = tuple(real(graph, b, made) for b in graph[name])\n        made[name] = type(name, bases or (object,), {})\n    return made[name]\ndef python_order(graph, name):\n    return [k.__name__ for k in real(graph, name).__mro__ if k is not object]\ndiamond = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\", \"C\"]}",
+    "assert linearize(diamond, \"D\") == [\"D\", \"B\", \"C\", \"A\"]",
+    "assert linearize(diamond, \"A\") == [\"A\"] and linearize(diamond, \"B\") == [\"B\", \"A\"]",
+    "assert linearize({\"A\": [], \"B\": [], \"C\": [\"A\", \"B\"]}, \"C\") == [\"C\", \"A\", \"B\"]",
+    "assert linearize({\"A\": [], \"B\": [], \"C\": [\"B\", \"A\"]}, \"C\") == [\"C\", \"B\", \"A\"]",
+    "deep = {\"O\": [], \"A\": [\"O\"], \"B\": [\"O\"], \"C\": [\"O\"], \"D\": [\"O\"], \"E\": [\"O\"], \"K1\": [\"A\", \"B\", \"C\"], \"K2\": [\"D\", \"B\", \"E\"], \"K3\": [\"D\", \"A\"], \"Z\": [\"K1\", \"K2\", \"K3\"]}",
+    "assert linearize(deep, \"Z\") == [\"Z\", \"K1\", \"K2\", \"K3\", \"D\", \"A\", \"B\", \"C\", \"E\", \"O\"]",
+    "for graph, name in ((diamond, \"D\"), (deep, \"Z\"), (deep, \"K1\"), (deep, \"K2\"), (deep, \"K3\")):\n    assert linearize(graph, name) == python_order(graph, name)\nchain = {\"A\": [], \"B\": [\"A\"], \"C\": [\"B\"], \"D\": [\"C\"]}",
+    "assert linearize(chain, \"D\") == [\"D\", \"C\", \"B\", \"A\"]",
+    "mixed = {\"M1\": [], \"M2\": [], \"Base\": [], \"X\": [\"M1\", \"Base\"], \"Y\": [\"M2\", \"Base\"], \"Z\": [\"X\", \"Y\"]}",
+    "assert linearize(mixed, \"Z\") == python_order(mixed, \"Z\") == [\"Z\", \"X\", \"M1\", \"Y\", \"M2\", \"Base\"]",
+    "bad = {\"A\": [], \"B\": [], \"X\": [\"A\", \"B\"], \"Y\": [\"B\", \"A\"], \"Z\": [\"X\", \"Y\"]}",
+    "assert raises(ValueError, linearize, bad, \"Z\")",
+    "local = {\"B\": [], \"C\": [\"B\"], \"D\": [\"B\", \"C\"]}",
+    "assert raises(ValueError, linearize, local, \"D\") and linearize(local, \"C\") == [\"C\", \"B\"]",
+    "assert linearize({\"B\": [], \"C\": [\"B\"], \"D\": [\"C\", \"B\"]}, \"D\") == [\"D\", \"C\", \"B\"]",
+    "assert linearize(bad, \"X\") == [\"X\", \"A\", \"B\"] and linearize(bad, \"Y\") == [\"Y\", \"B\", \"A\"]",
+    "assert raises(KeyError, linearize, diamond, \"Nope\") and raises(KeyError, linearize, {\"A\": [\"Ghost\"]}, \"A\")",
+    "assert raises(ValueError, linearize, {\"A\": [\"B\"], \"B\": [\"A\"]}, \"A\") and raises(ValueError, linearize, {\"A\": [\"A\"]}, \"A\")",
+    "original = {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\", \"C\"]}\nlinearize(original, \"D\")",
+    "assert original == {\"A\": [], \"B\": [\"A\"], \"C\": [\"A\"], \"D\": [\"B\", \"C\"]}"
+  ],
+  "hints": [
+    "`L(C) = [C] + merge(L of each base, then the list of bases)`.",
+    "A good head is a name that appears in no other list after its first position.",
+    "If no list has a good head, raise `ValueError`."
+  ],
+  "solution": "def linearize(graph, name):\n    return _linearize(graph, name, ())\n\n\ndef _linearize(graph, name, path):\n    if name not in graph:\n        raise KeyError(name)\n    if name in path:\n        raise ValueError(\"the class graph has a cycle\")\n    bases = graph[name]\n    if not bases:\n        return [name]\n    path = path + (name,)\n    lists = [_linearize(graph, base, path) for base in bases] + [list(bases)]\n    return [name] + _merge(lists)\n\n\ndef _merge(lists):\n    lists = [list(items) for items in lists if items]\n    result = []\n    while lists:\n        for items in lists:\n            head = items[0]\n            if not any(head in other[1:] for other in lists):\n                break\n        else:\n            raise ValueError(\"no consistent order exists\")\n        result.append(head)\n        for other in lists:\n            if other[0] == head:\n                del other[0]\n        lists = [other for other in lists if other]\n    return result\n",
+  "explanation": "`_merge` is the heart of C3: it looks for a **good head**, the first name of some list that is not in the **tail** of any list, because a name in somebody's tail still has a class that must come before it. The first good head is taken and removed from the front of every list that starts with it. If no list has a good head, the constraints contradict each other (class `X` wants `A` before `B`, class `Y` wants `B` before `A`), and C3 refuses: that is the `ValueError`, the same case where Python raises `TypeError` when you write `class Z(X, Y)`.\n\nAdding the list of the direct bases as a last list is what keeps the **local order** (`class D(B, C)` means `B` before `C`). The `path` tuple is how a cycle is noticed on the way down."
+}

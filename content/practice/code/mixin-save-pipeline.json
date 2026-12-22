@@ -1,0 +1,47 @@
+{
+  "title": "Mixins: Order Changes the Result",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/05-inheritance-composition-and-the-diamond-problem/README.md",
+  "description": "Write two cooperative mixins that each add a step to save(), and show that the order of the base classes decides the order of the steps.",
+  "related": [
+    {
+      "slug": "oop-multiple-inheritance-mro",
+      "why": "Also reading the method resolution order."
+    },
+    {
+      "slug": "lld-request-middleware",
+      "why": "Also steps that wrap each other in order."
+    }
+  ],
+  "statement": "A **mixin** adds one small ability and is meant to be combined. With `super()` they cooperate, and Python's method resolution order (MRO) runs them left to right. Build three small classes.\n\n- `Base.save()` returns the list `[\"base\"]`.\n- `ValidateMixin.save()` first checks `self.valid()` (a method the final class defines): if it is false it raises `ValueError(\"invalid\")` **before anything else runs**. Otherwise it returns `[\"validate\"] + super().save()`.\n- `AuditMixin.save()` returns `[\"audit\"] + super().save()`.\n- Neither mixin may mention the other, or `Base`, by name; they only call `super().save()`.\n\nThe tests build classes such as `class A(ValidateMixin, AuditMixin, Base)` and `class B(AuditMixin, ValidateMixin, Base)`, each defining `valid()`.\n\n**Examples**\n\n```python\nclass A(ValidateMixin, AuditMixin, Base):\n    def valid(self): return True\n\nA().save()      # ['validate', 'audit', 'base']\n```",
+  "starter": "class Base:\n    def save(self):\n        ...\n\n\nclass ValidateMixin:\n    def save(self):\n        ...\n\n\nclass AuditMixin:\n    def save(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert Base().save() == [\"base\"]",
+    "class A(ValidateMixin, AuditMixin, Base):\n    def valid(self):\n        return True\nclass B(AuditMixin, ValidateMixin, Base):\n    def valid(self):\n        return True",
+    "assert A().save() == [\"validate\", \"audit\", \"base\"]",
+    "assert B().save() == [\"audit\", \"validate\", \"base\"]",
+    "class OnlyAudit(AuditMixin, Base):\n    pass",
+    "assert OnlyAudit().save() == [\"audit\", \"base\"]",
+    "class OnlyValidate(ValidateMixin, Base):\n    def valid(self):\n        return True",
+    "assert OnlyValidate().save() == [\"validate\", \"base\"]",
+    "class Bad(ValidateMixin, AuditMixin, Base):\n    ran = []\n\n    def valid(self):\n        return False",
+    "assert raises(ValueError, Bad().save)",
+    "class BadLast(AuditMixin, ValidateMixin, Base):\n    def valid(self):\n        return False",
+    "assert raises(ValueError, BadLast().save)",
+    "class Spy(Base):\n    def __init__(self):\n        self.reached = False\n\n    def save(self):\n        self.reached = True\n        return super().save()\nclass Guarded(ValidateMixin, AuditMixin, Spy):\n    def valid(self):\n        return False\ng = Guarded()",
+    "assert raises(ValueError, g.save) and g.reached is False",
+    "class Ok(ValidateMixin, AuditMixin, Spy):\n    def valid(self):\n        return True\no = Ok()",
+    "assert o.save() == [\"validate\", \"audit\", \"base\"] and o.reached is True",
+    "assert [k.__name__ for k in A.__mro__[:4]] == [\"A\", \"ValidateMixin\", \"AuditMixin\", \"Base\"]",
+    "assert not {\"Base\", \"AuditMixin\"} & set(ValidateMixin.save.__code__.co_names) and not {\"Base\", \"ValidateMixin\"} & set(AuditMixin.save.__code__.co_names)"
+  ],
+  "hints": [
+    "Each `save` returns its own step plus `super().save()`.",
+    "Validate before calling `super()`, so nothing later runs for an invalid object.",
+    "Do not name the other mixin or `Base`; `super()` finds the next one."
+  ],
+  "solution": "class Base:\n    def save(self):\n        return [\"base\"]\n\n\nclass ValidateMixin:\n    def save(self):\n        if not self.valid():\n            raise ValueError(\"invalid\")\n        return [\"validate\"] + super().save()\n\n\nclass AuditMixin:\n    def save(self):\n        return [\"audit\"] + super().save()\n",
+  "explanation": "Neither mixin knows about the other. Each one does its own step and then calls `super().save()`, which means \"the **next class in the MRO**\", and the MRO is decided by the order the final class lists its bases. So `A(ValidateMixin, AuditMixin, Base)` runs validate, then audit, then base; swap the bases and the steps swap with them.\n\nThe validation raises **before** calling `super()`, so when the object is invalid the later steps (and `Spy.save`) never run. The mixin calls `self.valid()` without defining it: it relies on the final class, which is the usual (and slightly fragile) contract of a mixin, and the reason to keep mixins small."
+}

@@ -1,0 +1,55 @@
+{
+  "title": "Composition: A Duck That Changes How It Flies",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/05-inheritance-composition-and-the-diamond-problem/README.md",
+  "description": "Write a duck that holds a flying behaviour as a part, so the behaviour can be swapped while the program runs, which a subclass could not do.",
+  "related": [
+    {
+      "slug": "oop-discount-polymorphism",
+      "why": "Also behaviour chosen by an object that is held, not inherited."
+    },
+    {
+      "slug": "lld-shipping-strategies",
+      "why": "Also strategies instead of subclasses."
+    }
+  ],
+  "statement": "\"Prefer composition over inheritance\" means: **hold** a part and delegate to it. A subclass is chosen when the code is written; a held part can change at run time. Build it.\n\n- `WingFly()` has `fly()` returning `\"flaps\"`. `NoFly()` has `fly()` returning `\"stays\"`.\n- `RocketFly(fuel)` (`fuel` a whole number of at least 0, otherwise `ValueError`) has `fly()`: if fuel is left it uses one unit and returns `\"whoosh\"`, otherwise it returns `\"out of fuel\"`. `fuel` is a read-only property.\n- `Duck(name, behaviour)`: `name` is a non-empty string and `behaviour` must have a callable `fly`, otherwise `ValueError`.\n- `perform()` returns `\"<name>: <what the behaviour's fly() returned>\"`.\n- `set_behaviour(new)` swaps the behaviour (same check as the constructor) and returns `None`.\n\nThe duck must not inherit from any of the behaviours.\n\n**Examples**\n\n```python\nd = Duck(\"Don\", WingFly())\nd.perform()                    # 'Don: flaps'\nd.set_behaviour(RocketFly(1))\nd.perform()                    # 'Don: whoosh'\nd.perform()                    # 'Don: out of fuel'\n```",
+  "starter": "class WingFly:\n    def fly(self):\n        ...\n\n\nclass NoFly:\n    def fly(self):\n        ...\n\n\nclass RocketFly:\n    def __init__(self, fuel):\n        ...\n\n    @property\n    def fuel(self):\n        ...\n\n    def fly(self):\n        ...\n\n\nclass Duck:\n    def __init__(self, name, behaviour):\n        ...\n\n    def perform(self):\n        ...\n\n    def set_behaviour(self, new):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert WingFly().fly() == \"flaps\" and NoFly().fly() == \"stays\"",
+    "r = RocketFly(2)",
+    "assert r.fuel == 2 and r.fly() == \"whoosh\" and r.fuel == 1 and r.fly() == \"whoosh\" and r.fuel == 0",
+    "assert r.fly() == \"out of fuel\" and r.fuel == 0",
+    "assert RocketFly(0).fly() == \"out of fuel\"",
+    "assert raises(ValueError, RocketFly, -1) and raises(ValueError, RocketFly, 1.5) and raises(ValueError, RocketFly, True)",
+    "assert raises(AttributeError, setattr, r, 'fuel', 9)",
+    "d = Duck(\"Don\", WingFly())",
+    "assert d.perform() == \"Don: flaps\"",
+    "assert d.set_behaviour(RocketFly(1)) is None",
+    "assert d.perform() == \"Don: whoosh\" and d.perform() == \"Don: out of fuel\"",
+    "d.set_behaviour(NoFly())",
+    "assert d.perform() == \"Don: stays\"",
+    "other = Duck(\"Dot\", NoFly())",
+    "assert other.perform() == \"Dot: stays\" and d.perform() == \"Don: stays\"",
+    "shared = WingFly()\na, b = Duck(\"A\", shared), Duck(\"B\", shared)",
+    "assert a.perform() == \"A: flaps\" and b.perform() == \"B: flaps\"",
+    "class Custom:\n    def fly(self):\n        return \"custom\"",
+    "assert Duck(\"C\", Custom()).perform() == \"C: custom\"",
+    "assert raises(ValueError, Duck, \"\", WingFly()) and raises(ValueError, Duck, \"  \", WingFly()) and raises(ValueError, Duck, 5, WingFly())",
+    "assert raises(ValueError, Duck, \"x\", None) and raises(ValueError, Duck, \"x\", \"wings\") and raises(ValueError, Duck, \"x\", object())",
+    "class NotCallable:\n    fly = 3",
+    "assert raises(ValueError, Duck, \"x\", NotCallable())",
+    "assert raises(ValueError, d.set_behaviour, None) and raises(ValueError, d.set_behaviour, object())",
+    "assert d.perform() == \"Don: stays\"",
+    "assert not issubclass(Duck, (WingFly, NoFly, RocketFly)) and not any(issubclass(Duck, k) for k in (WingFly, NoFly, RocketFly))"
+  ],
+  "hints": [
+    "Store the behaviour in a private field and have `perform` call `self._behaviour.fly()`.",
+    "Check with `callable(getattr(obj, \"fly\", None))` in one helper used by both the constructor and `set_behaviour`.",
+    "The rocket uses a unit of fuel only when it actually flies."
+  ],
+  "solution": "def _check_behaviour(behaviour):\n    if not callable(getattr(behaviour, \"fly\", None)):\n        raise ValueError(\"a behaviour needs a fly() method\")\n\n\nclass WingFly:\n    def fly(self):\n        return \"flaps\"\n\n\nclass NoFly:\n    def fly(self):\n        return \"stays\"\n\n\nclass RocketFly:\n    def __init__(self, fuel):\n        if type(fuel) is not int or fuel < 0:\n            raise ValueError(\"fuel must be a whole number of at least 0\")\n        self._fuel = fuel\n\n    @property\n    def fuel(self):\n        return self._fuel\n\n    def fly(self):\n        if self._fuel == 0:\n            return \"out of fuel\"\n        self._fuel -= 1\n        return \"whoosh\"\n\n\nclass Duck:\n    def __init__(self, name, behaviour):\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        _check_behaviour(behaviour)\n        self._name = name\n        self._behaviour = behaviour\n\n    def perform(self):\n        return f\"{self._name}: {self._behaviour.fly()}\"\n\n    def set_behaviour(self, new):\n        _check_behaviour(new)\n        self._behaviour = new\n",
+  "explanation": "The duck **has a** behaviour (`self._behaviour`) instead of **being** a flying kind of duck, so `set_behaviour` can change what it does while the program runs. With inheritance you would need a new subclass for each kind of duck, and an object cannot change its own class.\n\nAny object with a callable `fly` works, even a `Custom` class the solution never saw: the duck depends on the **shape** of the part, not its type. Two ducks can hold the same behaviour object, or each their own, so state such as `RocketFly.fuel` lives in the part and not in the duck."
+}
