@@ -76,7 +76,7 @@ P(
     ],
     statement=r'''A savings account grows by `rate` percent at the end of every year. Write `years_to_reach(balance, target, rate)` which returns the **number of whole years** until the balance is **at least `target`**.
 
-- Each year: `balance = balance * (100 + rate) / 100`.
+- Each year the balance is multiplied by `(100 + rate) / 100`.
 - If the balance is already at least `target`, the answer is `0`.
 - `balance > 0`, `rate > 0`, `target >= 0`. (Without growth the loop would never end.)
 

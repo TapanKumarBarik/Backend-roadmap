@@ -14,7 +14,7 @@
       "why": "A for loop with positions."
     }
   ],
-  "statement": "A savings account grows by `rate` percent at the end of every year. Write `years_to_reach(balance, target, rate)` which returns the **number of whole years** until the balance is **at least `target`**.\n\n- Each year: `balance = balance * (100 + rate) / 100`.\n- If the balance is already at least `target`, the answer is `0`.\n- `balance > 0`, `rate > 0`, `target >= 0`. (Without growth the loop would never end.)\n\n**Examples**\n\n```python\nyears_to_reach(100, 200, 7)      # 11\nyears_to_reach(100, 100, 5)      # 0\nyears_to_reach(1000, 1100, 10)   # 1\n```",
+  "statement": "A savings account grows by `rate` percent at the end of every year. Write `years_to_reach(balance, target, rate)` which returns the **number of whole years** until the balance is **at least `target`**.\n\n- Each year the balance is multiplied by `(100 + rate) / 100`.\n- If the balance is already at least `target`, the answer is `0`.\n- `balance > 0`, `rate > 0`, `target >= 0`. (Without growth the loop would never end.)\n\n**Examples**\n\n```python\nyears_to_reach(100, 200, 7)      # 11\nyears_to_reach(100, 100, 5)      # 0\nyears_to_reach(1000, 1100, 10)   # 1\n```",
   "starter": "def years_to_reach(balance, target, rate):\n    \"\"\"Return the whole years until balance >= target, growing by rate percent a year.\"\"\"\n    ...\n",
   "tests": [
     "assert years_to_reach(100, 200, 7) == 11",
