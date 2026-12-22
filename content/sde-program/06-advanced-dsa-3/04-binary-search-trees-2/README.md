@@ -52,7 +52,7 @@ Search until the key matches. A leaf returns an empty link. A node with one chil
 | Only right | Right child | Same argument |
 | Two children | Repaired node | The successor takes this key’s place |
 
-A recursive edit takes O(h) time and O(h) call space. A successful deletion can change the height. Replacing a key in a record also requires moving its associated payload.
+The example below removes every key from 0 to 15 in turn (a leaf, one child, two children and an absent key) and compares the result with the sorted list minus that key. A recursive edit takes O(h) time and O(h) call space. A successful deletion can change the height. Replacing a key in a record also requires moving its associated payload.
 
 ### Run the example
 
@@ -86,12 +86,28 @@ def erase(p, key):
     return p
 
 N = TreeNode
-t = N(8, N(3, N(1), N(6)), N(12, N(10), N(14)))
-print(erase(t,8).val)
+def inorder(p):
+    return inorder(p.left) + [p.val] + inorder(p.right) if p else []
+
+
+def sample():
+    return N(8, N(3, N(1), N(6)), N(12, N(10), N(14)))
+
+
+keys = [1, 3, 6, 8, 10, 12, 14]
+for x in range(16):
+    assert inorder(erase(sample(), x)) == [k for k in keys if k != x]
+t = erase(sample(), 8)
+print(t.val, inorder(t))
+print(inorder(erase(sample(), 1)), inorder(erase(sample(), 5)))
+small = N(5, N(2, None, N(3)))
+print(inorder(erase(small, 2)), erase(N(5, N(2, None, N(3))), 5).val)
 ```
 
 ```text
-10
+10 [1, 3, 6, 10, 12, 14]
+[3, 6, 8, 10, 12, 14] [1, 3, 6, 8, 10, 12, 14]
+[3, 5] 2
 ```
 
 <!-- slide -->
@@ -116,12 +132,26 @@ function erase(p, key) {
   return p;
 }
 
-const t = N(8, N(3, N(1), N(6)), N(12, N(10), N(14)));
-console.log(JSON.stringify(erase(t,8).val));
+function inorder(p) {
+  return p ? [...inorder(p.left), p.val, ...inorder(p.right)] : [];
+}
+const sample = () => N(8, N(3, N(1), N(6)), N(12, N(10), N(14)));
+const keys = [1, 3, 6, 8, 10, 12, 14];
+for (let x = 0; x < 16; x++) {
+  const want = keys.filter(k => k !== x);
+  if (JSON.stringify(inorder(erase(sample(), x))) !== JSON.stringify(want)) throw Error("Mismatch");
+}
+const t = erase(sample(), 8);
+console.log(t.val, JSON.stringify(inorder(t)));
+console.log(JSON.stringify(inorder(erase(sample(), 1))), JSON.stringify(inorder(erase(sample(), 5))));
+const small = N(5, N(2, null, N(3)));
+console.log(JSON.stringify(inorder(erase(small, 2))), erase(N(5, N(2, null, N(3))), 5).val);
 ```
 
 ```text
-10
+10 [1,3,6,10,12,14]
+[3,6,8,10,12,14] [1,3,6,8,10,12,14]
+[3,5] 2
 ```
 
 ````
@@ -229,6 +259,70 @@ console.log(JSON.stringify(kth_smallest(t,4)));
 
 [Solve Kth Smallest Element in a BST in the Practice Center](/practice/code/kth-smallest-in-bst/)
 
+### Faster ranks with stored sizes
+
+If the same tree answers many rank questions, store the number of keys in each subtree. At a node with `L` keys on its left, rank `L + 1` is the node itself, a smaller rank lies left, and a larger rank lies right after subtracting `L + 1`. One query now costs O(h) however large k is. The price is that every insertion and deletion must update the sizes on the path back to the root, which is why “search works but rank fails” after a careless edit.
+
+````carousel
+
+```python
+class Node:
+    def __init__(self, val, left=None, right=None):
+        self.val, self.left, self.right = val, left, right
+        self.size = 1 + (left.size if left else 0) + (right.size if right else 0)
+
+
+def kth(p, k):
+    while p:
+        left = p.left.size if p.left else 0
+        if k == left + 1:
+            return p.val
+        if k <= left:
+            p = p.left
+        else:
+            k -= left + 1
+            p = p.right
+    return None
+
+
+t = Node(8, Node(3, Node(1), Node(6)), Node(12, Node(10), Node(14)))
+keys = [1, 3, 6, 8, 10, 12, 14]
+assert all(kth(t, i + 1) == keys[i] for i in range(7))
+print(kth(t, 4), kth(t, 8), kth(t, 0))
+```
+
+```text
+8 None None
+```
+
+<!-- slide -->
+
+```javascript
+function Node(val, left = null, right = null) {
+  const size = 1 + (left ? left.size : 0) + (right ? right.size : 0);
+  return {val, left, right, size};
+}
+function kth(p, k) {
+  while (p) {
+    const left = p.left ? p.left.size : 0;
+    if (k === left + 1) return p.val;
+    if (k <= left) p = p.left;
+    else { k -= left + 1; p = p.right; }
+  }
+  return null;
+}
+const t = Node(8, Node(3, Node(1), Node(6)), Node(12, Node(10), Node(14)));
+const keys = [1, 3, 6, 8, 10, 12, 14];
+for (let i = 0; i < 7; i++) if (kth(t, i + 1) !== keys[i]) throw Error("Mismatch");
+console.log(kth(t, 4), kth(t, 8), kth(t, 0));
+```
+
+```text
+8 null null
+```
+
+````
+
 ## Recover a swapped pair
 
 ### By hand
@@ -293,10 +387,12 @@ def swapped(root):
 
 N = TreeNode
 print(swapped(N(2,N(3),N(1))))
+print(swapped(N(8, N(10, N(1), N(6)), N(12, N(3), N(14)))))
 ```
 
 ```text
 [1, 3]
+[3, 10]
 ```
 
 <!-- slide -->
@@ -322,10 +418,12 @@ function swapped(root) {
   return [last, first];
 }
 console.log(JSON.stringify(swapped(N(2,N(3),N(1)))));
+console.log(JSON.stringify(swapped(N(8, N(10, N(1), N(6)), N(12, N(3), N(14))))));
 ```
 
 ```text
 [1,3]
+[3,10]
 ```
 
 ````
@@ -391,10 +489,12 @@ def distance(root, a, b):
 N = TreeNode
 t = N(8, N(3, N(1), N(6)), N(12, N(10), N(14)))
 print(distance(t,6,10))
+print(distance(t,1,6), distance(t,3,6), distance(t,5,10), distance(t,6,6))
 ```
 
 ```text
 4
+2 1 -1 0
 ```
 
 <!-- slide -->
@@ -426,10 +526,12 @@ function distance(p, a, b) {
 
 const t = N(8, N(3, N(1), N(6)), N(12, N(10), N(14)));
 console.log(JSON.stringify(distance(t,6,10)));
+console.log(distance(t,1,6), distance(t,3,6), distance(t,5,10), distance(t,6,6));
 ```
 
 ```text
 4
+2 1 -1 0
 ```
 
 ````
