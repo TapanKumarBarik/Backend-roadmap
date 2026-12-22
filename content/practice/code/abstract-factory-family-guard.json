@@ -1,0 +1,43 @@
+{
+  "title": "Abstract Factory: Refuse to Mix Families",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/04-abstract-factory/README.md",
+  "description": "Write the guard that proves all parts of a screen come from one family, and a builder that assembles a screen from a factory.",
+  "related": [
+    {
+      "slug": "lld-payment-adapters",
+      "why": "Also a family of gateways."
+    },
+    {
+      "slug": "uml-choose-the-relationship",
+      "why": "Also about how classes relate."
+    }
+  ],
+  "statement": "The risk an abstract factory removes is **mixing families**. Write the guard that checks for it.\n\n`same_family(*parts)` takes any number of objects, each with a string attribute `family`, and returns that shared family name.\n\n- At least one part is required, otherwise `ValueError`.\n- A part without a string `family` raises `ValueError`.\n- If the parts do not all have the **same** family, raise `ValueError` whose message lists the families **found**, sorted and separated by `\", \"` (for example `mixed families: dark, light`).\n\n`Screen(button, window)` (both must have the same family, checked with `same_family`) has a `family` property, and `render()` returns `window.render() + \" | \" + button.render()`.\n\n**Examples**\n\n```python\nsame_family(light_button, light_window)    # 'light'\nsame_family(light_button, dark_window)     # ValueError: mixed families: dark, light\n```",
+  "starter": "def same_family(*parts):\n    ...\n\n\nclass Screen:\n    def __init__(self, button, window):\n        ...\n\n    @property\n    def family(self):\n        ...\n\n    def render(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Part:\n    def __init__(self, family, text=\"x\"):\n        self.family = family\n        self.text = text\n\n    def render(self):\n        return self.text\nlb, lw, db, dw = Part(\"light\", \"LB\"), Part(\"light\", \"LW\"), Part(\"dark\", \"DB\"), Part(\"dark\", \"DW\")",
+    "assert same_family(lb) == \"light\" and same_family(lb, lw) == \"light\" and same_family(db, dw, Part(\"dark\")) == \"dark\"",
+    "try:\n    same_family(lb, dw)\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"mixed families: dark, light\"\ntry:\n    same_family(Part(\"b\"), Part(\"a\"), Part(\"c\"), Part(\"a\"))\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"mixed families: a, b, c\"",
+    "assert raises(ValueError, same_family) and raises(ValueError, same_family, lb, dw) and raises(ValueError, same_family, lb, lw, dw)",
+    "class NoFamily:\n    pass\nclass IntFamily:\n    family = 5\nclass NoneFamily:\n    family = None\nfor bad in (NoFamily(), IntFamily(), NoneFamily(), \"light\", 5, None):\n    assert raises(ValueError, same_family, bad), bad\n    assert raises(ValueError, same_family, lb, bad), bad",
+    "assert raises(ValueError, same_family, Part(\"\"), Part(\"x\")) is True",
+    "assert same_family(Part(\"\"), Part(\"\")) == \"\"",
+    "s = Screen(lb, lw)",
+    "assert s.family == \"light\" and s.render() == \"LW | LB\"",
+    "assert Screen(db, dw).render() == \"DW | DB\" and Screen(db, dw).family == \"dark\"",
+    "assert raises(ValueError, Screen, lb, dw) and raises(ValueError, Screen, db, lw)",
+    "assert raises(ValueError, Screen, NoFamily(), lw) and raises(ValueError, Screen, lb, NoFamily())",
+    "assert raises(AttributeError, setattr, s, \"family\", \"x\")",
+    "class Sepia(Part):\n    def __init__(self, text):\n        super().__init__(\"sepia\", text)",
+    "assert Screen(Sepia(\"b\"), Sepia(\"w\")).render() == \"w | b\" and same_family(Sepia(\"a\"), Sepia(\"b\")) == \"sepia\""
+  ],
+  "hints": [
+    "Collect the `family` of each part into a set while checking its type.",
+    "A set of size 1 is consistent; otherwise join the sorted names into the message.",
+    "Call `same_family` first thing in `Screen.__init__`."
+  ],
+  "solution": "def same_family(*parts):\n    if not parts:\n        raise ValueError(\"at least one part is required\")\n    found = set()\n    for part in parts:\n        family = getattr(part, \"family\", None)\n        if type(family) is not str:\n            raise ValueError(\"every part needs a string family\")\n        found.add(family)\n    if len(found) != 1:\n        raise ValueError(\"mixed families: \" + \", \".join(sorted(found)))\n    return found.pop()\n\n\nclass Screen:\n    def __init__(self, button, window):\n        self._family = same_family(button, window)\n        self._button = button\n        self._window = window\n\n    @property\n    def family(self):\n        return self._family\n\n    def render(self):\n        return self._window.render() + \" | \" + self._button.render()\n",
+  "explanation": "If you cannot avoid receiving parts from outside, check at the boundary. `same_family` collects the families into a **set**: one element means consistent, and the sorted set is exactly the information a developer needs in the error message. `Screen` calls it in its constructor, so an inconsistent screen can never exist, which is better than discovering the clash while rendering.\n\nA real abstract factory makes this check unnecessary for anything built from one factory; the guard is for the seams where parts arrive from several places. The trade-off: a string tag is simple but only as good as the discipline of setting it, whereas a factory that is the only way to get the parts makes the mismatch impossible by construction."
+}

@@ -1,0 +1,47 @@
+{
+  "title": "Abstract Factory: Light and Dark Widget Families",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/04-abstract-factory/README.md",
+  "description": "Build two factories that each make a matching button and window, and a screen builder that works with any factory.",
+  "related": [
+    {
+      "slug": "lld-notification-factory",
+      "why": "A single factory to compare with."
+    },
+    {
+      "slug": "lld-payment-adapters",
+      "why": "Also a family behind one contract."
+    }
+  ],
+  "statement": "An **abstract factory** makes a whole family of related objects, so they always match.\n\n`ThemeFactory` is abstract (`ThemeFactory()` raises `TypeError`) with two abstract methods: `make_button(label)` and `make_window(title)`. Both products have a `theme` attribute (the factory's theme name) and a `render()` method returning a string.\n\n| factory | theme | button renders as | window renders as |\n|---|---|---|---|\n| `LightFactory` | `\"light\"` | `[ label ]` | `+ title +` |\n| `DarkFactory` | `\"dark\"` | `< label >` | `# title #` |\n\n`build_screen(factory, title, label)` returns `window.render() + \" \" + button.render()` using **only** the factory it is given. `factory` must be a `ThemeFactory` and `title` and `label` non-empty strings, otherwise `ValueError`.\n\n**Examples**\n\n```python\nbuild_screen(LightFactory(), \"Home\", \"OK\")   # '+ Home + [ OK ]'\nbuild_screen(DarkFactory(), \"Home\", \"OK\")    # '# Home # < OK >'\n```",
+  "starter": "class ThemeFactory:\n    ...\n\n\nclass LightFactory(ThemeFactory):\n    ...\n\n\nclass DarkFactory(ThemeFactory):\n    ...\n\n\ndef build_screen(factory, title, label):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, ThemeFactory)",
+    "assert build_screen(LightFactory(), \"Home\", \"OK\") == \"+ Home + [ OK ]\"",
+    "assert build_screen(DarkFactory(), \"Home\", \"OK\") == \"# Home # < OK >\"",
+    "assert build_screen(DarkFactory(), \"A b\", \"Go on\") == \"# A b # < Go on >\"",
+    "lf, df = LightFactory(), DarkFactory()\nb, w = lf.make_button(\"x\"), lf.make_window(\"y\")",
+    "assert b.theme == \"light\" and w.theme == \"light\" and b.render() == \"[ x ]\" and w.render() == \"+ y +\"",
+    "b, w = df.make_button(\"x\"), df.make_window(\"y\")",
+    "assert b.theme == \"dark\" and w.theme == \"dark\" and b.render() == \"< x >\" and w.render() == \"# y #\"",
+    "assert lf.make_button(\"a\") is not lf.make_button(\"a\")",
+    "assert issubclass(LightFactory, ThemeFactory) and issubclass(DarkFactory, ThemeFactory)",
+    "class SepiaButton:\n    theme = \"sepia\"\n\n    def __init__(self, label):\n        self.label = label\n\n    def render(self):\n        return \"~\" + self.label + \"~\"\nclass SepiaWindow:\n    theme = \"sepia\"\n\n    def __init__(self, title):\n        self.title = title\n\n    def render(self):\n        return \"=\" + self.title + \"=\"\nclass SepiaFactory(ThemeFactory):\n    def make_button(self, label):\n        return SepiaButton(label)\n\n    def make_window(self, title):\n        return SepiaWindow(title)",
+    "assert build_screen(SepiaFactory(), \"T\", \"L\") == \"=T= ~L~\"",
+    "class Half(ThemeFactory):\n    def make_button(self, label):\n        return SepiaButton(label)",
+    "assert raises(TypeError, Half)",
+    "class Half2(ThemeFactory):\n    def make_window(self, title):\n        return SepiaWindow(title)",
+    "assert raises(TypeError, Half2)",
+    "for bad in (None, \"light\", LightFactory, object(), 5):\n    assert raises(ValueError, build_screen, bad, \"t\", \"l\"), bad\nfor bad in (\"\", None, 5, [\"a\"]):\n    assert raises(ValueError, build_screen, lf, bad, \"l\") and raises(ValueError, build_screen, lf, \"t\", bad), bad\nlog = []\nclass Spy(ThemeFactory):\n    def make_button(self, label):\n        log.append((\"button\", label))\n        return SepiaButton(label)\n\n    def make_window(self, title):\n        log.append((\"window\", title))\n        return SepiaWindow(title)\nbuild_screen(Spy(), \"T\", \"L\")",
+    "assert sorted(log) == [(\"button\", \"L\"), (\"window\", \"T\")]"
+  ],
+  "hints": [
+    "Use `ABC` with two abstract methods; each concrete factory returns its own product classes.",
+    "Products can share one small base class that renders `left + text + right`.",
+    "`build_screen` only calls `make_window` and `make_button` on the factory it receives."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\nclass ThemeFactory(ABC):\n    @abstractmethod\n    def make_button(self, label):\n        \"\"\"Return a button in this theme.\"\"\"\n\n    @abstractmethod\n    def make_window(self, title):\n        \"\"\"Return a window in this theme.\"\"\"\n\n\nclass _Widget:\n    theme = \"\"\n    left = \"\"\n    right = \"\"\n\n    def __init__(self, text):\n        self.text = text\n\n    def render(self):\n        return self.left + self.text + self.right\n\n\nclass _LightButton(_Widget):\n    theme, left, right = \"light\", \"[ \", \" ]\"\n\n\nclass _LightWindow(_Widget):\n    theme, left, right = \"light\", \"+ \", \" +\"\n\n\nclass _DarkButton(_Widget):\n    theme, left, right = \"dark\", \"< \", \" >\"\n\n\nclass _DarkWindow(_Widget):\n    theme, left, right = \"dark\", \"# \", \" #\"\n\n\nclass LightFactory(ThemeFactory):\n    def make_button(self, label):\n        return _LightButton(label)\n\n    def make_window(self, title):\n        return _LightWindow(title)\n\n\nclass DarkFactory(ThemeFactory):\n    def make_button(self, label):\n        return _DarkButton(label)\n\n    def make_window(self, title):\n        return _DarkWindow(title)\n\n\ndef build_screen(factory, title, label):\n    if not isinstance(factory, ThemeFactory):\n        raise ValueError(\"factory must be a ThemeFactory\")\n    for text in (title, label):\n        if type(text) is not str or not text:\n            raise ValueError(\"title and label must be non-empty strings\")\n    window = factory.make_window(title)\n    button = factory.make_button(label)\n    return window.render() + \" \" + button.render()\n",
+  "explanation": "The point of the pattern is in `build_screen`: it never names `Light` or `Dark`. It asks **one factory** for the window and the button, so they always come from the same family and cannot clash (no dark window with a light button). Switching theme means passing a different factory, not editing the screen code.\n\nThe `Sepia` family in the tests shows the benefit and the cost together: a new **family** is one new factory plus its products and touches nothing else, but a new **product type** (say `make_menu`) would force a change to every factory. That cost is the answer to \"when would you not use it?\"."
+}

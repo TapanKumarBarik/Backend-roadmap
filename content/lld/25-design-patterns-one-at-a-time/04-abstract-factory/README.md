@@ -741,7 +741,13 @@ If the family is chosen once at startup (e.g. one DB provider), register the con
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Abstract Factory: Light and Dark Widget Families](/practice/code/abstract-factory-themes/):** two factories that each make a matching button and window.
+- **[Abstract Factory: A Writer and Reader That Belong Together](/practice/code/abstract-factory-storage-family/):** a family whose parts share one backend.
+- **[Abstract Factory: Refuse to Mix Families](/practice/code/abstract-factory-family-guard/):** the guard that proves all parts come from one family.
+
+More practice on the same ideas:
 
 - **[Notification Channel Factory](/practice/code/lld-notification-factory/):** a single factory to start from.
 - **[Sender Registry (Factory)](/practice/code/sender-registry/):** the registry style of creation.
