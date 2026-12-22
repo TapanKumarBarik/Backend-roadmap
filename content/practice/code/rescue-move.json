@@ -1,0 +1,32 @@
+{
+  "title": "Behind Schedule: Pick the Rescue Move",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/21-lld-interview-playbook/README.md",
+  "description": "Given the plan, the current phase and the clock, say what to do: stay on track, wrap up, or use the rescue for that phase.",
+  "related": [
+    {
+      "slug": "interview-time-plan",
+      "why": "Builds the plan this problem reads."
+    },
+    {
+      "slug": "silent-stretches",
+      "why": "The other half of the dry run: finding the silence."
+    }
+  ],
+  "statement": "Write `rescue_move(plan, phase, now)`. `plan` is a list of `(name, start, end)` spans (as `time_plan` returns, `end` exclusive), `phase` is the name of the phase you are **currently working on**, and `now` is the elapsed minute count.\n\nReturn one of these strings, checking the rules **in this order**:\n\n1. If `now` is greater than the last phase's `end`: `\"out of time: recap\"`.\n2. If `now <= end` of the current phase: `\"on track\"`.\n3. If you are **1 or 2** minutes past that `end`: `\"wrap up <phase>\"` (for example `\"wrap up code\"`).\n4. Otherwise (3 or more minutes over): the rescue for that phase:\n   - `code`: `\"stub the rest and narrate the flow\"`\n   - `tradeoffs`: `\"name three simplifications and stop\"`\n   - any other phase: `\"write assumptions and move on\"`\n\nRaise `ValueError` if `plan` is not a non-empty list, `phase` is not in the plan, or `now` is not a non-negative `int` (`bool` is not an `int`).\n\n**Example**\n\n```python\nplan = [(\"clarify\", 0, 5), (\"code\", 5, 20)]\nrescue_move(plan, \"code\", 18)    # 'on track'\nrescue_move(plan, \"code\", 22)    # 'out of time: recap'\n```",
+  "starter": "def rescue_move(plan, phase, now):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nPLAN = [(\"clarify\", 0, 5), (\"entities\", 5, 10), (\"diagram\", 10, 20), (\"code\", 20, 35), (\"tradeoffs\", 35, 42), (\"buffer\", 42, 45)]\ndef part1():\n    assert rescue_move(PLAN, \"clarify\", 4) == \"on track\"\n    assert rescue_move(PLAN, \"clarify\", 5) == \"on track\"\n    assert rescue_move(PLAN, \"code\", 0) == \"on track\"\n    assert rescue_move(PLAN, \"code\", 35) == \"on track\"\n    assert rescue_move(PLAN, \"buffer\", 45) == \"on track\"\n    assert rescue_move([(\"only\", 0, 10)], \"only\", 10) == \"on track\"\n    return True\ndef part2():\n    assert rescue_move(PLAN, \"clarify\", 6) == \"wrap up clarify\"\n    assert rescue_move(PLAN, \"clarify\", 7) == \"wrap up clarify\"\n    assert rescue_move(PLAN, \"code\", 36) == \"wrap up code\"\n    assert rescue_move(PLAN, \"code\", 37) == \"wrap up code\"\n    assert rescue_move(PLAN, \"tradeoffs\", 44) == \"wrap up tradeoffs\"\n    return True\ndef part3():\n    assert rescue_move(PLAN, \"clarify\", 8) == \"write assumptions and move on\"\n    assert rescue_move(PLAN, \"entities\", 20) == \"write assumptions and move on\"\n    assert rescue_move(PLAN, \"diagram\", 33) == \"write assumptions and move on\"\n    assert rescue_move(PLAN, \"code\", 38) == \"stub the rest and narrate the flow\"\n    assert rescue_move(PLAN, \"code\", 45) == \"stub the rest and narrate the flow\"\n    assert rescue_move(PLAN, \"tradeoffs\", 45) == \"name three simplifications and stop\"\n    assert rescue_move(PLAN, \"tradeoffs\", 46) == \"out of time: recap\"\n    assert rescue_move(PLAN, \"clarify\", 46) == \"out of time: recap\"\n    assert rescue_move(PLAN, \"buffer\", 100) == \"out of time: recap\"\n    return True\ndef part4():\n    assert raises(ValueError, rescue_move, [], \"code\", 1) and raises(ValueError, rescue_move, None, \"code\", 1)\n    assert raises(ValueError, rescue_move, tuple(PLAN), \"code\", 1)\n    assert raises(ValueError, rescue_move, PLAN, \"nope\", 1) and raises(ValueError, rescue_move, PLAN, None, 1)\n    assert raises(ValueError, rescue_move, PLAN, \"code\", -1) and raises(ValueError, rescue_move, PLAN, \"code\", 1.5)\n    assert raises(ValueError, rescue_move, PLAN, \"code\", True) and raises(ValueError, rescue_move, PLAN, \"code\", \"3\")\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+  ],
+  "hints": [
+    "Build a `{name: end}` map; compare `now` with the last span's `end` first, then with the phase's own `end`.",
+    "Let `over = now - end`; `over <= 0` is on track, `1..2` is \"wrap up\", and anything bigger depends on the phase name."
+  ],
+  "solution": "def rescue_move(plan, phase, now):\n    if type(plan) is not list or not plan:\n        raise ValueError(\"plan must be a non-empty list\")\n    if type(now) is not int or now < 0:\n        raise ValueError(\"now must be a non-negative int\")\n    ends = {name: end for name, _, end in plan}\n    if phase not in ends:\n        raise ValueError(\"unknown phase\")\n    if now > plan[-1][2]:\n        return \"out of time: recap\"\n    over = now - ends[phase]\n    if over <= 0:\n        return \"on track\"\n    if over <= 2:\n        return \"wrap up \" + phase\n    if phase == \"code\":\n        return \"stub the rest and narrate the flow\"\n    if phase == \"tradeoffs\":\n        return \"name three simplifications and stop\"\n    return \"write assumptions and move on\"\n",
+  "explanation": "The rules are a small ladder, and **the order is the logic**. Running out of the whole interview beats everything, because no phase advice helps once the clock has passed the last phase: recap. Then being at or before the phase's end is simply on track. A one or two minute overrun is not an emergency, so the advice is to finish (\"wrap up\"); only three or more minutes over triggers the real rescue, and that depends on the phase: in `code` you protect time for trade-offs by stubbing the rest and narrating, in `tradeoffs` you stop at three named simplifications, and anywhere earlier you write the assumption down and move on rather than polishing.\n\nChecking `now` before `ends[phase]` also means a late `clarify` at minute 46 is \"out of time\", not \"write assumptions\", which is what a real interviewer would expect you to notice. The inputs are validated up front (an empty plan, an unknown phase or a `bool` clock all raise), so a typo cannot silently produce \"on track\"."
+}

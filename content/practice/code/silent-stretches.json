@@ -1,0 +1,32 @@
+{
+  "title": "The Dry Run: Find the Silent Stretches",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/21-lld-interview-playbook/README.md",
+  "description": "From the seconds at which you spoke, list every silence longer than a limit, including the start and the end of the run.",
+  "related": [
+    {
+      "slug": "rescue-move",
+      "why": "What to do when the clock is the problem rather than the silence."
+    },
+    {
+      "slug": "interview-time-plan",
+      "why": "The plan the recorded run is measured against."
+    }
+  ],
+  "statement": "The playbook's dry run says: record yourself and count silent stretches longer than 30 seconds. Write `silent_stretches(times, total, limit=30)`.\n\n- `times` is a `list` of the **seconds** at which you spoke, in non-decreasing order, each between `0` and `total` inclusive.\n- `total` is the length of the recording in seconds (a positive `int`).\n- `limit` is a positive `int` (default `30`).\n\nTreat the recording as the boundaries `0`, then every time in `times`, then `total`. Return the list of `(start, end)` pairs, in order, for every gap between two **consecutive** boundaries that is **strictly longer** than `limit` (a gap of exactly `limit` is fine). This includes the silence before you first spoke and the silence after you last spoke.\n\nRaise `ValueError` for bad input: `times` not a list, a value that is not an `int` (`bool` is not an `int`), out of range, or not in non-decreasing order; `total` or `limit` not a positive `int`.\n\n**Example**\n\n```python\nsilent_stretches([10, 50, 60, 200], 300)    # [(10, 50), (60, 200), (200, 300)]\nsilent_stretches([], 20)                    # []\n```",
+  "starter": "def silent_stretches(times, total, limit=30):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    assert silent_stretches([10, 50, 60, 200], 300) == [(10, 50), (60, 200), (200, 300)]\n    assert silent_stretches([], 20) == []\n    assert silent_stretches([], 31) == [(0, 31)]\n    assert silent_stretches([], 30) == []\n    assert silent_stretches([5, 10, 15, 20], 25) == []\n    assert silent_stretches([0, 300], 300) == [(0, 300)]\n    return True\ndef part2():\n    assert silent_stretches([40], 50) == [(0, 40)]\n    assert silent_stretches([10], 50) == [(10, 50)]\n    assert silent_stretches([30, 60], 90) == []\n    assert silent_stretches([31, 62], 93) == [(0, 31), (31, 62), (62, 93)]\n    assert silent_stretches([0, 0, 100], 100) == [(0, 100)]\n    assert silent_stretches([100, 100], 100) == [(0, 100)]\n    assert silent_stretches([10, 10, 10], 30) == []\n    return True\ndef part3():\n    assert silent_stretches([10, 50], 60, 5) == [(0, 10), (10, 50), (50, 60)]\n    assert silent_stretches([10, 50], 60, 10) == [(10, 50)]\n    assert silent_stretches([10, 50], 60, 40) == []\n    assert silent_stretches([10, 50], 60, 39) == [(10, 50)]\n    assert silent_stretches([20, 80, 90], 300, 60) == [(90, 300)]\n    assert silent_stretches([20, 80, 90], 300, 59) == [(20, 80), (90, 300)]\n    return True\ndef part4():\n    assert raises(ValueError, silent_stretches, (1, 2), 10) and raises(ValueError, silent_stretches, None, 10)\n    assert raises(ValueError, silent_stretches, [5, 3], 10) and raises(ValueError, silent_stretches, [-1], 10)\n    assert raises(ValueError, silent_stretches, [11], 10) and raises(ValueError, silent_stretches, [1.5], 10)\n    assert raises(ValueError, silent_stretches, [True], 10) and raises(ValueError, silent_stretches, [\"3\"], 10)\n    assert raises(ValueError, silent_stretches, [], 0) and raises(ValueError, silent_stretches, [], -5)\n    assert raises(ValueError, silent_stretches, [], 10.0) and raises(ValueError, silent_stretches, [], True)\n    assert raises(ValueError, silent_stretches, [], 10, 0) and raises(ValueError, silent_stretches, [], 10, -1)\n    assert raises(ValueError, silent_stretches, [], 10, 2.5) and raises(ValueError, silent_stretches, [], 10, True)\n    assert silent_stretches([10], 10) == [] and silent_stretches([0], 40) == [(0, 40)]\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+  ],
+  "hints": [
+    "Build `marks = [0] + times + [total]` and look at each consecutive pair.",
+    "Keep a pair only when `b - a > limit`; validate order and range while scanning `times`."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef silent_stretches(times, total, limit=30):\n    if not _whole(total) or total < 1 or not _whole(limit) or limit < 1:\n        raise ValueError(\"total and limit must be positive ints\")\n    if type(times) is not list:\n        raise ValueError(\"times must be a list\")\n    previous = 0\n    for t in times:\n        if not _whole(t) or t < previous or t > total:\n            raise ValueError(\"times must be ints in order, within the recording\")\n        previous = t\n    marks = [0] + times + [total]\n    return [(a, b) for a, b in zip(marks, marks[1:]) if b - a > limit]\n",
+  "explanation": "Turn the recording into **boundaries**: the start (`0`), every moment you spoke, and the end (`total`). Silence is then just the gap between two neighbouring boundaries, so one `zip(marks, marks[1:])` finds all of them, including the two easy-to-forget ones: the silence before your first word and the one after your last. Using `0` and `total` as sentinels removes both special cases.\n\nThe comparison is **strictly greater** than the limit, because the drill says \"longer than 30 seconds\": a 30-second pause is a normal thinking pause. Validation matters here for the same reason as in any log analysis: a time past the end of the recording, or one that goes backwards, would produce a negative gap that silently hides a real silence, so those raise instead."
+}

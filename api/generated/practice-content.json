@@ -178678,6 +178678,447 @@
     }
    ]
   },
+  "lld-interview-playbook": {
+   "title": "LLD: the interview playbook",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/21-lld-interview-playbook/README.md",
+   "description": "The 45-minute protocol: clarify, entities, hot method first, named simplifications, rescue moves and the timed dry run.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is an LLD interview graded on most?",
+     "options": [
+      {
+       "id": "a",
+       "text": "How you think and communicate while designing"
+      },
+      {
+       "id": "b",
+       "text": "Typing speed"
+      },
+      {
+       "id": "c",
+       "text": "The number of patterns used"
+      },
+      {
+       "id": "d",
+       "text": "Lines of code"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Silent coding scores as unknown."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How are 45 minutes split in the protocol?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Code 40, rest 5"
+      },
+      {
+       "id": "b",
+       "text": "Clarify 5, entities 5, diagram 10, code 15, trade-offs 7, buffer 3"
+      },
+      {
+       "id": "c",
+       "text": "Equal six parts"
+      },
+      {
+       "id": "d",
+       "text": "Diagram 30, code 15"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The core code gets the biggest share."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What do you do in the first five minutes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Write the core method"
+      },
+      {
+       "id": "b",
+       "text": "Pick a pattern"
+      },
+      {
+       "id": "c",
+       "text": "Clarify scope and write assumptions"
+      },
+      {
+       "id": "d",
+       "text": "Draw the final diagram"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Three assumptions and a nod."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why use half-open intervals `[start, end)` for bookings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Back-to-back bookings do not overlap"
+      },
+      {
+       "id": "b",
+       "text": "They are faster"
+      },
+      {
+       "id": "c",
+       "text": "They use less memory"
+      },
+      {
+       "id": "d",
+       "text": "Python requires them"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A closed range rejects 10-11 then 11-12."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where does the lock go in the meeting-room design?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In one global scheduler lock"
+      },
+      {
+       "id": "b",
+       "text": "In the Room, around check and insert"
+      },
+      {
+       "id": "c",
+       "text": "In the Booking record"
+      },
+      {
+       "id": "d",
+       "text": "Nowhere"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Different rooms never contend."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why must check and insert be one atomic step?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "It saves memory"
+      },
+      {
+       "id": "c",
+       "text": "Two threads could both pass the check"
+      },
+      {
+       "id": "d",
+       "text": "Python demands it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Check-then-act is the race."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is pattern bingo?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Naming patterns without a stated pain"
+      },
+      {
+       "id": "b",
+       "text": "A warm-up game"
+      },
+      {
+       "id": "c",
+       "text": "A test technique"
+      },
+      {
+       "id": "d",
+       "text": "A concurrency bug"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Say the problem first."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What should you write first in the code phase?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All getters and setters"
+      },
+      {
+       "id": "b",
+       "text": "Types, signatures, then the hot method"
+      },
+      {
+       "id": "c",
+       "text": "Every docstring"
+      },
+      {
+       "id": "d",
+       "text": "The README"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Boilerplate first wastes the clock."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "You are behind at minute 30. What first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Restart the design"
+      },
+      {
+       "id": "b",
+       "text": "Ask for more time"
+      },
+      {
+       "id": "c",
+       "text": "Write more getters"
+      },
+      {
+       "id": "d",
+       "text": "Stub the rest and narrate the flow"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Protect the time for trade-offs."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is a named simplification?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Saying what you skipped and what you would do instead"
+      },
+      {
+       "id": "b",
+       "text": "A bug you hide"
+      },
+      {
+       "id": "c",
+       "text": "A shorter variable name"
+      },
+      {
+       "id": "d",
+       "text": "An unfinished class"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It turns an omission into judgment."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "The interviewer adds a requirement at minute 30. Best response?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rewrite the classes"
+      },
+      {
+       "id": "b",
+       "text": "Name the seam and absorb it with a new Strategy"
+      },
+      {
+       "id": "c",
+       "text": "Refuse the change"
+      },
+      {
+       "id": "d",
+       "text": "Erase the board"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An extension point, not a rewrite."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "\"Why Strategy? An `if` is simpler.\" Best response?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Defend it harder"
+      },
+      {
+       "id": "b",
+       "text": "Drop it silently"
+      },
+      {
+       "id": "c",
+       "text": "Concede what is true and state the concrete pain"
+      },
+      {
+       "id": "d",
+       "text": "Change the subject"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "For one fixed rule an `if` wins."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "You spot a bug in your own code. What do you do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Say it right away and apply the smallest fix"
+      },
+      {
+       "id": "b",
+       "text": "Hide it"
+      },
+      {
+       "id": "c",
+       "text": "Hope nobody notices"
+      },
+      {
+       "id": "d",
+       "text": "Start over"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Self-correction is a positive signal."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How do you split a 60-minute round with largest remainders?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Round each share up"
+      },
+      {
+       "id": "b",
+       "text": "Floor each share, give spare minutes to the biggest fractions"
+      },
+      {
+       "id": "c",
+       "text": "Round each share to nearest"
+      },
+      {
+       "id": "d",
+       "text": "Give all spare minutes to code"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The total stays exact."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does a 60 to 90 minute machine-coding round change?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No diagram at all"
+      },
+      {
+       "id": "b",
+       "text": "No trade-offs"
+      },
+      {
+       "id": "c",
+       "text": "More time on working, runnable code and early tests"
+      },
+      {
+       "id": "d",
+       "text": "Only whiteboard work"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Compress phases 1 to 3."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What does the dry-run drill count in your recording?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Silent stretches longer than 30 seconds"
+      },
+      {
+       "id": "b",
+       "text": "Words per minute"
+      },
+      {
+       "id": "c",
+       "text": "Lines of code typed"
+      },
+      {
+       "id": "d",
+       "text": "Number of patterns named"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Silence is what the interviewer cannot grade."
+    }
+   ]
+  },
   "lld-library-management": {
    "title": "LLD: library management",
    "topic": "object-oriented-design",
@@ -321970,6 +322411,38 @@
    "solution": "def can_reach_zero(nums):\n    total = 0\n    for x in nums:\n        total ^= x\n    return total == 0\n",
    "explanation": "**The idea.** A move replaces `x` and `y` by `x ^ y`. The XOR of the whole list is `x ^ y ^ (the rest)` before the move and `(x ^ y) ^ (the rest)` after it: **the same**, because XOR is associative. A quantity that no move can change is an **invariant**. At the end the list has one item, so that item is the XOR of the original list, **whatever order the moves are made in**.\n\n**So the answer is yes exactly when the XOR of the list is 0.** One pass, one number of memory.\n\n**The search is hopeless.** Trying every pair, then every pair of the shorter list, and so on, visits as many different lists as there are ways to split the items into groups (each group's XOR being one item): the Bell numbers, 115,975 for 10 items and over 5 × 10¹³ for 20.\n\n**Checking it.** The tests compare with that search (remembering the lists already seen) for 400 random lists of up to 7 items, and use large lists with known XORs: 100,000 equal items (the XOR is 0 exactly when the count is even), and `1, 2, ..., n` (whose XOR is 0 when `n` leaves the remainder 3 when divided by 4).\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: searching, answering `True` for a one-item list that is not 0, and using a sum instead of XOR."
   },
+  "interview-time-plan": {
+   "title": "The 45-Minute Clock: Split Any Length into Whole Minutes",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/21-lld-interview-playbook/README.md",
+   "description": "Scale the six-phase interview plan to any length with whole minutes, using largest remainders so the phases always add up exactly.",
+   "related": [
+    {
+     "slug": "rescue-move",
+     "why": "Uses the plan you build here to decide what to do when behind."
+    },
+    {
+     "slug": "weighted-split-remainder",
+     "why": "The same largest-remainder idea for splitting money."
+    }
+   ],
+   "statement": "The playbook splits 45 minutes into six phases (clarify 5, entities 5, diagram 10, code 15, tradeoffs 7, buffer 3). Real rounds are 30, 60 or 90 minutes, so scale the plan and keep **whole minutes**.\n\nWrite `time_plan(total, weights)`:\n\n- `total` is the length in minutes (a positive `int`). `weights` is a non-empty `list` of `(name, weight)` tuples: `name` a non-empty `str`, unique; `weight` a positive `int`.\n- Each phase gets `total * weight / sum(weights)` minutes, rounded to whole minutes **by largest remainder**: give every phase the floor of its share, then hand the leftover minutes one each to the phases with the **largest fractional remainder**, ties going to the **earlier** phase.\n- Return `[(name, start, end), ...]` in the given order, contiguous from `0`; `end` is exclusive, so a phase of `n` minutes is `(name, s, s + n)`.\n- A phase that would get **0 minutes** is an error.\n\nRaise `ValueError` for any bad input (`bool` is not an `int`).\n\n**Example**\n\n```python\nPLAN = [(\"clarify\", 5), (\"entities\", 5), (\"diagram\", 10), (\"code\", 15), (\"tradeoffs\", 7), (\"buffer\", 3)]\ntime_plan(45, PLAN)[3]      # ('code', 20, 35)\ntime_plan(60, PLAN)[0]      # ('clarify', 0, 7)\n```",
+   "starter": "def time_plan(total, weights):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nPLAN = [(\"clarify\", 5), (\"entities\", 5), (\"diagram\", 10), (\"code\", 15), (\"tradeoffs\", 7), (\"buffer\", 3)]\ndef part1():\n    assert time_plan(45, PLAN) == [(\"clarify\", 0, 5), (\"entities\", 5, 10), (\"diagram\", 10, 20), (\"code\", 20, 35), (\"tradeoffs\", 35, 42), (\"buffer\", 42, 45)]\n    assert time_plan(90, PLAN) == [(\"clarify\", 0, 10), (\"entities\", 10, 20), (\"diagram\", 20, 40), (\"code\", 40, 70), (\"tradeoffs\", 70, 84), (\"buffer\", 84, 90)]\n    return True\ndef part2():\n    assert time_plan(60, PLAN) == [(\"clarify\", 0, 7), (\"entities\", 7, 14), (\"diagram\", 14, 27), (\"code\", 27, 47), (\"tradeoffs\", 47, 56), (\"buffer\", 56, 60)]\n    assert time_plan(30, PLAN) == [(\"clarify\", 0, 3), (\"entities\", 3, 6), (\"diagram\", 6, 13), (\"code\", 13, 23), (\"tradeoffs\", 23, 28), (\"buffer\", 28, 30)]\n    for total in (13, 31, 44, 46, 59, 61, 100, 119):\n        spans = time_plan(total, PLAN)\n        assert spans[0][1] == 0 and spans[-1][2] == total\n        assert all(spans[i][2] == spans[i + 1][1] for i in range(5))\n        assert all(e > s for _, s, e in spans)\n    return True\ndef part3():\n    assert time_plan(4, [(\"a\", 1), (\"b\", 1), (\"c\", 1)]) == [(\"a\", 0, 2), (\"b\", 2, 3), (\"c\", 3, 4)]\n    assert time_plan(5, [(\"a\", 1), (\"b\", 1), (\"c\", 1)]) == [(\"a\", 0, 2), (\"b\", 2, 4), (\"c\", 4, 5)]\n    assert time_plan(10, [(\"only\", 3)]) == [(\"only\", 0, 10)]\n    assert time_plan(7, [(\"x\", 2), (\"y\", 5)]) == [(\"x\", 0, 2), (\"y\", 2, 7)]\n    assert time_plan(10, [(\"x\", 1), (\"y\", 2)]) == [(\"x\", 0, 3), (\"y\", 3, 10)]\n    return True\ndef part4():\n    assert raises(ValueError, time_plan, 5, [(\"x\", 1), (\"y\", 100)])\n    assert raises(ValueError, time_plan, 0, PLAN) and raises(ValueError, time_plan, -45, PLAN)\n    assert raises(ValueError, time_plan, 5, PLAN) and raises(ValueError, time_plan, 7, PLAN)\n    assert raises(ValueError, time_plan, 45.0, PLAN) and raises(ValueError, time_plan, True, [(\"a\", 1)]) and raises(ValueError, time_plan, \"45\", PLAN)\n    assert raises(ValueError, time_plan, 45, []) and raises(ValueError, time_plan, 45, None) and raises(ValueError, time_plan, 45, tuple(PLAN))\n    assert raises(ValueError, time_plan, 45, [(\"a\", 1), (\"a\", 2)])\n    assert raises(ValueError, time_plan, 45, [(\"\", 1)]) and raises(ValueError, time_plan, 45, [(1, 1)])\n    assert raises(ValueError, time_plan, 45, [(\"a\", 0)]) and raises(ValueError, time_plan, 45, [(\"a\", -1)])\n    assert raises(ValueError, time_plan, 45, [(\"a\", 1.5)]) and raises(ValueError, time_plan, 45, [(\"a\", True)])\n    assert raises(ValueError, time_plan, 45, [[\"a\", 1]])\n    assert raises(ValueError, time_plan, 45, [(\"a\",)]) and raises(ValueError, time_plan, 45, [\"ab\"]) and raises(ValueError, time_plan, 45, [(\"a\", 1, 2)])\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Compute `total * weight // sum` for each phase and the remainder `total * weight % sum`; the minutes still unassigned equal `total - sum(floors)`.",
+    "Sort phase indexes by `(-remainder, index)` and give the first `left` of them one extra minute; then build the contiguous `(name, start, end)` spans."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef time_plan(total, weights):\n    if not _whole(total) or total < 1:\n        raise ValueError(\"total must be a positive int\")\n    if type(weights) is not list or not weights:\n        raise ValueError(\"weights must be a non-empty list\")\n    names = set()\n    for item in weights:\n        if type(item) is not tuple or len(item) != 2:\n            raise ValueError(\"each weight is (name, weight)\")\n        name, weight = item\n        if type(name) is not str or name == \"\" or name in names or not _whole(weight) or weight < 1:\n            raise ValueError(\"bad phase\")\n        names.add(name)\n    whole = sum(w for _, w in weights)\n    minutes = [total * w // whole for _, w in weights]\n    remainders = [total * w % whole for _, w in weights]\n    left = total - sum(minutes)\n    for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:left]:\n        minutes[i] += 1\n    if min(minutes) < 1:\n        raise ValueError(\"a phase would get no time\")\n    spans, start = [], 0\n    for (name, _), n in zip(weights, minutes):\n        spans.append((name, start, start + n))\n        start += n\n    return spans\n",
+   "explanation": "Rounding each phase on its own can leave the plan a minute short or long (`6.67 -> 7` three times in a row adds up to too much). **Largest remainder** avoids that: everyone gets the floor of their share, and the minutes that are left over go, one each, to the phases that lost the biggest fraction. The total is exact by construction, and ties go to the earlier phase so the answer is deterministic.\n\nThe remainders are compared as integers (`total * weight % sum(weights)`), never as floats, so there is no rounding noise. For 60 minutes the six ideal shares are 6.67, 6.67, 13.33, 20, 9.33 and 4: the floors add to 58, and the two leftover minutes go to the two phases with a `2/3` remainder, giving `7, 7, 13, 20, 9, 4`. A final check refuses a plan in which some phase would get no time at all, because \"phase 2 takes zero minutes\" is a plan nobody can follow."
+  },
   "inversion-count-in-an-array": {
    "title": "Inversion count in an array",
    "topic": "arrays-and-hashing",
@@ -339549,6 +340022,38 @@
    "solution": "def can_replicate(s, b):\n    counts = {}\n    for ch in s:\n        counts[ch] = counts.get(ch, 0) + 1\n    return all(c % b == 0 for c in counts.values())\n",
    "explanation": "**The idea.** Suppose the rearranged string is `t` written `b` times. Each letter then appears in it exactly `b` times as often as it does in `t`, so **every letter count of `s` is a multiple of `b`**. The other direction works too: if every count divides by `b`, let `t` hold each letter `count // b` times; writing `t` `b` times uses every letter of `s` exactly. So the answer is \"every count divides by `b`\", and the order of the letters never matters.\n\n**Length.** `len(s)` divides by `b` automatically: it is the sum of the counts, each a multiple of `b`. A `b` bigger than a count makes that count fail, so a `b` above the length is always `False`.\n\n**Checking it.** The tests compare the answer with trying every string `t` of the right length for all strings over `abc` of up to 5 letters and `b` from 1 to 4, and use long strings whose answers follow from the counts.\n\n**Complexity.** O(n) time to count, O(1) memory for 26 letters. Mistakes to avoid: checking only that the length divides by `b` (`\"abcabc\"` has length 6 and cannot be split into 3 equal copies), checking only that the number of different letters divides, and trying to build the arrangement."
   },
+  "rescue-move": {
+   "title": "Behind Schedule: Pick the Rescue Move",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/21-lld-interview-playbook/README.md",
+   "description": "Given the plan, the current phase and the clock, say what to do: stay on track, wrap up, or use the rescue for that phase.",
+   "related": [
+    {
+     "slug": "interview-time-plan",
+     "why": "Builds the plan this problem reads."
+    },
+    {
+     "slug": "silent-stretches",
+     "why": "The other half of the dry run: finding the silence."
+    }
+   ],
+   "statement": "Write `rescue_move(plan, phase, now)`. `plan` is a list of `(name, start, end)` spans (as `time_plan` returns, `end` exclusive), `phase` is the name of the phase you are **currently working on**, and `now` is the elapsed minute count.\n\nReturn one of these strings, checking the rules **in this order**:\n\n1. If `now` is greater than the last phase's `end`: `\"out of time: recap\"`.\n2. If `now <= end` of the current phase: `\"on track\"`.\n3. If you are **1 or 2** minutes past that `end`: `\"wrap up <phase>\"` (for example `\"wrap up code\"`).\n4. Otherwise (3 or more minutes over): the rescue for that phase:\n   - `code`: `\"stub the rest and narrate the flow\"`\n   - `tradeoffs`: `\"name three simplifications and stop\"`\n   - any other phase: `\"write assumptions and move on\"`\n\nRaise `ValueError` if `plan` is not a non-empty list, `phase` is not in the plan, or `now` is not a non-negative `int` (`bool` is not an `int`).\n\n**Example**\n\n```python\nplan = [(\"clarify\", 0, 5), (\"code\", 5, 20)]\nrescue_move(plan, \"code\", 18)    # 'on track'\nrescue_move(plan, \"code\", 22)    # 'out of time: recap'\n```",
+   "starter": "def rescue_move(plan, phase, now):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nPLAN = [(\"clarify\", 0, 5), (\"entities\", 5, 10), (\"diagram\", 10, 20), (\"code\", 20, 35), (\"tradeoffs\", 35, 42), (\"buffer\", 42, 45)]\ndef part1():\n    assert rescue_move(PLAN, \"clarify\", 4) == \"on track\"\n    assert rescue_move(PLAN, \"clarify\", 5) == \"on track\"\n    assert rescue_move(PLAN, \"code\", 0) == \"on track\"\n    assert rescue_move(PLAN, \"code\", 35) == \"on track\"\n    assert rescue_move(PLAN, \"buffer\", 45) == \"on track\"\n    assert rescue_move([(\"only\", 0, 10)], \"only\", 10) == \"on track\"\n    return True\ndef part2():\n    assert rescue_move(PLAN, \"clarify\", 6) == \"wrap up clarify\"\n    assert rescue_move(PLAN, \"clarify\", 7) == \"wrap up clarify\"\n    assert rescue_move(PLAN, \"code\", 36) == \"wrap up code\"\n    assert rescue_move(PLAN, \"code\", 37) == \"wrap up code\"\n    assert rescue_move(PLAN, \"tradeoffs\", 44) == \"wrap up tradeoffs\"\n    return True\ndef part3():\n    assert rescue_move(PLAN, \"clarify\", 8) == \"write assumptions and move on\"\n    assert rescue_move(PLAN, \"entities\", 20) == \"write assumptions and move on\"\n    assert rescue_move(PLAN, \"diagram\", 33) == \"write assumptions and move on\"\n    assert rescue_move(PLAN, \"code\", 38) == \"stub the rest and narrate the flow\"\n    assert rescue_move(PLAN, \"code\", 45) == \"stub the rest and narrate the flow\"\n    assert rescue_move(PLAN, \"tradeoffs\", 45) == \"name three simplifications and stop\"\n    assert rescue_move(PLAN, \"tradeoffs\", 46) == \"out of time: recap\"\n    assert rescue_move(PLAN, \"clarify\", 46) == \"out of time: recap\"\n    assert rescue_move(PLAN, \"buffer\", 100) == \"out of time: recap\"\n    return True\ndef part4():\n    assert raises(ValueError, rescue_move, [], \"code\", 1) and raises(ValueError, rescue_move, None, \"code\", 1)\n    assert raises(ValueError, rescue_move, tuple(PLAN), \"code\", 1)\n    assert raises(ValueError, rescue_move, PLAN, \"nope\", 1) and raises(ValueError, rescue_move, PLAN, None, 1)\n    assert raises(ValueError, rescue_move, PLAN, \"code\", -1) and raises(ValueError, rescue_move, PLAN, \"code\", 1.5)\n    assert raises(ValueError, rescue_move, PLAN, \"code\", True) and raises(ValueError, rescue_move, PLAN, \"code\", \"3\")\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Build a `{name: end}` map; compare `now` with the last span's `end` first, then with the phase's own `end`.",
+    "Let `over = now - end`; `over <= 0` is on track, `1..2` is \"wrap up\", and anything bigger depends on the phase name."
+   ],
+   "solution": "def rescue_move(plan, phase, now):\n    if type(plan) is not list or not plan:\n        raise ValueError(\"plan must be a non-empty list\")\n    if type(now) is not int or now < 0:\n        raise ValueError(\"now must be a non-negative int\")\n    ends = {name: end for name, _, end in plan}\n    if phase not in ends:\n        raise ValueError(\"unknown phase\")\n    if now > plan[-1][2]:\n        return \"out of time: recap\"\n    over = now - ends[phase]\n    if over <= 0:\n        return \"on track\"\n    if over <= 2:\n        return \"wrap up \" + phase\n    if phase == \"code\":\n        return \"stub the rest and narrate the flow\"\n    if phase == \"tradeoffs\":\n        return \"name three simplifications and stop\"\n    return \"write assumptions and move on\"\n",
+   "explanation": "The rules are a small ladder, and **the order is the logic**. Running out of the whole interview beats everything, because no phase advice helps once the clock has passed the last phase: recap. Then being at or before the phase's end is simply on track. A one or two minute overrun is not an emergency, so the advice is to finish (\"wrap up\"); only three or more minutes over triggers the real rescue, and that depends on the phase: in `code` you protect time for trade-offs by stubbing the rest and narrating, in `tradeoffs` you stop at three named simplifications, and anywhere earlier you write the assumption down and move on rather than polishing.\n\nChecking `now` before `ends[phase]` also means a late `clarify` at minute 46 is \"out of time\", not \"write assumptions\", which is what a real interviewer would expect you to notice. The inputs are validated up front (an empty plan, an unknown phase or a `bool` clock all raise), so a typo cannot silently produce \"on track\"."
+  },
   "retry-logging-decorators": {
    "title": "Retry and Logging Decorators",
    "topic": "python-fundamentals",
@@ -343296,6 +343801,38 @@
    ],
    "solution": "WITH steps(step, position) AS (\n  VALUES ('signup', 1), ('view_pricing', 2), ('start_trial', 3), ('purchase', 4)\n)\nSELECT s.step, COUNT(DISTINCT e.user_id) AS users\nFROM steps AS s\nLEFT JOIN events AS e ON e.name = s.step\nGROUP BY s.step, s.position\nORDER BY s.position;\n",
    "explanation": "**The idea.** The list of steps is not in the data as rows you can group, so the query **makes a table of them** with a `VALUES` list in a CTE, and `LEFT JOIN`s the events to it. Grouping by the step then gives a row for every step, even one with no events (the `COUNT` of nothing is 0), and the `position` column fixes the order of the funnel.\n\n**Why not just `GROUP BY name`.** That only returns the names that occur: a step nobody reached would be missing, and so would the information that conversion dropped to zero there.\n\n**Real funnels** also require that the steps happen *in order* for the same user (and often within a time window). This one counts each step on its own, which is the usual first view; the next step is conversion between consecutive steps."
+  },
+  "silent-stretches": {
+   "title": "The Dry Run: Find the Silent Stretches",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/21-lld-interview-playbook/README.md",
+   "description": "From the seconds at which you spoke, list every silence longer than a limit, including the start and the end of the run.",
+   "related": [
+    {
+     "slug": "rescue-move",
+     "why": "What to do when the clock is the problem rather than the silence."
+    },
+    {
+     "slug": "interview-time-plan",
+     "why": "The plan the recorded run is measured against."
+    }
+   ],
+   "statement": "The playbook's dry run says: record yourself and count silent stretches longer than 30 seconds. Write `silent_stretches(times, total, limit=30)`.\n\n- `times` is a `list` of the **seconds** at which you spoke, in non-decreasing order, each between `0` and `total` inclusive.\n- `total` is the length of the recording in seconds (a positive `int`).\n- `limit` is a positive `int` (default `30`).\n\nTreat the recording as the boundaries `0`, then every time in `times`, then `total`. Return the list of `(start, end)` pairs, in order, for every gap between two **consecutive** boundaries that is **strictly longer** than `limit` (a gap of exactly `limit` is fine). This includes the silence before you first spoke and the silence after you last spoke.\n\nRaise `ValueError` for bad input: `times` not a list, a value that is not an `int` (`bool` is not an `int`), out of range, or not in non-decreasing order; `total` or `limit` not a positive `int`.\n\n**Example**\n\n```python\nsilent_stretches([10, 50, 60, 200], 300)    # [(10, 50), (60, 200), (200, 300)]\nsilent_stretches([], 20)                    # []\n```",
+   "starter": "def silent_stretches(times, total, limit=30):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    assert silent_stretches([10, 50, 60, 200], 300) == [(10, 50), (60, 200), (200, 300)]\n    assert silent_stretches([], 20) == []\n    assert silent_stretches([], 31) == [(0, 31)]\n    assert silent_stretches([], 30) == []\n    assert silent_stretches([5, 10, 15, 20], 25) == []\n    assert silent_stretches([0, 300], 300) == [(0, 300)]\n    return True\ndef part2():\n    assert silent_stretches([40], 50) == [(0, 40)]\n    assert silent_stretches([10], 50) == [(10, 50)]\n    assert silent_stretches([30, 60], 90) == []\n    assert silent_stretches([31, 62], 93) == [(0, 31), (31, 62), (62, 93)]\n    assert silent_stretches([0, 0, 100], 100) == [(0, 100)]\n    assert silent_stretches([100, 100], 100) == [(0, 100)]\n    assert silent_stretches([10, 10, 10], 30) == []\n    return True\ndef part3():\n    assert silent_stretches([10, 50], 60, 5) == [(0, 10), (10, 50), (50, 60)]\n    assert silent_stretches([10, 50], 60, 10) == [(10, 50)]\n    assert silent_stretches([10, 50], 60, 40) == []\n    assert silent_stretches([10, 50], 60, 39) == [(10, 50)]\n    assert silent_stretches([20, 80, 90], 300, 60) == [(90, 300)]\n    assert silent_stretches([20, 80, 90], 300, 59) == [(20, 80), (90, 300)]\n    return True\ndef part4():\n    assert raises(ValueError, silent_stretches, (1, 2), 10) and raises(ValueError, silent_stretches, None, 10)\n    assert raises(ValueError, silent_stretches, [5, 3], 10) and raises(ValueError, silent_stretches, [-1], 10)\n    assert raises(ValueError, silent_stretches, [11], 10) and raises(ValueError, silent_stretches, [1.5], 10)\n    assert raises(ValueError, silent_stretches, [True], 10) and raises(ValueError, silent_stretches, [\"3\"], 10)\n    assert raises(ValueError, silent_stretches, [], 0) and raises(ValueError, silent_stretches, [], -5)\n    assert raises(ValueError, silent_stretches, [], 10.0) and raises(ValueError, silent_stretches, [], True)\n    assert raises(ValueError, silent_stretches, [], 10, 0) and raises(ValueError, silent_stretches, [], 10, -1)\n    assert raises(ValueError, silent_stretches, [], 10, 2.5) and raises(ValueError, silent_stretches, [], 10, True)\n    assert silent_stretches([10], 10) == [] and silent_stretches([0], 40) == [(0, 40)]\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Build `marks = [0] + times + [total]` and look at each consecutive pair.",
+    "Keep a pair only when `b - a > limit`; validate order and range while scanning `times`."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef silent_stretches(times, total, limit=30):\n    if not _whole(total) or total < 1 or not _whole(limit) or limit < 1:\n        raise ValueError(\"total and limit must be positive ints\")\n    if type(times) is not list:\n        raise ValueError(\"times must be a list\")\n    previous = 0\n    for t in times:\n        if not _whole(t) or t < previous or t > total:\n            raise ValueError(\"times must be ints in order, within the recording\")\n        previous = t\n    marks = [0] + times + [total]\n    return [(a, b) for a, b in zip(marks, marks[1:]) if b - a > limit]\n",
+   "explanation": "Turn the recording into **boundaries**: the start (`0`), every moment you spoke, and the end (`total`). Silence is then just the gap between two neighbouring boundaries, so one `zip(marks, marks[1:])` finds all of them, including the two easy-to-forget ones: the silence before your first word and the one after your last. Using `0` and `total` as sentinels removes both special cases.\n\nThe comparison is **strictly greater** than the limit, because the drill says \"longer than 30 seconds\": a 30-second pause is a normal thinking pause. Validation matters here for the same reason as in any log analysis: a time past the end of the recording, or one that goes backwards, would produce a negative gap that silently hides a real silence, so those raise instead."
   },
   "simple-reverse": {
    "title": "Simple Reverse",

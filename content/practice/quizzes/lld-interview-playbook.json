@@ -1,0 +1,441 @@
+{
+  "title": "LLD: the interview playbook",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/21-lld-interview-playbook/README.md",
+  "description": "The 45-minute protocol: clarify, entities, hot method first, named simplifications, rescue moves and the timed dry run.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an LLD interview graded on most?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How you think and communicate while designing"
+        },
+        {
+          "id": "b",
+          "text": "Typing speed"
+        },
+        {
+          "id": "c",
+          "text": "The number of patterns used"
+        },
+        {
+          "id": "d",
+          "text": "Lines of code"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Silent coding scores as unknown."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How are 45 minutes split in the protocol?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Code 40, rest 5"
+        },
+        {
+          "id": "b",
+          "text": "Clarify 5, entities 5, diagram 10, code 15, trade-offs 7, buffer 3"
+        },
+        {
+          "id": "c",
+          "text": "Equal six parts"
+        },
+        {
+          "id": "d",
+          "text": "Diagram 30, code 15"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The core code gets the biggest share."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What do you do in the first five minutes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Write the core method"
+        },
+        {
+          "id": "b",
+          "text": "Pick a pattern"
+        },
+        {
+          "id": "c",
+          "text": "Clarify scope and write assumptions"
+        },
+        {
+          "id": "d",
+          "text": "Draw the final diagram"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Three assumptions and a nod."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why use half-open intervals `[start, end)` for bookings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Back-to-back bookings do not overlap"
+        },
+        {
+          "id": "b",
+          "text": "They are faster"
+        },
+        {
+          "id": "c",
+          "text": "They use less memory"
+        },
+        {
+          "id": "d",
+          "text": "Python requires them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A closed range rejects 10-11 then 11-12."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where does the lock go in the meeting-room design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In one global scheduler lock"
+        },
+        {
+          "id": "b",
+          "text": "In the Room, around check and insert"
+        },
+        {
+          "id": "c",
+          "text": "In the Booking record"
+        },
+        {
+          "id": "d",
+          "text": "Nowhere"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Different rooms never contend."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must check and insert be one atomic step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It saves memory"
+        },
+        {
+          "id": "c",
+          "text": "Two threads could both pass the check"
+        },
+        {
+          "id": "d",
+          "text": "Python demands it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Check-then-act is the race."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is pattern bingo?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Naming patterns without a stated pain"
+        },
+        {
+          "id": "b",
+          "text": "A warm-up game"
+        },
+        {
+          "id": "c",
+          "text": "A test technique"
+        },
+        {
+          "id": "d",
+          "text": "A concurrency bug"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Say the problem first."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should you write first in the code phase?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All getters and setters"
+        },
+        {
+          "id": "b",
+          "text": "Types, signatures, then the hot method"
+        },
+        {
+          "id": "c",
+          "text": "Every docstring"
+        },
+        {
+          "id": "d",
+          "text": "The README"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Boilerplate first wastes the clock."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You are behind at minute 30. What first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Restart the design"
+        },
+        {
+          "id": "b",
+          "text": "Ask for more time"
+        },
+        {
+          "id": "c",
+          "text": "Write more getters"
+        },
+        {
+          "id": "d",
+          "text": "Stub the rest and narrate the flow"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Protect the time for trade-offs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a named simplification?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Saying what you skipped and what you would do instead"
+        },
+        {
+          "id": "b",
+          "text": "A bug you hide"
+        },
+        {
+          "id": "c",
+          "text": "A shorter variable name"
+        },
+        {
+          "id": "d",
+          "text": "An unfinished class"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It turns an omission into judgment."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The interviewer adds a requirement at minute 30. Best response?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rewrite the classes"
+        },
+        {
+          "id": "b",
+          "text": "Name the seam and absorb it with a new Strategy"
+        },
+        {
+          "id": "c",
+          "text": "Refuse the change"
+        },
+        {
+          "id": "d",
+          "text": "Erase the board"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An extension point, not a rewrite."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "\"Why Strategy? An `if` is simpler.\" Best response?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Defend it harder"
+        },
+        {
+          "id": "b",
+          "text": "Drop it silently"
+        },
+        {
+          "id": "c",
+          "text": "Concede what is true and state the concrete pain"
+        },
+        {
+          "id": "d",
+          "text": "Change the subject"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For one fixed rule an `if` wins."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You spot a bug in your own code. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Say it right away and apply the smallest fix"
+        },
+        {
+          "id": "b",
+          "text": "Hide it"
+        },
+        {
+          "id": "c",
+          "text": "Hope nobody notices"
+        },
+        {
+          "id": "d",
+          "text": "Start over"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Self-correction is a positive signal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you split a 60-minute round with largest remainders?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Round each share up"
+        },
+        {
+          "id": "b",
+          "text": "Floor each share, give spare minutes to the biggest fractions"
+        },
+        {
+          "id": "c",
+          "text": "Round each share to nearest"
+        },
+        {
+          "id": "d",
+          "text": "Give all spare minutes to code"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The total stays exact."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a 60 to 90 minute machine-coding round change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No diagram at all"
+        },
+        {
+          "id": "b",
+          "text": "No trade-offs"
+        },
+        {
+          "id": "c",
+          "text": "More time on working, runnable code and early tests"
+        },
+        {
+          "id": "d",
+          "text": "Only whiteboard work"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Compress phases 1 to 3."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the dry-run drill count in your recording?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Silent stretches longer than 30 seconds"
+        },
+        {
+          "id": "b",
+          "text": "Words per minute"
+        },
+        {
+          "id": "c",
+          "text": "Lines of code typed"
+        },
+        {
+          "id": "d",
+          "text": "Number of patterns named"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Silence is what the interviewer cannot grade."
+    }
+  ]
+}
