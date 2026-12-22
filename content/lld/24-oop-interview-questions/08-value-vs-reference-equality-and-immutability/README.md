@@ -1,14 +1,9 @@
-# Lesson 08: Value vs Reference, Equality and Immutability
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 8 of 11**
 
-> **Prerequisites:** [Static Members, Static Classes, and When Static Is a Smell](../07-static-members-and-static-classes/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.8 · Value vs Reference, Equality and Immutability
 
-> [!NOTE]
-> **In one line:** **Value types/equality** compare by content, **reference types** by identity unless overridden — and if you override `Equals` you must override `GetHashCode` (Python: `__eq__` and `__hash__`) so hashed collections still work.
-
-> [!TIP]
-> **The One Rule of Equality and Immutability:** Two objects that are equal **must** produce identical hash codes, and the state contributing to that hash code **must never mutate** while the object resides in a hash-based collection. If an object is mutable, using it as a dictionary key or set element invites silent data corruption and memory leaks.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.8 · 25 minutes** · Prerequisites: [24.7 · Static Members, Static Classes, and When Static Is a Smell](../07-static-members-and-static-classes/README.md).
 
 > [!sixty]
 > 1. **Reference equality** asks "same object?"; **value equality** asks "same contents?".
@@ -17,7 +12,22 @@
 > 4. A mutable hash key can get lost in a dict or set; make value objects immutable.
 > 5. A frozen dataclass (or C# record) gives you value equality, hashing and immutability.
 
----
+## Roadmap
+
+"Is `a == b` the same as `a is b`?" starts a chain: equality, hashing, dictionary keys and immutability. The failure you are being tested for is a **lost key**: an object changes after it went into a set and the set can no longer find it. The cure is a small immutable value object.
+
+After this lecture you will be able to:
+
+- say the difference between "same object" and "same contents"
+- override `__eq__` and `__hash__` together (and `Equals` with `GetHashCode` in C#)
+- explain why Python makes a class unhashable when you only define `__eq__`
+- show how a mutable hash key gets lost in a set
+- build a value object with a frozen dataclass or a C# record
+
+> [!key] **If two objects are equal, their hashes must be equal, and a hash key must not change.** Make value objects immutable.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Point` as a frozen value object and `Account` as an entity with an id, and mark how each is compared.
+
 
 ## A puzzle: the point that was equal to itself only
 
@@ -623,6 +633,10 @@ add(1); assert add(2) == [1, 2]
 
 ---
 
+## What you'd say in two minutes
+
+> "Reference equality asks whether it is the same object; value equality asks whether the contents match. If I override equality I must override the hash too, so equal objects hash the same: `__eq__` and `__hash__` in Python, `Equals` and `GetHashCode` in C#. If I only define `__eq__`, Python sets the hash to None and the object becomes unhashable. A mutable key can change after it enters a set and get lost, so I make value objects immutable with a frozen dataclass or a C# record."
+
 ## One-page cheat sheet
 
 ```text
@@ -638,7 +652,22 @@ Boxing: value type -> object (alloc!)
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can say the difference between "same object" and "same contents"
+> - I can override `__eq__` and `__hash__` together (and `Equals` with `GetHashCode` in C#)
+> - I can explain why Python makes a class unhashable when you only define `__eq__`
+> - I can show how a mutable hash key gets lost in a set
+> - I can build a value object with a frozen dataclass or a C# record
+
+## Go deeper on the site
+
+- [24.7 · Static Members, Static Classes, and When Static Is a Smell](../07-static-members-and-static-classes/README.md): the previous lecture
+- [24.9 · Coupling, Cohesion and SOLID as Interview Answers](../09-coupling-cohesion-and-solid-as-answers/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Structure Types (C# Reference)](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/struct)
 - [Microsoft Learn: Records (C# Reference)](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/records)
@@ -647,6 +676,7 @@ Boxing: value type -> object (alloc!)
 - [PEP 557: Data Classes](https://peps.python.org/pep-0557/)
 - [Python Common Gotchas: Mutable Default Arguments](https://docs.python-guide.org/writing/gotchas/#mutable-default-arguments)
 
----
 
-Previous: [Static Members, Static Classes, and When Static Is a Smell](../07-static-members-and-static-classes/README.md) · Next: [Coupling, Cohesion and SOLID as Interview Answers](../09-coupling-cohesion-and-solid-as-answers/README.md)
+## Next
+
+**[24.9 · Coupling, Cohesion and SOLID as Interview Answers](../09-coupling-cohesion-and-solid-as-answers/README.md)**: coupling, cohesion and SOLID as answers you can say out loud.

@@ -1,14 +1,9 @@
-# Lesson 10: Rapid Fire: the OOP Revision Sheet
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 10 of 11**
 
-> **Prerequisites:** [Lesson 09: Coupling, Cohesion and SOLID as Interview Answers](../09-coupling-cohesion-and-solid-as-answers/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.10 · Rapid Fire: the OOP Revision Sheet
 
-> [!NOTE]
-> **In one line:** A **rapid-fire revision sheet**: ~60 OOP questions grouped by domain — use it the night before, answering each in one or two sentences out loud.
-
-> [!TIP]
-> **The One Rule of Rapid-Fire OOP Revision:** In technical screenings and rapid-fire rounds, the difference between a pass and a rejection is **speed and conceptual precision**. Do not ramble with lengthy personal anecdotes; state the core definition in your first sentence, cite the underlying mechanism or trade-off in your second sentence, and provide an idiomatic language example in your third.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.10 · 30 minutes** · Prerequisites: [24.9 · Coupling, Cohesion and SOLID as Interview Answers](../09-coupling-cohesion-and-solid-as-answers/README.md).
 
 > [!sixty]
 > 1. Class attributes are looked up through the class hierarchy; an instance attribute shadows them.
@@ -17,7 +12,22 @@
 > 4. A mutable default argument is created once and shared across calls.
 > 5. Floats do not add exactly: compare with a tolerance or use integers/decimals.
 
----
+## Roadmap
+
+This is the sheet for the night before. About sixty short questions, grouped by theme, each meant to be answered out loud in one or two sentences. Use it as a drill: read the question, answer without looking, then check. The puzzle at the top shows why these short facts matter: one shared list or one float can wreck a program.
+
+After this lecture you will be able to:
+
+- answer the shortest OOP questions in one or two sentences
+- say what an instance attribute does to a class attribute of the same name
+- tell `isinstance` from `issubclass`
+- explain that assignment copies a reference, not the object
+- spot a mutable default argument and a float-comparison trap
+
+> [!key] **Short and exact beats long and vague.** One sentence, one example, then stop and wait for the follow-up.
+
+> [!tip] **Try it:** Cover the answers, say each one out loud, and mark the ones you hesitated on; do those again tomorrow.
+
 
 ## A puzzle: five lines that interviewers love
 
@@ -849,6 +859,10 @@ Set a 10-minute timer and answer five random questions from section 7 out loud, 
 
 ---
 
+## What you'd say in two minutes
+
+> "For a rapid-fire round I answer in one or two sentences and stop. Class attributes are shared and an instance attribute shadows them. `isinstance(child, Base)` is true and `issubclass(Base, Child)` is false. Assignment copies the reference, so `b = a` gives two names for one object. A mutable default argument is created once and shared across calls. Floats do not add exactly, so I compare with a tolerance or use integers or decimals."
+
 ## One-page cheat sheet
 
 ```text
@@ -864,7 +878,22 @@ SOLID        S O L I D  = smell -> fix
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can answer the shortest OOP questions in one or two sentences
+> - I can say what an instance attribute does to a class attribute of the same name
+> - I can tell `isinstance` from `issubclass`
+> - I can explain that assignment copies a reference, not the object
+> - I can spot a mutable default argument and a float-comparison trap
+
+## Go deeper on the site
+
+- [24.9 · Coupling, Cohesion and SOLID as Interview Answers](../09-coupling-cohesion-and-solid-as-answers/README.md): the previous lecture
+- [24.11 · Whiteboard Drills: Design a Class Hierarchy](../11-whiteboard-drills-design-a-class-hierarchy/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Object-Oriented Programming Fundamentals in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/tutorials/oop)
 - [Microsoft Learn: .NET Common Type System & Memory Management](https://learn.microsoft.com/en-us/dotnet/standard/base-types/common-type-system)
@@ -873,6 +902,7 @@ SOLID        S O L I D  = smell -> fix
 - [PEP 544: Protocols: Structural subtyping (static duck typing)](https://peps.python.org/pep-0544/)
 - [Martin Fowler: Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/)
 
----
 
-Previous: [Coupling, Cohesion and SOLID as Interview Answers](../09-coupling-cohesion-and-solid-as-answers/README.md) · Next: [Whiteboard Drills: Design a Class Hierarchy](../11-whiteboard-drills-design-a-class-hierarchy/README.md)
+## Next
+
+**[24.11 · Whiteboard Drills: Design a Class Hierarchy](../11-whiteboard-drills-design-a-class-hierarchy/README.md)**: design a small class hierarchy on a whiteboard, step by step.

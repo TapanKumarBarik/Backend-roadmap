@@ -1,14 +1,9 @@
-# Lesson 06: Access Modifiers, Properties and Encapsulation
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 6 of 11**
 
-> **Prerequisites:** [Inheritance, Composition and the Diamond Problem](../05-inheritance-composition-and-the-diamond-problem/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.6 · Access Modifiers, Properties and Encapsulation
 
-> [!NOTE]
-> **In one line:** Encapsulation is **hiding state behind the smallest useful surface** — access modifiers set who can see it, properties let you add validation later without breaking callers.
-
-> [!TIP]
-> **The One Rule of Encapsulation:** Encapsulation is not "making fields private and adding getters and setters." Encapsulation is the protection of **business invariants**. If a caller can bypass your validation or put an object into an invalid state at any point in its lifecycle, encapsulation is broken regardless of how many access modifiers you used.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.6 · 25 minutes** · Prerequisites: [24.5 · Inheritance, Composition and the Diamond Problem](../05-inheritance-composition-and-the-diamond-problem/README.md).
 
 > [!sixty]
 > 1. C# has real access levels: `private`, `protected`, `internal`, `public`. Python only has conventions.
@@ -17,7 +12,22 @@
 > 4. A public getter and setter for everything is not encapsulation.
 > 5. Guard invariants; hide the representation so you can change it later.
 
----
+## Roadmap
+
+Interviewers ask about `private` and `protected`, then about properties, and the real question underneath is **"does your object protect its own rules?"** C# enforces access levels; Python only has conventions, so you have to say that honestly. A property lets you add validation later without breaking callers.
+
+After this lecture you will be able to:
+
+- list the four C# access levels and what each allows
+- explain `_name` and `__name` in Python and why neither is real privacy
+- use a property to validate on write
+- explain why public getters and setters for everything are not encapsulation
+- hide the representation so you can change it later
+
+> [!key] **Encapsulation is protecting invariants, not hiding fields.** Use the smallest surface that lets callers do their job, and put validation behind a property.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `BankAccount` with `_balance` hidden and a `deposit()` that checks, then add a read-only `balance` property.
+
 
 ## A puzzle: the private pin that was not private
 
@@ -709,6 +719,10 @@ else: raise AssertionError
 
 ---
 
+## What you'd say in two minutes
+
+> "Encapsulation means hiding state behind the smallest useful surface so the object can protect its rules. C# has real access levels: private, protected, internal and public. Python only has conventions: a leading underscore means internal, and a double underscore is name-mangled but still reachable. A property looks like a field but runs code, so I validate on write and can change the storage later without breaking callers. Public getters and setters for every field is not encapsulation; it is a public field in disguise."
+
 ## One-page cheat sheet
 
 ```text
@@ -724,7 +738,22 @@ Tell, don't ask: expose behaviour, not data
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can list the four C# access levels and what each allows
+> - I can explain `_name` and `__name` in Python and why neither is real privacy
+> - I can use a property to validate on write
+> - I can explain why public getters and setters for everything are not encapsulation
+> - I can hide the representation so you can change it later
+
+## Go deeper on the site
+
+- [24.5 · Inheritance, Composition and the Diamond Problem](../05-inheritance-composition-and-the-diamond-problem/README.md): the previous lecture
+- [24.7 · Static Members, Static Classes, and When Static Is a Smell](../07-static-members-and-static-classes/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Access Modifiers (C# Programming Guide)](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/access-modifiers)
 - [Microsoft Learn: Properties and Auto-Implemented Properties](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/properties)
@@ -732,6 +761,7 @@ Tell, don't ask: expose behaviour, not data
 - [PEP 8: Style Guide for Python Code (Naming Conventions)](https://peps.python.org/pep-0008/#naming-conventions)
 - [Martin Fowler: Anemic Domain Model](https://martinfowler.com/bliki/AnemicDomainModel.html)
 
----
 
-Previous: [Inheritance, Composition and the Diamond Problem](../05-inheritance-composition-and-the-diamond-problem/README.md) · Next: [Static Members, Static Classes, and When Static Is a Smell](../07-static-members-and-static-classes/README.md)
+## Next
+
+**[24.7 · Static Members, Static Classes, and When Static Is a Smell](../07-static-members-and-static-classes/README.md)**: static members, and when static is a smell.

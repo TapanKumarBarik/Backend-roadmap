@@ -1,14 +1,9 @@
-# Lesson 02: Classes, Objects, Constructors and Object Lifetime
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 2 of 11**
 
-> **Prerequisites:** [Lesson 01: The Four Pillars, Answered Well](../01-the-four-pillars-answered-well/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.2 · Classes, Objects, Constructors and Object Lifetime
 
-> [!NOTE]
-> **In one line:** A **class** is the blueprint, an **object** is one instance with its own state; constructors establish valid state, and lifetime (GC, `Dispose`, `__del__`) decides when resources are released — not when memory is.
-
-> [!TIP]
-> **The One Rule of Object Lifetime:** Object construction is a strict two-phase contract: **allocation** reserves memory and establishes type identity, while **initialization** validates and binds state to enforce invariants before a reference escapes. Never leak references (`this` / `self`) before initialization finishes, and never delegate cleanup to non-deterministic garbage collector finalizers (`__del__` / `~Class()`)—always manage critical unmanaged resources deterministically using disposal scopes (`using` / `with`).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.2 · 25 minutes** · Prerequisites: [24.1 · The Four Pillars, Answered Well](../01-the-four-pillars-answered-well/README.md).
 
 > [!sixty]
 > 1. A **class** is the blueprint; an **object** is one instance with its own field values.
@@ -17,7 +12,22 @@
 > 4. Never call an overridable method or leak `self` from a constructor; use a factory for I/O.
 > 5. The garbage collector frees memory, not files or sockets: release those with `with` / `using`.
 
----
+## Roadmap
+
+Interviewers ask "what is the difference between a class and an object?" and then follow with constructors, `static`, copies and when memory is freed. The traps are all in the details: a list written in the class body is shared by every object, a constructor can leak a half-built object, and the garbage collector frees memory but not files.
+
+After this lecture you will be able to:
+
+- say what a class and an object are and show two objects with separate state
+- explain the two phases of construction and why the object must be valid before it escapes
+- spot the shared-list trap (a mutable class attribute) and fix it
+- explain why a constructor must not call an overridable method or do I/O
+- release files and sockets with `with` or `using`, and say why the garbage collector is not enough
+
+> [!key] **Make an object valid in its constructor, give each object its own state, and release real resources yourself.** The garbage collector only frees memory.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw one `Cart` class and two `Cart` objects, and mark which field each object owns.
+
 
 ## A puzzle: the cart everyone shared
 
@@ -809,6 +819,10 @@ assert order == ["new", "init", "new", "init"]  # __init__ still runs each call
 
 ---
 
+## What you'd say in two minutes
+
+> "A class is the blueprint and an object is one instance with its own field values. Construction has two steps, allocate and then initialize, and the object must be valid before anyone else can see it, so I do the checks in the constructor and I never call an overridable method from it. State per object goes on `self` in `__init__`; a list in the class body is shared by every object, which is a classic bug. The garbage collector frees memory but not files or sockets, so I release those with `with` in Python or `using` in C#."
+
 ## One-page cheat sheet
 
 ```text
@@ -823,7 +837,22 @@ Order (C#): field inits -> base ctor -> ctor body
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can say what a class and an object are and show two objects with separate state
+> - I can explain the two phases of construction and why the object must be valid before it escapes
+> - I can spot the shared-list trap (a mutable class attribute) and fix it
+> - I can explain why a constructor must not call an overridable method or do I/O
+> - I can release files and sockets with `with` or `using`, and say why the garbage collector is not enough
+
+## Go deeper on the site
+
+- [24.1 · The Four Pillars, Answered Well](../01-the-four-pillars-answered-well/README.md): the previous lecture
+- [24.3 · Abstract Class vs Interface](../03-abstract-class-vs-interface/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Constructors (C# Programming Guide)](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/constructors)
 - [Microsoft Learn: Static Constructors in C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/static-constructors)
@@ -831,6 +860,7 @@ Order (C#): field inits -> base ctor -> ctor body
 - [Python 3 Documentation: Data Model — Basic Customization (`__new__`, `__init__`, `__del__`)](https://docs.python.org/3/reference/datamodel.html#basic-customization)
 - [PEP 343: The "with" Statement](https://peps.python.org/pep-0343/)
 
----
 
-Previous: [The Four Pillars, Answered Well](../01-the-four-pillars-answered-well/README.md) · Next: [Abstract Class vs Interface](../03-abstract-class-vs-interface/README.md)
+## Next
+
+**[24.3 · Abstract Class vs Interface](../03-abstract-class-vs-interface/README.md)**: interface or abstract class, and how to answer without reciting keywords.

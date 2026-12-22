@@ -1,14 +1,9 @@
-# Lesson 01: The Four Pillars, Answered Well
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 1 of 11**
 
-> **Prerequisites:** [Track 24 Overview](../README.md) and basic knowledge of classes in Python or C#.  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.1 · The Four Pillars, Answered Well
 
-> [!NOTE]
-> **In one line:** Four pillars = **encapsulation** (guard state), **abstraction** (hide detail behind a contract), **inheritance** (reuse an is-a base), **polymorphism** (one call, many behaviours) — and the interviewer grades your *example*, not the definition.
-
-> [!TIP]
-> **The One Rule of the Four Pillars:** Encapsulation protects **invariants** (data safety), Abstraction hides **complexity** (interface design), Inheritance shares **mechanics** (code reuse), and Polymorphism enables **pluggability** (uniform substitution). Never mix up abstraction with encapsulation: encapsulation is a lock on a bank vault; abstraction is the keypad on the door.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.1 · 25 minutes** · Prerequisites: [Track 24 overview](../README.md) and the basics of a class in Python or C#.
 
 > [!sixty]
 > 1. **Encapsulation** protects invariants: no outside code can put the object in an illegal state. Private fields are the means, not the goal.
@@ -17,7 +12,22 @@
 > 4. **Polymorphism** is one call with many behaviours, so callers never branch on type.
 > 5. Answer in four beats: definition, one example, a trade-off, the likely follow-up.
 
----
+## Roadmap
+
+"What are the four pillars of OOP?" is the most common opening question in any OOP round, and the interviewer is not grading the definitions. They are grading whether you can give **one concrete example per pillar** and say what each one protects. This lecture builds one small payment pipeline and answers the question in four beats.
+
+After this lecture you will be able to:
+
+- name the four pillars and say what each one protects (invariants, complexity, reuse, pluggability)
+- tell abstraction from encapsulation without mixing them up
+- answer "is OOP possible without inheritance?" with a real example
+- replace an `if type == ...` ladder with polymorphism
+- say why a class with public getters and setters for everything is not encapsulated
+
+> [!key] **One example per pillar, then a trade-off.** Encapsulation guards invariants, abstraction hides the *how*, inheritance shares an is-a base, polymorphism lets callers stop branching on type.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `PaymentMethod` with three subclasses and point each pillar at one of its parts, then run the pipeline below.
+
 
 ## A puzzle: the list that changed the total
 
@@ -599,6 +609,10 @@ assert [p.pay(5) for p in (Card(), Upi())] == ["card 5", "upi 5"]   # no type br
 
 ---
 
+## What you'd say in two minutes
+
+> "There are four pillars. Encapsulation means an object protects its own rules, so a `BankAccount` only lets money out through a method that checks the balance. Abstraction is the small contract the caller sees, such as `pay(amount)`, with the how hidden. Inheritance reuses a stable is-a base like `PaymentMethod`, and I keep it shallow. Polymorphism means checkout loops over payments and calls `pay` without asking what kind each is. The one thing I would add is a trade-off: inheritance couples the child to the parent, so I prefer composition when the is-a is not exact."
+
 ## One-page cheat sheet
 
 ```text
@@ -613,13 +627,28 @@ Answer shape: definition -> 1 example -> trade-off -> follow-up
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can name the four pillars and say what each one protects (invariants, complexity, reuse, pluggability)
+> - I can tell abstraction from encapsulation without mixing them up
+> - I can answer "is OOP possible without inheritance?" with a real example
+> - I can replace an `if type == ...` ladder with polymorphism
+> - I can say why a class with public getters and setters for everything is not encapsulated
+
+## Go deeper on the site
+
+- [24.2 · Classes, Objects, Constructors and Object Lifetime](../02-classes-objects-constructors-and-lifetime/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Object-Oriented Programming in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/tutorials/oop)
 - [Microsoft Learn: Polymorphism in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/polymorphism)
 - [Python 3 Documentation: Classes and Data Model](https://docs.python.org/3/tutorial/classes.html)
 - [PEP 544: Protocols: Structural subtyping (static duck typing)](https://peps.python.org/pep-0544/)
 
----
 
-Track overview: [Track 24: OOP Interview Questions](../README.md) · Next: [Classes, Objects, Constructors and Object Lifetime](../02-classes-objects-constructors-and-lifetime/README.md)
+## Next
+
+**[24.2 · Classes, Objects, Constructors and Object Lifetime](../02-classes-objects-constructors-and-lifetime/README.md)**: what a class and an object really are, and what the constructor promises.

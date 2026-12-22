@@ -1,14 +1,9 @@
-# Lesson 04: Overloading, Overriding and Polymorphism
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 4 of 11**
 
-> **Prerequisites:** [Lesson 03: Abstract Class vs Interface](../03-abstract-class-vs-interface/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.4 · Overloading, Overriding and Polymorphism
 
-> [!NOTE]
-> **In one line:** **Overloading** = same name, different signature, resolved at *compile time*; **overriding** = subclass replaces a virtual method, resolved at *run time* through the object's real type.
-
-> [!TIP]
-> **The One Rule of Polymorphism:** **Overloading** is static compile-time polymorphism where the compiler selects a method based on static parameter types in the calling scope; **overriding** is dynamic runtime polymorphism where the runtime engine dispatches calls via an object's Virtual Method Table (vtable in C#) or Method Resolution Order (MRO in Python) based on the actual heap type. Never use method hiding (`new`) when polymorphic substitution is intended.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.4 · 25 minutes** · Prerequisites: [24.3 · Abstract Class vs Interface](../03-abstract-class-vs-interface/README.md).
 
 > [!sixty]
 > 1. **Overloading** = same name, different parameters, picked at compile time (C#). Python has no overloading: a later `def` replaces the earlier one.
@@ -17,7 +12,22 @@
 > 4. In C#, `virtual`/`override` is polymorphic; `new` hides the method and breaks substitution.
 > 5. Say it as: overloading chooses by argument types, overriding chooses by the object.
 
----
+## Roadmap
+
+The question "what is the difference between overloading and overriding?" separates people who memorized words from people who know when each choice is made. Overloading is picked from the **argument types**, usually at compile time. Overriding is picked from the **real object**, at run time. Python has no overloading at all, which is a favourite follow-up.
+
+After this lecture you will be able to:
+
+- say which choice is made at compile time and which at run time
+- explain why a later `def` replaces an earlier one in Python
+- get overload-like behaviour in Python with defaults, `*args` or `singledispatch`
+- explain `virtual`/`override` against `new` in C# and why `new` breaks substitution
+- give the one-line answer: overloading chooses by arguments, overriding chooses by the object
+
+> [!key] **Overloading picks by argument types; overriding picks by the object.** In C#, `new` hides a method and breaks substitution, so use `override`.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Shape.area()` overridden in `Circle` and `Rect`, then write the overloaded `Area(...)` calls next to it.
+
 
 ## A puzzle: the second `show` that ate the first
 
@@ -683,6 +693,10 @@ assert (show(1), show("a"), show(1.5)) == ("int", "str", "other")
 
 ---
 
+## What you'd say in two minutes
+
+> "Overloading means the same method name with different parameters, and the compiler chooses which one by the argument types, so it is compile time. Overriding means a subclass replaces a virtual method, and the choice is made at run time from the real type of the object. Python has no overloading because a later `def` replaces the earlier one, so I use default arguments, `*args` or `singledispatch`. In C# I use `virtual` and `override`; `new` only hides the method and breaks substitution."
+
 ## One-page cheat sheet
 
 ```text
@@ -697,7 +711,22 @@ Polymorphism = reference type X, behaviour of object type Y
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can say which choice is made at compile time and which at run time
+> - I can explain why a later `def` replaces an earlier one in Python
+> - I can get overload-like behaviour in Python with defaults, `*args` or `singledispatch`
+> - I can explain `virtual`/`override` against `new` in C# and why `new` breaks substitution
+> - I can give the one-line answer: overloading chooses by arguments, overriding chooses by the object
+
+## Go deeper on the site
+
+- [24.3 · Abstract Class vs Interface](../03-abstract-class-vs-interface/README.md): the previous lecture
+- [24.5 · Inheritance, Composition and the Diamond Problem](../05-inheritance-composition-and-the-diamond-problem/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Polymorphism in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/polymorphism)
 - [Microsoft Learn: Knowing When to Use Override and New Keywords](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/knowing-when-to-use-override-and-new-keywords)
@@ -705,6 +734,7 @@ Polymorphism = reference type X, behaviour of object type Y
 - [Python 3 Documentation: `functools.singledispatch`](https://docs.python.org/3/library/functools.html#functools.singledispatch)
 - [PEP 484: Type Hints - Overload Decorator](https://peps.python.org/pep-0484/#function-method-overloading)
 
----
 
-Previous: [Abstract Class vs Interface](../03-abstract-class-vs-interface/README.md) · Next: [Inheritance, Composition and the Diamond Problem](../05-inheritance-composition-and-the-diamond-problem/README.md)
+## Next
+
+**[24.5 · Inheritance, Composition and the Diamond Problem](../05-inheritance-composition-and-the-diamond-problem/README.md)**: composition against inheritance, and the diamond problem.

@@ -1,14 +1,9 @@
-# Lesson 11: Whiteboard Drills: Design a Class Hierarchy
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 11 of 11**
 
-> **Prerequisites:** [Lesson 10: Rapid Fire: the OOP Revision Sheet](../10-rapid-fire-oop-revision-sheet/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.11 · Whiteboard Drills: Design a Class Hierarchy
 
-> [!NOTE]
-> **In one line:** A whiteboard hierarchy drill follows one loop — **requirements → nouns → what varies → abstraction → one extension demo** — and the interviewer watches for composition over deep inheritance.
-
-> [!TIP]
-> **The One Rule of Whiteboard Class Hierarchy Design:** Never rush into drawing deep inheritance trees; model **nouns as entities**, **varying behaviors as pluggable strategies or interfaces**, and keep inheritance depth to **two levels or fewer**. If an interviewer introduces a new variation, it should be accommodated by adding a new class implementing an interface, never by modifying an existing class.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.11 · 30 minutes** · Prerequisites: [24.10 · Rapid Fire: the OOP Revision Sheet](../10-rapid-fire-oop-revision-sheet/README.md).
 
 > [!sixty]
 > 1. Start by naming nouns (entities) and verbs (responsibilities) from the prompt.
@@ -17,7 +12,22 @@
 > 4. Say your assumptions and what you will leave out before drawing.
 > 5. Finish with the hot method written out and one trade-off named.
 
----
+## Roadmap
+
+The last step of an OOP round is usually a prompt like "design a mixer with several channels" or "model a vehicle fleet". The interviewer watches your **process** more than your class names. This lecture gives you a loop you can repeat: requirements, nouns, what varies, abstraction, one extension demo, one trade-off.
+
+After this lecture you will be able to:
+
+- pull nouns and verbs out of a prompt and say your assumptions first
+- put the shared contract in a small abstract base and keep subclasses thin
+- let a manager object hold many parts that all answer the same call
+- show one extension (a new part) without editing existing code
+- write the hot method out and name one trade-off
+
+> [!key] **Requirements, nouns, what varies, abstraction, one extension demo.** Composition over deep inheritance, and say what you are leaving out.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Mixer` that has many `Channel` parts and add a new channel type without touching `Mixer`.
+
 
 ## A puzzle: a mixer that holds tracks and a base that cannot be built
 
@@ -794,6 +804,10 @@ assert round(total, 2) == 9.14
 
 ---
 
+## What you'd say in two minutes
+
+> "I start by saying my assumptions and what I will leave out. Then I pull out the nouns and verbs from the prompt. I put the shared contract in a small abstract base and keep the subclasses thin, and I use composition when a manager has many parts. I finish with one extension, adding a new part without editing the existing classes, write the hot method out in code, and name one trade-off, such as the cost of the extra abstraction."
+
 ## One-page cheat sheet
 
 ```text
@@ -808,7 +822,21 @@ Smells: type enums + switch | isinstance chains | god class | override that thro
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can pull nouns and verbs out of a prompt and say your assumptions first
+> - I can put the shared contract in a small abstract base and keep subclasses thin
+> - I can let a manager object hold many parts that all answer the same call
+> - I can show one extension (a new part) without editing existing code
+> - I can write the hot method out and name one trade-off
+
+## Go deeper on the site
+
+- [24.10 · Rapid Fire: the OOP Revision Sheet](../10-rapid-fire-oop-revision-sheet/README.md): the previous lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Object-Oriented Programming in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/tutorials/oop)
 - [Python Documentation: The Python Standard Library — Abstract Base Classes](https://docs.python.org/3/library/abc.html)
@@ -816,6 +844,7 @@ Smells: type enums + switch | isinstance chains | god class | override that thro
 - [Refactoring.Guru: Strategy Pattern](https://refactoring.guru/design-patterns/strategy)
 - [Robert C. Martin: The Liskov Substitution Principle](https://web.archive.org/web/20150906155800/http://www.objectmentor.com/resources/articles/lsp.pdf)
 
----
 
-Previous: [Rapid Fire: the OOP Revision Sheet](../10-rapid-fire-oop-revision-sheet/README.md) · Next: [Track 25: Design Patterns, One at a Time](../../25-design-patterns-one-at-a-time/README.md)
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

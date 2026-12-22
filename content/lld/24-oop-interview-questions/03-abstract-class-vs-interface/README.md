@@ -1,14 +1,9 @@
-# Lesson 03: Abstract Class vs Interface
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 3 of 11**
 
-> **Prerequisites:** [Lesson 01: The Four Pillars, Answered Well](../01-the-four-pillars-answered-well/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.3 · Abstract Class vs Interface
 
-> [!NOTE]
-> **In one line:** **Interface** = a capability contract ("can do"); **abstract class** = a partial implementation with shared state ("is a") — pick the interface unless subclasses genuinely share fields, constructors or a template algorithm.
-
-> [!TIP]
-> **The One Rule of Abstract Classes vs. Interfaces:** Use an **interface** to define a **capability or contract** (*"what an object can do"*, e.g., `IDisposable`, `IComparable`, `Iterable`); use an **abstract class** to define an **identity and reusable foundation** (*"what an object is"*, e.g., `Stream`, `DbConnection`, `Channel`), especially when subclasses must share mutable state, constructors, or template method algorithms.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.3 · 25 minutes** · Prerequisites: [24.2 · Classes, Objects, Constructors and Object Lifetime](../02-classes-objects-constructors-and-lifetime/README.md).
 
 > [!sixty]
 > 1. **Interface / Protocol** = a capability ("can do"): no state, no constructor, any number per class.
@@ -17,7 +12,22 @@
 > 4. Python checks `Protocol` by shape and `ABC` by inheritance; an ABC with a missing method cannot be instantiated.
 > 5. Do not answer with keywords: C# 8 added default interface methods, so say coupling and evolution.
 
----
+## Roadmap
+
+"Abstract class or interface?" sounds like a keyword question, but the interviewer wants a design reason. An interface says what something **can do**; an abstract class says what something **is** and shares real code. This lecture gives you a decision rule, the Python version (`Protocol` against `ABC`) and the C# version.
+
+After this lecture you will be able to:
+
+- state the difference between a capability contract and a partial implementation
+- choose between them with a rule you can say in one sentence
+- show that a Python `ABC` with a missing method cannot be created
+- explain `Protocol` as a check by shape, not by inheritance
+- mention C# default interface methods without turning the answer into trivia
+
+> [!key] **Prefer the interface.** Reach for an abstract class only when subclasses really share state, a constructor rule or a template algorithm.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Notifier` protocol next to a `Channel` abstract base and mark what is shared in one and promised in the other.
+
 
 ## A puzzle: the notifier that was never a Channel
 
@@ -551,6 +561,10 @@ else: raise AssertionError("abstract class instantiated")
 
 ---
 
+## What you'd say in two minutes
+
+> "An interface is a capability contract: it says what a class can do, has no state and a class can have many. An abstract class is a partial implementation: it shares fields, a constructor rule or a template method and a class can have only one in C#. I prefer the interface because it couples less, and I choose an abstract class only when subclasses truly share state or an algorithm. In Python I would use a `Protocol` when I only care about the shape, and an `ABC` when I want a missing method to fail at creation."
+
 ## One-page cheat sheet
 
 ```text
@@ -565,7 +579,22 @@ Interface evolution: adding a member breaks implementers (use default method)
 
 ---
 
-## 9. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can state the difference between a capability contract and a partial implementation
+> - I can choose between them with a rule you can say in one sentence
+> - I can show that a Python `ABC` with a missing method cannot be created
+> - I can explain `Protocol` as a check by shape, not by inheritance
+> - I can mention C# default interface methods without turning the answer into trivia
+
+## Go deeper on the site
+
+- [24.2 · Classes, Objects, Constructors and Object Lifetime](../02-classes-objects-constructors-and-lifetime/README.md): the previous lecture
+- [24.4 · Overloading, Overriding and Polymorphism](../04-overloading-overriding-and-polymorphism/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Abstract and Sealed Classes and Class Members](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/abstract-and-sealed-classes-and-class-members)
 - [Microsoft Learn: Interfaces - Define behavior for multiple types](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
@@ -573,6 +602,7 @@ Interface evolution: adding a member breaks implementers (use default method)
 - [Python 3 Documentation: abc — Abstract Base Classes](https://docs.python.org/3/library/abc.html)
 - [PEP 544: Protocols: Structural subtyping (static duck typing)](https://peps.python.org/pep-0544/)
 
----
 
-Previous: [Classes, Objects, Constructors and Object Lifetime](../02-classes-objects-constructors-and-lifetime/README.md) · Next: [Overloading, Overriding and Polymorphism](../04-overloading-overriding-and-polymorphism/README.md)
+## Next
+
+**[24.4 · Overloading, Overriding and Polymorphism](../04-overloading-overriding-and-polymorphism/README.md)**: how overloading and overriding differ and what polymorphism really dispatches on.

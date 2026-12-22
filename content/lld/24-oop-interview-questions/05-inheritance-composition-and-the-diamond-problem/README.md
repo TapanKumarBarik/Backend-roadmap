@@ -1,14 +1,9 @@
-# Lesson 05: Inheritance, Composition and the Diamond Problem
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 5 of 11**
 
-> **Prerequisites:** [Lesson 04: Overloading, Overriding and Polymorphism](../04-overloading-overriding-and-polymorphism/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.5 · Inheritance, Composition and the Diamond Problem
 
-> [!NOTE]
-> **In one line:** Prefer **composition** (has-a, swappable at runtime) over **inheritance** (is-a, locked at compile time) unless the subtype truly honours the base's contract; multiple inheritance gives you the **diamond**, which C# forbids for classes and Python resolves with the MRO.
-
-> [!TIP]
-> **The One Rule of Inheritance vs. Composition:** Inherit strictly when an authentic, immutable **is-a** relationship exists and you need to substitute subclasses polymorphically under a contract without modifying base behavior; otherwise, **compose**. Composition turns rigid compile-time coupling into dynamic runtime flexibility, completely eliminating fragile base classes and the diamond problem.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.5 · 25 minutes** · Prerequisites: [24.4 · Overloading, Overriding and Polymorphism](../04-overloading-overriding-and-polymorphism/README.md).
 
 > [!sixty]
 > 1. **Inheritance** is is-a reuse; it couples the child to every detail of the parent.
@@ -17,7 +12,22 @@
 > 4. The **diamond** (D from B and C, both from A) is solved in Python by the C3 MRO; C# avoids it by allowing one base class.
 > 5. Say it as: inherit for identity, compose for behaviour.
 
----
+## Roadmap
+
+"Composition over inheritance" is advice everybody repeats and few can defend. This lecture gives you the argument: inheritance locks a relationship at compile time and ties the child to every detail of the parent, while composition holds a part and can swap it at run time. It also covers the diamond that Python solves with C3 and C# avoids by allowing one base class.
+
+After this lecture you will be able to:
+
+- say when inheritance is right (a true, stable is-a) and when composition is better
+- turn a deep hierarchy into a part you hold and delegate to
+- draw the diamond and read the Python MRO
+- explain why C# allows one base class but many interfaces
+- finish the answer with "inherit for identity, compose for behaviour"
+
+> [!key] **Inherit for identity, compose for behaviour.** If the child cannot stand in for the parent, it is not an is-a.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Duck` that inherits `fly()`, then redraw it holding a `FlyBehaviour` and mark what you can swap.
+
 
 ## A puzzle: the diamond that called everyone once
 
@@ -722,6 +732,10 @@ assert [k.__name__ for k in D.__mro__] == ["D", "B", "C", "A", "object"]
 
 ---
 
+## What you'd say in two minutes
+
+> "Inheritance is an is-a relationship and it couples the child to the parent's details, so I use it only for a true and stable is-a with shared behaviour. Composition is has-a: I hold a part and delegate to it, and I can swap the part at run time. The diamond happens when a class inherits from two classes that share a base; Python resolves it with the C3 method resolution order and C# avoids it by allowing one base class. My short rule is inherit for identity, compose for behaviour."
+
 ## One-page cheat sheet
 
 ```text
@@ -736,7 +750,22 @@ Rule: "Favour composition over inheritance" (GoF)
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can say when inheritance is right (a true, stable is-a) and when composition is better
+> - I can turn a deep hierarchy into a part you hold and delegate to
+> - I can draw the diamond and read the Python MRO
+> - I can explain why C# allows one base class but many interfaces
+> - I can finish the answer with "inherit for identity, compose for behaviour"
+
+## Go deeper on the site
+
+- [24.4 · Overloading, Overriding and Polymorphism](../04-overloading-overriding-and-polymorphism/README.md): the previous lecture
+- [24.6 · Access Modifiers, Properties and Encapsulation](../06-access-modifiers-properties-and-encapsulation/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [The Python 2.3 Method Resolution Order (C3 Linearization Paper by Michele Simionato)](https://www.python.org/download/releases/2.3/mro/)
 - [Microsoft Learn: Inheritance in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/inheritance)
@@ -744,6 +773,7 @@ Rule: "Favour composition over inheritance" (GoF)
 - [Martin Fowler: Prefer Composition over Inheritance](https://martinfowler.com/)
 - [Refactoring.Guru: Replace Inheritance with Delegation](https://refactoring.guru/replace-inheritance-with-delegation)
 
----
 
-Previous: [Overloading, Overriding and Polymorphism](../04-overloading-overriding-and-polymorphism/README.md) · Next: [Access Modifiers, Properties and Encapsulation](../06-access-modifiers-properties-and-encapsulation/README.md)
+## Next
+
+**[24.6 · Access Modifiers, Properties and Encapsulation](../06-access-modifiers-properties-and-encapsulation/README.md)**: private, protected and properties, and what encapsulation really means.

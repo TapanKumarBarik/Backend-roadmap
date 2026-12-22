@@ -1,14 +1,9 @@
-# Lesson 07: Static Members, Static Classes, and When Static Is a Smell
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 7 of 11**
 
-> **Prerequisites:** [Access Modifiers, Properties and Encapsulation](../06-access-modifiers-properties-and-encapsulation/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.7 · Static Members, Static Classes, and When Static Is a Smell
 
-> [!NOTE]
-> **In one line:** `static` means **belongs to the type, not an instance** — good for stateless helpers and factories, bad for hidden global state that you cannot mock or reset between tests.
-
-> [!TIP]
-> **The One Rule of Static:** Static is reserved for **pure, stateless computation** or **immutable constants**. The moment a static member holds **mutable state** or performs **I/O** (network, disk, clock), it becomes a hidden global variable that destroys testability, violates Dependency Inversion, and causes concurrency race conditions.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.7 · 25 minutes** · Prerequisites: [24.6 · Access Modifiers, Properties and Encapsulation](../06-access-modifiers-properties-and-encapsulation/README.md).
 
 > [!sixty]
 > 1. A **static** member belongs to the class, not to any object; there is one copy.
@@ -17,7 +12,22 @@
 > 4. Assigning through an instance (`a.created = 99`) creates an instance attribute, it does not change the class one.
 > 5. Use static for pure helpers and constants; inject anything with behaviour you want to replace.
 
----
+## Roadmap
+
+`static` looks harmless until a test fails because another test changed a counter. The question "when is static a smell?" is about hidden global state. This lecture separates what is good for static (pure helpers, constants, factories) from what is not (shared mutable state you cannot reset or replace).
+
+After this lecture you will be able to:
+
+- say that a static member belongs to the type and there is one copy
+- tell `@staticmethod` from `@classmethod` in Python
+- explain why shared mutable static state breaks tests and threads
+- explain why `a.created = 99` creates an instance attribute and not a class one
+- move a static dependency behind an injected object
+
+> [!key] **Static is fine for pure helpers and constants and wrong for state you want to replace.** If you cannot reset it between tests, inject it.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Counter` with a static total and mark which two tests can now affect each other.
+
 
 ## A puzzle: the counter that counted subclasses too
 
@@ -643,6 +653,10 @@ assert Temp.boiling().v == 100
 
 ---
 
+## What you'd say in two minutes
+
+> "A static member belongs to the type, not to an object, so there is one copy. In Python a static method gets no self and a class method gets the class. Static is good for pure helpers, constants and factories. It becomes a smell when it holds mutable shared state, because that is a global in disguise: tests pollute each other and threads race. If behaviour needs to be replaced, I inject an object instead of calling a static method."
+
 ## One-page cheat sheet
 
 ```text
@@ -657,7 +671,22 @@ Use for: pure functions, extension methods, constants
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can say that a static member belongs to the type and there is one copy
+> - I can tell `@staticmethod` from `@classmethod` in Python
+> - I can explain why shared mutable static state breaks tests and threads
+> - I can explain why `a.created = 99` creates an instance attribute and not a class one
+> - I can move a static dependency behind an injected object
+
+## Go deeper on the site
+
+- [24.6 · Access Modifiers, Properties and Encapsulation](../06-access-modifiers-properties-and-encapsulation/README.md): the previous lecture
+- [24.8 · Value vs Reference, Equality and Immutability](../08-value-vs-reference-equality-and-immutability/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Microsoft Learn: Static Classes and Static Class Members](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/static-classes-and-static-class-members)
 - [Microsoft Learn: Extension Methods (C# Programming Guide)](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/extension-methods)
@@ -665,6 +694,7 @@ Use for: pure functions, extension methods, constants
 - [Mark Seemann: Static Cling (Dependency Injection in .NET)](https://blog.ploeh.dk/2014/08/07/why-dry-is-not-the-most-important-thing/)
 - [Martin Fowler: Eradicating Non-Determinism in Tests](https://martinfowler.com/articles/non-determinism.html)
 
----
 
-Previous: [Access Modifiers, Properties and Encapsulation](../06-access-modifiers-properties-and-encapsulation/README.md) · Next: [Value vs Reference, Equality and Immutability](../08-value-vs-reference-equality-and-immutability/README.md)
+## Next
+
+**[24.8 · Value vs Reference, Equality and Immutability](../08-value-vs-reference-equality-and-immutability/README.md)**: value against reference, equality and immutability.

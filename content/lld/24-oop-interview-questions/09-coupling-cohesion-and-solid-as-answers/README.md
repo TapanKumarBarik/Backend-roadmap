@@ -1,14 +1,9 @@
-# Lesson 09: Coupling, Cohesion and SOLID as Interview Answers
+> **Track:** [24 · OOP Interview Questions](../README.md) · **Part 9 of 11**
 
-> **Prerequisites:** [Value vs Reference, Equality and Immutability](../08-value-vs-reference-equality-and-immutability/README.md) and [Track 24 Overview](../README.md).  
-> **Estimated Reading Time:** 22 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 24.9 · Coupling, Cohesion and SOLID as Interview Answers
 
-> [!NOTE]
-> **In one line:** **High cohesion + low coupling** is the goal; **SOLID** is the five-part checklist for getting there — and every principle should be answerable as *smell → fix → example*.
-
-> [!TIP]
-> **The One Rule of Coupling, Cohesion, and SOLID:** Aim for **high cohesion** (code that changes for the same business reason stays together) and **low coupling** (modules interact through minimal, stable contracts). The five SOLID principles are not dogmatic laws; they are the concrete tactical patterns that produce high cohesion (SRP) and low coupling (OCP, LSP, ISP, DIP).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 24.9 · 25 minutes** · Prerequisites: [24.8 · Value vs Reference, Equality and Immutability](../08-value-vs-reference-equality-and-immutability/README.md).
 
 > [!sixty]
 > 1. **Coupling** = how much one class must know about another; aim low. **Cohesion** = how well a class's parts belong together; aim high.
@@ -17,7 +12,22 @@
 > 4. A class that builds its own dependency (`SmtpMailer()` inside) cannot be tested without the network.
 > 5. Answer each letter with a violation, the fix, and the trade-off.
 
----
+## Roadmap
+
+SOLID is easy to recite and hard to answer well. The version interviewers like is **smell, fix, trade-off** for each letter, with coupling and cohesion as the goal behind all five. This lecture gives you one small answer per letter, built around the same example so you can say it in a minute.
+
+After this lecture you will be able to:
+
+- define coupling and cohesion and say which way you want each to go
+- answer each SOLID letter as smell, fix and trade-off
+- show why a class that builds its own dependency cannot be tested
+- tell dependency inversion from dependency injection
+- say when not to apply a principle
+
+> [!key] **High cohesion and low coupling are the goal; SOLID is the checklist.** For each letter, give a violation, the fix and the cost.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw an `OrderService` that creates `SmtpMailer` itself, then redraw it receiving a `Mailer` and mark what became testable.
+
 
 ## A puzzle: the checkout that needed the network
 
@@ -929,6 +939,10 @@ assert m.out == [("a@x.com", "welcome")]
 
 ---
 
+## What you'd say in two minutes
+
+> "Coupling is how much one class must know about another and I want it low. Cohesion is how well a class's parts belong together and I want it high. For SOLID I answer each letter as smell, fix and trade-off. S: one reason to change. O: extend by adding code, not by editing. L: a subtype must stand in for its parent. I: small role interfaces. D: depend on an abstraction and inject it, so a class that builds its own mailer can now be tested with a fake. And I say when I would not bother, for a tiny script."
+
 ## One-page cheat sheet
 
 ```text
@@ -945,7 +959,22 @@ DRY / KISS / YAGNI: don't repeat knowledge, stay simple, don't build "just in ca
 
 ---
 
-## 8. Sources & Further Reading
+## Check yourself
+
+> [!check]
+> - I can define coupling and cohesion and say which way you want each to go
+> - I can answer each SOLID letter as smell, fix and trade-off
+> - I can show why a class that builds its own dependency cannot be tested
+> - I can tell dependency inversion from dependency injection
+> - I can say when not to apply a principle
+
+## Go deeper on the site
+
+- [24.8 · Value vs Reference, Equality and Immutability](../08-value-vs-reference-equality-and-immutability/README.md): the previous lecture
+- [24.10 · Rapid Fire: the OOP Revision Sheet](../10-rapid-fire-oop-revision-sheet/README.md): the next lecture
+- [Track 24 overview](../README.md)
+
+## Further reading
 
 - [Martin Fowler: Inversion of Control Containers and the Dependency Injection pattern](https://martinfowler.com/articles/injection.html)
 - [Robert C. Martin: Clean Architecture: A Craftsman's Guide to Software Structure and Design](https://www.oreilly.com/library/view/clean-architecture-a/9780134494272/)
@@ -953,6 +982,7 @@ DRY / KISS / YAGNI: don't repeat knowledge, stay simple, don't build "just in ca
 - [Microsoft Learn: Architectural Principles and Dependency Inversion in .NET](https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/architectural-principles#dependency-inversion)
 - [PEP 544: Protocols: Structural subtyping (static duck typing)](https://peps.python.org/pep-0544/)
 
----
 
-Previous: [Value vs Reference, Equality and Immutability](../08-value-vs-reference-equality-and-immutability/README.md) · Next: [Rapid Fire: the OOP Revision Sheet](../10-rapid-fire-oop-revision-sheet/README.md)
+## Next
+
+**[24.10 · Rapid Fire: the OOP Revision Sheet](../10-rapid-fire-oop-revision-sheet/README.md)**: sixty revision questions for the night before.
