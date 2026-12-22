@@ -1,0 +1,47 @@
+{
+  "title": "Abstract Class: A Channel With Shared State",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+  "description": "Write an abstract Channel that owns the shared rules and the sent counter, and two channels that only decide how a message is delivered.",
+  "related": [
+    {
+      "slug": "oop-abstract-report",
+      "why": "Also an abstract class with shared code."
+    },
+    {
+      "slug": "lld-report-template",
+      "why": "Also a fixed skeleton with steps for subclasses."
+    }
+  ],
+  "statement": "An abstract class is the right tool when the subclasses **share state or a fixed algorithm**. Build one.\n\n- `Channel(name)` is abstract (`abc.ABC`); `name` must be a non-empty string (after `strip()`), otherwise `ValueError`. `Channel(...)` itself cannot be created (`TypeError`). `name` is a read-only property.\n- `Channel` owns a counter `sent` (a read-only property, starts at 0).\n- `send(user, text)` is **not** abstract: `user` and `text` must be non-empty strings (after `strip()`), otherwise `ValueError`. It calls the abstract `_deliver(user, text)`, which returns the message that went on the wire. If `_deliver` succeeds, `sent` goes up by one and `send` returns that message. If `_deliver` raises, `sent` does **not** change and the exception propagates.\n- `Email()` is a `Channel` named `\"email\"`: `_deliver` returns `\"mail to <user>: <text>\"`.\n- `Sms()` is a `Channel` named `\"sms\"`: `_deliver` returns `\"sms to <user>: <text>\"`, but refuses a text longer than 10 characters with `ValueError`.\n\n**Examples**\n\n```python\ne = Email()\ne.send(\"ann\", \"hello\")     # 'mail to ann: hello'\ne.sent                     # 1\nSms().send(\"ann\", \"this text is too long\")   # ValueError, sent stays 0\n```",
+  "starter": "from abc import ABC, abstractmethod\n\n\nclass Channel(ABC):\n    def __init__(self, name):\n        ...\n\n    @property\n    def name(self):\n        ...\n\n    @property\n    def sent(self):\n        ...\n\n    def send(self, user, text):\n        ...\n\n    @abstractmethod\n    def _deliver(self, user, text):\n        ...\n\n\nclass Email(Channel):\n    def __init__(self):\n        ...\n\n    def _deliver(self, user, text):\n        ...\n\n\nclass Sms(Channel):\n    def __init__(self):\n        ...\n\n    def _deliver(self, user, text):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Channel, \"x\")",
+    "e, s = Email(), Sms()",
+    "assert isinstance(e, Channel) and isinstance(s, Channel)",
+    "assert e.name == \"email\" and s.name == \"sms\" and e.sent == 0 and s.sent == 0",
+    "assert e.send(\"ann\", \"hello\") == \"mail to ann: hello\" and e.sent == 1",
+    "assert e.send(\"bob\", \"again\") == \"mail to bob: again\" and e.sent == 2 and s.sent == 0",
+    "assert s.send(\"ann\", \"short\") == \"sms to ann: short\" and s.sent == 1 and e.sent == 2",
+    "assert s.send(\"ann\", \"0123456789\") == \"sms to ann: 0123456789\" and s.sent == 2",
+    "assert raises(ValueError, s.send, \"ann\", \"01234567890\") and s.sent == 2",
+    "assert raises(ValueError, e.send, \"\", \"hi\") and raises(ValueError, e.send, \"  \", \"hi\") and raises(ValueError, e.send, \"ann\", \"\") and raises(ValueError, e.send, \"ann\", \"   \") and raises(ValueError, e.send, None, \"hi\") and raises(ValueError, e.send, \"ann\", 5)",
+    "assert e.sent == 2",
+    "assert raises(AttributeError, setattr, e, 'sent', 9) and raises(AttributeError, setattr, e, 'name', 'x')",
+    "class Odd(Channel):\n    def __init__(self):\n        super().__init__(\"odd\")\n\n    def _deliver(self, user, text):\n        return \"odd:\" + text\no = Odd()",
+    "assert o.send(\"u\", \"t\") == \"odd:t\" and o.sent == 1",
+    "class Broken(Channel):\n    def __init__(self):\n        super().__init__(\"broken\")\n\n    def _deliver(self, user, text):\n        raise ConnectionError(\"down\")\nb = Broken()",
+    "assert raises(ConnectionError, b.send, \"u\", \"t\") and b.sent == 0",
+    "class Named(Channel):\n    def _deliver(self, user, text):\n        return text",
+    "assert raises(ValueError, Named, \"\") and raises(ValueError, Named, \"  \") and raises(ValueError, Named, 5) and Named(\"n\").name == \"n\""
+  ],
+  "hints": [
+    "`send` is a normal method in `Channel`; only `_deliver` is abstract.",
+    "Increase the counter after `self._deliver(...)` returns, so a failure is not counted.",
+    "Each subclass calls `super().__init__(\"its name\")`."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\ndef _text(value, label):\n    if type(value) is not str or not value.strip():\n        raise ValueError(f\"{label} must be a non-empty string\")\n\n\nclass Channel(ABC):\n    def __init__(self, name):\n        _text(name, \"name\")\n        self._name = name\n        self._sent = 0\n\n    @property\n    def name(self):\n        return self._name\n\n    @property\n    def sent(self):\n        return self._sent\n\n    def send(self, user, text):\n        _text(user, \"user\")\n        _text(text, \"text\")\n        wire = self._deliver(user, text)\n        self._sent += 1\n        return wire\n\n    @abstractmethod\n    def _deliver(self, user, text):\n        ...\n\n\nclass Email(Channel):\n    def __init__(self):\n        super().__init__(\"email\")\n\n    def _deliver(self, user, text):\n        return f\"mail to {user}: {text}\"\n\n\nclass Sms(Channel):\n    def __init__(self):\n        super().__init__(\"sms\")\n\n    def _deliver(self, user, text):\n        if len(text) > 10:\n            raise ValueError(\"an sms is at most 10 characters\")\n        return f\"sms to {user}: {text}\"\n",
+  "explanation": "This is the case for an **abstract class**: the subclasses really share something, the counter and the order \"check, deliver, count\". `send` is written once in `Channel`, and each subclass fills in only the one step that differs (`_deliver`). That is the Template Method idea, and it is also why the counter only goes up **after** `_deliver` returned: if delivery raises, the line that counts is never reached.\n\nAn interface (a protocol with just `send`) could not hold the counter or the checks; the abstract class can, because it can have state and a constructor."
+}

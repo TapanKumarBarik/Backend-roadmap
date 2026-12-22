@@ -1,0 +1,42 @@
+{
+  "title": "Interface: Capabilities Checked by Shape",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+  "description": "Write three tiny interfaces that any class satisfies just by having the method, and a function that lists what an object can do.",
+  "related": [
+    {
+      "slug": "python-solid-isp-role-protocols",
+      "why": "Also small role interfaces."
+    },
+    {
+      "slug": "gateway-contract-check",
+      "why": "Also checking that something meets a contract."
+    }
+  ],
+  "statement": "An interface says what something **can do**, and in Python it can be checked by **shape**: a class that has the method counts, even if it never inherited anything. Build three such interfaces.\n\n- `Flyer`, `Swimmer` and `Walker` are abstract classes (`abc.ABC`) that need `fly`, `swim` and `walk`. Use `__subclasshook__` so that `isinstance(obj, Flyer)` is `True` for **any** object whose class has a callable `fly` (found on the class or on one of its parents), and `False` otherwise. Nothing has to inherit from them.\n- `capabilities(obj)` returns the **sorted** list of the interface names that `obj` satisfies, such as `['Flyer', 'Swimmer']`.\n- `capabilities` of an object that can do nothing is `[]`.\n- An attribute named `fly` that is **not callable** (for example `fly = 3`) does not count.\n\n**Examples**\n\n```python\nclass Duck:\n    def fly(self): ...\n    def swim(self): ...\ncapabilities(Duck())    # ['Flyer', 'Swimmer']\ncapabilities(object())  # []\n```",
+  "starter": "from abc import ABC\n\n\nclass Flyer(ABC):\n    ...\n\n\nclass Swimmer(ABC):\n    ...\n\n\nclass Walker(ABC):\n    ...\n\n\ndef capabilities(obj):\n    ...\n",
+  "tests": [
+    "class Duck:\n    def fly(self):\n        return \"flap\"\n\n    def swim(self):\n        return \"paddle\"\nclass Fish:\n    def swim(self):\n        return \"glide\"\nclass Rock:\n    pass\nclass Dog:\n    def walk(self):\n        return \"trot\"\nclass Puppy(Dog):\n    pass\nclass Fake:\n    fly = 3\nclass Robot:\n    def fly(self):\n        return 1\n\n    def walk(self):\n        return 2\n\n    def swim(self):\n        return 3",
+    "assert capabilities(Duck()) == [\"Flyer\", \"Swimmer\"]",
+    "assert capabilities(Fish()) == [\"Swimmer\"]",
+    "assert capabilities(Rock()) == [] and capabilities(object()) == [] and capabilities(5) == []",
+    "assert capabilities(Dog()) == [\"Walker\"] and capabilities(Puppy()) == [\"Walker\"]",
+    "assert capabilities(Fake()) == []",
+    "assert capabilities(Robot()) == [\"Flyer\", \"Swimmer\", \"Walker\"]",
+    "assert isinstance(Duck(), Flyer) and isinstance(Duck(), Swimmer) and not isinstance(Duck(), Walker)",
+    "assert isinstance(Fish(), Swimmer) and not isinstance(Fish(), Flyer)",
+    "assert issubclass(Dog, Walker) and issubclass(Puppy, Walker) and not issubclass(Rock, Walker)",
+    "assert not isinstance(Fake(), Flyer)",
+    "class Explicit(Walker):\n    pass",
+    "assert isinstance(Explicit(), Walker)",
+    "assert capabilities(Explicit()) == [\"Walker\"]"
+  ],
+  "hints": [
+    "Look through `other.__mro__` for the name in each class's `__dict__`.",
+    "Return `True` when it is a callable, otherwise `NotImplemented`.",
+    "`capabilities` can loop over the three interfaces and keep the names where `isinstance` is true."
+  ],
+  "solution": "from abc import ABC\n\n\ndef _can(cls, name):\n    for klass in cls.__mro__:\n        if name in klass.__dict__:\n            return callable(klass.__dict__[name])\n    return False\n\n\nclass Flyer(ABC):\n    @classmethod\n    def __subclasshook__(cls, other):\n        if cls is Flyer:\n            return _can(other, \"fly\") or NotImplemented\n        return NotImplemented\n\n\nclass Swimmer(ABC):\n    @classmethod\n    def __subclasshook__(cls, other):\n        if cls is Swimmer:\n            return _can(other, \"swim\") or NotImplemented\n        return NotImplemented\n\n\nclass Walker(ABC):\n    @classmethod\n    def __subclasshook__(cls, other):\n        if cls is Walker:\n            return _can(other, \"walk\") or NotImplemented\n        return NotImplemented\n\n\ndef capabilities(obj):\n    found = []\n    for iface in (Flyer, Swimmer, Walker):\n        if isinstance(obj, iface):\n            found.append(iface.__name__)\n    return sorted(found)\n",
+  "explanation": "`__subclasshook__` is what `isinstance` and `issubclass` ask the abstract class. Returning `True` says \"yes, this class qualifies\"; returning `NotImplemented` says \"I have no opinion, use the normal inheritance rules\", which is how `Explicit(Walker)` still works.\n\n`_can` walks the **method resolution order** (`cls.__mro__`) so a method found on a parent counts (`Puppy` inherits `walk` from `Dog`), and checks `callable` so an attribute like `fly = 3` is not mistaken for a method. This is the Python version of a capability interface: the class never has to import or inherit it."
+}

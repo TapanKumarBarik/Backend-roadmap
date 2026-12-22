@@ -1,0 +1,44 @@
+{
+  "title": "Abstract Class: Adding a Default Method Safely",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+  "description": "Write an exporter contract that gains a new method with a default, so every existing exporter keeps working.",
+  "related": [
+    {
+      "slug": "oop-abstract-payment",
+      "why": "Also one contract with several implementations."
+    },
+    {
+      "slug": "lld-report-template",
+      "why": "Also shared code in a base class."
+    }
+  ],
+  "statement": "One real reason to pick an abstract class: you can **add a method with a default** later without breaking the classes that already implement the contract. Build it.\n\n- `Exporter` is abstract (`abc.ABC`) with one abstract method `export(rows)` that takes a list of rows (each row a list or tuple) and returns text. `Exporter()` cannot be created.\n- `Exporter.export_many(batches)` is **concrete**: it calls `self.export(batch)` for each batch in order and joins the results with the separator `\"\\n--\\n\"`. For an empty list of batches it returns `\"\"`.\n- `CsvExporter().export(rows)`: each row becomes the cells joined with `\",\"` (using `str`), the rows joined with `\"\\n\"`; no rows gives `\"\"`.\n- `JsonLinesExporter().export(rows)`: each row becomes `json.dumps(list(row))`, the rows joined with `\"\\n\"`; no rows gives `\"\"`.\n- A class that implements **only** `export` must get `export_many` for free, and `export_many` must use that class's own `export`.\n\n**Examples**\n\n```python\nCsvExporter().export([(1, \"a\"), (2, \"b\")])      # '1,a\\n2,b'\nJsonLinesExporter().export([(1, \"a\")])          # '[1, \"a\"]'\nCsvExporter().export_many([[(1,)], [(2,)]])     # '1\\n--\\n2'\n```",
+  "starter": "import json\nfrom abc import ABC, abstractmethod\n\n\nclass Exporter(ABC):\n    @abstractmethod\n    def export(self, rows):\n        ...\n\n    def export_many(self, batches):\n        ...\n\n\nclass CsvExporter(Exporter):\n    def export(self, rows):\n        ...\n\n\nclass JsonLinesExporter(Exporter):\n    def export(self, rows):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Exporter)",
+    "c, j = CsvExporter(), JsonLinesExporter()",
+    "assert isinstance(c, Exporter) and isinstance(j, Exporter)",
+    "assert c.export([(1, \"a\"), (2, \"b\")]) == \"1,a\\n2,b\" and c.export([]) == \"\" and c.export([[3]]) == \"3\"",
+    "assert j.export([(1, \"a\")]) == '[1, \"a\"]' and j.export([(1, \"a\"), [2, None]]) == '[1, \"a\"]\\n[2, null]' and j.export([]) == \"\"",
+    "assert c.export_many([[(1,)], [(2,)]]) == \"1\\n--\\n2\"",
+    "assert c.export_many([[(1,)]]) == \"1\" and c.export_many([]) == \"\"",
+    "assert j.export_many([[(1, \"a\")], [(2, \"b\")], []]) == '[1, \"a\"]\\n--\\n[2, \"b\"]\\n--\\n'",
+    "class Upper(Exporter):\n    def export(self, rows):\n        return \";\".join(str(r[0]).upper() for r in rows)\nu = Upper()",
+    "assert u.export_many([[(\"a\",), (\"b\",)], [(\"c\",)]]) == \"A;B\\n--\\nC\"",
+    "class Counting(Exporter):\n    def __init__(self):\n        self.calls = []\n\n    def export(self, rows):\n        self.calls.append(len(rows))\n        return \"x\" * len(rows)\nn = Counting()",
+    "assert n.export_many([[1], [1, 2], []]) == \"x\\n--\\nxx\\n--\\n\" and n.calls == [1, 2, 0]",
+    "class Odd(Exporter):\n    def export(self, rows):\n        return \"odd\"",
+    "assert Odd().export_many([[1], [2]]) == \"odd\\n--\\nodd\"",
+    "assert c.export([(\"x,y\", 1)]) == \"x,y,1\""
+  ],
+  "hints": [
+    "`export_many` is `\"\\n--\\n\".join(...)` over `self.export(batch)` for each batch.",
+    "Use `self.export`, not `CsvExporter.export`, so subclasses are respected.",
+    "A CSV row is `\",\".join(str(cell) for cell in row)`."
+  ],
+  "solution": "import json\nfrom abc import ABC, abstractmethod\n\n\nclass Exporter(ABC):\n    @abstractmethod\n    def export(self, rows):\n        ...\n\n    def export_many(self, batches):\n        return \"\\n--\\n\".join(self.export(batch) for batch in batches)\n\n\nclass CsvExporter(Exporter):\n    def export(self, rows):\n        return \"\\n\".join(\",\".join(str(cell) for cell in row) for row in rows)\n\n\nclass JsonLinesExporter(Exporter):\n    def export(self, rows):\n        return \"\\n\".join(json.dumps(list(row)) for row in rows)\n",
+  "explanation": "`export_many` lives in the base class and calls **`self.export`**, so any subclass, even one written before `export_many` existed (`Upper` and `Counting` in the tests), gets it for free and it uses that subclass's own `export`. Adding the default did not change a single existing class: that is *evolving a contract safely*.\n\nWith a pure interface in an older language you could not add a method without breaking every implementer; abstract classes (and, since C# 8, default interface methods) are the way out. `\"\\n--\\n\".join(...)` on an empty list gives `\"\"` without a special case."
+}

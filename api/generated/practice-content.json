@@ -357238,6 +357238,139 @@
    "solution": "def largest_modulus(A, B):\n    # A % M == B % M exactly when M divides A - B\n    return abs(A - B)\n",
    "explanation": "**The idea.** A and B leave the same remainder when divided by M exactly when M divides their difference: if A = q1·M + t and B = q2·M + t, then A - B = (q1 - q2)·M, and the other way round. The largest number that divides |A - B| is |A - B| itself, which is at least 1 because A ≠ B. In the notation of modular arithmetic, A ≡ B (mod M) means M | (A - B).\n\n**Complexity.** O(1).\n\n**Where it is used.** \"Same remainder means the difference is divisible\" is the step behind counting subarrays with a sum divisible by k (two prefix sums with the same remainder), checking whether two times fall on the same weekday (their day numbers differ by a multiple of 7), and the checksums of ISBNs and bank account numbers.\n\n**Mistakes to avoid.** Returning `A - B` without `abs`, which is negative when A < B. Searching for M with a loop: from the top it can take a billion steps, and from the bottom it finds the smallest M, not the largest. Forgetting that M = 1 always works, which is why the answer is never smaller than 1."
   },
+  "abstract-capabilities-by-shape": {
+   "title": "Interface: Capabilities Checked by Shape",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+   "description": "Write three tiny interfaces that any class satisfies just by having the method, and a function that lists what an object can do.",
+   "related": [
+    {
+     "slug": "python-solid-isp-role-protocols",
+     "why": "Also small role interfaces."
+    },
+    {
+     "slug": "gateway-contract-check",
+     "why": "Also checking that something meets a contract."
+    }
+   ],
+   "statement": "An interface says what something **can do**, and in Python it can be checked by **shape**: a class that has the method counts, even if it never inherited anything. Build three such interfaces.\n\n- `Flyer`, `Swimmer` and `Walker` are abstract classes (`abc.ABC`) that need `fly`, `swim` and `walk`. Use `__subclasshook__` so that `isinstance(obj, Flyer)` is `True` for **any** object whose class has a callable `fly` (found on the class or on one of its parents), and `False` otherwise. Nothing has to inherit from them.\n- `capabilities(obj)` returns the **sorted** list of the interface names that `obj` satisfies, such as `['Flyer', 'Swimmer']`.\n- `capabilities` of an object that can do nothing is `[]`.\n- An attribute named `fly` that is **not callable** (for example `fly = 3`) does not count.\n\n**Examples**\n\n```python\nclass Duck:\n    def fly(self): ...\n    def swim(self): ...\ncapabilities(Duck())    # ['Flyer', 'Swimmer']\ncapabilities(object())  # []\n```",
+   "starter": "from abc import ABC\n\n\nclass Flyer(ABC):\n    ...\n\n\nclass Swimmer(ABC):\n    ...\n\n\nclass Walker(ABC):\n    ...\n\n\ndef capabilities(obj):\n    ...\n",
+   "tests": [
+    "class Duck:\n    def fly(self):\n        return \"flap\"\n\n    def swim(self):\n        return \"paddle\"\nclass Fish:\n    def swim(self):\n        return \"glide\"\nclass Rock:\n    pass\nclass Dog:\n    def walk(self):\n        return \"trot\"\nclass Puppy(Dog):\n    pass\nclass Fake:\n    fly = 3\nclass Robot:\n    def fly(self):\n        return 1\n\n    def walk(self):\n        return 2\n\n    def swim(self):\n        return 3",
+    "assert capabilities(Duck()) == [\"Flyer\", \"Swimmer\"]",
+    "assert capabilities(Fish()) == [\"Swimmer\"]",
+    "assert capabilities(Rock()) == [] and capabilities(object()) == [] and capabilities(5) == []",
+    "assert capabilities(Dog()) == [\"Walker\"] and capabilities(Puppy()) == [\"Walker\"]",
+    "assert capabilities(Fake()) == []",
+    "assert capabilities(Robot()) == [\"Flyer\", \"Swimmer\", \"Walker\"]",
+    "assert isinstance(Duck(), Flyer) and isinstance(Duck(), Swimmer) and not isinstance(Duck(), Walker)",
+    "assert isinstance(Fish(), Swimmer) and not isinstance(Fish(), Flyer)",
+    "assert issubclass(Dog, Walker) and issubclass(Puppy, Walker) and not issubclass(Rock, Walker)",
+    "assert not isinstance(Fake(), Flyer)",
+    "class Explicit(Walker):\n    pass",
+    "assert isinstance(Explicit(), Walker)",
+    "assert capabilities(Explicit()) == [\"Walker\"]"
+   ],
+   "hints": [
+    "Look through `other.__mro__` for the name in each class's `__dict__`.",
+    "Return `True` when it is a callable, otherwise `NotImplemented`.",
+    "`capabilities` can loop over the three interfaces and keep the names where `isinstance` is true."
+   ],
+   "solution": "from abc import ABC\n\n\ndef _can(cls, name):\n    for klass in cls.__mro__:\n        if name in klass.__dict__:\n            return callable(klass.__dict__[name])\n    return False\n\n\nclass Flyer(ABC):\n    @classmethod\n    def __subclasshook__(cls, other):\n        if cls is Flyer:\n            return _can(other, \"fly\") or NotImplemented\n        return NotImplemented\n\n\nclass Swimmer(ABC):\n    @classmethod\n    def __subclasshook__(cls, other):\n        if cls is Swimmer:\n            return _can(other, \"swim\") or NotImplemented\n        return NotImplemented\n\n\nclass Walker(ABC):\n    @classmethod\n    def __subclasshook__(cls, other):\n        if cls is Walker:\n            return _can(other, \"walk\") or NotImplemented\n        return NotImplemented\n\n\ndef capabilities(obj):\n    found = []\n    for iface in (Flyer, Swimmer, Walker):\n        if isinstance(obj, iface):\n            found.append(iface.__name__)\n    return sorted(found)\n",
+   "explanation": "`__subclasshook__` is what `isinstance` and `issubclass` ask the abstract class. Returning `True` says \"yes, this class qualifies\"; returning `NotImplemented` says \"I have no opinion, use the normal inheritance rules\", which is how `Explicit(Walker)` still works.\n\n`_can` walks the **method resolution order** (`cls.__mro__`) so a method found on a parent counts (`Puppy` inherits `walk` from `Dog`), and checks `callable` so an attribute like `fly = 3` is not mistaken for a method. This is the Python version of a capability interface: the class never has to import or inherit it."
+  },
+  "abstract-channel-template": {
+   "title": "Abstract Class: A Channel With Shared State",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+   "description": "Write an abstract Channel that owns the shared rules and the sent counter, and two channels that only decide how a message is delivered.",
+   "related": [
+    {
+     "slug": "oop-abstract-report",
+     "why": "Also an abstract class with shared code."
+    },
+    {
+     "slug": "lld-report-template",
+     "why": "Also a fixed skeleton with steps for subclasses."
+    }
+   ],
+   "statement": "An abstract class is the right tool when the subclasses **share state or a fixed algorithm**. Build one.\n\n- `Channel(name)` is abstract (`abc.ABC`); `name` must be a non-empty string (after `strip()`), otherwise `ValueError`. `Channel(...)` itself cannot be created (`TypeError`). `name` is a read-only property.\n- `Channel` owns a counter `sent` (a read-only property, starts at 0).\n- `send(user, text)` is **not** abstract: `user` and `text` must be non-empty strings (after `strip()`), otherwise `ValueError`. It calls the abstract `_deliver(user, text)`, which returns the message that went on the wire. If `_deliver` succeeds, `sent` goes up by one and `send` returns that message. If `_deliver` raises, `sent` does **not** change and the exception propagates.\n- `Email()` is a `Channel` named `\"email\"`: `_deliver` returns `\"mail to <user>: <text>\"`.\n- `Sms()` is a `Channel` named `\"sms\"`: `_deliver` returns `\"sms to <user>: <text>\"`, but refuses a text longer than 10 characters with `ValueError`.\n\n**Examples**\n\n```python\ne = Email()\ne.send(\"ann\", \"hello\")     # 'mail to ann: hello'\ne.sent                     # 1\nSms().send(\"ann\", \"this text is too long\")   # ValueError, sent stays 0\n```",
+   "starter": "from abc import ABC, abstractmethod\n\n\nclass Channel(ABC):\n    def __init__(self, name):\n        ...\n\n    @property\n    def name(self):\n        ...\n\n    @property\n    def sent(self):\n        ...\n\n    def send(self, user, text):\n        ...\n\n    @abstractmethod\n    def _deliver(self, user, text):\n        ...\n\n\nclass Email(Channel):\n    def __init__(self):\n        ...\n\n    def _deliver(self, user, text):\n        ...\n\n\nclass Sms(Channel):\n    def __init__(self):\n        ...\n\n    def _deliver(self, user, text):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Channel, \"x\")",
+    "e, s = Email(), Sms()",
+    "assert isinstance(e, Channel) and isinstance(s, Channel)",
+    "assert e.name == \"email\" and s.name == \"sms\" and e.sent == 0 and s.sent == 0",
+    "assert e.send(\"ann\", \"hello\") == \"mail to ann: hello\" and e.sent == 1",
+    "assert e.send(\"bob\", \"again\") == \"mail to bob: again\" and e.sent == 2 and s.sent == 0",
+    "assert s.send(\"ann\", \"short\") == \"sms to ann: short\" and s.sent == 1 and e.sent == 2",
+    "assert s.send(\"ann\", \"0123456789\") == \"sms to ann: 0123456789\" and s.sent == 2",
+    "assert raises(ValueError, s.send, \"ann\", \"01234567890\") and s.sent == 2",
+    "assert raises(ValueError, e.send, \"\", \"hi\") and raises(ValueError, e.send, \"  \", \"hi\") and raises(ValueError, e.send, \"ann\", \"\") and raises(ValueError, e.send, \"ann\", \"   \") and raises(ValueError, e.send, None, \"hi\") and raises(ValueError, e.send, \"ann\", 5)",
+    "assert e.sent == 2",
+    "assert raises(AttributeError, setattr, e, 'sent', 9) and raises(AttributeError, setattr, e, 'name', 'x')",
+    "class Odd(Channel):\n    def __init__(self):\n        super().__init__(\"odd\")\n\n    def _deliver(self, user, text):\n        return \"odd:\" + text\no = Odd()",
+    "assert o.send(\"u\", \"t\") == \"odd:t\" and o.sent == 1",
+    "class Broken(Channel):\n    def __init__(self):\n        super().__init__(\"broken\")\n\n    def _deliver(self, user, text):\n        raise ConnectionError(\"down\")\nb = Broken()",
+    "assert raises(ConnectionError, b.send, \"u\", \"t\") and b.sent == 0",
+    "class Named(Channel):\n    def _deliver(self, user, text):\n        return text",
+    "assert raises(ValueError, Named, \"\") and raises(ValueError, Named, \"  \") and raises(ValueError, Named, 5) and Named(\"n\").name == \"n\""
+   ],
+   "hints": [
+    "`send` is a normal method in `Channel`; only `_deliver` is abstract.",
+    "Increase the counter after `self._deliver(...)` returns, so a failure is not counted.",
+    "Each subclass calls `super().__init__(\"its name\")`."
+   ],
+   "solution": "from abc import ABC, abstractmethod\n\n\ndef _text(value, label):\n    if type(value) is not str or not value.strip():\n        raise ValueError(f\"{label} must be a non-empty string\")\n\n\nclass Channel(ABC):\n    def __init__(self, name):\n        _text(name, \"name\")\n        self._name = name\n        self._sent = 0\n\n    @property\n    def name(self):\n        return self._name\n\n    @property\n    def sent(self):\n        return self._sent\n\n    def send(self, user, text):\n        _text(user, \"user\")\n        _text(text, \"text\")\n        wire = self._deliver(user, text)\n        self._sent += 1\n        return wire\n\n    @abstractmethod\n    def _deliver(self, user, text):\n        ...\n\n\nclass Email(Channel):\n    def __init__(self):\n        super().__init__(\"email\")\n\n    def _deliver(self, user, text):\n        return f\"mail to {user}: {text}\"\n\n\nclass Sms(Channel):\n    def __init__(self):\n        super().__init__(\"sms\")\n\n    def _deliver(self, user, text):\n        if len(text) > 10:\n            raise ValueError(\"an sms is at most 10 characters\")\n        return f\"sms to {user}: {text}\"\n",
+   "explanation": "This is the case for an **abstract class**: the subclasses really share something, the counter and the order \"check, deliver, count\". `send` is written once in `Channel`, and each subclass fills in only the one step that differs (`_deliver`). That is the Template Method idea, and it is also why the counter only goes up **after** `_deliver` returned: if delivery raises, the line that counts is never reached.\n\nAn interface (a protocol with just `send`) could not hold the counter or the checks; the abstract class can, because it can have state and a constructor."
+  },
+  "abstract-evolving-exporter": {
+   "title": "Abstract Class: Adding a Default Method Safely",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+   "description": "Write an exporter contract that gains a new method with a default, so every existing exporter keeps working.",
+   "related": [
+    {
+     "slug": "oop-abstract-payment",
+     "why": "Also one contract with several implementations."
+    },
+    {
+     "slug": "lld-report-template",
+     "why": "Also shared code in a base class."
+    }
+   ],
+   "statement": "One real reason to pick an abstract class: you can **add a method with a default** later without breaking the classes that already implement the contract. Build it.\n\n- `Exporter` is abstract (`abc.ABC`) with one abstract method `export(rows)` that takes a list of rows (each row a list or tuple) and returns text. `Exporter()` cannot be created.\n- `Exporter.export_many(batches)` is **concrete**: it calls `self.export(batch)` for each batch in order and joins the results with the separator `\"\\n--\\n\"`. For an empty list of batches it returns `\"\"`.\n- `CsvExporter().export(rows)`: each row becomes the cells joined with `\",\"` (using `str`), the rows joined with `\"\\n\"`; no rows gives `\"\"`.\n- `JsonLinesExporter().export(rows)`: each row becomes `json.dumps(list(row))`, the rows joined with `\"\\n\"`; no rows gives `\"\"`.\n- A class that implements **only** `export` must get `export_many` for free, and `export_many` must use that class's own `export`.\n\n**Examples**\n\n```python\nCsvExporter().export([(1, \"a\"), (2, \"b\")])      # '1,a\\n2,b'\nJsonLinesExporter().export([(1, \"a\")])          # '[1, \"a\"]'\nCsvExporter().export_many([[(1,)], [(2,)]])     # '1\\n--\\n2'\n```",
+   "starter": "import json\nfrom abc import ABC, abstractmethod\n\n\nclass Exporter(ABC):\n    @abstractmethod\n    def export(self, rows):\n        ...\n\n    def export_many(self, batches):\n        ...\n\n\nclass CsvExporter(Exporter):\n    def export(self, rows):\n        ...\n\n\nclass JsonLinesExporter(Exporter):\n    def export(self, rows):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, Exporter)",
+    "c, j = CsvExporter(), JsonLinesExporter()",
+    "assert isinstance(c, Exporter) and isinstance(j, Exporter)",
+    "assert c.export([(1, \"a\"), (2, \"b\")]) == \"1,a\\n2,b\" and c.export([]) == \"\" and c.export([[3]]) == \"3\"",
+    "assert j.export([(1, \"a\")]) == '[1, \"a\"]' and j.export([(1, \"a\"), [2, None]]) == '[1, \"a\"]\\n[2, null]' and j.export([]) == \"\"",
+    "assert c.export_many([[(1,)], [(2,)]]) == \"1\\n--\\n2\"",
+    "assert c.export_many([[(1,)]]) == \"1\" and c.export_many([]) == \"\"",
+    "assert j.export_many([[(1, \"a\")], [(2, \"b\")], []]) == '[1, \"a\"]\\n--\\n[2, \"b\"]\\n--\\n'",
+    "class Upper(Exporter):\n    def export(self, rows):\n        return \";\".join(str(r[0]).upper() for r in rows)\nu = Upper()",
+    "assert u.export_many([[(\"a\",), (\"b\",)], [(\"c\",)]]) == \"A;B\\n--\\nC\"",
+    "class Counting(Exporter):\n    def __init__(self):\n        self.calls = []\n\n    def export(self, rows):\n        self.calls.append(len(rows))\n        return \"x\" * len(rows)\nn = Counting()",
+    "assert n.export_many([[1], [1, 2], []]) == \"x\\n--\\nxx\\n--\\n\" and n.calls == [1, 2, 0]",
+    "class Odd(Exporter):\n    def export(self, rows):\n        return \"odd\"",
+    "assert Odd().export_many([[1], [2]]) == \"odd\\n--\\nodd\"",
+    "assert c.export([(\"x,y\", 1)]) == \"x,y,1\""
+   ],
+   "hints": [
+    "`export_many` is `\"\\n--\\n\".join(...)` over `self.export(batch)` for each batch.",
+    "Use `self.export`, not `CsvExporter.export`, so subclasses are respected.",
+    "A CSV row is `\",\".join(str(cell) for cell in row)`."
+   ],
+   "solution": "import json\nfrom abc import ABC, abstractmethod\n\n\nclass Exporter(ABC):\n    @abstractmethod\n    def export(self, rows):\n        ...\n\n    def export_many(self, batches):\n        return \"\\n--\\n\".join(self.export(batch) for batch in batches)\n\n\nclass CsvExporter(Exporter):\n    def export(self, rows):\n        return \"\\n\".join(\",\".join(str(cell) for cell in row) for row in rows)\n\n\nclass JsonLinesExporter(Exporter):\n    def export(self, rows):\n        return \"\\n\".join(json.dumps(list(row)) for row in rows)\n",
+   "explanation": "`export_many` lives in the base class and calls **`self.export`**, so any subclass, even one written before `export_many` existed (`Upper` and `Counting` in the tests), gets it for free and it uses that subclass's own `export`. Adding the default did not change a single existing class: that is *evolving a contract safely*.\n\nWith a pure interface in an older language you could not add a method without breaking every implementer; abstract classes (and, since C# 8, default interface methods) are the way out. `\"\\n--\\n\".join(...)` on an empty list gives `\"\"` without a special case."
+  },
   "add-binary-strings": {
    "title": "Add Binary Strings",
    "topic": "strings-and-parsing",

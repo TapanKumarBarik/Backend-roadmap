@@ -516,7 +516,13 @@ Adding a member breaks every implementer. In C# use a default interface method, 
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Abstract Class: A Channel With Shared State](/practice/code/abstract-channel-template/):** the case for an abstract class: a shared counter and a fixed send algorithm, with one step left to subclasses.
+- **[Interface: Capabilities Checked by Shape](/practice/code/abstract-capabilities-by-shape/):** three tiny interfaces that any class satisfies just by having the method.
+- **[Abstract Class: Adding a Default Method Safely](/practice/code/abstract-evolving-exporter/):** a contract that gains a method without breaking the classes that already implement it.
+
+More practice on the same ideas:
 
 - **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** shared fields and a template in a base class.
 - **[Report Template Method](/practice/code/lld-report-template/):** the base fixes the order, subclasses fill the steps.
