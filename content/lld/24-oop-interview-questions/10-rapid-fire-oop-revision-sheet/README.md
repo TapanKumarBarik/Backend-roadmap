@@ -842,7 +842,13 @@ No. Timing is not deterministic and it may not run at interpreter shutdown. Use 
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Rapid Fire: A Basket With No Shared State](/practice/code/rapid-safe-basket/):** avoid the mutable default and the aliased list in one small class.
+- **[Rapid Fire: Where Is This Attribute Defined?](/practice/code/rapid-where-defined/):** walk the lookup order by hand and see what shadows what.
+- **[Rapid Fire: Compare Floats Without ==](/practice/code/rapid-float-tolerance/):** a tolerant comparison with a relative and an absolute part.
+
+More practice on the same ideas:
 
 - **[Name the Smell: Smell, Principle, Refactoring](/practice/code/smell-report/):** say the smell, the principle and the fix.
 - **[UML: Choose the Relationship](/practice/code/uml-choose-the-relationship/):** pick association, aggregation, composition or inheritance.

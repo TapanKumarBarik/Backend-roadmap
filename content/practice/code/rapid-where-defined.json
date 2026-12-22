@@ -1,0 +1,55 @@
+{
+  "title": "Rapid Fire: Where Is This Attribute Defined?",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/24-oop-interview-questions/10-rapid-fire-oop-revision-sheet/README.md",
+  "description": "Reproduce Python's attribute lookup order by hand and report whether a name comes from the instance or from a class in the MRO.",
+  "related": [
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "The shadowing trap this problem makes visible."
+    },
+    {
+      "slug": "oop-multiple-inheritance-mro",
+      "why": "The same walk order."
+    }
+  ],
+  "statement": "`obj.name` first looks in the **instance**, then in each class of `type(obj).__mro__`, in order. Write `where_defined(obj, name)` that tells you where a plain attribute is found, **without** using `getattr`, `hasattr` or `dir`.\n\nReturn:\n\n- `\"instance\"` if `name` is in the instance's own `__dict__`;\n- otherwise the **name of the first class** in `type(obj).__mro__` whose own `__dict__` has `name`;\n- otherwise `None`.\n\n`name` must be a non-empty string, otherwise `ValueError`. Objects with no `__dict__` (for example an `int`) simply have no instance attributes; look in their classes. The object is not changed.\n\n**Examples**\n\n```python\nclass Base:  limit = 1\nclass Child(Base): pass\nc = Child()\nwhere_defined(c, \"limit\")      # 'Base'\nc.limit = 5\nwhere_defined(c, \"limit\")      # 'instance'  (the instance now shadows the class)\n```",
+  "starter": "def where_defined(obj, name):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Base:\n    limit = 1\n    color = \"red\"\n\n    def run(self):\n        return 1\nclass Mid(Base):\n    color = \"blue\"\nclass Child(Mid):\n    pass\nc = Child()",
+    "assert where_defined(c, \"limit\") == \"Base\"",
+    "assert where_defined(c, \"color\") == \"Mid\"",
+    "assert where_defined(c, \"run\") == \"Base\"",
+    "assert where_defined(c, \"missing\") is None",
+    "c.limit = 5",
+    "assert where_defined(c, \"limit\") == \"instance\"",
+    "assert where_defined(c, \"color\") == \"Mid\"",
+    "assert Base.limit == 1 and Child().limit == 1",
+    "Child.limit = 9",
+    "assert where_defined(Child(), \"limit\") == \"Child\" and where_defined(c, \"limit\") == \"instance\"",
+    "class A:\n    who = \"A\"\nclass B(A):\n    pass\nclass C(A):\n    who = \"C\"\nclass D(B, C):\n    pass",
+    "assert where_defined(D(), \"who\") == \"C\"",
+    "assert where_defined(D(), \"__init__\") == \"object\"",
+    "assert where_defined(D(), \"__module__\") == \"D\"",
+    "assert where_defined(5, \"real\") == \"int\" and where_defined(5, \"nothing\") is None",
+    "assert where_defined([], \"append\") == \"list\"",
+    "class Slotted:\n    __slots__ = (\"x\",)\n    kind = \"k\"\ns = Slotted()",
+    "assert where_defined(s, \"kind\") == \"Slotted\" and where_defined(s, \"y\") is None",
+    "class Plain:\n    pass\np = Plain()\np.__dict__[\"name\"] = 1",
+    "assert where_defined(p, \"name\") == \"instance\"",
+    "before = dict(vars(c))\nwhere_defined(c, \"limit\")",
+    "assert vars(c) == before",
+    "for bad in (\"\", 5, None, [\"a\"]):\n    assert raises(ValueError, where_defined, c, bad), bad\nclass Dyn:\n    def __getattr__(self, name):\n        return 42",
+    "assert where_defined(Dyn(), \"anything\") is None",
+    "class Prop:\n    @property\n    def size(self):\n        return 3",
+    "assert where_defined(Prop(), \"size\") == \"Prop\""
+  ],
+  "hints": [
+    "Check the instance dictionary first, then loop over `type(obj).__mro__`.",
+    "Each class has its own `__dict__`; ask whether `name in cls.__dict__`.",
+    "Objects without an instance `__dict__` should be treated as having an empty one."
+  ],
+  "solution": "def where_defined(obj, name):\n    if type(name) is not str or not name:\n        raise ValueError(\"name must be a non-empty string\")\n    own = _own_dict(obj)\n    if name in own:\n        return \"instance\"\n    for cls in type(obj).__mro__:\n        if name in cls.__dict__:\n            return cls.__name__\n    return None\n\n\ndef _own_dict(obj):\n    try:\n        return object.__getattribute__(obj, \"__dict__\")\n    except AttributeError:\n        return {}\n",
+  "explanation": "This is the lookup an interviewer is describing when they ask why `c.limit = 5` does not change `Base.limit`: assignment creates the name **on the instance**, and the instance is searched first, so it now shadows the class. Reading goes instance, then `type(obj).__mro__` in order (so the diamond picks `C` before `A`).\n\n`object.__getattribute__(obj, \"__dict__\")` is used instead of `vars` because a class may define `__getattr__` or even `__dict__` tricks; calling the base implementation does not run user lookup hooks. Objects with `__slots__` or built-in types raise `AttributeError` there, which simply means \"no instance attributes\"."
+}

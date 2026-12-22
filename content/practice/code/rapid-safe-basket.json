@@ -1,0 +1,54 @@
+{
+  "title": "Rapid Fire: A Basket With No Shared State",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/10-rapid-fire-oop-revision-sheet/README.md",
+  "description": "Build a class that survives the mutable default argument and aliasing traps: every basket owns its list and never changes the list you gave it.",
+  "related": [
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "Also about state shared by accident."
+    },
+    {
+      "slug": "lld-hit-counter",
+      "why": "Also a small stateful class."
+    }
+  ],
+  "statement": "The two classic interview traps are `def __init__(self, items=[])` (every object shares one list) and `self.items = items` (the object shares the **caller's** list). Write a class that avoids both.\n\n`Basket(items=None)`:\n\n- `items` is `None` (an empty basket) or a list/tuple of strings; anything else, or a non-string inside, raises `ValueError`.\n- The basket keeps its **own copy**: later changes to the list you passed in do not change the basket, and the basket never changes your list.\n- `add(item)` appends a non-empty string (else `ValueError`) and returns the basket itself so calls can be chained.\n- `items` is a read-only property returning a **tuple** of the contents, so callers cannot edit the inside.\n- `copy()` returns a new, independent `Basket` with the same contents.\n- `len(basket)` is the number of items.\n\n**Examples**\n\n```python\nmine = [\"milk\"]\na = Basket(mine)\nmine.append(\"eggs\")\na.items            # ('milk',)\nBasket().add(\"x\").items   # ('x',) and a second Basket() starts empty\n```",
+  "starter": "class Basket:\n    def __init__(self, items=None):\n        ...\n\n    @property\n    def items(self):\n        ...\n\n    def add(self, item):\n        ...\n\n    def copy(self):\n        ...\n\n    def __len__(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert Basket().items == () and len(Basket()) == 0",
+    "a, b = Basket(), Basket()\na.add(\"x\")",
+    "assert a.items == (\"x\",) and b.items == () and len(a) == 1 and len(b) == 0",
+    "mine = [\"milk\"]\nc = Basket(mine)\nmine.append(\"eggs\")",
+    "assert c.items == (\"milk\",)",
+    "c.add(\"bread\")",
+    "assert mine == [\"milk\", \"eggs\"] and c.items == (\"milk\", \"bread\")",
+    "assert Basket((\"p\", \"q\")).items == (\"p\", \"q\")",
+    "assert a.add(\"y\") is a and a.items == (\"x\", \"y\")",
+    "assert Basket().add(\"1\").add(\"2\").add(\"3\").items == (\"1\", \"2\", \"3\")",
+    "assert type(a.items) is tuple and raises(AttributeError, setattr, a, \"items\", ())",
+    "d = a.copy()",
+    "assert d is not a and d.items == a.items",
+    "d.add(\"z\")",
+    "assert a.items == (\"x\", \"y\") and d.items == (\"x\", \"y\", \"z\")",
+    "a.add(\"w\")",
+    "assert d.items == (\"x\", \"y\", \"z\") and len(a) == 3 and len(d) == 3",
+    "for bad in (5, \"abc\", {\"a\"}, {\"a\": 1}, [1], [\"a\", None], [\"a\", \"\"], [[\"a\"]]):\n    assert raises(ValueError, Basket, bad), bad\nfor bad in (\"\", 5, None, [\"a\"]):\n    assert raises(ValueError, a.add, bad), bad",
+    "assert a.items == (\"x\", \"y\", \"w\")",
+    "e = Basket([])\ne.add(\"only\")",
+    "assert Basket().items == () and e.items == (\"only\",)",
+    "f = Basket([\"k\"])",
+    "assert f.copy().copy().items == (\"k\",)",
+    "class Fail:\n    pass",
+    "assert raises(ValueError, Basket, [Fail()])"
+  ],
+  "hints": [
+    "Use `None` as the default and create the list inside `__init__`.",
+    "`list(items)` copies; `self._items = items` aliases.",
+    "Return `tuple(self._items)` from the property, and build `copy()` from the constructor."
+  ],
+  "solution": "class Basket:\n    def __init__(self, items=None):\n        if items is None:\n            items = []\n        if not isinstance(items, (list, tuple)):\n            raise ValueError(\"items must be a list, a tuple or None\")\n        for item in items:\n            self._check(item)\n        self._items = list(items)\n\n    @staticmethod\n    def _check(item):\n        if type(item) is not str or not item:\n            raise ValueError(\"an item must be a non-empty string\")\n\n    @property\n    def items(self):\n        return tuple(self._items)\n\n    def add(self, item):\n        self._check(item)\n        self._items.append(item)\n        return self\n\n    def copy(self):\n        return Basket(self._items)\n\n    def __len__(self):\n        return len(self._items)\n",
+  "explanation": "Two different traps, two different fixes. `items=None` plus `items = []` inside the body gives **each call its own list**, because a default value is evaluated once, when the function is defined, so a literal `[]` default would be shared by every basket. `list(items)` makes a **copy**, so the basket and the caller no longer hold the same object.\n\nThe `items` property returns a tuple for the same reason in reverse: handing out `self._items` would let callers edit the inside of the object. `copy()` goes through the constructor, so it gets the same checks and a fresh list for free."
+}

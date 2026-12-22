@@ -1,0 +1,55 @@
+{
+  "title": "Rapid Fire: Compare Floats Without ==",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/10-rapid-fire-oop-revision-sheet/README.md",
+  "description": "Write a tolerant comparison and use it to check a total against an expected value, without comparing floats with ==.",
+  "related": [
+    {
+      "slug": "equality-immutable-coordinate",
+      "why": "Also about what \"equal\" should mean."
+    },
+    {
+      "slug": "lld-hit-counter",
+      "why": "Also a small checked helper."
+    }
+  ],
+  "statement": "`0.1 + 0.2 == 0.3` is `False` in Python. Write two helpers.\n\n`close(a, b, rel_tol=1e-9, abs_tol=0.0)` is `True` when `abs(a - b) <= max(rel_tol * max(abs(a), abs(b)), abs_tol)`.\n\n- `a` and `b` must be `int` or `float` (not `bool`), otherwise `ValueError`; so must the tolerances, which also may not be negative or `nan`.\n- `nan` is never close to anything (not even itself). `inf` is close only to the same infinity.\n\n`total_matches(prices, expected, abs_tol=0.005)` returns `True` when `sum(prices)` is `close` to `expected` using only the **absolute** tolerance (`rel_tol=0`). `prices` must be a list or tuple of numbers, otherwise `ValueError`. An empty list sums to `0`.\n\n**Examples**\n\n```python\nclose(0.1 + 0.2, 0.3)                    # True\nclose(1.0, 1.001)                        # False\ntotal_matches([19.99, 5.01, 0.1], 25.1)  # True\n```",
+  "starter": "def close(a, b, rel_tol=1e-9, abs_tol=0.0):\n    ...\n\n\ndef total_matches(prices, expected, abs_tol=0.005):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nnan, inf = float(\"nan\"), float(\"inf\")",
+    "assert (0.1 + 0.2 == 0.3) is False and close(0.1 + 0.2, 0.3) is True",
+    "assert close(1.0, 1.001) is False and close(1.0, 1.001, rel_tol=0.01) is True",
+    "assert close(1.0, 1.0) is True and close(0, 0) is True and close(3, 3.0) is True",
+    "assert close(1000000.0, 1000000.5) is False and close(1000000.0, 1000000.5, rel_tol=1e-6) is True",
+    "assert close(1e-12, 2e-12) is False and close(1e-12, 2e-12, abs_tol=1e-9) is True",
+    "assert close(0.0, 1e-12) is False and close(0.0, 1e-12, abs_tol=1e-9) is True",
+    "assert close(-1.0, -1.0000000001, rel_tol=1e-6) is True and close(-1.0, 1.0, rel_tol=1e-6) is False",
+    "assert close(5, 5.0001, abs_tol=0.001) is True and close(5, 5.01, abs_tol=0.001) is False",
+    "assert close(100, 101, rel_tol=0.01) is True and close(100, 102, rel_tol=0.01) is False",
+    "assert close(100, 98, rel_tol=0.01) is False and close(98, 100, rel_tol=0.02) is True",
+    "assert close(nan, nan) is False and close(nan, 1.0) is False and close(1.0, nan) is False",
+    "assert close(inf, inf) is True and close(-inf, -inf) is True and close(inf, -inf) is False and close(inf, 1.0) is False and close(1.0, inf) is False",
+    "assert close(5.0, 5.0, rel_tol=0, abs_tol=0) is True and close(5.0, 5.0000001, rel_tol=0, abs_tol=0) is False",
+    "for bad in (\"1\", None, True, [1], 1 + 2j):\n    assert raises(ValueError, close, bad, 1.0), bad\n    assert raises(ValueError, close, 1.0, bad), bad",
+    "assert raises(ValueError, close, 1, 1, -1e-9) and raises(ValueError, close, 1, 1, 1e-9, -1.0) and raises(ValueError, close, 1, 1, nan) and raises(ValueError, close, 1, 1, 1e-9, nan) and raises(ValueError, close, 1, 1, \"x\") and raises(ValueError, close, 1, 1, 1e-9, None)",
+    "assert total_matches([19.99, 5.01, 0.1], 25.1) is True",
+    "assert total_matches([0.1, 0.2], 0.3) is True and total_matches([0.1, 0.2], 0.31) is False",
+    "assert total_matches([10, 20], 30) is True and total_matches([10, 20], 30.004) is True and total_matches([10, 20], 30.006) is False",
+    "assert total_matches([], 0) is True and total_matches([], 0.001) is True and total_matches([], 1) is False",
+    "assert total_matches((1.5, 2.5), 4.0) is True",
+    "assert total_matches([1000000.0], 1000000.01) is False and total_matches([1000000.0], 1000000.01, abs_tol=0.5) is True",
+    "assert total_matches([0.001], 0.0, abs_tol=0.0005) is False and total_matches([0.001], 0.0, abs_tol=0.002) is True",
+    "assert total_matches([1e9, 1.0], 1e9 + 1.0) is True",
+    "assert total_matches([1e9], 1e9 + 0.5) is False and total_matches([1e9], 1e9 + 0.5, abs_tol=1.0) is True",
+    "for bad in (\"12\", None, 5, {1, 2}, [\"a\"], [True], [None]):\n    assert raises(ValueError, total_matches, bad, 1.0), bad",
+    "assert raises(ValueError, total_matches, [1], \"1\") and raises(ValueError, total_matches, [1], None) and raises(ValueError, total_matches, [1], 1, -0.1)"
+  ],
+  "hints": [
+    "Check `nan` first, then return `True` for exactly equal values, then reject infinities.",
+    "The limit is `max(rel_tol * max(abs(a), abs(b)), abs_tol)`.",
+    "`total_matches` is `close(sum(prices), expected, rel_tol=0, abs_tol=abs_tol)` after validating."
+  ],
+  "solution": "import math\n\n\ndef _number(value):\n    if type(value) not in (int, float):\n        raise ValueError(\"a number is required\")\n    return value\n\n\ndef _tolerance(value):\n    value = _number(value)\n    if math.isnan(value) or value < 0:\n        raise ValueError(\"a tolerance must be a number that is not negative\")\n    return value\n\n\ndef close(a, b, rel_tol=1e-9, abs_tol=0.0):\n    a, b = _number(a), _number(b)\n    rel_tol, abs_tol = _tolerance(rel_tol), _tolerance(abs_tol)\n    if math.isnan(a) or math.isnan(b):\n        return False\n    if a == b:\n        return True\n    if math.isinf(a) or math.isinf(b):\n        return False\n    return abs(a - b) <= max(rel_tol * max(abs(a), abs(b)), abs_tol)\n\n\ndef total_matches(prices, expected, abs_tol=0.005):\n    if not isinstance(prices, (list, tuple)):\n        raise ValueError(\"prices must be a list or a tuple\")\n    for price in prices:\n        _number(price)\n    return close(sum(prices), expected, rel_tol=0, abs_tol=abs_tol)\n",
+  "explanation": "Floats store binary approximations, so `0.1 + 0.2` is `0.30000000000000004`. The fix is a **tolerance**, and the formula has two parts for a reason: the *relative* part scales with the size of the numbers (a one-unit gap matters at 5 but not at a million), while the *absolute* part is the only thing that works near zero, where \"relative to zero\" means nothing.\n\nOrder matters in `close`: `nan` is rejected first (it is not equal to itself), then exact equality (which makes `inf == inf` true), then any remaining infinity is far from everything. For money, `total_matches` uses an absolute half-cent tolerance, because relative error on a total is the wrong question there; in a real system you would store cents as integers and not need it."
+}
