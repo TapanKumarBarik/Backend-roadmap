@@ -550,7 +550,7 @@ They often complement each other (surplus renewable hours frequently correlate w
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Sustainability & Green Software Quiz](/practice/quizzes/cloud-sustainability-green-software/).
+Test your understanding with these 6 quick questions, or take the full [16-question Sustainability & Green Software Quiz](/practice/quiz/cloud-sustainability-green-software/).
 
 <details>
 <summary><strong>1. What does each term in $\text{SCI} = ((E \cdot I) + M) / R$ represent?</strong></summary>

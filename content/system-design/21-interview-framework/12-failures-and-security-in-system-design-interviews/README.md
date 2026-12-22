@@ -582,7 +582,7 @@ Avoid putting raw PII in immutable event logs (like Kafka). Instead, store PII i
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Failures and Security Quiz](/practice/quizzes/fw-failures-and-security/).
+Test your understanding with these 6 quick questions, or take the full [16-question Failures and Security Quiz](/practice/quiz/fw-failures-and-security/).
 
 <details>
 <summary><strong>1. If 4 serial components each have 99.9% availability, what is the combined serial availability?</strong></summary>

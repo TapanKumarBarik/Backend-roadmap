@@ -529,7 +529,7 @@ The `_split` API creates a *new* read-only-source-backed target index with a mul
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Elasticsearch & OpenSearch Architecture Quiz](/practice/quizzes/srch-elasticsearch-opensearch-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Elasticsearch & OpenSearch Architecture Quiz](/practice/quiz/srch-elasticsearch-opensearch-architecture/).
 
 <details>
 <summary><strong>1. Which scaling dimension does adding replica shards improve, and which does it NOT improve?</strong></summary>

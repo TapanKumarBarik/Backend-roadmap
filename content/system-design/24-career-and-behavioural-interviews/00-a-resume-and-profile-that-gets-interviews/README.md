@@ -135,7 +135,7 @@ Hiring committees map your resume bullets directly to their leveling rubric befo
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Resume and Profile Quiz](/practice/quizzes/career-resume-and-profile/).
+Test your understanding with these 6 quick questions, or take the full [16-question Resume and Profile Quiz](/practice/quiz/career-resume-and-profile/).
 
 <details>
 <summary><strong>1. Why should you avoid "Responsible for maintaining microservices" on a senior resume?</strong></summary>

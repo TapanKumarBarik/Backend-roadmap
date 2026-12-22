@@ -631,7 +631,7 @@ At $\pm 180^\circ$, naive bounding boxes wrap around the whole globe (`lon_min >
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Geospatial Indexing Quiz](/practice/quizzes/rt-geospatial-indexing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Geospatial Indexing Quiz](/practice/quiz/rt-geospatial-indexing/).
 
 <details>
 <summary><strong>1. Why can't two separate B-tree indexes on `lat` and `lon` efficiently answer "10 nearest drivers within 3 km"?</strong></summary>

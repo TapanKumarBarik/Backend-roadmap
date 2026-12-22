@@ -643,7 +643,7 @@ Replace passwords with **short-lived cryptographic workload identity**: use **AW
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Secrets Management Quiz](/practice/quizzes/sec-secrets-management/).
+Test your understanding with these 6 quick questions, or take the full [16-question Secrets Management Quiz](/practice/quiz/sec-secrets-management/).
 
 <details>
 <summary><strong>1. Why is storing credentials in default Kubernetes `Secrets` (Base64) insufficient on its own?</strong></summary>

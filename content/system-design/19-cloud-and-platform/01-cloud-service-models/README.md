@@ -569,7 +569,7 @@ Keep business logic in **pure, framework-agnostic modules** behind clean interfa
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cloud Service Models Quiz](/practice/quizzes/cloud-service-models/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cloud Service Models Quiz](/practice/quiz/cloud-service-models/).
 
 <details>
 <summary><strong>1. Which compute model bills per invocation and GB-second and scales to zero when idle?</strong></summary>

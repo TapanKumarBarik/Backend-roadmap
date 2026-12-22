@@ -680,7 +680,7 @@ Store `(model_snapshot, input_tokens, cached_tokens, output_tokens, pricing_vers
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question AI Gateway Architecture Quiz](/practice/quizzes/ai-ai-gateway-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question AI Gateway Architecture Quiz](/practice/quiz/ai-ai-gateway-architecture/).
 
 <details>
 <summary><strong>1. Why isn't a standard API Gateway (like NGINX or AWS API Gateway) sufficient for LLM traffic?</strong></summary>

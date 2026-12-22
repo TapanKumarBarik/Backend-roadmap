@@ -507,7 +507,7 @@ The rollout **pauses safely without causing an outage**: the new ReplicaSet's Po
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Core Objects Quiz](/practice/quizzes/cloud-kubernetes-core-objects/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Core Objects Quiz](/practice/quiz/cloud-kubernetes-core-objects/).
 
 <details>
 <summary><strong>1. Why should you never deploy bare Pods directly in production?</strong></summary>

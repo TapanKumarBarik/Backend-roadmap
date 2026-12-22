@@ -547,7 +547,7 @@ Acknowledge it honestly (*"At 200 QPS and 50 GB over 5 years, a single primary +
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Capacity Estimation Quiz](/practice/quizzes/fw-capacity-estimation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Capacity Estimation Quiz](/practice/quiz/fw-capacity-estimation/).
 
 <details>
 <summary><strong>1. Why do we approximate 86,400 seconds/day as 100,000 (10^5) in interviews?</strong></summary>

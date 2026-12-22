@@ -127,7 +127,7 @@ Update your Story Bank every quarter while metrics and design rationales are fre
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Building a Story Bank Quiz](/practice/quizzes/career-building-a-story-bank/).
+Test your understanding with these 6 quick questions, or take the full [16-question Building a Story Bank Quiz](/practice/quiz/career-building-a-story-bank/).
 
 <details>
 <summary><strong>1. Why is 8 stories considered the sweet spot for a behavioural story bank?</strong></summary>

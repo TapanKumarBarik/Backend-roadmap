@@ -559,7 +559,7 @@ Saying *"Honestly, it worked out great and I wouldn't change anything."* Even su
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Behavioral Architecture Stories Quiz](/practice/quizzes/rev-behavioral-architecture-stories/).
+Test your understanding with these 6 quick questions, or take the full [16-question Behavioral Architecture Stories Quiz](/practice/quiz/rev-behavioral-architecture-stories/).
 
 <details>
 <summary><strong>1. What does the "D" in STAR-D stand for, and why is it essential at Senior/Staff levels?</strong></summary>

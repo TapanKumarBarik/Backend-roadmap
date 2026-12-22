@@ -642,7 +642,7 @@ The worst-case freshness of a leaf dataset is the **critical path** (longest wei
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Data Governance & Lineage Quiz](/practice/quizzes/cloud-data-governance-lineage/).
+Test your understanding with these 6 quick questions, or take the full [16-question Data Governance & Lineage Quiz](/practice/quiz/cloud-data-governance-lineage/).
 
 <details>
 <summary><strong>1. Why is automated lineage (OpenLineage + SQL AST parsing) essential compared to manual Confluence docs?</strong></summary>

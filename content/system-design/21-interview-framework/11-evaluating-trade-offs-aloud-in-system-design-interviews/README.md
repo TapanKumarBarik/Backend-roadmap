@@ -530,7 +530,7 @@ Compare *relative resource multipliers*: RAM vs SSD vs S3 (~100:10:1 cost ratio 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Evaluating Trade-offs Aloud Quiz](/practice/quizzes/fw-evaluating-trade-offs-aloud/).
+Test your understanding with these 6 quick questions, or take the full [16-question Evaluating Trade-offs Aloud Quiz](/practice/quiz/fw-evaluating-trade-offs-aloud/).
 
 <details>
 <summary><strong>1. What are the 4 steps of the Trade-off Loop?</strong></summary>

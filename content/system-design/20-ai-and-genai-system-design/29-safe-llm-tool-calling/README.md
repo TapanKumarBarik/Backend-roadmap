@@ -616,7 +616,7 @@ Persist the agent's execution state (checkpoint) to durable storage with status 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Safe LLM Tool Calling Quiz](/practice/quizzes/ai-safe-llm-tool-calling/).
+Test your understanding with these 6 quick questions, or take the full [16-question Safe LLM Tool Calling Quiz](/practice/quiz/ai-safe-llm-tool-calling/).
 
 <details>
 <summary><strong>1. What is the "confused deputy" problem in LLM tool calling?</strong></summary>

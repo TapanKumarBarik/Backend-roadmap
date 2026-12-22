@@ -603,7 +603,7 @@ Keep the hot path exact-prefix (FST/Trie) for $< 5\text{ ms}$. Only when the exa
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Autocomplete at Scale Quiz](/practice/quizzes/srch-autocomplete-at-scale/).
+Test your understanding with these 6 quick questions, or take the full [16-question Autocomplete at Scale Quiz](/practice/quiz/srch-autocomplete-at-scale/).
 
 <details>
 <summary><strong>1. Why does autocomplete receive 5–10x more QPS than full-text search, and how do clients reduce it?</strong></summary>

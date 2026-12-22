@@ -596,7 +596,7 @@ If there is no trust boundary inside the cluster, any compromised pod can call t
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Threat Modeling with STRIDE Quiz](/practice/quizzes/sec-threat-modeling-with-stride/).
+Test your understanding with these 6 quick questions, or take the full [16-question Threat Modeling with STRIDE Quiz](/practice/quiz/sec-threat-modeling-with-stride/).
 
 <details>
 <summary><strong>1. What are the four elements of a Data Flow Diagram (DFD)?</strong></summary>

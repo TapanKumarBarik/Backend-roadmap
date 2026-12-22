@@ -752,7 +752,7 @@ Log every `(input, model_output, calibrated_conf, human_decision, human_edit)` t
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Human-in-the-Loop AI Quiz](/practice/quizzes/ai-human-in-the-loop-ai/).
+Test your understanding with these 6 quick questions, or take the full [16-question Human-in-the-Loop AI Quiz](/practice/quiz/ai-human-in-the-loop-ai/).
 
 <details>
 <summary><strong>1. Why must the deterministic Policy Gate always run before the Confidence Gate?</strong></summary>

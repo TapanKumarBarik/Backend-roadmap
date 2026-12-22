@@ -635,7 +635,7 @@ Track **All-Evidence Recall@k** (a query only passes if *every* required documen
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Retrieval Evaluation for RAG Quiz](/practice/quizzes/ai-retrieval-evaluation-for-rag/).
+Test your understanding with these 6 quick questions, or take the full [16-question Retrieval Evaluation for RAG Quiz](/practice/quiz/ai-retrieval-evaluation-for-rag/).
 
 <details>
 <summary><strong>1. Why must Retrieval be evaluated separately from Generation in RAG?</strong></summary>

@@ -589,7 +589,7 @@ HeavyKeeper uses a fixed array of `(fingerprint, count)` buckets. When a new ite
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Top-K & Heavy Hitters Quiz](/practice/quizzes/rt-top-k-heavy-hitters/).
+Test your understanding with these 6 quick questions, or take the full [16-question Top-K & Heavy Hitters Quiz](/practice/quiz/rt-top-k-heavy-hitters/).
 
 <details>
 <summary><strong>1. How does the Space-Saving algorithm bound frequency error in fixed RAM?</strong></summary>

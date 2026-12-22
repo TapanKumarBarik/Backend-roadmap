@@ -557,7 +557,7 @@ Make the sampling decision at the *end* of the request (tail-based log decision 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Structured Logging Quiz](/practice/quizzes/obs-structured-logging/).
+Test your understanding with these 6 quick questions, or take the full [16-question Structured Logging Quiz](/practice/quiz/obs-structured-logging/).
 
 <details>
 <summary><strong>1. Why is multi-line pretty-printed JSON unsafe for containerized stdout logging?</strong></summary>

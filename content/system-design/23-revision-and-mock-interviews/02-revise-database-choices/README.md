@@ -631,7 +631,7 @@ Serializable isolation (whether 2PL or SSI) incurs higher lock contention or ser
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Database Choices Revision Quiz](/practice/quizzes/rev-database-choices/).
+Test your understanding with these 6 quick questions, or take the full [16-question Database Choices Revision Quiz](/practice/quiz/rev-database-choices/).
 
 <details>
 <summary><strong>1. Why does an LSM-Tree absorb high write throughput better than a B-Tree?</strong></summary>

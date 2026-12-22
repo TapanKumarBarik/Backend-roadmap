@@ -549,7 +549,7 @@ Chasing 90% utilization to save 20% on compute bills eliminates the headroom nee
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Capacity Planning Quiz](/practice/quizzes/obs-capacity-planning/).
+Test your understanding with these 6 quick questions, or take the full [16-question Capacity Planning Quiz](/practice/quiz/obs-capacity-planning/).
 
 <details>
 <summary><strong>1. According to the M/M/1 queueing formula $W = S / (1 - \rho)$, what is the delay multiplier at 80% vs 95% utilization?</strong></summary>

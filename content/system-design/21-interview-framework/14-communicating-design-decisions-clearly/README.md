@@ -451,7 +451,7 @@ Asking *"Can I draw a cache now?"* sounds passive. Instead, state your intent an
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Communicating Design Decisions Clearly Quiz](/practice/quizzes/fw-communicating-design-decisions/).
+Test your understanding with these 6 quick questions, or take the full [16-question Communicating Design Decisions Clearly Quiz](/practice/quiz/fw-communicating-design-decisions/).
 
 <details>
 <summary><strong>1. What does BLUF stand for, and how does it improve interview answers?</strong></summary>

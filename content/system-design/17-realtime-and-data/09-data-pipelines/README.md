@@ -504,7 +504,7 @@ Because at-least-once delivery and out-of-order replays happen. Without `lsn` (m
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Data Pipelines Quiz](/practice/quizzes/rt-data-pipelines/).
+Test your understanding with these 6 quick questions, or take the full [16-question Data Pipelines Quiz](/practice/quiz/rt-data-pipelines/).
 
 <details>
 <summary><strong>1. What is the key difference between ETL and ELT?</strong></summary>

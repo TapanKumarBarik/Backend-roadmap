@@ -503,7 +503,7 @@ NACLs are **stateless**. When an instance initiates an outbound HTTPS call to po
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cloud Networking Quiz](/practice/quizzes/cloud-networking/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cloud Networking Quiz](/practice/quiz/cloud-networking/).
 
 <details>
 <summary><strong>1. How many usable IPv4 addresses are available in an AWS `/26` subnet?</strong></summary>

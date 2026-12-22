@@ -548,7 +548,7 @@ Compress the cycle: run 1 diagnostic mock on Day 1, pick **only the single lowes
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Weak-Area Review Loop Quiz](/practice/quizzes/rev-weak-area-review-loop/).
+Test your understanding with these 6 quick questions, or take the full [16-question Weak-Area Review Loop Quiz](/practice/quiz/rev-weak-area-review-loop/).
 
 <details>
 <summary><strong>1. Why does random mock grinding plateau after 3–4 sessions?</strong></summary>

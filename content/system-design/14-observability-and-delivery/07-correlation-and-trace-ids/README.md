@@ -588,7 +588,7 @@ Clock skew between different hosts/VMs. Each host stamps span start times using 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Correlation and Trace IDs Quiz](/practice/quizzes/obs-correlation-and-trace-ids/).
+Test your understanding with these 6 quick questions, or take the full [16-question Correlation and Trace IDs Quiz](/practice/quiz/obs-correlation-and-trace-ids/).
 
 <details>
 <summary><strong>1. Why should a public API Gateway ignore or replace an external client's `traceparent` header?</strong></summary>

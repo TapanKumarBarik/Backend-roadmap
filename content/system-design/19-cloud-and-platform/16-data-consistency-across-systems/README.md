@@ -613,7 +613,7 @@ You don't have actual CDC data loss—you have a **reconciliation race condition
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Data Consistency Across Systems Quiz](/practice/quizzes/cloud-data-consistency-across-systems/).
+Test your understanding with these 6 quick questions, or take the full [16-question Data Consistency Across Systems Quiz](/practice/quiz/cloud-data-consistency-across-systems/).
 
 <details>
 <summary><strong>1. With 500,000 writes/day and a 0.02% dual-write failure rate, how many records diverge over 30 days?</strong></summary>

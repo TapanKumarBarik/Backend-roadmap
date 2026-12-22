@@ -603,7 +603,7 @@ Never let it silently truncate. Enforce a pre-embedding token-count assertion ma
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Embedding Generation at Scale Quiz](/practice/quizzes/ai-embedding-generation-at-scale/).
+Test your understanding with these 6 quick questions, or take the full [16-question Embedding Generation at Scale Quiz](/practice/quiz/ai-embedding-generation-at-scale/).
 
 <details>
 <summary><strong>1. Why can't you incrementally replace vectors in-place inside a single index when upgrading an embedding model?</strong></summary>

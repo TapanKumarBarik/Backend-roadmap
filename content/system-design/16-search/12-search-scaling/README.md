@@ -479,7 +479,7 @@ Only 32 GB of RAM is left for the OS page cache, which cannot hold the hot worki
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Search Scaling Quiz](/practice/quizzes/srch-search-scaling/).
+Test your understanding with these 6 quick questions, or take the full [16-question Search Scaling Quiz](/practice/quiz/srch-search-scaling/).
 
 <details>
 <summary><strong>1. With 10,000 external QPS, 50% cache hit rate, and custom routing ($F = 1$ vs $F = 10$), how many total shard-QPS hit the cluster?</strong></summary>

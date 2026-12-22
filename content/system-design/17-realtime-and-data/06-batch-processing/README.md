@@ -585,7 +585,7 @@ When the daily working set is **under 100–500 GB**. Distributed shuffle and JV
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Batch Processing Quiz](/practice/quizzes/rt-batch-processing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Batch Processing Quiz](/practice/quiz/rt-batch-processing/).
 
 <details>
 <summary><strong>1. What is the difference between Airflow and Spark in a batch architecture?</strong></summary>

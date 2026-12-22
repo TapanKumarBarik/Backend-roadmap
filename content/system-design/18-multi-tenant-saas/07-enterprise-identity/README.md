@@ -634,7 +634,7 @@ Return fast `200/201` responses for individual user creates, use `Retry-After` h
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Enterprise Identity Quiz](/practice/quizzes/saas-enterprise-identity/).
+Test your understanding with these 6 quick questions, or take the full [16-question Enterprise Identity Quiz](/practice/quiz/saas-enterprise-identity/).
 
 <details>
 <summary><strong>1. What is the difference between SAML/OIDC and SCIM?</strong></summary>

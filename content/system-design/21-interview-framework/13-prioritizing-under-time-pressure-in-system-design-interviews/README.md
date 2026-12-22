@@ -499,7 +499,7 @@ State *both* what you are skipping and *the standard pattern* you would use: *"I
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Prioritizing Under Time Pressure Quiz](/practice/quizzes/fw-prioritizing-under-time-pressure/).
+Test your understanding with these 6 quick questions, or take the full [16-question Prioritizing Under Time Pressure Quiz](/practice/quiz/fw-prioritizing-under-time-pressure/).
 
 <details>
 <summary><strong>1. How many minutes of actual design time do you typically have in a 45-minute system design interview?</strong></summary>

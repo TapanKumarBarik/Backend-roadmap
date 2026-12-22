@@ -617,7 +617,7 @@ No! Caching plaintext DEKs in an external Redis cluster defeats the entire purpo
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Envelope Encryption Quiz](/practice/quizzes/sec-envelope-encryption-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Envelope Encryption Quiz](/practice/quiz/sec-envelope-encryption-explained/).
 
 <details>
 <summary><strong>1. Why is disk/EBS encryption alone insufficient against SQL injection or S3 bucket leaks?</strong></summary>

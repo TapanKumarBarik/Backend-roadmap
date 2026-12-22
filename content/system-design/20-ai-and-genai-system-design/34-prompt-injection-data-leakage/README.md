@@ -609,7 +609,7 @@ Build an automated red-team harness that injects adversarial payloads into mock 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Prompt Injection & Data Leakage Quiz](/practice/quizzes/ai-prompt-injection-data-leakage/).
+Test your understanding with these 6 quick questions, or take the full [16-question Prompt Injection & Data Leakage Quiz](/practice/quiz/ai-prompt-injection-data-leakage/).
 
 <details>
 <summary><strong>1. What is the difference between direct and indirect prompt injection?</strong></summary>

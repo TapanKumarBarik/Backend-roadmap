@@ -121,7 +121,7 @@ flowchart TD
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Failure, Conflict & Ambiguity Quiz](/practice/quizzes/career-hard-questions/).
+Test your understanding with these 6 quick questions, or take the full [16-question Failure, Conflict & Ambiguity Quiz](/practice/quiz/career-hard-questions/).
 
 <details>
 <summary><strong>1. Why do humble-brags ("I worked too hard on code quality") score poorly on failure questions?</strong></summary>

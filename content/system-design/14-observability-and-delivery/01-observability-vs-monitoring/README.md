@@ -577,7 +577,7 @@ Pulling gives Prometheus natural backpressure, health detection (`up` metric), a
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Observability vs Monitoring Quiz](/practice/quizzes/obs-observability-vs-monitoring/).
+Test your understanding with these 6 quick questions, or take the full [16-question Observability vs Monitoring Quiz](/practice/quiz/obs-observability-vs-monitoring/).
 
 <details>
 <summary><strong>1. Which telemetry pillar has O(1) storage cost per active series independent of QPS?</strong></summary>

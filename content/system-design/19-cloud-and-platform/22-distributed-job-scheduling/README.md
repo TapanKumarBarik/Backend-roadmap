@@ -618,7 +618,7 @@ Enforce a per-job **Concurrency Policy**: `Forbid` (skip or queue the new run un
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Job Scheduling Quiz](/practice/quizzes/cloud-distributed-job-scheduling/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Job Scheduling Quiz](/practice/quiz/cloud-distributed-job-scheduling/).
 
 <details>
 <summary><strong>1. Why does a Redis/etcd lease TTL alone fail to guarantee at-most-once cron triggering?</strong></summary>

@@ -524,7 +524,7 @@ Run `promtool test rules` with unit-tested synthetic time-series in CI, and peri
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Alerting, SLO Burn Rates & Runbooks Quiz](/practice/quizzes/obs-what-makes-a-good-alert/).
+Test your understanding with these 6 quick questions, or take the full [16-question Alerting, SLO Burn Rates & Runbooks Quiz](/practice/quiz/obs-what-makes-a-good-alert/).
 
 <details>
 <summary><strong>1. For a 99.9% availability SLO over 30 days (43,200 minutes), what is the total monthly error budget?</strong></summary>

@@ -681,7 +681,7 @@ Track `estimated_drain_seconds = (queue_depth * avg_tokens_per_job) / (spare_tpm
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Asynchronous LLM Inference Quiz](/practice/quizzes/ai-asynchronous-llm-inference/).
+Test your understanding with these 6 quick questions, or take the full [16-question Asynchronous LLM Inference Quiz](/practice/quiz/ai-asynchronous-llm-inference/).
 
 <details>
 <summary><strong>1. When should an LLM call move from synchronous/streaming HTTP to an async job queue?</strong></summary>

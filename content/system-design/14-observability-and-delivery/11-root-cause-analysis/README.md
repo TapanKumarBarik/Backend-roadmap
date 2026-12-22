@@ -522,7 +522,7 @@ If both $p_{50}$ and $p_{99}$ rise together, the whole system is slower (e.g., C
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Root-Cause Analysis Quiz](/practice/quizzes/obs-root-cause-analysis/).
+Test your understanding with these 6 quick questions, or take the full [16-question Root-Cause Analysis Quiz](/practice/quiz/obs-root-cause-analysis/).
 
 <details>
 <summary><strong>1. What is the difference between the RED method and the USE method?</strong></summary>

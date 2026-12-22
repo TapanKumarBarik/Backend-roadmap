@@ -113,7 +113,7 @@ A hiring manager reading 5 scorecards in a debrief needs **evidence**, not adjec
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Running an Interview Loop Quiz](/practice/quizzes/career-running-an-interview-loop/).
+Test your understanding with these 6 quick questions, or take the full [16-question Running an Interview Loop Quiz](/practice/quiz/career-running-an-interview-loop/).
 
 <details>
 <summary><strong>1. Why do structured interviews with standardized prompts outperform unstructured "resume chats"?</strong></summary>

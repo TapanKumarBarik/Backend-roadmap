@@ -546,7 +546,7 @@ Static thresholds (e.g., `5xx > 1%`) either page too late on slow leaks or flap 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Prometheus & Grafana Quiz](/practice/quizzes/obs-prometheus-grafana/).
+Test your understanding with these 6 quick questions, or take the full [16-question Prometheus & Grafana Quiz](/practice/quiz/obs-prometheus-grafana/).
 
 <details>
 <summary><strong>1. Why must `le` be preserved in `sum by (le, ...)` before calling `histogram_quantile()`?</strong></summary>

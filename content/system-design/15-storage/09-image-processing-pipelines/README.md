@@ -713,7 +713,7 @@ Mutable URLs force short `max-age` TTLs or expensive CDN cache invalidations (`C
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Image Processing Pipelines Quiz](/practice/quizzes/stor-image-processing-pipelines/).
+Test your understanding with these 6 quick questions, or take the full [16-question Image Processing Pipelines Quiz](/practice/quiz/stor-image-processing-pipelines/).
 
 <details>
 <summary><strong>1. Why is resizing a 4.8 MB photo in the browser with CSS an anti-pattern?</strong></summary>

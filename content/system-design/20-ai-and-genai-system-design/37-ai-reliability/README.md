@@ -621,7 +621,7 @@ Implement **weighted TPM token buckets** and **priority bulkheads** at the AI Ga
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question AI Reliability Quiz](/practice/quizzes/ai-ai-reliability/).
+Test your understanding with these 6 quick questions, or take the full [16-question AI Reliability Quiz](/practice/quiz/ai-ai-reliability/).
 
 <details>
 <summary><strong>1. Why should an LLM gateway configure a 2–5 s TTFT timeout separately from a 30–60 s total stream timeout?</strong></summary>

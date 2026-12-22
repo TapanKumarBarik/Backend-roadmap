@@ -511,7 +511,7 @@ Treat it as a realistic production pivot, not a trap. Identify *which* assumptio
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Clarifying Requirements Quiz](/practice/quizzes/fw-clarifying-requirements/).
+Test your understanding with these 6 quick questions, or take the full [16-question Clarifying Requirements Quiz](/practice/quiz/fw-clarifying-requirements/).
 
 <details>
 <summary><strong>1. What are the four buckets in the Phase 1 Question Funnel?</strong></summary>

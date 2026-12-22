@@ -560,7 +560,7 @@ Initial mTLS handshakes add ~1–2 ms, but persistent HTTP/2 / gRPC connection p
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Least Privilege & Zero Trust Quiz](/practice/quizzes/sec-least-privilege-zero-trust/).
+Test your understanding with these 6 quick questions, or take the full [16-question Least Privilege & Zero Trust Quiz](/practice/quiz/sec-least-privilege-zero-trust/).
 
 <details>
 <summary><strong>1. Why does putting all services behind a corporate VPN not satisfy Zero Trust?</strong></summary>

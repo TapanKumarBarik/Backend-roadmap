@@ -661,7 +661,7 @@ Splitting traffic across 5 models fragments your prefix KV cache 5 ways and redu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LLM Model Routing Quiz](/practice/quizzes/ai-llm-model-routing/).
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Model Routing Quiz](/practice/quiz/ai-llm-model-routing/).
 
 <details>
 <summary><strong>1. What is the cost break-even condition for a 2-tier model cascade?</strong></summary>

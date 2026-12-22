@@ -602,7 +602,7 @@ Yes, in the form of anonymous/public access policies (e.g., `principal = anonymo
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Authentication vs Authorization Quiz](/practice/quizzes/sec-authentication-vs-authorization/).
+Test your understanding with these 6 quick questions, or take the full [16-question Authentication vs Authorization Quiz](/practice/quiz/sec-authentication-vs-authorization/).
 
 <details>
 <summary><strong>1. A valid JWT passes signature verification at the gateway, but the user tries to delete another tenant's invoice. Which status code should the service return?</strong></summary>

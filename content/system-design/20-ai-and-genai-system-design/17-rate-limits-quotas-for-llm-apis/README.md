@@ -665,7 +665,7 @@ If tokens were already flushed to the client over SSE, you cannot transparently 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Rate Limits & Quotas for LLM APIs Quiz](/practice/quizzes/ai-rate-limits-quotas-for-llm-apis/).
+Test your understanding with these 6 quick questions, or take the full [16-question Rate Limits & Quotas for LLM APIs Quiz](/practice/quiz/ai-rate-limits-quotas-for-llm-apis/).
 
 <details>
 <summary><strong>1. Why is RPM alone insufficient for rate-limiting LLM APIs?</strong></summary>

@@ -15,7 +15,7 @@ Test yourself in the interactive browser runners:
 | :--- | :--- | :--- |
 | **Technical Interview** | [Deep Learning & Neural Networks Interview Set](/practice/interview/deep-learning-and-neural-networks) | 12 Senior Q&As on XOR, activations, VJPs, He init, AdamW, triage |
 | **Coding Kata** | [Scalar Autograd Engine](/practice/code/scalar-reverse-autograd) | Implement reverse-mode automatic differentiation with topological DFS |
-| **Interactive Quiz** | [Backpropagation & Autograd](/practice/quizzes/backpropagation-and-autograd) | Reverse-mode mechanics, vector-Jacobian products, chain rule |
+| **Interactive Quiz** | [Backpropagation & Autograd](/practice/quiz/backpropagation-and-autograd/) | Reverse-mode mechanics, vector-Jacobian products, chain rule |
 | **Hands-On Exercise** | [Micrograd Autograd Engine](/practice/exercises/micrograd-autograd-engine) | Build a computational graph engine from scratch in Python |
 
 ---

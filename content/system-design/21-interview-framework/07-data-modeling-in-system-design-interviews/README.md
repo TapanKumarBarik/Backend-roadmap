@@ -500,7 +500,7 @@ Use the **Transactional Outbox** pattern or **Change Data Capture (CDC)** (e.g.,
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Data Modeling in Interviews Quiz](/practice/quizzes/fw-data-modeling/).
+Test your understanding with these 6 quick questions, or take the full [16-question Data Modeling in Interviews Quiz](/practice/quiz/fw-data-modeling/).
 
 <details>
 <summary><strong>1. What two questions must every table you draw on a whiteboard answer immediately?</strong></summary>

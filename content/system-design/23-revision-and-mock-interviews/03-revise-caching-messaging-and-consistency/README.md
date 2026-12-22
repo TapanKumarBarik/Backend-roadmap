@@ -556,7 +556,7 @@ CAP only talks about partitions, but PACELC reminds us that in normal operation 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Caching, Messaging & Consistency Quiz](/practice/quizzes/rev-caching-messaging-consistency/).
+Test your understanding with these 6 quick questions, or take the full [16-question Caching, Messaging & Consistency Quiz](/practice/quiz/rev-caching-messaging-consistency/).
 
 <details>
 <summary><strong>1. If cache latency is 0.5 ms and DB latency is 25 ms, how does moving from a 90% to 99% hit rate affect DB traffic?</strong></summary>

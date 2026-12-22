@@ -620,7 +620,7 @@ Use **compaction** (mark-and-sweep, similar to LSM-tree or log-structured storag
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Chunking & Deduplication Quiz](/practice/quizzes/stor-chunking-deduplication/).
+Test your understanding with these 6 quick questions, or take the full [16-question Chunking & Deduplication Quiz](/practice/quiz/stor-chunking-deduplication/).
 
 <details>
 <summary><strong>1. Why is FastCDC (Gear hash) preferred over Rabin fingerprinting for high-throughput chunking?</strong></summary>

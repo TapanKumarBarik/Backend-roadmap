@@ -610,7 +610,7 @@ Replicate hot celebrity outboxes across multiple Redis read replicas (or shard-r
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Fan-Out on Write vs Read Quiz](/practice/quizzes/rt-fan-out-on-write-vs-read/).
+Test your understanding with these 6 quick questions, or take the full [16-question Fan-Out on Write vs Read Quiz](/practice/quiz/rt-fan-out-on-write-vs-read/).
 
 <details>
 <summary><strong>1. Why does pure Fan-out on Write fail for celebrity accounts?</strong></summary>

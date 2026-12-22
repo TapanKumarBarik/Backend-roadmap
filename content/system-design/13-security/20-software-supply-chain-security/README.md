@@ -505,7 +505,7 @@ Evaluate exploitability in your runtime context (e.g., the vulnerable C library 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Software Supply Chain Security Quiz](/practice/quizzes/sec-software-supply-chain-security/).
+Test your understanding with these 6 quick questions, or take the full [16-question Software Supply Chain Security Quiz](/practice/quiz/sec-software-supply-chain-security/).
 
 <details>
 <summary><strong>1. Why should GitHub Actions be pinned to a 40-character commit SHA instead of `@v4`?</strong></summary>

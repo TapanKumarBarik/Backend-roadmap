@@ -544,7 +544,7 @@ Small segments are scanned directly in microseconds and will soon be merged away
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Filtering & Faceting Quiz](/practice/quizzes/srch-filtering-faceting/).
+Test your understanding with these 6 quick questions, or take the full [16-question Filtering & Faceting Quiz](/practice/quiz/srch-filtering-faceting/).
 
 <details>
 <summary><strong>1. How do Roaring Bitsets stay compact for both very sparse and very dense filters?</strong></summary>

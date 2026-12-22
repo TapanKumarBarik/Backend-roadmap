@@ -495,7 +495,7 @@ Paired with a PDB (`minAvailable: 2`), `kubectl drain` triggers the Operator to 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Databases on Kubernetes Quiz](/practice/quizzes/cloud-databases-on-kubernetes/).
+Test your understanding with these 6 quick questions, or take the full [16-question Databases on Kubernetes Quiz](/practice/quiz/cloud-databases-on-kubernetes/).
 
 <details>
 <summary><strong>1. Why is a Headless Service (`clusterIP: None`) paired with a StatefulSet?</strong></summary>

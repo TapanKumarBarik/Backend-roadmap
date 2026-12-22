@@ -678,7 +678,7 @@ Never dump all 40 schemas into the prompt. Use **dynamic tool retrieval / state-
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Agentic Workflows Quiz](/practice/quizzes/ai-agentic-workflows/).
+Test your understanding with these 6 quick questions, or take the full [16-question Agentic Workflows Quiz](/practice/quiz/ai-agentic-workflows/).
 
 <details>
 <summary><strong>1. If an autonomous agent has 94% per-step accuracy over 12 steps without verification, what is its end-to-end success probability?</strong></summary>

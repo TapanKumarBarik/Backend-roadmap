@@ -598,7 +598,7 @@ If a user has 10 active access tokens across 5 devices and resets their password
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question JWT Authentication Quiz](/practice/quizzes/sec-jwt-authentication/).
+Test your understanding with these 6 quick questions, or take the full [16-question JWT Authentication Quiz](/practice/quiz/sec-jwt-authentication/).
 
 <details>
 <summary><strong>1. Can a client or proxy read the claims inside a standard `RS256` JWT (JWS)?</strong></summary>

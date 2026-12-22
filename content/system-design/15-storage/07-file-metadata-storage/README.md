@@ -552,7 +552,7 @@ Corruption can occur in client memory/disk *before* upload, over an unencrypted 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question File Metadata Storage Quiz](/practice/quizzes/stor-file-metadata-storage/).
+Test your understanding with these 6 quick questions, or take the full [16-question File Metadata Storage Quiz](/practice/quiz/stor-file-metadata-storage/).
 
 <details>
 <summary><strong>1. Why shouldn't you store uploaded files as `BLOB` / `BYTEA` columns in PostgreSQL?</strong></summary>

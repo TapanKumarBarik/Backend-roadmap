@@ -545,7 +545,7 @@ Synthesize end-to-end operational readiness: Single Points of Failure (SPOFs), t
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question System Design Interview Framework Quiz](/practice/quizzes/fw-system-design-interview-framework/).
+Test your understanding with these 6 quick questions, or take the full [16-question System Design Interview Framework Quiz](/practice/quiz/fw-system-design-interview-framework/).
 
 <details>
 <summary><strong>1. Why should you never draw a database or load balancer before minute 5?</strong></summary>

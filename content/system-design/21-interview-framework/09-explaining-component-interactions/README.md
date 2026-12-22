@@ -517,7 +517,7 @@ On restart, the relay re-reads the un-marked row and publishes the message a sec
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Explaining Component Interactions Quiz](/practice/quizzes/fw-explaining-component-interactions/).
+Test your understanding with these 6 quick questions, or take the full [16-question Explaining Component Interactions Quiz](/practice/quiz/fw-explaining-component-interactions/).
 
 <details>
 <summary><strong>1. Which three paths should every complete component interaction walkthrough cover?</strong></summary>

@@ -115,7 +115,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Offers & Negotiation Quiz](/practice/quizzes/career-offers-and-negotiation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Offers & Negotiation Quiz](/practice/quiz/career-offers-and-negotiation/).
 
 <details>
 <summary><strong>1. Why should startup stock options be valued more conservatively than public-company RSUs?</strong></summary>

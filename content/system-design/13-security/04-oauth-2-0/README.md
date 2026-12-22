@@ -520,7 +520,7 @@ Embedded WebViews (`WKWebView`/`WebView`) allow the host app to inspect keystrok
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question OAuth 2.0 Quiz](/practice/quizzes/sec-oauth-2-0/).
+Test your understanding with these 6 quick questions, or take the full [16-question OAuth 2.0 Quiz](/practice/quiz/sec-oauth-2-0/).
 
 <details>
 <summary><strong>1. Why did OAuth 2.1 remove the Implicit grant (`response_type=token`)?</strong></summary>

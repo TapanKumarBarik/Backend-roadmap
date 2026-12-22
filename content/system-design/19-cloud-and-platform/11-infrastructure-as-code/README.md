@@ -498,7 +498,7 @@ Terraform writes partial state for the resources that succeeded before the crash
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Infrastructure as Code Quiz](/practice/quizzes/cloud-infrastructure-as-code/).
+Test your understanding with these 6 quick questions, or take the full [16-question Infrastructure as Code Quiz](/practice/quiz/cloud-infrastructure-as-code/).
 
 <details>
 <summary><strong>1. Why is remote state locking mandatory when multiple engineers or CI runners use Terraform?</strong></summary>

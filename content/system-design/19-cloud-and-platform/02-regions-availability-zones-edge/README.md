@@ -525,7 +525,7 @@ Active-Active eliminates idle DR capacity and improves global latency, but intro
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Regions, AZs & Edge Quiz](/practice/quizzes/cloud-regions-az-edge/).
+Test your understanding with these 6 quick questions, or take the full [16-question Regions, AZs & Edge Quiz](/practice/quiz/cloud-regions-az-edge/).
 
 <details>
 <summary><strong>1. Why do consensus/quorum systems like etcd and Raft require 3 AZs rather than 2?</strong></summary>

@@ -568,7 +568,7 @@ CAPTCHA-solving farms solve challenges for pennies per thousand, and headless br
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Credential Stuffing Defence Quiz](/practice/quizzes/sec-credential-stuffing-defence/).
+Test your understanding with these 6 quick questions, or take the full [16-question Credential Stuffing Defence Quiz](/practice/quiz/sec-credential-stuffing-defence/).
 
 <details>
 <summary><strong>1. How does password spraying differ from credential stuffing?</strong></summary>

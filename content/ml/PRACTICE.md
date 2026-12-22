@@ -15,10 +15,10 @@ Test yourself in the interactive browser runners:
 | :--- | :--- | :--- |
 | **Technical Interview** | [Machine Learning & Math Interview Set](/practice/interview/machine-learning-interview) | 12 Senior Q&As on Bias-Variance, Normal Eq, Adam, SVMs, Leakage |
 | **Coding Kata** | [Batch Cosine Similarity](/practice/code/vectorized-cosine-similarity) | $O(M \times N)$ Vectorized metric computation with epsilon stability |
-| **Interactive Quiz** | [NumPy Arrays & Broadcasting](/practice/quizzes/numpy-arrays-and-broadcasting) | Stride manipulation, axis reduction, view vs copy rules |
-| **Interactive Quiz** | [Pandas Wrangling & EDA](/practice/quizzes/pandas-wrangling-and-eda) | GroupBy split-apply-combine, missingness, leak-free transforms |
-| **Interactive Quiz** | [Linear Models & Regularization](/practice/quizzes/linear-models-and-regularization) | Ridge vs Lasso geometry, odds ratios, SVM max-margin |
-| **Interactive Quiz** | [ML Splitting & Evaluation Metrics](/practice/quizzes/ml-splitting-and-evaluation-metrics) | PR-AUC vs ROC-AUC, StratifiedKFold, F-beta calibration |
+| **Interactive Quiz** | [NumPy Arrays & Broadcasting](/practice/quiz/numpy-arrays-and-broadcasting/) | Stride manipulation, axis reduction, view vs copy rules |
+| **Interactive Quiz** | [Pandas Wrangling & EDA](/practice/quiz/pandas-wrangling-and-eda/) | GroupBy split-apply-combine, missingness, leak-free transforms |
+| **Interactive Quiz** | [Linear Models & Regularization](/practice/quiz/linear-models-and-regularization/) | Ridge vs Lasso geometry, odds ratios, SVM max-margin |
+| **Interactive Quiz** | [ML Splitting & Evaluation Metrics](/practice/quiz/ml-splitting-and-evaluation-metrics/) | PR-AUC vs ROC-AUC, StratifiedKFold, F-beta calibration |
 
 ---
 

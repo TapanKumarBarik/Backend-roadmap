@@ -523,7 +523,7 @@ Pick the bottleneck that is **most unique to the problem domain** and **proven b
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Deep Dives and Bottlenecks Quiz](/practice/quizzes/fw-deep-dives-and-bottlenecks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Deep Dives and Bottlenecks Quiz](/practice/quiz/fw-deep-dives-and-bottlenecks/).
 
 <details>
 <summary><strong>1. According to Little's Law ($L = \lambda \times W$), what happens to required DB connections if $\lambda = 5{,}000\text{ req/s}$ and query time jumps from $10\text{ ms}$ to $200\text{ ms}$?</strong></summary>

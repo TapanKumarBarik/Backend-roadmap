@@ -637,7 +637,7 @@ Sending 10 KB over 100 Mbps (~10 MB/s) takes ~1,000 us (1 ms). Compressing it 3x
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question System Design Numbers Quiz](/practice/quizzes/rev-numbers-to-memorize/).
+Test your understanding with these 6 quick questions, or take the full [16-question System Design Numbers Quiz](/practice/quiz/rev-numbers-to-memorize/).
 
 <details>
 <summary><strong>1. Roughly how much faster is a main memory (RAM) read than an NVMe SSD 4 KB random read?</strong></summary>

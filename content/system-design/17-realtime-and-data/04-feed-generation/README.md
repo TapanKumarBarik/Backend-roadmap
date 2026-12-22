@@ -615,7 +615,7 @@ If `LRANGE` returns empty (TTL expired), the Feed Mixer transparently treats it 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Feed Generation Quiz](/practice/quizzes/rt-feed-generation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Feed Generation Quiz](/practice/quiz/rt-feed-generation/).
 
 <details>
 <summary><strong>1. Why should a feed pipeline rank `post_id`s first and hydrate full post objects last?</strong></summary>

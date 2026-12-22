@@ -569,7 +569,7 @@ Compute $N_{\text{break-even}} = \frac{C_{\text{train}}}{c_{\text{prompt}} - c_{
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Fine-Tuning vs RAG vs Prompting Quiz](/practice/quizzes/ai-fine-tuning-vs-rag-vs-prompting/).
+Test your understanding with these 6 quick questions, or take the full [16-question Fine-Tuning vs RAG vs Prompting Quiz](/practice/quiz/ai-fine-tuning-vs-rag-vs-prompting/).
 
 <details>
 <summary><strong>1. Which customization method should you use for mutable facts with per-user ACLs, and which for strict domain DSL/JSON formatting?</strong></summary>

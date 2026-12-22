@@ -557,7 +557,7 @@ If an L7 proxy terminates mTLS, the TCP connection to the backend comes from the
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Service-to-Service Auth Quiz](/practice/quizzes/sec-service-to-service-auth-without-static-secrets/).
+Test your understanding with these 6 quick questions, or take the full [16-question Service-to-Service Auth Quiz](/practice/quiz/sec-service-to-service-auth-without-static-secrets/).
 
 <details>
 <summary><strong>1. Why do IP allowlists break in Kubernetes and elastic cloud networks?</strong></summary>

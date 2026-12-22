@@ -665,7 +665,7 @@ If double-spending or split-brain writes are catastrophic (ledgers, inventory lo
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Trade-off Library Quiz](/practice/quizzes/rev-trade-off-library/).
+Test your understanding with these 6 quick questions, or take the full [16-question Trade-off Library Quiz](/practice/quiz/rev-trade-off-library/).
 
 <details>
 <summary><strong>1. What are the four required elements of the canonical trade-off sentence template?</strong></summary>

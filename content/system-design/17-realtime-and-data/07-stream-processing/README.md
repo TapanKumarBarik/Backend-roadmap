@@ -619,7 +619,7 @@ Spark Structured Streaming groups incoming events into small discrete batches (e
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Stream Processing Quiz](/practice/quizzes/rt-stream-processing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Stream Processing Quiz](/practice/quiz/rt-stream-processing/).
 
 <details>
 <summary><strong>1. What is the difference between event time and processing time?</strong></summary>

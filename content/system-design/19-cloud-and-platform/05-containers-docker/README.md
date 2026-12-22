@@ -502,7 +502,7 @@ The Docker daemon runs as `root` on the host. Any process that can talk to `dock
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Containers & Docker Quiz](/practice/quizzes/cloud-containers-docker/).
+Test your understanding with these 6 quick questions, or take the full [16-question Containers & Docker Quiz](/practice/quiz/cloud-containers-docker/).
 
 <details>
 <summary><strong>1. Which two Linux kernel primitives provide container visibility isolation and resource limits?</strong></summary>

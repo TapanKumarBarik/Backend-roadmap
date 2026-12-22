@@ -613,7 +613,7 @@ A fixed $1\%$ error threshold either misses slow burns or pages constantly on 10
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Reliability & Security Patterns Quiz](/practice/quizzes/rev-reliability-security-patterns/).
+Test your understanding with these 6 quick questions, or take the full [16-question Reliability & Security Patterns Quiz](/practice/quiz/rev-reliability-security-patterns/).
 
 <details>
 <summary><strong>1. If 3 synchronous service layers each retry 3 times on failure, what is the worst-case traffic multiplier?</strong></summary>

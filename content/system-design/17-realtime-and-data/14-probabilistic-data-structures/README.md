@@ -590,7 +590,7 @@ Yes—**if** they share the exact same dimensions ($m, k$ or $w, d$) and hash se
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Probabilistic Data Structures Quiz](/practice/quizzes/rt-probabilistic-data-structures/).
+Test your understanding with these 6 quick questions, or take the full [16-question Probabilistic Data Structures Quiz](/practice/quiz/rt-probabilistic-data-structures/).
 
 <details>
 <summary><strong>1. Can a standard Bloom filter ever produce a false negative (claiming a present key is absent) if synced properly?</strong></summary>

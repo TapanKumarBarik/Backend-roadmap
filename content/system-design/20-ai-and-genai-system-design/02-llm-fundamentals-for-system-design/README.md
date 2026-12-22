@@ -524,7 +524,7 @@ A tiny, fast draft model proposes $k$ candidate tokens sequentially, and the lar
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LLM Fundamentals Quiz](/practice/quizzes/ai-llm-fundamentals-for-system-design/).
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Fundamentals Quiz](/practice/quiz/ai-llm-fundamentals-for-system-design/).
 
 <details>
 <summary><strong>1. Roughly how many English characters and words does 1 BPE token represent?</strong></summary>

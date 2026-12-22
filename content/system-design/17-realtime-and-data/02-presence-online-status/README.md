@@ -591,7 +591,7 @@ Because presence is ephemeral and clients send heartbeats every 30s, the shard *
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Presence & Online Status Quiz](/practice/quizzes/rt-presence-online-status/).
+Test your understanding with these 6 quick questions, or take the full [16-question Presence & Online Status Quiz](/practice/quiz/rt-presence-online-status/).
 
 <details>
 <summary><strong>1. Why should presence heartbeats never be written directly to a relational database like PostgreSQL?</strong></summary>

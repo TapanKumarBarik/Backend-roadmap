@@ -524,7 +524,7 @@ Show an optimistic "Processing / Scanning..." state immediately after S3 `PUT` c
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question File Upload Architecture Quiz](/practice/quizzes/stor-file-upload-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question File Upload Architecture Quiz](/practice/quiz/stor-file-upload-architecture/).
 
 <details>
 <summary><strong>1. Why must you validate magic bytes rather than trusting `Content-Type` or the file extension?</strong></summary>

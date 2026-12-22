@@ -609,7 +609,7 @@ Keep the exact same `5/5/5/10/13/5/2` skeleton, but shift Estimation (Step 2) to
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Timed Solo Practice Quiz](/practice/quizzes/rev-timed-solo-practice/).
+Test your understanding with these 6 quick questions, or take the full [16-question Timed Solo Practice Quiz](/practice/quiz/rev-timed-solo-practice/).
 
 <details>
 <summary><strong>1. Why do minutes 25–38 (Deep Dives) suffer most when you overrun early phases?</strong></summary>

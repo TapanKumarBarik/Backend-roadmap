@@ -593,7 +593,7 @@ Through **memorization and membership inference attacks**—especially on rare o
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Privacy Engineering Quiz](/practice/quizzes/cloud-privacy-engineering/).
+Test your understanding with these 6 quick questions, or take the full [16-question Privacy Engineering Quiz](/practice/quiz/cloud-privacy-engineering/).
 
 <details>
 <summary><strong>1. Why is a centralized PII Vault preferred over storing raw emails across 20 microservices?</strong></summary>

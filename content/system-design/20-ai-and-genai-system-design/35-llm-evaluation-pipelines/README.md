@@ -669,7 +669,7 @@ Use **reference-free metrics** on sampled live traffic: deterministic schema/lat
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LLM Evaluation Pipelines Quiz](/practice/quizzes/ai-llm-evaluation-pipelines/).
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Evaluation Pipelines Quiz](/practice/quiz/ai-llm-evaluation-pipelines/).
 
 <details>
 <summary><strong>1. What are the three metrics of the RAG Triad?</strong></summary>

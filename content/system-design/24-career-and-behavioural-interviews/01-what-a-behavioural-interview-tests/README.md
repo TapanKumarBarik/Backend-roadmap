@@ -119,7 +119,7 @@ flowchart TD
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Behavioural Interview Signals Quiz](/practice/quizzes/career-what-behavioural-tests/).
+Test your understanding with these 6 quick questions, or take the full [16-question Behavioural Interview Signals Quiz](/practice/quiz/career-what-behavioural-tests/).
 
 <details>
 <summary><strong>1. Why do structured behavioural rubrics reject hypothetical answers like "I would talk to the stakeholder"?</strong></summary>

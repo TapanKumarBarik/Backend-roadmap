@@ -531,7 +531,7 @@ Compute **Annualized Loss Expectancy ($\text{ALE} = \text{ARO} \times \text{SLE}
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Well-Architected Frameworks Quiz](/practice/quizzes/cloud-well-architected-frameworks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Well-Architected Frameworks Quiz](/practice/quiz/cloud-well-architected-frameworks/).
 
 <details>
 <summary><strong>1. What are the six pillars of a Well-Architected Framework?</strong></summary>

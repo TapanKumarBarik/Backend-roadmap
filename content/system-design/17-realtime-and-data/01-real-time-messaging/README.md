@@ -637,7 +637,7 @@ This is the classic dual-write problem. Either publish via a **Transactional Out
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Real-Time Messaging Quiz](/practice/quizzes/rt-real-time-messaging/).
+Test your understanding with these 6 quick questions, or take the full [16-question Real-Time Messaging Quiz](/practice/quiz/rt-real-time-messaging/).
 
 <details>
 <summary><strong>1. Why can't a standard stateless L7 load balancer push a chat message to Bob's client?</strong></summary>

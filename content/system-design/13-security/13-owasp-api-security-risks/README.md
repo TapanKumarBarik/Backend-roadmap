@@ -545,7 +545,7 @@ The database still has to scan and discard the first 1,000,000 rows before retur
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question OWASP API Security Risks Quiz](/practice/quizzes/sec-owasp-api-security-risks/).
+Test your understanding with these 6 quick questions, or take the full [16-question OWASP API Security Risks Quiz](/practice/quiz/sec-owasp-api-security-risks/).
 
 <details>
 <summary><strong>1. Why does switching from sequential IDs to UUIDv4s not solve BOLA?</strong></summary>

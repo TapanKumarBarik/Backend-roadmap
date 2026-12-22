@@ -661,7 +661,7 @@ It splits the cluster into **Prefill instances** (compute-optimized, high tensor
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question GPU Utilization for LLMs Quiz](/practice/quizzes/ai-gpu-utilization-for-llms/).
+Test your understanding with these 6 quick questions, or take the full [16-question GPU Utilization for LLMs Quiz](/practice/quiz/ai-gpu-utilization-for-llms/).
 
 <details>
 <summary><strong>1. What is the H100 SXM roofline ridge point, and how does batch=1 decode compare?</strong></summary>

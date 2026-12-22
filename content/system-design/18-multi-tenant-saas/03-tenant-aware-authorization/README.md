@@ -568,7 +568,7 @@ Enforce the boundary in a mandatory client wrapper that reads `TenantContext`: R
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Tenant-Aware Authorization Quiz](/practice/quizzes/saas-tenant-aware-authorization/).
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant-Aware Authorization Quiz](/practice/quiz/saas-tenant-aware-authorization/).
 
 <details>
 <summary><strong>1. Why does connecting as the PostgreSQL table owner defeat Row-Level Security?</strong></summary>

@@ -511,7 +511,7 @@ Because Staff candidates aggressively scope out boilerplate boxes, treat standar
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Defining Scope Quiz](/practice/quizzes/fw-defining-scope/).
+Test your understanding with these 6 quick questions, or take the full [16-question Defining Scope Quiz](/practice/quiz/fw-defining-scope/).
 
 <details>
 <summary><strong>1. With ~32 minutes for HLD and Deep Dive, why does keeping 8 subsystems in scope hurt your score?</strong></summary>

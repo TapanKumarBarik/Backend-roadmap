@@ -615,7 +615,7 @@ Every override mutation in the internal admin/Sales Ops portal must require a `r
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Tenant Configuration Quiz](/practice/quizzes/saas-tenant-configuration/).
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant Configuration Quiz](/practice/quiz/saas-tenant-configuration/).
 
 <details>
 <summary><strong>1. What is the strict precedence order when compiling an Entitlement Snapshot?</strong></summary>

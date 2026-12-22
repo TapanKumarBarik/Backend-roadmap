@@ -549,7 +549,7 @@ Never retry a `400` mapping error infinitely—it's a poison message that will b
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Indexing Pipelines Quiz](/practice/quizzes/srch-indexing-pipelines/).
+Test your understanding with these 6 quick questions, or take the full [16-question Indexing Pipelines Quiz](/practice/quiz/srch-indexing-pipelines/).
 
 <details>
 <summary><strong>1. Why is `_bulk` (5–15 MB batches) 20–50x faster than single-document HTTP indexing?</strong></summary>

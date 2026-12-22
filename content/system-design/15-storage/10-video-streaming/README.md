@@ -591,7 +591,7 @@ The player already has the `media.m3u8` in memory, sums `#EXTINF` durations to f
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Video Streaming Quiz](/practice/quizzes/stor-video-streaming/).
+Test your understanding with these 6 quick questions, or take the full [16-question Video Streaming Quiz](/practice/quiz/stor-video-streaming/).
 
 <details>
 <summary><strong>1. What is CMAF and why does it cut storage and improve CDN caching?</strong></summary>

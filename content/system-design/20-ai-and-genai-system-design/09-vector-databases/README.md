@@ -587,7 +587,7 @@ Never benchmark latency alone—always plot **QPS vs $p_{99}$ latency at fixed R
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Vector Databases & HNSW Quiz](/practice/quizzes/ai-vector-databases/).
+Test your understanding with these 6 quick questions, or take the full [16-question Vector Databases & HNSW Quiz](/practice/quiz/ai-vector-databases/).
 
 <details>
 <summary><strong>1. Why does exact brute-force $k$-NN fail at 100M 1,536-dim vectors?</strong></summary>

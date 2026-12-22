@@ -671,7 +671,7 @@ Technically S3 keeps `UploadId` alive until aborted or completed, *unless* a lif
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Multipart & Resumable Uploads Quiz](/practice/quizzes/stor-multipart-resumable-uploads/).
+Test your understanding with these 6 quick questions, or take the full [16-question Multipart & Resumable Uploads Quiz](/practice/quiz/stor-multipart-resumable-uploads/).
 
 <details>
 <summary><strong>1. What are the minimum part size and maximum part count in an S3 Multipart Upload?</strong></summary>

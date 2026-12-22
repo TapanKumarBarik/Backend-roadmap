@@ -490,7 +490,7 @@ An attacker who compromises an admin IAM principal can grant themselves `s3:Bypa
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Blob Storage Patterns Quiz](/practice/quizzes/stor-blob-storage-patterns/).
+Test your understanding with these 6 quick questions, or take the full [16-question Blob Storage Patterns Quiz](/practice/quiz/stor-blob-storage-patterns/).
 
 <details>
 <summary><strong>1. How does Object Versioning handle a standard `DELETE` request?</strong></summary>

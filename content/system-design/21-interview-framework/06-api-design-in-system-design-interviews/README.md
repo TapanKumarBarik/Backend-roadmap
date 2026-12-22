@@ -584,7 +584,7 @@ Not all endpoints cost the same: a cached `GET /feed` costs 1 unit, while `POST 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Design in Interviews Quiz](/practice/quizzes/fw-api-design/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Design in Interviews Quiz](/practice/quiz/fw-api-design/).
 
 <details>
 <summary><strong>1. When should you choose SSE vs WebSockets for real-time updates?</strong></summary>

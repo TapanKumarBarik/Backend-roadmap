@@ -602,7 +602,7 @@ Provide an **immutable, queryable usage ledger** (or daily S3 export) containing
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Quotas and Usage Metering Quiz](/practice/quizzes/saas-quotas-and-usage-metering/).
+Test your understanding with these 6 quick questions, or take the full [16-question Quotas and Usage Metering Quiz](/practice/quiz/saas-quotas-and-usage-metering/).
 
 <details>
 <summary><strong>1. Why is Redis `INCR` unsafe as the permanent billing source of truth?</strong></summary>

@@ -649,7 +649,7 @@ Two reasons: (1) **Security hygiene**—short-lived instances limit the persiste
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Immutable Infrastructure Quiz](/practice/quizzes/cloud-immutable-infrastructure/).
+Test your understanding with these 6 quick questions, or take the full [16-question Immutable Infrastructure Quiz](/practice/quiz/cloud-immutable-infrastructure/).
 
 <details>
 <summary><strong>1. Why does mutable configuration management (like running Ansible over SSH) inevitably lead to configuration drift?</strong></summary>

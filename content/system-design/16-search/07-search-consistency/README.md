@@ -563,7 +563,7 @@ During initial bulk indexing or full index rebuilds into a green/shadow index be
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Search Consistency Quiz](/practice/quizzes/srch-search-consistency/).
+Test your understanding with these 6 quick questions, or take the full [16-question Search Consistency Quiz](/practice/quiz/srch-search-consistency/).
 
 <details>
 <summary><strong>1. What are the two lag layers between a primary DB commit and a document appearing in search?</strong></summary>

@@ -513,7 +513,7 @@ No. Full bodies bloat log volume 10–100x, almost always leak PII/tokens, and c
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Log Aggregation at Scale Quiz](/practice/quizzes/obs-log-aggregation-at-scale/).
+Test your understanding with these 6 quick questions, or take the full [16-question Log Aggregation at Scale Quiz](/practice/quiz/obs-log-aggregation-at-scale/).
 
 <details>
 <summary><strong>1. Why is Fluent Bit (~15 MB RAM) preferred over Logstash (~500 MB JVM) as a Kubernetes DaemonSet?</strong></summary>

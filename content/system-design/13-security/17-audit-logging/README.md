@@ -610,7 +610,7 @@ Separate **control-plane mutation logs** from **data-plane/auth-failure logs** i
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Audit Logging Quiz](/practice/quizzes/sec-audit-logging/).
+Test your understanding with these 6 quick questions, or take the full [16-question Audit Logging Quiz](/practice/quiz/sec-audit-logging/).
 
 <details>
 <summary><strong>1. How does a Transactional Outbox guarantee zero audit event loss on Tier-1 mutations?</strong></summary>

@@ -636,7 +636,7 @@ A prompt change can raise accuracy by 2% while tripling output tokens (via verbo
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Prompt Management Quiz](/practice/quizzes/ai-prompt-management/).
+Test your understanding with these 6 quick questions, or take the full [16-question Prompt Management Quiz](/practice/quiz/ai-prompt-management/).
 
 <details>
 <summary><strong>1. Why is editing a prompt string directly in a live production database dangerous?</strong></summary>

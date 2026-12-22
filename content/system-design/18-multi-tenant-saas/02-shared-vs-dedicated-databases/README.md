@@ -543,7 +543,7 @@ If each pod opens a 10-connection pool per DB, you attempt $30 \times 500 \times
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Shared vs Dedicated Databases Quiz](/practice/quizzes/saas-shared-vs-dedicated-databases/).
+Test your understanding with these 6 quick questions, or take the full [16-question Shared vs Dedicated Databases Quiz](/practice/quiz/saas-shared-vs-dedicated-databases/).
 
 <details>
 <summary><strong>1. Why should composite primary keys in a Shared Schema lead with `tenant_id` (`(tenant_id, id)`)?</strong></summary>

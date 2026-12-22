@@ -515,7 +515,7 @@ Disabling `norms` removes the 1-byte-per-doc length normalization factor (`|D|/a
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Search Ranking & Relevance Quiz](/practice/quizzes/srch-search-ranking-relevance/).
+Test your understanding with these 6 quick questions, or take the full [16-question Search Ranking & Relevance Quiz](/practice/quiz/srch-search-ranking-relevance/).
 
 <details>
 <summary><strong>1. In BM25 with $k_1 = 1.2$, what is the maximum possible normalized TF multiplier as term frequency $f \to \infty$?</strong></summary>

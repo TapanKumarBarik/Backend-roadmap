@@ -607,7 +607,7 @@ Yes! The `spanmetrics` **connector** inside the OTel Collector inspects incoming
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question OpenTelemetry Quiz](/practice/quizzes/obs-opentelemetry-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question OpenTelemetry Quiz](/practice/quiz/obs-opentelemetry-explained/).
 
 <details>
 <summary><strong>1. What are the two standard OTLP ports and transports?</strong></summary>

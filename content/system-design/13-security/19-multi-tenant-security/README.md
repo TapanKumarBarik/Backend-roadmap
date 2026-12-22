@@ -565,7 +565,7 @@ Run a CI migration test against an ephemeral Postgres container that queries `pg
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Multi-Tenant Security Quiz](/practice/quizzes/sec-multi-tenant-security/).
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Tenant Security Quiz](/practice/quiz/sec-multi-tenant-security/).
 
 <details>
 <summary><strong>1. Why must you run `FORCE ROW LEVEL SECURITY` and connect as a `NOSUPERUSER NOBYPASSRLS` role?</strong></summary>

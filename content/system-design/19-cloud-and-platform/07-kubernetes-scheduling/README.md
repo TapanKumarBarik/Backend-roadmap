@@ -576,7 +576,7 @@ It passes the Filtering phase on almost any node with unallocated pod slots (`ma
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Scheduling Quiz](/practice/quizzes/cloud-kubernetes-scheduling/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Scheduling Quiz](/practice/quiz/cloud-kubernetes-scheduling/).
 
 <details>
 <summary><strong>1. Which field does `kube-scheduler` use to decide if a Pending pod fits on a node—`requests` or `limits`?</strong></summary>

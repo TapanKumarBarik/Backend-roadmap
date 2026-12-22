@@ -651,7 +651,7 @@ Either: (1) Use **NDJSON / line-delimited JSON** where each complete object is f
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Streaming LLM Responses Quiz](/practice/quizzes/ai-streaming-llm-responses/).
+Test your understanding with these 6 quick questions, or take the full [16-question Streaming LLM Responses Quiz](/practice/quiz/ai-streaming-llm-responses/).
 
 <details>
 <summary><strong>1. Why is SSE preferred over WebSockets for standard LLM text streaming?</strong></summary>

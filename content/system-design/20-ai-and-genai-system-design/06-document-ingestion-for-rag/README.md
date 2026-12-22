@@ -634,7 +634,7 @@ Page-by-page parsing splits a multi-page table into disconnected fragments witho
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Document Ingestion for RAG Quiz](/practice/quizzes/ai-document-ingestion-for-rag/).
+Test your understanding with these 6 quick questions, or take the full [16-question Document Ingestion for RAG Quiz](/practice/quiz/ai-document-ingestion-for-rag/).
 
 <details>
 <summary><strong>1. Why should S3 (raw bytes + canonical Markdown) be the source of truth instead of the vector database?</strong></summary>

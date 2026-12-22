@@ -692,7 +692,7 @@ No. Providers support different subsets of JSON Schema (e.g., OpenAI `strict: tr
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Model-Provider Abstraction Quiz](/practice/quizzes/ai-model-provider-abstraction/).
+Test your understanding with these 6 quick questions, or take the full [16-question Model-Provider Abstraction Quiz](/practice/quiz/ai-model-provider-abstraction/).
 
 <details>
 <summary><strong>1. How does a Model-Provider Abstraction differ from an AI Gateway?</strong></summary>

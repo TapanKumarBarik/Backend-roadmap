@@ -546,7 +546,7 @@ Track **MTTD**, **MTTR**, **pages per on-call shift**, **postmortem completion w
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Incident Management Quiz](/practice/quizzes/obs-incident-management/).
+Test your understanding with these 6 quick questions, or take the full [16-question Incident Management Quiz](/practice/quiz/obs-incident-management/).
 
 <details>
 <summary><strong>1. What are the four core roles in an Incident Command System (ICS) war room?</strong></summary>

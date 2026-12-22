@@ -626,7 +626,7 @@ Standard Signed Cookies only support simple conditions (path wildcard, expiry, I
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question CDN for Private Content Quiz](/practice/quizzes/stor-cdn-for-private-content/).
+Test your understanding with these 6 quick questions, or take the full [16-question CDN for Private Content Quiz](/practice/quiz/stor-cdn-for-private-content/).
 
 <details>
 <summary><strong>1. When should you choose Signed Cookies over Signed URLs?</strong></summary>

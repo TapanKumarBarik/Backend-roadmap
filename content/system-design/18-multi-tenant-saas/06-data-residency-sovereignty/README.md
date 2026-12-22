@@ -617,7 +617,7 @@ Meter usage inside the EU data plane (seats, API calls, GB stored) and emit only
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Data Residency & Sovereignty Quiz](/practice/quizzes/saas-data-residency-sovereignty/).
+Test your understanding with these 6 quick questions, or take the full [16-question Data Residency & Sovereignty Quiz](/practice/quiz/saas-data-residency-sovereignty/).
 
 <details>
 <summary><strong>1. What is "Control Plane Creep" in a multi-region SaaS?</strong></summary>

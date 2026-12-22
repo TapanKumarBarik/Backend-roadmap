@@ -501,7 +501,7 @@ For ultra-low-latency ($0.1\text{ ms}$) or massive-throughput ($10+\text{ GB/s}$
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Block vs File Storage Quiz](/practice/quizzes/stor-block-storage-vs-file-storage/).
+Test your understanding with these 6 quick questions, or take the full [16-question Block vs File Storage Quiz](/practice/quiz/stor-block-storage-vs-file-storage/).
 
 <details>
 <summary><strong>1. A PostgreSQL workload needs 10,000 random 16 KB IOPS. What minimum throughput (MB/s) must you provision on EBS `gp3`?</strong></summary>

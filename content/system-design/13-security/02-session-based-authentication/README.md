@@ -554,7 +554,7 @@ With `GET /logout`, an attacker can embed `<img src="https://app.example.com/log
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Session-Based Authentication Quiz](/practice/quizzes/sec-session-based-authentication/).
+Test your understanding with these 6 quick questions, or take the full [16-question Session-Based Authentication Quiz](/practice/quiz/sec-session-based-authentication/).
 
 <details>
 <summary><strong>1. Why does the `__Host-` cookie prefix prevent subdomain cookie tossing?</strong></summary>

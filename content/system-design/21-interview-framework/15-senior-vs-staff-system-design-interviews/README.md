@@ -509,7 +509,7 @@ Track both technical SLOs ($p_{99}$ latency, error budget burn, TCO per million 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Senior vs Staff System Design Quiz](/practice/quizzes/fw-senior-vs-staff-interviews/).
+Test your understanding with these 6 quick questions, or take the full [16-question Senior vs Staff System Design Quiz](/practice/quiz/fw-senior-vs-staff-interviews/).
 
 <details>
 <summary><strong>1. In the TCO worked example, how much does tiering 200 TB (7 days NVMe + 358 days S3) reduce the annual storage bill?</strong></summary>

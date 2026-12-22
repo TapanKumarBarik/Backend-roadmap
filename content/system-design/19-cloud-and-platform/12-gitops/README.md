@@ -494,7 +494,7 @@ App-of-Apps uses a parent `Application` pointing to a directory of child `Applic
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question GitOps Quiz](/practice/quizzes/cloud-gitops/).
+Test your understanding with these 6 quick questions, or take the full [16-question GitOps Quiz](/practice/quiz/cloud-gitops/).
 
 <details>
 <summary><strong>1. What are the four OpenGitOps principles?</strong></summary>

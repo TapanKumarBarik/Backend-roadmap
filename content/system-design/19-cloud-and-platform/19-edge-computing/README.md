@@ -646,7 +646,7 @@ Read replicas help reads, but writes still must travel to the single primary (or
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Edge Computing Quiz](/practice/quizzes/cloud-edge-computing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Edge Computing Quiz](/practice/quiz/cloud-edge-computing/).
 
 <details>
 <summary><strong>1. Why is ~138 ms the physical minimum RTT between Tokyo and Virginia (~10,850 km)?</strong></summary>

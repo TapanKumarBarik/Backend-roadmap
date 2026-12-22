@@ -651,7 +651,7 @@ Rate-limit compaction IOPS/CPU, stagger compaction across shards so only one seg
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question RAG Index Freshness Quiz](/practice/quizzes/ai-rag-index-freshness/).
+Test your understanding with these 6 quick questions, or take the full [16-question RAG Index Freshness Quiz](/practice/quiz/ai-rag-index-freshness/).
 
 <details>
 <summary><strong>1. Why does content-hash chunk diffing dramatically reduce embedding cost on document edits?</strong></summary>

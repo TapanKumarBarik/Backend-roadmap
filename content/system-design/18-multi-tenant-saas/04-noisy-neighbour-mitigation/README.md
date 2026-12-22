@@ -594,7 +594,7 @@ Instrument **per-tenant resource attribution** (DB CPU time, buffer reads, cache
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Noisy Neighbour Mitigation Quiz](/practice/quizzes/saas-noisy-neighbour-mitigation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Noisy Neighbour Mitigation Quiz](/practice/quiz/saas-noisy-neighbour-mitigation/).
 
 <details>
 <summary><strong>1. According to Little's Law ($L = \lambda W$), how many worker threads does a tenant sending 10 RPS of 9-second queries occupy?</strong></summary>

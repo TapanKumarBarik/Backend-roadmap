@@ -580,7 +580,7 @@ Standardise the **interfaces and invariants** (OIDC auth, OpenTelemetry schema, 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Platform Engineering Quiz](/practice/quizzes/cloud-platform-engineering/).
+Test your understanding with these 6 quick questions, or take the full [16-question Platform Engineering Quiz](/practice/quiz/cloud-platform-engineering/).
 
 <details>
 <summary><strong>1. Why is 100% Golden Path adoption often a red flag rather than a success metric?</strong></summary>

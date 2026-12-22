@@ -825,7 +825,7 @@ Vector spaces from different embedding models (or even different versions of the
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Semantic Caching for LLMs Quiz](/practice/quizzes/ai-semantic-caching-for-llms/).
+Test your understanding with these 6 quick questions, or take the full [16-question Semantic Caching for LLMs Quiz](/practice/quiz/ai-semantic-caching-for-llms/).
 
 <details>
 <summary><strong>1. Why place an L1 exact-match Redis cache in front of an L2 semantic vector cache?</strong></summary>

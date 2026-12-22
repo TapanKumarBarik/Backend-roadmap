@@ -576,7 +576,7 @@ Use **multi-LoRA serving** in vLLM (`--enable-lora`): keep one shared quantized 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Self-Hosted LLM Serving & Autoscaling Quiz](/practice/quizzes/ai-self-hosted-llm-serving-autoscaling/).
+Test your understanding with these 6 quick questions, or take the full [16-question Self-Hosted LLM Serving & Autoscaling Quiz](/practice/quiz/ai-self-hosted-llm-serving-autoscaling/).
 
 <details>
 <summary><strong>1. Which two Prometheus metrics should drive KEDA autoscaling for vLLM?</strong></summary>

@@ -651,7 +651,7 @@ Choreography decouples services via pub/sub events, which is great for simple fa
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Workflow Orchestration Engines Quiz](/practice/quizzes/cloud-workflow-orchestration-engines/).
+Test your understanding with these 6 quick questions, or take the full [16-question Workflow Orchestration Engines Quiz](/practice/quiz/cloud-workflow-orchestration-engines/).
 
 <details>
 <summary><strong>1. Why does a Temporal `sleep(30 days)` call consume zero worker RAM?</strong></summary>

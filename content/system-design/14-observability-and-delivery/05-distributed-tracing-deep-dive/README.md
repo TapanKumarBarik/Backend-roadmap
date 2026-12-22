@@ -533,7 +533,7 @@ No! If the Gateway dropped the trace at $t=0$ (`sampled=00`), downstream service
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Tracing Quiz](/practice/quizzes/obs-distributed-tracing-deep-dive/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Tracing Quiz](/practice/quiz/obs-distributed-tracing-deep-dive/).
 
 <details>
 <summary><strong>1. What are the 4 fields in a W3C `traceparent` header?</strong></summary>

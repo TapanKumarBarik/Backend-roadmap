@@ -645,7 +645,7 @@ Log the exact retrieved chunk IDs and reranker scores alongside the prompt and o
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question GenAI Mock Interview Quiz](/practice/quizzes/rev-genai-mock-interview/).
+Test your understanding with these 6 quick questions, or take the full [16-question GenAI Mock Interview Quiz](/practice/quiz/rev-genai-mock-interview/).
 
 <details>
 <summary><strong>1. What 1.4x multiplier is used when estimating HNSW vector index RAM?</strong></summary>

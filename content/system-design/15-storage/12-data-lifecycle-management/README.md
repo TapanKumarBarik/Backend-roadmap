@@ -575,7 +575,7 @@ Enable **Bucket Versioning** + **Object Lock in Governance or Compliance Mode** 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Data Lifecycle Management Quiz](/practice/quizzes/stor-data-lifecycle-management/).
+Test your understanding with these 6 quick questions, or take the full [16-question Data Lifecycle Management Quiz](/practice/quiz/stor-data-lifecycle-management/).
 
 <details>
 <summary><strong>1. What is the difference between Object Lock Retention and Legal Hold?</strong></summary>

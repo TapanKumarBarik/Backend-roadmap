@@ -523,7 +523,7 @@ Point to the fallback path on the diagram: Redis should run in replicated/cluste
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Drawing High-Level Architecture Quiz](/practice/quizzes/fw-drawing-high-level-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Drawing High-Level Architecture Quiz](/practice/quiz/fw-drawing-high-level-architecture/).
 
 <details>
 <summary><strong>1. Why should you limit synchronous critical-path hops to <= 3–4 internal RPCs?</strong></summary>

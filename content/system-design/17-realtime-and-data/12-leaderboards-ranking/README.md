@@ -583,7 +583,7 @@ Do not build a `ZSET` per user (100M `ZSET`s = massive overhead). Instead, fetch
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Leaderboards & Ranking Quiz](/practice/quizzes/rt-leaderboards-ranking/).
+Test your understanding with these 6 quick questions, or take the full [16-question Leaderboards & Ranking Quiz](/practice/quiz/rt-leaderboards-ranking/).
 
 <details>
 <summary><strong>1. Why does SQL `SELECT COUNT(*) FROM scores WHERE score > my_score` fail at 10M+ players?</strong></summary>

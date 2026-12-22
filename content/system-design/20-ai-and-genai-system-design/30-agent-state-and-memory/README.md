@@ -615,7 +615,7 @@ Because every `(run_id, step_seq)` is stored as an immutable checkpoint (or appe
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Agent State and Memory Quiz](/practice/quizzes/ai-agent-state-and-memory/).
+Test your understanding with these 6 quick questions, or take the full [16-question Agent State and Memory Quiz](/practice/quiz/ai-agent-state-and-memory/).
 
 <details>
 <summary><strong>1. What is the difference between semantic, episodic, and procedural long-term memory?</strong></summary>

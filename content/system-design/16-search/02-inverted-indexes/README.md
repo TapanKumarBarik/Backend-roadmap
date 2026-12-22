@@ -614,7 +614,7 @@ It creates a single multi-gigabyte segment. Because `TieredMergePolicy` prefers 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Inverted Indexes Quiz](/practice/quizzes/srch-inverted-indexes/).
+Test your understanding with these 6 quick questions, or take the full [16-question Inverted Indexes Quiz](/practice/quiz/srch-inverted-indexes/).
 
 <details>
 <summary><strong>1. Why does Lucene keep an FST (Finite State Transducer) in RAM instead of the entire term dictionary?</strong></summary>

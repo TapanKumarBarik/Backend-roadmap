@@ -568,7 +568,7 @@ Use engineering study cohorts, alumni Slack/Discord channels, or structured mock
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Peer Mock Interviews Quiz](/practice/quizzes/rev-peer-mock-interviews/).
+Test your understanding with these 6 quick questions, or take the full [16-question Peer Mock Interviews Quiz](/practice/quiz/rev-peer-mock-interviews/).
 
 <details>
 <summary><strong>1. Why must the interviewer avoid teaching or giving unsolicited hints during the 45-minute mock?</strong></summary>

@@ -679,7 +679,7 @@ Always run them **in parallel** so Stage-1 latency is $\max(t_{\text{bm25}}, t_{
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Hybrid Retrieval & Reranking Quiz](/practice/quizzes/ai-hybrid-retrieval-reranking/).
+Test your understanding with these 6 quick questions, or take the full [16-question Hybrid Retrieval & Reranking Quiz](/practice/quiz/ai-hybrid-retrieval-reranking/).
 
 <details>
 <summary><strong>1. Why can't you simply add raw BM25 scores (e.g., 14.2) and cosine similarities (e.g., 0.83) together?</strong></summary>

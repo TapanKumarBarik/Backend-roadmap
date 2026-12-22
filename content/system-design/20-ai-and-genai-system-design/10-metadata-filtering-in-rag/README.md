@@ -610,7 +610,7 @@ Maintain synthetic canary documents for Tenant A and Tenant B (and `group:restri
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Metadata Filtering in RAG Quiz](/practice/quizzes/ai-metadata-filtering-in-rag/).
+Test your understanding with these 6 quick questions, or take the full [16-question Metadata Filtering in RAG Quiz](/practice/quiz/ai-metadata-filtering-in-rag/).
 
 <details>
 <summary><strong>1. Why is enforcing document permissions in the LLM system prompt insecure?</strong></summary>

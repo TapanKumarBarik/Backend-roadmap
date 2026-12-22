@@ -512,7 +512,7 @@ Classic Gorilla assumes monotonically increasing timestamps per series. Modern T
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Time-Series Data Quiz](/practice/quizzes/rt-time-series-data/).
+Test your understanding with these 6 quick questions, or take the full [16-question Time-Series Data Quiz](/practice/quiz/rt-time-series-data/).
 
 <details>
 <summary><strong>1. Why does a standard PostgreSQL B-tree collapse at 1,000,000 time-series points per second?</strong></summary>

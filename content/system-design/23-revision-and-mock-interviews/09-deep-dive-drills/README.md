@@ -577,7 +577,7 @@ On a sharded database or search cluster with 10 shards, fetching `OFFSET 100000 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Deep-Dive Drills Quiz](/practice/quizzes/rev-deep-dive-drills/).
+Test your understanding with these 6 quick questions, or take the full [16-question Deep-Dive Drills Quiz](/practice/quiz/rev-deep-dive-drills/).
 
 <details>
 <summary><strong>1. What are the three levels of a Deep-Dive Drill?</strong></summary>

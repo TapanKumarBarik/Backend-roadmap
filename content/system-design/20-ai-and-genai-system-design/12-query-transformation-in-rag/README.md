@@ -664,7 +664,7 @@ Never pass the synthetic HyDE document to the cross-encoder reranker! The cross-
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Query Transformation in RAG Quiz](/practice/quizzes/ai-query-transformation-in-rag/).
+Test your understanding with these 6 quick questions, or take the full [16-question Query Transformation in RAG Quiz](/practice/quiz/ai-query-transformation-in-rag/).
 
 <details>
 <summary><strong>1. Which query transformation is mandatory for multi-turn conversational RAG?</strong></summary>

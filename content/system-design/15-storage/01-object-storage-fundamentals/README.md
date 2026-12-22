@@ -566,7 +566,7 @@ They batch writes into immutable **Log-Structured Merge (LSM)** segments or **Ap
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Object Storage Fundamentals Quiz](/practice/quizzes/stor-object-storage-fundamentals/).
+Test your understanding with these 6 quick questions, or take the full [16-question Object Storage Fundamentals Quiz](/practice/quiz/stor-object-storage-fundamentals/).
 
 <details>
 <summary><strong>1. Why is renaming a "folder" of 100,000 objects in S3 slow and non-atomic?</strong></summary>

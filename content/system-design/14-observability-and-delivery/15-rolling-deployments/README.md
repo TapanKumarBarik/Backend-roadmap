@@ -506,7 +506,7 @@ Long-lived gRPC HTTP/2 or WebSocket connections stay pinned to `v1` until `v1` d
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Rolling Deployments Quiz](/practice/quizzes/obs-rolling-deployments/).
+Test your understanding with these 6 quick questions, or take the full [16-question Rolling Deployments Quiz](/practice/quiz/obs-rolling-deployments/).
 
 <details>
 <summary><strong>1. What do `maxUnavailable=0` and `maxSurge=25%` guarantee during a rolling update?</strong></summary>

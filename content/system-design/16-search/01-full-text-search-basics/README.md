@@ -597,7 +597,7 @@ Heap's Law states that vocabulary size grows as $V(T) = k T^\beta$ ($\beta \appr
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Full-Text Search Basics Quiz](/practice/quizzes/srch-full-text-search-basics/).
+Test your understanding with these 6 quick questions, or take the full [16-question Full-Text Search Basics Quiz](/practice/quiz/srch-full-text-search-basics/).
 
 <details>
 <summary><strong>1. Why does a B-tree index accelerate <code>LIKE 'shoe%'</code> but fail on <code>LIKE '%shoe%'</code>?</strong></summary>

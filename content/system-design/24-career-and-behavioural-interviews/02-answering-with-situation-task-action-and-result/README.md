@@ -115,7 +115,7 @@ Every Action section should pass a quick check:
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question STAR Method Quiz](/practice/quizzes/career-star-method/).
+Test your understanding with these 6 quick questions, or take the full [16-question STAR Method Quiz](/practice/quiz/career-star-method/).
 
 <details>
 <summary><strong>1. In a 2.5-minute STAR answer, roughly how much time should go to the Action section?</strong></summary>

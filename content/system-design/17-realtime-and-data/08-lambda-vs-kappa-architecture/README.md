@@ -527,7 +527,7 @@ You cannot easily delete a single user's old events inside an append-only log. S
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Lambda vs Kappa Architecture Quiz](/practice/quizzes/rt-lambda-vs-kappa-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Lambda vs Kappa Architecture Quiz](/practice/quiz/rt-lambda-vs-kappa-architecture/).
 
 <details>
 <summary><strong>1. What is the "dual-codebase tax" in Lambda Architecture?</strong></summary>

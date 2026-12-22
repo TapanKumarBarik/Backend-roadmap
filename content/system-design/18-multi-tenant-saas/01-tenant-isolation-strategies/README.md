@@ -599,7 +599,7 @@ A user may belong to multiple workspaces, or be removed from a tenant while hold
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Tenant Isolation Strategies Quiz](/practice/quizzes/saas-tenant-isolation-strategies/).
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant Isolation Strategies Quiz](/practice/quiz/saas-tenant-isolation-strategies/).
 
 <details>
 <summary><strong>1. Which isolation model reduces infrastructure cost by 90%+ for thousands of bursty SMB tenants?</strong></summary>

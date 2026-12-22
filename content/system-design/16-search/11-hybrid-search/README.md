@@ -513,7 +513,7 @@ Yes. Learned sparse models like SPLADE expand documents with weighted synonyms i
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Hybrid Search Quiz](/practice/quizzes/srch-hybrid-search/).
+Test your understanding with these 6 quick questions, or take the full [16-question Hybrid Search Quiz](/practice/quiz/srch-hybrid-search/).
 
 <details>
 <summary><strong>1. Under unweighted RRF ($k=60$), which scores higher: a doc ranked #1 in BM25 only, or a doc ranked #5 in both BM25 and Vector?</strong></summary>

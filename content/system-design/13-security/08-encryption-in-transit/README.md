@@ -514,7 +514,7 @@ In standard TLS 1.3, **SNI (Server Name Indication)** in `ClientHello` is sent i
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Encryption in Transit Quiz](/practice/quizzes/sec-encryption-in-transit/).
+Test your understanding with these 6 quick questions, or take the full [16-question Encryption in Transit Quiz](/practice/quiz/sec-encryption-in-transit/).
 
 <details>
 <summary><strong>1. How many network RTTs does a cold TLS 1.3 connection take after TCP 3-way handshake, compared to TLS 1.2?</strong></summary>

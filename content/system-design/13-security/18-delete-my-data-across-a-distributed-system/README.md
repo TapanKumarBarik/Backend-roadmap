@@ -616,7 +616,7 @@ Yes, if it can be linked back to a natural person (pseudonymous data is still pe
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Data Deletion Quiz](/practice/quizzes/sec-delete-my-data-across-a-distributed-system/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Data Deletion Quiz](/practice/quiz/sec-delete-my-data-across-a-distributed-system/).
 
 <details>
 <summary><strong>1. Why can't you create one AWS KMS Customer Managed Key (CMK) per user?</strong></summary>

@@ -575,7 +575,7 @@ Use **pseudonymized trace logging**: run PII redaction/pseudonymization *before*
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question AI Data Privacy & Compliance Quiz](/practice/quizzes/ai-ai-data-privacy-compliance/).
+Test your understanding with these 6 quick questions, or take the full [16-question AI Data Privacy & Compliance Quiz](/practice/quiz/ai-ai-data-privacy-compliance/).
 
 <details>
 <summary><strong>1. What is Zero Data Retention (ZDR) in enterprise LLM APIs?</strong></summary>

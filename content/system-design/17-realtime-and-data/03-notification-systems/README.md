@@ -609,7 +609,7 @@ Check the **Presence / Active-Focus state** before dispatching mobile push: if t
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Notification Systems Quiz](/practice/quizzes/rt-notification-systems/).
+Test your understanding with these 6 quick questions, or take the full [16-question Notification Systems Quiz](/practice/quiz/rt-notification-systems/).
 
 <details>
 <summary><strong>1. Why must P0 (OTP), P1 (Transactional), and P2 (Marketing) notifications use separate queues?</strong></summary>

@@ -526,7 +526,7 @@ If `/ready` pulls all pods from the LB, the service cannot serve *degraded* resp
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Health Endpoints Quiz](/practice/quizzes/obs-health-endpoints-done-right/).
+Test your understanding with these 6 quick questions, or take the full [16-question Health Endpoints Quiz](/practice/quiz/obs-health-endpoints-done-right/).
 
 <details>
 <summary><strong>1. What is the single most important rule for `/live` (livenessProbe)?</strong></summary>

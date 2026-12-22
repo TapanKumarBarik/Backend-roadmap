@@ -546,7 +546,7 @@ Ask whether *two different users* can conflict on the same mutable state (e.g., 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Functional vs Non-Functional Requirements Quiz](/practice/quizzes/fw-functional-vs-non-functional/).
+Test your understanding with these 6 quick questions, or take the full [16-question Functional vs Non-Functional Requirements Quiz](/practice/quiz/fw-functional-vs-non-functional/).
 
 <details>
 <summary><strong>1. What is the difference between an SLI, an SLO, and an SLA?</strong></summary>

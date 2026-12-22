@@ -591,7 +591,7 @@ Run **long-horizon needle-in-a-haystack evals** over simulated 30–50 turn conv
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Conversation Context Management Quiz](/practice/quizzes/ai-conversation-context-management/).
+Test your understanding with these 6 quick questions, or take the full [16-question Conversation Context Management Quiz](/practice/quiz/ai-conversation-context-management/).
 
 <details>
 <summary><strong>1. Why does unbounded chat history cost $O(T^2)$ tokens over a $T$-turn session?</strong></summary>

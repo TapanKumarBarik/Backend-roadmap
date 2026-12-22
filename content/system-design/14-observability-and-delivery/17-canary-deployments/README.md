@@ -518,7 +518,7 @@ During a **SEV-1 outage or active security exploit** where a 45-minute canary ba
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Canary Deployments Quiz](/practice/quizzes/obs-canary-deployments/).
+Test your understanding with these 6 quick questions, or take the full [16-question Canary Deployments Quiz](/practice/quiz/obs-canary-deployments/).
 
 <details>
 <summary><strong>1. Why must ACA compare `v2` against a concurrent `v1` baseline rather than yesterday's metrics?</strong></summary>

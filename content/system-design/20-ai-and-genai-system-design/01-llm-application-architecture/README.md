@@ -623,7 +623,7 @@ Run lightweight **PII redaction and injection checks before** the semantic cache
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LLM Application Architecture Quiz](/practice/quizzes/ai-llm-application-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Application Architecture Quiz](/practice/quiz/ai-llm-application-architecture/).
 
 <details>
 <summary><strong>1. Which two planes must be separated in a production LLM architecture?</strong></summary>

@@ -539,7 +539,7 @@ When the tool is stateful or operationally complex (e.g., self-hosting multi-reg
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cost-Aware Architecture Quiz](/practice/quizzes/cloud-cost-aware-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cost-Aware Architecture Quiz](/practice/quiz/cloud-cost-aware-architecture/).
 
 <details>
 <summary><strong>1. How much does private traffic cost within the same Availability Zone vs across two Availability Zones?</strong></summary>

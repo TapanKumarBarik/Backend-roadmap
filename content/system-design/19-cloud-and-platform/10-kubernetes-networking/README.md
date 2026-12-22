@@ -506,7 +506,7 @@ Instead of rewriting packet headers with `iptables` DNAT on every packet, Cilium
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Networking Quiz](/practice/quizzes/cloud-kubernetes-networking/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Networking Quiz](/practice/quiz/cloud-kubernetes-networking/).
 
 <details>
 <summary><strong>1. By default, what pod-to-pod traffic does Kubernetes allow across namespaces?</strong></summary>

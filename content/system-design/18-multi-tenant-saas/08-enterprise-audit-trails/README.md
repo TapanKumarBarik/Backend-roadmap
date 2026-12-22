@@ -584,7 +584,7 @@ Not all `GET`s (UI polling would explode storage 100x). Audit **sensitive reads*
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Enterprise Audit Trails Quiz](/practice/quizzes/saas-enterprise-audit-trails/).
+Test your understanding with these 6 quick questions, or take the full [16-question Enterprise Audit Trails Quiz](/practice/quiz/saas-enterprise-audit-trails/).
 
 <details>
 <summary><strong>1. What is the difference between S3 Object Lock Governance Mode and Compliance Mode?</strong></summary>

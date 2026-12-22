@@ -650,7 +650,7 @@ Embeddings from different models live in incompatible vector spaces—you cannot
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question GenAI System Design Revision Quiz](/practice/quizzes/rev-genai-system-design/).
+Test your understanding with these 6 quick questions, or take the full [16-question GenAI System Design Revision Quiz](/practice/quiz/rev-genai-system-design/).
 
 <details>
 <summary><strong>1. Which LLM inference phase determines Time to First Token (TTFT), and what is its hardware bottleneck?</strong></summary>

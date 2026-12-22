@@ -674,7 +674,7 @@ Benchmark on your actual production auth hardware: set `p` to match available th
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Hashing Passwords Quiz](/practice/quizzes/sec-hashing-passwords/).
+Test your understanding with these 6 quick questions, or take the full [16-question Hashing Passwords Quiz](/practice/quiz/sec-hashing-passwords/).
 
 <details>
 <summary><strong>1. Why is Argon2id preferred over PBKDF2 and bcrypt?</strong></summary>

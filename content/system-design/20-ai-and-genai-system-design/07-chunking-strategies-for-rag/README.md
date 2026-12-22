@@ -629,7 +629,7 @@ Because canonical Markdown is stored in S3, run an offline backfill job reading 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Chunking Strategies for RAG Quiz](/practice/quizzes/ai-chunking-strategies-for-rag/).
+Test your understanding with these 6 quick questions, or take the full [16-question Chunking Strategies for RAG Quiz](/practice/quiz/ai-chunking-strategies-for-rag/).
 
 <details>
 <summary><strong>1. Why does embedding an entire 40-page manual into a single vector hurt retrieval?</strong></summary>

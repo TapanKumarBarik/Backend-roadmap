@@ -623,7 +623,7 @@ They fit together naturally: **regions** define *where* cells are stamped (`eu-c
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Deployment Stamps Quiz](/practice/quizzes/saas-deployment-stamps/).
+Test your understanding with these 6 quick questions, or take the full [16-question Deployment Stamps Quiz](/practice/quiz/saas-deployment-stamps/).
 
 <details>
 <summary><strong>1. With 20 equal share-nothing cells, what is the maximum blast radius of a single-cell database outage?</strong></summary>

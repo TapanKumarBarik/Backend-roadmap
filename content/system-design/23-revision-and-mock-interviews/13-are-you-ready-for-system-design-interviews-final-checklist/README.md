@@ -535,7 +535,7 @@ Keep diagrams minimal: boxes, arrows, and short labels (`Gateway`, `Kafka (12p)`
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Final Readiness Checklist Quiz](/practice/quizzes/rev-final-readiness-checklist/).
+Test your understanding with these 6 quick questions, or take the full [16-question Final Readiness Checklist Quiz](/practice/quiz/rev-final-readiness-checklist/).
 
 <details>
 <summary><strong>1. Why does the minimum rubric score matter more than the mean score in the Readiness Gate?</strong></summary>

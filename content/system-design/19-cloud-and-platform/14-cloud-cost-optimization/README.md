@@ -571,7 +571,7 @@ At high, steady throughput. Lambda charges a premium per GB-second plus per-invo
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cloud Cost Optimization Quiz](/practice/quizzes/cloud-cost-optimization/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cloud Cost Optimization Quiz](/practice/quiz/cloud-cost-optimization/).
 
 <details>
 <summary><strong>1. Why should you right-size instances before purchasing Reserved Instances or Savings Plans?</strong></summary>

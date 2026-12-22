@@ -505,7 +505,7 @@ Cluster Autoscaler relies on pre-configured cloud Auto Scaling Groups (ASGs) and
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Autoscaling Quiz](/practice/quizzes/cloud-kubernetes-autoscaling/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Autoscaling Quiz](/practice/quiz/cloud-kubernetes-autoscaling/).
 
 <details>
 <summary><strong>1. What triggers Cluster Autoscaler or Karpenter to provision a new node?</strong></summary>

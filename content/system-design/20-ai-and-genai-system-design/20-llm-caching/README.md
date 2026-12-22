@@ -665,7 +665,7 @@ Only after maximizing Exact and Prefix Caching, and only on **high-repetition, l
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LLM Caching Quiz](/practice/quizzes/ai-llm-caching/).
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Caching Quiz](/practice/quiz/ai-llm-caching/).
 
 <details>
 <summary><strong>1. How does Provider Prompt Caching differ from Exact Response Caching?</strong></summary>

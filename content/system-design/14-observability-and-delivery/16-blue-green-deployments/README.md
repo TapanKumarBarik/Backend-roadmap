@@ -518,7 +518,7 @@ Existing WebSockets stay connected to Blue until closed or drained. If you keep 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Blue-Green Deployments Quiz](/practice/quizzes/obs-blue-green-deployments/).
+Test your understanding with these 6 quick questions, or take the full [16-question Blue-Green Deployments Quiz](/practice/quiz/obs-blue-green-deployments/).
 
 <details>
 <summary><strong>1. How fast is a typical Load Balancer cutover or rollback in Blue-Green deployment?</strong></summary>

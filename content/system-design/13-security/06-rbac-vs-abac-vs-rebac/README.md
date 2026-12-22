@@ -667,7 +667,7 @@ Always **fail-closed** (return Deny / 503) because failing open creates an immed
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question RBAC vs ABAC vs ReBAC Quiz](/practice/quizzes/sec-rbac-vs-abac-vs-rebac/).
+Test your understanding with these 6 quick questions, or take the full [16-question RBAC vs ABAC vs ReBAC Quiz](/practice/quiz/sec-rbac-vs-abac-vs-rebac/).
 
 <details>
 <summary><strong>1. Why does modeling per-document permissions in pure RBAC fail in a multi-tenant SaaS?</strong></summary>

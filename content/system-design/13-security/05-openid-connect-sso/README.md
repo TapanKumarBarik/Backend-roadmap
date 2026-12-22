@@ -543,7 +543,7 @@ The OIDC Back-Channel Logout spec explicitly forbids `nonce` in `logout_token`s 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question OpenID Connect & SSO Quiz](/practice/quizzes/sec-openid-connect-sso/).
+Test your understanding with these 6 quick questions, or take the full [16-question OpenID Connect & SSO Quiz](/practice/quiz/sec-openid-connect-sso/).
 
 <details>
 <summary><strong>1. Which `aud` (audience) claim value must a Relying Party verify on an OIDC ID Token?</strong></summary>

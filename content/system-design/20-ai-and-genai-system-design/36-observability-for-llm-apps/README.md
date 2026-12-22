@@ -651,7 +651,7 @@ Enable the `memory_limiter` processor to shed spans before OOM, strip/offload la
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Observability for LLM Apps Quiz](/practice/quizzes/ai-observability-for-llm-apps/).
+Test your understanding with these 6 quick questions, or take the full [16-question Observability for LLM Apps Quiz](/practice/quiz/ai-observability-for-llm-apps/).
 
 <details>
 <summary><strong>1. Why can an SSE LLM endpoint log HTTP `200 OK` even when the generation crashed halfway through?</strong></summary>

@@ -536,7 +536,7 @@ Never ship the entire server-side targeting ruleset (which may contain customer 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Feature Flags Quiz](/practice/quizzes/obs-feature-flags/).
+Test your understanding with these 6 quick questions, or take the full [16-question Feature Flags Quiz](/practice/quiz/obs-feature-flags/).
 
 <details>
 <summary><strong>1. Why should a feature flag SDK evaluate rules in local memory instead of making an HTTP call per request?</strong></summary>

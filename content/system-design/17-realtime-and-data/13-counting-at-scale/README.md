@@ -590,7 +590,7 @@ Shard the **user-item relation** (`likes(user_id, item_id)`) by `hash(user_id, i
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Counting at Scale Quiz](/practice/quizzes/rt-counting-at-scale/).
+Test your understanding with these 6 quick questions, or take the full [16-question Counting at Scale Quiz](/practice/quiz/rt-counting-at-scale/).
 
 <details>
 <summary><strong>1. Why does `UPDATE videos SET view_count = view_count + 1 WHERE id = 'vid_99'` collapse at ~1k–3k writes/s?</strong></summary>

@@ -683,7 +683,7 @@ Nothing breaks! Unlike SDK-signed requests where the *client* generates `X-Amz-D
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Pre-Signed URLs & SAS Tokens Quiz](/practice/quizzes/stor-pre-signed-urls-sas-tokens/).
+Test your understanding with these 6 quick questions, or take the full [16-question Pre-Signed URLs & SAS Tokens Quiz](/practice/quiz/stor-pre-signed-urls-sas-tokens/).
 
 <details>
 <summary><strong>1. What is the difference between a pre-signed `PUT` URL and a `PresignedPost` policy?</strong></summary>

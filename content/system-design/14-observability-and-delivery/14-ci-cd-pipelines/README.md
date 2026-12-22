@@ -505,7 +505,7 @@ Pre-cache previous image digests on nodes (`imagePullPolicy: IfNotPresent`), sli
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question CI/CD Pipelines Quiz](/practice/quizzes/obs-ci-cd-pipelines/).
+Test your understanding with these 6 quick questions, or take the full [16-question CI/CD Pipelines Quiz](/practice/quiz/obs-ci-cd-pipelines/).
 
 <details>
 <summary><strong>1. Why should you promote a `sha256` digest across environments instead of rebuilding per environment?</strong></summary>

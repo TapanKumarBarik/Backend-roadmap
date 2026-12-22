@@ -609,7 +609,7 @@ Higher TP (e.g., `TP=4` vs `TP=1`) splits both compute and HBM reads across 4 GP
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LLM Latency Optimization Quiz](/practice/quizzes/ai-llm-latency-optimization/).
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Latency Optimization Quiz](/practice/quiz/ai-llm-latency-optimization/).
 
 <details>
 <summary><strong>1. Which phase of LLM inference is compute-bound, and which is HBM-bandwidth-bound?</strong></summary>

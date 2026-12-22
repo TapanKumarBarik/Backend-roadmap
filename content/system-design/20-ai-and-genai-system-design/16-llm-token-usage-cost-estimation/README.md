@@ -670,7 +670,7 @@ Never let services call provider APIs directly with a shared key. Route all traf
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LLM Token Usage & Cost Estimation Quiz](/practice/quizzes/ai-llm-token-usage-cost-estimation/).
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Token Usage & Cost Estimation Quiz](/practice/quiz/ai-llm-token-usage-cost-estimation/).
 
 <details>
 <summary><strong>1. Why are LLM output tokens typically priced 3x–5x higher than input tokens?</strong></summary>

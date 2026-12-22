@@ -601,7 +601,7 @@ Dividing before summing averages per-pod error ratios (giving equal weight to a 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Metrics Design Quiz](/practice/quizzes/obs-metrics-design/).
+Test your understanding with these 6 quick questions, or take the full [16-question Metrics Design Quiz](/practice/quiz/obs-metrics-design/).
 
 <details>
 <summary><strong>1. Which Prometheus metric type is strictly monotonically increasing and resets to zero only on process restart?</strong></summary>

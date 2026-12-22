@@ -544,7 +544,7 @@ Models trained with Matryoshka Representation Learning pack the most important s
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Vector Search Fundamentals Quiz](/practice/quizzes/srch-vector-search-fundamentals/).
+Test your understanding with these 6 quick questions, or take the full [16-question Vector Search Fundamentals Quiz](/practice/quiz/srch-vector-search-fundamentals/).
 
 <details>
 <summary><strong>1. When is Exact $k$-NN (Flat index) preferable over HNSW or IVF?</strong></summary>

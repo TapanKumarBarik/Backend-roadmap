@@ -703,7 +703,7 @@ Test at two layers: (1) **Deterministic unit tests** with mocked agent responses
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Multi-Agent Orchestration Quiz](/practice/quizzes/ai-multi-agent-orchestration/).
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Agent Orchestration Quiz](/practice/quiz/ai-multi-agent-orchestration/).
 
 <details>
 <summary><strong>1. What are the four valid reasons to move from a single agent to multi-agent orchestration?</strong></summary>

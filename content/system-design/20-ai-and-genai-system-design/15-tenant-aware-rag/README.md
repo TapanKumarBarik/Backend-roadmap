@@ -612,7 +612,7 @@ In a shared BM25 index, Inverse Document Frequency (IDF) is computed across *all
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Tenant-Aware RAG Quiz](/practice/quizzes/ai-tenant-aware-rag/).
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant-Aware RAG Quiz](/practice/quiz/ai-tenant-aware-rag/).
 
 <details>
 <summary><strong>1. Why shouldn't you create 5,000 separate vector collections for 5,000 SMB tenants?</strong></summary>

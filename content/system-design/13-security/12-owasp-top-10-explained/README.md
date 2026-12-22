@@ -584,7 +584,7 @@ It bridges **A01 (Broken Access Control)** and **A04 (Insecure Design)**—speci
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question OWASP Top 10 Quiz](/practice/quizzes/sec-owasp-top-10-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question OWASP Top 10 Quiz](/practice/quiz/sec-owasp-top-10-explained/).
 
 <details>
 <summary><strong>1. Why does string-checking a URL for `127.0.0.1` or `169.254.169.254` fail to stop SSRF?</strong></summary>

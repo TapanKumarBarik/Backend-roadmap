@@ -594,7 +594,7 @@ You cannot delete a single user's row out of an immutable WORM snapshot. Two sta
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Backup vs Archival Quiz](/practice/quizzes/stor-backup-vs-archival/).
+Test your understanding with these 6 quick questions, or take the full [16-question Backup vs Archival Quiz](/practice/quiz/stor-backup-vs-archival/).
 
 <details>
 <summary><strong>1. What do RPO and RTO measure in disaster recovery?</strong></summary>

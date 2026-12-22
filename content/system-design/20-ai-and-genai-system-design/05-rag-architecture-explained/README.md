@@ -581,7 +581,7 @@ Use a **tiered isolation strategy**: shared HNSW/BM25 collections partitioned by
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question RAG Architecture Quiz](/practice/quizzes/ai-rag-architecture-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question RAG Architecture Quiz](/practice/quiz/ai-rag-architecture-explained/).
 
 <details>
 <summary><strong>1. Why is fine-tuning unsuitable as a replacement for a company knowledge database?</strong></summary>

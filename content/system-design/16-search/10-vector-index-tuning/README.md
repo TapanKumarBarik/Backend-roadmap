@@ -593,7 +593,7 @@ At every hop in HNSW, the engine evaluates distances to all $M$ (or $2M$) neighb
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Vector Index Tuning Quiz](/practice/quizzes/srch-vector-index-tuning/).
+Test your understanding with these 6 quick questions, or take the full [16-question Vector Index Tuning Quiz](/practice/quiz/srch-vector-index-tuning/).
 
 <details>
 <summary><strong>1. Why does scalar quantisation clip bounds at `p01`–`p99` instead of absolute min/max?</strong></summary>

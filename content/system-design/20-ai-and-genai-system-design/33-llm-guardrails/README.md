@@ -719,7 +719,7 @@ Run PII redaction *at the edge gateway before* emitting OpenTelemetry spans, pro
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LLM Guardrails Quiz](/practice/quizzes/ai-llm-guardrails/).
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Guardrails Quiz](/practice/quiz/ai-llm-guardrails/).
 
 <details>
 <summary><strong>1. Why should input guardrails execute in parallel rather than serially?</strong></summary>
