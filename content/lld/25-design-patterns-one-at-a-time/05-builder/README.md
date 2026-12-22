@@ -837,7 +837,13 @@ In Python use keyword args / a dataclass with defaults. In C# use object initial
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Builder: An HTTP Request That Cannot Change Afterwards](/practice/code/builder-http-request/):** steps, whole-object validation and an immutable result.
+- **[Builder: A SELECT That Keeps Values Out of the Text](/practice/code/builder-sql-select/):** identifiers checked, values sent as parameters.
+- **[Builder: Say Exactly What Is Missing](/practice/code/builder-profile-missing-fields/):** report every missing field at once and rebuild from an existing object.
+
+More practice on the same ideas:
 
 - **[Server Config Builder](/practice/code/lld-config-builder/):** named steps, defaults and validation.
 - **[Notification Builder](/practice/code/notification-builder/):** chained construction of a message.

@@ -1,0 +1,54 @@
+{
+  "title": "Builder: A SELECT That Keeps Values Out of the Text",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/05-builder/README.md",
+  "description": "Build a SQL SELECT from steps, check identifiers, and send every value as a parameter instead of pasting it into the text.",
+  "related": [
+    {
+      "slug": "lld-config-builder",
+      "why": "Also named steps with validation."
+    },
+    {
+      "slug": "notification-builder",
+      "why": "Also chained construction."
+    }
+  ],
+  "statement": "Write `SelectBuilder`, a query builder whose result is `(sql, params)`.\n\nSteps (each returns the builder; invalid input raises `ValueError`):\n\n- `select(*cols)`: at least one column; each is `\"*\"` or an identifier. Several calls **add** columns.\n- `table(name)`: an identifier; a later call replaces it.\n- `where(condition, *params)`: `condition` is a non-empty string that must **not** contain `'`, `\"`, `;` or `--` (values belong in params); the number of `?` in it must equal `len(params)`. Calls add conditions.\n- `order_by(col, descending=False)`: `col` an identifier; calls add terms in order.\n- `limit(n)`: an `int` that is at least 0 (not `bool`); a later call replaces it.\n\nAn **identifier** is letters, digits and underscores, not starting with a digit, optionally with one dotted part: `users`, `u.name`, `_x1`.\n\n`build()` returns `(sql, params)`:\n\n`SELECT a, b FROM t WHERE (c1) AND (c2) ORDER BY a ASC, b DESC LIMIT 5`\n\nwhere `WHERE`, `ORDER BY` and `LIMIT` appear only if used, and `params` is a tuple of all where-parameters in order. If `select` or `table` was never called, raise `ValueError(\"missing: select, table\")` (only the missing ones, in that order).\n\n**Examples**\n\n```python\nSelectBuilder().select(\"id\", \"name\").table(\"users\").where(\"age > ?\", 18).order_by(\"name\").limit(5).build()\n# ('SELECT id, name FROM users WHERE (age > ?) ORDER BY name ASC LIMIT 5', (18,))\n```",
+  "starter": "class SelectBuilder:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nq = SelectBuilder().select(\"id\", \"name\").table(\"users\").where(\"age > ?\", 18).order_by(\"name\").limit(5).build()",
+    "assert q == (\"SELECT id, name FROM users WHERE (age > ?) ORDER BY name ASC LIMIT 5\", (18,))",
+    "assert SelectBuilder().select(\"*\").table(\"t\").build() == (\"SELECT * FROM t\", ())",
+    "assert SelectBuilder().select(\"a\").select(\"b\", \"c\").table(\"t\").build()[0] == \"SELECT a, b, c FROM t\"",
+    "assert SelectBuilder().select(\"a\").table(\"t1\").table(\"t2\").build()[0] == \"SELECT a FROM t2\"",
+    "b = SelectBuilder()",
+    "assert b.select(\"a\") is b and b.table(\"t\") is b and b.where(\"x = ?\", 1) is b and b.order_by(\"a\") is b and b.limit(1) is b",
+    "w = SelectBuilder().select(\"a\").table(\"t\").where(\"x = ?\", 1).where(\"y BETWEEN ? AND ?\", 2, 3).where(\"z IS NULL\").build()",
+    "assert w == (\"SELECT a FROM t WHERE (x = ?) AND (y BETWEEN ? AND ?) AND (z IS NULL)\", (1, 2, 3))",
+    "assert SelectBuilder().select(\"a\").table(\"t\").order_by(\"a\").order_by(\"b\", True).order_by(\"c\", descending=False).build()[0] == \"SELECT a FROM t ORDER BY a ASC, b DESC, c ASC\"",
+    "assert SelectBuilder().select(\"a\").table(\"t\").limit(0).build()[0] == \"SELECT a FROM t LIMIT 0\"",
+    "assert SelectBuilder().select(\"a\").table(\"t\").limit(5).limit(7).build()[0] == \"SELECT a FROM t LIMIT 7\"",
+    "assert SelectBuilder().select(\"u.name\", \"_x1\").table(\"db.users\").build()[0] == \"SELECT u.name, _x1 FROM db.users\"",
+    "full = SelectBuilder().select(\"a\").table(\"t\").where(\"a = ?\", \"x\").order_by(\"a\", True).limit(2).build()",
+    "assert full[0] == \"SELECT a FROM t WHERE (a = ?) ORDER BY a DESC LIMIT 2\" and full[1] == (\"x\",) and type(full[1]) is tuple",
+    "assert SelectBuilder().select(\"a\").table(\"t\").where(\"a = ?\", None).build()[1] == (None,)",
+    "for call, msg in ((lambda: SelectBuilder().build(), \"missing: select, table\"), (lambda: SelectBuilder().select(\"a\").build(), \"missing: table\"), (lambda: SelectBuilder().table(\"t\").build(), \"missing: select\")):\n    try:\n        call()\n        raise AssertionError(\"no error\")\n    except ValueError as error:\n        assert str(error) == msg, str(error)\nfor bad in (\"\", \"1a\", \"a b\", \"a;b\", \"a-b\", \"a.b.c\", \"a.\", \".a\", \"*x\", 5, None, \"a'b\", \"a,b\"):\n    assert raises(ValueError, SelectBuilder().table, bad), bad\n    assert raises(ValueError, SelectBuilder().order_by, bad), bad\n    if bad != \"*x\":\n        assert raises(ValueError, SelectBuilder().select, bad), bad",
+    "assert raises(ValueError, SelectBuilder().select) and raises(ValueError, SelectBuilder().select, \"a\", \"b c\")",
+    "for bad in (\"\", \"  \", 5, None, \"x = 'a'\", 'x = \"a\"', \"x = 1; DROP\", \"x = 1 -- c\"):\n    assert raises(ValueError, SelectBuilder().where, bad), bad",
+    "assert raises(ValueError, SelectBuilder().where, \"x = ?\") and raises(ValueError, SelectBuilder().where, \"x = 1\", 1) and raises(ValueError, SelectBuilder().where, \"x = ? AND y = ?\", 1) and raises(ValueError, SelectBuilder().where, \"x = ?\", 1, 2)",
+    "for bad in (-1, 1.5, \"3\", None, True):\n    assert raises(ValueError, SelectBuilder().limit, bad), bad",
+    "assert raises(ValueError, SelectBuilder().order_by, \"a'\", True)",
+    "base = SelectBuilder().select(\"a\").table(\"t\")\none = base.build()\nbase.where(\"x = ?\", 1)",
+    "assert one == (\"SELECT a FROM t\", ()) and base.build()[0] == \"SELECT a FROM t WHERE (x = ?)\"",
+    "evil = SelectBuilder().select(\"a\").table(\"t\").where(\"name = ?\", \"x'; DROP TABLE t; --\").build()",
+    "assert evil == (\"SELECT a FROM t WHERE (name = ?)\", (\"x'; DROP TABLE t; --\",))"
+  ],
+  "hints": [
+    "Check identifiers with `re.fullmatch` and keep one helper for table, columns and order terms.",
+    "Reject `'`, `\"`, `;` and `--` in conditions, and compare `condition.count(\"?\")` with `len(params)`.",
+    "Assemble the string in fixed clause order, adding `WHERE`, `ORDER BY` and `LIMIT` only when used."
+  ],
+  "solution": "import re\n\n_IDENT = re.compile(r\"[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?\")\n\n\ndef _ident(name):\n    if type(name) is not str or not _IDENT.fullmatch(name):\n        raise ValueError(\"not a valid identifier\")\n    return name\n\n\nclass SelectBuilder:\n    def __init__(self):\n        self._cols = []\n        self._table = None\n        self._where = []\n        self._params = []\n        self._order = []\n        self._limit = None\n\n    def select(self, *cols):\n        if not cols:\n            raise ValueError(\"select needs at least one column\")\n        checked = [col if col == \"*\" else _ident(col) for col in cols]\n        self._cols.extend(checked)\n        return self\n\n    def table(self, name):\n        self._table = _ident(name)\n        return self\n\n    def where(self, condition, *params):\n        if type(condition) is not str or not condition.strip():\n            raise ValueError(\"condition must be a non-empty string\")\n        if any(bad in condition for bad in (\"'\", '\"', \";\", \"--\")):\n            raise ValueError(\"put values in params, not in the condition\")\n        if condition.count(\"?\") != len(params):\n            raise ValueError(\"the number of ? must match the number of params\")\n        self._where.append(condition)\n        self._params.extend(params)\n        return self\n\n    def order_by(self, col, descending=False):\n        self._order.append(_ident(col) + (\" DESC\" if descending else \" ASC\"))\n        return self\n\n    def limit(self, n):\n        if type(n) is not int or n < 0:\n            raise ValueError(\"limit must be an int that is not negative\")\n        self._limit = n\n        return self\n\n    def build(self):\n        missing = [name for name, value in ((\"select\", self._cols), (\"table\", self._table)) if not value]\n        if missing:\n            raise ValueError(\"missing: \" + \", \".join(missing))\n        sql = \"SELECT \" + \", \".join(self._cols) + \" FROM \" + self._table\n        if self._where:\n            sql += \" WHERE \" + \" AND \".join(\"(\" + c + \")\" for c in self._where)\n        if self._order:\n            sql += \" ORDER BY \" + \", \".join(self._order)\n        if self._limit is not None:\n            sql += \" LIMIT \" + str(self._limit)\n        return sql, tuple(self._params)\n",
+  "explanation": "The builder's job here is to make the **safe way the only way**. Identifiers (which cannot be sent as parameters) are checked against a strict pattern; values travel in a separate `params` tuple and never touch the SQL text, so the last test's `'; DROP TABLE t; --` is just data. The `?` count check catches the classic mistake of passing the wrong number of values before the database does.\n\nOrder matters too: the SQL is assembled in the fixed clause order whatever order the steps were called, which is exactly what a positional constructor with eight arguments cannot give you. The trade-off to name: this builder knows one tiny dialect, so a real query builder or ORM earns its keep once joins and subqueries appear."
+}

@@ -1,0 +1,53 @@
+{
+  "title": "Builder: An HTTP Request That Cannot Change Afterwards",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/05-builder/README.md",
+  "description": "Build a request step by step, validate the whole of it in build(), and return an object that no later builder step can affect.",
+  "related": [
+    {
+      "slug": "lld-config-builder",
+      "why": "Also named steps, defaults and validation."
+    },
+    {
+      "slug": "immutable-client-options",
+      "why": "The immutable cousin of a builder."
+    }
+  ],
+  "statement": "Write `RequestBuilder` and the `Request` it builds.\n\nBuilder steps (each returns the builder so calls chain; each validates at once and raises `ValueError`):\n\n- `method(m)`: a string; stored in upper case; must be one of `GET`, `POST`, `PUT`, `DELETE`.\n- `url(u)`: a string starting with `http://` or `https://` and containing no space.\n- `header(name, value)`: two non-empty strings (after `strip()`); the name is lower-cased and stripped; the same name again **replaces** the value.\n- `query(name, value)`: two strings (the name non-empty); pairs are kept **in order**, and a name may repeat.\n- `body(text)`: a string.\n\n`build()` returns a `Request`:\n\n- `method` and `url` are required: if missing, raise `ValueError(\"missing: method, url\")` listing only the missing names, sorted.\n- `GET` and `DELETE` must **not** have a body (`ValueError`).\n- `Request` has `method`, `url`, `body` (`None` if not set), `headers` (a **new dict** each time it is read) and `full_url`: the url, then `?` and the query pairs as `name=value` joined by `&`, each name and value percent-encoded with `urllib.parse.quote(text, safe=\"\")`. Without query pairs, `full_url` equals `url`.\n- A `Request` cannot be changed (setting an attribute raises `AttributeError`), and later calls on the builder do **not** change a request that was already built.\n\n**Examples**\n\n```python\nr = RequestBuilder().method(\"get\").url(\"https://x.io/a\").query(\"q\", \"a b\").build()\nr.full_url      # 'https://x.io/a?q=a%20b'\n```",
+  "starter": "class Request:\n    ...\n\n\nclass RequestBuilder:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nr = RequestBuilder().method(\"get\").url(\"https://x.io/a\").query(\"q\", \"a b\").build()",
+    "assert r.method == \"GET\" and r.url == \"https://x.io/a\" and r.body is None and r.headers == {} and r.full_url == \"https://x.io/a?q=a%20b\"",
+    "b = RequestBuilder()",
+    "assert b.method(\"post\") is b and b.url(\"http://h\") is b and b.header(\"A\", \"1\") is b and b.query(\"k\", \"v\") is b and b.body(\"x\") is b",
+    "p = RequestBuilder().method(\"POST\").url(\"http://h.io/x\").header(\" Content-Type \", \"text/plain\").header(\"X-Id\", \"7\").body(\"hello\").build()",
+    "assert p.headers == {\"content-type\": \"text/plain\", \"x-id\": \"7\"} and p.body == \"hello\" and p.full_url == \"http://h.io/x\"",
+    "assert RequestBuilder().method(\"PUT\").url(\"http://h\").header(\"a\", \"1\").header(\"A\", \"2\").build().headers == {\"a\": \"2\"}",
+    "q = RequestBuilder().method(\"GET\").url(\"http://h/s\").query(\"tag\", \"a\").query(\"tag\", \"b\").query(\"q\", \"x&y=z\")",
+    "assert q.build().full_url == \"http://h/s?tag=a&tag=b&q=x%26y%3Dz\"",
+    "assert RequestBuilder().method(\"GET\").url(\"http://h\").query(\"n\", \"\").build().full_url == \"http://h?n=\"",
+    "assert RequestBuilder().method(\"GET\").url(\"http://h\").query(\"na me\", \"\\u00e9/\").build().full_url == \"http://h?na%20me=%C3%A9%2F\"",
+    "h = r.headers\nh[\"x\"] = \"y\"",
+    "assert r.headers == {}",
+    "assert raises(AttributeError, setattr, r, \"method\", \"POST\") and raises(AttributeError, setattr, r, \"body\", \"x\") and raises(AttributeError, setattr, r, \"extra\", 1)",
+    "b2 = RequestBuilder().method(\"POST\").url(\"http://h\").header(\"a\", \"1\")\nfirst = b2.build()\nb2.header(\"a\", \"2\").header(\"b\", \"3\").body(\"late\").url(\"http://other\")",
+    "assert first.headers == {\"a\": \"1\"} and first.body is None and first.url == \"http://h\"",
+    "second = b2.build()",
+    "assert second is not first and second.headers == {\"a\": \"2\", \"b\": \"3\"} and second.url == \"http://other\"",
+    "for call, msg in ((lambda: RequestBuilder().build(), \"missing: method, url\"), (lambda: RequestBuilder().url(\"http://h\").build(), \"missing: method\"), (lambda: RequestBuilder().method(\"GET\").build(), \"missing: url\")):\n    try:\n        call()\n        raise AssertionError(\"no error\")\n    except ValueError as error:\n        assert str(error) == msg, str(error)",
+    "assert raises(ValueError, RequestBuilder().method(\"GET\").url(\"http://h\").body(\"x\").build) and raises(ValueError, RequestBuilder().method(\"DELETE\").url(\"http://h\").body(\"x\").build)",
+    "assert RequestBuilder().method(\"DELETE\").url(\"http://h\").build().body is None",
+    "assert raises(ValueError, RequestBuilder().method(\"GET\").url(\"http://h\").body(\"\").build)",
+    "assert RequestBuilder().method(\"POST\").url(\"http://h\").body(\"\").build().body == \"\"",
+    "for bad in (\"PATCH\", \"\", \"get it\", 5, None):\n    assert raises(ValueError, RequestBuilder().method, bad), bad\nfor bad in (\"ftp://h\", \"h.io\", \"http://a b\", \"\", 5, None, \"HTTP://h\"):\n    assert raises(ValueError, RequestBuilder().url, bad), bad\nfor bad in ((\"\", \"v\"), (\"  \", \"v\"), (\"n\", \"\"), (\"n\", \"  \"), (5, \"v\"), (\"n\", 5), (None, None)):\n    assert raises(ValueError, RequestBuilder().header, *bad), bad\nfor bad in ((\"\", \"v\"), (5, \"v\"), (\"n\", 5), (\"n\", None)):\n    assert raises(ValueError, RequestBuilder().query, *bad), bad",
+    "assert raises(ValueError, RequestBuilder().body, 5) and raises(ValueError, RequestBuilder().body, None)"
+  ],
+  "hints": [
+    "Keep the query as a list of pairs so names can repeat and order is kept.",
+    "Collect the missing required names in a list and raise one `ValueError` after the loop.",
+    "Give `Request` read-only properties and copy the headers when you build it."
+  ],
+  "solution": "from urllib.parse import quote\n\n\nclass Request:\n    __slots__ = (\"_method\", \"_url\", \"_body\", \"_headers\", \"_full_url\")\n\n    def __init__(self, method, url, body, headers, full_url):\n        for name, value in ((\"_method\", method), (\"_url\", url), (\"_body\", body), (\"_headers\", dict(headers)), (\"_full_url\", full_url)):\n            object.__setattr__(self, name, value)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"a Request cannot be changed\")\n\n    @property\n    def method(self):\n        return self._method\n\n    @property\n    def url(self):\n        return self._url\n\n    @property\n    def body(self):\n        return self._body\n\n    @property\n    def headers(self):\n        return dict(self._headers)\n\n    @property\n    def full_url(self):\n        return self._full_url\n\n\nclass RequestBuilder:\n    def __init__(self):\n        self._method = None\n        self._url = None\n        self._body = None\n        self._headers = {}\n        self._query = []\n\n    def method(self, m):\n        if type(m) is not str or m.upper() not in (\"GET\", \"POST\", \"PUT\", \"DELETE\"):\n            raise ValueError(\"method must be GET, POST, PUT or DELETE\")\n        self._method = m.upper()\n        return self\n\n    def url(self, u):\n        if type(u) is not str or not u.startswith((\"http://\", \"https://\")) or \" \" in u:\n            raise ValueError(\"url must start with http:// or https:// and have no spaces\")\n        self._url = u\n        return self\n\n    def header(self, name, value):\n        if type(name) is not str or type(value) is not str or not name.strip() or not value.strip():\n            raise ValueError(\"a header needs a name and a value\")\n        self._headers[name.strip().lower()] = value\n        return self\n\n    def query(self, name, value):\n        if type(name) is not str or type(value) is not str or not name:\n            raise ValueError(\"a query pair needs a name and a string value\")\n        self._query.append((name, value))\n        return self\n\n    def body(self, text):\n        if type(text) is not str:\n            raise ValueError(\"body must be a string\")\n        self._body = text\n        return self\n\n    def build(self):\n        missing = [name for name, value in ((\"method\", self._method), (\"url\", self._url)) if value is None]\n        if missing:\n            raise ValueError(\"missing: \" + \", \".join(missing))\n        if self._body is not None and self._method in (\"GET\", \"DELETE\"):\n            raise ValueError(\"GET and DELETE cannot have a body\")\n        full_url = self._url\n        if self._query:\n            full_url += \"?\" + \"&\".join(quote(n, safe=\"\") + \"=\" + quote(v, safe=\"\") for n, v in self._query)\n        return Request(self._method, self._url, self._body, self._headers, full_url)\n",
+  "explanation": "A builder earns its place when an object has many optional parts and rules that span several of them. Each step validates **immediately**, so the error points at the line that was wrong; the rules that need more than one part (a required method and url, no body on a GET) can only be checked in `build()`, and that is also where the missing names are collected into one message.\n\nThe result is deliberately a different class from the builder: `Request` copies the header dict on the way in and out, and has no setters, so the builder can be reused (`second` above) without ever reaching back into something already handed out. Chaining by `return self` is just style; the pattern is the separate builder and the finished, validated product."
+}

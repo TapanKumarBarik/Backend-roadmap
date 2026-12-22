@@ -1,0 +1,54 @@
+{
+  "title": "Builder: Say Exactly What Is Missing",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/05-builder/README.md",
+  "description": "Build a profile from optional and required steps, report every missing required field at once, and start a new builder from an existing profile.",
+  "related": [
+    {
+      "slug": "immutable-client-options",
+      "why": "Also copy-with-change."
+    },
+    {
+      "slug": "strict-percentage",
+      "why": "Also validates every value."
+    }
+  ],
+  "statement": "Write `ProfileBuilder` and `Profile`.\n\nSteps (each returns the builder; invalid input raises `ValueError` immediately):\n\n- `name(text)`: a non-empty string after `strip()`; stored stripped. **Required.**\n- `age(n)`: an `int` from 0 to 150 (not `bool`). **Required.**\n- `email(text)`: a string with exactly one `@` that has text on both sides, no spaces. Optional.\n- `add_tag(tag)`: a non-empty string after `strip()`, lower-cased and stripped; a tag already added is ignored (no duplicate). Optional.\n\n`build()` returns a `Profile`; if required fields are missing it raises `ValueError` with the message `missing: ` followed by **all** missing names, sorted and joined with `\", \"` (for example `missing: age, name`).\n\n`Profile` is immutable (setting an attribute raises `AttributeError`) with `name`, `age`, `email` (`None` if unset), `tags` (a tuple, in the order added) and `as_dict()` returning `{\"name\", \"age\", \"email\", \"tags\"}` (tags as a list).\n\n`ProfileBuilder.from_profile(profile)` returns a new builder pre-filled from a `Profile`, so it can be changed and rebuilt without touching the original; anything other than a `Profile` raises `ValueError`.\n\n**Examples**\n\n```python\nProfileBuilder().name(\" Ann \").age(30).add_tag(\"Dev\").build().as_dict()\n# {'name': 'Ann', 'age': 30, 'email': None, 'tags': ['dev']}\nProfileBuilder().build()    # ValueError: missing: age, name\n```",
+  "starter": "class Profile:\n    ...\n\n\nclass ProfileBuilder:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\np = ProfileBuilder().name(\" Ann \").age(30).add_tag(\"Dev\").build()",
+    "assert p.as_dict() == {\"name\": \"Ann\", \"age\": 30, \"email\": None, \"tags\": [\"dev\"]}",
+    "assert p.name == \"Ann\" and p.age == 30 and p.email is None and p.tags == (\"dev\",) and type(p.tags) is tuple",
+    "b = ProfileBuilder()",
+    "assert b.name(\"x\") is b and b.age(1) is b and b.email(\"a@b.c\") is b and b.add_tag(\"t\") is b",
+    "for call, msg in ((lambda: ProfileBuilder().build(), \"missing: age, name\"), (lambda: ProfileBuilder().name(\"a\").build(), \"missing: age\"), (lambda: ProfileBuilder().age(3).build(), \"missing: name\")):\n    try:\n        call()\n        raise AssertionError(\"no error\")\n    except ValueError as error:\n        assert str(error) == msg, str(error)",
+    "assert ProfileBuilder().name(\"a\").age(0).build().age == 0 and ProfileBuilder().name(\"a\").age(150).build().age == 150",
+    "full = ProfileBuilder().name(\"Bo\").age(41).email(\"bo@x.io\").add_tag(\"A\").add_tag(\" b \").add_tag(\"a\").add_tag(\"B\").build()",
+    "assert full.email == \"bo@x.io\" and full.tags == (\"a\", \"b\") and full.as_dict() == {\"name\": \"Bo\", \"age\": 41, \"email\": \"bo@x.io\", \"tags\": [\"a\", \"b\"]}",
+    "d = full.as_dict()\nd[\"tags\"].append(\"z\")",
+    "assert full.tags == (\"a\", \"b\") and full.as_dict()[\"tags\"] == [\"a\", \"b\"]",
+    "assert raises(AttributeError, setattr, full, \"name\", \"x\") and raises(AttributeError, setattr, full, \"tags\", ()) and raises(AttributeError, setattr, full, \"extra\", 1)",
+    "assert ProfileBuilder().name(\"a\").age(1).name(\"b\").age(2).build().as_dict()[\"name\"] == \"b\"",
+    "assert ProfileBuilder().name(\"a\").age(1).email(\"p@q.r\").email(\"s@t.u\").build().email == \"s@t.u\"",
+    "for bad in (\"\", \"   \", 5, None, [\"a\"]):\n    assert raises(ValueError, ProfileBuilder().name, bad), bad\n    assert raises(ValueError, ProfileBuilder().add_tag, bad), bad\nfor bad in (-1, 151, 1.5, \"30\", None, True, False):\n    assert raises(ValueError, ProfileBuilder().age, bad), bad\nfor bad in (\"\", \"a\", \"@b\", \"a@\", \"a@@b\", \"a@b@c\", \"a b@c\", \"a@b c\", 5, None):\n    assert raises(ValueError, ProfileBuilder().email, bad), bad\nbase = ProfileBuilder().name(\"Cy\").age(20).email(\"cy@x.io\").add_tag(\"one\").build()\ncopy = ProfileBuilder.from_profile(base).age(21).add_tag(\"two\").build()",
+    "assert copy.as_dict() == {\"name\": \"Cy\", \"age\": 21, \"email\": \"cy@x.io\", \"tags\": [\"one\", \"two\"]}",
+    "assert base.as_dict() == {\"name\": \"Cy\", \"age\": 20, \"email\": \"cy@x.io\", \"tags\": [\"one\"]}",
+    "again = ProfileBuilder.from_profile(base).build()",
+    "assert again is not base and again.as_dict() == base.as_dict()",
+    "nb = ProfileBuilder.from_profile(base)\nnb.add_tag(\"three\")",
+    "assert base.tags == (\"one\",) and ProfileBuilder.from_profile(base).build().tags == (\"one\",)",
+    "for bad in (None, {}, \"Cy\", 5):\n    assert raises(ValueError, ProfileBuilder.from_profile, bad), bad\nshared = ProfileBuilder().name(\"S\").age(5)\nfirst = shared.build()\nshared.add_tag(\"late\").name(\"T\")",
+    "assert first.tags == () and first.name == \"S\" and shared.build().name == \"T\" and shared.build().tags == (\"late\",)",
+    "assert ProfileBuilder().name(\"a\").age(1).build().tags == ()",
+    "assert ProfileBuilder().name(\"a\").age(1).add_tag(\"z\").add_tag(\"m\").add_tag(\"a\").build().tags == (\"z\", \"m\", \"a\")",
+    "assert ProfileBuilder().name(\"\\u00e9\").age(1).build().name == \"\\u00e9\""
+  ],
+  "hints": [
+    "Keep tags in a list for order and check `tag not in list` to ignore duplicates.",
+    "Collect the missing required names in sorted order and raise once.",
+    "In `from_profile`, copy the tags with `list(...)` so the two never share a list."
+  ],
+  "solution": "class Profile:\n    __slots__ = (\"_name\", \"_age\", \"_email\", \"_tags\")\n\n    def __init__(self, name, age, email, tags):\n        object.__setattr__(self, \"_name\", name)\n        object.__setattr__(self, \"_age\", age)\n        object.__setattr__(self, \"_email\", email)\n        object.__setattr__(self, \"_tags\", tuple(tags))\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"a Profile cannot be changed\")\n\n    @property\n    def name(self):\n        return self._name\n\n    @property\n    def age(self):\n        return self._age\n\n    @property\n    def email(self):\n        return self._email\n\n    @property\n    def tags(self):\n        return self._tags\n\n    def as_dict(self):\n        return {\"name\": self._name, \"age\": self._age, \"email\": self._email, \"tags\": list(self._tags)}\n\n\nclass ProfileBuilder:\n    def __init__(self):\n        self._name = None\n        self._age = None\n        self._email = None\n        self._tags = []\n\n    @classmethod\n    def from_profile(cls, profile):\n        if not isinstance(profile, Profile):\n            raise ValueError(\"from_profile needs a Profile\")\n        builder = cls()\n        builder._name = profile.name\n        builder._age = profile.age\n        builder._email = profile.email\n        builder._tags = list(profile.tags)\n        return builder\n\n    def name(self, text):\n        if type(text) is not str or not text.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        self._name = text.strip()\n        return self\n\n    def age(self, n):\n        if type(n) is not int or not 0 <= n <= 150:\n            raise ValueError(\"age must be an int from 0 to 150\")\n        self._age = n\n        return self\n\n    def email(self, text):\n        if type(text) is not str or \" \" in text or text.count(\"@\") != 1:\n            raise ValueError(\"not a valid email address\")\n        local, domain = text.split(\"@\")\n        if not local or not domain:\n            raise ValueError(\"not a valid email address\")\n        self._email = text\n        return self\n\n    def add_tag(self, tag):\n        if type(tag) is not str or not tag.strip():\n            raise ValueError(\"a tag must be a non-empty string\")\n        tag = tag.strip().lower()\n        if tag not in self._tags:\n            self._tags.append(tag)\n        return self\n\n    def build(self):\n        missing = [field for field, value in ((\"age\", self._age), (\"name\", self._name)) if value is None]\n        if missing:\n            raise ValueError(\"missing: \" + \", \".join(missing))\n        return Profile(self._name, self._age, self._email, self._tags)\n",
+  "explanation": "Collecting **all** missing fields into one message is the builder's advantage over a constructor: a constructor stops at the first missing argument, and the user fixes one problem per attempt. Required checks live in `build()` because only there are all the steps known; each step still validates its own value at once so the stack trace points at the bad line.\n\n`from_profile` is the builder's answer to \"change one field of an immutable object\": it starts a **new** builder from the old value and copies the tag list, so `copy` and `base` can never share state (the test appends to the new builder and checks the original). That gives you the safety of an immutable object with the convenience of step-by-step construction."
+}
