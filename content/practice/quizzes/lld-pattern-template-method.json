@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Template Method",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/18-template-method/README.md",
+  "description": "A base class fixes the order of steps; subclasses fill in some of them.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Template Method fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The data types"
+        },
+        {
+          "id": "b",
+          "text": "The file names"
+        },
+        {
+          "id": "c",
+          "text": "The thread count"
+        },
+        {
+          "id": "d",
+          "text": "The order of the steps in the base class"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Subclasses fill steps."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What must a subclass supply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The required (abstract) steps"
+        },
+        {
+          "id": "b",
+          "text": "Everything"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "The tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`body()` in the example."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if a required step is missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "NotImplementedError or a TypeError on instantiation"
+        },
+        {
+          "id": "b",
+          "text": "It is skipped"
+        },
+        {
+          "id": "c",
+          "text": "A default appears"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fail loudly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a hook?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A required step"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "An optional step with a default that subclasses may override"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Header and footer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does it differ from Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Strategy uses inheritance"
+        },
+        {
+          "id": "c",
+          "text": "Template varies steps by inheritance; Strategy swaps the algorithm by composition"
+        },
+        {
+          "id": "d",
+          "text": "Template uses composition"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Inheritance versus composition."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the caller call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The template method on the base type"
+        },
+        {
+          "id": "b",
+          "text": "Each step"
+        },
+        {
+          "id": "c",
+          "text": "A private method"
+        },
+        {
+          "id": "d",
+          "text": "A global"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The order stays correct."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the risk of deep hierarchies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Less memory"
+        },
+        {
+          "id": "c",
+          "text": "No risk"
+        },
+        {
+          "id": "d",
+          "text": "Fragile base classes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keep one level."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which principle is stated by 'Hollywood': don't call us, we'll call you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Subclasses call the base"
+        },
+        {
+          "id": "b",
+          "text": "The base class calls the subclass steps"
+        },
+        {
+          "id": "c",
+          "text": "Callers call steps"
+        },
+        {
+          "id": "d",
+          "text": "Nobody calls"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inversion of control."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where do you see Template Method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Frameworks with lifecycle hooks"
+        },
+        {
+          "id": "c",
+          "text": "Constants"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Setup, run, teardown."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you test it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Subclass with fakes and check the order of steps"
+        },
+        {
+          "id": "c",
+          "text": "Read it"
+        },
+        {
+          "id": "d",
+          "text": "Use production"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Record calls."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Can a subclass reorder steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, always"
+        },
+        {
+          "id": "b",
+          "text": "Only in Python"
+        },
+        {
+          "id": "c",
+          "text": "No, the base fixes the order"
+        },
+        {
+          "id": "d",
+          "text": "Only with flags"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is the point."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is it overkill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When many vary"
+        },
+        {
+          "id": "b",
+          "text": "When steps differ"
+        },
+        {
+          "id": "c",
+          "text": "When order matters"
+        },
+        {
+          "id": "d",
+          "text": "When there is only one implementation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A plain function suffices."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `Empty().build()` print in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "body() is the required step"
+        },
+        {
+          "id": "b",
+          "text": "== report =="
+        },
+        {
+          "id": "c",
+          "text": "An empty string"
+        },
+        {
+          "id": "d",
+          "text": "Nothing and no error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The error was caught."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which language feature supports required steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Static fields"
+        },
+        {
+          "id": "b",
+          "text": "Decorators only"
+        },
+        {
+          "id": "c",
+          "text": "Abstract methods"
+        },
+        {
+          "id": "d",
+          "text": "Modules"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ABC in Python."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a final template method in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A virtual method"
+        },
+        {
+          "id": "b",
+          "text": "A static field"
+        },
+        {
+          "id": "c",
+          "text": "A property"
+        },
+        {
+          "id": "d",
+          "text": "A non-virtual method that subclasses cannot override"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It protects the order."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Template Method is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Template Method fixes the algorithm skeleton; subclasses fill in steps"
+        },
+        {
+          "id": "c",
+          "text": "It is a loop"
+        },
+        {
+          "id": "d",
+          "text": "It copies objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Compare with Strategy."
+    }
+  ]
+}

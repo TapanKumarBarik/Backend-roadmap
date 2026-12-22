@@ -13,6 +13,59 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-11-decorator.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Decorator** wraps an object with the same interface and adds behaviour before or after the call.
+> 2. Wrappers stack: the order you stack them in changes the result.
+> 3. It avoids a subclass for every combination of features.
+> 4. The original object is untouched; you can still use it alone.
+> 5. Python `@decorator` on functions is the same idea; the pattern is about objects.
+
+---
+
+## A puzzle: the order of the wrappers
+
+A text is wrapped by `Short` (first three characters) and `Exclaim` (adds `!`). What do the two stacking orders print, and what does the original show?
+
+```python
+class Text:
+    def render(self):
+        return "hello"
+
+
+class Short:
+    def __init__(self, inner):
+        self.inner = inner
+
+    def render(self):
+        return self.inner.render()[:3]
+
+
+class Exclaim:
+    def __init__(self, inner):
+        self.inner = inner
+
+    def render(self):
+        return self.inner.render() + "!"
+
+
+print(Exclaim(Short(Text())).render())
+print(Short(Exclaim(Text())).render())      # order is part of the design
+print(Text().render())                      # the original is untouched
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+hel!
+hel
+hello
+```
+
+Stacked one way the text is shortened and then exclaimed (`hel!`); stacked the other way it is exclaimed and then shortened, so the `!` is cut off (`hel`). The wrappers share the interface, so a caller cannot tell how many layers there are, and the original `Text` still prints `hello`. Order is part of the design, so test it.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -814,6 +867,19 @@ Write one decorator per concern, each implementing `IOrderRepository` and wrappi
 Yes. `Cache(Auth(x))` serves cached data without an auth check; `Auth(Cache(x))` checks auth first. Retry outside logging logs every attempt; inside it logs once. State the order and why.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** wrap text with stackable layers.
+- **[Retry and Logging Decorators](/practice/code/retry-logging-decorators/):** add retries and logs around a call.
+- **[Request Middleware Pipeline](/practice/code/lld-request-middleware/):** wrappers in a pipeline.
+- **[Caching Repository Proxy](/practice/code/lld-repository-cache-proxy/):** compare with a wrapper that guards access.
+
+For more practice, take the full quiz set [Design patterns: Decorator](/practice/quiz/lld-pattern-decorator/) (16 questions).
 
 ---
 

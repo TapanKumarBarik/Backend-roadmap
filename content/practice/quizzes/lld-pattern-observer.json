@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Observer",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/16-observer/README.md",
+  "description": "A subject tells subscribers about events without knowing them.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Observer do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies objects"
+        },
+        {
+          "id": "b",
+          "text": "Notifies subscribers of events without knowing them"
+        },
+        {
+          "id": "c",
+          "text": "Creates families"
+        },
+        {
+          "id": "d",
+          "text": "Shares a single instance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Decoupled notification."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What should `subscribe` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The subject"
+        },
+        {
+          "id": "c",
+          "text": "An unsubscribe handle"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "So callers can detach."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why iterate over a copy of the subscriber list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "To sort them"
+        },
+        {
+          "id": "d",
+          "text": "A callback may unsubscribe during the publish"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Removing from a live list skips items."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the log show after the first subscriber leaves?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both again"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "Only `b:two` for the second event"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`a` was removed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Are callbacks usually synchronous?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes by default, so a slow one blocks the rest"
+        },
+        {
+          "id": "b",
+          "text": "No, always async"
+        },
+        {
+          "id": "c",
+          "text": "Only in C#"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use a queue for slow work."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a memory leak in Observer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A deleted object"
+        },
+        {
+          "id": "b",
+          "text": "A subscriber never unsubscribed and stays alive"
+        },
+        {
+          "id": "c",
+          "text": "A frozen list"
+        },
+        {
+          "id": "d",
+          "text": "A copied list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The subject holds a strong reference."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Observer differ from Pub/Sub?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Observer has topics"
+        },
+        {
+          "id": "c",
+          "text": "Pub/Sub adds a broker and topics between publisher and subscribers"
+        },
+        {
+          "id": "d",
+          "text": "Pub/Sub has no broker"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Broker versus direct reference."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the subject know about observers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Their classes"
+        },
+        {
+          "id": "b",
+          "text": "Their files"
+        },
+        {
+          "id": "c",
+          "text": "Only that they are callable"
+        },
+        {
+          "id": "d",
+          "text": "Their threads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is the decoupling."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What if a subscriber raises?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decide: isolate it so others still run"
+        },
+        {
+          "id": "b",
+          "text": "Ignore always"
+        },
+        {
+          "id": "c",
+          "text": "Crash the app always"
+        },
+        {
+          "id": "d",
+          "text": "Retry forever"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Catch and log per subscriber."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What order do subscribers run in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Registration order unless you design otherwise"
+        },
+        {
+          "id": "b",
+          "text": "Random always"
+        },
+        {
+          "id": "c",
+          "text": "Alphabetical"
+        },
+        {
+          "id": "d",
+          "text": "Reverse always"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Do not depend on order."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where do you see Observer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Comments"
+        },
+        {
+          "id": "d",
+          "text": "UI events, model-view updates and stock tickers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Anything that reacts to change."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a risk of cascading notifications?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A subscriber triggers another event and creates loops"
+        },
+        {
+          "id": "b",
+          "text": "Faster code"
+        },
+        {
+          "id": "c",
+          "text": "Fewer events"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Guard against re-entrancy."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you test it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Production only"
+        },
+        {
+          "id": "c",
+          "text": "Read it"
+        },
+        {
+          "id": "d",
+          "text": "Subscribe a fake and assert what it received"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Also test unsubscribe."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a weak reference used for here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copying it"
+        },
+        {
+          "id": "b",
+          "text": "Letting a subscriber be freed without unsubscribing"
+        },
+        {
+          "id": "c",
+          "text": "Locking it"
+        },
+        {
+          "id": "d",
+          "text": "Freezing it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Avoids the leak."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle does it support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Prototype"
+        },
+        {
+          "id": "c",
+          "text": "Open/Closed and low coupling"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Add subscribers without editing the subject."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Observer is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Observer decouples a subject from its subscribers; unsubscribe safely"
+        },
+        {
+          "id": "c",
+          "text": "Observer is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Observer copies objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mention the copy-while-iterating bug."
+    }
+  ]
+}

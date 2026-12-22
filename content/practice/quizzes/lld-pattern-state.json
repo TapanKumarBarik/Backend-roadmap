@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: State",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
+  "description": "An object changes behaviour by switching between state objects.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does State do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies objects"
+        },
+        {
+          "id": "b",
+          "text": "Shares one instance"
+        },
+        {
+          "id": "c",
+          "text": "Switches behaviour by delegating to the current state object"
+        },
+        {
+          "id": "d",
+          "text": "Builds in steps"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One class per mode."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does it replace?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Classes"
+        },
+        {
+          "id": "b",
+          "text": "Flag variables and nested ifs on a status"
+        },
+        {
+          "id": "c",
+          "text": "Tests"
+        },
+        {
+          "id": "d",
+          "text": "Threads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The status becomes an object."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Who decides the next state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The caller"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "The database"
+        },
+        {
+          "id": "d",
+          "text": "The current state, in one place"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Transitions are local."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does an illegal action do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The state answers with a message or an error"
+        },
+        {
+          "id": "b",
+          "text": "Is ignored silently"
+        },
+        {
+          "id": "c",
+          "text": "Crashes always"
+        },
+        {
+          "id": "d",
+          "text": "Changes state"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`insert a coin first`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the second insert return in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "coin accepted"
+        },
+        {
+          "id": "b",
+          "text": "gate opens"
+        },
+        {
+          "id": "c",
+          "text": "coin already inside"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The has-coin state refuses."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does State differ from Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Strategy has transitions"
+        },
+        {
+          "id": "c",
+          "text": "State is chosen by the client"
+        },
+        {
+          "id": "d",
+          "text": "State changes itself as it runs; the client chooses a strategy"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Transitions are internal."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is an enum enough?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For two states with one simple transition"
+        },
+        {
+          "id": "b",
+          "text": "For many states"
+        },
+        {
+          "id": "c",
+          "text": "For complex rules"
+        },
+        {
+          "id": "d",
+          "text": "For concurrency"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Do not over-engineer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a transition table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A map from (state, event) to next state"
+        },
+        {
+          "id": "b",
+          "text": "A database"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Data version of State."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where do you see State?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Comments"
+        },
+        {
+          "id": "d",
+          "text": "Vending machines, order flows and media players"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Any lifecycle."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the context hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All states' code"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "A reference to the current state"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`Machine.state`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you test it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Drive a sequence of events and assert each answer"
+        },
+        {
+          "id": "c",
+          "text": "Read it"
+        },
+        {
+          "id": "d",
+          "text": "Use production"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Table-driven tests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is an invalid transition guard?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cache"
+        },
+        {
+          "id": "b",
+          "text": "A log only"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A check that rejects events not allowed in the state"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Raise or return a clear message."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Should states hold shared mutable data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prefer keeping data in the context"
+        },
+        {
+          "id": "b",
+          "text": "Always in states"
+        },
+        {
+          "id": "c",
+          "text": "In globals"
+        },
+        {
+          "id": "d",
+          "text": "In files"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "States stay stateless and shareable."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Is it a good fit for idempotent events?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes, repeated events can be no-ops"
+        },
+        {
+          "id": "c",
+          "text": "Only in Java"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Say so in the answer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle does it support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "Open/Closed: add a state without editing others much"
+        },
+        {
+          "id": "d",
+          "text": "Only DIP"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mostly local changes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State is a cache"
+        },
+        {
+          "id": "b",
+          "text": "State replaces status flags with objects that own their behaviour and transitions"
+        },
+        {
+          "id": "c",
+          "text": "State is a loop"
+        },
+        {
+          "id": "d",
+          "text": "State copies objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Give the turnstile or vending example."
+    }
+  ]
+}

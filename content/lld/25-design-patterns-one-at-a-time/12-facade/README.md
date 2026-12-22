@@ -13,6 +13,63 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-12-facade.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Facade** gives callers one simple method in front of several subsystem calls.
+> 2. It hides sequence and wiring, not the subsystems themselves.
+> 3. Callers can still reach a subsystem when they need full control.
+> 4. Do not turn the facade into a god class with business rules.
+> 5. Use it at a boundary: a module API, a SDK client, a smart-home hub.
+
+---
+
+## A puzzle: one button for leaving home
+
+A home has lights, a thermostat and an alarm. A facade offers `leave_home` and `arrive_home`. What do they return, and can you still use a subsystem directly?
+
+```python
+class Lights:
+    def on(self):
+        return "lights on"
+
+
+class Thermostat:
+    def set(self, c):
+        return f"{c}C"
+
+
+class Alarm:
+    def arm(self):
+        return "armed"
+
+
+class HomeFacade:                      # one call hides three subsystems
+    def __init__(self):
+        self.lights, self.thermostat, self.alarm = Lights(), Thermostat(), Alarm()
+
+    def leave_home(self):
+        return [self.alarm.arm(), self.thermostat.set(16)]
+
+    def arrive_home(self):
+        return [self.lights.on(), self.thermostat.set(21)]
+
+
+home = HomeFacade()
+print(home.leave_home(), home.arrive_home())
+print(home.lights.on())                # the subsystem is still reachable
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['armed', '16C'] ['lights on', '21C']
+lights on
+```
+
+`leave_home` arms the alarm and lowers the heating in the right order; `arrive_home` does the reverse. The caller makes one call instead of knowing three classes and their sequence. The facade does not lock the subsystems away: `home.lights.on()` still works, which is why a facade simplifies without limiting.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -662,6 +719,19 @@ Same idea at a different scale. A facade is an in-process class simplifying a su
 No. It offers a convenient path, but the subsystem stays public for advanced uses. If you must forbid direct use, that is encapsulation/module boundaries, not the pattern itself.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Smart Home Facade](/practice/code/lld-smart-home-facade/):** one call coordinating several devices.
+- **[Payment Adapter](/practice/code/payment-adapter/):** compare: adapt one interface, not simplify many.
+- **[Checkout with Pluggable Discounts](/practice/code/lld-checkout-discounts/):** a simple entry point over pluggable parts.
+- **[Name the Smell: Smell, Principle, Refactoring](/practice/code/smell-report/):** spot a facade that became a god class.
+
+For more practice, take the full quiz set [Design patterns: Facade](/practice/quiz/lld-pattern-facade/) (16 questions).
 
 ---
 

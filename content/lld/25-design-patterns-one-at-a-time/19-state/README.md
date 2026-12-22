@@ -13,6 +13,64 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-19-state.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **State** puts each mode of an object in its own class and delegates to the current one.
+> 2. Each state decides the next state, so transitions live in one place.
+> 3. It replaces flag variables and nested `if`s on a status.
+> 4. Illegal actions are answered by the state (a message or an error), not by the caller.
+> 5. Skip it for two states and one transition; an enum is enough.
+
+---
+
+## A puzzle: a turnstile that remembers the coin
+
+A turnstile starts idle. The sequence push, insert, insert, push, push is applied. What does each step answer?
+
+```python
+class Idle:
+    def insert(self, m):
+        m.state = HasCoin()
+        return "coin accepted"
+
+    def push(self, m):
+        return "insert a coin first"
+
+
+class HasCoin:
+    def insert(self, m):
+        return "coin already inside"
+
+    def push(self, m):
+        m.state = Idle()
+        return "gate opens"
+
+
+class Machine:
+    def __init__(self):
+        self.state = Idle()
+
+    def insert(self):
+        return self.state.insert(self)
+
+    def push(self):
+        return self.state.push(self)
+
+
+m = Machine()
+print([m.push(), m.insert(), m.insert(), m.push(), m.push()])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['insert a coin first', 'coin accepted', 'coin already inside', 'gate opens', 'insert a coin first']
+```
+
+The idle state refuses `push` and accepts a coin; the has-coin state refuses a second coin, and `push` opens the gate and returns to idle. The result is `insert a coin first`, `coin accepted`, `coin already inside`, `gate opens`, `insert a coin first`. Each state class answers every action, so there is no flag and no `if` chain in `Machine`.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -988,6 +1046,19 @@ With 3–4 states and simple transitions, an enum plus a transition table (`dict
 Typically the states (they return or set the next state), keeping the context small. A transition table is an alternative that centralises it.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Design Pattern: State Machine Vending Flow](/practice/code/python-pattern-state-vending/):** states as objects for a vending flow.
+- **[Media Player States](/practice/code/lld-media-player-state/):** behaviour per player state.
+- **[Order State Machine](/practice/code/lld-order-state-machine/):** legal order transitions.
+- **[Elevator Car as a State Machine](/practice/code/elevator-state-machine/):** a car that changes state.
+
+For more practice, take the full quiz set [Design patterns: State](/practice/quiz/lld-pattern-state/) (16 questions).
 
 ---
 

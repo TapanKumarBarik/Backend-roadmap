@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Strategy",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/15-strategy/README.md",
+  "description": "Swapping an algorithm behind one interface.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Strategy do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies objects"
+        },
+        {
+          "id": "b",
+          "text": "Makes algorithms interchangeable behind one interface"
+        },
+        {
+          "id": "c",
+          "text": "Shares an instance"
+        },
+        {
+          "id": "d",
+          "text": "Builds in steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One call, many rules."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What can a strategy be in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only a class"
+        },
+        {
+          "id": "b",
+          "text": "A plain function"
+        },
+        {
+          "id": "c",
+          "text": "Only a module"
+        },
+        {
+          "id": "d",
+          "text": "Only a thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Functions are first-class."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does it remove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Classes"
+        },
+        {
+          "id": "b",
+          "text": "Tests"
+        },
+        {
+          "id": "c",
+          "text": "Loops"
+        },
+        {
+          "id": "d",
+          "text": "A long if/elif on a kind"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each branch becomes a strategy."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you add a new strategy safely?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add it without editing the code that uses it"
+        },
+        {
+          "id": "b",
+          "text": "Edit every caller"
+        },
+        {
+          "id": "c",
+          "text": "Copy the module"
+        },
+        {
+          "id": "d",
+          "text": "Restart the OS"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Open/Closed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `cost('express', 4)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "22"
+        },
+        {
+          "id": "c",
+          "text": "45"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 * 3 + 10."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `cost('drone', 4)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "22"
+        },
+        {
+          "id": "b",
+          "text": "45"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "25"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 * 5 + 25."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can a cart change strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot"
+        },
+        {
+          "id": "b",
+          "text": "Only in the constructor"
+        },
+        {
+          "id": "c",
+          "text": "Replace the stored function at runtime"
+        },
+        {
+          "id": "d",
+          "text": "Only with inheritance"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`c.pricing = express`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Strategy differ from State?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The client picks a strategy; a state object changes itself as it runs"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "State is chosen by the client"
+        },
+        {
+          "id": "d",
+          "text": "Strategy has transitions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "State transitions are internal."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does it differ from Template Method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Template uses composition"
+        },
+        {
+          "id": "c",
+          "text": "Strategy swaps a whole algorithm by composition; Template varies steps by inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Strategy uses inheritance"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Composition versus inheritance."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is Strategy overkill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When rules vary"
+        },
+        {
+          "id": "b",
+          "text": "When tests exist"
+        },
+        {
+          "id": "c",
+          "text": "When teams differ"
+        },
+        {
+          "id": "d",
+          "text": "When there is one fixed rule that will not change"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Plain code wins."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you test a strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only through the UI"
+        },
+        {
+          "id": "b",
+          "text": "Skip it"
+        },
+        {
+          "id": "c",
+          "text": "With threads"
+        },
+        {
+          "id": "d",
+          "text": "Call it alone with known inputs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A pure function is easy to test."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a registry of strategies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A dict from name to function or class"
+        },
+        {
+          "id": "b",
+          "text": "A log file"
+        },
+        {
+          "id": "c",
+          "text": "A cache of results"
+        },
+        {
+          "id": "d",
+          "text": "A thread pool"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lookup by key."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does an unknown strategy name do in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return 0 silently"
+        },
+        {
+          "id": "b",
+          "text": "Use a default silently"
+        },
+        {
+          "id": "c",
+          "text": "KeyError, so fail loudly"
+        },
+        {
+          "id": "d",
+          "text": "Hang"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Wrap in a clearer error if wanted."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which principle does Strategy support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open/Closed"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Only Liskov"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Extension by adding."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where do you see Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Sorting keys, pricing, routing and retry policies"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Any pluggable rule."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Strategy is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Strategy is a loop"
+        },
+        {
+          "id": "c",
+          "text": "Strategy copies objects"
+        },
+        {
+          "id": "d",
+          "text": "Strategy swaps an algorithm behind one interface instead of branching"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Give shipping or pricing as the example."
+    }
+  ]
+}

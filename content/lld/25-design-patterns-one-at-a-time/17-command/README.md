@@ -13,6 +13,62 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-17-command.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Command** wraps an action and its data in an object with `do()` and (often) `undo()`.
+> 2. A history stack of commands gives undo and redo.
+> 3. Commands can be queued, logged, retried or sent over the wire.
+> 4. Each command must remember what it needs to reverse itself.
+> 5. Skip it when you only need to call a function once.
+
+---
+
+## A puzzle: undo, two steps back
+
+An editor appends "hello" then " world", each as a command saved in a history. What does the text show after both, after one undo and after two?
+
+```python
+class Editor:
+    def __init__(self):
+        self.text = ""
+
+
+class Append:
+    def __init__(self, editor, s):
+        self.e, self.s = editor, s
+
+    def do(self):
+        self.e.text += self.s
+
+    def undo(self):
+        self.e.text = self.e.text[:-len(self.s)]
+
+
+e = Editor()
+history = []
+for s in ["hello", " world"]:
+    cmd = Append(e, s)
+    cmd.do()
+    history.append(cmd)
+print(repr(e.text))
+history.pop().undo()
+print(repr(e.text))
+history.pop().undo()
+print(repr(e.text), history)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+'hello world'
+'hello'
+'' []
+```
+
+The text is `'hello world'`, then `'hello'` after popping and undoing the last command, then `''` after the second undo, with an empty history. Each command knows how to reverse itself (it removes exactly the string it added), so undo is just "pop and call `undo()`". The same objects could be logged, queued or replayed.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -819,6 +875,19 @@ You can't truly undo it; model a *compensating* action (send a correction) or ma
 Strategy changes *how* a single operation is done. Command packages *an operation to be done* (with its arguments and receiver) so it can be passed around, queued or undone.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Undo and Redo Commands](/practice/code/undo-redo-commands/):** commands with a history stack.
+- **[Text Editor with Undo and Redo](/practice/code/lld-editor-undo-redo/):** undo and redo on a text editor.
+- **[Bounded Undo Editor (Memento)](/practice/code/bounded-undo-editor/):** compare with saving snapshots.
+- **[Job Queue with Retries](/practice/code/lld-job-queue-retries/):** commands waiting in a queue.
+
+For more practice, take the full quiz set [Design patterns: Command](/practice/quiz/lld-pattern-command/) (16 questions).
 
 ---
 

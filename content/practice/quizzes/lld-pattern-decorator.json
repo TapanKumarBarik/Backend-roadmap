@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Decorator",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/11-decorator/README.md",
+  "description": "Adding behaviour by wrapping an object that keeps the same interface.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Decorator do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies an object"
+        },
+        {
+          "id": "b",
+          "text": "Shares one instance"
+        },
+        {
+          "id": "c",
+          "text": "Creates a family of objects"
+        },
+        {
+          "id": "d",
+          "text": "Adds behaviour by wrapping an object with the same interface"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The wrapper looks like the original."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must the wrapper keep the same interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So callers cannot tell the difference"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "It avoids tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is what makes wrappers stackable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What problem does it avoid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slow loops"
+        },
+        {
+          "id": "b",
+          "text": "A subclass for every combination of features"
+        },
+        {
+          "id": "c",
+          "text": "Memory leaks"
+        },
+        {
+          "id": "d",
+          "text": "Deadlocks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Four features would otherwise need sixteen subclasses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Does stacking order matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, never"
+        },
+        {
+          "id": "b",
+          "text": "Only in Python"
+        },
+        {
+          "id": "c",
+          "text": "Only for two layers"
+        },
+        {
+          "id": "d",
+          "text": "Yes, each layer sees the result of the one inside it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`hel!` versus `hel` in the puzzle."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the original object do after being wrapped?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Is deleted"
+        },
+        {
+          "id": "b",
+          "text": "Stays unchanged and usable"
+        },
+        {
+          "id": "c",
+          "text": "Is frozen"
+        },
+        {
+          "id": "d",
+          "text": "Is copied"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The wrapper holds a reference."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How is Decorator different from Proxy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "A decorator adds behaviour; a proxy controls access to the same behaviour"
+        },
+        {
+          "id": "c",
+          "text": "A proxy adds features"
+        },
+        {
+          "id": "d",
+          "text": "Decorator changes the interface"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Intent differs, structure is similar."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How is it different from inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slower always"
+        },
+        {
+          "id": "b",
+          "text": "It composes at runtime instead of fixing behaviour at class definition"
+        },
+        {
+          "id": "c",
+          "text": "It needs generics"
+        },
+        {
+          "id": "d",
+          "text": "It forbids methods"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Wrap, do not subclass."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a Python function decorator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class attribute"
+        },
+        {
+          "id": "b",
+          "text": "A database"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A function that takes a function and returns a wrapped one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The same idea applied to functions."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where do you see Decorator in real code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Streams such as buffered, gzip and encrypted wrappers"
+        },
+        {
+          "id": "b",
+          "text": "Loop counters"
+        },
+        {
+          "id": "c",
+          "text": "Constants"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`BufferedStream(GZipStream(file))`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a risk of many layers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fewer classes"
+        },
+        {
+          "id": "b",
+          "text": "Faster code"
+        },
+        {
+          "id": "c",
+          "text": "Hard-to-debug stacks and order bugs"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Keep the number of layers small."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `Exclaim(Short(Text())).render()` print?",
+      "options": [
+        {
+          "id": "a",
+          "text": "hel"
+        },
+        {
+          "id": "b",
+          "text": "hello!"
+        },
+        {
+          "id": "c",
+          "text": "hel!"
+        },
+        {
+          "id": "d",
+          "text": "HEL!"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Shorten first, exclaim last."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `Short(Exclaim(Text())).render()` print?",
+      "options": [
+        {
+          "id": "a",
+          "text": "hel!"
+        },
+        {
+          "id": "b",
+          "text": "hello"
+        },
+        {
+          "id": "c",
+          "text": "hel"
+        },
+        {
+          "id": "d",
+          "text": "!"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The exclamation mark is cut off."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What do wrappers hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A copy of its code"
+        },
+        {
+          "id": "b",
+          "text": "A global"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A reference to the inner object"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Delegation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is Decorator overkill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When features combine freely"
+        },
+        {
+          "id": "b",
+          "text": "When order matters"
+        },
+        {
+          "id": "c",
+          "text": "When there is one fixed combination of features"
+        },
+        {
+          "id": "d",
+          "text": "When tests exist"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A plain class is simpler."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle does it support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open/Closed"
+        },
+        {
+          "id": "b",
+          "text": "Single instance"
+        },
+        {
+          "id": "c",
+          "text": "Only Liskov"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Extend by wrapping, not editing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decorator wraps an object to add behaviour while keeping its interface"
+        },
+        {
+          "id": "b",
+          "text": "Decorator copies objects"
+        },
+        {
+          "id": "c",
+          "text": "Decorator is a cache"
+        },
+        {
+          "id": "d",
+          "text": "Decorator is a loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mention stacking order."
+    }
+  ]
+}

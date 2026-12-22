@@ -13,6 +13,73 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-14-proxy.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Proxy** has the same interface as the real object and controls access to it.
+> 2. Common kinds: a **cache** proxy, a **protection** proxy and a **lazy** (virtual) proxy.
+> 3. Callers cannot tell a proxy from the real thing.
+> 4. It differs from Decorator by intent: control versus extra behaviour.
+> 5. Keep the rule of the proxy narrow (cache, permission), not business logic.
+
+---
+
+## A puzzle: the second read that never reached the database
+
+A caching proxy sits in front of a database and a guard proxy in front of that. What do three reads print, how many database reads happened, and what does the guard do with a forbidden key?
+
+```python
+class Database:
+    def __init__(self):
+        self.reads = 0
+
+    def get(self, key):
+        self.reads += 1
+        return key.upper()
+
+
+class CachingProxy:                    # same interface as Database
+    def __init__(self, db):
+        self._db, self._cache = db, {}
+
+    def get(self, key):
+        if key not in self._cache:
+            self._cache[key] = self._db.get(key)
+        return self._cache[key]
+
+
+db = Database()
+repo = CachingProxy(db)
+print(repo.get("a"), repo.get("a"), repo.get("b"))
+print(db.reads)
+
+class Guard:
+    def __init__(self, inner, allowed):
+        self.inner, self.allowed = inner, allowed
+
+    def get(self, key):
+        if key not in self.allowed:
+            raise PermissionError(key)
+        return self.inner.get(key)
+
+
+try:
+    Guard(repo, {"a"}).get("z")
+except PermissionError as e:
+    print("denied:", e)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+A A B
+2
+denied: z
+```
+
+The proxy answers the repeated key `a` from its cache, so three reads (`a`, `a`, `b`) cause only **two** database reads. The guard has the same `get()` interface and refuses a key outside its allowed set with `PermissionError`, before the database is touched. The caller always calls `get()`; it never knows which layer answered.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -651,6 +718,19 @@ Wrap it in a protection proxy implementing the same interface; it checks the cal
 Each first access to an unloaded relation triggers a query, so iterating 100 entities can fire 100 queries (the N+1 problem), and access outside the session/context fails. Prefer explicit eager loading where you know you need the data.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Caching Repository Proxy](/practice/code/lld-repository-cache-proxy/):** a cache in front of a repository.
+- **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** compare wrapping that adds behaviour.
+- **[Gateway Contract Check](/practice/code/gateway-contract-check/):** check a stand-in obeys the same contract.
+- **[Sliding-Window Rate Limiter](/practice/code/lld-sliding-window-rate-limiter/):** a guard that limits access.
+
+For more practice, take the full quiz set [Design patterns: Proxy](/practice/quiz/lld-pattern-proxy/) (16 questions).
 
 ---
 

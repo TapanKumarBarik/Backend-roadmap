@@ -13,6 +13,61 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-20-chain-of-responsibility-and-middleware.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Chain of Responsibility** passes a request along handlers; each may handle it or call the next.
+> 2. Web **middleware** is the same idea: auth, rate limit, then the handler.
+> 3. Order matters: put cheap rejections (auth, rate limit) first.
+> 4. A handler that forgets to call `next` silently ends the chain.
+> 5. Keep each handler to one concern.
+
+---
+
+## A puzzle: the request that stopped at the gate
+
+A request passes through `auth` then `rate_limit` before the handler. What do a valid request, a request with no user and a heavy user get?
+
+```python
+def auth(request, nxt):
+    if "user" not in request:
+        return "401 no user"
+    return nxt(request)
+
+
+def rate_limit(request, nxt):
+    if request.get("calls", 0) > 3:
+        return "429 slow down"
+    return nxt(request)
+
+
+def handler(request):
+    return "200 hello " + request["user"]
+
+
+def chain(handler, *middlewares):
+    for mw in reversed(middlewares):
+        handler = (lambda mw, nxt: lambda r: mw(r, nxt))(mw, handler)
+    return handler
+
+
+app = chain(handler, auth, rate_limit)
+print(app({"user": "ann"}))
+print(app({}))
+print(app({"user": "ann", "calls": 9}))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+200 hello ann
+401 no user
+429 slow down
+```
+
+The valid request reaches the handler (`200 hello ann`). With no user, `auth` stops the chain first (`401 no user`) and the rate limiter never runs. A heavy user passes `auth` but is stopped by `rate_limit` (`429 slow down`). Each handler either answers or calls `next`; the order decides which rejection wins.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -782,6 +837,19 @@ It must not vanish: add a terminal handler that returns an explicit error/defaul
 A decorator always delegates and adds behaviour. A chain link may stop the request. Middleware blends both: it wraps the next link and can short-circuit.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Design Pattern: Middleware Chain of Responsibility](/practice/code/python-pattern-chain-middleware/):** compose a middleware chain.
+- **[Request Middleware Pipeline](/practice/code/lld-request-middleware/):** a pipeline of request handlers.
+- **[Approval Chain](/practice/code/lld-approval-chain/):** escalate until someone approves.
+- **[Sliding-Window Rate Limiter](/practice/code/lld-sliding-window-rate-limiter/):** the limiter inside the chain.
+
+For more practice, take the full quiz set [Design patterns: Chain of Responsibility and middleware](/practice/quiz/lld-pattern-chain-middleware/) (16 questions).
 
 ---
 

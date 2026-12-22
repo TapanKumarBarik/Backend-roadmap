@@ -13,6 +13,57 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-13-flyweight.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-structural-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Flyweight** shares the part of an object that repeats (the **intrinsic** state) across many uses.
+> 2. Position, colour or other per-use data stays outside (the **extrinsic** state).
+> 3. A factory hands out the shared instance; shared objects must be immutable.
+> 4. It pays off with a huge number of objects and few distinct values.
+> 5. Skip it when objects are few; the factory is overhead.
+
+---
+
+## A puzzle: six letters, three objects
+
+The text "banana" is made of six glyphs. A factory creates each distinct character once. How many objects exist, and which glyphs are the same object?
+
+```python
+class Glyph:
+    def __init__(self, char):
+        self.char = char                # intrinsic, shared state
+
+
+class Factory:
+    def __init__(self):
+        self._cache = {}
+
+    def get(self, char):
+        if char not in self._cache:
+            self._cache[char] = Glyph(char)
+        return self._cache[char]
+
+
+f = Factory()
+text = "banana"
+glyphs = [f.get(c) for c in text]
+positions = [(i, 0) for i in range(len(text))]   # extrinsic state stays outside
+print(len(glyphs), len(f._cache))
+print(glyphs[1] is glyphs[3], glyphs[0] is glyphs[2])
+print(list(zip([g.char for g in glyphs], positions))[:3])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+6 3
+True False
+[('b', (0, 0)), ('a', (1, 0)), ('n', (2, 0))]
+```
+
+Six glyphs refer to only **three** objects (`b`, `a`, `n`). The glyphs for the two `a` characters (positions 1 and 3) are the same instance (`True`), while the `b` at position 0 and the `n` at position 2 are different objects (`False`). What changes per use, the position, is kept **outside** the object, which is why sharing is safe. A million characters can reuse a few dozen glyphs.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -729,6 +780,19 @@ They are shared by many clients, so a mutation by one would silently change them
 Flyweight shares one immutable instance among many users at once. A pool lends an exclusive mutable instance to one user at a time and takes it back.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Glyph Flyweight](/practice/code/lld-glyph-flyweight/):** share glyph objects through a factory.
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** compare sharing one instance with sharing per key.
+- **[Money Value Object](/practice/code/money-value-object/):** immutable values are safe to share.
+- **[Object Pool](/practice/code/lld-object-pool/):** compare reuse by borrowing with reuse by sharing.
+
+For more practice, take the full quiz set [Design patterns: Flyweight](/practice/quiz/lld-pattern-flyweight/) (16 questions).
 
 ---
 

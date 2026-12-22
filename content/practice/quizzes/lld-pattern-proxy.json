@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Proxy",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/14-proxy/README.md",
+  "description": "A stand-in with the same interface that adds caching, access control or laziness.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a Proxy do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies the object"
+        },
+        {
+          "id": "b",
+          "text": "Builds it in steps"
+        },
+        {
+          "id": "c",
+          "text": "Shares one instance"
+        },
+        {
+          "id": "d",
+          "text": "Stands in for an object with the same interface and controls access"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A gatekeeper."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a caching proxy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A proxy that deletes data"
+        },
+        {
+          "id": "b",
+          "text": "A proxy that encrypts"
+        },
+        {
+          "id": "c",
+          "text": "A proxy that logs only"
+        },
+        {
+          "id": "d",
+          "text": "A proxy that stores results to avoid repeated work"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The second read does not reach the database."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a protection proxy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A proxy that copies data"
+        },
+        {
+          "id": "b",
+          "text": "A proxy that checks permission before forwarding"
+        },
+        {
+          "id": "c",
+          "text": "A proxy that sorts"
+        },
+        {
+          "id": "d",
+          "text": "A proxy that compresses"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`Guard` in the example."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a lazy (virtual) proxy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A proxy that never creates it"
+        },
+        {
+          "id": "b",
+          "text": "A proxy that creates the real object only when first needed"
+        },
+        {
+          "id": "c",
+          "text": "A proxy that duplicates it"
+        },
+        {
+          "id": "d",
+          "text": "A proxy that locks it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Defers expensive creation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many database reads did the example cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`a` once and `b` once."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What interface does a proxy expose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A different one"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "The same as the real object"
+        },
+        {
+          "id": "d",
+          "text": "Only private methods"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Callers cannot tell."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Proxy differ from Decorator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Proxy controls access; Decorator adds behaviour"
+        },
+        {
+          "id": "c",
+          "text": "Decorator controls access"
+        },
+        {
+          "id": "d",
+          "text": "Proxy changes the interface"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Intent differs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Proxy differ from Adapter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Proxy keeps the interface; Adapter changes it"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Adapter keeps the interface"
+        },
+        {
+          "id": "d",
+          "text": "Proxy converts units"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same interface versus different."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens with a forbidden key in the guard?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PermissionError before the database is touched"
+        },
+        {
+          "id": "b",
+          "text": "The database answers"
+        },
+        {
+          "id": "c",
+          "text": "The key is cached"
+        },
+        {
+          "id": "d",
+          "text": "The program ends"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fail early."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where do you see proxies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Remote clients, ORMs with lazy loading and API gateways"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A local stand-in for something costly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a risk of a caching proxy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster reads"
+        },
+        {
+          "id": "b",
+          "text": "Stale data"
+        },
+        {
+          "id": "c",
+          "text": "Less memory"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Decide on expiry and invalidation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you test a proxy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With a fake real object and counts of calls"
+        },
+        {
+          "id": "b",
+          "text": "Skip it"
+        },
+        {
+          "id": "c",
+          "text": "Only in production"
+        },
+        {
+          "id": "d",
+          "text": "Read it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Assert the fake was called once."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why keep proxy rules narrow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "It avoids classes"
+        },
+        {
+          "id": "d",
+          "text": "Business logic in a proxy hides behaviour from the real object"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cache and permission only."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which principle does a proxy support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Prototype"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Single Responsibility: the real object stays simple"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cross-cutting concerns live outside."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Can proxies stack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Only two"
+        },
+        {
+          "id": "c",
+          "text": "Yes, each has the same interface"
+        },
+        {
+          "id": "d",
+          "text": "Only in Java"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Guard over cache over database."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Proxy is a same-interface stand-in that controls access"
+        },
+        {
+          "id": "b",
+          "text": "Proxy is a cache only"
+        },
+        {
+          "id": "c",
+          "text": "Proxy is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Proxy copies objects"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Name cache, protection and lazy."
+    }
+  ]
+}

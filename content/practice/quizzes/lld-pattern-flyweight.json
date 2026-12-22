@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Flyweight",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/13-flyweight/README.md",
+  "description": "Sharing the repeated part of many small objects to save memory.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Flyweight share?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole program"
+        },
+        {
+          "id": "b",
+          "text": "The repeated, intrinsic part of many objects"
+        },
+        {
+          "id": "c",
+          "text": "Every field"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same value, one object."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is intrinsic state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State that differs per use"
+        },
+        {
+          "id": "b",
+          "text": "A password"
+        },
+        {
+          "id": "c",
+          "text": "A pointer"
+        },
+        {
+          "id": "d",
+          "text": "State that is the same across uses and can be shared"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The character in a glyph."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is extrinsic state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State shared by all"
+        },
+        {
+          "id": "b",
+          "text": "A constant"
+        },
+        {
+          "id": "c",
+          "text": "A class"
+        },
+        {
+          "id": "d",
+          "text": "State that differs per use and is kept outside"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The position in the text."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must flyweights be immutable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "Many places share them, so changes would leak everywhere"
+        },
+        {
+          "id": "d",
+          "text": "To use threads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Shared mutable state breaks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the factory do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes objects"
+        },
+        {
+          "id": "b",
+          "text": "Copies objects"
+        },
+        {
+          "id": "c",
+          "text": "Locks threads"
+        },
+        {
+          "id": "d",
+          "text": "Returns the shared instance for a key, creating it if needed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A cache keyed by intrinsic state."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many glyph objects exist for 'banana'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "b, a and n."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is Flyweight worth it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For one object"
+        },
+        {
+          "id": "b",
+          "text": "When there are huge numbers of objects with few distinct values"
+        },
+        {
+          "id": "c",
+          "text": "For unique records"
+        },
+        {
+          "id": "d",
+          "text": "For tiny scripts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Memory saving is the goal."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does Python do already for small integers and some strings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies them"
+        },
+        {
+          "id": "b",
+          "text": "Deletes them"
+        },
+        {
+          "id": "c",
+          "text": "Shares them (interning)"
+        },
+        {
+          "id": "d",
+          "text": "Freezes threads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A built-in flyweight."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does it differ from Object Pool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Flyweight shares one immutable object at once; a pool lends exclusive use"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Pool shares at once"
+        },
+        {
+          "id": "d",
+          "text": "Flyweight lends exclusively"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sharing versus borrowing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does it differ from Singleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One shared instance per distinct key, not one per program"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Singleton has keys"
+        },
+        {
+          "id": "d",
+          "text": "Flyweight is global"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Many flyweights, one per value."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a risk of Flyweight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Less memory"
+        },
+        {
+          "id": "b",
+          "text": "More complex code and bugs when state is mixed up"
+        },
+        {
+          "id": "c",
+          "text": "Faster code"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keep intrinsic and extrinsic apart."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What do the positions in the example represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Intrinsic state"
+        },
+        {
+          "id": "b",
+          "text": "A cache"
+        },
+        {
+          "id": "c",
+          "text": "Extrinsic state"
+        },
+        {
+          "id": "d",
+          "text": "A glyph"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each use has its own."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where do you see Flyweight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Comments"
+        },
+        {
+          "id": "d",
+          "text": "Text rendering, game sprites and map tiles"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Many repeated visuals."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Is the factory's cache a memory leak risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It can grow if keys are unbounded"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Always"
+        },
+        {
+          "id": "d",
+          "text": "Only in C#"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Bound or clear it if keys vary."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you verify sharing in a test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compare lengths"
+        },
+        {
+          "id": "b",
+          "text": "Assert two requests return the same object (`is`)"
+        },
+        {
+          "id": "c",
+          "text": "Read the file"
+        },
+        {
+          "id": "d",
+          "text": "Use sleep"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Identity, not equality."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Flyweight shares immutable repeated state to save memory"
+        },
+        {
+          "id": "b",
+          "text": "Flyweight is a thread"
+        },
+        {
+          "id": "c",
+          "text": "Flyweight is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Flyweight copies objects"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Name intrinsic versus extrinsic."
+    }
+  ]
+}

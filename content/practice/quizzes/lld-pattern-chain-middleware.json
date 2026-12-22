@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Chain of Responsibility and middleware",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/20-chain-of-responsibility-and-middleware/README.md",
+  "description": "A request passes through handlers, each deciding to stop or pass it on.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Chain of Responsibility do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies a request"
+        },
+        {
+          "id": "b",
+          "text": "Shares one handler"
+        },
+        {
+          "id": "c",
+          "text": "Builds a request"
+        },
+        {
+          "id": "d",
+          "text": "Passes a request along handlers until one handles it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each decides to stop or continue."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is middleware?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A handler that wraps the next one in a request pipeline"
+        },
+        {
+          "id": "b",
+          "text": "A database"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Auth, logging, rate limit."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a handler do to continue?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return None"
+        },
+        {
+          "id": "b",
+          "text": "Call `next(request)`"
+        },
+        {
+          "id": "c",
+          "text": "Raise"
+        },
+        {
+          "id": "d",
+          "text": "Sleep"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Forgetting it ends the chain."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why put auth before rate limiting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "Alphabetical order"
+        },
+        {
+          "id": "d",
+          "text": "Reject cheaply and early so later work is skipped"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Order matters."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the request with no user get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "200 hello"
+        },
+        {
+          "id": "b",
+          "text": "401 no user"
+        },
+        {
+          "id": "c",
+          "text": "429 slow down"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`auth` stopped it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the heavy user get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "200 hello"
+        },
+        {
+          "id": "b",
+          "text": "429 slow down"
+        },
+        {
+          "id": "c",
+          "text": "401 no user"
+        },
+        {
+          "id": "d",
+          "text": "A crash"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The rate limiter stopped it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a common bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Too many handlers"
+        },
+        {
+          "id": "b",
+          "text": "A handler forgets to call next and the request vanishes"
+        },
+        {
+          "id": "c",
+          "text": "A fast chain"
+        },
+        {
+          "id": "d",
+          "text": "A short chain"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Test pass-through."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How is it built in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With threads"
+        },
+        {
+          "id": "b",
+          "text": "With globals"
+        },
+        {
+          "id": "c",
+          "text": "With reflection only"
+        },
+        {
+          "id": "d",
+          "text": "Wrap the handler with each middleware in reverse order"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`chain(handler, auth, rate_limit)`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does it differ from Decorator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A handler may stop the request; a decorator always forwards"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Decorator may stop it"
+        },
+        {
+          "id": "d",
+          "text": "Chain always forwards"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Short-circuiting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where do you see it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Web frameworks, event handling and approval flows"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Any pipeline."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should each handler own?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Everything"
+        },
+        {
+          "id": "b",
+          "text": "The database"
+        },
+        {
+          "id": "c",
+          "text": "One concern"
+        },
+        {
+          "id": "d",
+          "text": "Threads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Keep them small."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you test a chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Read it"
+        },
+        {
+          "id": "c",
+          "text": "Send requests that should stop at each handler"
+        },
+        {
+          "id": "d",
+          "text": "Use production"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One test per exit."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What can a handler add besides stopping?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete the class"
+        },
+        {
+          "id": "b",
+          "text": "Copy the chain"
+        },
+        {
+          "id": "c",
+          "text": "Lock threads"
+        },
+        {
+          "id": "d",
+          "text": "Modify the request or response"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Add headers, timing, logs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a risk of long chains?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster code"
+        },
+        {
+          "id": "b",
+          "text": "Less memory"
+        },
+        {
+          "id": "c",
+          "text": "Hard to see which handler decided"
+        },
+        {
+          "id": "d",
+          "text": "No risk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Log the deciding handler."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle does it support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Single Responsibility and Open/Closed"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "Only Liskov"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Add handlers without editing others."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Chain passes a request through handlers that can stop it; order matters"
+        },
+        {
+          "id": "b",
+          "text": "Chain is a cache"
+        },
+        {
+          "id": "c",
+          "text": "Chain is a loop"
+        },
+        {
+          "id": "d",
+          "text": "Chain copies objects"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use the web middleware example."
+    }
+  ]
+}

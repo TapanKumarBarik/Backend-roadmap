@@ -188693,6 +188693,888 @@
     }
    ]
   },
+  "lld-pattern-chain-middleware": {
+   "title": "Design patterns: Chain of Responsibility and middleware",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/20-chain-of-responsibility-and-middleware/README.md",
+   "description": "A request passes through handlers, each deciding to stop or pass it on.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Chain of Responsibility do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies a request"
+      },
+      {
+       "id": "b",
+       "text": "Shares one handler"
+      },
+      {
+       "id": "c",
+       "text": "Builds a request"
+      },
+      {
+       "id": "d",
+       "text": "Passes a request along handlers until one handles it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each decides to stop or continue."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is middleware?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A handler that wraps the next one in a request pipeline"
+      },
+      {
+       "id": "b",
+       "text": "A database"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Auth, logging, rate limit."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does a handler do to continue?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Return None"
+      },
+      {
+       "id": "b",
+       "text": "Call `next(request)`"
+      },
+      {
+       "id": "c",
+       "text": "Raise"
+      },
+      {
+       "id": "d",
+       "text": "Sleep"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Forgetting it ends the chain."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why put auth before rate limiting?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is shorter"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "Alphabetical order"
+      },
+      {
+       "id": "d",
+       "text": "Reject cheaply and early so later work is skipped"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Order matters."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the request with no user get?",
+     "options": [
+      {
+       "id": "a",
+       "text": "200 hello"
+      },
+      {
+       "id": "b",
+       "text": "401 no user"
+      },
+      {
+       "id": "c",
+       "text": "429 slow down"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`auth` stopped it."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does the heavy user get?",
+     "options": [
+      {
+       "id": "a",
+       "text": "200 hello"
+      },
+      {
+       "id": "b",
+       "text": "429 slow down"
+      },
+      {
+       "id": "c",
+       "text": "401 no user"
+      },
+      {
+       "id": "d",
+       "text": "A crash"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The rate limiter stopped it."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is a common bug?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Too many handlers"
+      },
+      {
+       "id": "b",
+       "text": "A handler forgets to call next and the request vanishes"
+      },
+      {
+       "id": "c",
+       "text": "A fast chain"
+      },
+      {
+       "id": "d",
+       "text": "A short chain"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Test pass-through."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How is it built in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "With threads"
+      },
+      {
+       "id": "b",
+       "text": "With globals"
+      },
+      {
+       "id": "c",
+       "text": "With reflection only"
+      },
+      {
+       "id": "d",
+       "text": "Wrap the handler with each middleware in reverse order"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`chain(handler, auth, rate_limit)`."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How does it differ from Decorator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A handler may stop the request; a decorator always forwards"
+      },
+      {
+       "id": "b",
+       "text": "They are identical"
+      },
+      {
+       "id": "c",
+       "text": "Decorator may stop it"
+      },
+      {
+       "id": "d",
+       "text": "Chain always forwards"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Short-circuiting."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Where do you see it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Constants"
+      },
+      {
+       "id": "c",
+       "text": "Web frameworks, event handling and approval flows"
+      },
+      {
+       "id": "d",
+       "text": "Comments"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Any pipeline."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What should each handler own?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Everything"
+      },
+      {
+       "id": "b",
+       "text": "The database"
+      },
+      {
+       "id": "c",
+       "text": "One concern"
+      },
+      {
+       "id": "d",
+       "text": "Threads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Keep them small."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you test a chain?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skip it"
+      },
+      {
+       "id": "b",
+       "text": "Read it"
+      },
+      {
+       "id": "c",
+       "text": "Send requests that should stop at each handler"
+      },
+      {
+       "id": "d",
+       "text": "Use production"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One test per exit."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What can a handler add besides stopping?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Delete the class"
+      },
+      {
+       "id": "b",
+       "text": "Copy the chain"
+      },
+      {
+       "id": "c",
+       "text": "Lock threads"
+      },
+      {
+       "id": "d",
+       "text": "Modify the request or response"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Add headers, timing, logs."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a risk of long chains?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster code"
+      },
+      {
+       "id": "b",
+       "text": "Less memory"
+      },
+      {
+       "id": "c",
+       "text": "Hard to see which handler decided"
+      },
+      {
+       "id": "d",
+       "text": "No risk"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Log the deciding handler."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which principle does it support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Single Responsibility and Open/Closed"
+      },
+      {
+       "id": "b",
+       "text": "Singleton"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "Only Liskov"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Add handlers without editing others."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Chain passes a request through handlers that can stop it; order matters"
+      },
+      {
+       "id": "b",
+       "text": "Chain is a cache"
+      },
+      {
+       "id": "c",
+       "text": "Chain is a loop"
+      },
+      {
+       "id": "d",
+       "text": "Chain copies objects"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use the web middleware example."
+    }
+   ]
+  },
+  "lld-pattern-command": {
+   "title": "Design patterns: Command",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/17-command/README.md",
+   "description": "Turning an action into an object you can store, queue and undo.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Command do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies a class"
+      },
+      {
+       "id": "b",
+       "text": "Wraps an action as an object that can be stored and run"
+      },
+      {
+       "id": "c",
+       "text": "Shares an instance"
+      },
+      {
+       "id": "d",
+       "text": "Builds in steps"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The request becomes data."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does undo need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A global flag"
+      },
+      {
+       "id": "b",
+       "text": "A thread"
+      },
+      {
+       "id": "c",
+       "text": "The command remembers how to reverse itself"
+      },
+      {
+       "id": "d",
+       "text": "A database"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It knows what it changed."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What data structure gives undo?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A set"
+      },
+      {
+       "id": "b",
+       "text": "A queue only"
+      },
+      {
+       "id": "c",
+       "text": "A tree"
+      },
+      {
+       "id": "d",
+       "text": "A stack of executed commands"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Last in, first undone."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What gives redo?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A second stack of undone commands"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "A queue"
+      },
+      {
+       "id": "d",
+       "text": "A dict"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Clear it on a new action."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the editor show after one undo in the puzzle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "''"
+      },
+      {
+       "id": "b",
+       "text": "'hello'"
+      },
+      {
+       "id": "c",
+       "text": "'hello world'"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The last append was removed."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What else can commands be used for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only undo"
+      },
+      {
+       "id": "b",
+       "text": "Queues, logs, retries and macros"
+      },
+      {
+       "id": "c",
+       "text": "Only tests"
+      },
+      {
+       "id": "d",
+       "text": "Only loops"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "They are objects."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How does it differ from Strategy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Command is a request to run; Strategy is an interchangeable algorithm"
+      },
+      {
+       "id": "b",
+       "text": "They are identical"
+      },
+      {
+       "id": "c",
+       "text": "Strategy has undo"
+      },
+      {
+       "id": "d",
+       "text": "Command has no state"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Intent differs."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a macro command?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A single character"
+      },
+      {
+       "id": "b",
+       "text": "A command made of other commands"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A composite of commands."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What if an undo is impossible for a command?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ignore it"
+      },
+      {
+       "id": "b",
+       "text": "Crash"
+      },
+      {
+       "id": "c",
+       "text": "Retry forever"
+      },
+      {
+       "id": "d",
+       "text": "Mark it non-undoable or store a snapshot"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Say so honestly."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why should new actions clear the redo stack?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Redoing after a branch would restore a stale future"
+      },
+      {
+       "id": "b",
+       "text": "It saves memory"
+      },
+      {
+       "id": "c",
+       "text": "Python requires it"
+      },
+      {
+       "id": "d",
+       "text": "To sort commands"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Standard editor behaviour."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does the invoker know?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only that commands have `do` and `undo`"
+      },
+      {
+       "id": "b",
+       "text": "Their classes"
+      },
+      {
+       "id": "c",
+       "text": "Their fields"
+      },
+      {
+       "id": "d",
+       "text": "Their files"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Decoupled from the receiver."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Who is the receiver in the example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The history"
+      },
+      {
+       "id": "b",
+       "text": "The command"
+      },
+      {
+       "id": "c",
+       "text": "The string"
+      },
+      {
+       "id": "d",
+       "text": "The Editor"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The command acts on it."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Where do you see Command?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Constants"
+      },
+      {
+       "id": "c",
+       "text": "Comments"
+      },
+      {
+       "id": "d",
+       "text": "Editors, job queues and GUI buttons"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Anything undoable or queued."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How do you test it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skip it"
+      },
+      {
+       "id": "b",
+       "text": "Read it"
+      },
+      {
+       "id": "c",
+       "text": "Run do, then undo, then assert the state is back"
+      },
+      {
+       "id": "d",
+       "text": "Use threads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Round-trip test."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is idempotency's role with retried commands?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It speeds it up"
+      },
+      {
+       "id": "b",
+       "text": "It copies it"
+      },
+      {
+       "id": "c",
+       "text": "A retried command must not apply twice"
+      },
+      {
+       "id": "d",
+       "text": "It removes it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Use ids or checks."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Command is a cache"
+      },
+      {
+       "id": "b",
+       "text": "Command is a loop"
+      },
+      {
+       "id": "c",
+       "text": "Command makes an action an object so it can be queued, logged and undone"
+      },
+      {
+       "id": "d",
+       "text": "Command copies objects"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Give the editor example."
+    }
+   ]
+  },
   "lld-pattern-composite": {
    "title": "Design patterns: Composite",
    "topic": "object-oriented-design",
@@ -189134,6 +190016,888 @@
     }
    ]
   },
+  "lld-pattern-decorator": {
+   "title": "Design patterns: Decorator",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/11-decorator/README.md",
+   "description": "Adding behaviour by wrapping an object that keeps the same interface.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Decorator do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies an object"
+      },
+      {
+       "id": "b",
+       "text": "Shares one instance"
+      },
+      {
+       "id": "c",
+       "text": "Creates a family of objects"
+      },
+      {
+       "id": "d",
+       "text": "Adds behaviour by wrapping an object with the same interface"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The wrapper looks like the original."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why must the wrapper keep the same interface?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So callers cannot tell the difference"
+      },
+      {
+       "id": "b",
+       "text": "It is shorter"
+      },
+      {
+       "id": "c",
+       "text": "Python requires it"
+      },
+      {
+       "id": "d",
+       "text": "It avoids tests"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "That is what makes wrappers stackable."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What problem does it avoid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Slow loops"
+      },
+      {
+       "id": "b",
+       "text": "A subclass for every combination of features"
+      },
+      {
+       "id": "c",
+       "text": "Memory leaks"
+      },
+      {
+       "id": "d",
+       "text": "Deadlocks"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Four features would otherwise need sixteen subclasses."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Does stacking order matter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No, never"
+      },
+      {
+       "id": "b",
+       "text": "Only in Python"
+      },
+      {
+       "id": "c",
+       "text": "Only for two layers"
+      },
+      {
+       "id": "d",
+       "text": "Yes, each layer sees the result of the one inside it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`hel!` versus `hel` in the puzzle."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the original object do after being wrapped?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Is deleted"
+      },
+      {
+       "id": "b",
+       "text": "Stays unchanged and usable"
+      },
+      {
+       "id": "c",
+       "text": "Is frozen"
+      },
+      {
+       "id": "d",
+       "text": "Is copied"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The wrapper holds a reference."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How is Decorator different from Proxy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "A decorator adds behaviour; a proxy controls access to the same behaviour"
+      },
+      {
+       "id": "c",
+       "text": "A proxy adds features"
+      },
+      {
+       "id": "d",
+       "text": "Decorator changes the interface"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Intent differs, structure is similar."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How is it different from inheritance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slower always"
+      },
+      {
+       "id": "b",
+       "text": "It composes at runtime instead of fixing behaviour at class definition"
+      },
+      {
+       "id": "c",
+       "text": "It needs generics"
+      },
+      {
+       "id": "d",
+       "text": "It forbids methods"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Wrap, do not subclass."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a Python function decorator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A class attribute"
+      },
+      {
+       "id": "b",
+       "text": "A database"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A function that takes a function and returns a wrapped one"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The same idea applied to functions."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Where do you see Decorator in real code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Streams such as buffered, gzip and encrypted wrappers"
+      },
+      {
+       "id": "b",
+       "text": "Loop counters"
+      },
+      {
+       "id": "c",
+       "text": "Constants"
+      },
+      {
+       "id": "d",
+       "text": "Comments"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`BufferedStream(GZipStream(file))`."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is a risk of many layers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Fewer classes"
+      },
+      {
+       "id": "b",
+       "text": "Faster code"
+      },
+      {
+       "id": "c",
+       "text": "Hard-to-debug stacks and order bugs"
+      },
+      {
+       "id": "d",
+       "text": "No risk"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Keep the number of layers small."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `Exclaim(Short(Text())).render()` print?",
+     "options": [
+      {
+       "id": "a",
+       "text": "hel"
+      },
+      {
+       "id": "b",
+       "text": "hello!"
+      },
+      {
+       "id": "c",
+       "text": "hel!"
+      },
+      {
+       "id": "d",
+       "text": "HEL!"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Shorten first, exclaim last."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `Short(Exclaim(Text())).render()` print?",
+     "options": [
+      {
+       "id": "a",
+       "text": "hel!"
+      },
+      {
+       "id": "b",
+       "text": "hello"
+      },
+      {
+       "id": "c",
+       "text": "hel"
+      },
+      {
+       "id": "d",
+       "text": "!"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The exclamation mark is cut off."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What do wrappers hold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A copy of its code"
+      },
+      {
+       "id": "b",
+       "text": "A global"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A reference to the inner object"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Delegation."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "When is Decorator overkill?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When features combine freely"
+      },
+      {
+       "id": "b",
+       "text": "When order matters"
+      },
+      {
+       "id": "c",
+       "text": "When there is one fixed combination of features"
+      },
+      {
+       "id": "d",
+       "text": "When tests exist"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A plain class is simpler."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which principle does it support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Open/Closed"
+      },
+      {
+       "id": "b",
+       "text": "Single instance"
+      },
+      {
+       "id": "c",
+       "text": "Only Liskov"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Extend by wrapping, not editing."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decorator wraps an object to add behaviour while keeping its interface"
+      },
+      {
+       "id": "b",
+       "text": "Decorator copies objects"
+      },
+      {
+       "id": "c",
+       "text": "Decorator is a cache"
+      },
+      {
+       "id": "d",
+       "text": "Decorator is a loop"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Mention stacking order."
+    }
+   ]
+  },
+  "lld-pattern-facade": {
+   "title": "Design patterns: Facade",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/12-facade/README.md",
+   "description": "One simple entry point in front of several subsystems.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Facade provide?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A copy of a subsystem"
+      },
+      {
+       "id": "b",
+       "text": "A thread pool"
+      },
+      {
+       "id": "c",
+       "text": "A database"
+      },
+      {
+       "id": "d",
+       "text": "A simple interface in front of several subsystems"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One call, many steps."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does it hide?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The sequence and wiring of subsystem calls"
+      },
+      {
+       "id": "b",
+       "text": "The subsystems' existence entirely"
+      },
+      {
+       "id": "c",
+       "text": "The compiler"
+      },
+      {
+       "id": "d",
+       "text": "The operating system"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The subsystems remain reachable."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Can callers still use a subsystem directly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, a facade does not forbid it"
+      },
+      {
+       "id": "b",
+       "text": "No, never"
+      },
+      {
+       "id": "c",
+       "text": "Only in C#"
+      },
+      {
+       "id": "d",
+       "text": "Only after a restart"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It simplifies without locking."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `leave_home` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Turns lights on"
+      },
+      {
+       "id": "b",
+       "text": "Arms the alarm and sets the thermostat in order"
+      },
+      {
+       "id": "c",
+       "text": "Deletes devices"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It encodes the correct sequence."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How does Facade differ from Adapter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Adapter simplifies many"
+      },
+      {
+       "id": "c",
+       "text": "Facade simplifies many, Adapter converts one interface to another"
+      },
+      {
+       "id": "d",
+       "text": "Facade converts units"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Different intent."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the risk of a big facade?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It runs faster"
+      },
+      {
+       "id": "b",
+       "text": "It becomes a god class full of business rules"
+      },
+      {
+       "id": "c",
+       "text": "It uses less memory"
+      },
+      {
+       "id": "d",
+       "text": "It has no risk"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keep it thin."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Where do you see facades?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "SDK clients, module APIs and hub objects"
+      },
+      {
+       "id": "c",
+       "text": "Constants"
+      },
+      {
+       "id": "d",
+       "text": "Comments"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A boundary object."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does a facade reduce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Memory"
+      },
+      {
+       "id": "b",
+       "text": "Compile time"
+      },
+      {
+       "id": "c",
+       "text": "Coupling between callers and many subsystem classes"
+      },
+      {
+       "id": "d",
+       "text": "File count"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Callers know one class."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How do you test a facade?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skip it"
+      },
+      {
+       "id": "b",
+       "text": "Use production only"
+      },
+      {
+       "id": "c",
+       "text": "Pass fake subsystems and check the calls and order"
+      },
+      {
+       "id": "d",
+       "text": "Read it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Sequence is the behaviour."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Does a facade add new behaviour?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mostly it coordinates existing behaviour"
+      },
+      {
+       "id": "b",
+       "text": "Always new algorithms"
+      },
+      {
+       "id": "c",
+       "text": "It deletes behaviour"
+      },
+      {
+       "id": "d",
+       "text": "It copies it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rules belong to subsystems."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is a good name for a facade method?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`do_things`"
+      },
+      {
+       "id": "b",
+       "text": "`step1_step2`"
+      },
+      {
+       "id": "c",
+       "text": "An intent such as `leave_home`"
+      },
+      {
+       "id": "d",
+       "text": "`x`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Name the goal, not the steps."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "When is a facade unnecessary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When many classes are involved"
+      },
+      {
+       "id": "b",
+       "text": "When callers use one simple class already"
+      },
+      {
+       "id": "c",
+       "text": "When order matters"
+      },
+      {
+       "id": "d",
+       "text": "When teams differ"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "No complexity, no facade."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which principle does it support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Law of Demeter, talk to one neighbour"
+      },
+      {
+       "id": "b",
+       "text": "Singleton"
+      },
+      {
+       "id": "c",
+       "text": "Prototype"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Callers need fewer collaborators."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does the example return for `arrive_home`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "['armed', '16C']"
+      },
+      {
+       "id": "b",
+       "text": "[]"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "['lights on', '21C']"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Lights on and heating up."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How is it different from a mediator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "A mediator is one-way"
+      },
+      {
+       "id": "c",
+       "text": "A facade coordinates peers"
+      },
+      {
+       "id": "d",
+       "text": "A facade is one-way simplification; a mediator coordinates peers"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Mediator objects talk through it."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Facade is a cache"
+      },
+      {
+       "id": "b",
+       "text": "Facade is a loop"
+      },
+      {
+       "id": "c",
+       "text": "Facade copies objects"
+      },
+      {
+       "id": "d",
+       "text": "Facade is a simple front door to a complex subsystem"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Mention keeping it thin."
+    }
+   ]
+  },
   "lld-pattern-factory-method": {
    "title": "Design patterns: Factory Method and Simple Factory",
    "topic": "object-oriented-design",
@@ -189572,6 +191336,447 @@
       "d"
      ],
      "explanation": "Then give the trade-off."
+    }
+   ]
+  },
+  "lld-pattern-flyweight": {
+   "title": "Design patterns: Flyweight",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/13-flyweight/README.md",
+   "description": "Sharing the repeated part of many small objects to save memory.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Flyweight share?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The whole program"
+      },
+      {
+       "id": "b",
+       "text": "The repeated, intrinsic part of many objects"
+      },
+      {
+       "id": "c",
+       "text": "Every field"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Same value, one object."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is intrinsic state?",
+     "options": [
+      {
+       "id": "a",
+       "text": "State that differs per use"
+      },
+      {
+       "id": "b",
+       "text": "A password"
+      },
+      {
+       "id": "c",
+       "text": "A pointer"
+      },
+      {
+       "id": "d",
+       "text": "State that is the same across uses and can be shared"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The character in a glyph."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is extrinsic state?",
+     "options": [
+      {
+       "id": "a",
+       "text": "State shared by all"
+      },
+      {
+       "id": "b",
+       "text": "A constant"
+      },
+      {
+       "id": "c",
+       "text": "A class"
+      },
+      {
+       "id": "d",
+       "text": "State that differs per use and is kept outside"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The position in the text."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why must flyweights be immutable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "Many places share them, so changes would leak everywhere"
+      },
+      {
+       "id": "d",
+       "text": "To use threads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Shared mutable state breaks."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the factory do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deletes objects"
+      },
+      {
+       "id": "b",
+       "text": "Copies objects"
+      },
+      {
+       "id": "c",
+       "text": "Locks threads"
+      },
+      {
+       "id": "d",
+       "text": "Returns the shared instance for a key, creating it if needed"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A cache keyed by intrinsic state."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How many glyph objects exist for 'banana'?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "b, a and n."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "When is Flyweight worth it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For one object"
+      },
+      {
+       "id": "b",
+       "text": "When there are huge numbers of objects with few distinct values"
+      },
+      {
+       "id": "c",
+       "text": "For unique records"
+      },
+      {
+       "id": "d",
+       "text": "For tiny scripts"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Memory saving is the goal."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does Python do already for small integers and some strings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies them"
+      },
+      {
+       "id": "b",
+       "text": "Deletes them"
+      },
+      {
+       "id": "c",
+       "text": "Shares them (interning)"
+      },
+      {
+       "id": "d",
+       "text": "Freezes threads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A built-in flyweight."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How does it differ from Object Pool?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Flyweight shares one immutable object at once; a pool lends exclusive use"
+      },
+      {
+       "id": "b",
+       "text": "They are identical"
+      },
+      {
+       "id": "c",
+       "text": "Pool shares at once"
+      },
+      {
+       "id": "d",
+       "text": "Flyweight lends exclusively"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sharing versus borrowing."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How does it differ from Singleton?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One shared instance per distinct key, not one per program"
+      },
+      {
+       "id": "b",
+       "text": "They are identical"
+      },
+      {
+       "id": "c",
+       "text": "Singleton has keys"
+      },
+      {
+       "id": "d",
+       "text": "Flyweight is global"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Many flyweights, one per value."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is a risk of Flyweight?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Less memory"
+      },
+      {
+       "id": "b",
+       "text": "More complex code and bugs when state is mixed up"
+      },
+      {
+       "id": "c",
+       "text": "Faster code"
+      },
+      {
+       "id": "d",
+       "text": "No risk"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keep intrinsic and extrinsic apart."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What do the positions in the example represent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Intrinsic state"
+      },
+      {
+       "id": "b",
+       "text": "A cache"
+      },
+      {
+       "id": "c",
+       "text": "Extrinsic state"
+      },
+      {
+       "id": "d",
+       "text": "A glyph"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each use has its own."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Where do you see Flyweight?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Constants"
+      },
+      {
+       "id": "c",
+       "text": "Comments"
+      },
+      {
+       "id": "d",
+       "text": "Text rendering, game sprites and map tiles"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Many repeated visuals."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Is the factory's cache a memory leak risk?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It can grow if keys are unbounded"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Always"
+      },
+      {
+       "id": "d",
+       "text": "Only in C#"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Bound or clear it if keys vary."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How do you verify sharing in a test?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Compare lengths"
+      },
+      {
+       "id": "b",
+       "text": "Assert two requests return the same object (`is`)"
+      },
+      {
+       "id": "c",
+       "text": "Read the file"
+      },
+      {
+       "id": "d",
+       "text": "Use sleep"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Identity, not equality."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Flyweight shares immutable repeated state to save memory"
+      },
+      {
+       "id": "b",
+       "text": "Flyweight is a thread"
+      },
+      {
+       "id": "c",
+       "text": "Flyweight is a loop"
+      },
+      {
+       "id": "d",
+       "text": "Flyweight copies objects"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Name intrinsic versus extrinsic."
     }
    ]
   },
@@ -190457,6 +192662,447 @@
     }
    ]
   },
+  "lld-pattern-observer": {
+   "title": "Design patterns: Observer",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/16-observer/README.md",
+   "description": "A subject tells subscribers about events without knowing them.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Observer do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies objects"
+      },
+      {
+       "id": "b",
+       "text": "Notifies subscribers of events without knowing them"
+      },
+      {
+       "id": "c",
+       "text": "Creates families"
+      },
+      {
+       "id": "d",
+       "text": "Shares a single instance"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Decoupled notification."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What should `subscribe` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "The subject"
+      },
+      {
+       "id": "c",
+       "text": "An unsubscribe handle"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "So callers can detach."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why iterate over a copy of the subscriber list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "To sort them"
+      },
+      {
+       "id": "d",
+       "text": "A callback may unsubscribe during the publish"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Removing from a live list skips items."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does the log show after the first subscriber leaves?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both again"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "Only `b:two` for the second event"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`a` was removed."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Are callbacks usually synchronous?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes by default, so a slow one blocks the rest"
+      },
+      {
+       "id": "b",
+       "text": "No, always async"
+      },
+      {
+       "id": "c",
+       "text": "Only in C#"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use a queue for slow work."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is a memory leak in Observer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A deleted object"
+      },
+      {
+       "id": "b",
+       "text": "A subscriber never unsubscribed and stays alive"
+      },
+      {
+       "id": "c",
+       "text": "A frozen list"
+      },
+      {
+       "id": "d",
+       "text": "A copied list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The subject holds a strong reference."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How does Observer differ from Pub/Sub?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Observer has topics"
+      },
+      {
+       "id": "c",
+       "text": "Pub/Sub adds a broker and topics between publisher and subscribers"
+      },
+      {
+       "id": "d",
+       "text": "Pub/Sub has no broker"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Broker versus direct reference."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does the subject know about observers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Their classes"
+      },
+      {
+       "id": "b",
+       "text": "Their files"
+      },
+      {
+       "id": "c",
+       "text": "Only that they are callable"
+      },
+      {
+       "id": "d",
+       "text": "Their threads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "That is the decoupling."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What if a subscriber raises?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decide: isolate it so others still run"
+      },
+      {
+       "id": "b",
+       "text": "Ignore always"
+      },
+      {
+       "id": "c",
+       "text": "Crash the app always"
+      },
+      {
+       "id": "d",
+       "text": "Retry forever"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Catch and log per subscriber."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What order do subscribers run in?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Registration order unless you design otherwise"
+      },
+      {
+       "id": "b",
+       "text": "Random always"
+      },
+      {
+       "id": "c",
+       "text": "Alphabetical"
+      },
+      {
+       "id": "d",
+       "text": "Reverse always"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Do not depend on order."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Where do you see Observer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Constants"
+      },
+      {
+       "id": "c",
+       "text": "Comments"
+      },
+      {
+       "id": "d",
+       "text": "UI events, model-view updates and stock tickers"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Anything that reacts to change."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is a risk of cascading notifications?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A subscriber triggers another event and creates loops"
+      },
+      {
+       "id": "b",
+       "text": "Faster code"
+      },
+      {
+       "id": "c",
+       "text": "Fewer events"
+      },
+      {
+       "id": "d",
+       "text": "No risk"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Guard against re-entrancy."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How do you test it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skip it"
+      },
+      {
+       "id": "b",
+       "text": "Production only"
+      },
+      {
+       "id": "c",
+       "text": "Read it"
+      },
+      {
+       "id": "d",
+       "text": "Subscribe a fake and assert what it received"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Also test unsubscribe."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a weak reference used for here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copying it"
+      },
+      {
+       "id": "b",
+       "text": "Letting a subscriber be freed without unsubscribing"
+      },
+      {
+       "id": "c",
+       "text": "Locking it"
+      },
+      {
+       "id": "d",
+       "text": "Freezing it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Avoids the leak."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which principle does it support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Prototype"
+      },
+      {
+       "id": "c",
+       "text": "Open/Closed and low coupling"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Add subscribers without editing the subject."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Observer is a cache"
+      },
+      {
+       "id": "b",
+       "text": "Observer decouples a subject from its subscribers; unsubscribe safely"
+      },
+      {
+       "id": "c",
+       "text": "Observer is a loop"
+      },
+      {
+       "id": "d",
+       "text": "Observer copies objects"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Mention the copy-while-iterating bug."
+    }
+   ]
+  },
   "lld-pattern-prototype": {
    "title": "Design patterns: Prototype",
    "topic": "object-oriented-design",
@@ -190898,6 +193544,447 @@
     }
    ]
   },
+  "lld-pattern-proxy": {
+   "title": "Design patterns: Proxy",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/14-proxy/README.md",
+   "description": "A stand-in with the same interface that adds caching, access control or laziness.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does a Proxy do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies the object"
+      },
+      {
+       "id": "b",
+       "text": "Builds it in steps"
+      },
+      {
+       "id": "c",
+       "text": "Shares one instance"
+      },
+      {
+       "id": "d",
+       "text": "Stands in for an object with the same interface and controls access"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A gatekeeper."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is a caching proxy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A proxy that deletes data"
+      },
+      {
+       "id": "b",
+       "text": "A proxy that encrypts"
+      },
+      {
+       "id": "c",
+       "text": "A proxy that logs only"
+      },
+      {
+       "id": "d",
+       "text": "A proxy that stores results to avoid repeated work"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The second read does not reach the database."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is a protection proxy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A proxy that copies data"
+      },
+      {
+       "id": "b",
+       "text": "A proxy that checks permission before forwarding"
+      },
+      {
+       "id": "c",
+       "text": "A proxy that sorts"
+      },
+      {
+       "id": "d",
+       "text": "A proxy that compresses"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`Guard` in the example."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is a lazy (virtual) proxy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A proxy that never creates it"
+      },
+      {
+       "id": "b",
+       "text": "A proxy that creates the real object only when first needed"
+      },
+      {
+       "id": "c",
+       "text": "A proxy that duplicates it"
+      },
+      {
+       "id": "d",
+       "text": "A proxy that locks it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Defers expensive creation."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many database reads did the example cause?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`a` once and `b` once."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What interface does a proxy expose?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A different one"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "The same as the real object"
+      },
+      {
+       "id": "d",
+       "text": "Only private methods"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Callers cannot tell."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How does Proxy differ from Decorator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Proxy controls access; Decorator adds behaviour"
+      },
+      {
+       "id": "c",
+       "text": "Decorator controls access"
+      },
+      {
+       "id": "d",
+       "text": "Proxy changes the interface"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Intent differs."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How does Proxy differ from Adapter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Proxy keeps the interface; Adapter changes it"
+      },
+      {
+       "id": "b",
+       "text": "They are identical"
+      },
+      {
+       "id": "c",
+       "text": "Adapter keeps the interface"
+      },
+      {
+       "id": "d",
+       "text": "Proxy converts units"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Same interface versus different."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What happens with a forbidden key in the guard?",
+     "options": [
+      {
+       "id": "a",
+       "text": "PermissionError before the database is touched"
+      },
+      {
+       "id": "b",
+       "text": "The database answers"
+      },
+      {
+       "id": "c",
+       "text": "The key is cached"
+      },
+      {
+       "id": "d",
+       "text": "The program ends"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Fail early."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Where do you see proxies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Constants"
+      },
+      {
+       "id": "c",
+       "text": "Remote clients, ORMs with lazy loading and API gateways"
+      },
+      {
+       "id": "d",
+       "text": "Comments"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A local stand-in for something costly."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is a risk of a caching proxy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster reads"
+      },
+      {
+       "id": "b",
+       "text": "Stale data"
+      },
+      {
+       "id": "c",
+       "text": "Less memory"
+      },
+      {
+       "id": "d",
+       "text": "No risk"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Decide on expiry and invalidation."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you test a proxy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "With a fake real object and counts of calls"
+      },
+      {
+       "id": "b",
+       "text": "Skip it"
+      },
+      {
+       "id": "c",
+       "text": "Only in production"
+      },
+      {
+       "id": "d",
+       "text": "Read it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Assert the fake was called once."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why keep proxy rules narrow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is shorter"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "It avoids classes"
+      },
+      {
+       "id": "d",
+       "text": "Business logic in a proxy hides behaviour from the real object"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Cache and permission only."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which principle does a proxy support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Prototype"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "Single Responsibility: the real object stays simple"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Cross-cutting concerns live outside."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Can proxies stack?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Only two"
+      },
+      {
+       "id": "c",
+       "text": "Yes, each has the same interface"
+      },
+      {
+       "id": "d",
+       "text": "Only in Java"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Guard over cache over database."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Proxy is a same-interface stand-in that controls access"
+      },
+      {
+       "id": "b",
+       "text": "Proxy is a cache only"
+      },
+      {
+       "id": "c",
+       "text": "Proxy is a loop"
+      },
+      {
+       "id": "d",
+       "text": "Proxy copies objects"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Name cache, protection and lazy."
+    }
+   ]
+  },
   "lld-pattern-singleton": {
    "title": "Design patterns: Singleton",
    "topic": "object-oriented-design",
@@ -191336,6 +194423,1329 @@
       "a"
      ],
      "explanation": "State both sides."
+    }
+   ]
+  },
+  "lld-pattern-state": {
+   "title": "Design patterns: State",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
+   "description": "An object changes behaviour by switching between state objects.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does State do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies objects"
+      },
+      {
+       "id": "b",
+       "text": "Shares one instance"
+      },
+      {
+       "id": "c",
+       "text": "Switches behaviour by delegating to the current state object"
+      },
+      {
+       "id": "d",
+       "text": "Builds in steps"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One class per mode."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does it replace?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Classes"
+      },
+      {
+       "id": "b",
+       "text": "Flag variables and nested ifs on a status"
+      },
+      {
+       "id": "c",
+       "text": "Tests"
+      },
+      {
+       "id": "d",
+       "text": "Threads"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The status becomes an object."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Who decides the next state?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The caller"
+      },
+      {
+       "id": "b",
+       "text": "A global"
+      },
+      {
+       "id": "c",
+       "text": "The database"
+      },
+      {
+       "id": "d",
+       "text": "The current state, in one place"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Transitions are local."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does an illegal action do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The state answers with a message or an error"
+      },
+      {
+       "id": "b",
+       "text": "Is ignored silently"
+      },
+      {
+       "id": "c",
+       "text": "Crashes always"
+      },
+      {
+       "id": "d",
+       "text": "Changes state"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`insert a coin first`."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the second insert return in the puzzle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "coin accepted"
+      },
+      {
+       "id": "b",
+       "text": "gate opens"
+      },
+      {
+       "id": "c",
+       "text": "coin already inside"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The has-coin state refuses."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How does State differ from Strategy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Strategy has transitions"
+      },
+      {
+       "id": "c",
+       "text": "State is chosen by the client"
+      },
+      {
+       "id": "d",
+       "text": "State changes itself as it runs; the client chooses a strategy"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Transitions are internal."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "When is an enum enough?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For two states with one simple transition"
+      },
+      {
+       "id": "b",
+       "text": "For many states"
+      },
+      {
+       "id": "c",
+       "text": "For complex rules"
+      },
+      {
+       "id": "d",
+       "text": "For concurrency"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Do not over-engineer."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a transition table?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A map from (state, event) to next state"
+      },
+      {
+       "id": "b",
+       "text": "A database"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Data version of State."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Where do you see State?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Constants"
+      },
+      {
+       "id": "c",
+       "text": "Comments"
+      },
+      {
+       "id": "d",
+       "text": "Vending machines, order flows and media players"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Any lifecycle."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does the context hold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All states' code"
+      },
+      {
+       "id": "b",
+       "text": "A thread"
+      },
+      {
+       "id": "c",
+       "text": "A reference to the current state"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`Machine.state`."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How do you test it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skip it"
+      },
+      {
+       "id": "b",
+       "text": "Drive a sequence of events and assert each answer"
+      },
+      {
+       "id": "c",
+       "text": "Read it"
+      },
+      {
+       "id": "d",
+       "text": "Use production"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Table-driven tests."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is an invalid transition guard?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A cache"
+      },
+      {
+       "id": "b",
+       "text": "A log only"
+      },
+      {
+       "id": "c",
+       "text": "A thread"
+      },
+      {
+       "id": "d",
+       "text": "A check that rejects events not allowed in the state"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Raise or return a clear message."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Should states hold shared mutable data?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Prefer keeping data in the context"
+      },
+      {
+       "id": "b",
+       "text": "Always in states"
+      },
+      {
+       "id": "c",
+       "text": "In globals"
+      },
+      {
+       "id": "d",
+       "text": "In files"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "States stay stateless and shareable."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Is it a good fit for idempotent events?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Yes, repeated events can be no-ops"
+      },
+      {
+       "id": "c",
+       "text": "Only in Java"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Say so in the answer."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which principle does it support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "Open/Closed: add a state without editing others much"
+      },
+      {
+       "id": "d",
+       "text": "Only DIP"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Mostly local changes."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "State is a cache"
+      },
+      {
+       "id": "b",
+       "text": "State replaces status flags with objects that own their behaviour and transitions"
+      },
+      {
+       "id": "c",
+       "text": "State is a loop"
+      },
+      {
+       "id": "d",
+       "text": "State copies objects"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Give the turnstile or vending example."
+    }
+   ]
+  },
+  "lld-pattern-strategy": {
+   "title": "Design patterns: Strategy",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/15-strategy/README.md",
+   "description": "Swapping an algorithm behind one interface.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Strategy do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies objects"
+      },
+      {
+       "id": "b",
+       "text": "Makes algorithms interchangeable behind one interface"
+      },
+      {
+       "id": "c",
+       "text": "Shares an instance"
+      },
+      {
+       "id": "d",
+       "text": "Builds in steps"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One call, many rules."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What can a strategy be in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only a class"
+      },
+      {
+       "id": "b",
+       "text": "A plain function"
+      },
+      {
+       "id": "c",
+       "text": "Only a module"
+      },
+      {
+       "id": "d",
+       "text": "Only a thread"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Functions are first-class."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does it remove?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Classes"
+      },
+      {
+       "id": "b",
+       "text": "Tests"
+      },
+      {
+       "id": "c",
+       "text": "Loops"
+      },
+      {
+       "id": "d",
+       "text": "A long if/elif on a kind"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each branch becomes a strategy."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How do you add a new strategy safely?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Add it without editing the code that uses it"
+      },
+      {
+       "id": "b",
+       "text": "Edit every caller"
+      },
+      {
+       "id": "c",
+       "text": "Copy the module"
+      },
+      {
+       "id": "d",
+       "text": "Restart the OS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Open/Closed."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `cost('express', 4)` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "22"
+      },
+      {
+       "id": "c",
+       "text": "45"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "4 * 3 + 10."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `cost('drone', 4)` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "22"
+      },
+      {
+       "id": "b",
+       "text": "45"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "25"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "4 * 5 + 25."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How can a cart change strategy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It cannot"
+      },
+      {
+       "id": "b",
+       "text": "Only in the constructor"
+      },
+      {
+       "id": "c",
+       "text": "Replace the stored function at runtime"
+      },
+      {
+       "id": "d",
+       "text": "Only with inheritance"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`c.pricing = express`."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How does Strategy differ from State?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The client picks a strategy; a state object changes itself as it runs"
+      },
+      {
+       "id": "b",
+       "text": "They are identical"
+      },
+      {
+       "id": "c",
+       "text": "State is chosen by the client"
+      },
+      {
+       "id": "d",
+       "text": "Strategy has transitions"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "State transitions are internal."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How does it differ from Template Method?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Template uses composition"
+      },
+      {
+       "id": "c",
+       "text": "Strategy swaps a whole algorithm by composition; Template varies steps by inheritance"
+      },
+      {
+       "id": "d",
+       "text": "Strategy uses inheritance"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Composition versus inheritance."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "When is Strategy overkill?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When rules vary"
+      },
+      {
+       "id": "b",
+       "text": "When tests exist"
+      },
+      {
+       "id": "c",
+       "text": "When teams differ"
+      },
+      {
+       "id": "d",
+       "text": "When there is one fixed rule that will not change"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Plain code wins."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How do you test a strategy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only through the UI"
+      },
+      {
+       "id": "b",
+       "text": "Skip it"
+      },
+      {
+       "id": "c",
+       "text": "With threads"
+      },
+      {
+       "id": "d",
+       "text": "Call it alone with known inputs"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A pure function is easy to test."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is a registry of strategies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A dict from name to function or class"
+      },
+      {
+       "id": "b",
+       "text": "A log file"
+      },
+      {
+       "id": "c",
+       "text": "A cache of results"
+      },
+      {
+       "id": "d",
+       "text": "A thread pool"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Lookup by key."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does an unknown strategy name do in the example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Return 0 silently"
+      },
+      {
+       "id": "b",
+       "text": "Use a default silently"
+      },
+      {
+       "id": "c",
+       "text": "KeyError, so fail loudly"
+      },
+      {
+       "id": "d",
+       "text": "Hang"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Wrap in a clearer error if wanted."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which principle does Strategy support?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Open/Closed"
+      },
+      {
+       "id": "b",
+       "text": "Singleton"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "Only Liskov"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Extension by adding."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Where do you see Strategy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Constants"
+      },
+      {
+       "id": "c",
+       "text": "Sorting keys, pricing, routing and retry policies"
+      },
+      {
+       "id": "d",
+       "text": "Comments"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Any pluggable rule."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Strategy is a cache"
+      },
+      {
+       "id": "b",
+       "text": "Strategy is a loop"
+      },
+      {
+       "id": "c",
+       "text": "Strategy copies objects"
+      },
+      {
+       "id": "d",
+       "text": "Strategy swaps an algorithm behind one interface instead of branching"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Give shipping or pricing as the example."
+    }
+   ]
+  },
+  "lld-pattern-template-method": {
+   "title": "Design patterns: Template Method",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/18-template-method/README.md",
+   "description": "A base class fixes the order of steps; subclasses fill in some of them.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does Template Method fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The data types"
+      },
+      {
+       "id": "b",
+       "text": "The file names"
+      },
+      {
+       "id": "c",
+       "text": "The thread count"
+      },
+      {
+       "id": "d",
+       "text": "The order of the steps in the base class"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Subclasses fill steps."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What must a subclass supply?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The required (abstract) steps"
+      },
+      {
+       "id": "b",
+       "text": "Everything"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "The tests"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`body()` in the example."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What happens if a required step is missing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "NotImplementedError or a TypeError on instantiation"
+      },
+      {
+       "id": "b",
+       "text": "It is skipped"
+      },
+      {
+       "id": "c",
+       "text": "A default appears"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Fail loudly."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is a hook?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A required step"
+      },
+      {
+       "id": "b",
+       "text": "A thread"
+      },
+      {
+       "id": "c",
+       "text": "An optional step with a default that subclasses may override"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Header and footer."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How does it differ from Strategy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "Strategy uses inheritance"
+      },
+      {
+       "id": "c",
+       "text": "Template varies steps by inheritance; Strategy swaps the algorithm by composition"
+      },
+      {
+       "id": "d",
+       "text": "Template uses composition"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Inheritance versus composition."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does the caller call?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The template method on the base type"
+      },
+      {
+       "id": "b",
+       "text": "Each step"
+      },
+      {
+       "id": "c",
+       "text": "A private method"
+      },
+      {
+       "id": "d",
+       "text": "A global"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The order stays correct."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the risk of deep hierarchies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster code"
+      },
+      {
+       "id": "b",
+       "text": "Less memory"
+      },
+      {
+       "id": "c",
+       "text": "No risk"
+      },
+      {
+       "id": "d",
+       "text": "Fragile base classes"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Keep one level."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which principle is stated by 'Hollywood': don't call us, we'll call you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Subclasses call the base"
+      },
+      {
+       "id": "b",
+       "text": "The base class calls the subclass steps"
+      },
+      {
+       "id": "c",
+       "text": "Callers call steps"
+      },
+      {
+       "id": "d",
+       "text": "Nobody calls"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Inversion of control."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Where do you see Template Method?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop counters"
+      },
+      {
+       "id": "b",
+       "text": "Frameworks with lifecycle hooks"
+      },
+      {
+       "id": "c",
+       "text": "Constants"
+      },
+      {
+       "id": "d",
+       "text": "Comments"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Setup, run, teardown."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How do you test it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skip it"
+      },
+      {
+       "id": "b",
+       "text": "Subclass with fakes and check the order of steps"
+      },
+      {
+       "id": "c",
+       "text": "Read it"
+      },
+      {
+       "id": "d",
+       "text": "Use production"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Record calls."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Can a subclass reorder steps?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, always"
+      },
+      {
+       "id": "b",
+       "text": "Only in Python"
+      },
+      {
+       "id": "c",
+       "text": "No, the base fixes the order"
+      },
+      {
+       "id": "d",
+       "text": "Only with flags"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "That is the point."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "When is it overkill?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When many vary"
+      },
+      {
+       "id": "b",
+       "text": "When steps differ"
+      },
+      {
+       "id": "c",
+       "text": "When order matters"
+      },
+      {
+       "id": "d",
+       "text": "When there is only one implementation"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A plain function suffices."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `Empty().build()` print in the example?",
+     "options": [
+      {
+       "id": "a",
+       "text": "body() is the required step"
+      },
+      {
+       "id": "b",
+       "text": "== report =="
+      },
+      {
+       "id": "c",
+       "text": "An empty string"
+      },
+      {
+       "id": "d",
+       "text": "Nothing and no error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The error was caught."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which language feature supports required steps?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Static fields"
+      },
+      {
+       "id": "b",
+       "text": "Decorators only"
+      },
+      {
+       "id": "c",
+       "text": "Abstract methods"
+      },
+      {
+       "id": "d",
+       "text": "Modules"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "ABC in Python."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is a final template method in C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A virtual method"
+      },
+      {
+       "id": "b",
+       "text": "A static field"
+      },
+      {
+       "id": "c",
+       "text": "A property"
+      },
+      {
+       "id": "d",
+       "text": "A non-virtual method that subclasses cannot override"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It protects the order."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Template Method is a cache"
+      },
+      {
+       "id": "b",
+       "text": "Template Method fixes the algorithm skeleton; subclasses fill in steps"
+      },
+      {
+       "id": "c",
+       "text": "It is a loop"
+      },
+      {
+       "id": "d",
+       "text": "It copies objects"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Compare with Strategy."
     }
    ]
   },

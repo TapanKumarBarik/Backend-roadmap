@@ -13,6 +13,68 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-15-strategy.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Strategy** puts each algorithm behind the same call so the caller can swap them.
+> 2. In Python a strategy is often just a function; a dict of functions is enough.
+> 3. Adding a new strategy must not edit the code that uses it.
+> 4. The strategy can be injected at construction and replaced at runtime.
+> 5. Use it when behaviour varies; skip it for one fixed rule.
+
+---
+
+## A puzzle: a drone that needed no edit
+
+Shipping cost is chosen by name from a table of functions. What do the two kinds cost for weight 4, what happens when `drone` is added, and what changes when a cart swaps its strategy?
+
+```python
+def standard(w):
+    return w * 2
+
+
+def express(w):
+    return w * 3 + 10
+
+
+STRATEGIES = {"standard": standard, "express": express}
+
+
+def cost(kind, weight):
+    return STRATEGIES[kind](weight)
+
+
+print(cost("standard", 4), cost("express", 4))
+STRATEGIES["drone"] = lambda w: w * 5 + 25   # new behaviour, no edit to cost()
+print(cost("drone", 4))
+
+
+class Cart:
+    def __init__(self, pricing):
+        self.pricing = pricing                # strategy is injected
+
+    def total(self, w):
+        return self.pricing(w)
+
+
+c = Cart(standard)
+print(c.total(5))
+c.pricing = express                           # swapped at runtime
+print(c.total(5))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+8 22
+45
+10
+25
+```
+
+The table maps names to functions, so `cost()` never changes: standard costs `8`, express `22`, and a new `drone` entry works immediately (`45`). A `Cart` holding a pricing function can be switched at runtime from standard (`10`) to express (`25`) for weight 5. That is Strategy: one call, interchangeable algorithms, no `if` on the kind.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -669,6 +731,19 @@ An `IShippingCost` strategy per carrier, selected by a registry keyed on carrier
 Yes, one selection point remains, but it is a registry/DI lookup in one place (composition root) instead of conditionals scattered through business logic, and new strategies don't touch it.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Shipping Strategies](/practice/code/lld-shipping-strategies/):** swap shipping algorithms.
+- **[Pricing Strategies](/practice/code/pricing-strategies/):** choose a pricing rule by name.
+- **[Checkout with Pluggable Discounts](/practice/code/lld-checkout-discounts/):** plug discount rules into checkout.
+- **[Rank Drivers: Nearest or Scored, as a List](/practice/code/rank-drivers-strategies/):** two ranking strategies.
+
+For more practice, take the full quiz set [Design patterns: Strategy](/practice/quiz/lld-pattern-strategy/) (16 questions).
 
 ---
 

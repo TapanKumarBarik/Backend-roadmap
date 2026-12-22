@@ -13,6 +13,64 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-18-template-method.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Template Method** fixes an algorithm's order in the base class and lets subclasses supply steps.
+> 2. Mark required steps abstract (or raise `NotImplementedError`); give optional ones a default.
+> 3. It uses inheritance; Strategy uses composition for the same goal.
+> 4. Callers use the base method and never reorder steps.
+> 5. Avoid deep hierarchies: one level of subclasses is usually enough.
+
+---
+
+## A puzzle: the report that needed a body
+
+A `Report` base class builds header, body and footer in that order. `Sales` supplies the body, `Empty` does not. What do they print?
+
+```python
+class Report:
+    def build(self):                    # template method: the order is fixed
+        return "\n".join([self.header(), self.body(), self.footer()])
+
+    def header(self):
+        return "== report =="
+
+    def footer(self):
+        return "-- end --"
+
+    def body(self):
+        raise NotImplementedError
+
+
+class Sales(Report):
+    def body(self):
+        return "sales: 10"
+
+
+class Empty(Report):
+    pass
+
+
+print(Sales().build())
+try:
+    Empty().build()
+except NotImplementedError:
+    print("body() is the required step")
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+== report ==
+sales: 10
+-- end --
+body() is the required step
+```
+
+`Sales().build()` prints the header, the body and the footer in the order the base class fixed. `Empty().build()` raises `NotImplementedError` because `body()` is the **required** step; header and footer have defaults. Subclasses cannot reorder the steps, only fill them in.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -688,6 +746,19 @@ It uses inheritance, so subclasses are coupled to the base's step order and inte
 An optional step with a default (often empty) implementation in the base class that subclasses *may* override to customise behaviour without being forced to.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Report Template Method](/practice/code/lld-report-template/):** fixed order, subclass steps.
+- **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** shared code in a base class.
+- **[Shipping Strategies](/practice/code/lld-shipping-strategies/):** compare with composition.
+- **[Media Player States](/practice/code/lld-media-player-state/):** compare with behaviour that changes by state.
+
+For more practice, take the full quiz set [Design patterns: Template Method](/practice/quiz/lld-pattern-template-method/) (16 questions).
 
 ---
 

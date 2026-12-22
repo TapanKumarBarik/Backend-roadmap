@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Command",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/17-command/README.md",
+  "description": "Turning an action into an object you can store, queue and undo.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Command do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies a class"
+        },
+        {
+          "id": "b",
+          "text": "Wraps an action as an object that can be stored and run"
+        },
+        {
+          "id": "c",
+          "text": "Shares an instance"
+        },
+        {
+          "id": "d",
+          "text": "Builds in steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The request becomes data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does undo need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global flag"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "The command remembers how to reverse itself"
+        },
+        {
+          "id": "d",
+          "text": "A database"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It knows what it changed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What data structure gives undo?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A set"
+        },
+        {
+          "id": "b",
+          "text": "A queue only"
+        },
+        {
+          "id": "c",
+          "text": "A tree"
+        },
+        {
+          "id": "d",
+          "text": "A stack of executed commands"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Last in, first undone."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What gives redo?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second stack of undone commands"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "A queue"
+        },
+        {
+          "id": "d",
+          "text": "A dict"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Clear it on a new action."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the editor show after one undo in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "''"
+        },
+        {
+          "id": "b",
+          "text": "'hello'"
+        },
+        {
+          "id": "c",
+          "text": "'hello world'"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The last append was removed."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What else can commands be used for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only undo"
+        },
+        {
+          "id": "b",
+          "text": "Queues, logs, retries and macros"
+        },
+        {
+          "id": "c",
+          "text": "Only tests"
+        },
+        {
+          "id": "d",
+          "text": "Only loops"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "They are objects."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does it differ from Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Command is a request to run; Strategy is an interchangeable algorithm"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "Strategy has undo"
+        },
+        {
+          "id": "d",
+          "text": "Command has no state"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Intent differs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a macro command?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single character"
+        },
+        {
+          "id": "b",
+          "text": "A command made of other commands"
+        },
+        {
+          "id": "c",
+          "text": "A thread"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A composite of commands."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What if an undo is impossible for a command?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ignore it"
+        },
+        {
+          "id": "b",
+          "text": "Crash"
+        },
+        {
+          "id": "c",
+          "text": "Retry forever"
+        },
+        {
+          "id": "d",
+          "text": "Mark it non-undoable or store a snapshot"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Say so honestly."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should new actions clear the redo stack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Redoing after a branch would restore a stale future"
+        },
+        {
+          "id": "b",
+          "text": "It saves memory"
+        },
+        {
+          "id": "c",
+          "text": "Python requires it"
+        },
+        {
+          "id": "d",
+          "text": "To sort commands"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Standard editor behaviour."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the invoker know?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only that commands have `do` and `undo`"
+        },
+        {
+          "id": "b",
+          "text": "Their classes"
+        },
+        {
+          "id": "c",
+          "text": "Their fields"
+        },
+        {
+          "id": "d",
+          "text": "Their files"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Decoupled from the receiver."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Who is the receiver in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The history"
+        },
+        {
+          "id": "b",
+          "text": "The command"
+        },
+        {
+          "id": "c",
+          "text": "The string"
+        },
+        {
+          "id": "d",
+          "text": "The Editor"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The command acts on it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where do you see Command?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "Constants"
+        },
+        {
+          "id": "c",
+          "text": "Comments"
+        },
+        {
+          "id": "d",
+          "text": "Editors, job queues and GUI buttons"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Anything undoable or queued."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you test it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Read it"
+        },
+        {
+          "id": "c",
+          "text": "Run do, then undo, then assert the state is back"
+        },
+        {
+          "id": "d",
+          "text": "Use threads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Round-trip test."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is idempotency's role with retried commands?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It speeds it up"
+        },
+        {
+          "id": "b",
+          "text": "It copies it"
+        },
+        {
+          "id": "c",
+          "text": "A retried command must not apply twice"
+        },
+        {
+          "id": "d",
+          "text": "It removes it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use ids or checks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Command is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Command is a loop"
+        },
+        {
+          "id": "c",
+          "text": "Command makes an action an object so it can be queued, logged and undone"
+        },
+        {
+          "id": "d",
+          "text": "Command copies objects"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Give the editor example."
+    }
+  ]
+}

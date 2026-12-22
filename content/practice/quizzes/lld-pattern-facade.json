@@ -1,0 +1,441 @@
+{
+  "title": "Design patterns: Facade",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/12-facade/README.md",
+  "description": "One simple entry point in front of several subsystems.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Facade provide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A copy of a subsystem"
+        },
+        {
+          "id": "b",
+          "text": "A thread pool"
+        },
+        {
+          "id": "c",
+          "text": "A database"
+        },
+        {
+          "id": "d",
+          "text": "A simple interface in front of several subsystems"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One call, many steps."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does it hide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sequence and wiring of subsystem calls"
+        },
+        {
+          "id": "b",
+          "text": "The subsystems' existence entirely"
+        },
+        {
+          "id": "c",
+          "text": "The compiler"
+        },
+        {
+          "id": "d",
+          "text": "The operating system"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The subsystems remain reachable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Can callers still use a subsystem directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, a facade does not forbid it"
+        },
+        {
+          "id": "b",
+          "text": "No, never"
+        },
+        {
+          "id": "c",
+          "text": "Only in C#"
+        },
+        {
+          "id": "d",
+          "text": "Only after a restart"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It simplifies without locking."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `leave_home` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Turns lights on"
+        },
+        {
+          "id": "b",
+          "text": "Arms the alarm and sets the thermostat in order"
+        },
+        {
+          "id": "c",
+          "text": "Deletes devices"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It encodes the correct sequence."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Facade differ from Adapter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "Adapter simplifies many"
+        },
+        {
+          "id": "c",
+          "text": "Facade simplifies many, Adapter converts one interface to another"
+        },
+        {
+          "id": "d",
+          "text": "Facade converts units"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Different intent."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the risk of a big facade?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs faster"
+        },
+        {
+          "id": "b",
+          "text": "It becomes a god class full of business rules"
+        },
+        {
+          "id": "c",
+          "text": "It uses less memory"
+        },
+        {
+          "id": "d",
+          "text": "It has no risk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keep it thin."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where do you see facades?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loop counters"
+        },
+        {
+          "id": "b",
+          "text": "SDK clients, module APIs and hub objects"
+        },
+        {
+          "id": "c",
+          "text": "Constants"
+        },
+        {
+          "id": "d",
+          "text": "Comments"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A boundary object."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a facade reduce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memory"
+        },
+        {
+          "id": "b",
+          "text": "Compile time"
+        },
+        {
+          "id": "c",
+          "text": "Coupling between callers and many subsystem classes"
+        },
+        {
+          "id": "d",
+          "text": "File count"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Callers know one class."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you test a facade?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip it"
+        },
+        {
+          "id": "b",
+          "text": "Use production only"
+        },
+        {
+          "id": "c",
+          "text": "Pass fake subsystems and check the calls and order"
+        },
+        {
+          "id": "d",
+          "text": "Read it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sequence is the behaviour."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Does a facade add new behaviour?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mostly it coordinates existing behaviour"
+        },
+        {
+          "id": "b",
+          "text": "Always new algorithms"
+        },
+        {
+          "id": "c",
+          "text": "It deletes behaviour"
+        },
+        {
+          "id": "d",
+          "text": "It copies it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Rules belong to subsystems."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a good name for a facade method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`do_things`"
+        },
+        {
+          "id": "b",
+          "text": "`step1_step2`"
+        },
+        {
+          "id": "c",
+          "text": "An intent such as `leave_home`"
+        },
+        {
+          "id": "d",
+          "text": "`x`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Name the goal, not the steps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is a facade unnecessary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When many classes are involved"
+        },
+        {
+          "id": "b",
+          "text": "When callers use one simple class already"
+        },
+        {
+          "id": "c",
+          "text": "When order matters"
+        },
+        {
+          "id": "d",
+          "text": "When teams differ"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No complexity, no facade."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which principle does it support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Law of Demeter, talk to one neighbour"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "Prototype"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Callers need fewer collaborators."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the example return for `arrive_home`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "['armed', '16C']"
+        },
+        {
+          "id": "b",
+          "text": "[]"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "['lights on', '21C']"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Lights on and heating up."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How is it different from a mediator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "A mediator is one-way"
+        },
+        {
+          "id": "c",
+          "text": "A facade coordinates peers"
+        },
+        {
+          "id": "d",
+          "text": "A facade is one-way simplification; a mediator coordinates peers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Mediator objects talk through it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Facade is a cache"
+        },
+        {
+          "id": "b",
+          "text": "Facade is a loop"
+        },
+        {
+          "id": "c",
+          "text": "Facade copies objects"
+        },
+        {
+          "id": "d",
+          "text": "Facade is a simple front door to a complex subsystem"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Mention keeping it thin."
+    }
+  ]
+}

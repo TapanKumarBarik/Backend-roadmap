@@ -13,6 +13,67 @@
 > [!TIP]
 > **PDF Study Pack (Python Edition):** Download [this pattern as a Python PDF](/notes/lld-study-pack/pattern-16-observer.pdf) or get the [Category Complete Guide](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
+> [!sixty]
+> 1. **Observer** lets a subject notify any number of subscribers without knowing who they are.
+> 2. Return an unsubscribe handle from `subscribe`.
+> 3. Iterate over a **copy** of the subscriber list so a callback can unsubscribe safely.
+> 4. Callbacks run synchronously by default: a slow one blocks the rest.
+> 5. Forgotten subscriptions leak memory; always unsubscribe.
+
+---
+
+## A puzzle: the callback that unsubscribed itself
+
+Two subscribers listen to a bus; the first unsubscribes after one event. Then a callback unsubscribes itself while the bus is publishing. What does the log show?
+
+```python
+class Bus:
+    def __init__(self):
+        self._subs = []
+
+    def subscribe(self, fn):
+        self._subs.append(fn)
+        return lambda: self._subs.remove(fn)
+
+    def publish(self, event):
+        for fn in list(self._subs):             # iterate over a copy
+            fn(event)
+
+
+log = []
+bus = Bus()
+unsubscribe = bus.subscribe(lambda e: log.append("a:" + e))
+bus.subscribe(lambda e: log.append("b:" + e))
+bus.publish("one")
+unsubscribe()
+bus.publish("two")
+print(log)
+
+
+bus2 = Bus()
+def once(e):
+    log.append("once:" + e)
+    stop()
+
+
+stop = bus2.subscribe(once)
+bus2.subscribe(lambda e: log.append("tail:" + e))
+bus2.publish("x")
+print(log[-2:])
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['a:one', 'b:one', 'b:two']
+['once:x', 'tail:x']
+```
+
+After `unsubscribe()` only `b` hears the second event (`b:two`). In the second bus, `once` removes itself in the middle of `publish`; because the bus iterates a **copy** of the list, the next subscriber still runs and the log ends with `once:x`, `tail:x`. Iterating the live list would skip a subscriber, which is the classic bug.
+
+</details>
+
 ---
 
 ## 1. Why This Matters: The Interview Trap
@@ -619,6 +680,19 @@ Decide explicitly: either isolate (catch/log per handler so others still run) or
 Mutating the list during iteration breaks it (skipped items or an exception). Iterate over a copy/snapshot, as in the example above, or defer removals.
 
 </details>
+
+---
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Design Pattern: Observer Event Bus](/practice/code/python-pattern-observer-bus/):** subscribe, publish and unsubscribe safely.
+- **[Price Feed (Observer)](/practice/code/price-feed-observer/):** push updates to subscribers.
+- **[Stock Ticker Observers](/practice/code/lld-stock-ticker/):** many observers of one feed.
+- **[Publish-Subscribe Broker](/practice/code/lld-pubsub-broker/):** topics on top of observers.
+
+For more practice, take the full quiz set [Design patterns: Observer](/practice/quiz/lld-pattern-observer/) (16 questions).
 
 ---
 
