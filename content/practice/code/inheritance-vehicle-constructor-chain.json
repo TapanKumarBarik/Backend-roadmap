@@ -1,0 +1,52 @@
+{
+  "title": "Inheritance: A Constructor Chain That Validates Parent First",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/01-lookup-constructors-and-overriding/README.md",
+  "description": "Build Vehicle, Car and SportsCar so each __init__ calls super() first, validates only its own arguments and records the order in which the constructors finished.",
+  "related": [
+    {
+      "slug": "oop-vehicle-super",
+      "why": "Extending a parent constructor with super()."
+    },
+    {
+      "slug": "oop-multilevel-inheritance",
+      "why": "A three-level chain of constructors."
+    }
+  ],
+  "statement": "Write three classes, each calling `super().__init__` **first** and then checking its own arguments (so an error in the parent's part is raised before the child's part is looked at):\n\n- `Vehicle(name, wheels)`: `name` a non-empty string (not only spaces) else `ValueError(\"name must be a non-empty string\")`; `wheels` an `int` (not `bool`) of at least 1 else `ValueError(\"wheels must be a positive int\")`. Sets `name`, `wheels` and `init_log = [\"Vehicle\"]`.\n- `Car(name, doors)`: always 4 wheels; `doors` an `int` (not `bool`) from 2 to 5 else `ValueError(\"doors must be an int from 2 to 5\")`. Sets `doors` and appends `\"Car\"` to `init_log`.\n- `SportsCar(name, doors, top_speed)`: `top_speed` an `int` (not `bool`) above 0 else `ValueError(\"top_speed must be a positive int\")`. Sets `top_speed` and appends `\"SportsCar\"`.\n\nEach class also has:\n\n- a class attribute `kind`: `\"vehicle\"`, `\"car\"`, `\"sports car\"`.\n- `describe()`: `Vehicle` returns `\"<name> on <wheels> wheels\"`; `Car` extends it with `\", <doors> doors\"`; `SportsCar` extends that with `\", top speed <top_speed>\"`. Use `super().describe()`, do not copy the text.\n\nEvery instance has its **own** `init_log`.\n\n**Examples**\n\n```python\nSportsCar(\"Z\", 2, 300).describe()   # 'Z on 4 wheels, 2 doors, top speed 300'\nSportsCar(\"Z\", 2, 300).init_log     # ['Vehicle', 'Car', 'SportsCar']\n```",
+  "starter": "class Vehicle:\n    ...\n\n\nclass Car(Vehicle):\n    ...\n\n\nclass SportsCar(Car):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef message(call, *args):\n    try:\n        call(*args)\n    except ValueError as error:\n        return str(error)\n    return None\nv = Vehicle(\"bike\", 2)",
+    "assert (v.name, v.wheels, v.init_log, v.kind) == (\"bike\", 2, [\"Vehicle\"], \"vehicle\")",
+    "assert v.describe() == \"bike on 2 wheels\"",
+    "c = Car(\"fiat\", 3)",
+    "assert (c.wheels, c.doors, c.init_log, c.kind) == (4, 3, [\"Vehicle\", \"Car\"], \"car\")",
+    "assert c.describe() == \"fiat on 4 wheels, 3 doors\"",
+    "s = SportsCar(\"Z\", 2, 300)",
+    "assert s.init_log == [\"Vehicle\", \"Car\", \"SportsCar\"] and s.kind == \"sports car\" and s.top_speed == 300",
+    "assert s.describe() == \"Z on 4 wheels, 2 doors, top speed 300\"",
+    "assert isinstance(s, Car) and isinstance(s, Vehicle) and not isinstance(c, SportsCar)",
+    "a, b = Car(\"a\", 2), Car(\"b\", 2)\na.init_log.append(\"x\")",
+    "assert b.init_log == [\"Vehicle\", \"Car\"] and s.init_log == [\"Vehicle\", \"Car\", \"SportsCar\"]",
+    "class Taxi(Car):\n    pass",
+    "assert Taxi(\"t\", 4).init_log == [\"Vehicle\", \"Car\"] and Taxi(\"t\", 4).describe() == \"t on 4 wheels, 4 doors\"",
+    "assert message(SportsCar, \"\", 9, 0) == \"name must be a non-empty string\"",
+    "assert message(SportsCar, \"x\", 9, 0) == \"doors must be an int from 2 to 5\"",
+    "assert message(SportsCar, \"x\", 2, 0) == \"top_speed must be a positive int\"",
+    "assert message(Car, \"  \", 2) == \"name must be a non-empty string\"",
+    "assert message(Vehicle, \"x\", 0) == \"wheels must be a positive int\"",
+    "assert message(Vehicle, \"x\", True) == \"wheels must be a positive int\"",
+    "assert message(Vehicle, \"x\", 2.0) == \"wheels must be a positive int\"",
+    "assert message(Vehicle, 5, 2) == \"name must be a non-empty string\"",
+    "for doors in (1, 6, True, \"4\", None, 2.5):\n    assert raises(ValueError, Car, \"x\", doors), doors\nfor speed in (0, -1, True, \"9\", None, 1.5):\n    assert raises(ValueError, SportsCar, \"x\", 2, speed), speed",
+    "assert Car(\"x\", 2).doors == 2 and Car(\"x\", 5).doors == 5 and SportsCar(\"x\", 2, 1).top_speed == 1"
+  ],
+  "hints": [
+    "Call `super().__init__(...)` as the first line, then validate the child's own arguments.",
+    "Create `init_log` in `Vehicle.__init__` and append to it in each child, so every instance has its own list.",
+    "Use `type(x) is int` so `True` is refused."
+  ],
+  "solution": "class Vehicle:\n    kind = \"vehicle\"\n\n    def __init__(self, name, wheels):\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        if type(wheels) is not int or wheels < 1:\n            raise ValueError(\"wheels must be a positive int\")\n        self.name = name\n        self.wheels = wheels\n        self.init_log = [\"Vehicle\"]\n\n    def describe(self):\n        return f\"{self.name} on {self.wheels} wheels\"\n\n\nclass Car(Vehicle):\n    kind = \"car\"\n\n    def __init__(self, name, doors):\n        super().__init__(name, 4)\n        if type(doors) is not int or not 2 <= doors <= 5:\n            raise ValueError(\"doors must be an int from 2 to 5\")\n        self.doors = doors\n        self.init_log.append(\"Car\")\n\n    def describe(self):\n        return super().describe() + f\", {self.doors} doors\"\n\n\nclass SportsCar(Car):\n    kind = \"sports car\"\n\n    def __init__(self, name, doors, top_speed):\n        super().__init__(name, doors)\n        if type(top_speed) is not int or top_speed <= 0:\n            raise ValueError(\"top_speed must be a positive int\")\n        self.top_speed = top_speed\n        self.init_log.append(\"SportsCar\")\n\n    def describe(self):\n        return super().describe() + f\", top speed {self.top_speed}\"\n",
+  "explanation": "Calling `super().__init__` first has two effects you can see in the tests. The parent's state exists before the child touches it (`init_log` is created in `Vehicle` and extended by the children), and a bad `name` is reported even when the child's own arguments are also wrong, because the parent's check runs earlier.\n\n`describe` shows the other half of the lecture: a child **extends** with `super().describe() + ...` instead of copying the parent's text, so a change to the parent's wording reaches every child. Note `type(x) is not int`: `True` is an `int` in Python, so `isinstance` would let `wheels=True` through."
+}

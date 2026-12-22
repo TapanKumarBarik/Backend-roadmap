@@ -1,0 +1,55 @@
+{
+  "title": "Polymorphism: A Vector That Works With + and *",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/01-polymorphism-concepts-and-code/README.md",
+  "description": "Write an immutable Vector2 whose operators, abs(), ==, iteration and sorting behave like the built-in numbers, and refuse what does not make sense.",
+  "related": [
+    {
+      "slug": "oop-money-operators",
+      "why": "The same idea for money."
+    },
+    {
+      "slug": "shapes-polymorphism",
+      "why": "One call, many shapes."
+    }
+  ],
+  "statement": "Operators are polymorphism too: `a + b` asks `a`'s class how to add. Write `Vector2(x, y)` with integer `x` and `y` (anything else raises `TypeError`; `bool` is not accepted). It is **immutable**: setting an attribute raises `AttributeError`.\n\n- `v + w`, `v - w` with another `Vector2` give a `Vector2`; with anything else they return `NotImplemented` (so Python raises `TypeError`).\n- `v * k` and `k * v` with an `int` `k` (not a `bool`) scale both parts; with anything else (including a `Vector2` and a `float`) `NotImplemented`.\n- `v @ w` is the dot product (an `int`); `-v` negates; `abs(v)` is the length as a `float` (use `math.hypot`).\n- `v == w` is true for the same parts; against a non-vector it must **not** be true and must not raise. Equal vectors have equal hashes.\n- `bool(v)` is `False` only for the zero vector.\n- `len(v)` is 2, `v[0]` and `v[1]` are the parts (any other index raises `IndexError`), and `x, y = v` unpacks.\n- Vectors sort by `(x, y)`: `<`, so `sorted` and `max` work. Comparing with a non-vector raises `TypeError`.\n- `repr(v)` is `Vector2(1, 2)`.\n\n**Examples**\n\n```python\nVector2(1, 2) + Vector2(3, 4)    # Vector2(4, 6)\n3 * Vector2(1, -1)               # Vector2(3, -3)\nabs(Vector2(3, 4))               # 5.0\n```",
+  "starter": "class Vector2:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nv, w = Vector2(1, 2), Vector2(3, 4)",
+    "assert repr(v + w) == \"Vector2(4, 6)\" and repr(w - v) == \"Vector2(2, 2)\" and repr(-v) == \"Vector2(-1, -2)\"",
+    "assert repr(v * 3) == \"Vector2(3, 6)\" and repr(3 * v) == \"Vector2(3, 6)\" and repr(v * 0) == \"Vector2(0, 0)\" and repr(-2 * w) == \"Vector2(-6, -8)\"",
+    "assert v @ w == 11 and isinstance(v @ w, int) and Vector2(1, 0) @ Vector2(0, 1) == 0",
+    "assert abs(Vector2(3, 4)) == 5.0 and isinstance(abs(Vector2(3, 4)), float) and abs(Vector2(0, 0)) == 0.0 and abs(Vector2(-6, -8)) == 10.0",
+    "assert v == Vector2(1, 2) and v != w and not (v != Vector2(1, 2))",
+    "assert (v == (1, 2)) is False and (v == None) is False and (v == 1) is False and (v != (1, 2)) is True",
+    "assert hash(v) == hash(Vector2(1, 2)) and len({v, Vector2(1, 2), w}) == 2",
+    "assert bool(Vector2(0, 0)) is False and bool(Vector2(0, 1)) is True and bool(Vector2(1, 0)) is True",
+    "assert len(v) == 2 and v[0] == 1 and v[1] == 2",
+    "x, y = w",
+    "assert (x, y) == (3, 4) and list(w) == [3, 4]",
+    "assert sorted([Vector2(2, 1), Vector2(1, 5), Vector2(1, 2)]) == [Vector2(1, 2), Vector2(1, 5), Vector2(2, 1)]",
+    "assert max(Vector2(0, 9), Vector2(1, 0)) == Vector2(1, 0) and Vector2(1, 2) < Vector2(1, 3) and not Vector2(1, 3) < Vector2(1, 3) and Vector2(2, 0) > Vector2(1, 9)",
+    "assert sum([Vector2(1, 1), Vector2(2, 2)], Vector2(0, 0)) == Vector2(3, 3)",
+    "assert raises(IndexError, v.__getitem__, 2) and raises(IndexError, v.__getitem__, -1)",
+    "assert raises(TypeError, lambda: v + 1) and raises(TypeError, lambda: 1 + v) and raises(TypeError, lambda: v - (1, 2)) and raises(TypeError, lambda: v + None)",
+    "assert raises(TypeError, lambda: v * 1.5) and raises(TypeError, lambda: v * w) and raises(TypeError, lambda: v * True) and raises(TypeError, lambda: True * v) and raises(TypeError, lambda: v * \"2\") and raises(TypeError, lambda: 2.0 * v)",
+    "assert raises(TypeError, lambda: v @ 3) and raises(TypeError, lambda: v < (1, 2)) and raises(TypeError, lambda: v < 5)",
+    "for bad in (1.0, True, \"1\", None):\n    assert raises(TypeError, Vector2, bad, 0), bad\n    assert raises(TypeError, Vector2, 0, bad), bad",
+    "assert raises(AttributeError, setattr, v, \"x\", 5) and raises(AttributeError, setattr, v, \"z\", 5)",
+    "assert raises(AttributeError, setattr, v, \"_x\", 5) and v == Vector2(1, 2) and repr(v) == \"Vector2(1, 2)\"",
+    "class Friend:\n    def __radd__(self, other):\n        return \"radd\"\n    def __rsub__(self, other):\n        return \"rsub\"\n    def __rmul__(self, other):\n        return \"rmul\"\n    def __rmatmul__(self, other):\n        return \"rmatmul\"\n    def __eq__(self, other):\n        return \"eq\"\nclass Fake:\n    _x = 1\n    _y = 1",
+    "assert v + Friend() == \"radd\" and v - Friend() == \"rsub\" and v * Friend() == \"rmul\" and v @ Friend() == \"rmatmul\" and (v == Friend()) == \"eq\"",
+    "assert raises(TypeError, lambda: v - Fake()) and raises(TypeError, lambda: v + Fake()) and raises(TypeError, lambda: v @ Fake()) and (v == Fake()) is False",
+    "assert Vector2(1, 2) != Vector2(1, 3) and Vector2(1, 2) != Vector2(0, 2) and Vector2(1, 2) != Vector2(2, 1)",
+    "assert hash(Vector2(1, 2)) != hash(Vector2(1, 3)) and hash(Vector2(1, 2)) != hash(Vector2(5, 2))"
+  ],
+  "hints": [
+    "Return `NotImplemented` (do not raise) from an operator when `other` is the wrong type.",
+    "`__rmul__` can simply be the same function as `__mul__`.",
+    "Write `__hash__` yourself once you write `__eq__`, and check `type(k) is int` to keep `True` out."
+  ],
+  "solution": "import math\n\n\nclass Vector2:\n    __slots__ = (\"_x\", \"_y\")\n\n    def __init__(self, x, y):\n        if type(x) is not int or type(y) is not int:\n            raise TypeError(\"x and y must be ints\")\n        object.__setattr__(self, \"_x\", x)\n        object.__setattr__(self, \"_y\", y)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"a Vector2 cannot be changed\")\n\n    def __add__(self, other):\n        if not isinstance(other, Vector2):\n            return NotImplemented\n        return Vector2(self._x + other._x, self._y + other._y)\n\n    def __sub__(self, other):\n        if not isinstance(other, Vector2):\n            return NotImplemented\n        return Vector2(self._x - other._x, self._y - other._y)\n\n    def __mul__(self, k):\n        if type(k) is not int:\n            return NotImplemented\n        return Vector2(self._x * k, self._y * k)\n\n    __rmul__ = __mul__\n\n    def __matmul__(self, other):\n        if not isinstance(other, Vector2):\n            return NotImplemented\n        return self._x * other._x + self._y * other._y\n\n    def __neg__(self):\n        return Vector2(-self._x, -self._y)\n\n    def __abs__(self):\n        return math.hypot(self._x, self._y)\n\n    def __eq__(self, other):\n        if not isinstance(other, Vector2):\n            return NotImplemented\n        return (self._x, self._y) == (other._x, other._y)\n\n    def __hash__(self):\n        return hash((self._x, self._y))\n\n    def __bool__(self):\n        return bool(self._x or self._y)\n\n    def __len__(self):\n        return 2\n\n    def __getitem__(self, index):\n        if index not in (0, 1):\n            raise IndexError(\"a Vector2 has two parts\")\n        return (self._x, self._y)[index]\n\n    def __iter__(self):\n        return iter((self._x, self._y))\n\n    def __lt__(self, other):\n        if not isinstance(other, Vector2):\n            return NotImplemented\n        return (self._x, self._y) < (other._x, other._y)\n\n    def __repr__(self):\n        return f\"Vector2({self._x}, {self._y})\"\n",
+  "explanation": "Each operator is a method that decides what it can work with. The rule that makes this polymorphic and safe is to **return `NotImplemented`**, not raise, when the other side is not something you understand: Python then tries the other operand's reflected method and finally raises `TypeError` itself. That is also why `3 * v` works, because `int.__mul__` gives up and `Vector2.__rmul__` answers.\n\n`__eq__` returning `NotImplemented` against a tuple gives `False` without an exception, and defining `__eq__` removes the default `__hash__`, so you write one that matches. Once `__iter__`, `__len__`, `__getitem__` and `__lt__` exist, built-ins such as `sorted`, `max`, `sum` and tuple unpacking just work on your class."
+}

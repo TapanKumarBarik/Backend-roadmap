@@ -1,0 +1,53 @@
+{
+  "title": "Inheritance: Detect a Child That Narrows the Contract",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/03-lsp-fragile-base-and-composition/README.md",
+  "description": "Write a detector that compares a parent method and a child method on sample inputs and reports where the child refuses inputs or breaks a promise the parent made.",
+  "related": [
+    {
+      "slug": "lsp-substitution-checker",
+      "why": "The same idea with a script of calls on objects."
+    },
+    {
+      "slug": "python-solid-lsp-shapes",
+      "why": "The classic Square and Rectangle trap."
+    }
+  ],
+  "statement": "A child may **accept more** than its parent and **promise at least as much**; it breaks Liskov when it does the opposite. Write `contract_report(parent_fn, child_fn, samples, post=None)`.\n\n- `samples` is a list or tuple of argument tuples; each is called as `fn(*args)` on both functions.\n- A sample is **skipped** when the parent raises any `Exception` (the parent made no promise there).\n- It is **rejected** when the parent succeeds and the child raises any `Exception`.\n- It is **broken** when both succeed, `post` is given, and `post(args, parent_result)` is true but `post(args, child_result)` is not true.\n- Return `{\"rejected\": [...], \"broken\": [...]}`: the **indexes** of the samples, each list ascending.\n- If either function is not callable, or `post` is neither `None` nor callable, or `samples` is not a list or tuple of tuples, raise `TypeError`.\n\n**Examples**\n\n```python\nreport = contract_report(lambda x: x, lambda x: x if x > 0 else 1 / 0, [(1,), (-1,)])\n# {'rejected': [1], 'broken': []}\n```",
+  "starter": "def contract_report(parent_fn, child_fn, samples, post=None):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef parent(x):\n    return x * 2\ndef narrower(x):\n    if x < 0:\n        raise ValueError(\"negative\")\n    return x * 2\ndef wider(x):\n    return x * 2 if x != 0 else 0\nsamples = [(1,), (-1,), (0,), (5,)]",
+    "assert contract_report(parent, parent, samples) == {\"rejected\": [], \"broken\": []}",
+    "assert contract_report(parent, narrower, samples) == {\"rejected\": [1], \"broken\": []}",
+    "assert contract_report(parent, wider, samples) == {\"rejected\": [], \"broken\": []}",
+    "def strict_parent(x):\n    if x < 0:\n        raise ValueError(\"no\")\n    return x\ndef lenient_child(x):\n    return x",
+    "assert contract_report(strict_parent, lenient_child, [(-1,), (2,)]) == {\"rejected\": [], \"broken\": []}",
+    "def is_even(args, result):\n    return result % 2 == 0\ndef odd_child(x):\n    return x * 2 + (1 if x > 3 else 0)",
+    "assert contract_report(parent, odd_child, samples, is_even) == {\"rejected\": [], \"broken\": [3]}",
+    "assert contract_report(parent, odd_child, samples) == {\"rejected\": [], \"broken\": []}",
+    "def bad_both(x):\n    if x == 5:\n        raise KeyError(\"five\")\n    return x + 1",
+    "assert contract_report(parent, bad_both, samples, is_even) == {\"rejected\": [3], \"broken\": [2]}",
+    "assert contract_report(parent, lambda x: 7, samples, lambda a, r: r > 0) == {\"rejected\": [], \"broken\": []}",
+    "assert contract_report(parent, lambda x: 7, samples, lambda a, r: r != 7) == {\"rejected\": [], \"broken\": [0, 1, 2, 3]}",
+    "assert contract_report(lambda x: 3, lambda x: 4, [(0,)], lambda a, r: r == 3) == {\"rejected\": [], \"broken\": [0]}",
+    "assert contract_report(lambda x: 3, lambda x: 4, [(0,)], lambda a, r: r == 3 or None) == {\"rejected\": [], \"broken\": [0]}",
+    "assert contract_report(lambda x: 3, lambda x: 3, [(0,)], lambda a, r: r == 3) == {\"rejected\": [], \"broken\": []}",
+    "assert contract_report(lambda x: 3, lambda x: 4, [(0,)], lambda a, r: r == 5) == {\"rejected\": [], \"broken\": []}",
+    "def rectangle(w, h):\n    return w * h\ndef square(w, h):\n    return w * w\ndef area_of(args, r):\n    return r == args[0] * args[1]",
+    "assert contract_report(rectangle, square, [(2, 2), (2, 3), (3, 2), (4, 4)], area_of) == {\"rejected\": [], \"broken\": [1, 2]}",
+    "assert contract_report(parent, parent, []) == {\"rejected\": [], \"broken\": []} and contract_report(parent, parent, ()) == {\"rejected\": [], \"broken\": []}",
+    "assert contract_report(parent, parent, [(1,), (2,)]) == {\"rejected\": [], \"broken\": []}",
+    "assert contract_report(strict_parent, lenient_child, [(-1,), (2,)], lambda a, r: r is None) == {\"rejected\": [], \"broken\": []}",
+    "assert raises(TypeError, contract_report, parent, parent, [], 5)",
+    "assert raises(TypeError, contract_report, 5, parent, samples) and raises(TypeError, contract_report, parent, None, samples)",
+    "assert raises(TypeError, contract_report, parent, parent, \"ab\") and raises(TypeError, contract_report, parent, parent, [1, 2]) and raises(TypeError, contract_report, parent, parent, samples, 5)"
+  ],
+  "hints": [
+    "Call the parent first and `continue` when it raises.",
+    "Put the child's call in its own `try`: an exception there means \"rejected\".",
+    "A broken sample needs the post-condition true for the parent's result and not true for the child's."
+  ],
+  "solution": "def contract_report(parent_fn, child_fn, samples, post=None):\n    if not callable(parent_fn) or not callable(child_fn):\n        raise TypeError(\"both functions must be callable\")\n    if post is not None and not callable(post):\n        raise TypeError(\"post must be callable\")\n    if not isinstance(samples, (list, tuple)) or not all(isinstance(s, tuple) for s in samples):\n        raise TypeError(\"samples must be a list of argument tuples\")\n    rejected, broken = [], []\n    for i, args in enumerate(samples):\n        try:\n            expected = parent_fn(*args)\n        except Exception:\n            continue\n        try:\n            actual = child_fn(*args)\n        except Exception:\n            rejected.append(i)\n            continue\n        if post is not None and post(args, expected) and not post(args, actual):\n            broken.append(i)\n    return {\"rejected\": rejected, \"broken\": broken}\n",
+  "explanation": "Liskov has two halves and the report keeps them apart. **Rejected** is a narrowed precondition: the parent took this input and the child refuses it. **Broken** is a weakened postcondition: both took it, but the child's answer fails a property the parent's answer had. A sample the parent itself refuses says nothing about the child, so it is skipped, and a child that accepts *more* is fine.\n\nThe `Rectangle` and `Square` example shows why: for `(2, 3)` the parent returns 6 and the child 4, a failed `area == w * h`, even though no exception is raised. Only a property check (`post`) can see that kind of breakage."
+}

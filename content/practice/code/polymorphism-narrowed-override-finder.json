@@ -1,0 +1,49 @@
+{
+  "title": "Polymorphism: Find Overrides That Accept Less Than the Parent",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/32-oop-pillar-4-polymorphism/03-pitfalls-and-spoken-answer/README.md",
+  "description": "Write a checker that compares the signatures of a child and its parent and reports each override that requires more arguments, accepts fewer, or demands a keyword argument the parent never had.",
+  "related": [
+    {
+      "slug": "python-solid-lsp-shapes",
+      "why": "The Liskov rule this checker automates."
+    },
+    {
+      "slug": "lsp-substitution-checker",
+      "why": "The run-time version of the same check."
+    }
+  ],
+  "statement": "An override must accept **everything the parent accepts**. Write `narrowed_overrides(parent, child)` that finds the overrides that do not, by comparing signatures with `inspect.signature`.\n\nA method is **compared** when `child` defines it itself (`vars(child)`) as a plain function, its name does not start with `_`, and `getattr(parent, name)` is also a plain function (use `inspect.isfunction`). Static methods, class methods, properties and data are skipped.\n\nCount the *positional* parameters of a signature as those of kind `POSITIONAL_ONLY` or `POSITIONAL_OR_KEYWORD` (this includes `self`). For each compared method report these, as `(name, reason)` tuples:\n\n- `\"requires more arguments\"`: the child has more positional parameters **without a default** than the parent.\n- `\"accepts fewer arguments\"`: the child accepts fewer positional arguments at most than the parent. Counting: a function with `*args` accepts unlimited; otherwise it accepts as many as it has positional parameters.\n- `\"requires keyword argument <k>\"` (one per name, `<k>` its name): the child has a keyword-only parameter `<k>` **without a default** and the parent has no parameter at all with that name.\n\nReturn the tuples **sorted** (a method can appear more than once). If either argument is not a class raise `TypeError`; if `child` is not a subclass of `parent` raise `ValueError`.\n\n**Examples**\n\n```python\nclass A:\n    def save(self, data): ...\nclass B(A):\n    def save(self, data, path): ...\nnarrowed_overrides(A, B)    # [('save', 'requires more arguments')]\n```",
+  "starter": "def narrowed_overrides(parent, child):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass A:\n    def save(self, data): ...\n    def load(self, key, default=None): ...\n    def run(self, *args): ...\n    def stop(self, force=False): ...\n    def same(self, x): ...\n    def _private(self, x): ...\n    @staticmethod\n    def make(a): ...\n    @classmethod\n    def build(cls, a): ...\n    def thing(self, a): ...\n    def kw(self, *, mode=\"a\"): ...\nclass B(A):\n    def save(self, data, path): ...\n    def load(self, key): ...\n    def run(self, a): ...\n    def stop(self, force=False, *, hard): ...\n    def same(self, x): ...\n    def _private(self, x, y, z): ...\n    @staticmethod\n    def make(a, b, c): ...\n    @classmethod\n    def build(cls, a, b): ...\n    thing = 5\n    def brand_new(self, a, b, c): ...\n    def kw(self, *, mode=\"a\", fast): ...",
+    "assert narrowed_overrides(A, B) == [(\"kw\", \"requires keyword argument fast\"), (\"load\", \"accepts fewer arguments\"), (\"run\", \"accepts fewer arguments\"), (\"run\", \"requires more arguments\"), (\"save\", \"requires more arguments\"), (\"stop\", \"requires keyword argument hard\")]",
+    "class Wider(A):\n    def save(self, data, path=None): ...\n    def load(self, key, default=None, extra=1): ...\n    def run(self, *args, **kwargs): ...\n    def stop(self, force=False, *, hard=True): ...\n    def same(self, x, *rest): ...",
+    "assert narrowed_overrides(A, Wider) == []",
+    "assert narrowed_overrides(A, A) == [] and narrowed_overrides(A, type(\"Empty\", (A,), {})) == []",
+    "class P2:\n    def m(self, a, b=1, c=2): ...\n    def n(self, a, *, k=1): ...\n    def o(self, a, /, b): ...\nclass C2(P2):\n    def m(self, a, b=1): ...\n    def n(self, a, *, j): ...\n    def o(self, a, b, c): ...",
+    "assert narrowed_overrides(P2, C2) == [(\"m\", \"accepts fewer arguments\"), (\"n\", \"requires keyword argument j\"), (\"o\", \"requires more arguments\")]",
+    "class P3:\n    def m(self, a): ...\n    def n(self, *, speed=1): ...\nclass C3(P3):\n    def m(self, a, *, a2): ...\n    def n(self, *, speed): ...",
+    "assert narrowed_overrides(P3, C3) == [(\"m\", \"requires keyword argument a2\")]",
+    "class P4:\n    def f(self, x): ...\nclass C4(P4):\n    def f(self, *, x): ...",
+    "assert narrowed_overrides(P4, C4) == [(\"f\", \"accepts fewer arguments\")]",
+    "class Mid(A):\n    pass\nclass Leaf(Mid):\n    def save(self, data, path): ...",
+    "assert narrowed_overrides(A, Leaf) == [(\"save\", \"requires more arguments\")]",
+    "assert narrowed_overrides(Mid, Leaf) == [(\"save\", \"requires more arguments\")]",
+    "class PO:\n    def q(self, a, /, b, c=1): ...\nclass CO(PO):\n    def q(self, a, b): ...",
+    "assert narrowed_overrides(PO, CO) == [(\"q\", \"accepts fewer arguments\")]",
+    "class PV:\n    def r(self, a, **kw): ...\n    def m(self, a): ...\n    size = 3\nclass CV(PV):\n    def r(self, a, b): ...\n    def m(self, *, k): ...\n    def size(self, a, b): ...",
+    "assert narrowed_overrides(PV, CV) == [(\"m\", \"accepts fewer arguments\"), (\"m\", \"requires keyword argument k\"), (\"r\", \"requires more arguments\")]",
+    "class Free:\n    def save(self, a, b, c): ...",
+    "assert raises(ValueError, narrowed_overrides, B, A) and raises(ValueError, narrowed_overrides, A, Free)",
+    "assert raises(TypeError, narrowed_overrides, A(), B) and raises(TypeError, narrowed_overrides, A, B()) and raises(TypeError, narrowed_overrides, \"A\", B) and raises(TypeError, narrowed_overrides, A, None)"
+  ],
+  "hints": [
+    "Reduce each signature to four facts: required positional count, positional limit, required keyword-only names, all parameter names.",
+    "A `*args` parameter makes the positional limit infinite (`float(\"inf\")`).",
+    "Compare only functions defined in `vars(child)` and found as functions on the parent."
+  ],
+  "solution": "import inspect\n\n\ndef narrowed_overrides(parent, child):\n    if not isinstance(parent, type) or not isinstance(child, type):\n        raise TypeError(\"parent and child must be classes\")\n    if not issubclass(child, parent):\n        raise ValueError(\"child must be a subclass of parent\")\n    positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)\n\n    def shape(function):\n        params = list(inspect.signature(function).parameters.values())\n        pos = [p for p in params if p.kind in positional]\n        required = sum(1 for p in pos if p.default is inspect.Parameter.empty)\n        limit = float(\"inf\") if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in params) else len(pos)\n        required_kw = [p.name for p in params if p.kind is inspect.Parameter.KEYWORD_ONLY and p.default is inspect.Parameter.empty]\n        return required, limit, required_kw, {p.name for p in params}\n\n    found = []\n    for name, value in vars(child).items():\n        if name.startswith(\"_\") or not inspect.isfunction(value):\n            continue\n        inherited = getattr(parent, name, None)\n        if not inspect.isfunction(inherited):\n            continue\n        child_required, child_limit, child_kw, _ = shape(value)\n        parent_required, parent_limit, _, parent_names = shape(inherited)\n        if child_required > parent_required:\n            found.append((name, \"requires more arguments\"))\n        if child_limit < parent_limit:\n            found.append((name, \"accepts fewer arguments\"))\n        for keyword in child_kw:\n            if keyword not in parent_names:\n                found.append((name, f\"requires keyword argument {keyword}\"))\n    return sorted(found)\n",
+  "explanation": "Liskov in terms of signatures: a caller written for the parent passes the parent's arguments, so the child must **need no more** than the parent needs and **allow no fewer** than the parent allows. Counting required positional parameters answers the first, and a ceiling on positional arguments (infinite with `*args`) answers the second. A new *required* keyword-only parameter is the same break in disguise, because the old call does not supply it.\n\nThe checker only looks at signatures, so it finds the problem before any caller does, but it cannot see types or behaviour: that is what a run-time substitution test is for. Note `getattr(parent, name)` is used so a method inherited by the parent from a grandparent counts too."
+}

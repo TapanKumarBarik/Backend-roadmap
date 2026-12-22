@@ -1,0 +1,58 @@
+{
+  "title": "Notification Hub: Try the Next Channel When One Fails",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/04-practice-notification-hub-and-interview/README.md",
+  "description": "Write a chain that sends through the first channel that works, retries a flaky channel a set number of times, and reports every failure it saw.",
+  "related": [
+    {
+      "slug": "notification-dispatcher",
+      "why": "Send through every channel instead of the first that works."
+    },
+    {
+      "slug": "proxy-retrying-client",
+      "why": "Another place where retries live."
+    }
+  ],
+  "statement": "Every channel is an object with a `name` (non-empty string) and a `send(user, text)` method. Write `FallbackChain(channels, retries=0)`.\n\n- `channels`: an iterable, tried **in order**. It must not be empty (`ValueError`); each channel needs a non-empty string `name` and a callable `send` (else `TypeError`); two channels with the same name raise `ValueError`.\n- `retries`: an `int` (not `bool`) of at least 0, else `ValueError`. Each channel is tried up to `1 + retries` times before the chain moves to the next one.\n- `deliver(user, text)` calls `send(user, text)` and stops at the first call that does not raise (whatever it returns). It returns a dict:\n  - `\"channel\"`: the name of the channel that worked, or `None` if every attempt failed;\n  - `\"attempts\"`: the total number of `send` calls made, across all channels;\n  - `\"errors\"`: a list of `(channel name, \"<ErrorTypeName>: <message>\")` for every failed call, in order.\n- The chain never raises because a channel failed.\n\n**Examples**\n\n```python\nFallbackChain([SmsDown(), Email()]).deliver(\"ann\", \"hi\")\n# {'channel': 'email', 'attempts': 2, 'errors': [('sms', 'ConnectionError: down')]}\n```",
+  "starter": "class FallbackChain:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Stub:\n    def __init__(self, name, fail_times=0, error=None):\n        self.name, self.fail_times, self.error, self.calls = name, fail_times, error or ConnectionError(\"down\"), []\n    def send(self, user, text):\n        self.calls.append((user, text))\n        if len(self.calls) <= self.fail_times:\n            raise self.error\n        return \"sent by \" + self.name\nsms, email, push = Stub(\"sms\", fail_times=99), Stub(\"email\"), Stub(\"push\")\nchain = FallbackChain([sms, email, push])",
+    "assert chain.deliver(\"ann\", \"hi\") == {\"channel\": \"email\", \"attempts\": 2, \"errors\": [(\"sms\", \"ConnectionError: down\")]}",
+    "assert sms.calls == [(\"ann\", \"hi\")] and email.calls == [(\"ann\", \"hi\")] and push.calls == []",
+    "ok = Stub(\"a\")",
+    "assert FallbackChain([ok]).deliver(\"u\", \"t\") == {\"channel\": \"a\", \"attempts\": 1, \"errors\": []}",
+    "assert FallbackChain([Stub(\"a\", 1), Stub(\"b\", 1)]).deliver(\"u\", \"t\") == {\"channel\": None, \"attempts\": 2, \"errors\": [(\"a\", \"ConnectionError: down\"), (\"b\", \"ConnectionError: down\")]}",
+    "flaky = Stub(\"flaky\", fail_times=2)\nbackup = Stub(\"backup\")\nr = FallbackChain([flaky, backup], retries=2).deliver(\"u\", \"t\")",
+    "assert r == {\"channel\": \"flaky\", \"attempts\": 3, \"errors\": [(\"flaky\", \"ConnectionError: down\"), (\"flaky\", \"ConnectionError: down\")]} and backup.calls == []",
+    "flaky, backup = Stub(\"flaky\", fail_times=3), Stub(\"backup\")\nr = FallbackChain([flaky, backup], retries=2).deliver(\"u\", \"t\")",
+    "assert r[\"channel\"] == \"backup\" and r[\"attempts\"] == 4 and len(r[\"errors\"]) == 3 and len(flaky.calls) == 3 and len(backup.calls) == 1",
+    "dead = FallbackChain([Stub(\"x\", 99), Stub(\"y\", 99)], retries=1).deliver(\"u\", \"t\")",
+    "assert dead == {\"channel\": None, \"attempts\": 4, \"errors\": [(\"x\", \"ConnectionError: down\")] * 2 + [(\"y\", \"ConnectionError: down\")] * 2}",
+    "mixed = FallbackChain([Stub(\"t\", 1, TimeoutError(\"slow\")), Stub(\"v\", 1, ValueError(\"bad\")), Stub(\"ok\")]).deliver(\"u\", \"t\")",
+    "assert mixed[\"errors\"] == [(\"t\", \"TimeoutError: slow\"), (\"v\", \"ValueError: bad\")] and mixed[\"channel\"] == \"ok\" and mixed[\"attempts\"] == 3",
+    "class Quiet:\n    name = \"quiet\"\n    def send(self, user, text):\n        return None",
+    "assert FallbackChain([Quiet(), Stub(\"never\")]).deliver(\"u\", \"t\") == {\"channel\": \"quiet\", \"attempts\": 1, \"errors\": []}",
+    "class Falsy:\n    name = \"falsy\"\n    def send(self, user, text):\n        return False",
+    "assert FallbackChain([Falsy()]).deliver(\"u\", \"t\")[\"channel\"] == \"falsy\"",
+    "gen = FallbackChain(Stub(n) for n in (\"g1\", \"g2\"))",
+    "assert gen.deliver(\"u\", \"t\")[\"channel\"] == \"g1\" and gen.deliver(\"u\", \"t\")[\"channel\"] == \"g1\"",
+    "one = FallbackChain([Stub(\"a\", 1)], retries=0)",
+    "assert one.deliver(\"u\", \"t\")[\"channel\"] is None and one.deliver(\"u\", \"t\")[\"channel\"] == \"a\"",
+    "class NoName:\n    def send(self, user, text): ...\nclass NoSend:\n    name = \"nosend\"\nclass BadSend:\n    name = \"badsend\"\n    send = 5",
+    "assert raises(ValueError, FallbackChain, []) and raises(ValueError, FallbackChain, ())",
+    "assert raises(TypeError, FallbackChain, [NoName()]) and raises(TypeError, FallbackChain, [NoSend()]) and raises(TypeError, FallbackChain, [BadSend()])",
+    "assert raises(TypeError, FallbackChain, [Stub(\"\")]) and raises(TypeError, FallbackChain, [Stub(5)]) and raises(TypeError, FallbackChain, [Stub(None)])",
+    "assert raises(ValueError, FallbackChain, [Stub(\"dup\"), Stub(\"dup\")])",
+    "for bad in (-1, 1.5, True, \"1\", None):\n    assert raises(ValueError, FallbackChain, [Stub(\"a\")], bad), bad",
+    "assert FallbackChain([Stub(\"a\")], retries=0).deliver(\"u\", \"t\")[\"attempts\"] == 1",
+    "assert raises(TypeError, FallbackChain, 5) and raises(TypeError, FallbackChain, None)"
+  ],
+  "hints": [
+    "Use `list(channels)` first so a generator can be checked and then used.",
+    "Two loops: one over channels and, inside it, one over `range(1 + retries)`.",
+    "Use `try/except/else`: return from the `else`, record the error in the `except`."
+  ],
+  "solution": "class FallbackChain:\n    def __init__(self, channels, retries=0):\n        channels = list(channels)\n        if not channels:\n            raise ValueError(\"a chain needs at least one channel\")\n        names = set()\n        for channel in channels:\n            name = getattr(channel, \"name\", None)\n            if type(name) is not str or not name or not callable(getattr(channel, \"send\", None)):\n                raise TypeError(\"a channel needs a name and a send method\")\n            if name in names:\n                raise ValueError(f\"duplicate channel name: {name}\")\n            names.add(name)\n        if type(retries) is not int or retries < 0:\n            raise ValueError(\"retries must be an int of at least 0\")\n        self._channels = channels\n        self._retries = retries\n\n    def deliver(self, user, text):\n        errors, attempts = [], 0\n        for channel in self._channels:\n            for _ in range(self._retries + 1):\n                attempts += 1\n                try:\n                    channel.send(user, text)\n                except Exception as error:\n                    errors.append((channel.name, f\"{type(error).__name__}: {error}\"))\n                else:\n                    return {\"channel\": channel.name, \"attempts\": attempts, \"errors\": errors}\n        return {\"channel\": None, \"attempts\": attempts, \"errors\": errors}\n",
+  "explanation": "The chain only needs the **contract** (`name` and `send`), so a channel written next year works without a change here. The two loops carry the whole policy: the inner loop is the retry, the outer loop is the fallback, and `attempts` counts every call so the caller can see what the delivery cost.\n\nTwo decisions are worth stating. Success means `send` did not raise, whatever it returned (a channel that returns `None` or `False` still delivered). And the chain returns a result instead of raising when everything fails, so the caller chooses what a total failure means: queue it, alert, or give up."
+}

@@ -1,0 +1,53 @@
+{
+  "title": "Inheritance: Check C#-Style Declarations",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/31-oop-pillar-3-inheritance/02-diamond-mixins-and-csharp-inheritance/README.md",
+  "description": "Write a checker for the C# rules: one base class, any number of interfaces, base class first, no sealed parents and no cycles.",
+  "related": [
+    {
+      "slug": "oop-multiple-inheritance-mro",
+      "why": "The Python side of the same question: several parents."
+    },
+    {
+      "slug": "uml-realization-printable",
+      "why": "Interfaces are realised, classes are inherited."
+    }
+  ],
+  "statement": "Write `check_declarations(decls)` that checks a set of type declarations against the C# inheritance rules and returns a **sorted list of unique error strings** (empty when everything is fine).\n\n`decls` is a dict `{name: spec}`; a `spec` is a dict with:\n\n- `\"kind\"`: `\"class\"` or `\"interface\"` (anything else: raise `ValueError`);\n- `\"parents\"` (optional, default `[]`): the names after the colon, in order, like `class D : B, I`;\n- `\"sealed\"` (optional, default `False`): only meaningful for classes.\n\nErrors, exactly as written (`n` is the declaring type, `p` a parent):\n\n- `\"n: unknown type p\"`: `p` is not in `decls`.\n- `\"n: p is listed twice\"`: the same name appears twice in `parents` (report it once, then ignore the repeat).\n- `\"n: more than one base class (a, b)\"`: a **class** lists more than one **class** parent; the names are joined with `\", \"` in the order given.\n- `\"n: base class p must be listed first\"`: a class has exactly one class parent and it is not the first name.\n- `\"n: cannot inherit from sealed class p\"`: `p` is a sealed class (for any `n`).\n- `\"n: an interface cannot inherit from class p\"`: `n` is an interface and `p` a class.\n- `\"n: inheritance cycle\"`: `n` can reach itself through its parents.\n\nIf `decls` is not a dict raise `TypeError`.\n\n**Examples**\n\n```python\ncheck_declarations({\"A\": {\"kind\": \"class\"}, \"B\": {\"kind\": \"class\", \"parents\": [\"A\", \"A\"]}})\n# ['B: A is listed twice']\n```",
+  "starter": "def check_declarations(decls):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef C(*parents, sealed=False):\n    return {\"kind\": \"class\", \"parents\": list(parents), \"sealed\": sealed}\ndef I(*parents):\n    return {\"kind\": \"interface\", \"parents\": list(parents)}",
+    "assert check_declarations({}) == []",
+    "assert check_declarations({\"Animal\": C(), \"Dog\": C(\"Animal\"), \"Pet\": I(), \"Puppy\": C(\"Dog\", \"Pet\")}) == []",
+    "assert check_declarations({\"A\": {\"kind\": \"class\"}, \"B\": {\"kind\": \"interface\"}}) == []",
+    "assert check_declarations({\"A\": C(), \"B\": C(\"A\", \"A\")}) == [\"B: A is listed twice\"]",
+    "assert check_declarations({\"A\": C(\"Ghost\")}) == [\"A: unknown type Ghost\"]",
+    "assert check_declarations({\"A\": C(), \"B\": C(), \"D\": C(\"B\", \"A\")}) == [\"D: more than one base class (B, A)\"]",
+    "assert check_declarations({\"A\": C(), \"B\": C(), \"C2\": C(), \"D\": C(\"C2\", \"A\", \"B\")}) == [\"D: more than one base class (C2, A, B)\"]",
+    "assert check_declarations({\"A\": C(), \"I1\": I(), \"D\": C(\"I1\", \"A\")}) == [\"D: base class A must be listed first\"]",
+    "assert check_declarations({\"A\": C(), \"I1\": I(), \"I2\": I(), \"D\": C(\"A\", \"I1\", \"I2\")}) == []",
+    "assert check_declarations({\"S\": C(sealed=True), \"T\": C(\"S\")}) == [\"T: cannot inherit from sealed class S\"]",
+    "assert check_declarations({\"S\": C(sealed=True), \"T\": C(), \"U\": C(\"T\")}) == []",
+    "assert check_declarations({\"K\": C(), \"Q\": I(\"K\")}) == [\"Q: an interface cannot inherit from class K\"]",
+    "assert check_declarations({\"I1\": I(), \"I2\": I(\"I1\")}) == []",
+    "assert check_declarations({\"A\": C(\"B\"), \"B\": C(\"A\")}) == [\"A: inheritance cycle\", \"B: inheritance cycle\"]",
+    "assert check_declarations({\"A\": C(\"A\")}) == [\"A: inheritance cycle\"]",
+    "assert check_declarations({\"I1\": I(\"I2\", \"I3\"), \"I2\": I(), \"I3\": I(\"I1\")}) == [\"I1: inheritance cycle\", \"I3: inheritance cycle\"]",
+    "assert check_declarations({\"A\": C(\"B\"), \"B\": C(\"C2\"), \"C2\": C(\"A\"), \"Z\": C(\"A\")}) == [\"A: inheritance cycle\", \"B: inheritance cycle\", \"C2: inheritance cycle\"]",
+    "assert check_declarations({\"A\": C(), \"B\": C(), \"D\": C(\"B\", \"B\", \"A\")}) == [\"D: B is listed twice\", \"D: more than one base class (B, A)\"]",
+    "messy = {\"S\": C(sealed=True), \"I1\": I(), \"X\": C(\"I1\", \"S\", \"Nope\")}",
+    "assert check_declarations(messy) == [\"X: base class S must be listed first\", \"X: cannot inherit from sealed class S\", \"X: unknown type Nope\"]",
+    "assert check_declarations({\"S\": C(sealed=True), \"J\": I(\"S\")}) == [\"J: an interface cannot inherit from class S\", \"J: cannot inherit from sealed class S\"]",
+    "assert check_declarations({\"A\": C(), \"B\": C(), \"J\": I(\"A\", \"B\")}) == [\"J: an interface cannot inherit from class A\", \"J: an interface cannot inherit from class B\", \"J: more than one base class (A, B)\"]",
+    "assert raises(ValueError, check_declarations, {\"A\": {\"kind\": \"struct\"}}) and raises(ValueError, check_declarations, {\"A\": {}})",
+    "assert raises(TypeError, check_declarations, []) and raises(TypeError, check_declarations, None)"
+  ],
+  "hints": [
+    "Loop over each declaration's parents once, building a list of the class parents.",
+    "Only report \"listed first\" when there is exactly one class parent and `parents[0]` is not it.",
+    "For a cycle, walk the parents of `n` with a `seen` set and see if you come back to `n`."
+  ],
+  "solution": "def check_declarations(decls):\n    if not isinstance(decls, dict):\n        raise TypeError(\"decls must be a dict\")\n    for name, spec in decls.items():\n        if spec.get(\"kind\") not in (\"class\", \"interface\"):\n            raise ValueError(f\"{name}: kind must be class or interface\")\n\n    def reaches(start, target):\n        stack = [p for p in decls[start].get(\"parents\", []) if p in decls]\n        seen = set()\n        while stack:\n            current = stack.pop()\n            if current == target:\n                return True\n            if current in seen:\n                continue\n            seen.add(current)\n            stack.extend(p for p in decls[current].get(\"parents\", []) if p in decls)\n        return False\n\n    errors = set()\n    for name, spec in decls.items():\n        parents = spec.get(\"parents\", [])\n        seen = set()\n        classes = []\n        for p in parents:\n            if p in seen:\n                errors.add(f\"{name}: {p} is listed twice\")\n                continue\n            seen.add(p)\n            if p not in decls:\n                errors.add(f\"{name}: unknown type {p}\")\n                continue\n            target = decls[p]\n            if target[\"kind\"] == \"class\":\n                classes.append(p)\n                if spec[\"kind\"] == \"interface\":\n                    errors.add(f\"{name}: an interface cannot inherit from class {p}\")\n                if target.get(\"sealed\"):\n                    errors.add(f\"{name}: cannot inherit from sealed class {p}\")\n        if len(classes) > 1:\n            errors.add(f\"{name}: more than one base class ({', '.join(classes)})\")\n        elif classes and parents[0] != classes[0]:\n            errors.add(f\"{name}: base class {classes[0]} must be listed first\")\n        if reaches(name, name):\n            errors.add(f\"{name}: inheritance cycle\")\n    return sorted(errors)\n",
+  "explanation": "C# allows one base class and any number of interfaces; Python allows several classes. The checker is a small list of rules over a declaration table, and most of the work is deciding what each rule looks at: the **class** parents only (to count them and to find the first one), every parent (for unknown and repeated names), and the **ancestors** (for cycles).\n\nA repeated parent is reported once and then skipped, so it is not counted twice as a base class. The cycle test walks parents with a `seen` set, so a cycle that does not include `n` (as when `Z` inherits from the loop `A, B, C2`) cannot hang the checker and `Z` itself is not reported."
+}

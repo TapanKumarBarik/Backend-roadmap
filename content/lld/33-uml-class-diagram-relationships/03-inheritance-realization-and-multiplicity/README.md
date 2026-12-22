@@ -2,6 +2,9 @@
 
 # 33.3 · Inheritance, Realization & Multiplicity
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 33.3 · 25 minutes** · Prerequisites: [33.2 · Dependency, Association, Aggregation & Composition](../02-dependency-association-aggregation-composition/README.md).
+
 > [!sixty]
 > 1. **Inheritance**: solid line with a hollow triangle pointing at the parent (`Car` is a `Vehicle`).
 > 2. **Realization**: dashed line with a hollow triangle pointing at an interface.
@@ -9,7 +12,21 @@
 > 4. A multiplicity is a rule your code must enforce, for example an order needs at least one line.
 > 5. Read an arrow aloud as a sentence to check it.
 
----
+## Roadmap
+
+The last two relationships describe **kinds**: a class is a kind of another class (inheritance), or promises what an interface demands (realization). Multiplicity then puts numbers on the lines, and those numbers are rules your code has to enforce.
+
+After this lecture you will be able to:
+
+- draw inheritance and realization with the right arrow
+- say which arrow points at which class
+- write multiplicity as `1`, `0..1`, `*` or `1..*`
+- turn a multiplicity into a check in code
+- read a diagram aloud, one line per sentence
+
+> [!key] **A number on a line is a rule.** "An order has `1..*` lines" means your code must refuse an order with none.
+
+> [!tip] **Try it:** Run the puzzle above, then change `len(self.lines) < 1` to `< 0` and watch the empty order pass.
 
 ## A puzzle: a rule that came from a number on a line
 
@@ -76,6 +93,7 @@ True
 Inheritance goes one way: a car is a vehicle (`True`) but a vehicle is not necessarily a car (`False`). `Report` realizes `Printable` without inheriting it, so the check is `True`. The multiplicity `1..*` becomes a rule: the empty order raises `an order needs at least 1 line`, and after adding one line it validates (`True`).
 
 </details>
+
 
 ## 8. Inheritance (generalisation): "A is a kind of B"
 
@@ -159,7 +177,6 @@ public class Bicycle : Vehicle
 > [!TIP]
 > **Common mistake:** Inheriting just to reuse code (`class Order(list)`). Inherit when the child can stand in anywhere the parent is expected. Otherwise hold the other class as a field. Practice: [UML: Inheritance](/practice/code/uml-inheritance-vehicles/).
 
----
 
 ## 9. Realization: "A promises what B demands"
 
@@ -248,7 +265,6 @@ public static class Printing
 > [!TIP]
 > **Common mistake:** Drawing a solid line with a triangle (inheritance) to an interface. Interface means **dotted**. Practice: [UML: Interface and Realization](/practice/code/uml-realization-printable/).
 
----
 
 ## 10. The strength ladder and multiplicity
 
@@ -343,7 +359,6 @@ public class Order
 
 Practice: [UML: Multiplicity](/practice/code/uml-multiplicity-order-lines/).
 
----
 
 ## 11. How to decide: aggregation or composition?
 
@@ -384,7 +399,6 @@ Example 5 shows the real answer: **it depends on the model**. The diagram record
 
 Practice: [UML: Choose the Relationship](/practice/code/uml-choose-the-relationship/).
 
----
 
 ## 12. Reading a diagram aloud
 
@@ -410,14 +424,16 @@ classDiagram
 
 If you cannot say the sentence, the line is wrong or missing something.
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[UML: Parse a Multiplicity and Check a Count](/practice/code/uml-multiplicity-ranges/):** turn 1, 0..1, * and 2..5 into rules.
+- **[UML: Parse a Mermaid Relation Line](/practice/code/uml-parse-mermaid-relation/):** source, kind, target, both multiplicities and the label.
+- **[UML: Say the Relationship Out Loud](/practice/code/uml-relationships-read-aloud/):** turn relationship tuples into the sentences you would say.
+
+More practice on the same ideas:
 
 - **[UML Inheritance: Vehicles](/practice/code/uml-inheritance-vehicles/):** draw an is-a hierarchy.
 - **[UML Realization: Printable](/practice/code/uml-realization-printable/):** a class that meets an interface.
@@ -426,6 +442,42 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [UML: inheritance, realization and multiplicity](/practice/quiz/uml-inheritance-realization-multiplicity/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [33.4 · Requirements to UML & Sequence Diagrams](../04-requirements-to-uml-and-sequence-diagrams/README.md)
+> "Inheritance is a solid line with a hollow triangle pointing at the parent, used for a real is-a. Realization is the same triangle on a dotted line, pointing at the interface a class implements. Multiplicity goes at the ends of a line: `1` exactly one, `0..1` optional, `*` zero or many, `1..*` at least one. I treat each number as a rule the code must enforce, for example an order needs at least one line. Then I read every line aloud as a sentence to check it."
+
+## One-page cheat sheet
+
+```text
+INHERITANCE  P <|-- C    solid line, hollow triangle at the parent
+REALIZATION  I <|.. C    dotted line, hollow triangle at the interface
+MULTIPLICITY 1 exactly one | 0..1 optional | * zero or more | 1..* at least one
+AS CODE      1..* -> list must not be empty;  0..1 -> None allowed
+READ ALOUD   "A Car is a Vehicle"   "An Order has one or more Lines"
+ORDER        weakest true line first; inheritance only for a real is-a
+```
+
+## Check yourself
+
+> [!check]
+> - I can draw inheritance and realization with the right arrow
+> - I can say which arrow points at which class
+> - I can write multiplicity as `1`, `0..1`, `*` or `1..*`
+> - I can turn a multiplicity into a check in code
+> - I can read a diagram aloud, one line per sentence
+
+## Go deeper on the site
+
+- [33.2 · Dependency, Association, Aggregation & Composition](../02-dependency-association-aggregation-composition/README.md): the previous lecture
+- [33.4 · Requirements to UML & Sequence Diagrams](../04-requirements-to-uml-and-sequence-diagrams/README.md): the next lecture
+- [Track 33 overview](../README.md)
+
+## Further reading
+
+- [UML class diagrams](https://www.uml-diagrams.org/class-diagrams-overview.html)
+- [Mermaid class diagrams](https://mermaid.js.org/syntax/classDiagram.html)
+- [abc: Abstract Base Classes](https://docs.python.org/3/library/abc.html)
+
+## Next
+
+**[33.4 · Requirements to UML & Sequence Diagrams](../04-requirements-to-uml-and-sequence-diagrams/README.md)**: turn a written requirement into a diagram and a sequence diagram.

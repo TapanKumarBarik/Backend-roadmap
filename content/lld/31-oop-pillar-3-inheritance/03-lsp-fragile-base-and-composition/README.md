@@ -2,6 +2,9 @@
 
 # 31.3 · LSP, Fragile Base Class & Composition
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 31.3 · 20 minutes** · Prerequisites: [31.2 · Diamond Problem, Mixins & C# Inheritance](../02-diamond-mixins-and-csharp-inheritance/README.md).
+
 > [!sixty]
 > 1. **Liskov**: code written for the parent must still work with any child.
 > 2. A `Square` that keeps width equal to height breaks a caller who sets width and expects area `w * h`.
@@ -9,7 +12,21 @@
 > 4. Subclassing `list` and overriding `append` misses `extend`, which does not call `append`.
 > 5. When in doubt, **compose**: hold a list inside, expose only what you want.
 
----
+## Roadmap
+
+Subclassing compiles even when it is wrong. Three ideas tell you when to stop: the **Liskov Substitution Principle** (a child must work wherever the parent did), the **fragile base class** (a child that leans on the parent's internals breaks when they change) and **composition** (hold the thing, do not be the thing).
+
+After this lecture you will be able to:
+
+- state the Liskov Substitution Principle with an example
+- explain why `Square` breaks `Rectangle` for a caller
+- spot a fragile base class in `list` subclasses
+- replace inheritance with composition and delegation
+- choose between "is-a" and "has-a" in an interview
+
+> [!key] **A child must keep every promise of its parent.** If it cannot, or if it depends on how the parent works inside, hold the parent as a field instead.
+
+> [!tip] **Try it:** Run the puzzle above, then wrap a `list` in a class that exposes only `add` and `count`.
 
 ## A puzzle: a rectangle that stopped being a rectangle
 
@@ -98,6 +115,7 @@ print(s.area(), "(a rectangle caller expected 15)")
 With only `append` overridden, `extend([1, 2, 3])` adds three items but the count stays `0` (`3 0`), because `list.extend` does not call `append`. The version that overrides `extend` counts `3` (`3 3`). A plain rectangle with width 5 and height 3 has area `15`, but a square told to set width 5 gives `25`: code that expected a rectangle gets a surprise, so `Square` is not a safe `Rect`.
 
 </details>
+
 
 ## 13. The Liskov Substitution Principle (LSP)
 
@@ -195,7 +213,6 @@ If `Bird` has `fly()`, then `Penguin.fly()` must raise or do nothing. Both break
 
 **LSP smell checklist:** a child throws `NotImplementedError` or `NotSupportedException`; a child overrides a method to do nothing; a child tightens a precondition ("only positive numbers now"); a child weakens a result ("may return None now"); callers need `isinstance` to special-case it.
 
----
 
 ## 14. The fragile base class problem
 
@@ -254,7 +271,6 @@ public class CountingBasket : Basket
 
 The child was correct against yesterday's parent and wrong against today's. Defences: document which methods call which ("self-use"), keep hierarchies shallow, seal or `@final` what you cannot promise to keep stable, and prefer composition (next section), which only touches the public API.
 
----
 
 ## 15. Composition over inheritance
 
@@ -382,14 +398,16 @@ except PaymentError as e:           # catches the whole family
     print(type(e).__name__, e)      # InsufficientFunds balance is 3
 ```
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Inheritance: Detect a Child That Narrows the Contract](/practice/code/inheritance-contract-narrowing-detector/):** find the inputs a child refuses and the promises it breaks.
+- **[Inheritance: A Counting Set Built by Composition](/practice/code/inheritance-counting-set-by-composition/):** hold a container instead of subclassing, so no path is counted twice.
+- **[Inheritance: A Smell Checker for a Class Hierarchy](/practice/code/inheritance-hierarchy-smell-checker/):** flag children that refuse a parent, deep trees and too many bases.
+
+More practice on the same ideas:
 
 - **[SOLID LSP: Interchangeable Shapes](/practice/code/python-solid-lsp-shapes/):** shapes that really substitute.
 - **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** a hierarchy where the child honours the parent.
@@ -398,6 +416,44 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 3: LSP, the fragile base class and composition](/practice/quiz/oop-inheritance-lsp-fragile-base/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [31.4 · Worked Payroll, Practice & Interview Q&A](../04-worked-payroll-and-interview-prep/README.md)
+> "Liskov says code written for the parent must still work with any child. A Square that keeps width equal to height breaks a caller who sets width and expects area width times height, even though a square is a rectangle in maths. The fragile base class problem is the same risk from the other side: a child that relies on how the parent works inside breaks when the parent changes. Subclassing `list` and overriding `append` misses `extend`, because `extend` does not call `append`. When I am unsure I compose: hold the list inside and expose only the methods I want."
+
+## One-page cheat sheet
+
+```text
+LSP        code for Parent must work with any Child, unchanged
+IS-A TEST  "every child usable as the parent?" not "does the sentence sound right?"
+SQUARE     width==height breaks a caller that sets width and expects w*h
+FRAGILE    child depends on parent internals -> parent change breaks it
+LIST       override append but not extend -> extend skips your code
+COMPOSE    hold the object, delegate the calls you want, hide the rest
+DEFAULT    shallow trees; inherit for true is-a, compose for has-a
+```
+
+## Check yourself
+
+> [!check]
+> - I can state the Liskov Substitution Principle with an example
+> - I can explain why `Square` breaks `Rectangle` for a caller
+> - I can spot a fragile base class in `list` subclasses
+> - I can replace inheritance with composition and delegation
+> - I can choose between "is-a" and "has-a" in an interview
+
+## Go deeper on the site
+
+- [31.2 · Diamond Problem, Mixins & C# Inheritance](../02-diamond-mixins-and-csharp-inheritance/README.md): the previous lecture
+- [31.4 · Worked Payroll, Practice & Interview Q&A](../04-worked-payroll-and-interview-prep/README.md): the next lecture
+- [Track 31 overview](../README.md)
+
+## Further reading
+
+- [Wikipedia: Liskov substitution principle](https://en.wikipedia.org/wiki/Liskov_substitution_principle)
+- [Wikipedia: Fragile base class](https://en.wikipedia.org/wiki/Fragile_base_class)
+- [Python docs: `collections.UserList`](https://docs.python.org/3/library/collections.html#collections.UserList)
+- [Microsoft Learn: Inheritance in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/inheritance)
+
+## Next
+
+**[31.4 · Worked Payroll, Practice & Interview Q&A](../04-worked-payroll-and-interview-prep/README.md)**: a complete payroll walkthrough and the interview answers.

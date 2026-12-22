@@ -1,0 +1,61 @@
+{
+  "title": "Polymorphism: Find the isinstance Ladders in Source Code",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/32-oop-pillar-4-polymorphism/01-polymorphism-concepts-and-code/README.md",
+  "description": "Write a checker that reads Python source with ast and reports every if/elif chain that asks isinstance about the same variable, the smell that polymorphism removes.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "What to replace a ladder with."
+    },
+    {
+      "slug": "oop-discount-polymorphism",
+      "why": "A ladder turned into objects."
+    }
+  ],
+  "statement": "Write `find_isinstance_ladders(source)` that parses Python source text with the `ast` module and returns a list of `(function, line, variable, branches)` tuples, one for each **ladder**, sorted by `line`.\n\nA ladder is an `if` / `elif` / `elif` ... chain that **starts** with a test of the form `isinstance(NAME, ...)` and continues with more `elif` branches that test `isinstance` on the **same** `NAME`; it must have **at least two** such branches. Details:\n\n- Count only the branches from the top of the chain while they test `isinstance` on that same name; stop at the first one that does not.\n- Report the chain once, at its first `if` (its `line`), not once per `elif`.\n- `function` is the name of the nearest enclosing `def`/`async def`, or `\"<module>\"`.\n- `isinstance(x, (A, B))` is one branch. Only `isinstance(<plain name>, <anything>)` with exactly two arguments counts.\n- A ladder nested inside the body of another ladder is reported too.\n- A non-`str` raises `TypeError`; source that does not parse raises `ValueError`.\n\n**Examples**\n\n```python\nfind_isinstance_ladders(\"def f(x):\\n    if isinstance(x, int):\\n        return 1\\n    elif isinstance(x, str):\\n        return 2\\n\")\n# [('f', 2, 'x', 2)]\n```",
+  "starter": "def find_isinstance_ladders(source):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nLADDER = \"\"\"def area(shape):\n    if isinstance(shape, Circle):\n        return 3 * shape.r\n    elif isinstance(shape, Square):\n        return shape.s\n    elif isinstance(shape, Tri):\n        return shape.b\n    else:\n        raise TypeError\n\"\"\"",
+    "assert find_isinstance_ladders(LADDER) == [(\"area\", 2, \"shape\", 3)]",
+    "assert find_isinstance_ladders(\"\") == [] and find_isinstance_ladders(\"x = 1\\n\") == []",
+    "ONE = \"\"\"def f(x):\n    if isinstance(x, int):\n        return 1\n    return 0\n\"\"\"",
+    "assert find_isinstance_ladders(ONE) == []",
+    "SEPARATE = \"\"\"def f(x):\n    if isinstance(x, int):\n        return 1\n    if isinstance(x, str):\n        return 2\n\"\"\"",
+    "assert find_isinstance_ladders(SEPARATE) == []",
+    "DIFFERENT = \"\"\"def f(x, y):\n    if isinstance(x, int):\n        return 1\n    elif isinstance(y, str):\n        return 2\n\"\"\"",
+    "assert find_isinstance_ladders(DIFFERENT) == []",
+    "STOPS = \"\"\"def f(x):\n    if isinstance(x, int):\n        return 1\n    elif isinstance(x, str):\n        return 2\n    elif x is None:\n        return 3\n    elif isinstance(x, float):\n        return 4\n\"\"\"",
+    "assert find_isinstance_ladders(STOPS) == [(\"f\", 2, \"x\", 2)]",
+    "STARTS_LATE = \"\"\"def f(x):\n    if x is None:\n        return 0\n    elif isinstance(x, int):\n        return 1\n    elif isinstance(x, str):\n        return 2\n\"\"\"",
+    "assert find_isinstance_ladders(STARTS_LATE) == []",
+    "TUPLE = \"\"\"def f(x):\n    if isinstance(x, (int, float)):\n        return 1\n    elif isinstance(x, (str, bytes)):\n        return 2\n\"\"\"",
+    "assert find_isinstance_ladders(TUPLE) == [(\"f\", 2, \"x\", 2)]",
+    "NOTNAME = \"\"\"def f(x):\n    if isinstance(x.y, int):\n        return 1\n    elif isinstance(x.y, str):\n        return 2\n    if isinstance(x, int, 3):\n        return 3\n    elif isinstance(x, str, 3):\n        return 4\n    if not isinstance(x, int):\n        return 5\n    elif not isinstance(x, str):\n        return 6\n\"\"\"",
+    "assert find_isinstance_ladders(NOTNAME) == []",
+    "METHODS = \"\"\"class A:\n    def go(self, item):\n        if isinstance(item, int):\n            return 1\n        elif isinstance(item, str):\n            return 2\n\ndef top(a):\n    def inner(b):\n        if isinstance(b, int):\n            return 1\n        elif isinstance(b, str):\n            return 2\n    if isinstance(a, int):\n        return 1\n    elif isinstance(a, str):\n        return 2\n    return inner(a)\n\nasync def later(z):\n    if isinstance(z, int):\n        pass\n    elif isinstance(z, str):\n        pass\n\"\"\"",
+    "assert find_isinstance_ladders(METHODS) == [(\"go\", 3, \"item\", 2), (\"inner\", 10, \"b\", 2), (\"top\", 14, \"a\", 2), (\"later\", 21, \"z\", 2)]",
+    "MODULE = \"\"\"if isinstance(v, int):\n    pass\nelif isinstance(v, str):\n    pass\n\"\"\"",
+    "assert find_isinstance_ladders(MODULE) == [(\"<module>\", 1, \"v\", 2)]",
+    "NESTED = \"\"\"def f(x, y):\n    if isinstance(x, int):\n        if isinstance(y, int):\n            return 1\n        elif isinstance(y, str):\n            return 2\n    elif isinstance(x, str):\n        return 3\n\"\"\"",
+    "assert find_isinstance_ladders(NESTED) == [(\"f\", 2, \"x\", 2), (\"f\", 3, \"y\", 2)]",
+    "TWO = \"\"\"def f(x):\n    if isinstance(x, int):\n        return 1\n    elif isinstance(x, str):\n        return 2\n\n\ndef g(y):\n    if isinstance(y, int):\n        return 1\n    elif isinstance(y, str):\n        return 2\n\"\"\"",
+    "assert find_isinstance_ladders(TWO) == [(\"f\", 2, \"x\", 2), (\"g\", 9, \"y\", 2)]",
+    "ELSEIF = \"\"\"def f(x):\n    if isinstance(x, int):\n        return 1\n    else:\n        if isinstance(x, str):\n            return 2\n        print(\"other\")\n\"\"\"",
+    "assert find_isinstance_ladders(ELSEIF) == []",
+    "INNER = \"\"\"def f(x):\n    if isinstance(x, int):\n        return 1\n    else:\n        if isinstance(x, str):\n            return 2\n        elif isinstance(x, bytes):\n            return 3\n        print(\"other\")\n\"\"\"",
+    "assert find_isinstance_ladders(INNER) == [(\"f\", 5, \"x\", 2)]",
+    "OTHERCALLS = \"\"\"def f(x):\n    if issubclass(x, int):\n        return 1\n    elif issubclass(x, str):\n        return 2\n    if isinstance(x, int, foo=1):\n        return 3\n    elif isinstance(x, str, foo=1):\n        return 4\n    if obj.isinstance(x, int):\n        return 5\n    elif obj.isinstance(x, str):\n        return 6\n    if check(x, int):\n        return 7\n    elif check(x, str):\n        return 8\n\"\"\"",
+    "assert find_isinstance_ladders(OTHERCALLS) == []",
+    "assert raises(ValueError, find_isinstance_ladders, \"def f(:\\n\") and raises(ValueError, find_isinstance_ladders, \"if x\\n    pass\")",
+    "assert raises(TypeError, find_isinstance_ladders, None) and raises(TypeError, find_isinstance_ladders, b\"x = 1\") and raises(TypeError, find_isinstance_ladders, 5)"
+  ],
+  "hints": [
+    "Find every `If` that is the only statement in another `If`'s `orelse`: those are `elif`s and are not chain heads.",
+    "Write a helper that returns the variable name when a test is `isinstance(<name>, ...)`, else `None`.",
+    "Walk the tree recursively and carry the name of the enclosing function in a parameter."
+  ],
+  "solution": "import ast\n\n\ndef find_isinstance_ladders(source):\n    if not isinstance(source, str):\n        raise TypeError(\"source must be a string\")\n    try:\n        tree = ast.parse(source)\n    except SyntaxError:\n        raise ValueError(\"source does not parse\")\n\n    elif_ids = set()\n    for node in ast.walk(tree):\n        if isinstance(node, ast.If) and len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):\n            elif_ids.add(id(node.orelse[0]))\n\n    def checked_name(test):\n        if (isinstance(test, ast.Call) and isinstance(test.func, ast.Name) and test.func.id == \"isinstance\"\n                and len(test.args) == 2 and not test.keywords and isinstance(test.args[0], ast.Name)):\n            return test.args[0].id\n        return None\n\n    found = []\n\n    def visit(node, function):\n        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):\n            function = node.name\n        if isinstance(node, ast.If) and id(node) not in elif_ids:\n            variable = checked_name(node.test)\n            if variable is not None:\n                count, current = 0, node\n                while current is not None and checked_name(current.test) == variable:\n                    count += 1\n                    nxt = current.orelse\n                    current = nxt[0] if len(nxt) == 1 and isinstance(nxt[0], ast.If) else None\n                if count >= 2:\n                    found.append((function, node.lineno, variable, count))\n        for child in ast.iter_child_nodes(node):\n            visit(child, function)\n\n    visit(tree, \"<module>\")\n    return sorted(found, key=lambda item: item[1])\n",
+  "explanation": "An `isinstance` ladder is a function that has to be edited for every new type, which is what polymorphism removes. Finding one in source is a small tree walk: in the `ast`, an `elif` is an `If` that sits alone in the `orelse` of another `If`, so the first pass collects those `elif` nodes (they are *continuations*, not ladders of their own), and the second pass starts a chain only at the top.\n\nCounting stops at the first branch that tests something else, so `x is None` in the middle ends the ladder; the chain must also begin with `isinstance`. The nearest-`def` rule falls out of passing the current function name down the recursion."
+}

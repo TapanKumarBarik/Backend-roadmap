@@ -1,0 +1,48 @@
+{
+  "title": "Inheritance: Collect Fields Across a Diamond",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/02-diamond-mixins-and-csharp-inheritance/README.md",
+  "description": "Write a mixin that gathers the FIELDS every class in a diamond declares, parents first, each field once, and tells you which class declared it.",
+  "related": [
+    {
+      "slug": "diamond-c3-linearization",
+      "why": "The order your mixin walks."
+    },
+    {
+      "slug": "mixin-save-pipeline",
+      "why": "More mixins, and why their order matters."
+    }
+  ],
+  "statement": "Write `FieldsMixin` with two class methods. Each class may define its **own** `FIELDS`: a tuple or list of non-empty strings (a class that does not define one contributes nothing; do not use an inherited one twice).\n\n- `all_fields()`: a **tuple** of every field, walking the MRO **base-first** (that is `reversed(cls.__mro__)`), with a field kept only the **first** time it is seen.\n- `declared_in(field)`: the `__name__` of the first class (base-first) that declares `field`; raise `KeyError(field)` if no class does.\n\nValidation, when a method is called: a `FIELDS` that is not a tuple or list raises `TypeError`; an entry that is not a non-empty string raises `ValueError`.\n\n**Examples**\n\n```python\nclass A(FieldsMixin): FIELDS = (\"id\",)\nclass B(A): FIELDS = (\"name\",)\nB.all_fields()          # ('id', 'name')\nB.declared_in(\"id\")     # 'A'\n```",
+  "starter": "class FieldsMixin:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass A(FieldsMixin):\n    FIELDS = (\"id\",)\nclass B(A):\n    FIELDS = (\"name\",)\nclass C(A):\n    FIELDS = [\"email\", \"id\"]\nclass D(B, C):\n    FIELDS = (\"age\",)",
+    "assert A.all_fields() == (\"id\",)",
+    "assert B.all_fields() == (\"id\", \"name\")",
+    "assert D.all_fields() == (\"id\", \"email\", \"name\", \"age\")",
+    "assert isinstance(D.all_fields(), tuple)",
+    "assert D.declared_in(\"id\") == \"A\" and D.declared_in(\"email\") == \"C\" and D.declared_in(\"name\") == \"B\" and D.declared_in(\"age\") == \"D\"",
+    "assert C.declared_in(\"id\") == \"A\"",
+    "class Plain(D):\n    pass",
+    "assert Plain.all_fields() == D.all_fields() and Plain.declared_in(\"age\") == \"D\"",
+    "class Empty(FieldsMixin):\n    pass",
+    "assert Empty.all_fields() == () and FieldsMixin.all_fields() == ()",
+    "class Late(FieldsMixin):\n    FIELDS = (\"z\",)\nclass Base:\n    FIELDS = (\"not-used\",)\nclass Mixed(Late, Base):\n    FIELDS = (\"a\",)",
+    "assert Mixed.all_fields() == (\"not-used\", \"z\", \"a\")",
+    "assert Mixed.declared_in(\"not-used\") == \"Base\"",
+    "x = D()",
+    "assert x.all_fields() == D.all_fields()",
+    "assert raises(KeyError, D.declared_in, \"nope\") and raises(KeyError, Empty.declared_in, \"id\")",
+    "class Bad1(FieldsMixin):\n    FIELDS = \"id\"\nclass Bad2(FieldsMixin):\n    FIELDS = (\"id\", \"\")\nclass Bad3(FieldsMixin):\n    FIELDS = (\"id\", 5)\nclass Bad4(Bad3):\n    pass",
+    "assert raises(TypeError, Bad1.all_fields) and raises(ValueError, Bad2.all_fields) and raises(ValueError, Bad3.all_fields) and raises(ValueError, Bad4.all_fields)",
+    "assert raises(TypeError, Bad1.declared_in, \"id\") and raises(ValueError, Bad2.declared_in, \"id\")"
+  ],
+  "hints": [
+    "Walk `reversed(cls.__mro__)` and read only `vars(klass)[\"FIELDS\"]`.",
+    "Make one helper that returns `(field, class name)` pairs and build both methods on it.",
+    "Check the type of `FIELDS` and of each entry inside that helper."
+  ],
+  "solution": "class FieldsMixin:\n    @classmethod\n    def _declared(cls):\n        pairs = []\n        for klass in reversed(cls.__mro__):\n            if \"FIELDS\" not in vars(klass):\n                continue\n            fields = vars(klass)[\"FIELDS\"]\n            if not isinstance(fields, (tuple, list)):\n                raise TypeError(\"FIELDS must be a tuple or list\")\n            for field in fields:\n                if type(field) is not str or not field:\n                    raise ValueError(\"every field must be a non-empty string\")\n                pairs.append((field, klass.__name__))\n        return pairs\n\n    @classmethod\n    def all_fields(cls):\n        seen = []\n        for field, _ in cls._declared():\n            if field not in seen:\n                seen.append(field)\n        return tuple(seen)\n\n    @classmethod\n    def declared_in(cls, field):\n        for name, owner in cls._declared():\n            if name == field:\n                return owner\n        raise KeyError(field)\n",
+  "explanation": "Walking `reversed(cls.__mro__)` puts the parents first and the class itself last, and in a diamond the shared grandparent `A` appears **once**, so its fields come out once and first. Reading `vars(klass)` (not `klass.FIELDS`) is what stops a subclass without its own `FIELDS` from repeating its parent's.\n\nKeeping `(field, owner)` pairs lets both methods share one walk: `all_fields` keeps the first sight of each name and `declared_in` returns the first owner. Validation sits in the walk too, so a bad `FIELDS` anywhere in the MRO is found."
+}

@@ -1,0 +1,61 @@
+{
+  "title": "UML: What Survives When a Whole Is Deleted?",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/33-uml-class-diagram-relationships/02-dependency-association-aggregation-composition/README.md",
+  "description": "Write a function that deletes some objects from a model and removes the composition parts with them, leaving aggregated and associated objects alive.",
+  "related": [
+    {
+      "slug": "uml-composition-house-rooms",
+      "why": "Parts that die with the whole."
+    },
+    {
+      "slug": "uml-aggregation-team-players",
+      "why": "Parts that outlive the whole."
+    }
+  ],
+  "statement": "Write `survivors(objects, edges, deleted)`.\n\n- `objects`: an iterable of unique names (strings).\n- `edges`: an iterable of `(whole, kind, part)` tuples where `kind` is `\"composition\"`, `\"aggregation\"`, `\"association\"` or `\"dependency\"`; both names must be in `objects`.\n- `deleted`: an iterable of names from `objects` to delete.\n\n**Deleting an object also deletes every part it composes**, and the parts of those parts, and so on. No other kind of edge causes a deletion: aggregated, associated and used objects survive. Deleting a part never deletes its whole.\n\nReturn the sorted list of the names that **survive**.\n\nErrors (all `ValueError`): an unknown name in `edges` or `deleted` (`\"unknown object: <name>\"`); an unknown `kind`; a part composed by **two different** wholes (`\"<part> has two owners\"`, the same edge twice is fine); a composition cycle, including a class composing itself (`\"composition cycle\"`); an edge that is not a 3-tuple.\n\n**Examples**\n\n```python\nsurvivors([\"house\", \"room\", \"team\", \"ann\"], [(\"house\", \"composition\", \"room\"), (\"team\", \"aggregation\", \"ann\")], [\"house\", \"team\"])\n# ['ann']\n```",
+  "starter": "def survivors(objects, edges, deleted):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef text_of(call, *args):\n    try:\n        call(*args)\n    except ValueError as error:\n        return str(error)\n    return None",
+    "assert survivors([\"house\", \"room\", \"team\", \"ann\"], [(\"house\", \"composition\", \"room\"), (\"team\", \"aggregation\", \"ann\")], [\"house\", \"team\"]) == [\"ann\"]",
+    "assert survivors([\"a\", \"b\", \"c\"], [], []) == [\"a\", \"b\", \"c\"] and survivors([], [], []) == []",
+    "assert survivors([\"c\", \"a\", \"b\"], [], [\"b\"]) == [\"a\", \"c\"]",
+    "tree = [(\"car\", \"composition\", \"engine\"), (\"engine\", \"composition\", \"piston\"), (\"car\", \"composition\", \"wheel\")]\nnames = [\"car\", \"engine\", \"piston\", \"wheel\", \"driver\"]",
+    "assert survivors(names, tree, [\"car\"]) == [\"driver\"]",
+    "assert survivors(names, tree, [\"engine\"]) == [\"car\", \"driver\", \"wheel\"]",
+    "assert survivors(names, tree, [\"piston\"]) == [\"car\", \"driver\", \"engine\", \"wheel\"]",
+    "assert survivors(names, tree, [\"wheel\", \"piston\"]) == [\"car\", \"driver\", \"engine\"]",
+    "assert survivors(names, tree, []) == sorted(names)",
+    "for kind in (\"aggregation\", \"association\", \"dependency\"):\n    assert survivors([\"w\", \"p\"], [(\"w\", kind, \"p\")], [\"w\"]) == [\"p\"]\n    assert survivors([\"w\", \"p\"], [(\"w\", kind, \"p\")], [\"p\"]) == [\"w\"]",
+    "assert survivors([\"w\", \"p\"], [(\"w\", \"composition\", \"p\")], [\"p\"]) == [\"w\"]",
+    "mixed = [(\"team\", \"composition\", \"badge\"), (\"team\", \"aggregation\", \"player\"), (\"player\", \"composition\", \"boots\"), (\"player\", \"association\", \"coach\")]",
+    "assert survivors([\"team\", \"badge\", \"player\", \"boots\", \"coach\"], mixed, [\"team\"]) == [\"boots\", \"coach\", \"player\"]",
+    "assert survivors([\"team\", \"badge\", \"player\", \"boots\", \"coach\"], mixed, [\"team\", \"player\"]) == [\"coach\"]",
+    "assert survivors([\"a\", \"b\"], [(\"a\", \"composition\", \"b\"), (\"a\", \"composition\", \"b\")], [\"a\"]) == []",
+    "assert survivors([\"a\", \"b\"], [(\"a\", \"composition\", \"b\")], [\"a\", \"a\", \"b\"]) == []",
+    "assert survivors([\"a\", \"b\", \"c\"], [(\"a\", \"composition\", \"b\"), (\"b\", \"aggregation\", \"c\")], [\"a\"]) == [\"c\"]",
+    "assert survivors(iter([\"x\", \"y\"]), iter([(\"x\", \"composition\", \"y\")]), iter([\"x\"])) == []",
+    "assert survivors((\"x\", \"y\"), ((\"x\", \"dependency\", \"y\"),), (\"x\",)) == [\"y\"]",
+    "assert text_of(survivors, [\"a\", \"b\", \"c\"], [(\"a\", \"composition\", \"c\"), (\"b\", \"composition\", \"c\")], []) == \"c has two owners\"",
+    "assert survivors([\"a\", \"b\", \"c\"], [(\"a\", \"composition\", \"c\"), (\"b\", \"aggregation\", \"c\")], [\"a\"]) == [\"b\"]",
+    "assert survivors([\"a\", \"b\", \"c\"], [(\"a\", \"composition\", \"c\"), (\"b\", \"association\", \"c\")], [\"a\"]) == [\"b\"]",
+    "assert text_of(survivors, [\"a\", \"b\"], [(\"a\", \"composition\", \"b\"), (\"b\", \"composition\", \"a\")], []) == \"composition cycle\"",
+    "assert text_of(survivors, [\"a\"], [(\"a\", \"composition\", \"a\")], []) == \"composition cycle\"",
+    "assert text_of(survivors, [\"a\", \"b\", \"c\"], [(\"a\", \"composition\", \"b\"), (\"b\", \"composition\", \"c\"), (\"c\", \"composition\", \"a\")], [\"a\"]) == \"composition cycle\"",
+    "assert survivors([\"a\", \"b\"], [(\"a\", \"aggregation\", \"b\"), (\"b\", \"aggregation\", \"a\")], [\"a\"]) == [\"b\"]",
+    "assert text_of(survivors, [\"a\"], [(\"a\", \"composition\", \"ghost\")], []) == \"unknown object: ghost\"",
+    "assert text_of(survivors, [\"a\"], [(\"ghost\", \"composition\", \"a\")], []) == \"unknown object: ghost\"",
+    "assert text_of(survivors, [\"a\"], [], [\"ghost\"]) == \"unknown object: ghost\"",
+    "assert raises(ValueError, survivors, [\"a\", \"b\"], [(\"a\", \"owns\", \"b\")], []) and raises(ValueError, survivors, [\"a\", \"b\"], [(\"a\", \"COMPOSITION\", \"b\")], [])",
+    "assert raises(ValueError, survivors, [\"a\", \"b\"], [(\"a\", \"composition\")], []) and raises(ValueError, survivors, [\"a\", \"b\"], [(\"a\", \"composition\", \"b\", \"x\")], []) and raises(ValueError, survivors, [\"a\", \"b\"], [\"ab\"], [])",
+    "assert raises(ValueError, survivors, [\"a\", \"a\"], [], []) and raises(ValueError, survivors, [\"a\", \"b\"], [[\"a\", \"composition\", \"b\"]], [])"
+  ],
+  "hints": [
+    "Store composition edges as `parts[whole] = [part, ...]` and `owners[part] = whole`.",
+    "To delete: put the deleted names on a stack, mark each as gone, and push its composed parts.",
+    "Check for two owners while reading the edges; check for cycles by walking `owners` upward from every object."
+  ],
+  "solution": "def survivors(objects, edges, deleted):\n    names = list(objects)\n    if len(set(names)) != len(names):\n        raise ValueError(\"object names must be unique\")\n    known = set(names)\n    owners, parts = {}, {}\n    for edge in edges:\n        if not isinstance(edge, tuple) or len(edge) != 3:\n            raise ValueError(\"an edge is (whole, kind, part)\")\n        whole, kind, part = edge\n        if kind not in (\"composition\", \"aggregation\", \"association\", \"dependency\"):\n            raise ValueError(f\"unknown kind: {kind}\")\n        for name in (whole, part):\n            if name not in known:\n                raise ValueError(f\"unknown object: {name}\")\n        if kind == \"composition\":\n            if part in owners and owners[part] != whole:\n                raise ValueError(f\"{part} has two owners\")\n            owners[part] = whole\n            parts.setdefault(whole, [])\n            if part not in parts[whole]:\n                parts[whole].append(part)\n    for start in known:\n        current, seen = start, {start}\n        while current in owners:\n            current = owners[current]\n            if current in seen:\n                raise ValueError(\"composition cycle\")\n            seen.add(current)\n    gone = set()\n    pending = []\n    for name in deleted:\n        if name not in known:\n            raise ValueError(f\"unknown object: {name}\")\n        pending.append(name)\n    while pending:\n        name = pending.pop()\n        if name in gone:\n            continue\n        gone.add(name)\n        pending.extend(parts.get(name, []))\n    return sorted(known - gone)\n",
+  "explanation": "Composition is the only relationship that gives the whole **control of the part's lifetime**, so it is the only edge that cascades: when a whole goes, its parts go, and their parts, which is a walk down the composition edges. Aggregation, association and dependency leave the other object alone, which is the answer to the lecture's single question (\"if the whole is deleted, do the parts still exist?\").\n\nThe checks protect the model rather than the walk: a part with two owners could not die with both, and a composition cycle has no \"whole\" to start from. Detecting the cycle by following `owners` upward works because every part has at most one owner, so each object has at most one path to the top."
+}

@@ -1,0 +1,62 @@
+{
+  "title": "Notification Hub: Respect Each User's Channel Preferences",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/04-practice-notification-hub-and-interview/README.md",
+  "description": "Write a hub that sends only through the channels a user enabled, honours a mute switch, and reports what was sent, skipped and failed.",
+  "related": [
+    {
+      "slug": "notification-dispatcher",
+      "why": "The hub without preferences."
+    },
+    {
+      "slug": "sender-registry",
+      "why": "Looking channels up by name."
+    }
+  ],
+  "statement": "Channels are objects with a `name` and a `send(user, text)` method. Write `PreferenceHub(channels)`.\n\n- `channels`: an iterable (may be empty). Each needs a non-empty string `name` and a callable `send` (else `TypeError`); a repeated name raises `ValueError`. The registration order is the sending order.\n- `set_prefs(user, enabled=None, muted=False)`: `user` a non-empty string (`ValueError`). `enabled` is `None` (all channels) or an iterable of channel names; a name that is not registered raises `ValueError(\"unknown channel: <name>\")`, and nothing is stored. `muted` must be a `bool` (`TypeError`). A call **replaces** the user's earlier preferences completely.\n- `notify(user, text)`: `user` and `text` must be non-empty strings (`ValueError`). A user with no preferences has everything enabled and is not muted. For each channel in registration order:\n  - if the user is muted: `(name, \"muted\")` goes to `skipped`;\n  - else if the channel is not enabled: `(name, \"disabled\")` goes to `skipped`;\n  - else call `send(user, text)`: on success `(name, result)` goes to `sent`; if it raises, `(name, \"<ErrorTypeName>: <message>\")` goes to `failed` and the next channel still runs.\n- It returns `{\"sent\": [...], \"skipped\": [...], \"failed\": [...]}`.\n\n**Examples**\n\n```python\nhub.set_prefs(\"ann\", enabled=[\"email\"])\nhub.notify(\"ann\", \"hi\")   # {'sent': [('email', ...)], 'skipped': [('sms', 'disabled')], 'failed': []}\n```",
+  "starter": "class PreferenceHub:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef text_of(call, *args):\n    try:\n        call(*args)\n    except Exception as error:\n        return type(error).__name__ + \": \" + str(error)\n    return None\nclass Stub:\n    def __init__(self, name, error=None):\n        self.name, self.error, self.calls = name, error, []\n    def send(self, user, text):\n        self.calls.append((user, text))\n        if self.error:\n            raise self.error\n        return f\"{self.name}:{user}:{text}\"\ndef make(**errors):\n    chans = [Stub(\"email\", errors.get(\"email\")), Stub(\"sms\", errors.get(\"sms\")), Stub(\"push\", errors.get(\"push\"))]\n    return PreferenceHub(chans), chans\nhub, chans = make()",
+    "assert hub.notify(\"ann\", \"hi\") == {\"sent\": [(\"email\", \"email:ann:hi\"), (\"sms\", \"sms:ann:hi\"), (\"push\", \"push:ann:hi\")], \"skipped\": [], \"failed\": []}",
+    "hub.set_prefs(\"ann\", enabled=[\"push\", \"email\"])",
+    "assert hub.notify(\"ann\", \"yo\") == {\"sent\": [(\"email\", \"email:ann:yo\"), (\"push\", \"push:ann:yo\")], \"skipped\": [(\"sms\", \"disabled\")], \"failed\": []}",
+    "assert [c.calls for c in chans] == [[(\"ann\", \"hi\"), (\"ann\", \"yo\")], [(\"ann\", \"hi\")], [(\"ann\", \"hi\"), (\"ann\", \"yo\")]]",
+    "assert hub.notify(\"bob\", \"hey\")[\"skipped\"] == [] and len(hub.notify(\"bob\", \"hey\")[\"sent\"]) == 3",
+    "hub.set_prefs(\"ann\", muted=True)",
+    "assert hub.notify(\"ann\", \"x\") == {\"sent\": [], \"skipped\": [(\"email\", \"muted\"), (\"sms\", \"muted\"), (\"push\", \"muted\")], \"failed\": []}",
+    "hub.set_prefs(\"ann\", enabled=[\"sms\"], muted=True)",
+    "assert hub.notify(\"ann\", \"x\")[\"skipped\"] == [(\"email\", \"muted\"), (\"sms\", \"muted\"), (\"push\", \"muted\")]",
+    "hub.set_prefs(\"ann\")",
+    "assert len(hub.notify(\"ann\", \"x\")[\"sent\"]) == 3",
+    "hub.set_prefs(\"ann\", enabled=[\"sms\"])\nhub.set_prefs(\"ann\", muted=False)",
+    "assert len(hub.notify(\"ann\", \"again\")[\"sent\"]) == 3",
+    "hub.set_prefs(\"ann\", enabled=[])",
+    "assert hub.notify(\"ann\", \"none\") == {\"sent\": [], \"skipped\": [(\"email\", \"disabled\"), (\"sms\", \"disabled\"), (\"push\", \"disabled\")], \"failed\": []}",
+    "hub.set_prefs(\"cy\", enabled=iter([\"sms\"]))",
+    "assert hub.notify(\"cy\", \"z\")[\"sent\"] == [(\"sms\", \"sms:cy:z\")]",
+    "bad_hub, bad_chans = make(sms=TimeoutError(\"slow\"))\nr = bad_hub.notify(\"ann\", \"hi\")",
+    "assert r == {\"sent\": [(\"email\", \"email:ann:hi\"), (\"push\", \"push:ann:hi\")], \"skipped\": [], \"failed\": [(\"sms\", \"TimeoutError: slow\")]}",
+    "bad_hub.set_prefs(\"ann\", enabled=[\"email\"])",
+    "assert bad_hub.notify(\"ann\", \"hi\")[\"failed\"] == [] and len(bad_chans[1].calls) == 1",
+    "assert text_of(hub.set_prefs, \"ann\", [\"nope\"]) == \"ValueError: unknown channel: nope\"",
+    "hub.set_prefs(\"dee\", enabled=[\"email\"])",
+    "assert raises(ValueError, hub.set_prefs, \"dee\", [\"email\", \"nope\"])",
+    "assert [n for n, _ in hub.notify(\"dee\", \"keep\")[\"sent\"]] == [\"email\"]",
+    "assert raises(TypeError, hub.set_prefs, \"ann\", None, \"yes\") and raises(TypeError, hub.set_prefs, \"ann\", None, 1) and raises(TypeError, hub.set_prefs, \"ann\", None, None)",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, hub.set_prefs, bad), bad\n    assert raises(ValueError, hub.notify, bad, \"t\"), bad\n    assert raises(ValueError, hub.notify, \"ann\", bad), bad\nempty = PreferenceHub([])",
+    "assert empty.notify(\"a\", \"b\") == {\"sent\": [], \"skipped\": [], \"failed\": []}",
+    "class NoSend:\n    name = \"nosend\"\nclass NoName:\n    def send(self, user, text): ...",
+    "assert raises(TypeError, PreferenceHub, [NoSend()]) and raises(TypeError, PreferenceHub, [NoName()]) and raises(TypeError, PreferenceHub, [Stub(\"\")]) and raises(TypeError, PreferenceHub, [Stub(3)])",
+    "assert raises(ValueError, PreferenceHub, [Stub(\"a\"), Stub(\"a\")]) and raises(TypeError, PreferenceHub, 5)",
+    "other = PreferenceHub([Stub(\"email\")])\nother.set_prefs(\"ann\", muted=True)",
+    "assert len(PreferenceHub([Stub(\"email\")]).notify(\"ann\", \"x\")[\"sent\"]) == 1 and other.notify(\"ann\", \"x\")[\"sent\"] == []"
+  ],
+  "hints": [
+    "Store `(enabled_set_or_None, muted)` per user and use `(None, False)` for a user you have not seen.",
+    "Validate the whole `enabled` set before you store anything.",
+    "Check muted first, then disabled, then call `send` inside `try`."
+  ],
+  "solution": "class PreferenceHub:\n    def __init__(self, channels):\n        self._channels = []\n        names = set()\n        for channel in channels:\n            name = getattr(channel, \"name\", None)\n            if type(name) is not str or not name or not callable(getattr(channel, \"send\", None)):\n                raise TypeError(\"a channel needs a name and a send method\")\n            if name in names:\n                raise ValueError(f\"duplicate channel name: {name}\")\n            names.add(name)\n            self._channels.append(channel)\n        self._names = names\n        self._prefs = {}\n\n    def set_prefs(self, user, enabled=None, muted=False):\n        if type(user) is not str or not user:\n            raise ValueError(\"user must be a non-empty string\")\n        if type(muted) is not bool:\n            raise TypeError(\"muted must be a bool\")\n        if enabled is not None:\n            enabled = set(enabled)\n            for name in sorted(enabled):\n                if name not in self._names:\n                    raise ValueError(f\"unknown channel: {name}\")\n        self._prefs[user] = (enabled, muted)\n\n    def notify(self, user, text):\n        if type(user) is not str or not user or type(text) is not str or not text:\n            raise ValueError(\"user and text must be non-empty strings\")\n        enabled, muted = self._prefs.get(user, (None, False))\n        result = {\"sent\": [], \"skipped\": [], \"failed\": []}\n        for channel in self._channels:\n            name = channel.name\n            if muted:\n                result[\"skipped\"].append((name, \"muted\"))\n            elif enabled is not None and name not in enabled:\n                result[\"skipped\"].append((name, \"disabled\"))\n            else:\n                try:\n                    result[\"sent\"].append((name, channel.send(user, text)))\n                except Exception as error:\n                    result[\"failed\"].append((name, f\"{type(error).__name__}: {error}\"))\n        return result\n",
+  "explanation": "The hub's loop is the polymorphic part and it did not change: it still calls `channel.send` without knowing the type. What is new is the **policy around the call**: a per-user record of which channels are enabled and whether the user is muted, checked in a fixed order (muted first, then disabled).\n\nValidating `enabled` before storing keeps a bad call from changing anything (the test checks that `dee` keeps her earlier setting), and `set_prefs` replaces the record, so \"mute, then unmute\" cannot leave an old channel list behind. Sending order is registration order, never the order in which the user listed the channels."
+}

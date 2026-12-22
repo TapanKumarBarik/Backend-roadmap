@@ -1,0 +1,49 @@
+{
+  "title": "UML: Parse a Multiplicity and Check a Count",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/33-uml-class-diagram-relationships/03-inheritance-realization-and-multiplicity/README.md",
+  "description": "Write parse_multiplicity for \"1\", \"0..1\", \"*\", \"1..*\" and \"2..5\", and allows to check a number of links against it.",
+  "related": [
+    {
+      "slug": "uml-multiplicity-order-lines",
+      "why": "The same rule, applied to orders and lines."
+    },
+    {
+      "slug": "uml-choose-the-relationship",
+      "why": "Multiplicity is the other half of a relationship."
+    }
+  ],
+  "statement": "A multiplicity says how many objects can sit at one end of a relationship. Write two functions.\n\n`parse_multiplicity(text)` returns `(low, high)`; `high` is `None` when there is no upper limit.\n\n| text | result |\n|---|---|\n| `\"3\"` | `(3, 3)` |\n| `\"0..1\"` | `(0, 1)` |\n| `\"2..5\"` | `(2, 5)` |\n| `\"1..*\"` | `(1, None)` |\n| `\"*\"` | `(0, None)` (the same as `0..*`) |\n\nSpaces **around** the whole text are ignored; spaces inside are not allowed. Counts are ASCII digits only (leading zeros are fine: `\"007\"` is `(7, 7)`). Anything else is a `ValueError`: an empty text, `\"..\"`, `\"1..\"`, `\"..2\"`, a negative or signed number, letters, `\"*..3\"`, more than one `..`, and an upper limit below the lower one (`\"3..1\"`). A value that is not a `str` is a `TypeError`.\n\n`allows(text, count)` is `True` when `count` links are allowed by `text`. `count` must be an `int` (not a `bool`, otherwise `TypeError`) and not negative (`ValueError`). A bad `text` raises first.\n\n**Examples**\n\n```python\nparse_multiplicity(\"1..*\")   # (1, None)\nallows(\"2..5\", 6)            # False\n```",
+  "starter": "def parse_multiplicity(text):\n    ...\n\n\ndef allows(text, count):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert parse_multiplicity(\"1\") == (1, 1) and parse_multiplicity(\"0\") == (0, 0) and parse_multiplicity(\"3\") == (3, 3)",
+    "assert parse_multiplicity(\"0..1\") == (0, 1) and parse_multiplicity(\"2..5\") == (2, 5) and parse_multiplicity(\"10..20\") == (10, 20)",
+    "assert parse_multiplicity(\"4..4\") == (4, 4) and parse_multiplicity(\"0..0\") == (0, 0)",
+    "assert parse_multiplicity(\"*\") == (0, None) and parse_multiplicity(\"0..*\") == (0, None)",
+    "assert parse_multiplicity(\"1..*\") == (1, None) and parse_multiplicity(\"12..*\") == (12, None)",
+    "assert parse_multiplicity(\"  3 \") == (3, 3) and parse_multiplicity(\" 1..* \") == (1, None) and parse_multiplicity(\"\\t*\\n\") == (0, None)",
+    "assert parse_multiplicity(\"007\") == (7, 7) and parse_multiplicity(\"00..010\") == (0, 10)",
+    "assert isinstance(parse_multiplicity(\"1..2\"), tuple)",
+    "for bad in [\"\", \" \", \"..\", \"1..\", \"..2\", \"3..1\", \"10..9\", \"-1\", \"+1\", \"a\", \"1.2\", \"1..2..3\", \"*..3\", \"**\", \"1 .. 2\", \"1 ..2\", \"\\u0663\", \"1,2\", \"*1\", \"1..**\", \"1..-2\", \"x..*\", \"1...2\", \"*..\"]:\n    assert raises(ValueError, parse_multiplicity, bad), bad",
+    "assert raises(TypeError, parse_multiplicity, None) and raises(TypeError, parse_multiplicity, 1) and raises(TypeError, parse_multiplicity, b\"1\") and raises(TypeError, parse_multiplicity, [\"1\"])",
+    "assert allows(\"1\", 1) is True and allows(\"1\", 0) is False and allows(\"1\", 2) is False",
+    "assert allows(\"0..1\", 0) is True and allows(\"0..1\", 1) is True and allows(\"0..1\", 2) is False",
+    "assert allows(\"*\", 0) is True and allows(\"*\", 1) is True and allows(\"*\", 1000) is True",
+    "assert allows(\"1..*\", 0) is False and allows(\"1..*\", 1) is True and allows(\"1..*\", 99) is True",
+    "assert allows(\"2..5\", 1) is False and allows(\"2..5\", 2) is True and allows(\"2..5\", 4) is True and allows(\"2..5\", 5) is True and allows(\"2..5\", 6) is False",
+    "assert allows(\"0\", 0) is True and allows(\"0\", 1) is False and allows(\" 3 \", 3) is True",
+    "assert raises(ValueError, allows, \"1\", -1) and raises(ValueError, allows, \"*\", -5)",
+    "assert raises(TypeError, allows, \"1\", True) and raises(TypeError, allows, \"*\", False) and raises(TypeError, allows, \"1\", 1.0) and raises(TypeError, allows, \"1\", \"1\") and raises(TypeError, allows, \"1\", None)",
+    "assert raises(ValueError, allows, \"3..1\", 2) and raises(ValueError, allows, \"abc\", 2) and raises(TypeError, allows, None, 2)",
+    "assert raises(ValueError, allows, \"3..1\", -1) and raises(ValueError, allows, \"abc\", True)"
+  ],
+  "hints": [
+    "Turn every shape into a pair `(low, high)`; `*` is `(0, None)` and a single number `n` is `(n, n)`.",
+    "Split on `..` and insist on exactly two parts; the second part may be `*`.",
+    "In `allows`, compare `low <= count` and, only when `high` is not `None`, `count <= high`."
+  ],
+  "solution": "def _number(part):\n    if not (part.isascii() and part.isdigit()):\n        raise ValueError(f\"not a count: {part!r}\")\n    return int(part)\n\n\ndef parse_multiplicity(text):\n    if not isinstance(text, str):\n        raise TypeError(\"a multiplicity is a string\")\n    text = text.strip()\n    if text == \"*\":\n        return (0, None)\n    if \"..\" not in text:\n        count = _number(text)\n        return (count, count)\n    parts = text.split(\"..\")\n    if len(parts) != 2:\n        raise ValueError(\"too many dots\")\n    low = _number(parts[0])\n    if parts[1] == \"*\":\n        return (low, None)\n    high = _number(parts[1])\n    if high < low:\n        raise ValueError(\"the upper limit is below the lower one\")\n    return (low, high)\n\n\ndef allows(text, count):\n    low, high = parse_multiplicity(text)\n    if isinstance(count, bool) or not isinstance(count, int):\n        raise TypeError(\"count must be an int\")\n    if count < 0:\n        raise ValueError(\"count cannot be negative\")\n    return count >= low and (high is None or count <= high)\n",
+  "explanation": "A multiplicity has two shapes: one number (`3` means exactly three) or a range with an optional open end (`1..*`). Everything is reduced to one pair `(low, high)` so that checking a count is a single comparison, and `*` is just `(0, None)`. The ASCII check matters because `str.isdigit()` is also true for digits of other scripts, which `int` would happily accept.\n\n`allows` parses first, so a bad text is reported even when the count is also wrong, and it refuses `True` as a count because `bool` is a subclass of `int` and `allows(\"1\", True)` would otherwise quietly mean `1`."
+}

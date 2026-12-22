@@ -1,0 +1,64 @@
+{
+  "title": "Notification Hub: Which Channel Is Failing?",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/04-practice-notification-hub-and-interview/README.md",
+  "description": "Write a delivery log that records each attempt per channel and reports success rate and average time with exact integer rounding, and names the worst channel.",
+  "related": [
+    {
+      "slug": "notification-dispatcher",
+      "why": "The dispatcher whose results you would log."
+    },
+    {
+      "slug": "oop-student-grades",
+      "why": "Another small class that aggregates numbers per name."
+    }
+  ],
+  "statement": "Write `DeliveryLog`.\n\n- `record(channel, ok, ms)`: `channel` a non-empty string (`ValueError`), `ok` a `bool` (`TypeError`), `ms` an `int` of at least 0, not a `bool` (`ValueError`).\n- `stats()`: a dict `{channel: {\"ok\": n, \"failed\": m, \"rate\": r, \"avg_ms\": a}}` with the channels in **sorted** order. `rate` is the percentage of attempts that were `ok` and `avg_ms` the mean time of **all** attempts (ok and failed); both are `int`s rounded **half up** using integer arithmetic only: `rate = (ok * 200 + total) // (2 * total)` and `avg_ms = (sum_ms * 2 + total) // (2 * total)`, where `total = ok + failed`.\n- `worst()`: the name of the channel with the lowest `rate`; ties go to the channel with **more failures**, then to the name that sorts first. `None` for an empty log.\n- `lines()`: one string per channel in sorted order: `\"<channel>: <ok> ok, <failed> failed, <rate>%, avg <avg_ms> ms\"`.\n\n**Examples**\n\n```python\nlog = DeliveryLog()\nlog.record(\"email\", True, 100); log.record(\"email\", False, 50)\nlog.stats()[\"email\"]    # {'ok': 1, 'failed': 1, 'rate': 50, 'avg_ms': 75}\n```",
+  "starter": "class DeliveryLog:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlog = DeliveryLog()",
+    "assert log.stats() == {} and log.worst() is None and log.lines() == []",
+    "for ms in (100, 200, 150):\n    log.record(\"email\", True, ms)\nlog.record(\"email\", False, 50)",
+    "assert log.stats() == {\"email\": {\"ok\": 3, \"failed\": 1, \"rate\": 75, \"avg_ms\": 125}}",
+    "assert log.lines() == [\"email: 3 ok, 1 failed, 75%, avg 125 ms\"] and log.worst() == \"email\"",
+    "log.record(\"sms\", True, 10)\nlog.record(\"sms\", False, 20)\nlog.record(\"sms\", False, 31)",
+    "assert log.stats()[\"sms\"] == {\"ok\": 1, \"failed\": 2, \"rate\": 33, \"avg_ms\": 20}",
+    "assert list(log.stats()) == [\"email\", \"sms\"] and log.worst() == \"sms\"",
+    "log.record(\"push\", True, 10)\nlog.record(\"push\", False, 11)",
+    "assert log.stats()[\"push\"] == {\"ok\": 1, \"failed\": 1, \"rate\": 50, \"avg_ms\": 11}",
+    "assert list(log.stats()) == [\"email\", \"push\", \"sms\"]",
+    "assert log.lines() == [\"email: 3 ok, 1 failed, 75%, avg 125 ms\", \"push: 1 ok, 1 failed, 50%, avg 11 ms\", \"sms: 1 ok, 2 failed, 33%, avg 20 ms\"]",
+    "t = DeliveryLog()\nt.record(\"a\", True, 0)\nt.record(\"a\", True, 0)\nt.record(\"a\", False, 0)",
+    "assert t.stats()[\"a\"] == {\"ok\": 2, \"failed\": 1, \"rate\": 67, \"avg_ms\": 0}",
+    "u = DeliveryLog()\nu.record(\"b\", True, 1)\nfor _ in range(7):\n    u.record(\"b\", False, 2)",
+    "assert u.stats()[\"b\"] == {\"ok\": 1, \"failed\": 7, \"rate\": 13, \"avg_ms\": 2} and u.lines() == [\"b: 1 ok, 7 failed, 13%, avg 2 ms\"]",
+    "v = DeliveryLog()\nv.record(\"c\", False, 5)",
+    "assert v.stats()[\"c\"] == {\"ok\": 0, \"failed\": 1, \"rate\": 0, \"avg_ms\": 5}",
+    "w = DeliveryLog()\nw.record(\"d\", True, 1)\nw.record(\"d\", True, 2)",
+    "assert w.stats()[\"d\"] == {\"ok\": 2, \"failed\": 0, \"rate\": 100, \"avg_ms\": 2}",
+    "x = DeliveryLog()\nx.record(\"e\", True, 1)\nx.record(\"e\", True, 1)\nx.record(\"e\", True, 2)\nx.record(\"e\", True, 2)",
+    "assert x.stats()[\"e\"][\"avg_ms\"] == 2",
+    "tie = DeliveryLog()\nfor name in (\"zeta\", \"alpha\", \"mid\"):\n    tie.record(name, True, 1)\n    tie.record(name, False, 1)",
+    "assert tie.worst() == \"alpha\"",
+    "tie.record(\"mid\", False, 1)",
+    "assert tie.worst() == \"mid\"",
+    "tie.record(\"zeta\", False, 1)\ntie.record(\"zeta\", False, 1)\ntie.record(\"zeta\", True, 1)\ntie.record(\"zeta\", True, 1)",
+    "assert tie.stats()[\"zeta\"][\"rate\"] == 50 and tie.stats()[\"alpha\"][\"rate\"] == 50 and tie.stats()[\"mid\"][\"rate\"] == 33 and tie.worst() == \"mid\"",
+    "more = DeliveryLog()\nfor _ in range(2):\n    more.record(\"zbig\", True, 1)\n    more.record(\"zbig\", False, 1)\nmore.record(\"small\", True, 1)\nmore.record(\"small\", False, 1)",
+    "assert more.stats()[\"zbig\"][\"rate\"] == 50 and more.stats()[\"small\"][\"rate\"] == 50 and more.worst() == \"zbig\"",
+    "alone = DeliveryLog()\nalone.record(\"only\", True, 1)",
+    "assert alone.worst() == \"only\"",
+    "snapshot = log.stats()\nsnapshot[\"email\"][\"ok\"] = 99",
+    "assert log.stats()[\"email\"][\"ok\"] == 3",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, log.record, bad, True, 1), bad\nfor bad in (1, 0, \"yes\", None):\n    assert raises(TypeError, log.record, \"e\", bad, 1), bad\nfor bad in (-1, 1.5, True, \"5\", None):\n    assert raises(ValueError, log.record, \"e\", True, bad), bad",
+    "assert log.stats()[\"email\"][\"ok\"] == 3 and len(log.stats()) == 3"
+  ],
+  "hints": [
+    "Store `[ok, failed, total_ms]` per channel and compute rates only in `stats()`.",
+    "Round `a / b` half up with `(a * 2 + b) // (2 * b)`.",
+    "Use `min(..., key=(rate, -failed, name))` for `worst()`."
+  ],
+  "solution": "class DeliveryLog:\n    def __init__(self):\n        self._rows = {}\n\n    def record(self, channel, ok, ms):\n        if type(channel) is not str or not channel:\n            raise ValueError(\"channel must be a non-empty string\")\n        if type(ok) is not bool:\n            raise TypeError(\"ok must be a bool\")\n        if type(ms) is not int or ms < 0:\n            raise ValueError(\"ms must be an int of at least 0\")\n        row = self._rows.setdefault(channel, [0, 0, 0])\n        row[0 if ok else 1] += 1\n        row[2] += ms\n\n    def stats(self):\n        out = {}\n        for channel in sorted(self._rows):\n            ok, failed, total_ms = self._rows[channel]\n            total = ok + failed\n            out[channel] = {\n                \"ok\": ok,\n                \"failed\": failed,\n                \"rate\": (ok * 200 + total) // (2 * total),\n                \"avg_ms\": (total_ms * 2 + total) // (2 * total),\n            }\n        return out\n\n    def worst(self):\n        stats = self.stats()\n        if not stats:\n            return None\n        return min(stats, key=lambda c: (stats[c][\"rate\"], -stats[c][\"failed\"], c))\n\n    def lines(self):\n        return [f\"{c}: {s['ok']} ok, {s['failed']} failed, {s['rate']}%, avg {s['avg_ms']} ms\" for c, s in self.stats().items()]\n",
+  "explanation": "An aggregate that feeds a decision (\"which channel do we fix first?\") must be reproducible, so every rule is spelled out: percentages and averages are rounded half up with integer arithmetic (the formula `(x * 2 + n) // (2 * n)` is `x / n` rounded half up), and `worst()` has a total order, `(rate, -failed, name)`, so two channels with the same rate never produce a different answer on another run.\n\n`stats()` builds a fresh dict each call, so a caller who changes the result (the test does) cannot change the log. Keeping the raw counters (`ok`, `failed`, `total_ms`) and computing the rates when asked means nothing is rounded twice."
+}

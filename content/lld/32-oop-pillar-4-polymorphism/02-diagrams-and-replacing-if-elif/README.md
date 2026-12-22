@@ -2,6 +2,9 @@
 
 # 32.2 · Visual Diagrams & Replacing if/elif Ladders
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 32.2 · 20 minutes** · Prerequisites: [32.1 · Concepts & Side-by-Side Polymorphic Code](../01-polymorphism-concepts-and-code/README.md).
+
 > [!sixty]
 > 1. A ladder that switches on a type name must be edited for every new case.
 > 2. Replace it with **classes** that each answer the same method, or with a **table** mapping a key to a rule.
@@ -9,7 +12,21 @@
 > 4. Always decide what happens for an unknown key; make it a clear error.
 > 5. A UML class diagram shows the shared method on the parent and each override in a child.
 
----
+## Roadmap
+
+The most common real use of polymorphism is deleting a ladder. If you edit the same `if/elif` every time a new case appears, the case belongs in a **class** or a **table row**. This lecture shows both replacements and the UML picture that goes with them.
+
+After this lecture you will be able to:
+
+- recognise a ladder that switches on a type name
+- replace it with classes that share one method
+- replace it with a table that maps a key to a rule
+- decide what an unknown key should do
+- draw the shared method on the parent and the overrides on the children
+
+> [!key] **A new case should be one new entry, not an edit to a branch.** Whether the entry is a class or a table row, an unknown key must fail loudly.
+
+> [!tip] **Try it:** Run the puzzle above, then add a new discount kind by adding one table entry only.
 
 ## A puzzle: a discount ladder versus a table
 
@@ -65,6 +82,7 @@ unknown: 'vip'
 Both the ladder and the class give `50.0` for a student. The table holds `{student: 50.0, senior: 70.0}` for a base of 100. Adding `member` is one new entry (`90.0`), with no new `elif`. An unknown key `vip` raises `KeyError` immediately (`unknown: 'vip'`), which is better than silently returning the base price.
 
 </details>
+
 
 ## 5. Visual diagrams
 
@@ -131,7 +149,6 @@ sequenceDiagram
   O-->>M: "Woof"
 ```
 
----
 
 ## 6. Replacing an `if/elif` ladder
 
@@ -334,14 +351,16 @@ Walk through it step by step:
 
 **Extension point.** Interviewer says "add Black Friday." One new `Discount` subclass, and `checkout` is untouched. The only place that may change is the single spot that maps a name or rule to a class (a dict or factory). Keep that mapping in one place, or the ladder just moves.
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Polymorphism: Replace an isinstance Ladder With a Registry](/practice/code/polymorphism-describer-dispatch-by-type/):** each type brings its handler; the MRO gives the order.
+- **[Polymorphism: An Order Whose States Are Objects](/practice/code/polymorphism-order-states-as-objects/):** no status string, no ladder: each state knows its next state.
+- **[Polymorphism: Draw the Class Diagram From the Classes](/practice/code/polymorphism-class-diagram-from-classes/):** generate Mermaid from real classes so the picture cannot drift.
+
+More practice on the same ideas:
 
 - **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** replace a ladder with strategy objects.
 - **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** a table of rules.
@@ -350,6 +369,44 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 4: diagrams and replacing if/elif](/practice/quiz/oop-polymorphism-replacing-if-elif/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [32.3 · Pitfalls, Anti-Patterns & Spoken Answer](../03-pitfalls-and-spoken-answer/README.md)
+> "A ladder that switches on a type name must be edited for every new case, and it is easy to forget one. I replace it either with classes that each implement the same method, or with a table that maps a key to a rule. Adding a case is then adding one entry. I always decide what an unknown key does and make it a clear error instead of a silent default. On a diagram the shared method sits on the parent and each override on a child."
+
+## One-page cheat sheet
+
+```text
+LADDER      if kind == "a" ... elif kind == "b" ... edit per new case
+CLASSES     one class per case, all answer the same method
+TABLE       {key: rule}; adding a case = adding an entry
+UNKNOWN     raise a clear error, never fall through to a default
+DIAGRAM     parent holds the method; each child overrides it
+CHOOSE      behaviour + state -> classes; one small rule -> table or function
+MERMAID     Parent <|-- Child draws the inheritance arrow
+```
+
+## Check yourself
+
+> [!check]
+> - I can recognise a ladder that switches on a type name
+> - I can replace it with classes that share one method
+> - I can replace it with a table that maps a key to a rule
+> - I can decide what an unknown key should do
+> - I can draw the shared method on the parent and the overrides on the children
+
+## Go deeper on the site
+
+- [32.1 · Concepts & Side-by-Side Polymorphic Code](../01-polymorphism-concepts-and-code/README.md): the previous lecture
+- [32.3 · Pitfalls, Anti-Patterns & Spoken Answer](../03-pitfalls-and-spoken-answer/README.md): the next lecture
+- [Track 32 overview](../README.md)
+
+## Further reading
+
+- [Python docs: `functools.singledispatch`](https://docs.python.org/3/library/functools.html#functools.singledispatch)
+- [Mermaid class diagrams](https://mermaid.js.org/syntax/classDiagram.html)
+- [Microsoft Learn: Polymorphism in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/polymorphism)
+- [Python docs: `abc`, Abstract Base Classes](https://docs.python.org/3/library/abc.html)
+
+## Next
+
+**[32.3 · Pitfalls, Anti-Patterns & Spoken Answer](../03-pitfalls-and-spoken-answer/README.md)**: the pitfalls that break dispatch, and the spoken answer.

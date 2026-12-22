@@ -1,0 +1,46 @@
+{
+  "title": "UML: Draw a Class Box in Text",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/33-uml-class-diagram-relationships/01-class-boxes-and-objects/README.md",
+  "description": "Write a function that turns a class name, its attributes and its methods into the three-compartment class box, drawn with plain characters.",
+  "related": [
+    {
+      "slug": "uml-class-and-objects",
+      "why": "The same box drawn in Mermaid."
+    },
+    {
+      "slug": "uml-realization-printable",
+      "why": "Another box to draw."
+    }
+  ],
+  "statement": "Write `render_box(name, attributes=(), methods=())` that returns a class box as text.\n\nInputs:\n\n- `name`: a valid Python identifier (`str.isidentifier()`); a non-string raises `TypeError`, a non-identifier `ValueError`.\n- `attributes` and `methods`: a list or tuple of strings (else `TypeError`; a non-string inside raises `TypeError`). After `strip()` each member must be non-empty and start with one of the visibility marks `+`, `-`, `#`, `~`, else `ValueError`.\n\nOutput (lines joined with `\"\\n\"`, no trailing newline). Let `w` be the length of the longest text among the name and all members. Each text line is `\"| \"`, the text padded to width `w`, and `\" |\"`; each border is `\"+\"`, `w + 2` dashes, `\"+\"`. The name is **centred**: the extra space (when `w - len(name)` is odd) goes on the **right**. Members are left-aligned. A compartment with no members shows one empty text line. Order: border, name, border, attributes, border, methods, border.\n\n**Examples**\n\n```python\nprint(render_box(\"A\", [\"+x\"], [\"+f()\"]))\n# +------+\n# |  A   |\n# +------+\n# | +x   |\n# +------+\n# | +f() |\n# +------+\n```",
+  "starter": "def render_box(name, attributes=(), methods=()):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert render_box(\"A\", [\"+x\"], [\"+f()\"]) == \"\\n\".join([\"+------+\", \"|  A   |\", \"+------+\", \"| +x   |\", \"+------+\", \"| +f() |\", \"+------+\"])",
+    "assert render_box(\"Account\", [\"-balance: int\"], [\"+deposit(n: int)\", \"+close()\"]) == \"\\n\".join([\n    \"+------------------+\",\n    \"|     Account      |\",\n    \"+------------------+\",\n    \"| -balance: int    |\",\n    \"+------------------+\",\n    \"| +deposit(n: int) |\",\n    \"| +close()         |\",\n    \"+------------------+\"])",
+    "assert render_box(\"Cat\") == \"\\n\".join([\"+-----+\", \"| Cat |\", \"+-----+\", \"|     |\", \"+-----+\", \"|     |\", \"+-----+\"])",
+    "assert render_box(\"Ab\", [], [\"+go()\"]) == \"\\n\".join([\"+-------+\", \"|  Ab   |\", \"+-------+\", \"|       |\", \"+-------+\", \"| +go() |\", \"+-------+\"])",
+    "assert render_box(\"Ab\", [\"+x\"], ()) == \"\\n\".join([\"+----+\", \"| Ab |\", \"+----+\", \"| +x |\", \"+----+\", \"|    |\", \"+----+\"])",
+    "assert render_box(\"Abc\", [\"+x\"]).split(\"\\n\")[1] == \"| Abc |\"",
+    "assert render_box(\"Ab\", [\"+longer\"]).split(\"\\n\")[1] == \"|   Ab    |\"",
+    "assert render_box(\"Abcd\", [\"+x\"]).split(\"\\n\")[1] == \"| Abcd |\"",
+    "assert render_box(\"N\", [\"+abcd\"]).split(\"\\n\")[1] == \"|   N   |\"",
+    "assert render_box(\"N\", [\"+abc\"]).split(\"\\n\")[1] == \"|  N   |\"",
+    "assert render_box(\"Box\", [\"  -padded  \", \"#p\"], [\"~q\"]).split(\"\\n\")[3:5] == [\"| -padded |\", \"| #p      |\"]",
+    "t = render_box(\"T\", (\"+a\",), (\"+b\", \"+c\"))",
+    "assert t.split(\"\\n\")[3] == \"| +a |\" and t.split(\"\\n\")[5:7] == [\"| +b |\", \"| +c |\"] and t.count(\"\\n\") == 7 and not t.endswith(\"\\n\")",
+    "widest = render_box(\"Wide\", [\"+x\"], [\"+a_much_longer_method()\"])",
+    "assert {len(line) for line in widest.split(\"\\n\")} == {len(\"| +a_much_longer_method() |\")}",
+    "for mark in \"+-#~\":\n    assert render_box(\"A\", [mark + \"x\"]).count(mark + \"x\") == 1 and render_box(\"A\", [mark]).count(\"| \" + mark + \" |\") == 1\nfor bad in (\"x\", \"\", \"  \", \"public x\", \"*x\", \"x+\"):\n    assert raises(ValueError, render_box, \"A\", [bad]), bad\n    assert raises(ValueError, render_box, \"A\", (), [bad]), bad\nfor bad in (\"\", \"two words\", \"1abc\", \"a-b\", \" A\"):\n    assert raises(ValueError, render_box, bad), bad\nfor bad in (5, None, [\"A\"], b\"A\"):\n    assert raises(TypeError, render_box, bad), bad\nfor bad in (\"+x\", 5, None, {\"+x\"}):\n    assert raises(TypeError, render_box, \"A\", bad), bad\n    assert raises(TypeError, render_box, \"A\", (), bad), bad",
+    "assert raises(TypeError, render_box, \"A\", [5]) and raises(TypeError, render_box, \"A\", [None]) and raises(TypeError, render_box, \"A\", (), [b\"+x\"])"
+  ],
+  "hints": [
+    "Validate and strip every member first, then compute one `width` for the name and all members.",
+    "Write a small `line(text)` helper that draws `\"| \" + text.ljust(width) + \" |\"`.",
+    "Centre by hand: `left = (width - len(name)) // 2`, the rest of the padding goes on the right."
+  ],
+  "solution": "def render_box(name, attributes=(), methods=()):\n    if not isinstance(name, str):\n        raise TypeError(\"name must be a string\")\n    if not name.isidentifier():\n        raise ValueError(\"name must be an identifier\")\n\n    def clean(members):\n        if not isinstance(members, (list, tuple)):\n            raise TypeError(\"members must be a list or tuple\")\n        out = []\n        for member in members:\n            if not isinstance(member, str):\n                raise TypeError(\"every member must be a string\")\n            member = member.strip()\n            if not member or member[0] not in \"+-#~\":\n                raise ValueError(\"a member must start with + - # or ~\")\n            out.append(member)\n        return out\n\n    attributes, methods = clean(attributes), clean(methods)\n    width = max([len(name)] + [len(m) for m in attributes + methods])\n    border = \"+\" + \"-\" * (width + 2) + \"+\"\n    left = (width - len(name)) // 2\n    title = \" \" * left + name + \" \" * (width - len(name) - left)\n\n    def line(text):\n        return \"| \" + text.ljust(width) + \" |\"\n\n    lines = [border, line(title), border]\n    lines += [line(m) for m in attributes] or [line(\"\")]\n    lines.append(border)\n    lines += [line(m) for m in methods] or [line(\"\")]\n    lines.append(border)\n    return \"\\n\".join(lines)\n",
+  "explanation": "A class box is just three compartments, so the function is three small steps: validate the members, work out one width for the whole box, and draw. Every line must be the **same length**, which is why the width comes from the longest text of any compartment, and why an empty compartment still draws one blank line.\n\nCentring is the only fiddly part: `left = (width - len(name)) // 2` puts the odd extra space on the right, which is what the examples and tests rely on (do not use `str.center`, whose rule is different). Notice that `\"+ \"`, a visibility mark with nothing after it, is accepted as a member: only the mark is checked, as the lecture says a box shows structure and not every rule of the notation."
+}

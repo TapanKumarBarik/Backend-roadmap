@@ -1,0 +1,53 @@
+{
+  "title": "UML: Draw an Object Box From a Live Instance",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/33-uml-class-diagram-relationships/01-class-boxes-and-objects/README.md",
+  "description": "Write a function that reads a real object and prints its object box: name : Class, then one line of values per attribute.",
+  "related": [
+    {
+      "slug": "uml-class-and-objects",
+      "why": "The class box next to the object box."
+    },
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "What belongs to the object and what to the class."
+    }
+  ],
+  "statement": "A class diagram shows **types**; an object diagram shows **values**. Write `object_box(var, obj)` that returns the text of an object box for a live instance.\n\n- `var` must be an identifier (`str.isidentifier()`), else `ValueError` (a non-string raises `TypeError`). `obj` must be an instance with its own attributes: an object without `__dict__`, or a class, raises `ValueError`.\n- The first line is `\"<var> : <ClassName>\"`.\n- Then one line per instance attribute (the instance's own `__dict__`, **not** class attributes): `\"+<name> = <value>\"` for a public name. A name that starts with `_` is private and shown as `\"-<name without its leading underscores> = <value>\"`.\n- Public attributes come first, sorted by name; then private ones, sorted by their **shown** name.\n- `<value>` is `repr(value)`; if that is longer than 30 characters, keep its first 27 characters and add `...`.\n- Lines are joined with `\"\\n\"`, no trailing newline.\n\n**Examples**\n\n```python\nclass Account:\n    bank = \"Acme\"\n    def __init__(self, owner, balance):\n        self.owner, self._balance = owner, balance\nprint(object_box(\"acct1\", Account(\"ann\", 10)))\n# acct1 : Account\n# +owner = 'ann'\n# -balance = 10\n```",
+  "starter": "def object_box(var, obj):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Account:\n    bank = \"Acme\"\n    def __init__(self, owner, balance):\n        self.owner, self._balance = owner, balance",
+    "assert object_box(\"acct1\", Account(\"ann\", 10)) == \"acct1 : Account\\n+owner = 'ann'\\n-balance = 10\"",
+    "assert \"bank\" not in object_box(\"a\", Account(\"x\", 1))",
+    "class Empty:\n    pass",
+    "assert object_box(\"e\", Empty()) == \"e : Empty\"",
+    "class Mixed:\n    def __init__(self):\n        self.zeta = 1\n        self.alpha = 2\n        self._mid = 3\n        self.__dunder = 4\n        self._b = 5\n        self.beta = 6",
+    "assert object_box(\"m\", Mixed()) == \"m : Mixed\\n+alpha = 2\\n+beta = 6\\n+zeta = 1\\n-Mixed__dunder = 4\\n-b = 5\\n-mid = 3\"",
+    "class Values:\n    def __init__(self):\n        self.text = \"hi\"\n        self.items = [1, 2]\n        self.nothing = None\n        self.flag = True\n        self.number = 2.5",
+    "assert object_box(\"v\", Values()) == \"v : Values\\n+flag = True\\n+items = [1, 2]\\n+nothing = None\\n+number = 2.5\\n+text = 'hi'\"",
+    "class Priv:\n    def __init__(self):\n        setattr(self, \"__z\", 1)\n        self._b = 2\n        self.c = 3",
+    "assert object_box(\"p\", Priv()) == \"p : Priv\\n+c = 3\\n-b = 2\\n-z = 1\"",
+    "class Long:\n    def __init__(self):\n        self.a = \"x\" * 40\n        self.b = \"y\" * 28\n        self.c = \"z\" * 27\n        self.d = list(range(30))\nlines = object_box(\"l\", Long()).split(\"\\n\")",
+    "assert lines[1] == \"+a = \" + repr(\"x\" * 40)[:27] + \"...\" and len(lines[1]) == 5 + 30",
+    "assert lines[2] == \"+b = \" + repr(\"y\" * 28) and lines[3] == \"+c = \" + repr(\"z\" * 27)",
+    "assert repr(\"y\" * 28) == \"'\" + \"y\" * 28 + \"'\" and len(repr(\"y\" * 28)) == 30",
+    "assert lines[4] == \"+d = \" + repr(list(range(30)))[:27] + \"...\"",
+    "class Exact:\n    def __init__(self):\n        self.s = \"q\" * 28\n        self.t = \"q\" * 29\nexact = object_box(\"x\", Exact()).split(\"\\n\")",
+    "assert exact[1] == \"+s = '\" + \"q\" * 28 + \"'\" and exact[2] == \"+t = '\" + \"q\" * 26 + \"...\" and len(repr(\"q\" * 28)) == 30 and len(repr(\"q\" * 29)) == 31",
+    "a, b = Account(\"ann\", 1), Account(\"bob\", 2)\nb.nickname = \"bobby\"",
+    "assert object_box(\"a\", a) == \"a : Account\\n+owner = 'ann'\\n-balance = 1\" and \"nickname\" in object_box(\"b\", b)",
+    "assert object_box(\"p\", Account(\"ann\", 10)).startswith(\"p : Account\") and object_box(\"_x1\", Empty()) == \"_x1 : Empty\"",
+    "class Sub(Account):\n    pass",
+    "assert object_box(\"s\", Sub(\"z\", 0)) == \"s : Sub\\n+owner = 'z'\\n-balance = 0\"",
+    "for bad in (\"\", \"two words\", \"1abc\", \"a-b\", \" a\"):\n    assert raises(ValueError, object_box, bad, Empty()), bad\nfor bad in (5, None, [\"a\"]):\n    assert raises(TypeError, object_box, bad, Empty()), bad\nfor bad in (5, \"text\", None, [1], (1, 2), 2.5, True):\n    assert raises(ValueError, object_box, \"o\", bad), bad",
+    "assert raises(ValueError, object_box, \"o\", Account) and raises(ValueError, object_box, \"o\", Empty) and raises(ValueError, object_box, \"o\", len)"
+  ],
+  "hints": [
+    "Use `vars(obj)`: it holds the instance attributes only.",
+    "Split names into public and private, strip the leading underscores of the private ones, then sort each group.",
+    "Cut `repr(value)` after 27 characters and add `...` only when it is longer than 30."
+  ],
+  "solution": "def object_box(var, obj):\n    if not isinstance(var, str):\n        raise TypeError(\"var must be a string\")\n    if not var.isidentifier():\n        raise ValueError(\"var must be an identifier\")\n    if isinstance(obj, type) or not hasattr(obj, \"__dict__\") or not isinstance(vars(obj), dict):\n        raise ValueError(\"obj must be an instance with attributes\")\n\n    def short(value):\n        text = repr(value)\n        return text if len(text) <= 30 else text[:27] + \"...\"\n\n    public = sorted((name, value) for name, value in vars(obj).items() if not name.startswith(\"_\"))\n    private = sorted((name.lstrip(\"_\"), value) for name, value in vars(obj).items() if name.startswith(\"_\"))\n    lines = [f\"{var} : {type(obj).__name__}\"]\n    lines += [f\"+{name} = {short(value)}\" for name, value in public]\n    lines += [f\"-{name} = {short(value)}\" for name, value in private]\n    return \"\\n\".join(lines)\n",
+  "explanation": "An object box answers a different question from a class box: not \"what can an `Account` have?\" but \"what does *this* account hold right now?\". So the function reads `vars(obj)`, the instance's own dictionary, and never the class: `bank = \"Acme\"` is shared by every account and does not belong in any one object's box.\n\nSorting public and private names separately keeps the box stable (dictionary order is the order the attributes were assigned, which can differ between two objects of the same class). The 30-character cut is applied to `repr`, so a long string or list cannot make one line wider than the rest."
+}

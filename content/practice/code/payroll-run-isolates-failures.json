@@ -1,0 +1,48 @@
+{
+  "title": "Payroll: One Bad Employee Must Not Stop the Run",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/04-worked-payroll-and-interview-prep/README.md",
+  "description": "Write a payroll run that calls pay() on anything with a name and a pay method, records failures one by one, and still returns everyone who could be paid.",
+  "related": [
+    {
+      "slug": "notification-dispatcher",
+      "why": "The same shape: one call per object, failures collected."
+    },
+    {
+      "slug": "oop-employee-payroll",
+      "why": "The employee classes this run can be used with."
+    }
+  ],
+  "statement": "Write `run_payroll(staff)` for an iterable of objects that have a `name` and a `pay()` method. It never checks the **class** of an employee (duck typing), and it never lets one employee stop the run.\n\nFor each employee, in order:\n\n1. If `name` is missing or is not a non-empty string, record a failure `(\"<unnamed>\", \"TypeError: employee needs a name\")`.\n2. If that name was already seen **before in this run** (paid or failed), record `(name, \"ValueError: duplicate name\")` and do not call `pay()`.\n3. If there is no callable `pay`, record `(name, \"TypeError: no pay method\")`.\n4. Call `pay()`. If it raises, record `(name, \"<ErrorTypeName>: <message>\")`.\n5. If the result is not an `int` (a `bool` is not) or is negative, record `(name, \"ValueError: pay must be a non-negative int\")`.\n6. Otherwise the employee is paid `(name, amount)`.\n\nReturn a dict `{\"paid\": [...], \"failed\": [...], \"total\": n}`: `paid` sorted by name, `failed` in the order they were found, `total` the sum of the amounts paid. If `staff` is not iterable, raise `TypeError`.\n\n**Examples**\n\n```python\nclass E:\n    def __init__(self, name, amount): self.name, self.amount = name, amount\n    def pay(self): return self.amount\nrun_payroll([E(\"b\", 5), E(\"a\", 3)])   # {'paid': [('a', 3), ('b', 5)], 'failed': [], 'total': 8}\n```",
+  "starter": "def run_payroll(staff):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass E:\n    def __init__(self, name, amount):\n        self.name, self.amount = name, amount\n    def pay(self):\n        if isinstance(self.amount, Exception):\n            raise self.amount\n        return self.amount",
+    "assert run_payroll([E(\"b\", 5), E(\"a\", 3)]) == {\"paid\": [(\"a\", 3), (\"b\", 5)], \"failed\": [], \"total\": 8}",
+    "assert run_payroll([]) == {\"paid\": [], \"failed\": [], \"total\": 0}",
+    "r = run_payroll([E(\"a\", 3), E(\"bad\", ValueError(\"negative hours\")), E(\"c\", 4)])",
+    "assert r[\"paid\"] == [(\"a\", 3), (\"c\", 4)] and r[\"failed\"] == [(\"bad\", \"ValueError: negative hours\")] and r[\"total\"] == 7",
+    "r = run_payroll([E(\"x\", ZeroDivisionError(\"division by zero\")), E(\"y\", KeyError(\"k\"))])",
+    "assert r[\"failed\"] == [(\"x\", \"ZeroDivisionError: division by zero\"), (\"y\", \"KeyError: 'k'\")] and r[\"total\"] == 0 and r[\"paid\"] == []",
+    "r = run_payroll([E(\"a\", 1), E(\"a\", 2), E(\"b\", 3)])",
+    "assert r[\"paid\"] == [(\"a\", 1), (\"b\", 3)] and r[\"failed\"] == [(\"a\", \"ValueError: duplicate name\")] and r[\"total\"] == 4",
+    "r = run_payroll([E(\"a\", ValueError(\"x\")), E(\"a\", 5)])",
+    "assert r[\"failed\"] == [(\"a\", \"ValueError: x\"), (\"a\", \"ValueError: duplicate name\")] and r[\"paid\"] == [] and r[\"total\"] == 0",
+    "class Nameless:\n    def pay(self):\n        return 5\nclass NoPay:\n    name = \"nopay\"\nclass NotCallable:\n    name = \"nc\"\n    pay = 5\nr = run_payroll([Nameless(), NoPay(), NotCallable()])",
+    "assert r[\"failed\"] == [(\"<unnamed>\", \"TypeError: employee needs a name\"), (\"nopay\", \"TypeError: no pay method\"), (\"nc\", \"TypeError: no pay method\")] and r[\"total\"] == 0",
+    "for bad in (\"\", \"  \", 5, None):\n    assert run_payroll([E(bad, 1)])[\"failed\"] == [(\"<unnamed>\", \"TypeError: employee needs a name\")], bad\nfor amount in (-1, 1.5, True, \"5\", None, 2.0):\n    assert run_payroll([E(\"z\", amount)])[\"failed\"] == [(\"z\", \"ValueError: pay must be a non-negative int\")], amount",
+    "assert run_payroll([E(\"z\", 0)]) == {\"paid\": [(\"z\", 0)], \"failed\": [], \"total\": 0}",
+    "assert run_payroll(e for e in [E(\"g\", 2), E(\"f\", 1)]) == {\"paid\": [(\"f\", 1), (\"g\", 2)], \"failed\": [], \"total\": 3}",
+    "assert run_payroll((E(\"t\", 9),))[\"paid\"] == [(\"t\", 9)]",
+    "r = run_payroll([E(\"d\", 1), E(\"A\", 2), E(\"c\", 3)])",
+    "assert r[\"paid\"] == [(\"A\", 2), (\"c\", 3), (\"d\", 1)]",
+    "assert raises(TypeError, run_payroll, 5) and raises(TypeError, run_payroll, None)"
+  ],
+  "hints": [
+    "Wrap only the call `pay()` in `try/except Exception`.",
+    "Add the name to a `seen` set before you look at `pay`, so later duplicates are caught either way.",
+    "Use `type(amount) is not int` so `True` is not accepted as an amount."
+  ],
+  "solution": "def run_payroll(staff):\n    paid, failed, seen = [], [], set()\n    for employee in staff:\n        name = getattr(employee, \"name\", None)\n        if type(name) is not str or not name.strip():\n            failed.append((\"<unnamed>\", \"TypeError: employee needs a name\"))\n            continue\n        if name in seen:\n            failed.append((name, \"ValueError: duplicate name\"))\n            continue\n        seen.add(name)\n        pay = getattr(employee, \"pay\", None)\n        if not callable(pay):\n            failed.append((name, \"TypeError: no pay method\"))\n            continue\n        try:\n            amount = pay()\n        except Exception as error:\n            failed.append((name, f\"{type(error).__name__}: {error}\"))\n            continue\n        if type(amount) is not int or amount < 0:\n            failed.append((name, \"ValueError: pay must be a non-negative int\"))\n            continue\n        paid.append((name, amount))\n    paid.sort()\n    return {\"paid\": paid, \"failed\": failed, \"total\": sum(amount for _, amount in paid)}\n",
+  "explanation": "The run asks only \"do you have a name and a `pay`?\", which is the polymorphism the pillar is about: new employee types need no change here. The `try` sits around the single call that can fail, so one bad employee is a line in `failed` and the loop moves on.\n\nTwo choices are easy to get wrong. A name is added to `seen` before `pay()` is called, so a duplicate is reported even if the first one failed, and `paid.sort()` sorts by name only because names are unique within a run (a tie cannot happen)."
+}

@@ -1,0 +1,48 @@
+{
+  "title": "Polymorphism: Draw the Class Diagram From the Classes",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/32-oop-pillar-4-polymorphism/02-diagrams-and-replacing-if-elif/README.md",
+  "description": "Write a generator that reads real classes and prints a Mermaid classDiagram: public methods per class, abstract and static markers, and an inheritance arrow for each parent.",
+  "related": [
+    {
+      "slug": "uml-inheritance-vehicles",
+      "why": "The inheritance arrow you are generating."
+    },
+    {
+      "slug": "uml-class-and-objects",
+      "why": "The class box you are generating."
+    }
+  ],
+  "statement": "Write `class_diagram(*classes)` that returns the text of a Mermaid class diagram for the given classes.\n\nFormat (two spaces before `class` and before an arrow, four before a member; lines joined by `\"\\n\"`, no trailing newline):\n\n1. The first line is `classDiagram`.\n2. For each class, **in the order given**: if it defines public methods, a block `  class Name {`, one line `    +method()` per method **sorted by name**, then `  }`. A class with no public methods is just `  class Name`.\n3. Then one line `  Parent <|-- Child` for every class in `classes` and each of its **direct** bases (`__bases__`, in order) that is also in `classes`.\n\nA **public method** is a name not starting with `_` that the class defines **itself** (`vars(cls)`) as a function, `staticmethod` or `classmethod`. Properties and plain data are ignored. Add the suffix `$` for a `staticmethod` or `classmethod`, and then `*` if the method is abstract (`__isabstractmethod__` is true on the raw attribute), so an abstract static method prints `+name()$*`.\n\nErrors: no classes: `ValueError`; a non-class: `TypeError`; the same class twice: `ValueError`.\n\n**Examples**\n\n```python\nclass Shape:\n    def area(self): ...\nclass Circle(Shape):\n    def area(self): ...\nclass_diagram(Shape, Circle)\n# classDiagram\n#   class Shape {\n#     +area()\n#   }\n#   class Circle {\n#     +area()\n#   }\n#   Shape <|-- Circle\n```",
+  "starter": "def class_diagram(*classes):\n    ...\n",
+  "tests": [
+    "import abc\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Shape:\n    def area(self): ...\nclass Circle(Shape):\n    def area(self): ...\n    def radius(self): ...",
+    "assert class_diagram(Shape, Circle) == \"classDiagram\\n  class Shape {\\n    +area()\\n  }\\n  class Circle {\\n    +area()\\n    +radius()\\n  }\\n  Shape <|-- Circle\"",
+    "assert class_diagram(Shape) == \"classDiagram\\n  class Shape {\\n    +area()\\n  }\"",
+    "assert class_diagram(Circle) == \"classDiagram\\n  class Circle {\\n    +area()\\n    +radius()\\n  }\"",
+    "assert class_diagram(Circle, Shape).split(\"\\n\")[1] == \"  class Circle {\" and class_diagram(Circle, Shape).endswith(\"  Shape <|-- Circle\")",
+    "class Empty:\n    pass\nclass Kid(Empty):\n    _private = 1\n    x = 5\n    def _hidden(self): ...\n    def __dunder__(self): ...\n    @property\n    def size(self): return 1",
+    "assert class_diagram(Empty, Kid) == \"classDiagram\\n  class Empty\\n  class Kid\\n  Empty <|-- Kid\"",
+    "class Tools:\n    def zeta(self): ...\n    def alpha(self): ...\n    @staticmethod\n    def make(): ...\n    @classmethod\n    def build(cls): ...",
+    "assert class_diagram(Tools) == \"classDiagram\\n  class Tools {\\n    +alpha()\\n    +build()$\\n    +make()$\\n    +zeta()\\n  }\"",
+    "class Base(abc.ABC):\n    @abc.abstractmethod\n    def run(self): ...\n    @staticmethod\n    @abc.abstractmethod\n    def parse(): ...\n    def done(self): ...\nclass Impl(Base):\n    def run(self): ...\n    @staticmethod\n    def parse(): ...",
+    "assert class_diagram(Base, Impl) == \"classDiagram\\n  class Base {\\n    +done()\\n    +parse()$*\\n    +run()*\\n  }\\n  class Impl {\\n    +parse()$\\n    +run()\\n  }\\n  Base <|-- Impl\"",
+    "class A: ...\nclass B(A): ...\nclass C(A): ...\nclass D(B, C): ...",
+    "assert class_diagram(A, B, C, D) == \"classDiagram\\n  class A\\n  class B\\n  class C\\n  class D\\n  A <|-- B\\n  A <|-- C\\n  B <|-- D\\n  C <|-- D\"",
+    "assert class_diagram(D, B, A) == \"classDiagram\\n  class D\\n  class B\\n  class A\\n  B <|-- D\\n  A <|-- B\"",
+    "assert class_diagram(A, D) == \"classDiagram\\n  class A\\n  class D\"",
+    "class Mixed(Circle, Tools): ...",
+    "assert class_diagram(Tools, Circle, Mixed).splitlines()[-2:] == [\"  Circle <|-- Mixed\", \"  Tools <|-- Mixed\"]",
+    "assert class_diagram(Mixed, Tools, Circle).splitlines()[-2:] == [\"  Circle <|-- Mixed\", \"  Tools <|-- Mixed\"]",
+    "assert raises(ValueError, class_diagram) and raises(ValueError, class_diagram, Shape, Shape)",
+    "assert raises(TypeError, class_diagram, Shape(), Circle) and raises(TypeError, class_diagram, \"Shape\") and raises(TypeError, class_diagram, None)"
+  ],
+  "hints": [
+    "Use `vars(cls)` and skip names that start with `_`; sort the names.",
+    "Unwrap `staticmethod` and `classmethod` with `__func__` before checking `callable`, but read `__isabstractmethod__` from the raw attribute.",
+    "Print all the class boxes first, then loop again for the arrows using `cls.__bases__`."
+  ],
+  "solution": "def class_diagram(*classes):\n    if not classes:\n        raise ValueError(\"give at least one class\")\n    for cls in classes:\n        if not isinstance(cls, type):\n            raise TypeError(\"class_diagram needs classes\")\n    if len(set(classes)) != len(classes):\n        raise ValueError(\"each class once\")\n\n    def members(cls):\n        lines = []\n        for name in sorted(vars(cls)):\n            if name.startswith(\"_\"):\n                continue\n            raw = vars(cls)[name]\n            is_static = isinstance(raw, (staticmethod, classmethod))\n            target = raw.__func__ if is_static else raw\n            if not callable(target):\n                continue\n            suffix = (\"$\" if is_static else \"\") + (\"*\" if getattr(raw, \"__isabstractmethod__\", False) else \"\")\n            lines.append(f\"    +{name}(){suffix}\")\n        return lines\n\n    out = [\"classDiagram\"]\n    for cls in classes:\n        body = members(cls)\n        if body:\n            out.append(f\"  class {cls.__name__} {{\")\n            out.extend(body)\n            out.append(\"  }\")\n        else:\n            out.append(f\"  class {cls.__name__}\")\n    for cls in classes:\n        for base in cls.__bases__:\n            if base in classes:\n                out.append(f\"  {base.__name__} <|-- {cls.__name__}\")\n    return \"\\n\".join(out)\n",
+  "explanation": "A class diagram is a view of structure you already have, so it can be generated and cannot drift from the code. Each box is `vars(cls)`: the methods **the class defines itself**, which is how an override appears in the child's box and an inherited method does not. Each arrow is one entry of `__bases__` that is part of the diagram, which keeps unrelated parents (`object`, or classes you did not pass) out of the picture.\n\nThe two suffixes are Mermaid's own: `$` marks a static or class method and `*` an abstract one. `abc.abstractmethod` sets `__isabstractmethod__` on the function, and the `staticmethod` wrapper forwards it, so reading it from the raw attribute works for both."
+}

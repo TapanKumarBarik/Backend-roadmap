@@ -1,0 +1,56 @@
+{
+  "title": "Inheritance: A Counting Set Built by Composition",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/03-lsp-fragile-base-and-composition/README.md",
+  "description": "Count every item offered to a set without subclassing it, so add and add_all can never be counted twice, and expose only the methods you choose.",
+  "related": [
+    {
+      "slug": "oop-multilevel-inheritance",
+      "why": "What inheritance chains look like when they are safe."
+    },
+    {
+      "slug": "lld-address-book",
+      "why": "Another small container class that hides its storage."
+    }
+  ],
+  "statement": "Subclassing `set` and overriding `add` to count items is fragile: `update` does not call `add`, so the count depends on how the parent works inside. Build `CountingSet` by **composition** instead: hold a container, do not inherit from `set`.\n\n- `add(item)`: add the item; return `True` if it was new, `False` if it was already there. Counts one offer.\n- `add_all(items)`: add every item of an iterable; return how many were **new**. Counts one offer per item. If any item is unhashable (`TypeError`), **nothing** is added or counted (all or nothing). A non-iterable raises `TypeError`.\n- `discard(item)`: remove if present, no error if absent; returns `None`.\n- `offered`: an attribute with the number of items offered to `add` and `add_all` so far (duplicates included, failures not).\n- `item in s`, `len(s)` and `iter(s)` work; iteration is in **insertion order**.\n- `repr(s)` is `CountingSet([1, 2])` with the items in insertion order.\n- It must **not** be a `set`, and must not offer `pop`, `clear`, `update` or `remove`.\n\n**Examples**\n\n```python\ns = CountingSet()\ns.add(1); s.add_all([1, 2, 2])\n(s.offered, len(s))     # (4, 2)\n```",
+  "starter": "class CountingSet:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = CountingSet()",
+    "assert s.offered == 0 and len(s) == 0 and list(s) == []",
+    "assert s.add(1) is True and s.add(1) is False and s.add(2) is True",
+    "assert s.offered == 3 and len(s) == 2",
+    "assert s.add_all([2, 3, 3, 4]) == 2",
+    "assert s.offered == 7 and len(s) == 4 and list(s) == [1, 2, 3, 4]",
+    "assert 3 in s and 9 not in s",
+    "assert s.discard(3) is None and 3 not in s and len(s) == 3",
+    "assert s.discard(99) is None and len(s) == 3",
+    "assert s.offered == 7",
+    "assert repr(s) == \"CountingSet([1, 2, 4])\"",
+    "assert repr(CountingSet()) == \"CountingSet([])\"",
+    "t = CountingSet()",
+    "assert t.add_all(\"abca\") == 3 and t.offered == 4 and list(t) == [\"a\", \"b\", \"c\"]",
+    "assert t.add_all(iter([])) == 0 and t.add_all([]) == 0 and t.offered == 4",
+    "u = CountingSet()\nu.add(1)",
+    "assert raises(TypeError, u.add_all, [2, [3], 4])",
+    "assert len(u) == 1 and u.offered == 1 and 2 not in u",
+    "assert raises(TypeError, u.add, [1]) and u.offered == 1 and len(u) == 1",
+    "assert raises(TypeError, u.add_all, 5) and u.offered == 1",
+    "assert u.add_all(x for x in (7, 8, 7)) == 2 and u.offered == 4",
+    "assert not isinstance(u, set)",
+    "for name in (\"pop\", \"clear\", \"update\", \"remove\", \"union\", \"copy\"):\n    assert not hasattr(u, name), name\no = CountingSet()\no.add_all([3, 1])\no.add(2)",
+    "assert list(o) == [3, 1, 2] and repr(o) == \"CountingSet([3, 1, 2])\"",
+    "a, b = CountingSet(), CountingSet()\na.add(1)",
+    "assert b.offered == 0 and len(b) == 0 and 1 not in b",
+    "assert a.add(None) is True and None in a and a.add(None) is False",
+    "assert a.add(1.0) is False and a.add(True) is False and len(a) == 2"
+  ],
+  "hints": [
+    "Keep a dict inside (keys keep insertion order) and do not inherit from `set`.",
+    "In `add_all`, turn the iterable into a list and call `hash(item)` on every item before changing anything.",
+    "Only count an offer after it is accepted: a `TypeError` must leave `offered` as it was."
+  ],
+  "solution": "class CountingSet:\n    def __init__(self):\n        self._items = {}\n        self.offered = 0\n\n    def add(self, item):\n        hash(item)\n        self.offered += 1\n        if item in self._items:\n            return False\n        self._items[item] = None\n        return True\n\n    def add_all(self, items):\n        batch = list(items)\n        for item in batch:\n            hash(item)\n        self.offered += len(batch)\n        new = 0\n        for item in batch:\n            if item not in self._items:\n                self._items[item] = None\n                new += 1\n        return new\n\n    def discard(self, item):\n        self._items.pop(item, None)\n\n    def __contains__(self, item):\n        return item in self._items\n\n    def __len__(self):\n        return len(self._items)\n\n    def __iter__(self):\n        return iter(list(self._items))\n\n    def __repr__(self):\n        return f\"CountingSet({list(self._items)!r})\"\n",
+  "explanation": "A `set` subclass that counts in `add` quietly depends on whether `update`, `|=` or the constructor call `add`. They do not, so the count is wrong in ways that change between Python versions: that is the fragile base class. Holding a dict inside and writing the three methods yourself removes the question, because there is exactly one path in.\n\nComposition also makes the interface *smaller*: there is no `pop`, `clear` or `union` to keep consistent with `offered`. `add_all` hashes everything first so a bad item cannot leave a half-done update behind, which is the all-or-nothing rule in the statement."
+}

@@ -2,6 +2,9 @@
 
 # 33.1 · Class Boxes & Class vs. Object
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 33.1 · 20 minutes** · Prerequisites: [32.4 · Practice, Notification Hub & Interview Q&A](../../32-oop-pillar-4-polymorphism/04-practice-notification-hub-and-interview/README.md).
+
 > [!sixty]
 > 1. A class box has three parts: **name**, **attributes**, **methods**.
 > 2. Visibility marks: `+` public, `-` private, `#` protected; a class attribute is underlined.
@@ -9,7 +12,21 @@
 > 4. Many objects share one class; each has its own attribute values.
 > 5. A diagram shows structure, not every line of code.
 
----
+## Roadmap
+
+A UML class diagram is a map of the classes in a design and how they connect. Before the lines, you need the box: **name, attributes, methods**, with a mark for visibility. You also need the difference between a class (the blueprint) and an object (one instance with real values).
+
+After this lecture you will be able to:
+
+- read the three compartments of a class box
+- use `+`, `-` and `#` for visibility
+- draw an object as `name : Class` with values
+- say what is shared by a class and what is per object
+- explain why a diagram shows structure, not every line of code
+
+> [!key] **A class diagram shows types; an object diagram shows values.** Never put `title = Dune` in a class box or `String` in an object box.
+
+> [!tip] **Try it:** Run the puzzle above, then draw `Account` as a class box and as two object boxes.
 
 ## A puzzle: one class box, two objects
 
@@ -53,7 +70,8 @@ The box has the class attribute `bank` and the method `deposit` (`Account | attr
 
 </details>
 
-## 1. Roadmap: why draw UML at all?
+
+## Why draw UML at all?
 
 Chapter 02 gave you a short UML table. This chapter goes slowly, one shape at a time. For each shape you will see the **arrow**, the **meaning**, the **lifecycle question**, a **real-world example**, the **Python**, the **C#**, and the **common mistake**.
 
@@ -84,7 +102,6 @@ Class box -> Object -> Dependency -> Association -> Aggregation
 | Turn code back into a diagram | 14 |
 | Sketch a sequence diagram for one use case | 15 |
 
----
 
 ## 2. Concept: the class box
 
@@ -215,7 +232,6 @@ Leave out getters and setters, constructors, and helper methods. Show only the *
 > [!TIP]
 > **Common mistake:** Writing `getName()` and `setName()` in every box. A reader assumes they exist. Spend the space on behaviour: `deposit()`, `checkout()`, `assign()`.
 
----
 
 ## 3. Class vs object
 
@@ -314,14 +330,16 @@ public class Book
 
 Practice: [UML: One Class, Two Objects](/practice/code/uml-class-and-objects/).
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[UML: Draw a Class Box in Text](/practice/code/uml-ascii-class-box/):** name, attributes and methods in three compartments.
+- **[UML: Draw an Object Box From a Live Instance](/practice/code/uml-object-box-from-instance/):** values, not types: read the instance, not the class.
+- **[UML: Parse an Attribute or Method Line](/practice/code/uml-parse-member-line/):** read -balance: int and +deposit(amount: int): bool.
+
+More practice on the same ideas:
 
 - **[UML: One Class, Two Objects](/practice/code/uml-class-and-objects/):** draw a class and its objects.
 - **[UML: Pick the Right Relationship](/practice/code/uml-choose-the-relationship/):** start reading diagrams.
@@ -330,6 +348,42 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [UML: class boxes and objects](/practice/quiz/uml-class-boxes-objects/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [33.2 · Dependency, Association, Aggregation & Composition](../02-dependency-association-aggregation-composition/README.md)
+> "A UML class box has three parts: the name on top, the attributes in the middle and the methods at the bottom, with `+` for public, `-` for private and `#` for protected. A class is the blueprint; an object is one instance, drawn as name colon class with real values. Many objects share one class and each has its own attribute values. A diagram shows structure, not every line of code, so I include only what the requirement needs."
+
+## One-page cheat sheet
+
+```text
+CLASS BOX    name | attributes | methods
+VISIBILITY   + public   - private   # protected
+OBJECT       ann : Account   balance = 10   (name : Class, with values)
+CLASS DIAG   types      -> balance : int
+OBJECT DIAG  values     -> balance = 10
+MANY:ONE     many objects, one class, separate attribute values
+KEEP SMALL   draw what the requirement mentions, nothing more
+```
+
+## Check yourself
+
+> [!check]
+> - I can read the three compartments of a class box
+> - I can use `+`, `-` and `#` for visibility
+> - I can draw an object as `name : Class` with values
+> - I can say what is shared by a class and what is per object
+> - I can explain why a diagram shows structure, not every line of code
+
+## Go deeper on the site
+
+- [33.2 · Dependency, Association, Aggregation & Composition](../02-dependency-association-aggregation-composition/README.md): the next lecture
+- [Track 33 overview](../README.md)
+
+## Further reading
+
+- [UML class diagrams](https://www.uml-diagrams.org/class-diagrams-overview.html)
+- [Mermaid class diagrams](https://mermaid.js.org/syntax/classDiagram.html)
+- [Python data model](https://docs.python.org/3/reference/datamodel.html)
+
+## Next
+
+**[33.2 · Dependency, Association, Aggregation & Composition](../02-dependency-association-aggregation-composition/README.md)**: the four relationships that connect boxes.

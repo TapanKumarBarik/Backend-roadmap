@@ -1,0 +1,57 @@
+{
+  "title": "Polymorphism: An Unknown Key That Explains Itself",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/03-pitfalls-and-spoken-answer/README.md",
+  "description": "Write a dispatcher table whose unknown-key error lists what is known and suggests the closest name, instead of silently using a default.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "The table this dispatcher guards."
+    },
+    {
+      "slug": "sender-registry",
+      "why": "A registry where a wrong name must fail clearly."
+    }
+  ],
+  "statement": "A table of handlers replaces a ladder, but a silent default (`return base`) hides typos. Write `Dispatcher`:\n\n- `Dispatcher(handlers=None)`: an optional dict `{key: function}` to start with. Keys must be non-empty strings and values callable (else `TypeError`).\n- `register(key, function)`: add one; same validation; an existing key raises `ValueError`. Returns `None`.\n- `keys()`: the sorted list of keys.\n- `call(key, *args, **kwargs)`: run the handler and return its result. A non-string key raises `TypeError`. An unknown key raises `LookupError` with the message:\n  `unknown key 'vip'; known: member, senior, student` (keys sorted, joined by `\", \"`), or `unknown key 'vip'; nothing is registered` when the table is empty. Use `repr` for the key.\n- If `difflib.get_close_matches(key, sorted_keys, n=1, cutoff=0.6)` finds a match, add `; did you mean 'student'?` (again with `repr`) to the end of the message.\n\nErrors raised **by a handler** must pass through untouched.\n\n**Examples**\n\n```python\nd = Dispatcher({\"student\": lambda p: p // 2})\nd.call(\"studnet\", 100)\n# LookupError: unknown key 'studnet'; known: student; did you mean 'student'?\n```",
+  "starter": "class Dispatcher:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef text_of(call, *args):\n    try:\n        call(*args)\n    except Exception as error:\n        return type(error).__name__ + \": \" + str(error)\n    return None\nd = Dispatcher({\"student\": lambda p: p // 2, \"senior\": lambda p: p * 7 // 10})\nd.register(\"member\", lambda p: p * 9 // 10)",
+    "assert d.keys() == [\"member\", \"senior\", \"student\"]",
+    "assert d.call(\"student\", 100) == 50 and d.call(\"senior\", 100) == 70 and d.call(\"member\", 100) == 90",
+    "assert text_of(d.call, \"studnet\", 100) == \"LookupError: unknown key 'studnet'; known: member, senior, student; did you mean 'student'?\"",
+    "assert text_of(d.call, \"vip\", 100) == \"LookupError: unknown key 'vip'; known: member, senior, student\"",
+    "assert text_of(d.call, \"\", 100) == \"LookupError: unknown key ''; known: member, senior, student\"",
+    "assert text_of(d.call, \"Student\", 100) == \"LookupError: unknown key 'Student'; known: member, senior, student; did you mean 'student'?\"",
+    "assert text_of(d.call, \"seniors\", 1) == \"LookupError: unknown key 'seniors'; known: member, senior, student; did you mean 'senior'?\"",
+    "assert text_of(d.call, \"xyzzy\") == \"LookupError: unknown key 'xyzzy'; known: member, senior, student\"",
+    "assert isinstance(Dispatcher().keys(), list) and Dispatcher().keys() == []",
+    "assert text_of(Dispatcher().call, \"vip\") == \"LookupError: unknown key 'vip'; nothing is registered\"",
+    "assert text_of(Dispatcher().call, \"x\", 1, 2) == \"LookupError: unknown key 'x'; nothing is registered\"",
+    "assert raises(LookupError, d.call, \"nope\") and not raises(KeyError, d.call, \"nope\")",
+    "assert d.register(\"vip\", lambda p: p) is None and d.call(\"vip\", 7) == 7 and d.keys() == [\"member\", \"senior\", \"student\", \"vip\"]",
+    "assert text_of(d.call, \"vap\", 7) == \"LookupError: unknown key 'vap'; known: member, senior, student, vip; did you mean 'vip'?\"",
+    "assert raises(ValueError, d.register, \"vip\", lambda p: p) and raises(ValueError, d.register, \"student\", len)",
+    "e = Dispatcher()\ne.register(\"join\", lambda *parts, sep=\"-\": sep.join(parts))",
+    "assert e.call(\"join\", \"a\", \"b\") == \"a-b\" and e.call(\"join\", \"a\", \"b\", sep=\"+\") == \"a+b\" and e.call(\"join\") == \"\"",
+    "e.register(\"fail\", lambda: 1 / 0)",
+    "assert text_of(e.call, \"fail\") == \"ZeroDivisionError: division by zero\"",
+    "e.register(\"nokey\", lambda: {}[\"k\"])",
+    "assert raises(KeyError, e.call, \"nokey\")",
+    "for bad in (5, None, [\"a\"], b\"a\"):\n    assert raises(TypeError, d.call, bad), bad\n    assert raises(TypeError, e.register, bad, len), bad\nfor bad in (\"\", 5, None):\n    assert raises(TypeError, Dispatcher, {bad: len}), bad\nfor bad in (5, None, \"x\", [1]):\n    assert raises(TypeError, Dispatcher, {\"k\": bad}), bad\n    assert raises(TypeError, e.register, \"z\", bad), bad",
+    "assert raises(TypeError, Dispatcher, [(\"a\", len)]) and raises(TypeError, Dispatcher, 5)",
+    "start = {\"a\": len}\nf = Dispatcher(start)\nstart[\"b\"] = len",
+    "assert f.keys() == [\"a\"]",
+    "assert Dispatcher({}).keys() == []",
+    "g, h = Dispatcher(), Dispatcher()\ng.register(\"only_g\", len)",
+    "assert h.keys() == [] and g.keys() == [\"only_g\"]"
+  ],
+  "hints": [
+    "Validate keys and handlers in one helper used by both `__init__` and `register`.",
+    "Build the message first, then add the suggestion with `difflib.get_close_matches(key, known, n=1, cutoff=0.6)`.",
+    "Do not wrap the handler call in `try`: its errors must pass through."
+  ],
+  "solution": "import difflib\n\n\nclass Dispatcher:\n    def __init__(self, handlers=None):\n        self._handlers = {}\n        if handlers is not None:\n            if not isinstance(handlers, dict):\n                raise TypeError(\"handlers must be a dict\")\n            for key, function in handlers.items():\n                self._check(key, function)\n                self._handlers[key] = function\n\n    @staticmethod\n    def _check(key, function):\n        if type(key) is not str or not key:\n            raise TypeError(\"a key must be a non-empty string\")\n        if not callable(function):\n            raise TypeError(\"a handler must be callable\")\n\n    def register(self, key, function):\n        self._check(key, function)\n        if key in self._handlers:\n            raise ValueError(f\"{key!r} is already registered\")\n        self._handlers[key] = function\n\n    def keys(self):\n        return sorted(self._handlers)\n\n    def call(self, key, *args, **kwargs):\n        if type(key) is not str:\n            raise TypeError(\"a key must be a string\")\n        if key not in self._handlers:\n            known = self.keys()\n            if known:\n                message = f\"unknown key {key!r}; known: \" + \", \".join(known)\n            else:\n                message = f\"unknown key {key!r}; nothing is registered\"\n            close = difflib.get_close_matches(key, known, n=1, cutoff=0.6)\n            if close:\n                message += f\"; did you mean {close[0]!r}?\"\n            raise LookupError(message)\n        return self._handlers[key](*args, **kwargs)\n",
+  "explanation": "The table replaces the ladder, but the ladder's `else: return base` was doing something the table must not copy: it turned a typo into a wrong price. A dispatcher that fails with the full list of known keys, and the nearest one, makes the typo fix obvious. `difflib.get_close_matches` ranks by similarity; the `0.6` cutoff keeps `vip` from \"suggesting\" `senior`.\n\nThe error type matters too. `LookupError` is the parent of `KeyError`, but unlike `KeyError` its message is shown as written (a `KeyError` wraps its message in quotes), and a handler's own `KeyError` stays a `KeyError` because `call` does not catch anything."
+}

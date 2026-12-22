@@ -1,0 +1,59 @@
+{
+  "title": "UML: Check the Library for Broken Rules",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/33-uml-class-diagram-relationships/05-practice-mini-library-and-interview/README.md",
+  "description": "Write check_library, which looks at a library given as plain data and lists every rule the loans and holds break.",
+  "related": [
+    {
+      "slug": "uml-library-capstone",
+      "why": "The model whose rules you are checking."
+    },
+    {
+      "slug": "lld-address-book",
+      "why": "A container that guards its own rules."
+    }
+  ],
+  "statement": "Write `check_library(state)` that returns a **sorted list of unique strings**, one per broken rule; an empty list means the state is fine.\n\n`state` is a dict with exactly the keys\n\n- `\"books\"`: `{book_id: {\"copies\": n}}` (extra keys inside are ignored);\n- `\"members\"`: `{name: {\"limit\": n}}`;\n- `\"loans\"`: a list or tuple of `(member, book_id)` pairs (lists of two are fine too);\n- `\"holds\"`: the same, people waiting for a book.\n\n**Rules** (kind is `loan` or `hold`):\n\n1. `<kind> by unknown member M` and `<kind> of unknown book B` (a pair can break both). A pair that breaks one of these is **ignored by every other rule**.\n2. `duplicate <kind> M B`: the same pair appears more than once (reported once).\n3. `M has too many loans`: more loan pairs (duplicates count) than the member's `limit`.\n4. `B has more loans than copies`: more loan pairs than `copies`.\n5. `M holds B while borrowing it`: the same pair is in both loans and holds.\n6. `B has holds but a free copy`: someone waits for `B` while fewer loans than copies exist.\n\nErrors: a non-dict `state` is a `TypeError`. A `ValueError` for: keys that are not exactly the four above, `books` or `members` that are not dicts, a book without an `int` `copies` of 0 or more, a member without an `int` `limit` of 0 or more (a `bool` is not an `int`), `loans` or `holds` that are not a list or tuple, and an entry that is not a pair of `str`.",
+  "starter": "def check_library(state):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nSTATE = {\n    \"books\": {\"b1\": {\"title\": \"Dune\", \"copies\": 2}, \"b2\": {\"title\": \"Emma\", \"copies\": 1}},\n    \"members\": {\"ann\": {\"limit\": 2}, \"bob\": {\"limit\": 1}},\n    \"loans\": [(\"ann\", \"b1\"), (\"bob\", \"b2\")],\n    \"holds\": [(\"ann\", \"b2\")],\n}\ndef make(**changes):\n    return dict(STATE, **changes)",
+    "assert check_library(STATE) == []",
+    "assert check_library({\"books\": {}, \"members\": {}, \"loans\": [], \"holds\": []}) == []",
+    "assert check_library(make(loans=[(\"ann\", \"b1\"), (\"ann\", \"b1\"), (\"bob\", \"b2\")])) == [\"duplicate loan ann b1\"]",
+    "assert check_library(make(holds=[(\"ann\", \"b2\"), (\"ann\", \"b2\")])) == [\"duplicate hold ann b2\"]",
+    "assert check_library(make(loans=[(\"ann\", \"b1\"), (\"bob\", \"b2\"), (\"bob\", \"b1\")])) == [\"bob has too many loans\"]",
+    "assert check_library(make(loans=[(\"ann\", \"b1\"), (\"bob\", \"b2\"), (\"ann\", \"b2\")])) == [\"ann holds b2 while borrowing it\", \"b2 has more loans than copies\"]",
+    "assert check_library(make(loans=[(\"ann\", \"b1\"), (\"bob\", \"b2\"), (\"zed\", \"b1\"), (\"ann\", \"b9\"), (\"zed\", \"b9\")])) == [\"loan by unknown member zed\", \"loan of unknown book b9\"]",
+    "assert check_library(make(holds=[(\"zed\", \"b2\"), (\"ann\", \"b9\")])) == [\"hold by unknown member zed\", \"hold of unknown book b9\"]",
+    "assert check_library(make(holds=[(\"ann\", \"b2\"), (\"bob\", \"b2\")])) == [\"bob holds b2 while borrowing it\"]",
+    "assert check_library(make(holds=[(\"ann\", \"b2\"), (\"bob\", \"b1\")])) == [\"b1 has holds but a free copy\"]",
+    "assert check_library(make(holds=[(\"bob\", \"b1\"), (\"ann\", \"b1\")])) == [\"ann holds b1 while borrowing it\", \"b1 has holds but a free copy\"]",
+    "assert check_library(make(loans=[], holds=[(\"ann\", \"b2\")])) == [\"b2 has holds but a free copy\"]",
+    "assert check_library(make(loans=[(\"ann\", \"b1\"), (\"bob\", \"b1\"), (\"bob\", \"b2\")], holds=[(\"ann\", \"b1\")])) == [\"ann holds b1 while borrowing it\", \"bob has too many loans\"]",
+    "assert check_library(make(loans=[(\"ann\", \"b1\"), (\"bob\", \"b2\")], holds=[(\"ann\", \"b2\"), (\"zed\", \"b1\")])) == [\"hold by unknown member zed\"]",
+    "messy = make(\n    loans=[(\"ann\", \"b1\"), (\"ann\", \"b1\"), (\"ann\", \"b2\"), (\"bob\", \"b2\"), (\"bob\", \"b1\"), (\"zed\", \"b1\")],\n    holds=[(\"ann\", \"b2\"), (\"ann\", \"b2\"), (\"bob\", \"b1\"), (\"bob\", \"b9\")],\n)",
+    "assert check_library(messy) == [\n    \"ann has too many loans\",\n    \"ann holds b2 while borrowing it\",\n    \"b1 has more loans than copies\",\n    \"b2 has more loans than copies\",\n    \"bob has too many loans\",\n    \"bob holds b1 while borrowing it\",\n    \"duplicate hold ann b2\",\n    \"duplicate loan ann b1\",\n    \"hold of unknown book b9\",\n    \"loan by unknown member zed\",\n]",
+    "zero = {\"books\": {\"b\": {\"copies\": 0}}, \"members\": {\"m\": {\"limit\": 0}}, \"loans\": [], \"holds\": [(\"m\", \"b\")]}",
+    "assert check_library(zero) == []",
+    "assert check_library(dict(zero, loans=[(\"m\", \"b\")], holds=[])) == [\"b has more loans than copies\", \"m has too many loans\"]",
+    "assert check_library(make(loans=((\"ann\", \"b1\"), (\"bob\", \"b2\")), holds=([\"ann\", \"b2\"],))) == []",
+    "assert check_library(make(loans=[[\"ann\", \"b1\"], [\"bob\", \"b2\"]])) == []",
+    "seen = make(loans=[(\"ann\", \"b1\"), (\"ann\", \"b1\"), (\"bob\", \"b2\")])\ncheck_library(seen)",
+    "assert seen[\"loans\"] == [(\"ann\", \"b1\"), (\"ann\", \"b1\"), (\"bob\", \"b2\")]",
+    "assert raises(TypeError, check_library, []) and raises(TypeError, check_library, None) and raises(TypeError, check_library, \"state\")",
+    "assert raises(ValueError, check_library, {}) and raises(ValueError, check_library, {\"books\": {}, \"members\": {}, \"loans\": []})",
+    "assert raises(ValueError, check_library, dict(STATE, extra=[])) and raises(ValueError, check_library, make(books=[])) and raises(ValueError, check_library, make(members=[]))",
+    "assert raises(ValueError, check_library, make(books={\"b\": {\"copies\": -1}})) and raises(ValueError, check_library, make(books={\"b\": {\"copies\": True}})) and raises(ValueError, check_library, make(books={\"b\": {\"copies\": \"2\"}})) and raises(ValueError, check_library, make(books={\"b\": {}})) and raises(ValueError, check_library, make(books={\"b\": 3}))",
+    "assert raises(ValueError, check_library, make(members={\"m\": {\"limit\": -1}})) and raises(ValueError, check_library, make(members={\"m\": {\"limit\": False}})) and raises(ValueError, check_library, make(members={\"m\": {}})) and raises(ValueError, check_library, make(members={\"m\": 1}))",
+    "assert raises(ValueError, check_library, make(loans=\"ab\")) and raises(ValueError, check_library, make(holds={(\"ann\", \"b2\")})) and raises(ValueError, check_library, make(loans=None))",
+    "assert raises(ValueError, check_library, make(loans=[(\"ann\", \"b1\", \"x\")])) and raises(ValueError, check_library, make(loans=[(\"ann\",)])) and raises(ValueError, check_library, make(loans=[\"ab\"])) and raises(ValueError, check_library, make(holds=[(\"ann\", 5)])) and raises(ValueError, check_library, make(holds=[(1, \"b1\")]))"
+  ],
+  "hints": [
+    "Validate the shape of the state first; only then look at the rules.",
+    "Split the entries into valid and unknown ones in a single pass; use `collections.Counter` for loans per member, loans per book and duplicate pairs.",
+    "Collect messages in a `set` and return `sorted(...)`."
+  ],
+  "solution": "from collections import Counter\n\n\ndef _count(value):\n    return isinstance(value, int) and not isinstance(value, bool) and value >= 0\n\n\ndef check_library(state):\n    if not isinstance(state, dict):\n        raise TypeError(\"state must be a dict\")\n    if set(state) != {\"books\", \"members\", \"loans\", \"holds\"}:\n        raise ValueError(\"state needs books, members, loans and holds\")\n    books, members = state[\"books\"], state[\"members\"]\n    if not isinstance(books, dict) or not isinstance(members, dict):\n        raise ValueError(\"books and members must be dicts\")\n    for book in books.values():\n        if not isinstance(book, dict) or not _count(book.get(\"copies\")):\n            raise ValueError(\"a book needs copies, a whole number of 0 or more\")\n    for member in members.values():\n        if not isinstance(member, dict) or not _count(member.get(\"limit\")):\n            raise ValueError(\"a member needs a limit, a whole number of 0 or more\")\n    for key in (\"loans\", \"holds\"):\n        if not isinstance(state[key], (list, tuple)):\n            raise ValueError(f\"{key} must be a list or tuple\")\n        for entry in state[key]:\n            if not isinstance(entry, (tuple, list)) or len(entry) != 2 or not all(isinstance(part, str) for part in entry):\n                raise ValueError(f\"every entry of {key} is a (member, book) pair of strings\")\n    problems = set()\n    valid = {\"loan\": [], \"hold\": []}\n    for kind, key in ((\"loan\", \"loans\"), (\"hold\", \"holds\")):\n        for member, book in state[key]:\n            known = True\n            if member not in members:\n                problems.add(f\"{kind} by unknown member {member}\")\n                known = False\n            if book not in books:\n                problems.add(f\"{kind} of unknown book {book}\")\n                known = False\n            if known:\n                valid[kind].append((member, book))\n    for kind, pairs in valid.items():\n        for pair, times in Counter(pairs).items():\n            if times > 1:\n                problems.add(f\"duplicate {kind} {pair[0]} {pair[1]}\")\n    per_member = Counter(member for member, _ in valid[\"loan\"])\n    per_book = Counter(book for _, book in valid[\"loan\"])\n    for member, count in per_member.items():\n        if count > members[member][\"limit\"]:\n            problems.add(f\"{member} has too many loans\")\n    for book, count in per_book.items():\n        if count > books[book][\"copies\"]:\n            problems.add(f\"{book} has more loans than copies\")\n    for member, book in set(valid[\"loan\"]) & set(valid[\"hold\"]):\n        problems.add(f\"{member} holds {book} while borrowing it\")\n    for book in {book for _, book in valid[\"hold\"]}:\n        if per_book[book] < books[book][\"copies\"]:\n            problems.add(f\"{book} has holds but a free copy\")\n    return sorted(problems)\n",
+  "explanation": "A model with several collections (books, members, loans, holds) can be wrong in ways no single class sees: each rule is about a relationship between two of them. The checker states each rule once and counts, which is the same thinking as reading a multiplicity off a diagram: `1..*` loans per member is a limit, one copy is at most one loan.\n\nPairs that name an unknown member or book are reported and then left out of every other rule, otherwise one typo would be reported three times. The messages are collected in a set and sorted, so the result does not depend on the order the entries were written in."
+}

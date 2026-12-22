@@ -1,0 +1,57 @@
+{
+  "title": "Polymorphism: An Order Whose States Are Objects",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/02-diagrams-and-replacing-if-elif/README.md",
+  "description": "Replace a status string and an if/elif ladder with state objects that each know their next state, so a new state is one new class.",
+  "related": [
+    {
+      "slug": "rich-order-lifecycle",
+      "why": "Another order lifecycle to compare with."
+    },
+    {
+      "slug": "oop-animal-sounds",
+      "why": "The same one-call, many-behaviours idea."
+    }
+  ],
+  "statement": "An order moves through states. Instead of `if status == \"draft\": ... elif status == \"paid\": ...`, make each state an object.\n\nWrite:\n\n- `State`: a base class with a class attribute `name` (`\"state\"`) and `final = False`. Its `advance()` raises `ValueError(\"cannot advance a <name> order\")` and its `cancel()` raises `ValueError(\"cannot cancel a <name> order\")`. Subclasses override only what they allow; each allowed method **returns the next state object**.\n- `Draft` (`\"draft\"`): `advance()` gives `Paid()`, `cancel()` gives `Cancelled()`.\n- `Paid` (`\"paid\"`): `advance()` gives `Shipped()`, `cancel()` gives `Cancelled()`.\n- `Shipped` (`\"shipped\"`): `advance()` gives `Delivered()`; it cannot be cancelled.\n- `Delivered` (`\"delivered\"`) and `Cancelled` (`\"cancelled\"`): `final = True`; nothing is allowed.\n- `Order(state=None)`: starts in `Draft()` unless a `State` instance is given (anything else: `TypeError`). It has `status` (the current state's `name`), `final` (the state's `final`) and `history` (a list of every status so far, starting with the first one). `advance()` and `cancel()` hand over to the state, store the new state, record it, and return the new `status`. When the state refuses, the error propagates and **nothing changes**.\n\n`Order` itself must not mention any concrete state except `Draft` as the default: a new state works without editing it.\n\n**Examples**\n\n```python\no = Order()\no.advance(), o.advance()    # ('paid', 'shipped')\no.history                   # ['draft', 'paid', 'shipped']\n```",
+  "starter": "class State:\n    ...\n\n\nclass Draft(State):\n    ...\n\n\nclass Paid(State):\n    ...\n\n\nclass Shipped(State):\n    ...\n\n\nclass Delivered(State):\n    ...\n\n\nclass Cancelled(State):\n    ...\n\n\nclass Order:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef text_of(call, *args):\n    try:\n        call(*args)\n    except Exception as error:\n        return type(error).__name__ + \": \" + str(error)\n    return None\no = Order()",
+    "assert o.status == \"draft\" and o.history == [\"draft\"] and o.final is False",
+    "assert o.advance() == \"paid\" and o.status == \"paid\"",
+    "assert o.advance() == \"shipped\" and o.advance() == \"delivered\"",
+    "assert o.history == [\"draft\", \"paid\", \"shipped\", \"delivered\"] and o.final is True",
+    "assert text_of(o.advance) == \"ValueError: cannot advance a delivered order\"",
+    "assert text_of(o.cancel) == \"ValueError: cannot cancel a delivered order\"",
+    "assert o.status == \"delivered\" and o.history == [\"draft\", \"paid\", \"shipped\", \"delivered\"]",
+    "c = Order()",
+    "assert c.cancel() == \"cancelled\" and c.final is True and c.history == [\"draft\", \"cancelled\"]",
+    "assert text_of(c.advance) == \"ValueError: cannot advance a cancelled order\" and text_of(c.cancel) == \"ValueError: cannot cancel a cancelled order\"",
+    "p = Order()\np.advance()",
+    "assert p.cancel() == \"cancelled\" and p.history == [\"draft\", \"paid\", \"cancelled\"]",
+    "s = Order(Paid())\ns.advance()",
+    "assert s.status == \"shipped\" and text_of(s.cancel) == \"ValueError: cannot cancel a shipped order\" and s.history == [\"paid\", \"shipped\"] and s.final is False",
+    "assert Order(Delivered()).final is True and Order(Cancelled()).final is True and Order(Shipped()).final is False",
+    "assert Draft().name == \"draft\" and Paid().name == \"paid\" and Shipped().name == \"shipped\" and State.name == \"state\" and State.final is False",
+    "assert text_of(State().advance) == \"ValueError: cannot advance a state order\"",
+    "assert isinstance(Draft().advance(), Paid) and isinstance(Paid().advance(), Shipped) and isinstance(Shipped().advance(), Delivered) and isinstance(Draft().cancel(), Cancelled) and isinstance(Paid().cancel(), Cancelled)",
+    "assert isinstance(Draft(), State) and isinstance(Delivered(), State)",
+    "class Packed(State):\n    name = \"packed\"\n    def advance(self):\n        return Shipped()\n    def cancel(self):\n        return Cancelled()\nclass GiftPaid(Paid):\n    name = \"gift paid\"\n    def advance(self):\n        return Packed()\ng = Order(GiftPaid())",
+    "assert g.advance() == \"packed\" and g.advance() == \"shipped\" and g.advance() == \"delivered\"",
+    "assert g.history == [\"gift paid\", \"packed\", \"shipped\", \"delivered\"]",
+    "k = Order(Packed())",
+    "assert k.cancel() == \"cancelled\" and k.final is True",
+    "class Review(State):\n    name = \"review\"\n    final = True\nr = Order(Review())",
+    "assert r.final is True and raises(ValueError, r.advance)",
+    "for bad in (\"draft\", Draft, 5, object(), [\"draft\"]):\n    assert raises(TypeError, Order, bad), bad\na, b = Order(), Order()\na.advance()",
+    "assert b.status == \"draft\" and b.history == [\"draft\"] and a.history == [\"draft\", \"paid\"]"
+  ],
+  "hints": [
+    "Put the default \"refuse\" behaviour in `State` and override only the allowed moves in each subclass.",
+    "Let `Order.advance` ask the current state first, and only then store and record the new one.",
+    "Check `isinstance(state, State)` in `Order.__init__`; a class such as `Draft` (not an instance) must be refused."
+  ],
+  "solution": "class State:\n    name = \"state\"\n    final = False\n\n    def advance(self):\n        raise ValueError(f\"cannot advance a {self.name} order\")\n\n    def cancel(self):\n        raise ValueError(f\"cannot cancel a {self.name} order\")\n\n\nclass Draft(State):\n    name = \"draft\"\n\n    def advance(self):\n        return Paid()\n\n    def cancel(self):\n        return Cancelled()\n\n\nclass Paid(State):\n    name = \"paid\"\n\n    def advance(self):\n        return Shipped()\n\n    def cancel(self):\n        return Cancelled()\n\n\nclass Shipped(State):\n    name = \"shipped\"\n\n    def advance(self):\n        return Delivered()\n\n\nclass Delivered(State):\n    name = \"delivered\"\n    final = True\n\n\nclass Cancelled(State):\n    name = \"cancelled\"\n    final = True\n\n\nclass Order:\n    def __init__(self, state=None):\n        if state is None:\n            state = Draft()\n        if not isinstance(state, State):\n            raise TypeError(\"state must be a State instance\")\n        self._state = state\n        self.history = [state.name]\n\n    @property\n    def status(self):\n        return self._state.name\n\n    @property\n    def final(self):\n        return self._state.final\n\n    def advance(self):\n        return self._move(self._state.advance())\n\n    def cancel(self):\n        return self._move(self._state.cancel())\n\n    def _move(self, new_state):\n        self._state = new_state\n        self.history.append(new_state.name)\n        return new_state.name\n",
+  "explanation": "The ladder `if status == \"draft\": ... elif status == \"paid\": ...` has to be touched for every new state *and* in every place that asks about the status. With state objects, each state answers `advance()` and `cancel()` for itself, and `Order` just forwards the call and stores whatever state comes back. A state that does not override a method inherits the \"refuse\" version from `State`, which is how `Shipped` can be advanced but not cancelled with no extra code.\n\nThe test adds `Packed` and `GiftPaid` without editing `Order`: that is the open-closed property. Note the order of work in `advance`: the state is asked first, so a refusal raises before `_move` changes anything, which is why a failed call leaves the history alone."
+}

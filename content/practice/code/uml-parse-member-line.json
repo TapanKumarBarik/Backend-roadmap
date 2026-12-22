@@ -1,0 +1,46 @@
+{
+  "title": "UML: Parse an Attribute or Method Line",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/33-uml-class-diagram-relationships/01-class-boxes-and-objects/README.md",
+  "description": "Write a parser for the lines inside a class box, such as -balance: int and +deposit(amount: int): bool, that returns kind, visibility, name, types and parameters.",
+  "related": [
+    {
+      "slug": "uml-class-and-objects",
+      "why": "The members this parser reads."
+    },
+    {
+      "slug": "uml-choose-the-relationship",
+      "why": "The next step: reading the lines between boxes."
+    }
+  ],
+  "statement": "Write `parse_member(text)` for one line inside a class box.\n\n- Surrounding whitespace is ignored. The first character is the visibility: `+` `public`, `-` `private`, `#` `protected`, `~` `package`. Anything else (or an empty line) raises `ValueError`. A non-string raises `TypeError`.\n- After it comes either an **attribute** `name` or `name: type`, or a **method** `name(parameters)` optionally followed by `: return_type`. Names are identifiers (letters, digits, `_`, not starting with a digit); spaces around `:`, `(`, `)` and `,` are allowed.\n- An attribute returns `{\"kind\": \"attribute\", \"visibility\": v, \"name\": n, \"type\": t}` where `t` is the type text or `None`.\n- A method returns `{\"kind\": \"method\", \"visibility\": v, \"name\": n, \"params\": [...], \"returns\": r}`. `params` is a list of `(name, type_or_None)` pairs in order; `returns` is the return type text or `None`.\n- Parameters are separated by commas **at the top level**: commas inside `[...]`, `(...)` or `{...}` belong to the type (`dict[str, int]`). An empty parameter list gives `[]`.\n- A repeated parameter name, an empty parameter (`(a,,b)` or `(a,)`), an invalid name, an empty type after `:`, or text that fits neither form raises `ValueError`.\n\n**Examples**\n\n```python\nparse_member(\"+deposit(amount: int): bool\")\n# {'kind': 'method', 'visibility': 'public', 'name': 'deposit', 'params': [('amount', 'int')], 'returns': 'bool'}\nparse_member(\"-balance: int\")\n# {'kind': 'attribute', 'visibility': 'private', 'name': 'balance', 'type': 'int'}\n```",
+  "starter": "def parse_member(text):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert parse_member(\"-balance: int\") == {\"kind\": \"attribute\", \"visibility\": \"private\", \"name\": \"balance\", \"type\": \"int\"}",
+    "assert parse_member(\"+deposit(amount: int): bool\") == {\"kind\": \"method\", \"visibility\": \"public\", \"name\": \"deposit\", \"params\": [(\"amount\", \"int\")], \"returns\": \"bool\"}",
+    "assert parse_member(\"#id\") == {\"kind\": \"attribute\", \"visibility\": \"protected\", \"name\": \"id\", \"type\": None}",
+    "assert parse_member(\"~helper()\") == {\"kind\": \"method\", \"visibility\": \"package\", \"name\": \"helper\", \"params\": [], \"returns\": None}",
+    "assert parse_member(\"  +  total  :  float  \") == {\"kind\": \"attribute\", \"visibility\": \"public\", \"name\": \"total\", \"type\": \"float\"}",
+    "assert parse_member(\"+close ( ) : None\") == {\"kind\": \"method\", \"visibility\": \"public\", \"name\": \"close\", \"params\": [], \"returns\": \"None\"}",
+    "assert parse_member(\"+move(x, y: int, z)\") == {\"kind\": \"method\", \"visibility\": \"public\", \"name\": \"move\", \"params\": [(\"x\", None), (\"y\", \"int\"), (\"z\", None)], \"returns\": None}",
+    "assert parse_member(\"+f( a : int , b : str ) : bool\")[\"params\"] == [(\"a\", \"int\"), (\"b\", \"str\")]",
+    "assert parse_member(\"+merge(items: dict[str, int], n: int): list[tuple[int, int]]\") == {\"kind\": \"method\", \"visibility\": \"public\", \"name\": \"merge\", \"params\": [(\"items\", \"dict[str, int]\"), (\"n\", \"int\")], \"returns\": \"list[tuple[int, int]]\"}",
+    "assert parse_member(\"+f(cb: Callable[[int, str], bool], x)\")[\"params\"] == [(\"cb\", \"Callable[[int, str], bool]\"), (\"x\", None)]",
+    "assert parse_member(\"-pairs: dict[str, list[int]]\")[\"type\"] == \"dict[str, list[int]]\"",
+    "assert parse_member(\"+f(t: (int, str))\")[\"params\"] == [(\"t\", \"(int, str)\")]",
+    "assert parse_member(\"+_private_name1: int\")[\"name\"] == \"_private_name1\" and parse_member(\"-x1y2\")[\"name\"] == \"x1y2\"",
+    "assert parse_member(\"+f(a)\")[\"returns\"] is None and parse_member(\"+f(a): int\")[\"returns\"] == \"int\"",
+    "assert parse_member(\"+f(a): int\") == parse_member(\"+f(a):int\") == parse_member(\" +f( a ) : int \")",
+    "assert parse_member(\"+x: Optional[int]\")[\"type\"] == \"Optional[int]\" and parse_member(\"+x: a b\")[\"type\"] == \"a b\"",
+    "for mark, word in ((\"+\", \"public\"), (\"-\", \"private\"), (\"#\", \"protected\"), (\"~\", \"package\")):\n    assert parse_member(mark + \"x\")[\"visibility\"] == word and parse_member(mark + \"x()\")[\"visibility\"] == word\nfor bad in (\"\", \"   \", \"x\", \"balance: int\", \"*x\", \"public x\", \"+\", \"+  \", \"++x\", \"+1x\", \"+x y\", \"+x-y\", \"+x: \", \"+x:\", \"+f(\", \"+f)\", \"+f(a\", \"+f(a)b\", \"+f(a): \", \"+f(a):\", \"+f(1a)\", \"+f(a b)\", \"+f(a: )\", \"+f(a,,b)\", \"+f(a,)\", \"+f(,a)\", \"+f(a, a)\", \"+f(a: int, a: str)\", \"+f(a: int)) : int\", \"+(a)\", \"+f()()\", \"+x: list[int\", \"+x: int]\", \"+f(a: list[int)\", \"+f(a): list[int\", \"+f(a): int)\", \"+f(a: (int)\", \"+x: )(\", \"+f(a: )(): int\"):\n    assert raises(ValueError, parse_member, bad), bad\nfor bad in (5, None, [\"+x\"], b\"+x\"):\n    assert raises(TypeError, parse_member, bad), bad"
+  ],
+  "hints": [
+    "Try the method form first: `name ( ... )` with an optional `: return_type`.",
+    "Split the text inside the parentheses on commas at bracket depth 0 only.",
+    "Reject empty parts, bad names, empty types after `:` and repeated parameter names with `ValueError`."
+  ],
+  "solution": "import re\n\n_VISIBILITY = {\"+\": \"public\", \"-\": \"private\", \"#\": \"protected\", \"~\": \"package\"}\n_NAME = r\"[A-Za-z_][A-Za-z0-9_]*\"\n\n\ndef _split_top_level(text):\n    parts, depth, current = [], 0, \"\"\n    for ch in text:\n        if ch in \"([{\":\n            depth += 1\n        elif ch in \")]}\":\n            depth -= 1\n        if ch == \",\" and depth == 0:\n            parts.append(current)\n            current = \"\"\n        else:\n            current += ch\n    parts.append(current)\n    return parts\n\n\ndef _balanced(text):\n    depth = 0\n    for ch in text:\n        if ch in \"([{\":\n            depth += 1\n        elif ch in \")]}\":\n            depth -= 1\n            if depth < 0:\n                return False\n    return depth == 0\n\n\ndef parse_member(text):\n    if not isinstance(text, str):\n        raise TypeError(\"text must be a string\")\n    text = text.strip()\n    if not text or text[0] not in _VISIBILITY:\n        raise ValueError(\"a member starts with + - # or ~\")\n    visibility = _VISIBILITY[text[0]]\n    rest = text[1:].strip()\n    method = re.fullmatch(r\"(\" + _NAME + r\")\\s*\\((.*)\\)\\s*(?::\\s*(\\S.*))?\", rest)\n    if method:\n        name, inside, returns = method.groups()\n        if not _balanced(inside) or (returns is not None and not _balanced(returns)):\n            raise ValueError(\"unbalanced brackets\")\n        params = []\n        if inside.strip():\n            for part in _split_top_level(inside):\n                found = re.fullmatch(r\"\\s*(\" + _NAME + r\")\\s*(?::\\s*(\\S.*?))?\\s*\", part)\n                if not found:\n                    raise ValueError(\"bad parameter: \" + part.strip())\n                params.append((found.group(1), found.group(2)))\n        names = [p[0] for p in params]\n        if len(set(names)) != len(names):\n            raise ValueError(\"a parameter name is repeated\")\n        return {\"kind\": \"method\", \"visibility\": visibility, \"name\": name, \"params\": params, \"returns\": returns}\n    attribute = re.fullmatch(r\"(\" + _NAME + r\")\\s*(?::\\s*(\\S.*))?\", rest)\n    if attribute:\n        if attribute.group(2) is not None and not _balanced(attribute.group(2)):\n            raise ValueError(\"unbalanced brackets\")\n        return {\"kind\": \"attribute\", \"visibility\": visibility, \"name\": attribute.group(1), \"type\": attribute.group(2)}\n    raise ValueError(\"not an attribute or a method\")\n",
+  "explanation": "The lines in a class box are a tiny language, and the parser is two regular expressions plus one careful loop. A method is tried first because an attribute pattern would stop at the `(`; the method pattern captures everything between the **first** `(` and the **last** `)` before an optional `: return`, and `_split_top_level` then splits that text on commas that are not inside brackets, so `dict[str, int]` stays one type.\n\nValidation is the other half of the job: an empty parameter (`a,,b`), a repeated name, or a missing type after `:` are all errors rather than guesses. A parser that accepts everything produces a diagram nobody can trust."
+}

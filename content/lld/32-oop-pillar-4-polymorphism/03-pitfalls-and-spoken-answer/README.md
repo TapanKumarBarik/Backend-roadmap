@@ -2,8 +2,8 @@
 
 # 32.3 · Pitfalls, Anti-Patterns & Spoken Answer
 
-> [!TIP]
-> **The Golden Rule:** Polymorphism only works when callers depend on a **behavioral contract** (Liskov Substitution), never on concrete type checks (`isinstance` / `is`). Never call an overridable method from a constructor, never use C# `new` to silence compiler warnings instead of `override`, and treat compiler warning `CS0108` as a build-breaking error.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 32.3 · 20 minutes** · Prerequisites: [32.2 · Visual Diagrams & Replacing if/elif Ladders](../02-diagrams-and-replacing-if-elif/README.md).
 
 > [!sixty]
 > 1. An `isinstance` ladder silently mishandles a new subclass (it returned `?` for a bird).
@@ -12,7 +12,24 @@
 > 4. Do not rely on the runtime type of an argument to branch behaviour unless necessary.
 > 5. Spoken answer: define it, give one example, name the benefit, name one pitfall.
 
----
+## Roadmap
+
+Polymorphism fails quietly. A ladder that has not heard of a new subclass returns `?`; an override that accepts less than its parent breaks only when a caller uses the parent's full interface. This lecture lists the pitfalls and ends with the answer you can say out loud.
+
+After this lecture you will be able to:
+
+- see why an `isinstance` ladder mishandles a new subclass
+- write an override that accepts everything the parent accepts
+- explain why a narrower signature breaks callers
+- avoid calling an overridable method in a constructor
+- give a spoken answer: define, example, benefit, one pitfall
+
+> [!key] **An override may accept more than the parent, never less.** Anything narrower breaks the caller who trusts the parent's contract.
+
+> [!tip] **Try it:** Run the puzzle above, then add a new bird and see which function needs an edit.
+
+> [!TIP]
+> **The Golden Rule:** Polymorphism only works when callers depend on a **behavioral contract** (Liskov Substitution), never on concrete type checks (`isinstance` / `is`). Never call an overridable method from a constructor, never use C# `new` to silence compiler warnings instead of `override`, and treat compiler warning `CS0108` as a build-breaking error.
 
 ## A puzzle: a bird the ladder did not know
 
@@ -80,9 +97,6 @@ The ladder returns `?` for the bird while `Bird().speak()` gives `tweet`: new ty
 
 </details>
 
----
-
----
 
 ## 1. Visual Mental Model: How Dispatch Breaks vs. Works
 
@@ -112,7 +126,6 @@ flowchart TD
     class VTable,Safe good;
 ```
 
----
 
 ## 2. Production War Story: The Silent Constructor & `new`-Hiding Billing Bug
 
@@ -139,7 +152,6 @@ sequenceDiagram
 1. **Eliminate virtual calls in constructors:** Initialize all subclass state first, then compute derived values lazily or via a static factory method (`Create()`).
 2. **Enforce `override` + `TreatWarningsAsErrors`:** Enable `<WarningsAsErrors>CS0108</WarningsAsErrors>` in `.csproj` so accidental method hiding fails CI immediately.
 
----
 
 ## 3. Core Pitfalls & Edge Cases
 
@@ -160,7 +172,6 @@ sequenceDiagram
 - **What if both `__add__` and `__radd__` exist?** Python tries the left operand's `__add__` first. If it returns `NotImplemented`, Python tries the right operand's `__radd__` (or tries the right first if it is a strict subclass of the left).
 - **`__eq__` without `__hash__`:** Defining `__eq__` in Python sets `__hash__` to `None`, making the object unhashable (cannot be a `dict` key or `set` member). Use `@dataclass(frozen=True)` or define both.
 
----
 
 ## 4. Production Implementation: Safe Polymorphism (Python & C#)
 
@@ -246,7 +257,6 @@ public static class TaxDemo
 }
 ```
 
----
 
 ## 5. Production Anti-Patterns
 
@@ -257,27 +267,6 @@ public static class TaxDemo
 | **Virtual call inside constructor** | `AttributeError` in Python or `null`/`0` in C# | Base constructor executes before subclass fields are initialized | Pass precomputed values or use a static `Create()` factory |
 | **C# `new` instead of `override`** | Base-typed list executes base method | Creates two separate slots; runtime polymorphism is bypassed | Use `virtual`/`override` and enable `CS0108` as error |
 
----
-
-## 6. Two-Minute Spoken Answer & Cheat Sheet
-
-> "Polymorphism means one interface, many forms. I call the same method on different objects and each responds in its own way, so my calling code depends on a contract rather than concrete classes.
->
-> There are two kinds. **Compile-time** (static) polymorphism is resolved before execution: method overloading, operator overloading, and generics. **Runtime** (dynamic) polymorphism is resolved from the object's actual type: method overriding and interface dispatch.
->
-> Under the hood, C# uses a per-class **vtable**—each object carries a type pointer, and a `virtual` call reads the slot and jumps. `override` replaces that slot, while `new` creates a separate hidden slot, breaking polymorphism. Python has no vtable; every method is virtual and resolved dynamically by walking `__mro__`. Python has no traditional overloading either, so I use default arguments, `*args`, or `functools.singledispatch`.
->
-> The practical payoff is replacing `if/elif` ladders with one class per branch behind a shared interface (Open/Closed Principle & Strategy Pattern). The main dangers are Liskov violations—subclasses that throw or weaken contracts—and calling overridable methods from constructors."
-
-| Question | Answer |
-| :--- | :--- |
-| Polymorphism in one line | Same call, different code depending on the runtime object |
-| Compile-time vs Runtime | Overloading / generics (compiler) vs overriding / interfaces (vtable / `__mro__`) |
-| `new` in C# | Hides base method; declared type decides which method runs |
-| Constructor rule | Never call `virtual` / overridable methods inside `__init__` or constructors |
-| Python overloading | Not supported; use defaults, `*args`, or `@singledispatch` |
-
----
 
 ## 7. Interview Exercises & Q&A
 
@@ -308,7 +297,13 @@ public static class TaxDemo
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Polymorphism: Find Overrides That Accept Less Than the Parent](/practice/code/polymorphism-narrowed-override-finder/):** compare signatures to catch a narrowed contract before a caller does.
+- **[Polymorphism: Never Call an Overridable Method From __init__](/practice/code/polymorphism-two-phase-construction/):** build the whole object first, then call the hook, children before parents.
+- **[Polymorphism: An Unknown Key That Explains Itself](/practice/code/polymorphism-dispatcher-helpful-unknown-key/):** fail with the known keys and the closest name instead of a silent default.
+
+More practice on the same ideas:
 
 - **[Animal Sounds](/practice/code/oop-animal-sounds/):** polymorphism without checks.
 - **[Shapes with Polymorphism](/practice/code/shapes-polymorphism/):** one call, many shapes.
@@ -317,6 +312,49 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 4: pitfalls and the spoken answer](/practice/quiz/oop-polymorphism-pitfalls/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [32.4 · Practice, Notification Hub & Interview Q&A](../04-practice-notification-hub-and-interview/README.md)
+
+> "Polymorphism means one interface, many forms. I call the same method on different objects and each responds in its own way, so my calling code depends on a contract rather than concrete classes.
+>
+> There are two kinds. **Compile-time** (static) polymorphism is resolved before execution: method overloading, operator overloading, and generics. **Runtime** (dynamic) polymorphism is resolved from the object's actual type: method overriding and interface dispatch.
+>
+> Under the hood, C# uses a per-class **vtable**—each object carries a type pointer, and a `virtual` call reads the slot and jumps. `override` replaces that slot, while `new` creates a separate hidden slot, breaking polymorphism. Python has no vtable; every method is virtual and resolved dynamically by walking `__mro__`. Python has no traditional overloading either, so I use default arguments, `*args`, or `functools.singledispatch`.
+>
+> The practical payoff is replacing `if/elif` ladders with one class per branch behind a shared interface (Open/Closed Principle & Strategy Pattern). The main dangers are Liskov violations—subclasses that throw or weaken contracts—and calling overridable methods from constructors."
+
+## One-page cheat sheet
+
+
+| Question | Answer |
+| :--- | :--- |
+| Polymorphism in one line | Same call, different code depending on the runtime object |
+| Compile-time vs Runtime | Overloading / generics (compiler) vs overriding / interfaces (vtable / `__mro__`) |
+| `new` in C# | Hides base method; declared type decides which method runs |
+| Constructor rule | Never call `virtual` / overridable methods inside `__init__` or constructors |
+| Python overloading | Not supported; use defaults, `*args`, or `@singledispatch` |
+
+## Check yourself
+
+> [!check]
+> - I can see why an `isinstance` ladder mishandles a new subclass
+> - I can write an override that accepts everything the parent accepts
+> - I can explain why a narrower signature breaks callers
+> - I can avoid calling an overridable method in a constructor
+> - I can give a spoken answer: define, example, benefit, one pitfall
+
+## Go deeper on the site
+
+- [32.2 · Visual Diagrams & Replacing if/elif Ladders](../02-diagrams-and-replacing-if-elif/README.md): the previous lecture
+- [32.4 · Practice, Notification Hub & Interview Q&A](../04-practice-notification-hub-and-interview/README.md): the next lecture
+- [Track 32 overview](../README.md)
+
+## Further reading
+
+- [Microsoft Learn: Knowing when to use `override` and `new`](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/knowing-when-to-use-override-and-new-keywords)
+- [Python docs: Data model](https://docs.python.org/3/reference/datamodel.html)
+- [Wikipedia: Liskov substitution principle](https://en.wikipedia.org/wiki/Liskov_substitution_principle)
+
+## Next
+
+**[32.4 · Practice, Notification Hub & Interview Q&A](../04-practice-notification-hub-and-interview/README.md)**: build a notification hub where every channel shares one contract.

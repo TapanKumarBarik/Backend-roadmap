@@ -2,6 +2,9 @@
 
 # 33.2 · Dependency, Association, Aggregation & Composition
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 33.2 · 25 minutes** · Prerequisites: [33.1 · Class Boxes & Class vs. Object](../01-class-boxes-and-objects/README.md).
+
 > [!sixty]
 > 1. **Dependency** (dashed arrow): uses another class briefly, such as a parameter.
 > 2. **Association** (line): one object holds a reference to another over time.
@@ -9,7 +12,21 @@
 > 4. **Composition** (filled diamond): the whole **owns** the parts; they die with it.
 > 5. Test with one question: if the whole is deleted, do the parts still exist?
 
----
+## Roadmap
+
+Four of the six UML relationships are about **who knows whom and who owns whom**. They look alike on paper and are easy to mix up, so this lecture gives you one question to ask for each and the code each one produces.
+
+After this lecture you will be able to:
+
+- draw a dependency, association, aggregation and composition
+- tell them apart by lifetime and ownership
+- use one deletion test to choose aggregation or composition
+- map each relationship to a code shape
+- pick the weakest relationship that is still true
+
+> [!key] **Ask: if the whole is deleted, do the parts still exist?** Yes means aggregation, no means composition; a brief use is only a dependency.
+
+> [!tip] **Try it:** Run the puzzle above, then add a `Garage` that is given its cars from outside and predict, before running, whether the cars survive `del garage`.
 
 ## A puzzle: which parts survive when the whole is deleted
 
@@ -63,6 +80,7 @@ player after team deleted: True
 The room had no other owner, so after the house is deleted the weak reference is dead (`room after house deleted: None`). The player still has an owner outside the team, so it survives (`player after team deleted: True`). That is the difference: **composition owns the lifetime of its parts, aggregation only holds them**.
 
 </details>
+
 
 ## 4. Dependency: "A uses B for a moment"
 
@@ -125,7 +143,6 @@ public class ReportPrinter
 > [!TIP]
 > **Common mistake:** Drawing a solid line (association) when the class only takes the other as a parameter. Rule: *no field, no association.* Practice: [UML: Dependency](/practice/code/uml-dependency-report-printer/).
 
----
 
 ## 5. Association: "A knows B"
 
@@ -284,7 +301,6 @@ public class Enrollment               // the association class
 > [!TIP]
 > **Common mistake:** Drawing every connection as a plain line, with no arrowhead and no multiplicity. An unlabelled `A -- B` could mean any of six things. Practice: [UML: Association](/practice/code/uml-association-students-courses/).
 
----
 
 ## 6. Aggregation: "A has B, but B can live without A"
 
@@ -367,7 +383,6 @@ public class Team
 > [!TIP]
 > **Common mistake:** Using the hollow diamond for every "has a" relation "just in case". If you cannot name the whole and its parts, it is plain association. Practice: [UML: Aggregation](/practice/code/uml-aggregation-team-players/).
 
----
 
 ## 7. Composition: "A owns B, and B dies with A"
 
@@ -449,14 +464,16 @@ public class House
 > [!TIP]
 > **Common mistake:** Using composition when the part is passed in from outside. `Airplane *-- Engine` is wrong if engines are swapped between planes. Also: drawing everything as composition, because it "feels strong". Practice: [UML: Composition](/practice/code/uml-composition-house-rooms/).
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[UML: Read the Relationships Out of Python Source](/practice/code/uml-relationships-from-source/):** classify composition, aggregation, association, dependency and inheritance with ast.
+- **[UML: List Every Dependency Cycle](/practice/code/uml-find-dependency-cycles/):** every elementary cycle of a class dependency graph, once each.
+- **[UML: What Survives When a Whole Is Deleted?](/practice/code/uml-cascade-delete-survivors/):** cascade a delete through composition only.
+
+More practice on the same ideas:
 
 - **[UML Composition: House and Rooms](/practice/code/uml-composition-house-rooms/):** parts that die with the whole.
 - **[UML Aggregation: Team and Players](/practice/code/uml-aggregation-team-players/):** parts that outlive the whole.
@@ -465,6 +482,43 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [UML: dependency, association, aggregation and composition](/practice/quiz/uml-dependency-association-aggregation-composition/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [33.3 · Inheritance, Realization & Multiplicity](../03-inheritance-realization-and-multiplicity/README.md)
+> "I draw the weakest line that is true. If a class only takes another as a parameter, that is a dependency, a dotted arrow. If it keeps a reference in a field, that is an association. If the reference is a part of a whole and the part can live on its own, like players in a team, that is aggregation, a hollow diamond. If the whole creates the part and the part dies with it, like rooms in a house, that is composition, a filled diamond. In code, composition means the whole does `new Part()` and aggregation means the parts are passed in."
+
+## One-page cheat sheet
+
+```text
+DEPENDENCY   A ..> B    uses B briefly (parameter, local)
+ASSOCIATION  A --> B    holds a reference in a field
+AGGREGATION  A o-- B    whole has parts; parts outlive the whole
+COMPOSITION  A *-- B    whole owns parts; they die with it
+TEST         delete the whole: do the parts still exist?
+CODE         composition = created inside; aggregation = passed in
+RULE         draw the weakest line that is still true
+```
+
+## Check yourself
+
+> [!check]
+> - I can draw a dependency, association, aggregation and composition
+> - I can tell them apart by lifetime and ownership
+> - I can use one deletion test to choose aggregation or composition
+> - I can map each relationship to a code shape
+> - I can pick the weakest relationship that is still true
+
+## Go deeper on the site
+
+- [33.1 · Class Boxes & Class vs. Object](../01-class-boxes-and-objects/README.md): the previous lecture
+- [33.3 · Inheritance, Realization & Multiplicity](../03-inheritance-realization-and-multiplicity/README.md): the next lecture
+- [Track 33 overview](../README.md)
+
+## Further reading
+
+- [Association, aggregation and composition](https://www.uml-diagrams.org/association.html)
+- [Mermaid class diagrams](https://mermaid.js.org/syntax/classDiagram.html)
+- [UML Distilled (Martin Fowler)](https://martinfowler.com/books/umlDistilled.html)
+
+## Next
+
+**[33.3 · Inheritance, Realization & Multiplicity](../03-inheritance-realization-and-multiplicity/README.md)**: inheritance, realization and multiplicity.

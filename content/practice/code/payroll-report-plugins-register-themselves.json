@@ -1,0 +1,58 @@
+{
+  "title": "Payroll: Report Plugins That Register Themselves",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/31-oop-pillar-3-inheritance/04-worked-payroll-and-interview-prep/README.md",
+  "description": "Write a Report base class with a template method and an __init_subclass__ hook, so adding a report is writing one subclass and nothing else.",
+  "related": [
+    {
+      "slug": "lld-report-template",
+      "why": "The template method behind render()."
+    },
+    {
+      "slug": "whiteboard-plugin-registry",
+      "why": "A registry written by hand."
+    }
+  ],
+  "statement": "Write `Report`, a base class for report plugins.\n\n**Registration** (when a subclass is *defined*): a subclass that defines its **own** class attribute `name` (looked up in the class's own `__dict__`, not inherited) is registered under that name. A subclass without its own `name` (an intermediate base, or a child of a plugin) is not registered. A name must be a string matching `[a-z][a-z0-9_]*`, else `ValueError`; a second class with a name that is already taken raises `ValueError(\"duplicate report name: <name>\")`. A failed registration must not change the registry.\n\n**Class methods**\n\n- `Report.names()`: the sorted list of registered names.\n- `Report.create(name, *args, **kwargs)`: build an instance of the plugin; an unknown name raises `ValueError(\"unknown report: <name>; known: a, b\")` with the known names sorted and joined by `\", \"`.\n\n**Template method** `render(rows)` on instances: the output is the lines joined with `\"\\n\"`, in this order: `header(rows)` if it returns something other than `None`, then `line(row)` for each row, then `footer(rows)` if not `None`. `header` and `footer` return `None` by default; `line(row)` raises `NotImplementedError` by default. `rows` must be a list or tuple, else `TypeError`.\n\n**Examples**\n\n```python\nclass Csv(Report):\n    name = \"csv\"\n    def line(self, row): return \",\".join(map(str, row))\nReport.create(\"csv\").render([(1, 2), (3, 4)])    # '1,2\\n3,4'\n```",
+  "starter": "class Report:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef text_of(call, *args):\n    try:\n        call(*args)\n    except Exception as error:\n        return type(error).__name__ + \": \" + str(error)\n    return None\ndef make(name, **extra):\n    return type(\"Made\", (Report,), dict(name=name, **extra))",
+    "assert Report.names() == []",
+    "class Csv(Report):\n    name = \"csv\"\n    def line(self, row):\n        return \",\".join(str(x) for x in row)\nclass Table(Report):\n    name = \"table\"\n    def header(self, rows):\n        return \"== %d rows ==\" % len(rows)\n    def line(self, row):\n        return \" | \".join(str(x) for x in row)\n    def footer(self, rows):\n        return \"== end ==\"",
+    "assert Report.names() == [\"csv\", \"table\"]",
+    "assert isinstance(Report.create(\"csv\"), Csv) and type(Report.create(\"table\")) is Table",
+    "assert Report.create(\"csv\").render([(1, 2), (3, 4)]) == \"1,2\\n3,4\"",
+    "assert Report.create(\"table\").render([(\"a\", 1), (\"b\", 2)]) == \"== 2 rows ==\\na | 1\\nb | 2\\n== end ==\"",
+    "assert Csv().render([]) == \"\" and Table().render(()) == \"== 0 rows ==\\n== end ==\"",
+    "assert Csv().render(((9,),)) == \"9\"",
+    "class Fancy(Csv):\n    pass\nclass Loud(Csv):\n    name = \"loud\"\n    def line(self, row):\n        return Csv.line(self, row).upper()",
+    "assert Report.names() == [\"csv\", \"loud\", \"table\"] and Report.create(\"loud\").render([(\"a\", \"b\")]) == \"A,B\"",
+    "class Base(Report):\n    pass\nclass Child(Base):\n    name = \"child\"\n    def line(self, row):\n        return \"x\"",
+    "assert Report.names() == [\"child\", \"csv\", \"loud\", \"table\"] and Report.create(\"child\").render([1, 2]) == \"x\\nx\"",
+    "assert Fancy.name == \"csv\" and Report.create(\"csv\").__class__ is Csv",
+    "assert text_of(make, \"csv\") == \"ValueError: duplicate report name: csv\"",
+    "assert Report.names() == [\"child\", \"csv\", \"loud\", \"table\"]",
+    "for bad in (\"Bad\", \"9lives\", \"has space\", \"dash-ed\", \"\", \"\\\\u00fcn\"):\n    assert raises(ValueError, make, bad), bad\nfor bad in (5, None, [\"x\"]):\n    assert raises(ValueError, make, bad), bad",
+    "assert Report.names() == [\"child\", \"csv\", \"loud\", \"table\"]",
+    "class Snake(Report):\n    name = \"snake_case_2\"",
+    "assert \"snake_case_2\" in Report.names()",
+    "assert text_of(Report.create, \"nope\") == \"ValueError: unknown report: nope; known: child, csv, loud, snake_case_2, table\"",
+    "assert raises(ValueError, Report.create, None) and raises(ValueError, Report.create, \"CSV\")",
+    "assert raises(NotImplementedError, Report.create(\"snake_case_2\").render, [1])",
+    "assert Report.create(\"snake_case_2\").render([]) == \"\"",
+    "assert raises(TypeError, Csv().render, \"ab\") and raises(TypeError, Csv().render, None) and raises(TypeError, Csv().render, {1: 2})",
+    "class WithArgs(Report):\n    name = \"with_args\"\n    def __init__(self, sep=\",\", upper=False):\n        self.sep, self.upper = sep, upper\n    def line(self, row):\n        text = self.sep.join(str(x) for x in row)\n        return text.upper() if self.upper else text",
+    "assert Report.create(\"with_args\", \";\", upper=True).render([(\"a\", \"b\")]) == \"A;B\"",
+    "assert Report.create(\"with_args\").render([(\"a\", \"b\")]) == \"a,b\"",
+    "class Blank(Report):\n    name = \"blank\"\n    def header(self, rows):\n        return \"\"\n    def line(self, row):\n        return str(row)",
+    "assert Report.create(\"blank\").render([1]) == \"\\n1\" and Report.create(\"blank\").render([]) == \"\""
+  ],
+  "hints": [
+    "Use `cls.__dict__` to see whether the subclass defines `name` itself.",
+    "Validate the name and check for a duplicate **before** writing to the registry.",
+    "In `render`, build a list of parts and join only those that are not `None`."
+  ],
+  "solution": "import re\n\n\nclass Report:\n    _registry = {}\n\n    def __init_subclass__(cls, **kwargs):\n        super().__init_subclass__(**kwargs)\n        if \"name\" not in cls.__dict__:\n            return\n        name = cls.__dict__[\"name\"]\n        if type(name) is not str or not re.fullmatch(r\"[a-z][a-z0-9_]*\", name):\n            raise ValueError(\"a report name must match [a-z][a-z0-9_]*\")\n        if name in Report._registry:\n            raise ValueError(f\"duplicate report name: {name}\")\n        Report._registry[name] = cls\n\n    @classmethod\n    def names(cls):\n        return sorted(Report._registry)\n\n    @classmethod\n    def create(cls, name, *args, **kwargs):\n        if name not in Report._registry:\n            raise ValueError(f\"unknown report: {name}; known: \" + \", \".join(sorted(Report._registry)))\n        return Report._registry[name](*args, **kwargs)\n\n    def header(self, rows):\n        return None\n\n    def footer(self, rows):\n        return None\n\n    def line(self, row):\n        raise NotImplementedError(\"subclasses must implement line\")\n\n    def render(self, rows):\n        if not isinstance(rows, (list, tuple)):\n            raise TypeError(\"rows must be a list or tuple\")\n        parts = [self.header(rows)]\n        parts += [self.line(row) for row in rows]\n        parts.append(self.footer(rows))\n        return \"\\n\".join(p for p in parts if p is not None)\n",
+  "explanation": "`__init_subclass__` runs once for every class that inherits from `Report`, at the moment it is defined. That is the registry: a new report is one `class ...(Report)` with a `name`, and the code that lists or creates reports never changes (open for extension, closed for modification).\n\nTwo details carry the lesson. Checking `\"name\" in cls.__dict__` (not `cls.name`) keeps a child of a plugin from re-registering its parent's name, and `render` is a template method: it fixes the order (header, lines, footer) and subclasses fill in the steps. The name is validated before it is stored, so a bad plugin cannot leave a half-registered entry."
+}

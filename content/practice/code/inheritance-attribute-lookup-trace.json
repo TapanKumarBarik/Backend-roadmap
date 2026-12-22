@@ -1,0 +1,47 @@
+{
+  "title": "Inheritance: Trace Where an Attribute Is Found",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/01-lookup-constructors-and-overriding/README.md",
+  "description": "Write the function that follows Python's lookup order: the instance first, then each class in the MRO, and report where a name was found.",
+  "related": [
+    {
+      "slug": "oop-multiple-inheritance-mro",
+      "why": "The same lookup order, seen from the diamond."
+    },
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "What lives on the object and what lives on the class."
+    }
+  ],
+  "statement": "Write `lookup(obj, name)` that reports how Python would find the attribute `name` on `obj`.\n\nThe order is: the **instance** (its own `__dict__`), then each class in `type(obj).__mro__` in order, looking only at the names that class defines itself (`vars(cls)`).\n\nIt returns a tuple `(owner, checked)`:\n\n- `owner` is `\"instance\"` if the instance itself holds the name, otherwise the `__name__` of the first class that defines it.\n- `checked` is the list of places looked at, in order, up to and **including** the owner: `\"instance\"` first, then class names.\n\nRules:\n\n- If nothing holds the name, raise `AttributeError(name)`.\n- If `name` is not a `str`, raise `TypeError`.\n- An object with no `__dict__` (such as `5`) simply has nothing on its instance; `\"instance\"` is still the first place checked.\n- Ignore descriptors and `__getattr__`: this is the plain order.\n\n**Examples**\n\n```python\nclass A: x = 1\nclass B(A): pass\nlookup(B(), \"x\")      # ('A', ['instance', 'B', 'A'])\n```",
+  "starter": "def lookup(obj, name):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass A:\n    x = 1\n    def hello(self):\n        return \"A\"\nclass B(A):\n    y = 2\nclass C(B):\n    def hello(self):\n        return \"C\"\nc = C()",
+    "assert lookup(c, \"hello\") == (\"C\", [\"instance\", \"C\"])",
+    "assert lookup(c, \"x\") == (\"A\", [\"instance\", \"C\", \"B\", \"A\"])",
+    "assert lookup(c, \"y\") == (\"B\", [\"instance\", \"C\", \"B\"])",
+    "assert lookup(c, \"__str__\") == (\"object\", [\"instance\", \"C\", \"B\", \"A\", \"object\"])",
+    "c.x = 10",
+    "assert lookup(c, \"x\") == (\"instance\", [\"instance\"])",
+    "assert lookup(C(), \"x\") == (\"A\", [\"instance\", \"C\", \"B\", \"A\"])",
+    "class L:\n    who = \"L\"\nclass R:\n    who = \"R\"\n    only_r = 1\nclass D(L, R):\n    pass",
+    "assert lookup(D(), \"who\") == (\"L\", [\"instance\", \"D\", \"L\"])",
+    "assert lookup(D(), \"only_r\") == (\"R\", [\"instance\", \"D\", \"L\", \"R\"])",
+    "d = D()\nd.only_r = 0",
+    "assert lookup(d, \"only_r\") == (\"instance\", [\"instance\"])",
+    "assert lookup(5, \"real\") == (\"int\", [\"instance\", \"int\"])",
+    "assert lookup(5, \"__class__\")[1][0] == \"instance\"",
+    "assert raises(AttributeError, lookup, c, \"missing\")",
+    "assert raises(AttributeError, lookup, 5, \"nope\")",
+    "assert raises(TypeError, lookup, c, 5)",
+    "assert raises(TypeError, lookup, c, None)"
+  ],
+  "hints": [
+    "Check `getattr(obj, \"__dict__\", {})` before you look at any class.",
+    "Loop over `type(obj).__mro__` and append the class name **before** testing, so the owner is in `checked`.",
+    "Use `vars(cls)`, not `dir(cls)`: you want what the class defines itself."
+  ],
+  "solution": "def lookup(obj, name):\n    if not isinstance(name, str):\n        raise TypeError(\"name must be a string\")\n    checked = [\"instance\"]\n    if name in getattr(obj, \"__dict__\", {}):\n        return \"instance\", checked\n    for cls in type(obj).__mro__:\n        checked.append(cls.__name__)\n        if name in vars(cls):\n            return cls.__name__, checked\n    raise AttributeError(name)\n",
+  "explanation": "The whole idea fits in one loop: look at the instance, then walk `__mro__` and stop at the first class whose **own** namespace (`vars(cls)`) has the name. Using `dir(cls)` instead would be wrong, because `dir` already includes inherited names and would report the first class every time.\n\nThe list `checked` is what makes the order visible: for a diamond `D(L, R)` it shows `D, L, R` and not `D, R, L`. Real Python adds one more rule (data descriptors beat the instance), which the exercise leaves out on purpose."
+}

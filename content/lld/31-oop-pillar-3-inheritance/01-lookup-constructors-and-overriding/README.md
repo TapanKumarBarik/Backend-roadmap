@@ -2,6 +2,9 @@
 
 # 31.1 · Lookup, Constructors & Overriding
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 31.1 · 30 minutes** · Prerequisites: [30.4 · Practice, Pluggable Exporter & Interview Q&A](../../30-oop-pillar-2-abstraction/04-practice-mini-project-and-interview/README.md).
+
 > [!sixty]
 > 1. Python looks up an attribute on the object, then each class in the **MRO** order.
 > 2. A child class that defines `__init__` must call `super().__init__()` or the parent setup never runs.
@@ -9,7 +12,21 @@
 > 4. Setting a name on an instance shadows the class value for that instance only.
 > 5. `Child.__mro__` shows the exact lookup order.
 
----
+## Roadmap
+
+Inheritance is easy to write and easy to get subtly wrong. This lecture is about the three mechanics that explain almost every surprise: **how Python looks a name up**, **why a child must call the parent constructor**, and **what an override really replaces**.
+
+After this lecture you will be able to:
+
+- say in what order Python looks for an attribute
+- call `super().__init__()` so the parent setup runs
+- tell overriding from extending with `super()`
+- read `__mro__` to see the lookup order
+- use `isinstance` and `issubclass` instead of comparing types
+
+> [!key] **Lookup walks the MRO; `super()` means the next class in it.** A child that skips `super().__init__()` silently loses the parent setup.
+
+> [!tip] **Try it:** Run the puzzle above, then print `Child.__mro__` and add a third class between `Child` and `Base`.
 
 ## A puzzle: the parent setup that never ran
 
@@ -58,7 +75,8 @@ The child reports `child` for `kind` while `Base.kind` is still `base`, and `hel
 
 </details>
 
-## 1. Roadmap
+
+## Where this lecture fits
 
 Here is the path through this chapter. Each step builds on the one before it.
 
@@ -83,7 +101,6 @@ flowchart TD
   D["Multiple inheritance & MRO"] --> E["LSP, fragile base, composition"] --> F["Practice, project, interview"]
 ```
 
----
 
 ## 2. The concept
 
@@ -105,7 +122,6 @@ Say the sentence out loud: "A Student **is a** Person." True. "A Car **is an** E
 
 But a true sentence is not enough. "A Square is a Rectangle" is true in maths and still gives bad code. We will see why in the Liskov section.
 
----
 
 ## 3. Terms and the five shapes
 
@@ -222,7 +238,6 @@ public class Duck : IFlyer, ISwimmer
 ```
 ````
 
----
 
 ## 4. The simplest example: Person, Student, Teacher
 
@@ -331,7 +346,6 @@ public class Teacher : Person
 
 `Student` has `introduce()` even though it never wrote it. That is inheritance doing its first job.
 
----
 
 ## 5. How lookup works
 
@@ -375,7 +389,6 @@ In C# the child's version runs through a parent variable only if the parent meth
 
 Two things beginners miss. Assigning `c.colour = "red"` never changes the parent. And C# only calls the child's version through a parent variable if the method is `virtual` in the parent and `override` in the child.
 
----
 
 ## 6. Constructors and `super().__init__`
 
@@ -444,7 +457,6 @@ public class Dog : Animal
 
 A common trap: a parent constructor that calls an overridable method. The child's override runs before the child's own fields exist. Avoid calling overridable methods from constructors, in both languages.
 
----
 
 ## 7. Overriding, extending, and `super()`
 
@@ -532,7 +544,6 @@ Prefer `_name`. Double underscore is for rare cases and surprises people.
 
 `super()` does **not** mean "my parent". It means "the **next class after me** in the MRO of the object's real type". For single inheritance these are the same thing. For multiple inheritance they are not, and that difference is what makes mixins work (section 10).
 
----
 
 ## 8. `isinstance`, `issubclass`, `object` and `__mro__`
 
@@ -574,14 +585,16 @@ Every class in Python 3 inherits from `object`, and every type in C# derives fro
 
 Prefer `isinstance` to `type(x) is ...` because it respects subclasses. And if you find yourself writing long `isinstance` ladders, that is a sign polymorphism is missing (next pillar).
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Inheritance: Trace Where an Attribute Is Found](/practice/code/inheritance-attribute-lookup-trace/):** follow the lookup order: instance, then each class in the MRO.
+- **[Inheritance: A Constructor Chain That Validates Parent First](/practice/code/inheritance-vehicle-constructor-chain/):** `super().__init__` first, then check your own arguments.
+- **[Inheritance: Which Methods Does a Class Override?](/practice/code/inheritance-override-map/):** read a hierarchy and list what each class overrides.
+
+More practice on the same ideas:
 
 - **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a chain of constructors and methods.
 - **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** extend the parent with super().
@@ -590,6 +603,44 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 3: lookup, constructors and overriding](/practice/quiz/oop-inheritance-lookup-constructors/) (16 questions).
 
----
 
-**Next:** [31.2 · Diamond Problem, Mixins & C# Inheritance](../02-diamond-mixins-and-csharp-inheritance/README.md)
+## What you'd say in two minutes
+
+> "Inheritance lets a child class build on a parent: it gets the parent's attributes and methods, adds its own and overrides what it needs. When I read an attribute Python looks on the instance, then on the class, then on each parent in MRO order. If the child defines `__init__` I call `super().__init__()` first, otherwise the parent's setup never runs and its attributes are missing. An override replaces the parent method; calling `super().method()` inside it extends the parent instead of throwing it away."
+
+## One-page cheat sheet
+
+```text
+LOOKUP     instance -> class -> parents in Child.__mro__ order -> object
+INIT       child __init__ must call super().__init__() or parent state is missing
+OVERRIDE   same name in child replaces the parent method
+EXTEND     super().method() inside the override keeps the parent behaviour
+SHADOW     obj.x = 1 hides the class value x for that object only
+TYPES      isinstance(c, Base) is True for a Child; type(c) is Base is not
+ROOT       every class ends in object
+```
+
+## Check yourself
+
+> [!check]
+> - I can say in what order Python looks for an attribute
+> - I can call `super().__init__()` so the parent setup runs
+> - I can tell overriding from extending with `super()`
+> - I can read `__mro__` to see the lookup order
+> - I can use `isinstance` and `issubclass` instead of comparing types
+
+## Go deeper on the site
+
+- [31.2 · Diamond Problem, Mixins & C# Inheritance](../02-diamond-mixins-and-csharp-inheritance/README.md): the next lecture
+- [Track 31 overview](../README.md)
+
+## Further reading
+
+- [Python docs: `super()`](https://docs.python.org/3/library/functions.html#super)
+- [Python tutorial: Inheritance](https://docs.python.org/3/tutorial/classes.html#inheritance)
+- [The Python 2.3 Method Resolution Order](https://docs.python.org/3/howto/mro.html)
+- [Microsoft Learn: Inheritance in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/inheritance)
+
+## Next
+
+**[31.2 · Diamond Problem, Mixins & C# Inheritance](../02-diamond-mixins-and-csharp-inheritance/README.md)**: the diamond problem, mixins and how C# does inheritance.

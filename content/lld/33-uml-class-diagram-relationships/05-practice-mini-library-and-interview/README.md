@@ -2,6 +2,9 @@
 
 # 33.5 · Practice, Mini Library & Interview Q&A
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 33.5 · 25 minutes** · Prerequisites: [33.4 · Requirements to UML & Sequence Diagrams](../04-requirements-to-uml-and-sequence-diagrams/README.md).
+
 > [!sixty]
 > 1. Model it before coding: `Library` holds `Book` and `Member`; `Member` has a loan limit.
 > 2. `lend` refuses a book already on loan and a member at the limit.
@@ -9,7 +12,21 @@
 > 4. `give_back` frees the book and removes it from the member's loans.
 > 5. Explain it from the diagram: classes, relationships, one scenario.
 
----
+## Roadmap
+
+This lecture finishes the track with the classic exercise: a small library. You model it before coding, then lend and return books with a loan limit, and report the reason when a lend is refused.
+
+After this lecture you will be able to:
+
+- model Library, Book and Member before writing code
+- refuse a lend for a book on loan or a member at the limit
+- return the reason as a short status
+- free the book and the member's slot on return
+- explain the design from the diagram
+
+> [!key] **Model it, then code it, then explain it from the diagram.** The rules (one book, one loan; a member limit) are multiplicities in disguise.
+
+> [!tip] **Try it:** Run the puzzle above, then set `LIMIT = 1` and see which of the four lend calls changes.
 
 ## A puzzle: a book on loan and a member at the limit
 
@@ -75,6 +92,7 @@ ok ['B']
 Ann gets A (`ok`), Bob cannot take A while it is out (`unavailable`), Ann gets B (`ok`), and a third book for Ann is refused (`limit reached`). After Ann returns A, Bob can lend it (`ok`) and Ann still holds `['B']`. The checks run in a fixed order: availability first, then the member's limit.
 
 </details>
+
 
 ## 19. Practice: eight exercises
 
@@ -297,7 +315,6 @@ classDiagram
 ```
 </details>
 
----
 
 ## 20. Mini project: a tiny library, drawn and coded
 
@@ -337,7 +354,6 @@ Build the model, in both Python and C#, and draw it.
 | [UML: Multiplicity](/practice/code/uml-multiplicity-order-lines/) | `1`, `0..1`, `*`, `1..*` |
 | [UML and Code: Mini Library](/practice/code/uml-library-capstone/) | everything together |
 
----
 
 ## 21. Interview questions
 
@@ -389,9 +405,16 @@ Inherit for a true is-a where the child can replace the parent anywhere (Liskov)
 Nouns: Library, Book, Member. Verb: lends, which is a `Loan` with a due date, so an association class between Member and Book. Library holds books and members passed in: aggregation, `Library "1" o-- "*" Book`. Member to Loan to Book is association. I add multiplicity (`Member "1" --> "0..3" Loan`) and read each line aloud to check it.
 </details>
 
+
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[UML: A Library With a Hold Queue](/practice/code/uml-library-hold-queue/):** borrow, wait in line, and keep the freed copy for the first in the queue.
+- **[UML: The Library Late Fee](/practice/code/uml-library-late-fee/):** count late days from ISO dates, skip closed Sundays, cap the fee.
+- **[UML: Check the Library for Broken Rules](/practice/code/uml-library-state-validator/):** list every rule that the loans and holds break.
+
+More practice on the same ideas:
 
 - **[UML Capstone: Library System](/practice/code/uml-library-capstone/):** the full library model.
 - **[UML: Pick the Right Relationship](/practice/code/uml-choose-the-relationship/):** choose each arrow.
@@ -400,11 +423,38 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [UML: mini library practice and interview](/practice/quiz/uml-mini-library-practice/) (16 questions).
 
----
+## What you'd say in two minutes
 
----
+> "I start from the diagram: Library holds Book and Member, and a Member has a loan limit. `lend` refuses a book already on loan and a member at the limit, and returns the reason as a short status so the caller can show it. `give_back` frees the book and removes it from the member's loans. Then I explain it from the diagram: the classes, the relationships and one scenario."
+
+## One-page cheat sheet
+
+```text
+MODEL      Library --o Book, Library --o Member, Member -- Loan -- Book
+RULES      book on loan -> refuse;  member at limit -> refuse
+STATUS     return a short reason string, not just True/False
+RETURN     free the book AND remove it from the member
+LIMIT      Member "1" --> "0..3" Loan  is a rule your code enforces
+SAY IT     classes, relationships, one scenario, one trade-off
+KEEP       diagram and code the same size
+```
+
+## Check yourself
+
+> [!check]
+> - I can model Library, Book and Member before writing code
+> - I can refuse a lend for a book on loan or a member at the limit
+> - I can return the reason as a short status
+> - I can free the book and the member's slot on return
+> - I can explain the design from the diagram
+
+## Go deeper on the site
+
+- [33.4 · Requirements to UML & Sequence Diagrams](../04-requirements-to-uml-and-sequence-diagrams/README.md): the previous lecture
+- [Track 33 overview](../README.md)
 
 ## Further reading
+
 
 - [UML class diagrams](https://www.uml-diagrams.org/class-diagrams-overview.html) · uml-diagrams.org overview of class diagram notation
 - [Association, aggregation and composition](https://www.uml-diagrams.org/association.html) · uml-diagrams.org on association ends, multiplicity and shared vs composite aggregation
@@ -418,9 +468,4 @@ For more practice, take the full quiz set [UML: mini library practice and interv
 
 ## Next
 
-[03 · Generics, Exceptions and Value Objects](../../03-generics-exceptions-and-value-objects/README.md)
-
-
----
-
-**Back to track:** [33 · UML Class Diagram Relationships](../README.md)
+**[03 · Generics, Exceptions and Value Objects](../../03-generics-exceptions-and-value-objects/README.md)**: generics, exceptions and value objects.

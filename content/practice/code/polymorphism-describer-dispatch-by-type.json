@@ -1,0 +1,60 @@
+{
+  "title": "Polymorphism: Replace an isinstance Ladder With a Registry",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/32-oop-pillar-4-polymorphism/02-diagrams-and-replacing-if-elif/README.md",
+  "description": "Write a Describer where each type registers its own handler, the nearest registered ancestor wins, containers recurse, and an unknown type is a clear error.",
+  "related": [
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "A table of rules instead of branches."
+    },
+    {
+      "slug": "sender-registry",
+      "why": "Another registry that lets you add a type without editing the core."
+    }
+  ],
+  "statement": "Write `Describer`, an object that turns any value into text **without** an `if/elif` ladder: each type registers a handler.\n\n- `register(cls)`: a decorator factory. `@d.register(int)` stores the function as the handler for `int` and returns the function unchanged. `cls` must be a class, else `TypeError`; a class that already has a handler raises `ValueError`.\n- A handler is called as `handler(value, describe)`, where `describe` is the describer's own `describe` method, so a handler can describe the parts of a container.\n- `describe(value)`: look through `type(value).__mro__` in order and use the **first** class that has a handler (so a subclass without a handler of its own uses its parent's, and `bool` can have a handler different from `int`). If no class has one raise `TypeError(\"cannot describe <typename>\")`.\n- A container that contains itself must not recurse forever: if a value is reached again **while it is still being described**, raise `ValueError(\"cyclic value\")`. The same object appearing twice side by side is fine. After an error the describer works normally again.\n- `kinds()`: the sorted list of the `__name__` of every registered class.\n\n**Examples**\n\n```python\nd = Describer()\n@d.register(int)\ndef _int(value, describe): return f\"int {value}\"\nd.describe(5)      # 'int 5'\n```",
+  "starter": "class Describer:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef text_of(call, *args):\n    try:\n        call(*args)\n    except Exception as error:\n        return type(error).__name__ + \": \" + str(error)\n    return None\nd = Describer()\n@d.register(int)\ndef _int(value, describe):\n    return f\"int {value}\"\n@d.register(bool)\ndef _bool(value, describe):\n    return \"yes\" if value else \"no\"\n@d.register(str)\ndef _str(value, describe):\n    return f'text \"{value}\"'\n@d.register(list)\ndef _list(value, describe):\n    return \"list [\" + \"; \".join(describe(x) for x in value) + \"]\"\n@d.register(dict)\ndef _dict(value, describe):\n    return \"dict {\" + \", \".join(f\"{k}: {describe(value[k])}\" for k in sorted(value)) + \"}\"",
+    "assert _int(1, None) == \"int 1\"",
+    "assert d.describe(5) == \"int 5\" and d.describe(-2) == \"int -2\" and d.describe(\"hi\") == 'text \"hi\"'",
+    "assert d.describe(True) == \"yes\" and d.describe(False) == \"no\"",
+    "assert d.describe([1, [True, \"a\"], []]) == 'list [int 1; list [yes; text \"a\"]; list []]'",
+    "assert d.describe({\"b\": [1], \"a\": False}) == \"dict {a: no, b: list [int 1]}\"",
+    "class Big(int):\n    pass\nclass Names(list):\n    pass",
+    "assert d.describe(Big(7)) == \"int 7\" and d.describe(Names([\"x\"])) == 'list [text \"x\"]'",
+    "assert d.kinds() == [\"bool\", \"dict\", \"int\", \"list\", \"str\"]",
+    "assert text_of(d.describe, 2.5) == \"TypeError: cannot describe float\"",
+    "assert text_of(d.describe, None) == \"TypeError: cannot describe NoneType\"",
+    "assert text_of(d.describe, [1, 2.5]) == \"TypeError: cannot describe float\"",
+    "bad_list = [1, 2.5]",
+    "assert text_of(d.describe, bad_list) == \"TypeError: cannot describe float\" and text_of(d.describe, bad_list) == \"TypeError: cannot describe float\"",
+    "assert d.describe([1, \"a\"]) == 'list [int 1; text \"a\"]'",
+    "loop = [1]\nloop.append(loop)",
+    "assert text_of(d.describe, loop) == \"ValueError: cyclic value\"",
+    "assert d.describe([1]) == \"list [int 1]\"",
+    "inner = [7]",
+    "assert d.describe([inner, inner]) == \"list [list [int 7]; list [int 7]]\"",
+    "cyc = {\"k\": 1}\ncyc[\"me\"] = cyc",
+    "assert raises(ValueError, d.describe, cyc) and d.describe({\"k\": 1}) == \"dict {k: int 1}\"",
+    "assert raises(TypeError, d.register, \"int\") and raises(TypeError, d.register, 5) and raises(TypeError, d.register, None)",
+    "assert raises(ValueError, d.register, int) and raises(ValueError, d.register, bool)",
+    "assert d.kinds() == [\"bool\", \"dict\", \"int\", \"list\", \"str\"]",
+    "e = Describer()",
+    "assert e.kinds() == [] and raises(TypeError, e.describe, 1)",
+    "assert e.register(float)(len) is len",
+    "class Animal:\n    pass\nclass Dog(Animal):\n    pass\nclass Puppy(Dog):\n    pass\ne.register(object)(lambda value, describe: \"something\")\ne.register(Animal)(lambda value, describe: \"animal\")\ne.register(Dog)(lambda value, describe: \"dog and \" + describe(Animal()))",
+    "assert e.describe(3) == \"something\" and e.describe(Animal()) == \"animal\" and e.describe(Dog()) == \"dog and animal\" and e.describe(Puppy()) == \"dog and animal\"",
+    "assert e.kinds() == [\"Animal\", \"Dog\", \"float\", \"object\"]",
+    "assert e.describe(Describer()) == \"something\" and e.describe(None) == \"something\""
+  ],
+  "hints": [
+    "Store handlers in a dict keyed by class and find the one to use with `type(value).__mro__`.",
+    "`register(cls)` must return a decorator; register the class when the decorator is applied.",
+    "Track `id(value)` of the values being described right now, and remove it in a `finally` block."
+  ],
+  "solution": "class Describer:\n    def __init__(self):\n        self._handlers = {}\n        self._active = set()\n\n    def register(self, cls):\n        if not isinstance(cls, type):\n            raise TypeError(\"register needs a class\")\n        if cls in self._handlers:\n            raise ValueError(f\"{cls.__name__} already has a handler\")\n\n        def decorator(function):\n            self._handlers[cls] = function\n            return function\n        return decorator\n\n    def describe(self, value):\n        for klass in type(value).__mro__:\n            if klass in self._handlers:\n                handler = self._handlers[klass]\n                break\n        else:\n            raise TypeError(f\"cannot describe {type(value).__name__}\")\n        if id(value) in self._active:\n            raise ValueError(\"cyclic value\")\n        self._active.add(id(value))\n        try:\n            return handler(value, self.describe)\n        finally:\n            self._active.discard(id(value))\n\n    def kinds(self):\n        return sorted(cls.__name__ for cls in self._handlers)\n",
+  "explanation": "The ladder `if isinstance(x, bool) ... elif isinstance(x, int) ... elif isinstance(x, str)` needs an edit, and a careful order (`bool` before `int`), for every new type. The registry moves that knowledge to a table: each type brings its own handler and the **MRO** supplies the order, because `bool` comes before `int` in `bool.__mro__`. A subclass such as `Big(int)` is described by the nearest ancestor that has a handler, which is the same rule as method lookup.\n\nPassing `describe` into the handler is what lets containers recurse without knowing about the registry. The `_active` set is the guard for self-referencing data; it is cleaned up in `finally`, so an exception inside one handler leaves the describer usable."
+}

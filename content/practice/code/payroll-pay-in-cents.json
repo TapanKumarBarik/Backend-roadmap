@@ -1,0 +1,55 @@
+{
+  "title": "Payroll: Four Kinds of Employee, Paid in Whole Cents",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/04-worked-payroll-and-interview-prep/README.md",
+  "description": "Write an Employee base and four subclasses that override only pay(), with money in integer cents and every division rounded half up.",
+  "related": [
+    {
+      "slug": "oop-employee-payroll",
+      "why": "The first version of this hierarchy."
+    },
+    {
+      "slug": "lld-employee-payroll",
+      "why": "The same idea behind an abstract base."
+    }
+  ],
+  "statement": "All money is an `int` number of **cents**; never use floats. Write:\n\n- `Employee(name)`: `name` a non-empty string (after `strip()`), else `ValueError`. `pay()` raises `NotImplementedError`. `summary()` returns `\"<name>: <pay as dollars>\"` with exactly two decimals, e.g. `1150000` cents is `\"11500.00\"`. `Employee` is a plain base: it does not know any subclass.\n- `Salaried(name, annual)`: `annual` cents. `pay()` is the **monthly** pay: `annual / 12` rounded half up.\n- `Hourly(name, rate, hours)`: `pay()` is `rate` for each of the first 160 hours and `rate * 1.5` for each hour beyond 160, with the overtime part rounded half up.\n- `Commission(name, base, sales, bp)`: `bp` is **basis points** (1% is 100). `pay()` is `base` plus `sales * bp / 10000` rounded half up.\n- `Manager(Salaried)`: `Manager(name, annual, team_size)`; `pay()` is the salaried pay (use `super()`) plus 50000 cents for each team member.\n\nEvery number argument must be an `int` (not `bool`) and not negative, else `ValueError`.\n\nTwo functions that must **not** look at types: `total_payroll(staff)` returns the sum of `pay()`; `payslips(staff)` returns the list of `summary()` strings sorted by employee name.\n\n**Examples**\n\n```python\nSalaried(\"Ann\", 12_000_000).pay()      # 1000000\nHourly(\"Bob\", 1001, 161).pay()         # 161662   (160 * 1001 + 1501.5 rounded up)\n```",
+  "starter": "class Employee:\n    ...\n\n\nclass Salaried(Employee):\n    ...\n\n\nclass Hourly(Employee):\n    ...\n\n\nclass Commission(Employee):\n    ...\n\n\nclass Manager(Salaried):\n    ...\n\n\ndef total_payroll(staff):\n    ...\n\n\ndef payslips(staff):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert Salaried(\"Ann\", 12_000_000).pay() == 1_000_000",
+    "assert Salaried(\"t\", 18).pay() == 2 and Salaried(\"t\", 17).pay() == 1 and Salaried(\"t\", 19).pay() == 2 and Salaried(\"t\", 17).pay() == 1 and Salaried(\"t\", 0).pay() == 0",
+    "assert Salaried(\"t\", 5).pay() == 0 and Salaried(\"t\", 6).pay() == 1",
+    "assert Hourly(\"Bob\", 2000, 10).pay() == 20_000",
+    "assert Hourly(\"Bob\", 2000, 160).pay() == 320_000",
+    "assert Hourly(\"Bob\", 2000, 170).pay() == 350_000",
+    "assert Hourly(\"Bob\", 1001, 161).pay() == 161_662",
+    "assert Hourly(\"Bob\", 1000, 161).pay() == 161_500 and Hourly(\"Bob\", 1001, 162).pay() == 160_160 + 3003 and Hourly(\"Bob\", 1001, 0).pay() == 0",
+    "assert Commission(\"Cy\", 100_000, 1, 5000).pay() == 100_001",
+    "assert Commission(\"Cy\", 100_000, 1_234_567, 250).pay() == 130_864",
+    "assert Commission(\"Cy\", 0, 1000, 50).pay() == 5 and Commission(\"Cy\", 7, 0, 0).pay() == 7",
+    "assert Commission(\"Cy\", 0, 3, 1666).pay() == 0 and Commission(\"Cy\", 0, 3, 1667).pay() == 1",
+    "m = Manager(\"Mo\", 12_000_000, 3)",
+    "assert m.pay() == 1_150_000 and Manager(\"Mo\", 12_000_000, 0).pay() == 1_000_000",
+    "assert isinstance(m, Salaried) and isinstance(m, Employee) and not isinstance(Salaried(\"s\", 1), Manager)",
+    "assert m.summary() == \"Mo: 11500.00\" and Salaried(\"Ann\", 12).summary() == \"Ann: 0.01\" and Salaried(\"Z\", 1200).summary() == \"Z: 1.00\" and Salaried(\"Z\", 0).summary() == \"Z: 0.00\"",
+    "assert raises(NotImplementedError, Employee(\"x\").pay)",
+    "assert Employee(\"x\").name == \"x\"",
+    "staff = [Hourly(\"Bob\", 2000, 10), Salaried(\"Ann\", 12_000_000), Manager(\"Cat\", 12_000_000, 1), Commission(\"Dee\", 0, 100_000, 100)]",
+    "assert total_payroll(staff) == 20_000 + 1_000_000 + 1_050_000 + 1_000",
+    "assert total_payroll([]) == 0",
+    "assert payslips(staff) == [\"Ann: 10000.00\", \"Bob: 200.00\", \"Cat: 10500.00\", \"Dee: 10.00\"]",
+    "class Intern(Employee):\n    def pay(self):\n        return 5000",
+    "assert total_payroll(staff + [Intern(\"Eve\")]) == total_payroll(staff) + 5000 and payslips([Intern(\"Eve\")]) == [\"Eve: 50.00\"]",
+    "for bad in (\"\", \"  \", 5, None):\n    assert raises(ValueError, Employee, bad), bad\nfor bad in (-1, 1.5, True, \"5\", None):\n    assert raises(ValueError, Salaried, \"x\", bad), bad\n    assert raises(ValueError, Hourly, \"x\", bad, 1), bad\n    assert raises(ValueError, Hourly, \"x\", 1, bad), bad\n    assert raises(ValueError, Commission, \"x\", bad, 1, 1), bad\n    assert raises(ValueError, Commission, \"x\", 1, bad, 1), bad\n    assert raises(ValueError, Commission, \"x\", 1, 1, bad), bad\n    assert raises(ValueError, Manager, \"x\", 1, bad), bad",
+    "assert raises(ValueError, Manager, \"\", 1, 1) and raises(ValueError, Manager, \"x\", -5, 1)"
+  ],
+  "hints": [
+    "Round a division half up with integers: `(numerator + denominator // 2) // denominator`.",
+    "Overtime is `rate * 3 * extra / 2`: do the multiplication first and round once.",
+    "`Manager` should call `super().pay()` and add its own part."
+  ],
+  "solution": "def _cents(value):\n    if type(value) is not int or value < 0:\n        raise ValueError(\"amounts must be non-negative ints\")\n    return value\n\n\nclass Employee:\n    def __init__(self, name):\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        self.name = name\n\n    def pay(self):\n        raise NotImplementedError(\"subclasses must implement pay\")\n\n    def summary(self):\n        cents = self.pay()\n        return f\"{self.name}: {cents // 100}.{cents % 100:02d}\"\n\n\nclass Salaried(Employee):\n    def __init__(self, name, annual):\n        super().__init__(name)\n        self.annual = _cents(annual)\n\n    def pay(self):\n        return (self.annual + 6) // 12\n\n\nclass Hourly(Employee):\n    def __init__(self, name, rate, hours):\n        super().__init__(name)\n        self.rate = _cents(rate)\n        self.hours = _cents(hours)\n\n    def pay(self):\n        regular = min(self.hours, 160)\n        extra = max(self.hours - 160, 0)\n        return self.rate * regular + (self.rate * 3 * extra + 1) // 2\n\n\nclass Commission(Employee):\n    def __init__(self, name, base, sales, bp):\n        super().__init__(name)\n        self.base = _cents(base)\n        self.sales = _cents(sales)\n        self.bp = _cents(bp)\n\n    def pay(self):\n        return self.base + (self.sales * self.bp + 5000) // 10000\n\n\nclass Manager(Salaried):\n    def __init__(self, name, annual, team_size):\n        super().__init__(name, annual)\n        self.team_size = _cents(team_size)\n\n    def pay(self):\n        return super().pay() + 50000 * self.team_size\n\n\ndef total_payroll(staff):\n    return sum(e.pay() for e in staff)\n\n\ndef payslips(staff):\n    return [e.summary() for e in sorted(staff, key=lambda e: e.name)]\n",
+  "explanation": "The design is the one from the lecture: the base class holds what is shared (`name`, `summary`), each subclass overrides **only** `pay`, and the two functions at the bottom never ask what kind of employee they have. `Manager` calls `super().pay()` so a change to the way a salary is divided reaches managers too.\n\nMoney is where hierarchies like this go wrong quietly. Integer cents plus an explicit half-up rule (`(x + half) // whole`) gives the same answer on every machine, while `0.1 * 3`-style float maths does not. `type(x) is int` keeps `True` from slipping in as a one-cent amount."
+}

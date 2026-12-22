@@ -2,6 +2,9 @@
 
 # 33.4 · Requirements to UML & Sequence Diagrams
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 33.4 · 30 minutes** · Prerequisites: [33.3 · Inheritance, Realization & Multiplicity](../03-inheritance-realization-and-multiplicity/README.md).
+
 > [!sixty]
 > 1. Read the requirements: **nouns** become classes, **verbs** become methods, "has" becomes a relationship.
 > 2. Keep only what the requirements mention; extra classes are noise.
@@ -9,7 +12,21 @@
 > 4. Class diagrams show structure; sequence diagrams show behaviour over time.
 > 5. Mermaid text can be generated from a simple model, so the diagram stays honest.
 
----
+## Roadmap
+
+In an interview you rarely get a diagram; you get a paragraph. The noun-and-verb method turns it into classes and relationships in a few minutes, and a **sequence diagram** then shows one scenario over time.
+
+After this lecture you will be able to:
+
+- pick the nouns of a requirement as candidate classes
+- turn verbs into methods and "has" into a relationship
+- leave out classes the requirement never mentions
+- draw one scenario as a sequence diagram
+- generate diagram text from a simple model
+
+> [!key] **Nouns become classes, verbs become methods, "has" becomes a relationship.** Keep only what the requirement mentions.
+
+> [!tip] **Try it:** Run the puzzle above, then add a `Loan` class with a "has" link and run `to_mermaid` again.
 
 ## A puzzle: a diagram generated from the requirements
 
@@ -65,6 +82,7 @@ classDiagram
 The generator prints a `classDiagram` with `Library` (methods `lend`, `return_book`), `Book` (attribute `title`) and `Member` (attribute `name`, method `borrow`), plus two aggregation lines (`Library o-- Book` and `Library o-- Member`). The sequence has `4` messages and the first one is sent by `Member->Library`. The diagram is derived from the same model, so it cannot drift from it.
 
 </details>
+
 
 ## 13. From a requirements paragraph to a diagram (the noun and verb method)
 
@@ -344,7 +362,6 @@ Notice how each arrow shows up in the code: **dependency** = parameter, **associ
 
 **Extension point.** Requirement changes: "add gift cards." That is one new class realizing `PaymentMethod`; `Order.pay` and the diagram's existing lines do not change. "An order can have several shipments" means one new `Order *-- Shipment` composition with multiplicity `*`. If a change forces you to redraw old arrows, your first arrows were wrong.
 
----
 
 ## 14. From code back to a diagram
 
@@ -441,7 +458,6 @@ classDiagram
 
 Practice: [UML and Code: Mini Library](/practice/code/uml-library-capstone/).
 
----
 
 ## 15. A companion: the sequence diagram
 
@@ -467,7 +483,6 @@ Read it: *The customer asks the order to pay with a card. The order works out it
 
 Every arrow in the sequence diagram must match a **method** on the class diagram. If the order calls `P.pay()`, then `PaymentMethod` must list `pay()`. That is the best check you have that both diagrams agree.
 
----
 
 ## 16. Common mistakes and anti-patterns
 
@@ -485,15 +500,31 @@ Every arrow in the sequence diagram must match a **method** on the class diagram
 | Diagram and code disagree | The diagram is a lie | Redraw from the code, or fix the code |
 | Drawing `Customer --> String` | Primitives are attributes | Put `name : String` inside the box |
 
----
 
-## 17. What you would say in two minutes
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[UML: Write the Mermaid Class Diagram From a Spec](/practice/code/uml-mermaid-class-diagram/):** classes, members and relations with multiplicities and labels.
+- **[UML: Write a Sequence Diagram From a Call Trace](/practice/code/uml-sequence-from-trace/):** calls and returns with participants and activation bars.
+- **[UML: Does the Diagram Still Match the Code?](/practice/code/uml-diagram-drift-check/):** list every stale or missing class, attribute and method.
+
+More practice on the same ideas:
+
+- **[UML Capstone: Library System](/practice/code/uml-library-capstone/):** requirements to a whole diagram.
+- **[UML: Pick the Right Relationship](/practice/code/uml-choose-the-relationship/):** choose the arrow.
+- **[UML: One Class, Two Objects](/practice/code/uml-class-and-objects/):** the class box.
+- **[UML Multiplicity: Orders and Lines](/practice/code/uml-multiplicity-order-lines/):** counts and rules.
+
+For more practice, take the full quiz set [UML: from requirements to class and sequence diagrams](/practice/quiz/uml-requirements-to-class-sequence/) (16 questions).
+
+## What you'd say in two minutes
+
 
 > "A class diagram has boxes for classes and lines for relationships. I draw the weakest line that is true. If a class only takes another as a parameter, that is a **dependency**, a dotted arrow. If it keeps a reference in a field, that is an **association**, a solid arrow, with multiplicity. If the reference is a *part of a whole* and the part can live on its own, like players in a team, that is **aggregation**, a hollow diamond. If the whole creates the part and the part dies with it, like rooms in a house, that is **composition**, a filled diamond. **Inheritance** is a solid line with a hollow triangle, for a real is-a. **Realization** is the same triangle on a dotted line, for a class that implements an interface. I add multiplicity at the ends and read every line back as a sentence. In code: composition means the whole does `new Part()`; aggregation means the parts are passed in; dependency means the other class is only a parameter."
 
----
+## One-page cheat sheet
 
-## 18. Cheat sheet
 
 | Relationship | Mermaid | Line look | Lifecycle | In code | Example |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -514,22 +545,27 @@ Every arrow in the sequence diagram must match a **method** on the class diagram
 | Visibility | `+` public | `-` private | `#` protected | `~` package |
 | :--- | :---: | :---: | :---: | :---: |
 
----
+## Check yourself
 
+> [!check]
+> - I can pick the nouns of a requirement as candidate classes
+> - I can turn verbs into methods and "has" into a relationship
+> - I can leave out classes the requirement never mentions
+> - I can draw one scenario as a sequence diagram
+> - I can generate diagram text from a simple model
 
+## Go deeper on the site
 
+- [33.3 · Inheritance, Realization & Multiplicity](../03-inheritance-realization-and-multiplicity/README.md): the previous lecture
+- [33.5 · Practice, Mini Library & Interview Q&A](../05-practice-mini-library-and-interview/README.md): the next lecture
+- [Track 33 overview](../README.md)
 
-## Problems to solve in the code editor
+## Further reading
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+- [Mermaid sequence diagrams](https://mermaid.js.org/syntax/sequenceDiagram.html)
+- [Mermaid class diagrams](https://mermaid.js.org/syntax/classDiagram.html)
+- [UML Distilled (Martin Fowler)](https://martinfowler.com/books/umlDistilled.html)
 
-- **[UML Capstone: Library System](/practice/code/uml-library-capstone/):** requirements to a whole diagram.
-- **[UML: Pick the Right Relationship](/practice/code/uml-choose-the-relationship/):** choose the arrow.
-- **[UML: One Class, Two Objects](/practice/code/uml-class-and-objects/):** the class box.
-- **[UML Multiplicity: Orders and Lines](/practice/code/uml-multiplicity-order-lines/):** counts and rules.
+## Next
 
-For more practice, take the full quiz set [UML: from requirements to class and sequence diagrams](/practice/quiz/uml-requirements-to-class-sequence/) (16 questions).
-
----
-
-**Next:** [33.5 · Practice, Mini Library & Interview Q&A](../05-practice-mini-library-and-interview/README.md)
+**[33.5 · Practice, Mini Library & Interview Q&A](../05-practice-mini-library-and-interview/README.md)**: a mini library you model, draw and code.

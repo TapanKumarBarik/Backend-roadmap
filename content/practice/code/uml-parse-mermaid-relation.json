@@ -1,0 +1,63 @@
+{
+  "title": "UML: Parse a Mermaid Relation Line",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/33-uml-class-diagram-relationships/03-inheritance-realization-and-multiplicity/README.md",
+  "description": "Write a parser that turns a Mermaid classDiagram relation such as A \"1\" --> \"*\" B : places into a tuple that names the source, kind, target, both multiplicities and the label.",
+  "related": [
+    {
+      "slug": "uml-realization-printable",
+      "why": "The dotted arrow with a hollow head."
+    },
+    {
+      "slug": "uml-inheritance-vehicles",
+      "why": "The solid arrow with a hollow head."
+    }
+  ],
+  "statement": "Write `parse_relation(line)` for one line of a Mermaid class diagram. It returns a tuple\n\n`(source, kind, target, source_card, target_card, label)`\n\nwhere `source` is the class the relationship **starts from**: the child (inheritance), the implementer (realization), the whole (composition, aggregation), the one that knows or uses the other (association, dependency).\n\nThe line is `Left [ \"card\" ] ARROW [ \"card\" ] Right [ : label ]`, with at least one space between the parts. Class names are identifiers (letters, digits and `_`, not starting with a digit).\n\n| arrow | kind | source is |\n|---|---|---|\n| `<\\|--` | inheritance | the **right** class |\n| `--\\|>` | inheritance | the left class |\n| `<\\|..` | realization | the right class |\n| `..\\|>` | realization | the left class |\n| `*--` | composition | the left class |\n| `--*` | composition | the right class |\n| `o--` | aggregation | the left class |\n| `--o` | aggregation | the right class |\n| `-->` | association | the left class |\n| `<--` | association | the right class |\n| `--` | association | the left class |\n| `..>` | dependency | the left class |\n| `<..` | dependency | the right class |\n\nA quoted card next to a class belongs to **that** class, so when the source is the right class the two cards swap places in the result. A card is any non-empty text without quotes; a missing card and a missing label are `None`. The label is whatever follows the first `:` (spaces around it trimmed, and it may contain more colons). Spaces around the whole line are ignored.\n\nAnything that does not fit raises `ValueError`; a non-`str` raises `TypeError`.\n\n**Examples**\n\n```python\nparse_relation('Customer \"1\" --> \"*\" Order : places')\n# ('Customer', 'association', 'Order', '1', '*', 'places')\nparse_relation('Animal <|-- Dog')\n# ('Dog', 'inheritance', 'Animal', None, None, None)\n```",
+  "starter": "def parse_relation(line):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nN = None",
+    "assert parse_relation(\"Animal <|-- Dog\") == (\"Dog\", \"inheritance\", \"Animal\", N, N, N)",
+    "assert parse_relation(\"Dog --|> Animal\") == (\"Dog\", \"inheritance\", \"Animal\", N, N, N)",
+    "assert parse_relation(\"Printable <|.. Report\") == (\"Report\", \"realization\", \"Printable\", N, N, N)",
+    "assert parse_relation(\"Report ..|> Printable\") == (\"Report\", \"realization\", \"Printable\", N, N, N)",
+    "assert parse_relation(\"House *-- Room\") == (\"House\", \"composition\", \"Room\", N, N, N)",
+    "assert parse_relation(\"Room --* House\") == (\"House\", \"composition\", \"Room\", N, N, N)",
+    "assert parse_relation(\"Team o-- Player\") == (\"Team\", \"aggregation\", \"Player\", N, N, N)",
+    "assert parse_relation(\"Player --o Team\") == (\"Team\", \"aggregation\", \"Player\", N, N, N)",
+    "assert parse_relation(\"Order --> Customer\") == (\"Order\", \"association\", \"Customer\", N, N, N)",
+    "assert parse_relation(\"Customer <-- Order\") == (\"Order\", \"association\", \"Customer\", N, N, N)",
+    "assert parse_relation(\"Order -- Customer\") == (\"Order\", \"association\", \"Customer\", N, N, N)",
+    "assert parse_relation(\"Customer -- Order\") == (\"Customer\", \"association\", \"Order\", N, N, N)",
+    "assert parse_relation(\"Printer ..> Report\") == (\"Printer\", \"dependency\", \"Report\", N, N, N)",
+    "assert parse_relation(\"Report <.. Printer\") == (\"Printer\", \"dependency\", \"Report\", N, N, N)",
+    "assert parse_relation('Customer \"1\" --> \"*\" Order') == (\"Customer\", \"association\", \"Order\", \"1\", \"*\", N)",
+    "assert parse_relation('Order \"*\" <-- \"1\" Customer') == (\"Customer\", \"association\", \"Order\", \"1\", \"*\", N)",
+    "assert parse_relation('Team \"1\" o-- Player') == (\"Team\", \"aggregation\", \"Player\", \"1\", N, N)",
+    "assert parse_relation('Team o-- \"0..*\" Player') == (\"Team\", \"aggregation\", \"Player\", N, \"0..*\", N)",
+    "assert parse_relation('Player \"0..*\" --o Team') == (\"Team\", \"aggregation\", \"Player\", N, \"0..*\", N)",
+    "assert parse_relation('Player --o \"1\" Team') == (\"Team\", \"aggregation\", \"Player\", \"1\", N, N)",
+    "assert parse_relation('Order \"1\" *-- \"1..*\" Line : contains') == (\"Order\", \"composition\", \"Line\", \"1\", \"1..*\", \"contains\")",
+    "assert parse_relation('Line \"1..*\" --* \"1\" Order') == (\"Order\", \"composition\", \"Line\", \"1\", \"1..*\", N)",
+    "assert parse_relation(\"Customer --> Order : places\") == (\"Customer\", \"association\", \"Order\", N, N, \"places\")",
+    "assert parse_relation(\"A --> B: x\") == (\"A\", \"association\", \"B\", N, N, \"x\")",
+    "assert parse_relation(\"A --> B :x\") == (\"A\", \"association\", \"B\", N, N, \"x\")",
+    "assert parse_relation(\"A --> B : a : b\") == (\"A\", \"association\", \"B\", N, N, \"a : b\")",
+    "assert parse_relation(\"A --> B :   spaced out  \") == (\"A\", \"association\", \"B\", N, N, \"spaced out\")",
+    "assert parse_relation(\"  Order_2 --> Item3  \") == (\"Order_2\", \"association\", \"Item3\", N, N, N)",
+    "assert parse_relation(\"Node --> Node\") == (\"Node\", \"association\", \"Node\", N, N, N)",
+    "assert parse_relation('A \"0..1\" -- \"2..5\" B') == (\"A\", \"association\", \"B\", \"0..1\", \"2..5\", N)",
+    "assert parse_relation('B \"x y\" ..> \"z\" A : q') == (\"B\", \"dependency\", \"A\", \"x y\", \"z\", \"q\")",
+    "assert parse_relation(\"_a <|.. _b\") == (\"_b\", \"realization\", \"_a\", N, N, N)",
+    "for bad in [\"\", \"   \", \"A\", \"A -->\", \"A --> \", \"A ==> B\", \"A <|-> B\", \"1A --> B\", \"A --> 2B\", 'A \"\" --> B', 'A \"1 --> B', \"A --> B :\", \"A-->B\", \"A  B\", \"A --> B C\", 'A \"1\" \"2\" --> B', \"A --> --> B\", \"<|-- A B\", \"A <|--\", \"A o--o B\", \"A -.-> B\", \"A --> B : \", \"A--> B\", \"A -->B\", \"A.x --> B\", 'A --> \"1\"']:\n    assert raises(ValueError, parse_relation, bad), bad",
+    "assert raises(TypeError, parse_relation, None) and raises(TypeError, parse_relation, 5) and raises(TypeError, parse_relation, b\"A --> B\") and raises(TypeError, parse_relation, [\"A --> B\"])"
+  ],
+  "hints": [
+    "Keep a dict from each arrow text to `(kind, source_is_right)`.",
+    "Build one regex with optional quoted cards on either side of the arrow, and a group for the arrow.",
+    "When the source is the right class, return the right name first and swap the two cards too."
+  ],
+  "solution": "import re\n\n_ARROWS = {\n    \"<|--\": (\"inheritance\", True),\n    \"--|>\": (\"inheritance\", False),\n    \"<|..\": (\"realization\", True),\n    \"..|>\": (\"realization\", False),\n    \"*--\": (\"composition\", False),\n    \"--*\": (\"composition\", True),\n    \"o--\": (\"aggregation\", False),\n    \"--o\": (\"aggregation\", True),\n    \"-->\": (\"association\", False),\n    \"<--\": (\"association\", True),\n    \"--\": (\"association\", False),\n    \"..>\": (\"dependency\", False),\n    \"<..\": (\"dependency\", True),\n}\n_NAME = r\"[A-Za-z_][A-Za-z0-9_]*\"\n_CARD = r'\"([^\"]+)\"'\n_ARROW = \"|\".join(re.escape(arrow) for arrow in sorted(_ARROWS, key=len, reverse=True))\n_LINE = re.compile(rf\"^({_NAME})(?:\\s+{_CARD})?\\s+({_ARROW})(?:\\s+{_CARD})?\\s+({_NAME})(?:\\s*:\\s*(.+))?$\")\n\n\ndef parse_relation(line):\n    if not isinstance(line, str):\n        raise TypeError(\"a line is a string\")\n    match = _LINE.match(line.strip())\n    if not match:\n        raise ValueError(f\"not a relation: {line!r}\")\n    left, left_card, arrow, right_card, right, label = match.groups()\n    kind, reversed_ = _ARROWS[arrow]\n    if label is not None:\n        label = label.strip()\n    if reversed_:\n        return (right, kind, left, right_card, left_card, label)\n    return (left, kind, right, left_card, right_card, label)\n",
+  "explanation": "Mermaid draws one arrow, but the arrow can be written from either end, so the useful question is \"which class does this start from?\" A table that maps each arrow to a kind and to a flag \"the source is the right class\" answers it without a pile of `if`s.\n\nOne regular expression reads the whole shape: a name, an optional quoted card, an arrow, another optional card and a name, then an optional label. The arrow alternatives are tried longest first, so `<|--` is never read as `<--`. A card belongs to the class it touches, which is why it must be swapped together with the classes when the arrow points the other way; forgetting that is the classic bug."
+}

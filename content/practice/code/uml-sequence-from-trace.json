@@ -1,0 +1,60 @@
+{
+  "title": "UML: Write a Sequence Diagram From a Call Trace",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/33-uml-class-diagram-relationships/04-requirements-to-uml-and-sequence-diagrams/README.md",
+  "description": "Write sequence_diagram(events), which turns a trace of calls and returns into Mermaid sequence-diagram text with participants and activation bars.",
+  "related": [
+    {
+      "slug": "uml-library-capstone",
+      "why": "The structure behind the messages."
+    },
+    {
+      "slug": "uml-dependency-report-printer",
+      "why": "A call between two classes."
+    }
+  ],
+  "statement": "Write `sequence_diagram(events)` and return the text (lines joined with `\"\\n\"`, no final newline). `events` is a list of tuples:\n\n- `(\"call\", source, target, message)`: `source` calls `target`.\n- `(\"return\", value)`: the **most recent call that has not returned** gives `value` back to its caller.\n\nOutput, with 4 spaces before every line except the first:\n\n```\nsequenceDiagram\n    participant Client\n    participant Server\n    participant Db\n    Client->>+Server: login(user)\n    Server->>+Db: find(user)\n    Db-->>-Server: row\n    Server-->>-Client: token\n```\n\n- the line `sequenceDiagram`;\n- one `participant X` line for each name, in the order it **first appears** (for a call, `source` before `target`);\n- one line per event: a call is `source->>+target: message`; a return is `target-->>-source: value`, where `source` and `target` are those of the call being returned.\n\nRules, all `ValueError`: a `return` with nothing to return from; calls still open at the end; a call whose `source` is not the object that is currently running (the `target` of the innermost open call; with no open call, anyone may start); an event that is not a tuple, has an unknown first word, or the wrong length; an empty or multi-line `message` or `value` (after stripping them: **the text is stripped in the output**); a name that is not an identifier. A name or text that is not a `str` is a `TypeError`. An empty list gives just `sequenceDiagram`.",
+  "starter": "def sequence_diagram(events):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ntrace = [(\"call\", \"Client\", \"Server\", \"login(user)\"), (\"call\", \"Server\", \"Db\", \"find(user)\"), (\"return\", \"row\"), (\"return\", \"token\")]",
+    "assert sequence_diagram(trace) == \"\\n\".join([\n    \"sequenceDiagram\",\n    \"    participant Client\",\n    \"    participant Server\",\n    \"    participant Db\",\n    \"    Client->>+Server: login(user)\",\n    \"    Server->>+Db: find(user)\",\n    \"    Db-->>-Server: row\",\n    \"    Server-->>-Client: token\",\n])",
+    "assert sequence_diagram([]) == \"sequenceDiagram\"",
+    "assert sequence_diagram([(\"call\", \"A\", \"A\", \"retry()\"), (\"return\", \"ok\")]) == \"sequenceDiagram\\n    participant A\\n    A->>+A: retry()\\n    A-->>-A: ok\"",
+    "assert sequence_diagram([(\"call\", \"B\", \"A\", \"m\"), (\"return\", \"r\")]) == \"sequenceDiagram\\n    participant B\\n    participant A\\n    B->>+A: m\\n    A-->>-B: r\"",
+    "again = [(\"call\", \"U\", \"S\", \"a\"), (\"return\", \"r1\"), (\"call\", \"V\", \"S\", \"b\"), (\"return\", \"r2\")]",
+    "assert sequence_diagram(again) == \"sequenceDiagram\\n    participant U\\n    participant S\\n    participant V\\n    U->>+S: a\\n    S-->>-U: r1\\n    V->>+S: b\\n    S-->>-V: r2\"",
+    "nested = [(\"call\", \"A\", \"B\", \"m\"), (\"call\", \"B\", \"C\", \"n\"), (\"return\", \"x\"), (\"call\", \"B\", \"D\", \"p\"), (\"return\", \"y\"), (\"return\", \"z\")]",
+    "assert sequence_diagram(nested).split(\"\\n\")[5:] == [\"    A->>+B: m\", \"    B->>+C: n\", \"    C-->>-B: x\", \"    B->>+D: p\", \"    D-->>-B: y\", \"    B-->>-A: z\"]",
+    "assert sequence_diagram(nested).split(\"\\n\")[1:5] == [\"    participant A\", \"    participant B\", \"    participant C\", \"    participant D\"]",
+    "assert sequence_diagram([(\"call\", \"A\", \"B\", \"  go  \"), (\"return\", \"  done \")]).split(\"\\n\")[-2:] == [\"    A->>+B: go\", \"    B-->>-A: done\"]",
+    "assert sequence_diagram([(\"call\", \"a1\", \"_b\", \"m\"), (\"return\", \"r\")]).startswith(\"sequenceDiagram\\n    participant a1\\n    participant _b\")",
+    "deep = [(\"call\", \"A\", \"B\", \"1\"), (\"call\", \"B\", \"C\", \"2\"), (\"call\", \"C\", \"D\", \"3\"), (\"return\", \"r3\"), (\"return\", \"r2\"), (\"return\", \"r1\")]",
+    "assert sequence_diagram(deep).split(\"\\n\")[-3:] == [\"    D-->>-C: r3\", \"    C-->>-B: r2\", \"    B-->>-A: r1\"]",
+    "assert raises(ValueError, sequence_diagram, [(\"return\", \"x\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"return\", \"r\"), (\"return\", \"r2\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"call\", \"B\", \"C\", \"n\"), (\"return\", \"x\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"call\", \"C\", \"D\", \"n\"), (\"return\", \"x\"), (\"return\", \"y\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"call\", \"A\", \"C\", \"n\"), (\"return\", \"x\"), (\"return\", \"y\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"call\", \"B\", \"C\", \"n\"), (\"return\", \"x\"), (\"call\", \"A\", \"D\", \"p\"), (\"return\", \"y\"), (\"return\", \"z\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\")]) and raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\", \"x\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"return\",)]) and raises(ValueError, sequence_diagram, [(\"return\", \"a\", \"b\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"ret\", \"x\")]) and raises(ValueError, sequence_diagram, [(\"Call\", \"A\", \"B\", \"m\")]) and raises(ValueError, sequence_diagram, [()])",
+    "assert raises(ValueError, sequence_diagram, [[\"call\", \"A\", \"B\", \"m\"], [\"return\", \"r\"]]) and raises(ValueError, sequence_diagram, [\"call\"])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"\", \"B\", \"m\"), (\"return\", \"r\")]) and raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B C\", \"m\"), (\"return\", \"r\")]) and raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"1B\", \"m\"), (\"return\", \"r\")]) and raises(ValueError, sequence_diagram, [(\"call\", \"A-1\", \"B\", \"m\"), (\"return\", \"r\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"call\", \"B\", \"C\", \"n\"), (\"call\", \"B\", \"D\", \"p\"), (\"return\", \"1\"), (\"return\", \"2\"), (\"return\", \"3\")])",
+    "assert raises(TypeError, sequence_diagram, [(\"call\", 1, \"B\", \"m\"), (\"return\", \"r\")]) and raises(TypeError, sequence_diagram, [(\"call\", \"A\", None, \"m\"), (\"return\", \"r\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"\"), (\"return\", \"r\")]) and raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"  \"), (\"return\", \"r\")]) and raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"a\\nb\"), (\"return\", \"r\")])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"return\", \"\")]) and raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"return\", \"a\\nb\")]) and raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"return\", \"a\\rb\")])",
+    "assert raises(TypeError, sequence_diagram, [(\"call\", \"A\", \"B\", 5), (\"return\", \"r\")]) and raises(TypeError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"return\", None)])",
+    "assert raises(ValueError, sequence_diagram, [(\"call\", \"A\", \"B\", \"m\"), (\"return\", \"r\"), (\"call\", \"A\", \"B\", \"m\")])"
+  ],
+  "hints": [
+    "Keep a list `open_calls` of `(source, target)` pairs; a call pushes and a return pops.",
+    "Add each name to `participants` the first time you see it, source before target.",
+    "Check that a new call's `source` is the `target` of the last open call (when there is one)."
+  ],
+  "solution": "def _text(value, what):\n    if not isinstance(value, str):\n        raise TypeError(f\"{what} must be a string\")\n    value = value.strip()\n    if not value or \"\\n\" in value or \"\\r\" in value:\n        raise ValueError(f\"{what} must be one non-empty line\")\n    return value\n\n\ndef _name(value):\n    if not isinstance(value, str):\n        raise TypeError(\"participant names are strings\")\n    if not value.isidentifier():\n        raise ValueError(f\"not a participant name: {value!r}\")\n    return value\n\n\ndef sequence_diagram(events):\n    participants = []\n    body = []\n    open_calls = []\n    for event in events:\n        if not isinstance(event, tuple) or not event:\n            raise ValueError(\"an event is a non-empty tuple\")\n        if event[0] == \"call\":\n            if len(event) != 4:\n                raise ValueError(\"a call is ('call', source, target, message)\")\n            _, source, target, message = event\n            source = _name(source)\n            target = _name(target)\n            message = _text(message, \"a message\")\n            if open_calls and source != open_calls[-1][1]:\n                raise ValueError(f\"{source} is not the running object\")\n            for name in (source, target):\n                if name not in participants:\n                    participants.append(name)\n            open_calls.append((source, target))\n            body.append(f\"    {source}->>+{target}: {message}\")\n        elif event[0] == \"return\":\n            if len(event) != 2:\n                raise ValueError(\"a return is ('return', value)\")\n            value = _text(event[1], \"a return value\")\n            if not open_calls:\n                raise ValueError(\"a return without a call\")\n            source, target = open_calls.pop()\n            body.append(f\"    {target}-->>-{source}: {value}\")\n        else:\n            raise ValueError(f\"unknown event: {event[0]!r}\")\n    if open_calls:\n        raise ValueError(\"a call was never returned\")\n    return \"\\n\".join([\"sequenceDiagram\"] + [f\"    participant {name}\" for name in participants] + body)\n",
+  "explanation": "A sequence diagram is a call stack drawn sideways, so the generator keeps a stack too. A `return` always answers the innermost open call, which is what makes the `+` and `-` activation bars on the lifelines pair up, and it is why a trace with an unreturned call or an extra return is rejected: the diagram would show a bar that never closes.\n\nThe other rule comes from the same stack: the object that makes the next call must be the one that is running, that is, the target of the innermost open call. A trace where `A` calls `B` and then `C` calls `D` is not a single flow of control, and drawing it would suggest something that cannot happen. Participants are listed by first appearance, which keeps the diagram reading left to right in the order the story unfolds."
+}

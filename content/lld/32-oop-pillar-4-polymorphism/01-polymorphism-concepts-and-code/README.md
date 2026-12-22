@@ -2,6 +2,9 @@
 
 # 32.1 · Concepts & Side-by-Side Polymorphic Code
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 32.1 · 35 minutes** · Prerequisites: [31.4 · Worked Payroll, Practice & Interview Q&A](../../31-oop-pillar-3-inheritance/04-worked-payroll-and-interview-prep/README.md).
+
 > [!sixty]
 > 1. **Polymorphism**: the same call (`shape.area()`) does the right thing for each kind of object.
 > 2. Python uses **duck typing**: if it has the method, it works; no common base is needed.
@@ -9,7 +12,21 @@
 > 4. Built-ins are polymorphic too: `len()` works on strings, lists and dicts.
 > 5. The opposite smell is an `if isinstance` ladder in the caller.
 
----
+## Roadmap
+
+Polymorphism is one idea: **the caller asks, the object decides**. You write `shape.area()` once and each kind of shape does the right thing. This lecture shows the idea in Python and C#, side by side, including duck typing and the built-ins you already use.
+
+After this lecture you will be able to:
+
+- explain polymorphism as "same call, different behaviour"
+- write a function that works for any new shape without edits
+- say what duck typing is and when it is enough
+- list the built-ins that are already polymorphic
+- name the `isinstance` ladder as the opposite smell
+
+> [!key] **Write the caller once against a method name, and let each object supply its own version.** A new type then costs a new class, not a new branch.
+
+> [!tip] **Try it:** Run the puzzle above, then add a `Triangle` class and confirm `total_area` needs no change.
 
 ## A puzzle: adding a shape without touching the caller
 
@@ -64,15 +81,15 @@ The first total is `9.14` (3.14 + 6). Adding `Triangle` required no change to `t
 
 </details>
 
+
 ## The smell: the `if/elif` ladder
 
 Prompt: *"Add a Black Friday discount without touching checkout."*
 
 The smell in the first draft: a function with `if kind == "student": ... elif kind == "vip": ...`, or an `isinstance` chain, copied into reports, emails and invoices. Every new rule means opening working code in several files and hoping you did not break a branch. The fix is one class per branch behind one method, so the runtime picks the branch. Section 6 shows the refactor.
 
----
 
-## 1. Roadmap: what you will learn
+## What you will learn
 
 The word "polymorphism" is Greek for "many forms". It sounds scary, but the idea is small. By the end of this chapter you will be able to:
 
@@ -106,7 +123,6 @@ flowchart LR
 
 Before this chapter, you learned that inheritance lets a subclass reuse and change what a parent class does. Polymorphism is the **payoff**: because a `Dog` *is an* `Animal`, any code that works with an `Animal` also works with a `Dog`, and the `Dog` gets to answer in its own way.
 
----
 
 ## 2. Concept: one interface, many forms
 
@@ -144,7 +160,6 @@ Languages decide *which code runs* at one of two moments. That moment is the who
 
 A memory trick: **overload = same name, different parameters, picked by the compiler. Override = same name, same parameters, picked by the object.**
 
----
 
 ## 3. Explanation
 
@@ -240,7 +255,6 @@ In Python you can pass **any** object to a function if it has the methods the fu
 
 Sometimes the same *code* works for many types: "return the first item of a list". **Generics** let you write it once with a type placeholder. In C# it is `T First<T>(IList<T> items)`; in Python you annotate with `TypeVar("T")`. The same function works for `int`, `str`, `Order`, and the type checker keeps the types straight: a list of `int` gives back an `int`. This is resolved at compile time (or by the type checker), so it belongs to the static family.
 
----
 
 ## 4. Code: seeing it work
 
@@ -840,14 +854,16 @@ Beep / Hello!
 9 pear
 ```
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Polymorphism: A Vector That Works With + and *](/practice/code/polymorphism-vector-operators/):** operators are polymorphic: return NotImplemented and let Python try the other side.
+- **[Polymorphism: A Sequence the Built-ins Accept](/practice/code/polymorphism-span-like-range/):** len, in, indexing, slicing and sorted work on your class.
+- **[Polymorphism: Find the isinstance Ladders in Source Code](/practice/code/polymorphism-find-isinstance-ladders/):** read source with ast and report the smell polymorphism removes.
+
+More practice on the same ideas:
 
 - **[Shapes with Polymorphism](/practice/code/shapes-polymorphism/):** one call, many shapes.
 - **[Animal Sounds](/practice/code/oop-animal-sounds/):** the classic polymorphic call.
@@ -856,6 +872,43 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 4: polymorphism concepts and code](/practice/quiz/oop-polymorphism-concepts/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [32.2 · Visual Diagrams & Replacing if/elif Ladders](../02-diagrams-and-replacing-if-elif/README.md)
+> "Polymorphism means one interface, many forms: I call the same method on different objects and each responds in its own way. My calling code depends on the method, not on the concrete class, so I can add a new class without touching it. Python does this with duck typing, if the object has the method it works, while C# uses a base class or an interface with `virtual` and `override`. The opposite smell is an `if isinstance` ladder in the caller, which has to be edited for every new type."
+
+## One-page cheat sheet
+
+```text
+POLYMORPHISM   same call, behaviour chosen by the object
+DUCK TYPING    has the method -> it works; no common base needed (Python)
+C#             base class or interface + virtual / override
+BUILT-INS      len(), +, sorted() already work on many types
+SMELL          if isinstance(x, A) ... elif isinstance(x, B) ... in the caller
+WIN            new type = new class; the calling code does not change
+RULE           depend on the contract, not on the concrete class
+```
+
+## Check yourself
+
+> [!check]
+> - I can explain polymorphism as "same call, different behaviour"
+> - I can write a function that works for any new shape without edits
+> - I can say what duck typing is and when it is enough
+> - I can list the built-ins that are already polymorphic
+> - I can name the `isinstance` ladder as the opposite smell
+
+## Go deeper on the site
+
+- [32.2 · Visual Diagrams & Replacing if/elif Ladders](../02-diagrams-and-replacing-if-elif/README.md): the next lecture
+- [Track 32 overview](../README.md)
+
+## Further reading
+
+- [Python docs: Data model, special method names](https://docs.python.org/3/reference/datamodel.html#special-method-names)
+- [Python docs: `typing.Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol)
+- [Microsoft Learn: Polymorphism in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/polymorphism)
+- [PEP 544: Protocols, structural subtyping](https://peps.python.org/pep-0544/)
+
+## Next
+
+**[32.2 · Visual Diagrams & Replacing if/elif Ladders](../02-diagrams-and-replacing-if-elif/README.md)**: how to see the diagram and replace an `if/elif` ladder.

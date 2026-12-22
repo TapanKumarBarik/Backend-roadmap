@@ -1,0 +1,58 @@
+{
+  "title": "UML: List Every Dependency Cycle",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/33-uml-class-diagram-relationships/02-dependency-association-aggregation-composition/README.md",
+  "description": "Write a checker that finds every elementary cycle in a dependency graph of classes, each reported once and starting at its smallest name.",
+  "related": [
+    {
+      "slug": "lld-task-dependency-graph",
+      "why": "Refusing a cycle when it is added."
+    },
+    {
+      "slug": "di-container-lifetimes-cycles",
+      "why": "Why a cycle of dependencies cannot be built."
+    }
+  ],
+  "statement": "Classes that depend on each other in a circle cannot be built or tested apart. Write `find_cycles(graph)`.\n\n- `graph` is a dict `{name: dependencies}`; `dependencies` is a list, tuple or set of names (a plain `str` there is a `TypeError`). Names must be strings (`TypeError` otherwise). A dependency that is not a key of `graph` is allowed: it is a class with no dependencies of its own.\n- Return **every elementary cycle** (a closed path that visits no class twice), each **once**, as a list of names rotated so it **starts at its smallest name** (plain string order). `A -> B -> A` is `[\"A\", \"B\"]`. A class that depends on itself is the cycle `[\"A\"]`.\n- Repeated dependencies in a list count once.\n- Sort the cycles by **length first, then alphabetically** (compare the lists).\n- A graph with no cycles gives `[]`. A non-dict raises `TypeError`.\n\n**Examples**\n\n```python\nfind_cycles({\"A\": [\"B\"], \"B\": [\"C\"], \"C\": [\"A\"], \"D\": [\"A\"]})\n# [['A', 'B', 'C']]\n```",
+  "starter": "def find_cycles(graph):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert find_cycles({}) == [] and find_cycles({\"A\": []}) == [] and find_cycles({\"A\": [\"B\"], \"B\": []}) == []",
+    "assert find_cycles({\"A\": [\"B\"], \"B\": [\"C\"], \"C\": [\"A\"], \"D\": [\"A\"]}) == [[\"A\", \"B\", \"C\"]]",
+    "assert find_cycles({\"C\": [\"A\"], \"A\": [\"B\"], \"B\": [\"C\"]}) == [[\"A\", \"B\", \"C\"]]",
+    "assert find_cycles({\"B\": [\"C\"], \"C\": [\"B\"]}) == [[\"B\", \"C\"]]",
+    "assert find_cycles({\"A\": [\"A\"]}) == [[\"A\"]] and find_cycles({\"A\": [\"A\", \"A\"], \"B\": []}) == [[\"A\"]]",
+    "assert find_cycles({\"A\": [\"B\"], \"B\": [\"A\"]}) == [[\"A\", \"B\"]]",
+    "assert find_cycles({\"A\": [\"B\", \"C\"], \"B\": [\"A\"], \"C\": [\"A\"]}) == [[\"A\", \"B\"], [\"A\", \"C\"]]",
+    "assert find_cycles({\"A\": [\"B\"], \"B\": [\"A\", \"C\"], \"C\": [\"A\"]}) == [[\"A\", \"B\"], [\"A\", \"B\", \"C\"]]",
+    "full = {\"A\": [\"B\", \"C\"], \"B\": [\"A\", \"C\"], \"C\": [\"A\", \"B\"]}",
+    "assert find_cycles(full) == [[\"A\", \"B\"], [\"A\", \"C\"], [\"B\", \"C\"], [\"A\", \"B\", \"C\"], [\"A\", \"C\", \"B\"]]",
+    "assert find_cycles({\"A\": [\"B\", \"B\", \"B\"], \"B\": [\"A\"]}) == [[\"A\", \"B\"]]",
+    "assert find_cycles({\"A\": [\"B\"], \"B\": [\"A\"], \"C\": [\"D\"], \"D\": [\"C\"], \"E\": [\"E\"]}) == [[\"E\"], [\"A\", \"B\"], [\"C\", \"D\"]]",
+    "assert find_cycles({\"A\": (\"B\",), \"B\": {\"A\"}}) == [[\"A\", \"B\"]]",
+    "assert find_cycles({\"A\": [\"Ghost\"], \"B\": [\"A\"]}) == [] and find_cycles({\"A\": [\"B\"], \"B\": [\"Ghost\", \"A\"]}) == [[\"A\", \"B\"]]",
+    "assert find_cycles({\"Z\": [\"Y\"], \"Y\": [\"X\"], \"X\": [\"Z\"]}) == [[\"X\", \"Z\", \"Y\"]]",
+    "assert find_cycles({\"m\": [\"B\"], \"B\": [\"m\"]}) == [[\"B\", \"m\"]]",
+    "chain = {f\"N{i}\": [f\"N{i + 1}\"] for i in range(5)}",
+    "assert find_cycles(chain) == []",
+    "chain[\"N5\"] = [\"N0\"]",
+    "assert find_cycles(chain) == [[\"N0\", \"N1\", \"N2\", \"N3\", \"N4\", \"N5\"]]",
+    "diamond = {\"A\": [\"B\", \"C\"], \"B\": [\"D\"], \"C\": [\"D\"], \"D\": []}",
+    "assert find_cycles(diamond) == []",
+    "diamond[\"D\"] = [\"A\"]",
+    "assert find_cycles(diamond) == [[\"A\", \"B\", \"D\"], [\"A\", \"C\", \"D\"]]",
+    "g = {\"A\": [\"B\"], \"B\": [\"A\"]}\nfind_cycles(g)",
+    "assert g == {\"A\": [\"B\"], \"B\": [\"A\"]}",
+    "assert raises(TypeError, find_cycles, []) and raises(TypeError, find_cycles, None) and raises(TypeError, find_cycles, [(\"A\", \"B\")])",
+    "assert raises(TypeError, find_cycles, {1: []}) and raises(TypeError, find_cycles, {\"A\": \"B\"}) and raises(TypeError, find_cycles, {\"A\": None}) and raises(TypeError, find_cycles, {\"A\": 5})",
+    "assert raises(TypeError, find_cycles, {1: [\"A\"]}) and raises(TypeError, find_cycles, {\"A\": [1]}) and raises(TypeError, find_cycles, {\"A\": [\"B\", None]})"
+  ],
+  "hints": [
+    "Start a depth-first walk from every name, but only step onto names larger than the start.",
+    "When a step reaches the start name, record a copy of the current path; skip names already on the path.",
+    "Sort the result with the key `(len(cycle), cycle)`."
+  ],
+  "solution": "def find_cycles(graph):\n    if not isinstance(graph, dict):\n        raise TypeError(\"graph must be a dict\")\n    adjacent = {}\n    for node, deps in graph.items():\n        if type(node) is not str:\n            raise TypeError(\"names must be strings\")\n        if not isinstance(deps, (list, tuple, set, frozenset)):\n            raise TypeError(\"dependencies must be a list, tuple or set\")\n        for dep in deps:\n            if type(dep) is not str:\n                raise TypeError(\"names must be strings\")\n        adjacent[node] = sorted(set(deps))\n    cycles = []\n    for start in sorted(adjacent):\n        def walk(node, path):\n            for nxt in adjacent.get(node, []):\n                if nxt == start:\n                    cycles.append(list(path))\n                elif nxt > start and nxt not in path:\n                    walk(nxt, path + [nxt])\n        walk(start, [start])\n    return sorted(cycles, key=lambda cycle: (len(cycle), cycle))\n",
+  "explanation": "Reporting every cycle once needs a canonical form, and \"start at the smallest name\" is the cheapest one. The search runs from each `start` and only walks through names **greater** than `start`, so a cycle is found exactly once, from its smallest member, and never as a rotation of itself. The `path` check stops a walk from visiting a class twice, which is what makes the cycle elementary.\n\nDirection matters: `A -> B -> C -> A` and `A -> C -> B -> A` are different cycles (the complete graph has both), and a class missing from the dict simply has no outgoing edges. Sorting by `(length, cycle)` makes the output stable and puts the short, most worrying cycles first."
+}

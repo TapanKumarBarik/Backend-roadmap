@@ -2,6 +2,9 @@
 
 # 31.2 · Diamond Problem, Mixins & C# Inheritance
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 31.2 · 20 minutes** · Prerequisites: [31.1 · Lookup, Constructors & Overriding](../01-lookup-constructors-and-overriding/README.md).
+
 > [!sixty]
 > 1. A **mixin** adds one small ability (logging, saving) and is not meant to stand alone.
 > 2. Python allows several parents; the **C3 MRO** gives each class exactly one place in the order.
@@ -9,7 +12,21 @@
 > 4. C# allows one base class but many interfaces, so no diamond of state.
 > 5. Prefer a mixin or composition over a deep tree.
 
----
+## Roadmap
+
+Python lets a class have several parents, which raises one question: when two parents share a grandparent, **who runs first, and how many times**? This lecture answers it with the C3 order, then shows the safe uses (mixins, abstract bases) and how C# avoids the problem.
+
+After this lecture you will be able to:
+
+- draw a diamond and say its method resolution order
+- write a mixin that adds one small ability
+- make cooperative `super()` calls run every parent once
+- explain why C# allows one base class but many interfaces
+- build an abstract base with shared code and concrete children
+
+> [!key] **A diamond is safe when every class calls `super()`.** C3 gives each class exactly one place in the order, so each parent runs once.
+
+> [!tip] **Try it:** Run the puzzle above, then make `B.who` return just `"B"` and see what `D().who()` prints.
 
 ## A puzzle: a diamond that visits each parent once
 
@@ -71,6 +88,7 @@ B>C>A
 The user can log and save (`saved ann ['User: created']`), and its MRO is `User, LogMixin, SaveMixin, object`. In the diamond each `who()` calls `super()`, so the chain visits `B`, then `C`, then `A` exactly once (`B>C>A`). Without cooperative `super()` the shared parent would run twice or be skipped.
 
 </details>
+
 
 ## 9. Multiple inheritance and the diamond problem
 
@@ -184,7 +202,6 @@ public class D : IB, IC
 > [!NOTE]
 > C# avoids the diamond by design: one base class means one chain. You get the "many abilities" benefit from interfaces, and you resolve clashes yourself.
 
----
 
 ## 10. Mixins and cooperative `super()`
 
@@ -242,7 +259,6 @@ Mixin rules of thumb:
 - Always call `super().__init__(*args, **kwargs)` in mixin constructors.
 - If a mixin needs something from the host (`self.name`), say so in a docstring.
 
----
 
 ## 11. C#: single inheritance, interfaces, `sealed`
 
@@ -293,7 +309,6 @@ public class Mid : Base
 
 Why seal? Every class you leave open is a promise that someone may inherit from it, and that you will not break them. Sealing by default is a sensible habit. Python trusts you: there is no final, so document your intent instead.
 
----
 
 ## 12. Abstract base class plus concrete children
 
@@ -366,14 +381,16 @@ public class Rect : Shape
 
 The abstract base is the safe, common form of inheritance. The shared `describe()` is a small **template method**: the parent fixes the steps and the children fill in one of them.
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Inheritance: Check C#-Style Declarations](/practice/code/inheritance-csharp-declaration-checker/):** one base class, many interfaces, base first, no sealed parents.
+- **[Inheritance: Write an Abstract Base Class by Hand](/practice/code/inheritance-abstract-base-by-hand/):** refuse to build until every abstract method has an override.
+- **[Inheritance: Collect Fields Across a Diamond](/practice/code/inheritance-fields-across-the-diamond/):** parents first, each field once, in lookup order.
+
+More practice on the same ideas:
 
 - **[Multiple Inheritance and MRO](/practice/code/oop-multiple-inheritance-mro/):** read a diamond order.
 - **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a chain of parents.
@@ -382,6 +399,44 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 3: diamond, mixins and C# inheritance](/practice/quiz/oop-inheritance-diamond-mixins/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [31.3 · LSP, Fragile Base Class & Composition](../03-lsp-fragile-base-and-composition/README.md)
+> "With several parents Python must pick one order, so it uses C3 linearisation: every class appears once, children before parents, and the parents keep the order I wrote them in. If every class calls `super()`, a diamond runs each parent exactly once. A mixin is a small class that adds one ability, like logging, and is not meant to stand alone. C# avoids the diamond by allowing one base class and many interfaces, so only behaviour contracts are inherited, not competing state. For shared code I use an abstract base with one varying method."
+
+## One-page cheat sheet
+
+```text
+MRO        Class.__mro__ is the one flat lookup order (C3)
+DIAMOND    B(A), C(A), D(B, C) -> D, B, C, A, object
+COOP       every class calls super() -> each parent runs once
+MIXIN      one small ability, no state of its own, listed before the main base
+C#         one base class + many interfaces, so no diamond of state
+ABSTRACT   ABC + @abstractmethod: base has shared code, children fill the gap
+PREFER     mixin or composition over a deep tree
+```
+
+## Check yourself
+
+> [!check]
+> - I can draw a diamond and say its method resolution order
+> - I can write a mixin that adds one small ability
+> - I can make cooperative `super()` calls run every parent once
+> - I can explain why C# allows one base class but many interfaces
+> - I can build an abstract base with shared code and concrete children
+
+## Go deeper on the site
+
+- [31.1 · Lookup, Constructors & Overriding](../01-lookup-constructors-and-overriding/README.md): the previous lecture
+- [31.3 · LSP, Fragile Base Class & Composition](../03-lsp-fragile-base-and-composition/README.md): the next lecture
+- [Track 31 overview](../README.md)
+
+## Further reading
+
+- [The Python 2.3 Method Resolution Order](https://docs.python.org/3/howto/mro.html)
+- [Raymond Hettinger: Python's super() considered super!](https://rhettinger.wordpress.com/2011/05/26/super-considered-super/)
+- [Python docs: `abc`, Abstract Base Classes](https://docs.python.org/3/library/abc.html)
+- [Microsoft Learn: Interfaces in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
+
+## Next
+
+**[31.3 · LSP, Fragile Base Class & Composition](../03-lsp-fragile-base-and-composition/README.md)**: when a child honours its parent, and when to compose instead.

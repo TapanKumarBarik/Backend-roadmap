@@ -1,0 +1,65 @@
+{
+  "title": "Inheritance: A Smell Checker for a Class Hierarchy",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/31-oop-pillar-3-inheritance/03-lsp-fragile-base-and-composition/README.md",
+  "description": "Write a lint that reads a hierarchy and reports children that refuse what a parent promises, trees that are too deep and classes with too many bases.",
+  "related": [
+    {
+      "slug": "lsp-substitution-checker",
+      "why": "The run-time version of the refuse-the-parent smell."
+    },
+    {
+      "slug": "oop-multiple-inheritance-mro",
+      "why": "Several parents, and why to count them."
+    }
+  ],
+  "statement": "Write `design_smells(classes)` for a hierarchy described as a dict `{name: spec}` where `spec` may have `\"bases\"` (list of class names, default `[]`), `\"methods\"` (the names the class defines itself, default `[]`) and `\"refuses\"` (the methods this class defines only to raise \"not supported\", default `[]`).\n\nReturn a **sorted list of unique strings**:\n\n- `\"X.m refuses what P promises\"`: `X` lists `m` in `refuses` and some ancestor defines `m`. `P` is the **nearest** ancestor that defines `m`: search `X`'s bases in order, each base before its own ancestors (depth first), and take the first that lists `m` in `methods`. If no ancestor defines it, report nothing.\n- `\"X is N levels deep (limit 3)\"`: the depth of `X` (a class with no bases is 1; otherwise 1 plus the deepest base) is more than 3.\n- `\"X has N bases (limit 2)\"`: `X` lists more than 2 bases.\n\nRaise `ValueError` for an unknown base (`\"X: unknown base B\"`), for a `refuses` name that is not in the class's own `methods` (`\"X: refuses m but does not define it\"`) and for an inheritance cycle (`\"cycle at X\"`). A non-dict raises `TypeError`.\n\n**Examples**\n\n```python\ndesign_smells({\"Bird\": {\"methods\": [\"fly\"]}, \"Penguin\": {\"bases\": [\"Bird\"], \"methods\": [\"fly\"], \"refuses\": [\"fly\"]}})\n# ['Penguin.fly refuses what Bird promises']\n```",
+  "starter": "def design_smells(classes):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef text_of(call, *args):\n    try:\n        call(*args)\n    except ValueError as error:\n        return str(error)\n    return None",
+    "assert design_smells({}) == []",
+    "bird = {\"Bird\": {\"methods\": [\"fly\", \"eat\"]}, \"Duck\": {\"bases\": [\"Bird\"], \"methods\": [\"swim\"]}, \"Penguin\": {\"bases\": [\"Bird\"], \"methods\": [\"fly\"], \"refuses\": [\"fly\"]}}",
+    "assert design_smells(bird) == [\"Penguin.fly refuses what Bird promises\"]",
+    "mid = {\"Bird\": {\"methods\": [\"fly\"]}, \"Mid\": {\"bases\": [\"Bird\"], \"methods\": [\"fly\"]}, \"Penguin\": {\"bases\": [\"Mid\"], \"methods\": [\"fly\"], \"refuses\": [\"fly\"]}}",
+    "assert design_smells(mid) == [\"Penguin.fly refuses what Mid promises\"]",
+    "own = {\"Bird\": {\"methods\": [\"eat\"]}, \"Penguin\": {\"bases\": [\"Bird\"], \"methods\": [\"dive\"], \"refuses\": [\"dive\"]}}",
+    "assert design_smells(own) == []",
+    "skip = {\"A\": {\"methods\": [\"go\"]}, \"B\": {\"bases\": [\"A\"]}, \"C\": {\"bases\": [\"B\"], \"methods\": [\"go\"], \"refuses\": [\"go\"]}}",
+    "assert design_smells(skip) == [\"C.go refuses what A promises\"]",
+    "two = {\"X\": {\"methods\": [\"run\"]}, \"Y\": {\"methods\": [\"run\"]}, \"Z\": {\"bases\": [\"Y\", \"X\"], \"methods\": [\"run\"], \"refuses\": [\"run\"]}}",
+    "assert design_smells(two) == [\"Z.run refuses what Y promises\"]",
+    "deep_first = {\"R\": {\"methods\": [\"run\"]}, \"P1\": {\"bases\": [\"R\"]}, \"P2\": {\"methods\": [\"run\"]}, \"K\": {\"bases\": [\"P1\", \"P2\"], \"methods\": [\"run\"], \"refuses\": [\"run\"]}}",
+    "assert design_smells(deep_first) == [\"K.run refuses what R promises\"]",
+    "chain = {\"A\": {}, \"B\": {\"bases\": [\"A\"]}, \"C\": {\"bases\": [\"B\"]}}",
+    "assert design_smells(chain) == []",
+    "chain[\"D\"] = {\"bases\": [\"C\"]}",
+    "assert design_smells(chain) == [\"D is 4 levels deep (limit 3)\"]",
+    "chain[\"E\"] = {\"bases\": [\"D\"]}",
+    "assert design_smells(chain) == [\"D is 4 levels deep (limit 3)\", \"E is 5 levels deep (limit 3)\"]",
+    "diamond = {\"A\": {}, \"B\": {\"bases\": [\"A\"]}, \"C\": {\"bases\": [\"A\"]}, \"D\": {\"bases\": [\"B\", \"C\"]}}",
+    "assert design_smells(diamond) == []",
+    "lopsided = {\"A\": {}, \"B\": {\"bases\": [\"A\"]}, \"R\": {}, \"M\": {\"bases\": [\"R\", \"B\"]}}",
+    "assert design_smells(lopsided) == []",
+    "lopsided[\"N\"] = {\"bases\": [\"R\", \"M\"]}",
+    "assert design_smells(lopsided) == [\"N is 4 levels deep (limit 3)\"]",
+    "many = {\"A\": {}, \"B\": {}, \"C\": {}, \"M\": {\"bases\": [\"A\", \"B\", \"C\"]}, \"N\": {\"bases\": [\"A\", \"B\"]}}",
+    "assert design_smells(many) == [\"M has 3 bases (limit 2)\"]",
+    "combo = {\"A\": {\"methods\": [\"f\"]}, \"B\": {}, \"C\": {}, \"M\": {\"bases\": [\"A\", \"B\", \"C\"], \"methods\": [\"f\"], \"refuses\": [\"f\"]}}",
+    "assert design_smells(combo) == [\"M has 3 bases (limit 2)\", \"M.f refuses what A promises\"]",
+    "many2 = {\"A\": {}, \"B\": {\"bases\": [\"A\"]}, \"C\": {\"bases\": [\"B\"]}, \"D\": {\"bases\": [\"C\"]}, \"E\": {\"bases\": [\"D\"]}, \"F\": {\"bases\": [\"E\"]}, \"G\": {\"bases\": [\"A\", \"B\", \"C\"]}, \"H\": {\"bases\": [\"A\", \"B\", \"C\"]}}",
+    "assert design_smells(many2) == [\"D is 4 levels deep (limit 3)\", \"E is 5 levels deep (limit 3)\", \"F is 6 levels deep (limit 3)\", \"G has 3 bases (limit 2)\", \"G is 4 levels deep (limit 3)\", \"H has 3 bases (limit 2)\", \"H is 4 levels deep (limit 3)\"]",
+    "assert text_of(design_smells, {\"A\": {\"bases\": [\"Nope\"]}}) == \"A: unknown base Nope\"",
+    "assert text_of(design_smells, {\"A\": {\"methods\": [\"x\"], \"refuses\": [\"y\"]}}) == \"A: refuses y but does not define it\"",
+    "assert text_of(design_smells, {\"A\": {\"bases\": [\"B\"]}, \"B\": {\"bases\": [\"A\"]}}) == \"cycle at A\"",
+    "assert raises(ValueError, design_smells, {\"A\": {\"bases\": [\"A\"]}})",
+    "assert raises(TypeError, design_smells, []) and raises(TypeError, design_smells, None)"
+  ],
+  "hints": [
+    "Validate first (unknown bases, `refuses` not in `methods`), then compute depths with a recursive helper that carries the current path.",
+    "Build the ancestor list depth first: for each base, the base itself and then its own ancestors, without repeats.",
+    "Collect messages in a `set` and return `sorted(...)`."
+  ],
+  "solution": "def design_smells(classes):\n    if not isinstance(classes, dict):\n        raise TypeError(\"classes must be a dict\")\n    for name, spec in classes.items():\n        for base in spec.get(\"bases\", []):\n            if base not in classes:\n                raise ValueError(f\"{name}: unknown base {base}\")\n        for method in spec.get(\"refuses\", []):\n            if method not in spec.get(\"methods\", []):\n                raise ValueError(f\"{name}: refuses {method} but does not define it\")\n\n    depths = {}\n\n    def depth(name, trail=()):\n        if name in trail:\n            raise ValueError(f\"cycle at {name}\")\n        if name not in depths:\n            bases = classes[name].get(\"bases\", [])\n            depths[name] = 1 + max((depth(b, trail + (name,)) for b in bases), default=0)\n        return depths[name]\n\n    def ancestors(name):\n        found = []\n        for base in classes[name].get(\"bases\", []):\n            for item in [base] + ancestors(base):\n                if item not in found:\n                    found.append(item)\n        return found\n\n    smells = set()\n    for name, spec in classes.items():\n        if depth(name) > 3:\n            smells.add(f\"{name} is {depth(name)} levels deep (limit 3)\")\n        bases = spec.get(\"bases\", [])\n        if len(bases) > 2:\n            smells.add(f\"{name} has {len(bases)} bases (limit 2)\")\n        for method in spec.get(\"refuses\", []):\n            for ancestor in ancestors(name):\n                if method in classes[ancestor].get(\"methods\", []):\n                    smells.add(f\"{name}.{method} refuses what {ancestor} promises\")\n                    break\n    return sorted(smells)\n",
+  "explanation": "Each rule is a small question you can ask of a tree: *does a child take away a parent's promise* (the Penguin that cannot `fly`), *how deep is this* and *how many parents*. The nearest-ancestor rule matters because the message should name the class whose contract was broken, which is the first one in lookup order that actually defines the method.\n\nDepth uses the longest chain (`1 + max`), so a diamond is only three deep. The cycle check is part of the depth walk: coming back to a class that is already on the current path means the hierarchy is circular and cannot have a depth."
+}

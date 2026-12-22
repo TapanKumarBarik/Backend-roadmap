@@ -1,0 +1,54 @@
+{
+  "title": "Inheritance: Write an Abstract Base Class by Hand",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/31-oop-pillar-3-inheritance/02-diamond-mixins-and-csharp-inheritance/README.md",
+  "description": "Write an @abstract marker and a base class that refuses to be instantiated until every abstract method has been replaced, honouring the lookup order of mixins.",
+  "related": [
+    {
+      "slug": "oop-abstract-report",
+      "why": "An abstract class with finished code and holes."
+    },
+    {
+      "slug": "abstract-channel-template",
+      "why": "An abstract base that owns shared state."
+    }
+  ],
+  "statement": "Python's `abc` module does this for you; write the idea yourself.\n\n- `abstract(fn)`: a decorator that marks a function as abstract (set an attribute on it) and returns **the same function**.\n- `missing(cls)`: for a class, return the **sorted** list of names whose **first definition in the MRO is abstract**. A name is only abstract if the version that would actually run is marked, so a concrete override (or a mixin earlier in the MRO) fills the hole. A non-class raises `TypeError`.\n- `Abstract`: a base class whose `__new__` raises `TypeError(\"cannot create <Class>: missing a, b\")` when `missing(cls)` is not empty (names sorted, joined with `\", \"`); otherwise it creates the object normally and passes arguments to `__init__`.\n\n**Examples**\n\n```python\nclass Shape(Abstract):\n    @abstract\n    def area(self): ...\nclass Square(Shape):\n    def area(self): return 4\nmissing(Shape)     # ['area']\nShape()            # TypeError: cannot create Shape: missing area\nSquare().area()    # 4\n```",
+  "starter": "def abstract(fn):\n    ...\n\n\ndef missing(cls):\n    ...\n\n\nclass Abstract:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef text_of(call, *args):\n    try:\n        call(*args)\n    except TypeError as error:\n        return str(error)\n    return None\ndef f(self):\n    return 1",
+    "assert abstract(f) is f",
+    "class Shape(Abstract):\n    @abstract\n    def area(self): ...\n    @abstract\n    def name(self): ...\n    def describe(self):\n        return self.name() + \":\" + str(self.area())\nclass Half(Shape):\n    def area(self):\n        return 4\nclass Square(Half):\n    def name(self):\n        return \"square\"\n    def __init__(self, side=2):\n        self.side = side",
+    "assert missing(Shape) == [\"area\", \"name\"]",
+    "assert missing(Half) == [\"name\"]",
+    "assert missing(Square) == []",
+    "assert missing(object) == [] and missing(int) == []",
+    "assert text_of(Shape) == \"cannot create Shape: missing area, name\"",
+    "assert text_of(Half) == \"cannot create Half: missing name\"",
+    "sq = Square(7)",
+    "assert sq.side == 7 and sq.describe() == \"square:4\"",
+    "assert isinstance(sq, Shape) and Square().side == 2",
+    "class Plain(Abstract):\n    pass",
+    "assert missing(Plain) == [] and isinstance(Plain(), Plain)",
+    "class Saves:\n    def save(self):\n        return \"saved\"\nclass Repo(Abstract):\n    @abstract\n    def save(self): ...\n    @abstract\n    def load(self): ...\nclass Memory(Saves, Repo):\n    def load(self):\n        return \"loaded\"\nclass Wrong(Repo, Saves):\n    def load(self):\n        return \"loaded\"",
+    "assert missing(Memory) == [] and Memory().save() == \"saved\"",
+    "assert missing(Wrong) == [\"save\"]",
+    "assert text_of(Wrong) == \"cannot create Wrong: missing save\"",
+    "class Again(Memory):\n    @abstract\n    def load(self): ...",
+    "assert missing(Again) == [\"load\"] and raises(TypeError, Again)",
+    "class Many(Abstract):\n    @abstract\n    def zeta(self): ...\n    @abstract\n    def echo(self): ...\n    @abstract\n    def alpha(self): ...\n    @abstract\n    def mike(self): ...\n    @abstract\n    def bravo(self): ...\n    @abstract\n    def yankee(self): ...",
+    "assert missing(Many) == [\"alpha\", \"bravo\", \"echo\", \"mike\", \"yankee\", \"zeta\"]",
+    "assert text_of(Many) == \"cannot create Many: missing alpha, bravo, echo, mike, yankee, zeta\"",
+    "class Value(Abstract):\n    kind = 3\n    @abstract\n    def go(self): ...\nclass Ok(Value):\n    go = lambda self: 1",
+    "assert missing(Ok) == [] and Ok().go() == 1",
+    "assert raises(TypeError, missing, Square()) and raises(TypeError, missing, \"Shape\") and raises(TypeError, missing, None)"
+  ],
+  "hints": [
+    "Gather every name defined anywhere in the MRO, then for each name find the **first** class that defines it.",
+    "Test the marker on `vars(klass)[name]`, with `getattr(..., False)` for names that are not functions.",
+    "In `__new__`, call `super().__new__(cls)` without `*args`."
+  ],
+  "solution": "def abstract(fn):\n    fn.__is_abstract__ = True\n    return fn\n\n\ndef missing(cls):\n    if not isinstance(cls, type):\n        raise TypeError(\"cls must be a class\")\n    names = set()\n    for klass in cls.__mro__:\n        names.update(vars(klass))\n    todo = []\n    for name in sorted(names):\n        for klass in cls.__mro__:\n            if name in vars(klass):\n                if getattr(vars(klass)[name], \"__is_abstract__\", False):\n                    todo.append(name)\n                break\n    return todo\n\n\nclass Abstract:\n    def __new__(cls, *args, **kwargs):\n        todo = missing(cls)\n        if todo:\n            raise TypeError(f\"cannot create {cls.__name__}: missing \" + \", \".join(todo))\n        return super().__new__(cls)\n",
+  "explanation": "The rule \"first definition in the MRO decides\" is the whole lesson. For each name you walk `cls.__mro__` and stop at the first class that defines it: if that version is marked abstract the name is missing, otherwise it is fine, even if a later class also has an abstract version. That is why `Memory(Saves, Repo)` is complete (the mixin comes first) while `Wrong(Repo, Saves)` is not (the abstract `save` comes first).\n\n`Abstract.__new__` runs before `__init__`, so a class with holes never gets as far as having state. Calling `super().__new__(cls)` without the extra arguments is deliberate: `object.__new__` refuses them, and they still reach `__init__` normally."
+}

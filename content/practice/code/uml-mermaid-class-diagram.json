@@ -1,0 +1,67 @@
+{
+  "title": "UML: Write the Mermaid Class Diagram From a Spec",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/33-uml-class-diagram-relationships/04-requirements-to-uml-and-sequence-diagrams/README.md",
+  "description": "Write mermaid_diagram(classes, relations), which prints a classDiagram with every class, its members and each relationship with multiplicities and a label.",
+  "related": [
+    {
+      "slug": "uml-library-capstone",
+      "why": "A whole diagram, drawn by hand."
+    },
+    {
+      "slug": "uml-choose-the-relationship",
+      "why": "Which arrow each relationship gets."
+    }
+  ],
+  "statement": "Write `mermaid_diagram(classes, relations)` and return the diagram text (lines joined with `\"\\n\"`, no final newline).\n\n- `classes` is a dict `{name: [member, ...]}` (members are strings such as `\"+id: int\"`). Names are identifiers (letters, digits, `_`; not starting with a digit).\n- `relations` is a list of tuples `(source, kind, target, source_card, target_card, label)`. A card is `None` or one of `n`, `*`, `n..m`, `n..*` (ASCII digits); the label is `None` or a text. Both `source` and `target` must be classes of `classes`.\n\nOutput, with **4 spaces** before each line except the first:\n\n```\nclassDiagram\n    class Order {\n        +id: int\n        +total() Money\n    }\n    class Line\n    Order \"1\" *-- \"1..*\" Line : contains\n```\n\n- first the line `classDiagram`, then one block per class **in dict order**: `class Name` when there are no members, otherwise `class Name {`, each member on its own line with **8 spaces**, and `}` (members are stripped);\n- then one line per relation, **in the given order**: left class, the left card in double quotes if present, the arrow, the right card in quotes if present, the right class, and ` : label` if there is a label (the label is stripped).\n\nArrows: `composition` is `*--`, `aggregation` is `o--`, `association` is `-->` and `dependency` is `..>`, all written **source first**. `inheritance` is `<|--` and `realization` is `<|..`, written with the **target (parent) first**: `(\"Dog\", \"inheritance\", \"Animal\", \"0..1\", \"1\", None)` gives `Animal \"1\" <|-- \"0..1\" Dog`; each card stays next to its own class.\n\nErrors: a `classes` that is not a dict, a name that is not a `str`, or a member or label that is not a `str` raise `TypeError`. `ValueError` for: a name that is not an identifier, a member or label that is empty (after stripping) or has a line break, members that are not a list or tuple, a relation that is not a 6-tuple, an unknown class in a relation, an unknown kind, an invalid card, and the **same** `(source, kind, target)` twice.",
+  "starter": "def mermaid_diagram(classes, relations):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nN = None",
+    "assert mermaid_diagram({}, []) == \"classDiagram\"",
+    "assert mermaid_diagram({\"A\": []}, []) == \"classDiagram\\n    class A\"",
+    "assert mermaid_diagram({\"A\": [\"+x: int\"]}, []) == \"classDiagram\\n    class A {\\n        +x: int\\n    }\"",
+    "shop = mermaid_diagram(\n    {\"Order\": [\"+id: int\", \"+total() Money\"], \"Line\": []},\n    [(\"Order\", \"composition\", \"Line\", \"1\", \"1..*\", \"contains\")],\n)",
+    "assert shop == \"\\n\".join([\n    \"classDiagram\",\n    \"    class Order {\",\n    \"        +id: int\",\n    \"        +total() Money\",\n    \"    }\",\n    \"    class Line\",\n    '    Order \"1\" *-- \"1..*\" Line : contains',\n])",
+    "assert mermaid_diagram({\"_my_class2\": (\"+x\",)}, []) == \"classDiagram\\n    class _my_class2 {\\n        +x\\n    }\"",
+    "assert mermaid_diagram({\"B\": [], \"A\": []}, []) == \"classDiagram\\n    class B\\n    class A\"",
+    "assert mermaid_diagram({\"A\": [\"  +x  \", \"-y\"]}, []) == \"classDiagram\\n    class A {\\n        +x\\n        -y\\n    }\"",
+    "two = {\"A\": [], \"B\": []}",
+    "assert mermaid_diagram(two, [(\"A\", \"composition\", \"B\", N, N, N)]).split(\"\\n\")[-1] == \"    A *-- B\"",
+    "assert mermaid_diagram(two, [(\"A\", \"aggregation\", \"B\", N, N, N)]).split(\"\\n\")[-1] == \"    A o-- B\"",
+    "assert mermaid_diagram(two, [(\"A\", \"association\", \"B\", N, N, N)]).split(\"\\n\")[-1] == \"    A --> B\"",
+    "assert mermaid_diagram(two, [(\"A\", \"dependency\", \"B\", N, N, N)]).split(\"\\n\")[-1] == \"    A ..> B\"",
+    "assert mermaid_diagram(two, [(\"A\", \"inheritance\", \"B\", N, N, N)]).split(\"\\n\")[-1] == \"    B <|-- A\"",
+    "assert mermaid_diagram(two, [(\"A\", \"realization\", \"B\", N, N, N)]).split(\"\\n\")[-1] == \"    B <|.. A\"",
+    "assert mermaid_diagram({\"Dog\": [], \"Animal\": []}, [(\"Dog\", \"inheritance\", \"Animal\", \"0..1\", \"1\", N)]).split(\"\\n\")[-1] == '    Animal \"1\" <|-- \"0..1\" Dog'",
+    "assert mermaid_diagram(two, [(\"A\", \"association\", \"B\", \"*\", N, N)]).split(\"\\n\")[-1] == '    A \"*\" --> B'",
+    "assert mermaid_diagram(two, [(\"A\", \"association\", \"B\", N, \"2..5\", N)]).split(\"\\n\")[-1] == '    A --> \"2..5\" B'",
+    "assert mermaid_diagram(two, [(\"A\", \"association\", \"B\", \"3\", \"1..*\", \"uses it\")]).split(\"\\n\")[-1] == '    A \"3\" --> \"1..*\" B : uses it'",
+    "assert mermaid_diagram(two, [(\"A\", \"dependency\", \"B\", N, N, \"  prints  \")]).split(\"\\n\")[-1] == \"    A ..> B : prints\"",
+    "assert mermaid_diagram({\"A\": []}, [(\"A\", \"association\", \"A\", N, N, N)]).split(\"\\n\")[-1] == \"    A --> A\"",
+    "many = mermaid_diagram(two, [(\"A\", \"association\", \"B\", N, N, N), (\"B\", \"association\", \"A\", N, N, N), (\"A\", \"dependency\", \"B\", N, N, N)])",
+    "assert many.split(\"\\n\")[-3:] == [\"    A --> B\", \"    B --> A\", \"    A ..> B\"]",
+    "assert mermaid_diagram(two, [(\"A\", \"association\", \"B\", \"0..*\", N, N)]).endswith('A \"0..*\" --> B') and mermaid_diagram(two, [(\"A\", \"association\", \"B\", \"10\", N, N)]).endswith('A \"10\" --> B')",
+    "assert raises(TypeError, mermaid_diagram, [], []) and raises(TypeError, mermaid_diagram, None, []) and raises(TypeError, mermaid_diagram, {1: []}, [])",
+    "assert raises(TypeError, mermaid_diagram, {\"A\": [5]}, []) and raises(TypeError, mermaid_diagram, {\"A\": [None]}, [])",
+    "assert raises(ValueError, mermaid_diagram, {\"A B\": []}, []) and raises(ValueError, mermaid_diagram, {\"1A\": []}, []) and raises(ValueError, mermaid_diagram, {\"\": []}, [])",
+    "assert raises(ValueError, mermaid_diagram, {\"A\": \"x\"}, []) and raises(ValueError, mermaid_diagram, {\"A\": [\"\"]}, []) and raises(ValueError, mermaid_diagram, {\"A\": [\"  \"]}, []) and raises(ValueError, mermaid_diagram, {\"A\": [\"a\\nb\"]}, [])",
+    "assert raises(ValueError, mermaid_diagram, {\"A\": [\"a\\rb\"]}, []) and raises(ValueError, mermaid_diagram, {\"A\": {\"x\"}}, [])",
+    "assert raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", N, N)]) and raises(ValueError, mermaid_diagram, two, [[\"A\", \"association\", \"B\", N, N, N]])",
+    "assert raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"Z\", N, N, N)]) and raises(ValueError, mermaid_diagram, two, [(\"Z\", \"association\", \"B\", N, N, N)])",
+    "assert raises(ValueError, mermaid_diagram, two, [(\"A\", \"owns\", \"B\", N, N, N)]) and raises(ValueError, mermaid_diagram, two, [(\"A\", \"Association\", \"B\", N, N, N)])",
+    "for bad in [\"\", \"x\", \"1..\", \"..2\", \"1..2..3\", \"-1\", \"*..3\", \"1 \", \"\\u0663\", \"**\"]:\n    assert raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", bad, N, N)]), bad\n    assert raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", N, bad, N)]), bad",
+    "assert raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", 1, N, N)])",
+    "assert raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", N, N, \"\")]) and raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", N, N, \"a\\nb\")]) and raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", N, N, \"   \")])",
+    "assert raises(TypeError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", N, N, 5)])",
+    "assert raises(ValueError, mermaid_diagram, two, [(\"A\", \"association\", \"B\", N, N, N), (\"A\", \"association\", \"B\", \"1\", N, \"again\")])",
+    "assert mermaid_diagram(two, [(\"A\", \"association\", \"B\", N, N, N), (\"A\", \"dependency\", \"B\", N, N, N)]).count(\"\\n\") == 4"
+  ],
+  "hints": [
+    "Build a list of lines and join it at the end; the class blocks come first, then the relations.",
+    "Keep a dict from kind to `(arrow, parent_first)`.",
+    "Choose `(left, left_card, right, right_card)` from `parent_first`, then print the cards only when they are not `None`."
+  ],
+  "solution": "import re\n\n_ARROWS = {\n    \"inheritance\": (\"<|--\", True),\n    \"realization\": (\"<|..\", True),\n    \"composition\": (\"*--\", False),\n    \"aggregation\": (\"o--\", False),\n    \"association\": (\"-->\", False),\n    \"dependency\": (\"..>\", False),\n}\n_NAME = re.compile(r\"[A-Za-z_][A-Za-z0-9_]*\")\n_CARD = re.compile(r\"(?:[0-9]+|\\*|[0-9]+\\.\\.(?:[0-9]+|\\*))\")\n\n\ndef _line(text, what):\n    if not isinstance(text, str):\n        raise TypeError(f\"{what} must be a string\")\n    text = text.strip()\n    if not text or \"\\n\" in text or \"\\r\" in text:\n        raise ValueError(f\"{what} must be one non-empty line\")\n    return text\n\n\ndef mermaid_diagram(classes, relations):\n    if not isinstance(classes, dict):\n        raise TypeError(\"classes must be a dict\")\n    lines = [\"classDiagram\"]\n    for name, members in classes.items():\n        if not isinstance(name, str):\n            raise TypeError(\"class names are strings\")\n        if not _NAME.fullmatch(name):\n            raise ValueError(f\"not a class name: {name!r}\")\n        if not isinstance(members, (list, tuple)):\n            raise ValueError(\"members must be a list or tuple\")\n        members = [_line(member, \"a member\") for member in members]\n        if members:\n            lines.append(f\"    class {name} {{\")\n            lines += [f\"        {member}\" for member in members]\n            lines.append(\"    }\")\n        else:\n            lines.append(f\"    class {name}\")\n    seen = set()\n    for relation in relations:\n        if not isinstance(relation, tuple) or len(relation) != 6:\n            raise ValueError(\"a relation has six parts\")\n        source, kind, target, source_card, target_card, label = relation\n        for name in (source, target):\n            if name not in classes:\n                raise ValueError(f\"unknown class: {name}\")\n        if kind not in _ARROWS:\n            raise ValueError(f\"unknown kind: {kind}\")\n        for card in (source_card, target_card):\n            if card is not None and (not isinstance(card, str) or not _CARD.fullmatch(card)):\n                raise ValueError(f\"bad multiplicity: {card!r}\")\n        if label is not None:\n            label = _line(label, \"a label\")\n        key = (source, kind, target)\n        if key in seen:\n            raise ValueError(\"duplicate relation\")\n        seen.add(key)\n        arrow, parent_first = _ARROWS[kind]\n        if parent_first:\n            left, left_card, right, right_card = target, target_card, source, source_card\n        else:\n            left, left_card, right, right_card = source, source_card, target, target_card\n        parts = [left]\n        if left_card is not None:\n            parts.append(f'\"{left_card}\"')\n        parts.append(arrow)\n        if right_card is not None:\n            parts.append(f'\"{right_card}\"')\n        parts.append(right)\n        text = \"    \" + \" \".join(parts)\n        if label is not None:\n            text += f\" : {label}\"\n        lines.append(text)\n    return \"\\n\".join(lines)\n",
+  "explanation": "A class diagram is mostly bookkeeping, and the bookkeeping is where hand-drawn diagrams go wrong: a relation that mentions a class nobody declared, the same relationship drawn twice, an arrow written in the wrong direction. Generating the text from data makes those mistakes errors.\n\nThe one subtle rule is direction. Inheritance and realization are written parent first (`Animal <|-- Dog`) because the hollow triangle sits at the parent, while the others read left to right from the source. A multiplicity belongs to the class it touches, so when the two classes swap places the cards must swap with them; here each card is attached to its class as it is placed, which makes that automatic."
+}

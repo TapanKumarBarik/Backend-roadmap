@@ -2,6 +2,9 @@
 
 # 31.4 · Worked Payroll, Practice & Interview Q&A
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 31.4 · 30 minutes** · Prerequisites: [31.3 · LSP, Fragile Base Class & Composition](../03-lsp-fragile-base-and-composition/README.md).
+
 > [!sixty]
 > 1. The base class defines the shared part (`name`, `summary`) and the one varying method (`pay`).
 > 2. Each subclass overrides only `pay`; callers loop over employees without type checks.
@@ -9,7 +12,21 @@
 > 4. Use integer money (here whole units) to avoid float rounding.
 > 5. Explain: base, what varies, the loop that does not change.
 
----
+## Roadmap
+
+This lecture pulls the whole pillar into one worked example, a payroll with three kinds of employee, then drills the edge cases and questions interviewers push on. The goal is a design you can explain in order: **base, what varies, the loop that does not change**.
+
+After this lecture you will be able to:
+
+- build a base class and two subclasses that override one method
+- loop over mixed employees without a type check
+- extend a subclass with `super()` instead of copying
+- name the edge cases and anti-patterns of inheritance
+- give the two-minute spoken answer on inheritance
+
+> [!key] **Put the shared part in the base class and override only what varies.** The calling loop never changes when you add a type.
+
+> [!tip] **Try it:** Run the puzzle above, then add a `Contractor` class paid per hour and check the loop is untouched.
 
 ## A puzzle: one loop over three kinds of employee
 
@@ -70,6 +87,7 @@ cy: 6500
 The same `summary()` works for all of them. Ann earns `60000 // 12 = 5000`, Bob worked 170 hours at 20 with 10 hours of overtime at 1.5 times (`160 x 20 + 10 x 30 = 3500`), and Cy earns `72000 // 12 + 500 = 6500`. The total is `15000`. Adding a new employee type means adding a class; the loop never changes.
 
 </details>
+
 
 ## 16. Full worked walkthrough: employees and payroll
 
@@ -236,7 +254,6 @@ What to notice:
 
 **Extension point.** Interviewer says "add a `Contractor`." One new subclass that overrides `monthly_pay`; `Payroll` is untouched. If the contractor is paid hourly and needs a different constructor shape, stop. Inheritance is now straining, so compose a pay rule object instead (section 15).
 
----
 
 ## 17. Edge cases interviewers push on
 
@@ -247,7 +264,6 @@ What to notice:
 - **Diamond and `__init__` arguments.** Under cooperative `super()` every class must accept `*args, **kwargs` and pass them on, or the chain breaks.
 - **`isinstance` versus `type()`.** `type(x) == Parent` is False for a child. Usually you want `isinstance`.
 
----
 
 ## 18. Anti-patterns
 
@@ -259,38 +275,6 @@ What to notice:
 | **Type-checking ladders** (`if isinstance(x, A) ... elif isinstance(x, B)`) | Polymorphism is missing; every new child edits the ladder. | Put the behaviour on the class. |
 | **Multiple inheritance of stateful classes** | Initialisation order and MRO surprises. | One real parent plus small stateless mixins. |
 
----
-
-## 19. The two-minute spoken answer
-
-> "Inheritance lets a child class build on a parent class: it gets the parent's attributes and methods, adds its own, and overrides what it needs. It gives code reuse and subtyping, so a child can be used wherever the parent is expected.
->
-> In Python a lookup goes instance, class, then the parents in MRO order. I call `super().__init__()` so the parent half is built first. `super()` means 'the next class in the MRO', which is what makes mixins and the diamond work; C3 linearisation gives one flat order with children before parents. C# allows one base class plus interfaces, so it avoids the diamond by design.
->
-> I inherit only for a true is-a where the child keeps every promise of the parent (Liskov). A Square that breaks Rectangle's setters or a Penguin that throws in `fly()` is a violation. Inheritance also couples children to the parent's internals, the fragile base class problem, so I keep trees shallow and prefer composition for has-a and for several axes of variation. I still use inheritance for framework bases, exception hierarchies and abstract bases with a template method."
-
----
-
-## 20. Cheat sheet
-
-| Topic | Python | C# |
-| :--- | :--- | :--- |
-| Declare | `class B(A):` | `class B : A` |
-| Parent constructor | `super().__init__(...)` | `: base(...)` |
-| Call parent method | `super().m()` | `base.M()` |
-| Allow override | automatic | `virtual` / `abstract` |
-| Override | redefine | `override` |
-| Forbid override or inherit | `@final` hint only | `sealed` |
-| Multiple parents | yes, MRO by C3 | classes no, interfaces yes |
-| Abstract | `ABC` + `@abstractmethod` | `abstract` |
-| Type check | `isinstance`, `issubclass` | `is`, `as`, `IsAssignableFrom` |
-| Order of resolution | `Class.__mro__` | single chain |
-| Protected | `_name` by convention | `protected` |
-| Root class | `object` | `System.Object` |
-
-**Five habits:** keep trees shallow; call the parent constructor; override with the same contract; make bases abstract; reach for composition when in doubt.
-
----
 
 ## 21. Practice exercises
 
@@ -436,7 +420,6 @@ Solve these in the browser. They run real tests.
 - [Employees and Payroll](/practice/code/oop-employee-payroll/)
 - [UML: Inheritance](/practice/code/uml-inheritance-vehicles/)
 
----
 
 ## 22. Mini project: a plugin-style report generator
 
@@ -454,7 +437,6 @@ Build a small system that uses inheritance where it fits and composition where i
 
 **Design check:** draw the class diagram. If any arrow means has-a but is drawn as inheritance, fix it.
 
----
 
 ## 23. Interview questions
 
@@ -508,9 +490,69 @@ Composition couples only to a public interface, can be swapped at run time, is e
 
 Practise out loud with the interview sets [Inheritance, Abstraction and Polymorphism](/practice/interview/oop-inheritance-and-polymorphism/) and [OOP four pillars questions](/practice/interview/oop-four-pillars/).
 
----
 
-## 24. Further reading
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Payroll: Four Kinds of Employee, Paid in Whole Cents](/practice/code/payroll-pay-in-cents/):** override only pay(), with integer cents and half-up rounding.
+- **[Payroll: Report Plugins That Register Themselves](/practice/code/payroll-report-plugins-register-themselves/):** a template method and a subclass hook: adding a report is one class.
+- **[Payroll: One Bad Employee Must Not Stop the Run](/practice/code/payroll-run-isolates-failures/):** duck-typed run that records each failure and pays the rest.
+
+More practice on the same ideas:
+
+- **[Employees and Payroll](/practice/code/oop-employee-payroll/):** a payroll hierarchy.
+- **[Employee Payroll Class Hierarchy](/practice/code/lld-employee-payroll/):** the full interview version.
+- **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** extend with super().
+- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a Manager built on a Salaried.
+
+For more practice, take the full quiz set [OOP pillar 3: worked payroll and interview prep](/practice/quiz/oop-inheritance-worked-payroll/) (16 questions).
+
+## What you'd say in two minutes
+
+
+> "Inheritance lets a child class build on a parent class: it gets the parent's attributes and methods, adds its own, and overrides what it needs. It gives code reuse and subtyping, so a child can be used wherever the parent is expected.
+>
+> In Python a lookup goes instance, class, then the parents in MRO order. I call `super().__init__()` so the parent half is built first. `super()` means 'the next class in the MRO', which is what makes mixins and the diamond work; C3 linearisation gives one flat order with children before parents. C# allows one base class plus interfaces, so it avoids the diamond by design.
+>
+> I inherit only for a true is-a where the child keeps every promise of the parent (Liskov). A Square that breaks Rectangle's setters or a Penguin that throws in `fly()` is a violation. Inheritance also couples children to the parent's internals, the fragile base class problem, so I keep trees shallow and prefer composition for has-a and for several axes of variation. I still use inheritance for framework bases, exception hierarchies and abstract bases with a template method."
+
+## One-page cheat sheet
+
+
+| Topic | Python | C# |
+| :--- | :--- | :--- |
+| Declare | `class B(A):` | `class B : A` |
+| Parent constructor | `super().__init__(...)` | `: base(...)` |
+| Call parent method | `super().m()` | `base.M()` |
+| Allow override | automatic | `virtual` / `abstract` |
+| Override | redefine | `override` |
+| Forbid override or inherit | `@final` hint only | `sealed` |
+| Multiple parents | yes, MRO by C3 | classes no, interfaces yes |
+| Abstract | `ABC` + `@abstractmethod` | `abstract` |
+| Type check | `isinstance`, `issubclass` | `is`, `as`, `IsAssignableFrom` |
+| Order of resolution | `Class.__mro__` | single chain |
+| Protected | `_name` by convention | `protected` |
+| Root class | `object` | `System.Object` |
+
+**Five habits:** keep trees shallow; call the parent constructor; override with the same contract; make bases abstract; reach for composition when in doubt.
+
+## Check yourself
+
+> [!check]
+> - I can build a base class and two subclasses that override one method
+> - I can loop over mixed employees without a type check
+> - I can extend a subclass with `super()` instead of copying
+> - I can name the edge cases and anti-patterns of inheritance
+> - I can give the two-minute spoken answer on inheritance
+
+## Go deeper on the site
+
+- [31.3 · LSP, Fragile Base Class & Composition](../03-lsp-fragile-base-and-composition/README.md): the previous lecture
+- [Track 31 overview](../README.md)
+
+## Further reading
+
 
 - [Python docs: `super()`](https://docs.python.org/3/library/functions.html#super), the built-in reference, including the note on multiple inheritance.
 - [The Python 2.3 Method Resolution Order](https://docs.python.org/3/howto/mro.html), the official essay explaining C3 linearisation with worked examples.
@@ -521,28 +563,6 @@ Practise out loud with the interview sets [Inheritance, Abstraction and Polymorp
 - [Microsoft Learn: `sealed` modifier](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/sealed) and [`base` keyword](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/base).
 - [Wikipedia: Liskov substitution principle](https://en.wikipedia.org/wiki/Liskov_substitution_principle) and [Fragile base class](https://en.wikipedia.org/wiki/Fragile_base_class).
 
-## Problems to solve in the code editor
-
-Write the code yourself, press **Run tests**, and fix it until every test passes.
-
-- **[Employees and Payroll](/practice/code/oop-employee-payroll/):** a payroll hierarchy.
-- **[Employee Payroll Class Hierarchy](/practice/code/lld-employee-payroll/):** the full interview version.
-- **[Vehicle Hierarchy with super()](/practice/code/oop-vehicle-super/):** extend with super().
-- **[Multilevel Inheritance](/practice/code/oop-multilevel-inheritance/):** a Manager built on a Salaried.
-
-For more practice, take the full quiz set [OOP pillar 3: worked payroll and interview prep](/practice/quiz/oop-inheritance-worked-payroll/) (16 questions).
-
----
-
----
-
 ## Next
 
-Inheritance lets many classes share a contract. The next pillar shows what that buys you: one call, many behaviours.
-
-**Next:** [OOP Pillar 4: Polymorphism](../../32-oop-pillar-4-polymorphism/README.md)
-
-
----
-
-**Back to track:** [31 · OOP Pillar 3: Inheritance](../README.md)
+**[32 · OOP Pillar 4: Polymorphism](../../32-oop-pillar-4-polymorphism/README.md)**: inheritance lets many classes share a contract; the next pillar shows what that buys you, one call and many behaviours.

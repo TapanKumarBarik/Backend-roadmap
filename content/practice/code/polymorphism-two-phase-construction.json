@@ -1,0 +1,60 @@
+{
+  "title": "Polymorphism: Never Call an Overridable Method From __init__",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/03-pitfalls-and-spoken-answer/README.md",
+  "description": "Write a Widget whose create() builds the whole object first and only then calls the overridable on_ready hook, children before parents, each exactly once.",
+  "related": [
+    {
+      "slug": "abstract-channel-template",
+      "why": "A base class that owns the order of the steps."
+    },
+    {
+      "slug": "oop-vehicle-super",
+      "why": "Constructors that chain with super()."
+    }
+  ],
+  "statement": "A constructor that calls an overridable method runs the **child's** version before the child's `__init__` has set anything. The fix is two phases: build first, then call the hook. Write `Widget`:\n\n- `Widget(name, children=())`: `name` a non-empty string (else `ValueError`); `children` an iterable of `Widget`s (anything else in it raises `TypeError`). It sets `name`, `children` (a **list**), `events = []` and `ready = False`. **Constructing a widget must not call `on_ready`.**\n- `on_ready()`: the hook; the default appends `\"ready\"` to `events`.\n- `Widget.create(*args, **kwargs)`: a class method that builds `cls(*args, **kwargs)`, then makes it ready, and returns it.\n- Making a widget ready (internal): if it is already `ready`, do nothing. Otherwise make each child ready **first**, in order, then call `on_ready()`, then set `ready = True`. If a hook raises, the error propagates, that widget stays not ready and the widgets that already finished stay ready.\n- `describe()`: `\"<ClassName>(<name>)\"`.\n\n**Examples**\n\n```python\nclass Button(Widget):\n    def __init__(self, name, label, children=()):\n        super().__init__(name, children)\n        self.label = label\n    def on_ready(self):\n        self.events.append(\"label=\" + self.label)\nButton.create(\"ok\", \"OK\").events     # ['label=OK']\nButton(\"ok\", \"OK\").events            # []\n```",
+  "starter": "class Widget:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Button(Widget):\n    def __init__(self, name, label, children=()):\n        super().__init__(name, children)\n        self.label = label\n    def on_ready(self):\n        super().on_ready()\n        self.events.append(\"label=\" + self.label)\nw = Widget(\"plain\")",
+    "assert w.name == \"plain\" and w.children == [] and w.events == [] and w.ready is False",
+    "assert Widget.create(\"plain\").events == [\"ready\"] and Widget.create(\"plain\").ready is True",
+    "b = Button(\"ok\", \"OK\")",
+    "assert b.events == [] and b.ready is False",
+    "c = Button.create(\"ok\", \"OK\")",
+    "assert isinstance(c, Button) and c.events == [\"ready\", \"label=OK\"] and c.ready is True and c.label == \"OK\"",
+    "assert c.describe() == \"Button(ok)\" and Widget(\"x\").describe() == \"Widget(x)\"",
+    "order = []\nclass Logged(Widget):\n    def on_ready(self):\n        order.append(self.name)\n        super().on_ready()\nleaf1, leaf2 = Logged(\"leaf1\"), Logged(\"leaf2\")\nmid = Logged(\"mid\", [leaf1])\ntop = Logged.create(\"top\", [mid, leaf2])",
+    "assert order == [\"leaf1\", \"mid\", \"leaf2\", \"top\"]",
+    "assert leaf1.ready and leaf2.ready and mid.ready and top.ready and top.events == [\"ready\"] and leaf1.events == [\"ready\"]",
+    "assert top.children == [mid, leaf2] and isinstance(top.children, list)",
+    "again = Logged.create(\"again\", [leaf1, leaf2])",
+    "assert order == [\"leaf1\", \"mid\", \"leaf2\", \"top\", \"again\"] and leaf1.events == [\"ready\"]",
+    "kids = (Logged(\"a\"), Logged(\"b\"))\ng = Logged.create(\"g\", children=kids)",
+    "assert order[-3:] == [\"a\", \"b\", \"g\"] and g.children == list(kids)",
+    "class Boom(Widget):\n    def on_ready(self):\n        raise RuntimeError(\"boom\")\nn = len(order)",
+    "assert raises(RuntimeError, Logged.create, \"p2\", [Logged(\"fine\"), Boom(\"bad2\"), Logged(\"never\")])",
+    "assert order[n:] == [\"fine\"]",
+    "class NoRun(Widget):\n    runs = 0\n    def __init__(self, name):\n        super().__init__(name)\n        raise ValueError(\"cannot build\")\n    def on_ready(self):\n        NoRun.runs += 1",
+    "assert raises(ValueError, NoRun.create, \"x\") and NoRun.runs == 0",
+    "class Peek(Widget):\n    during = []\n    def on_ready(self):\n        Peek.during.append(self.ready)\np = Peek.create(\"p\")",
+    "assert Peek.during == [False] and p.ready is True",
+    "class Early(Widget):\n    seen = []\n    def __init__(self, name):\n        super().__init__(name)\n        self.extra = \"set\"\n    def on_ready(self):\n        Early.seen.append(self.extra)",
+    "assert Early.create(\"e\").ready is True and Early.seen == [\"set\"]",
+    "Early(\"e2\")",
+    "assert Early.seen == [\"set\"]",
+    "assert Widget.create(name=\"kw\").name == \"kw\" and Button.create(name=\"kw\", label=\"L\").events == [\"ready\", \"label=L\"]",
+    "for bad_name in (\"\", \"  \", 5, None):\n    assert raises(ValueError, Widget, bad_name), bad_name\n    assert raises(ValueError, Widget.create, bad_name), bad_name",
+    "assert raises(TypeError, Widget, \"x\", [\"not a widget\"]) and raises(TypeError, Widget, \"x\", [Widget(\"ok\"), 5]) and raises(TypeError, Widget, \"x\", 5)",
+    "shared = Widget(\"s\")\none, two = Widget(\"one\", [shared]), Widget(\"two\", [shared])\nWidget.create(\"root\", [one, two])",
+    "assert shared.events == [\"ready\"] and one.ready and two.ready"
+  ],
+  "hints": [
+    "Keep `__init__` free of hook calls; put the hook call in a class method that runs after construction.",
+    "Write one internal method that returns early if `ready`, readies the children, calls `on_ready`, then sets `ready`.",
+    "Set `ready = True` only **after** the hook returned."
+  ],
+  "solution": "class Widget:\n    def __init__(self, name, children=()):\n        if type(name) is not str or not name.strip():\n            raise ValueError(\"name must be a non-empty string\")\n        kids = list(children)\n        for child in kids:\n            if not isinstance(child, Widget):\n                raise TypeError(\"children must be widgets\")\n        self.name = name\n        self.children = kids\n        self.events = []\n        self.ready = False\n\n    def on_ready(self):\n        self.events.append(\"ready\")\n\n    @classmethod\n    def create(cls, *args, **kwargs):\n        widget = cls(*args, **kwargs)\n        widget._make_ready()\n        return widget\n\n    def _make_ready(self):\n        if self.ready:\n            return\n        for child in self.children:\n            child._make_ready()\n        self.on_ready()\n        self.ready = True\n\n    def describe(self):\n        return f\"{type(self).__name__}({self.name})\"\n",
+  "explanation": "In `__init__`, the object is only half built: if the base class called `self.on_ready()` there, a subclass's `on_ready` would run **before** the subclass's own `__init__` had set `self.label`. Splitting construction into `__init__` (state only) and `create` (state, then hook) removes the problem, because by the time the hook runs every `__init__` in the chain has finished.\n\nThe tree rule (children first, each once, a flag so a shared child is not readied twice) is the part that makes the hook safe to override: the parent's `on_ready` can rely on its children being ready. A failure leaves `ready` false on the widget whose hook raised, so it can be retried."
+}

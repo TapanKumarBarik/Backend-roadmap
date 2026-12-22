@@ -2,6 +2,9 @@
 
 # 32.4 · Practice, Notification Hub & Interview Q&A
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 32.4 · 20 minutes** · Prerequisites: [32.3 · Pitfalls, Anti-Patterns & Spoken Answer](../03-pitfalls-and-spoken-answer/README.md).
+
 > [!sixty]
 > 1. A `Channel` contract has one method: `send(user, text)`.
 > 2. The hub loops over channels without knowing their type.
@@ -9,7 +12,21 @@
 > 4. Return both the sent messages and the failures so the caller can react.
 > 5. Adding a channel is adding a class; the hub never changes.
 
----
+## Roadmap
+
+A notification hub is the polymorphism interview question in miniature: many channels, one `send`, and one channel that may fail. This lecture builds it, then gives the questions interviewers ask about the pillar.
+
+After this lecture you will be able to:
+
+- define a `Channel` contract with one method
+- write a hub that loops over channels without checking types
+- catch a failing channel and still run the others
+- return both the sent messages and the failures
+- add a channel without changing the hub
+
+> [!key] **The hub knows the contract, never the channels.** Adding a channel is adding a class, and one failure must not stop the rest.
+
+> [!tip] **Try it:** Run the puzzle above, then put a second `Broken()` at the front of the hub and check the others still send.
 
 ## A puzzle: a broken channel in the middle
 
@@ -67,6 +84,7 @@ print(failed)
 The hub tries each channel in turn. Email and push succeed (`['mail ann: hi', 'push ann: hi']`). The broken channel raises `ConnectionError`, which the hub catches and records as `['Broken: down']`. A failing channel does not stop the others, and the caller gets both lists.
 
 </details>
+
 
 ## 9. Practice
 
@@ -299,7 +317,6 @@ print(SalesReport("EU").title)
 Output: `Sales for EU`. By the time `.title` is read, the object is fully built.
 </details>
 
----
 
 ## 10. Mini project: Notification Hub
 
@@ -335,7 +352,6 @@ assert len(Message("ab") + Message("cd")) == len("ab\n\ncd")
 
 Hint: give `Channel` an `@abstractmethod send`, wrap each `ch.send(...)` in `try/except Exception`, and make `Message.__add__` return `NotImplemented` for non-messages. The self-check above is your test.
 
----
 
 ## 11. Interview questions
 
@@ -397,9 +413,56 @@ Overload operators only when the meaning is obvious (money, vectors, dates) and 
 
 Practice these out loud with the interview sets [Inheritance, Abstraction and Polymorphism](/practice/interview/oop-inheritance-and-polymorphism/) and [OOP four pillars questions](/practice/interview/oop-four-pillars/).
 
----
 
-## 12. Further reading
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Notification Hub: Try the Next Channel When One Fails](/practice/code/polymorphism-hub-fallback-chain/):** retries per channel, then fall back to the next, and report every failure.
+- **[Notification Hub: Respect Each User's Channel Preferences](/practice/code/polymorphism-hub-user-preferences/):** enabled channels, a mute switch, and sent / skipped / failed.
+- **[Notification Hub: Which Channel Is Failing?](/practice/code/polymorphism-hub-delivery-stats/):** per-channel success rate and average time, with exact rounding.
+
+More practice on the same ideas:
+
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** route a message through channels.
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** register channels.
+- **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** behaviour per object.
+- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on a port.
+
+For more practice, take the full quiz set [OOP pillar 4: notification hub mini project](/practice/quiz/oop-polymorphism-notification-hub/) (16 questions).
+
+## What you'd say in two minutes
+
+> "A notification hub holds a list of channels that all have one method, `send(user, text)`. The hub loops over them and never checks their type, so adding SMS or push is adding a class. I wrap each call so that one failing channel is recorded and the others still run, and I return both the messages that were sent and the failures so the caller can react. The design is polymorphism plus a clear failure policy."
+
+## One-page cheat sheet
+
+```text
+CONTRACT   Channel.send(user, text), nothing else
+HUB        for ch in channels: ch.send(...)   no isinstance, no if
+FAILURE    catch per channel, record it, keep going
+RESULT     return (sent, failures) so the caller can decide
+EXTEND     new channel = new class; the hub never changes
+TEST       use a fake channel that records or raises on purpose
+SMELL      the hub importing every channel class
+```
+
+## Check yourself
+
+> [!check]
+> - I can define a `Channel` contract with one method
+> - I can write a hub that loops over channels without checking types
+> - I can catch a failing channel and still run the others
+> - I can return both the sent messages and the failures
+> - I can add a channel without changing the hub
+
+## Go deeper on the site
+
+- [32.3 · Pitfalls, Anti-Patterns & Spoken Answer](../03-pitfalls-and-spoken-answer/README.md): the previous lecture
+- [Track 32 overview](../README.md)
+
+## Further reading
+
 
 - [Python docs: Data model, special method names](https://docs.python.org/3/reference/datamodel.html#special-method-names) (`__add__`, `__eq__`, `__lt__`, `__len__`, `__getitem__`, `__call__`, `NotImplemented`)
 - [Python docs: `functools.singledispatch` and `singledispatchmethod`](https://docs.python.org/3/library/functools.html#functools.singledispatch)
@@ -411,23 +474,6 @@ Practice these out loud with the interview sets [Inheritance, Abstraction and Po
 - [Microsoft Learn: Generics in .NET](https://learn.microsoft.com/en-us/dotnet/standard/generics/)
 - [PEP 544: Protocols, structural subtyping](https://peps.python.org/pep-0544/)
 
----
+## Next
 
-Previous: [OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md) · Next: [UML Class Diagram Relationships](../../33-uml-class-diagram-relationships/README.md)
-
-
-
-## Problems to solve in the code editor
-
-Write the code yourself, press **Run tests**, and fix it until every test passes.
-
-- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** route a message through channels.
-- **[Sender Registry (Factory)](/practice/code/sender-registry/):** register channels.
-- **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** behaviour per object.
-- **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on a port.
-
-For more practice, take the full quiz set [OOP pillar 4: notification hub mini project](/practice/quiz/oop-polymorphism-notification-hub/) (16 questions).
-
----
-
-**Back to track:** [32 · OOP Pillar 4: Polymorphism](../README.md)
+**[33 · UML Class Diagram Relationships](../../33-uml-class-diagram-relationships/README.md)**: polymorphism is built; next you learn to draw it. UML class diagrams show the classes and relationships you have been writing.

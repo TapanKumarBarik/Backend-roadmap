@@ -1,0 +1,43 @@
+{
+  "title": "Inheritance: Which Methods Does a Class Override?",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/31-oop-pillar-3-inheritance/01-lookup-constructors-and-overriding/README.md",
+  "description": "Write a checker that reads a class and its parents and lists every public method defined in more than one class, in lookup order.",
+  "related": [
+    {
+      "slug": "oop-multilevel-inheritance",
+      "why": "A chain of overrides to read with your checker."
+    },
+    {
+      "slug": "override-late-binding-pay",
+      "why": "What an override changes at run time."
+    }
+  ],
+  "statement": "Write `override_map(cls)` that returns a dict `{name: [class names]}` for every **public callable** (a name not starting with `_`, whose value is a function, `staticmethod` or `classmethod`) that is defined in **two or more** classes of `cls.__mro__`.\n\n- The list holds the `__name__` of each defining class **in MRO order**: the first one is the version that runs, the rest are the ones it overrides.\n- Only what a class defines itself counts (`vars(klass)`), and `object` is ignored.\n- Plain data attributes and properties are not callables and are left out, even if several classes define them.\n- Names defined by just one class are left out.\n- If `cls` is not a class, raise `TypeError`.\n\n**Examples**\n\n```python\nclass A:\n    def go(self): ...\nclass B(A):\n    def go(self): ...\noverride_map(B)     # {'go': ['B', 'A']}\n```",
+  "starter": "def override_map(cls):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass A:\n    rate = 1\n    def go(self): pass\n    def stop(self): pass\n    def _hidden(self): pass\nclass B(A):\n    rate = 2\n    def go(self): pass\n    def _hidden(self): pass\nclass C(B):\n    def go(self): pass\n    def extra(self): pass",
+    "assert override_map(A) == {}",
+    "assert override_map(B) == {\"go\": [\"B\", \"A\"]}",
+    "assert override_map(C) == {\"go\": [\"C\", \"B\", \"A\"]}",
+    "assert list(override_map(C)[\"go\"]) == [\"C\", \"B\", \"A\"]",
+    "class P:\n    @staticmethod\n    def make(): pass\n    @classmethod\n    def build(cls): pass\n    @property\n    def size(self): return 1\n    def run(self): pass\nclass Q(P):\n    @staticmethod\n    def make(): pass\n    @classmethod\n    def build(cls): pass\n    @property\n    def size(self): return 2\n    run = 5",
+    "assert override_map(Q) == {\"make\": [\"Q\", \"P\"], \"build\": [\"Q\", \"P\"]}",
+    "class L:\n    def who(self): pass\n    def only_l(self): pass\nclass R:\n    def who(self): pass\n    def only_r(self): pass\nclass D(L, R):\n    def who(self): pass",
+    "assert override_map(D) == {\"who\": [\"D\", \"L\", \"R\"]}",
+    "class E(L, R):\n    pass",
+    "assert override_map(E) == {\"who\": [\"L\", \"R\"]}",
+    "class Top:\n    def a(self): pass\nclass Mid(Top):\n    pass\nclass Low(Mid):\n    def a(self): pass",
+    "assert override_map(Low) == {\"a\": [\"Low\", \"Top\"]}",
+    "assert override_map(object) == {} and override_map(int) == {}",
+    "assert raises(TypeError, override_map, A()) and raises(TypeError, override_map, \"A\") and raises(TypeError, override_map, None)"
+  ],
+  "hints": [
+    "Use `vars(klass)` for each class in `cls.__mro__`, so inherited names are not counted twice.",
+    "Unwrap `staticmethod` and `classmethod` with `.__func__` before testing `callable`.",
+    "Collect owners in a dict of lists and keep only the names with at least two owners."
+  ],
+  "solution": "def override_map(cls):\n    if not isinstance(cls, type):\n        raise TypeError(\"cls must be a class\")\n    found = {}\n    for klass in cls.__mro__:\n        if klass is object:\n            continue\n        for name, value in vars(klass).items():\n            if name.startswith(\"_\"):\n                continue\n            if isinstance(value, (staticmethod, classmethod)):\n                value = value.__func__\n            if callable(value):\n                found.setdefault(name, []).append(klass.__name__)\n    return {name: owners for name, owners in found.items() if len(owners) > 1}\n",
+  "explanation": "Reading a hierarchy for overrides is the same walk as a lookup, but you collect instead of stop: for each class in the MRO, take the names it defines itself and remember which classes defined each. A name found in more than one class is an override, and the order of the list is the order Python would try them in.\n\n`staticmethod` and `classmethod` are wrapper objects, so you unwrap `__func__` before asking whether the value is callable. A property or a plain number is not callable, which is why `size` and `run = 5` do not appear."
+}

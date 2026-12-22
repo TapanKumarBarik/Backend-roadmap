@@ -1,0 +1,54 @@
+{
+  "title": "Polymorphism: A Sequence the Built-ins Accept",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/32-oop-pillar-4-polymorphism/01-polymorphism-concepts-and-code/README.md",
+  "description": "Write a small range-like class whose len, in, indexing, slicing, reversed, equality and printing work with the built-ins, without storing the numbers.",
+  "related": [
+    {
+      "slug": "oop-animal-sounds",
+      "why": "One loop, many objects."
+    },
+    {
+      "slug": "oop-playlist",
+      "why": "A collection class that others can loop over."
+    }
+  ],
+  "statement": "Write `Span(start, stop, step=1)`, a lazy arithmetic progression like `range`, but your own class. It must **not** store the numbers (a span of a billion values must work).\n\n- Arguments must be `int` (not `bool`), else `TypeError`; `step == 0` raises `ValueError`.\n- It holds the values `start, start + step, ...` that stay before `stop` (after `stop` when `step` is negative), like `range`.\n- `len(s)`; `bool(s)` is false when empty; `iter(s)` yields the values; `reversed(s)` yields them backwards.\n- `s[i]` with an `int` (negative counts from the end; out of range raises `IndexError`; a non-int, non-slice raises `TypeError`). `s[a:b:c]` returns another `Span`.\n- `x in s` is true for the values of the span (a non-`int` is never in it).\n- `s == t` is true when both are spans with the **same values** (two empty spans are equal); against a non-span it must not be true. Equal spans have equal hashes.\n- `repr(s)` is `Span(start, stop, step)`.\n\n**Examples**\n\n```python\ns = Span(0, 10, 3)\nlist(s), len(s), s[-1], 6 in s, 7 in s     # ([0, 3, 6, 9], 4, 9, True, False)\nlist(s[::-1])                               # [9, 6, 3, 0]\n```",
+  "starter": "class Span:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Span(0, 10, 3)",
+    "assert list(s) == [0, 3, 6, 9] and len(s) == 4 and s[0] == 0 and s[3] == 9 and s[-1] == 9 and s[-4] == 0",
+    "assert 6 in s and 7 not in s and 12 not in s and -3 not in s and 10 not in s and 9 in s",
+    "assert list(Span(0, 5)) == [0, 1, 2, 3, 4] and len(Span(0, 5)) == 5",
+    "assert list(Span(10, 0, -3)) == [10, 7, 4, 1] and len(Span(10, 0, -3)) == 4 and Span(10, 0, -3)[-1] == 1",
+    "assert 4 in Span(10, 0, -3) and 0 not in Span(10, 0, -3) and 10 in Span(10, 0, -3) and 11 not in Span(10, 0, -3)",
+    "assert len(Span(9, 0, -3)) == 3 and list(Span(9, 0, -3)) == [9, 6, 3] and len(Span(0, 9, 3)) == 3",
+    "assert 9 not in Span(0, 9, 3) and 0 not in Span(9, 0, -3) and 0 in s and 3 in s and 8 in Span(0, 9, 4) and 3 in Span(9, 0, -3)",
+    "assert len(Span(3, 3)) == 0 and len(Span(5, 3)) == 0 and len(Span(3, 5, -1)) == 0 and list(Span(5, 3)) == []",
+    "assert bool(Span(0, 1)) is True and bool(Span(0, 0)) is False",
+    "assert list(reversed(s)) == [9, 6, 3, 0] and list(reversed(Span(10, 0, -3))) == [1, 4, 7, 10] and list(reversed(Span(0, 0))) == []",
+    "assert list(s[1:3]) == [3, 6] and list(s[::-1]) == [9, 6, 3, 0] and list(s[::2]) == [0, 6] and list(s[-2:]) == [6, 9] and list(s[:0]) == []",
+    "assert isinstance(s[1:3], Span) and list(Span(10, 0, -3)[1:]) == [7, 4, 1] and list(Span(10, 0, -3)[::-1]) == [1, 4, 7, 10]",
+    "assert list(s[100:]) == [] and list(s[::-3]) == [9, 0]",
+    "assert s == Span(0, 10, 3) and s == Span(0, 12, 3) and s != Span(0, 9, 3) and Span(0, 0) == Span(5, 1) and Span(1, 2) != Span(2, 3)",
+    "assert (s == [0, 3, 6, 9]) is False and (s == None) is False and (s != [0, 3, 6, 9]) is True",
+    "assert hash(s) == hash(Span(0, 12, 3)) and len({s, Span(0, 12, 3), Span(0, 5)}) == 2",
+    "assert repr(s) == \"Span(0, 10, 3)\" and repr(Span(2, 4)) == \"Span(2, 4, 1)\"",
+    "assert sum(Span(1, 101)) == 5050 and max(s) == 9 and sorted(s, reverse=True) == [9, 6, 3, 0] and list(zip(Span(0, 3), \"abc\")) == [(0, \"a\"), (1, \"b\"), (2, \"c\")]",
+    "big = Span(0, 10 ** 12, 7)",
+    "assert len(big) == 142857142858 and big[-1] == 999999999999 and 14 in big and 15 not in big",
+    "assert 2.0 not in s and \"3\" not in s and None not in s and True not in Span(2, 5)",
+    "assert raises(IndexError, s.__getitem__, 4) and raises(IndexError, s.__getitem__, -5) and raises(IndexError, Span(0, 0).__getitem__, 0)",
+    "assert raises(TypeError, s.__getitem__, 1.0) and raises(TypeError, s.__getitem__, \"1\") and raises(TypeError, s.__getitem__, None)",
+    "assert raises(ValueError, Span, 0, 5, 0)",
+    "for bad in (1.0, True, \"1\", None):\n    assert raises(TypeError, Span, bad, 5), bad\n    assert raises(TypeError, Span, 0, bad), bad\n    assert raises(TypeError, Span, 0, 5, bad), bad"
+  ],
+  "hints": [
+    "Work out `len` for positive and negative steps first; everything else can use it.",
+    "For a slice, call `index.indices(len(self))` and map positions `a, b, c` to `Span(start + a*step, start + b*step, step*c)`.",
+    "Make `__eq__` compare values and return `NotImplemented` for a non-span."
+  ],
+  "solution": "class Span:\n    def __init__(self, start, stop, step=1):\n        for value in (start, stop, step):\n            if type(value) is not int:\n                raise TypeError(\"start, stop and step must be ints\")\n        if step == 0:\n            raise ValueError(\"step must not be zero\")\n        self.start, self.stop, self.step = start, stop, step\n\n    def __len__(self):\n        if self.step > 0:\n            return max(0, (self.stop - self.start + self.step - 1) // self.step)\n        return max(0, (self.start - self.stop - self.step - 1) // -self.step)\n\n    def __iter__(self):\n        value = self.start\n        while (self.step > 0 and value < self.stop) or (self.step < 0 and value > self.stop):\n            yield value\n            value += self.step\n\n    def __reversed__(self):\n        n = len(self)\n        if n == 0:\n            return iter(())\n        last = self.start + (n - 1) * self.step\n        return iter(Span(last, self.start - self.step, -self.step))\n\n    def __getitem__(self, index):\n        n = len(self)\n        if isinstance(index, slice):\n            a, b, c = index.indices(n)\n            return Span(self.start + a * self.step, self.start + b * self.step, self.step * c)\n        if type(index) is not int:\n            raise TypeError(\"index must be an int or a slice\")\n        if index < 0:\n            index += n\n        if not 0 <= index < n:\n            raise IndexError(\"Span index out of range\")\n        return self.start + index * self.step\n\n    def __contains__(self, item):\n        if type(item) is not int:\n            return False\n        if self.step > 0:\n            inside = self.start <= item < self.stop\n        else:\n            inside = self.stop < item <= self.start\n        return inside and (item - self.start) % self.step == 0\n\n    def __eq__(self, other):\n        if not isinstance(other, Span):\n            return NotImplemented\n        return len(self) == len(other) and all(a == b for a, b in zip(self, other))\n\n    def __hash__(self):\n        return hash(tuple(self))\n\n    def __repr__(self):\n        return f\"Span({self.start}, {self.stop}, {self.step})\"\n",
+  "explanation": "`Span` never holds its values; every behaviour is a formula over `start`, `stop` and `step`, so a span of a trillion numbers costs nothing. What makes it polymorphic is the set of special methods: with `__len__`, `__iter__`, `__getitem__`, `__contains__` and `__reversed__`, the built-ins `sum`, `max`, `sorted`, `zip` and `in` treat it like any other sequence, and your class never appears in their code.\n\nSlicing is the neat part: `slice.indices(n)` turns any slice into a start, stop and step over positions, and an arithmetic progression of positions is still an arithmetic progression of values. Equality compares the values, so `Span(0, 0)` equals `Span(5, 1)`, which is why `__hash__` is built from the values too."
+}
