@@ -1,0 +1,31 @@
+{
+  "title": "Floor and Ceil in BST",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+  "description": "Find the available keys immediately below and above each request, including exact matches.",
+  "related": [
+    "bst-nodes-in-a-range",
+    "sorted-array-to-balanced-bst"
+  ],
+  "statement": "Write `bounds(root, queries)`. Return a list of **tuples** in query order, preserving repeats. For each integer x, return the greatest key ≤ x and the smallest key ≥ x. Use `None` independently for each missing side. There are at most 10,000 queries. Try one root-to-leaf walk per query.\n\nEach tree is a strict BST of distinct integer keys with at most 50,000 nodes. A missing link is `None`. Each `TreeNode` has `val`, `left` and `right`.\n\n**Examples**\n\n```python\nt = TreeNode(5, TreeNode(2), TreeNode(9))\nbounds(t, [4, 5])  # [(2, 5), (5, 5)]\nbounds(t, [11])    # [(9, None)]\nbounds(None, [2])  # [(None, None)]\n```",
+  "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef bounds(root, queries):\n    ...\n",
+  "tests": [
+    "def make(a):\n    if not a:\n        return None\n    m = len(a) // 2\n    return TreeNode(a[m], make(a[:m]), make(a[m+1:]))\nt = TreeNode(8, TreeNode(3, None, TreeNode(6)), TreeNode(10))\na = make([2,5,9])",
+    "assert bounds(a,[4,5]) == [(2,5),(5,5)]",
+    "assert bounds(a,[11]) == [(9,None)]",
+    "assert bounds(None,[2]) == [(None,None)]",
+    "assert bounds(t,[]) == []",
+    "assert bounds(t,[7,2,7,8,12]) == [(6,8),(None,3),(6,8),(8,8),(10,None)]",
+    "assert bounds(make([-9,-1,0]),[-1,-10,-5,1]) == [(-1,-1),(None,-9),(-9,-1),(0,None)]",
+    "assert bounds(TreeNode(0),[-1,0,1]) == [(None,0),(0,0),(0,None)]",
+    "assert bounds(make(list(range(0,40000,2))),list(range(1,20000,2))) == [(x-1,x+1) for x in range(1,20000,2)]"
+  ],
+  "hints": [
+    "What if the requested key already exists?",
+    "A right turn gives a lower candidate. A left turn gives an upper one.",
+    "Reset both candidates at the start of every query."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef bounds(root, queries):\n    result = []\n    for x in queries:\n        node = root\n        lo = hi = None\n        while node:\n            if node.val == x:\n                lo = hi = x\n                break\n            if node.val < x:\n                lo = node.val\n                node = node.right\n            else:\n                hi = node.val\n                node = node.left\n        result.append((lo, hi))\n    return result\n",
+  "explanation": "At a key below x, its left subtree cannot improve that key as a floor. Save the key and turn right. The symmetric rule tightens the ceil. Equality settles both. With q queries and h levels this takes O(q(h+1)) time and O(1) working space beyond the output. On a long chain with many queries, consider an inorder array and binary search."
+}

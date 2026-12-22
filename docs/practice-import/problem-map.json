@@ -5808,8 +5808,8 @@
       "companies": [],
       "description": "Count the BST nodes with values in the range [B, C].",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "bst-nodes-in-a-range",
+      "status": "exists"
     },
     {
       "slug": "check-for-bst-with-one-child",
@@ -5821,8 +5821,8 @@
       "companies": [],
       "description": "Given a preorder sequence, check whether it forms a BST where every internal node has exactly one child.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "check-for-bst-with-one-child",
+      "status": "exists"
     },
     {
       "slug": "clone-a-linked-list",
@@ -5847,8 +5847,8 @@
       "companies": [],
       "description": "Return the sum of the values common to two BSTs.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "common-nodes-in-two-bst",
+      "status": "exists"
     },
     {
       "slug": "contact-finder",
@@ -6003,8 +6003,8 @@
       "companies": [],
       "description": "For each query value, find its floor and ceil in a BST.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "floor-and-ceil-in-bst",
+      "status": "exists"
     },
     {
       "slug": "gold-coins",
@@ -6653,8 +6653,8 @@
       "companies": [],
       "description": "Build a height-balanced BST from a sorted array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sorted-array-to-balanced-bst",
+      "status": "exists"
     },
     {
       "slug": "special-sums",

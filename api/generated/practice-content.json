@@ -313308,6 +313308,39 @@
    "solution": "class _Snapshot:\n    __slots__ = (\"_text\",)\n\n    def __init__(self, text):\n        self._text = text\n\n\nclass Editor:\n    def __init__(self, limit):\n        if type(limit) is not int or limit < 1:\n            raise ValueError(\"limit must be a whole number of at least 1\")\n        self._limit = limit\n        self._text = \"\"\n        self._undo = []\n        self._redo = []\n\n    @property\n    def text(self):\n        return self._text\n\n    def _record(self):\n        self._undo.append(self._text)\n        if len(self._undo) > self._limit:\n            self._undo.pop(0)\n        self._redo.clear()\n\n    def type(self, s):\n        if type(s) is not str or not s:\n            raise ValueError(\"s must be a non-empty string\")\n        self._record()\n        self._text += s\n\n    def erase(self, n):\n        if type(n) is not int or not 1 <= n <= len(self._text):\n            raise ValueError(\"n must be between 1 and the length of the text\")\n        self._record()\n        self._text = self._text[:-n]\n\n    def undo(self):\n        if not self._undo:\n            return False\n        self._redo.append(self._text)\n        self._text = self._undo.pop()\n        return True\n\n    def redo(self):\n        if not self._redo:\n            return False\n        self._undo.append(self._text)\n        self._text = self._redo.pop()\n        return True\n\n    def undo_count(self):\n        return len(self._undo)\n\n    def redo_count(self):\n        return len(self._redo)\n\n    def save(self):\n        return _Snapshot(self._text)\n\n    def restore(self, snap):\n        if not isinstance(snap, _Snapshot):\n            raise TypeError(\"not a snapshot from an Editor\")\n        self._record()\n        self._text = snap._text\n",
    "explanation": "The editor is the **originator**: only it creates and reads a snapshot. The caretaker (here, the history lists and any outside code holding `save()` results) only stores them. `_Snapshot` has no public attribute, so outside code cannot read or edit the text inside, and `restore` rejects anything that is not one, so a forged object with a `text` attribute cannot overwrite the document.\n\nThree rules make the history safe. It is **bounded**: dropping the oldest snapshot when `limit` is exceeded keeps memory flat, instead of 10,000 copies of the document. It is recorded **after validation**, so a failed `erase(99)` leaves no snapshot behind to be \"undone\". And any new edit **clears the redo list**: redo would otherwise bring back text from a timeline that no longer exists."
   },
+  "bst-nodes-in-a-range": {
+   "title": "BST nodes in a range",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+   "description": "Count inclusive matches while skipping subtrees that cannot contain an answer.",
+   "related": [
+    "floor-and-ceil-in-bst",
+    "common-nodes-in-two-bst"
+   ],
+   "statement": "Write `count_range(root, low, high)`. Return the number of keys in the closed interval [low, high]. Both endpoints are integers and both count. Return zero for an empty tree or a reversed interval. Use the ordering to skip irrelevant subtrees.\n\nEach tree is a strict BST of distinct integer keys with at most 50,000 nodes. A missing link is `None`. Each `TreeNode` has `val`, `left` and `right`.\n\n**Examples**\n\n```python\nt = TreeNode(5, TreeNode(2), TreeNode(9))\ncount_range(t, 2, 5)  # 2\ncount_range(t, 5, 5)  # 1\ncount_range(t, 6, 8)  # 0\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef count_range(root, low, high):\n    ...\n",
+   "tests": [
+    "def make(a):\n    if not a:\n        return None\n    m = len(a) // 2\n    return TreeNode(a[m], make(a[:m]), make(a[m+1:]))\nt = TreeNode(8, TreeNode(3, None, TreeNode(6)), TreeNode(10))\na = make([2,5,9])",
+    "assert count_range(a,2,5) == 2",
+    "assert count_range(a,5,5) == 1",
+    "assert count_range(a,6,8) == 0",
+    "assert count_range(None,-2,5) == 0",
+    "assert count_range(t,10,3) == 0",
+    "assert count_range(t,4,10) == 3",
+    "assert count_range(t,3,7) == 2",
+    "assert count_range(make([-7,-2,0,12]),-8,0) == 3",
+    "assert count_range(make(list(range(50000))),0,49999) == 50000",
+    "assert count_range(make(list(range(50000))),34000,34002) == 3"
+   ],
+   "hints": [
+    "Start with a traversal that counts matching keys.",
+    "If the node equals the lower bound, can any smaller key qualify?",
+    "Count with inclusive comparisons and explore children with strict comparisons."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef count_range(root, low, high):\n    if low > high:\n        return 0\n    todo = [root] if root else []\n    count = 0\n    while todo:\n        node = todo.pop()\n        if low <= node.val <= high:\n            count += 1\n        if node.val > low and node.left:\n            todo.append(node.left)\n        if node.val < high and node.right:\n            todo.append(node.right)\n    return count\n",
+   "explanation": "At or below low the entire left subtree is too small. At or above high the entire right subtree is too large. Every match and at most two boundary paths are visited, so the cost is O(h + k) for k matches, O(n) in the worst case. Depth-first search keeps O(h) pending nodes. Add one per match even when its key is negative."
+  },
   "byte-pair-encoding": {
    "title": "Train and Apply a BPE Tokenizer",
    "topic": "llm-and-genai",
@@ -313590,6 +313623,39 @@
    ],
    "solution": "SELECT name, price\nFROM products\nWHERE price < 20\nORDER BY price, name;\n",
    "explanation": "**The idea.** `WHERE` keeps the rows that satisfy a condition, `SELECT` names the columns to return, and `ORDER BY` sorts: first by `price`, and rows with equal prices by `name` (the second sort key only matters when the first ones are equal).\n\n**Usual mistakes.** `<=` instead of `<` includes the product at exactly 20; `SELECT *` returns columns that were not asked for; with no `ORDER BY` the order of the rows is not defined, even if it looks right today."
+  },
+  "check-for-bst-with-one-child": {
+   "title": "Check for BST with One Child",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+   "description": "Decide whether a preorder can come from a strict search tree with no branching.",
+   "related": [
+    "sorted-array-to-balanced-bst",
+    "validate-binary-search-tree"
+   ],
+   "statement": "Write `one_child(pre)`. Given up to 100,000 integers, return a boolean. Could this be the preorder (root, left, right) of a strict BST where every non-leaf has exactly one child? Empty and single-node trees qualify. Duplicates and impossible preorders must return `False`. Aim for a single pass with constant extra space.\n\n**Examples**\n\n```python\none_child([8, 3, 6, 4]) # True\none_child([8, 3, 10])   # False\none_child([2, 2])       # False\n```",
+   "starter": "def one_child(pre):\n    ...\n",
+   "tests": [
+    "assert one_child([8,3,6,4]) is True",
+    "assert one_child([8,3,10]) is False",
+    "assert one_child([2,2]) is False",
+    "assert one_child([]) is True",
+    "assert one_child([7]) is True",
+    "assert one_child([8,3,9,4]) is False",
+    "assert one_child([8,3,6,3]) is False",
+    "assert one_child([-2,3,0,1]) is True",
+    "assert one_child([10,5,7,6,8]) is False",
+    "assert one_child(list(range(100000))) is True",
+    "assert one_child(list(range(100000,0,-1))) is True"
+   ],
+   "hints": [
+    "Draw a tree with no fork. What comes immediately after a parent?",
+    "Keep the allowed interval for the rest of the chain.",
+    "Each move tightens one end of the interval. Test both strict bounds."
+   ],
+   "solution": "def one_child(pre):\n    low, high = float(\"-inf\"), float(\"inf\")\n    for i in range(1, len(pre)):\n        parent, child = pre[i-1], pre[i]\n        if child < parent:\n            high = parent\n        else:\n            low = parent\n        if not low < child < high:\n            return False\n    return True\n",
+   "explanation": "In a chain, every next key must be the current node’s only child. Going left puts every subsequent key below the parent. Going right puts every subsequent key above it. A failed bound makes that chain impossible. If all checks pass, connecting consecutive keys constructs a witness. O(n) time and O(1) extra space."
   },
   "check-palindrome-ii": {
    "title": "Check Palindrome - II",
@@ -314307,6 +314373,38 @@
    ],
    "solution": "def common_elements(a, b):\n    left = {}\n    for x in a:\n        left[x] = left.get(x, 0) + 1\n    out = []\n    for x in b:\n        if left.get(x, 0) > 0:\n            left[x] -= 1\n            out.append(x)\n    return sorted(out)\n",
    "explanation": "**The idea.** A value can be shared as many times as it appears in both lists, which is the smaller of its two counts. Count the first list into a dictionary, then walk the second: each value found in the dictionary with a count above 0 is a match, and it spends one count so it cannot be matched again.\n\n**Why spending works.** After `k` matches of a value, the dictionary holds `count - k` for it. Once that reaches 0, further copies in the second list find nothing left. So the number of matches is exactly `min(count in a, count in b)`.\n\n**Complexity.** One pass over each list: O(n + m) on average, plus the sort of the result. Sorting both lists and walking them together costs O((n + m) log) and needs no dictionary; that is the alternative when memory is tight.\n\n**Where it is used.** Finding what two sets of records have in common, merging two lists of ids, and the check inside \"is this an anagram of that\".\n\n**Mistakes to avoid.** Using sets, which lose the counts. Using `max` instead of `min`. Allowing the count to go below 0 by testing `>= 0`. Forgetting to sort the result, or changing the input lists."
+  },
+  "common-nodes-in-two-bst": {
+   "title": "Common Nodes in Two BST",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+   "description": "Sum shared keys even when two trees have different shapes.",
+   "related": [
+    "bst-nodes-in-a-range",
+    "floor-and-ceil-in-bst"
+   ],
+   "statement": "Write `common_sum(first, second)`. Return the exact integer sum of keys present in both trees. Count each shared key once, including negative keys. Return zero for no matches. Try to avoid storing all keys.\n\nEach tree is a strict BST of distinct integer keys with at most 50,000 nodes. A missing link is `None`. Each `TreeNode` has `val`, `left` and `right`.\n\n**Examples**\n\n```python\na = TreeNode(5, TreeNode(2), TreeNode(9))\nb = TreeNode(2, None, TreeNode(9))\ncommon_sum(a, b)     # 11\ncommon_sum(a, None)  # 0\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef common_sum(first, second):\n    ...\n",
+   "tests": [
+    "def make(a):\n    if not a:\n        return None\n    m = len(a) // 2\n    return TreeNode(a[m], make(a[:m]), make(a[m+1:]))\nt = TreeNode(8, TreeNode(3, None, TreeNode(6)), TreeNode(10))",
+    "assert common_sum(make([2,5,9]),TreeNode(2,None,TreeNode(9))) == 11",
+    "assert common_sum(t,None) == 0",
+    "assert common_sum(None,t) == 0",
+    "assert common_sum(t,t) == 27",
+    "assert common_sum(t,make([1,4,7,9])) == 0",
+    "assert common_sum(make([-8,-2,0,10]),make([-8,0,5])) == -8",
+    "assert common_sum(TreeNode(10**14),TreeNode(10**14)) == 10**14",
+    "assert common_sum(make([1,5,10,15]),make([-4,5,6,12,15,21])) == 20",
+    "assert common_sum(make(list(range(20000))),make(list(range(0,30000,3)))) == sum(range(0,20000,3))"
+   ],
+   "hints": [
+    "Which traversal gives a sorted stream?",
+    "When one key is smaller, can it ever match a later key in the other stream?",
+    "Advance both streams on equality and stop when either runs out."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef common_sum(first, second):\n    def keys(node):\n        stack = []\n        while stack or node:\n            while node:\n                stack.append(node)\n                node = node.left\n            node = stack.pop()\n            yield node.val\n            node = node.right\n\n    a, b = keys(first), keys(second)\n    x, y = next(a, None), next(b, None)\n    total = 0\n    while x is not None and y is not None:\n        if x < y:\n            x = next(a, None)\n        elif y < x:\n            y = next(b, None)\n        else:\n            total += x\n            x, y = next(a, None), next(b, None)\n    return total\n",
+   "explanation": "Inorder yields increasing keys. If x < y, every remaining key on the second side is at least y, so x can be discarded. On equality add once and consume both. Each node enters and leaves a stack once. Time is O(n + m), with O(h₁ + h₂) stack space. A zero key is a real value, so check explicitly for exhaustion."
   },
   "compare-sorted-subarrays": {
    "title": "Compare Sorted Subarrays",
@@ -321688,6 +321786,37 @@
    ],
    "solution": "def flip(bits):\n    best = here = 1 if bits[0] == \"0\" else -1\n    lo = hi = start = 0\n    for i in range(1, len(bits)):\n        gain = 1 if bits[i] == \"0\" else -1\n        if here < 0:\n            here, start = gain, i\n        else:\n            here += gain\n        if here > best:\n            best, lo, hi = here, start, i\n    return [lo + 1, hi + 1] if best > 0 else []\n",
    "explanation": "**The idea.** Flipping a stretch changes the number of 1s by **(the 0s in it) minus (the 1s in it)**: each 0 becomes a 1, each 1 becomes a 0. So give every `'0'` the value `+1` and every `'1'` the value `-1`. The change from flipping a stretch is the **sum** of its values, and the best stretch to flip is the stretch with the **largest sum**: the maximum subarray problem, solved by Kadane's algorithm.\n\n**Whether to flip at all.** The largest sum is the number of 1s gained. If there is a `'0'` anywhere it is at least 1; if there is none, every value is `-1` and the largest sum is `-1`. So `best > 0` is exactly \"some flip helps\".\n\n**The tie-break.** Kadane's rule with a strict `>` keeps the first stretch found, and a stretch that starts again only when the running sum is negative: together that gives the smallest L, and then the smallest R, which the tests check against a slow version that tries every stretch on 300 random strings.\n\n**Checking it.** The tests cover the cases of the lecture (a tie, all zeros, all ones, alternating, a single 1 among zeros, a long run of 1s that is worth more than the zeros before it) and run 100,000 characters.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: giving a `'1'` the value `+1`, returning a stretch when nothing improves, taking the last of equal stretches, and answering with positions numbered from 0."
+  },
+  "floor-and-ceil-in-bst": {
+   "title": "Floor and Ceil in BST",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+   "description": "Find the available keys immediately below and above each request, including exact matches.",
+   "related": [
+    "bst-nodes-in-a-range",
+    "sorted-array-to-balanced-bst"
+   ],
+   "statement": "Write `bounds(root, queries)`. Return a list of **tuples** in query order, preserving repeats. For each integer x, return the greatest key ≤ x and the smallest key ≥ x. Use `None` independently for each missing side. There are at most 10,000 queries. Try one root-to-leaf walk per query.\n\nEach tree is a strict BST of distinct integer keys with at most 50,000 nodes. A missing link is `None`. Each `TreeNode` has `val`, `left` and `right`.\n\n**Examples**\n\n```python\nt = TreeNode(5, TreeNode(2), TreeNode(9))\nbounds(t, [4, 5])  # [(2, 5), (5, 5)]\nbounds(t, [11])    # [(9, None)]\nbounds(None, [2])  # [(None, None)]\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef bounds(root, queries):\n    ...\n",
+   "tests": [
+    "def make(a):\n    if not a:\n        return None\n    m = len(a) // 2\n    return TreeNode(a[m], make(a[:m]), make(a[m+1:]))\nt = TreeNode(8, TreeNode(3, None, TreeNode(6)), TreeNode(10))\na = make([2,5,9])",
+    "assert bounds(a,[4,5]) == [(2,5),(5,5)]",
+    "assert bounds(a,[11]) == [(9,None)]",
+    "assert bounds(None,[2]) == [(None,None)]",
+    "assert bounds(t,[]) == []",
+    "assert bounds(t,[7,2,7,8,12]) == [(6,8),(None,3),(6,8),(8,8),(10,None)]",
+    "assert bounds(make([-9,-1,0]),[-1,-10,-5,1]) == [(-1,-1),(None,-9),(-9,-1),(0,None)]",
+    "assert bounds(TreeNode(0),[-1,0,1]) == [(None,0),(0,0),(0,None)]",
+    "assert bounds(make(list(range(0,40000,2))),list(range(1,20000,2))) == [(x-1,x+1) for x in range(1,20000,2)]"
+   ],
+   "hints": [
+    "What if the requested key already exists?",
+    "A right turn gives a lower candidate. A left turn gives an upper one.",
+    "Reset both candidates at the start of every query."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef bounds(root, queries):\n    result = []\n    for x in queries:\n        node = root\n        lo = hi = None\n        while node:\n            if node.val == x:\n                lo = hi = x\n                break\n            if node.val < x:\n                lo = node.val\n                node = node.right\n            else:\n                hi = node.val\n                node = node.left\n        result.append((lo, hi))\n    return result\n",
+   "explanation": "At a key below x, its left subtree cannot improve that key as a floor. Save the key and turn right. The symmetric rule tightens the ceil. Equality settles both. With q queries and h levels this takes O(q(h+1)) time and O(1) working space beyond the output. On a long chain with many queries, consider an inorder array and binary search."
   },
   "food-packets-distribution": {
    "title": "Food Packets Distribution",
@@ -345300,6 +345429,37 @@
    ],
    "solution": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, x):\n        self._items.append(x)\n\n    def pop(self):\n        return self._items.pop()\n\n    def peek(self):\n        return self._items[-1]\n\n    def is_empty(self):\n        return not self._items\n\n    def size(self):\n        return len(self._items)\n\n\ndef sort_stack(stack):\n    other = Stack()\n    while not stack.is_empty():\n        v = stack.pop()\n        while not other.is_empty() and other.peek() < v:\n            stack.push(other.pop())\n        other.push(v)\n    return other\n",
    "explanation": "**The idea.** Keep the second stack **sorted at all times**, with the smallest on top. Take the top value `v` of the given stack. In the second stack, the values **smaller than `v` are on top** of where `v` belongs, so move them back to the given stack, push `v`, and carry on: the moved values will be taken again later, each to its own place.\n\n**The invariant.** Before every new value, the second stack holds the values taken so far, in order, with the smallest on top. The loop `while other.peek() < v` stops at the first value that is not smaller than `v`, so pushing `v` keeps the order (equal values stay together). When the given stack is empty, the second one holds everything, sorted.\n\n**Why it is O(n²).** A value can be moved back and forth for every value that is taken after it: for a stack that is already sorted the other way round the work is about n²/2 moves; for a stack that is already in order, none. The lecture's program counts 2,000 moves for a sorted stack of 1,000 values and 1,500,500 for the worst one.\n\n**Checking it.** The tests drain the answer and compare with `sorted` on 200 small random stacks (with repeated values), on 2,000 random values, on a stack in order and on one in the wrong order.\n\n**Complexity.** O(n²) time and O(n) memory for the second stack. Mistakes to avoid: using `<=` in the loop (still correct, but it moves equal values for nothing), and returning the given stack, which is empty."
+  },
+  "sorted-array-to-balanced-bst": {
+   "title": "Sorted Array To Balanced BST",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+   "description": "Build a search tree whose two child heights differ by at most one at every node.",
+   "related": [
+    "validate-binary-search-tree",
+    "check-for-bst-with-one-child"
+   ],
+   "statement": "Write `build_bst(values)`. Given a strictly increasing list of up to 50,000 integers, return a `TreeNode` root containing each key once. Return `None` for an empty list. Leave the list intact.\n\nEvery left descendant must be smaller and every right descendant larger. At **every node**, left and right subtree heights must differ by at most one. Any shape meeting both rules is accepted. Aim for linear time.\n\n**Examples**\n\n```python\nbuild_bst([])        # None\nbuild_bst([2, 5, 9]) # root 5, children 2 and 9\nbuild_bst([1, 2])    # either key can be root\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef build_bst(values):\n    ...\n",
+   "tests": [
+    "def accepts(values):\n    original = values[:]\n    root = build_bst(values)\n    order, seen = [], set()\n    def height(node):\n        if node is None:\n            return 0\n        if not isinstance(node, TreeNode) or id(node) in seen:\n            raise AssertionError(\"Expected a fresh TreeNode at each position\")\n        seen.add(id(node))\n        a = height(node.left)\n        order.append(node.val)\n        b = height(node.right)\n        if abs(a-b) > 1:\n            raise AssertionError(\"Unbalanced at \" + str(node.val))\n        return 1 + max(a, b)\n    height(root)\n    return order == original == values",
+    "assert build_bst([]) is None",
+    "assert accepts([2, 5, 9])",
+    "assert accepts([1, 2])",
+    "assert accepts([0])",
+    "assert accepts([-7, -2, 0, 11])",
+    "assert accepts(list(range(10)))",
+    "assert accepts(list(range(-30, 31)))",
+    "assert accepts(list(range(50000)))"
+   ],
+   "hints": [
+    "Which key leaves roughly half the values on each side?",
+    "Use a half-open interval of indices.",
+    "Exclude the chosen midpoint from both child intervals."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef build_bst(values):\n    def build(lo, hi):\n        if lo >= hi:\n            return None\n        mid = (lo + hi) // 2\n        return TreeNode(values[mid], build(lo, mid), build(mid + 1, hi))\n    return build(0, len(values))\n",
+   "explanation": "The middle key splits the remaining values into two groups whose sizes differ by at most one. Repeating the split gives subtrees of equal height or one level apart. The left indices hold smaller keys, the right indices larger ones. With indices each key costs one allocation and constant extra work, so time is O(n) and the call stack uses O(log n) space. Slicing would copy values at every level."
   },
   "sorted-insert-position": {
    "title": "Sorted Insert Position",

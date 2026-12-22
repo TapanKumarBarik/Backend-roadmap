@@ -1,0 +1,31 @@
+{
+  "title": "Sorted Array To Balanced BST",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+  "description": "Build a search tree whose two child heights differ by at most one at every node.",
+  "related": [
+    "validate-binary-search-tree",
+    "check-for-bst-with-one-child"
+  ],
+  "statement": "Write `build_bst(values)`. Given a strictly increasing list of up to 50,000 integers, return a `TreeNode` root containing each key once. Return `None` for an empty list. Leave the list intact.\n\nEvery left descendant must be smaller and every right descendant larger. At **every node**, left and right subtree heights must differ by at most one. Any shape meeting both rules is accepted. Aim for linear time.\n\n**Examples**\n\n```python\nbuild_bst([])        # None\nbuild_bst([2, 5, 9]) # root 5, children 2 and 9\nbuild_bst([1, 2])    # either key can be root\n```",
+  "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef build_bst(values):\n    ...\n",
+  "tests": [
+    "def accepts(values):\n    original = values[:]\n    root = build_bst(values)\n    order, seen = [], set()\n    def height(node):\n        if node is None:\n            return 0\n        if not isinstance(node, TreeNode) or id(node) in seen:\n            raise AssertionError(\"Expected a fresh TreeNode at each position\")\n        seen.add(id(node))\n        a = height(node.left)\n        order.append(node.val)\n        b = height(node.right)\n        if abs(a-b) > 1:\n            raise AssertionError(\"Unbalanced at \" + str(node.val))\n        return 1 + max(a, b)\n    height(root)\n    return order == original == values",
+    "assert build_bst([]) is None",
+    "assert accepts([2, 5, 9])",
+    "assert accepts([1, 2])",
+    "assert accepts([0])",
+    "assert accepts([-7, -2, 0, 11])",
+    "assert accepts(list(range(10)))",
+    "assert accepts(list(range(-30, 31)))",
+    "assert accepts(list(range(50000)))"
+  ],
+  "hints": [
+    "Which key leaves roughly half the values on each side?",
+    "Use a half-open interval of indices.",
+    "Exclude the chosen midpoint from both child intervals."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef build_bst(values):\n    def build(lo, hi):\n        if lo >= hi:\n            return None\n        mid = (lo + hi) // 2\n        return TreeNode(values[mid], build(lo, mid), build(mid + 1, hi))\n    return build(0, len(values))\n",
+  "explanation": "The middle key splits the remaining values into two groups whose sizes differ by at most one. Repeating the split gives subtrees of equal height or one level apart. The left indices hold smaller keys, the right indices larger ones. With indices each key costs one allocation and constant extra work, so time is O(n) and the call stack uses O(log n) space. Slicing would copy values at every level."
+}

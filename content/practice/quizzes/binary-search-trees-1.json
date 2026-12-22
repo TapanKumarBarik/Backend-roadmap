@@ -1,0 +1,441 @@
+{
+  "title": "Binary search trees 1",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+  "description": "Trace search and insertion, validate bounds and find floor and ceil.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where does 4 go after comparing 8, 3 and 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Right of 6"
+        },
+        {
+          "id": "b",
+          "text": "Left of 3"
+        },
+        {
+          "id": "c",
+          "text": "Right of 8"
+        },
+        {
+          "id": "d",
+          "text": "Left of 6"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "4 is smaller than 8, larger than 3 and smaller than 6."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does an empty search link tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The root is missing"
+        },
+        {
+          "id": "b",
+          "text": "The key is duplicated"
+        },
+        {
+          "id": "c",
+          "text": "The key is absent"
+        },
+        {
+          "id": "d",
+          "text": "The tree is invalid"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Search has exhausted the only possible path."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the floor of 5 among 1, 4, 6 and 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The largest key no greater than 5 is 4."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the ceil of 5 among 1, 4, 6 and 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The smallest key at least 5 is 6."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Can 9 occur in the left subtree of 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes if its parent is 3"
+        },
+        {
+          "id": "b",
+          "text": "Yes if it is a leaf"
+        },
+        {
+          "id": "c",
+          "text": "Yes if the tree is balanced"
+        },
+        {
+          "id": "d",
+          "text": "No"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every descendant on the left must be smaller than 8."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the worst search time in a chain of n nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(log n)"
+        },
+        {
+          "id": "b",
+          "text": "O(n squared)"
+        },
+        {
+          "id": "c",
+          "text": "O(n)"
+        },
+        {
+          "id": "d",
+          "text": "O(1)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The search can visit every node."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which traversal lists distinct BST keys in ascending order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Level order"
+        },
+        {
+          "id": "b",
+          "text": "Inorder"
+        },
+        {
+          "id": "c",
+          "text": "Preorder"
+        },
+        {
+          "id": "d",
+          "text": "Postorder"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inorder visits left, node, then right."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does inserting a duplicate do in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Leaves the tree unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Adds a right child"
+        },
+        {
+          "id": "c",
+          "text": "Adds a left child"
+        },
+        {
+          "id": "d",
+          "text": "Deletes the key"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The example deliberately ignores duplicates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the extra space for iterative search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n)"
+        },
+        {
+          "id": "b",
+          "text": "O(h)"
+        },
+        {
+          "id": "c",
+          "text": "O(n squared)"
+        },
+        {
+          "id": "d",
+          "text": "O(1)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It stores only the current node."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What must validation pass to each subtree?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sorted array"
+        },
+        {
+          "id": "b",
+          "text": "The node count"
+        },
+        {
+          "id": "c",
+          "text": "Ancestor bounds"
+        },
+        {
+          "id": "d",
+          "text": "Only its parent key"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both bounds preserve restrictions from all ancestors."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where does sorted ascending insertion place each next key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At a random node"
+        },
+        {
+          "id": "b",
+          "text": "At the right end"
+        },
+        {
+          "id": "c",
+          "text": "At the left end"
+        },
+        {
+          "id": "d",
+          "text": "At the root"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each new key exceeds the previous keys."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the cost of visiting every node once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n)"
+        },
+        {
+          "id": "b",
+          "text": "O(log n)"
+        },
+        {
+          "id": "c",
+          "text": "O(1)"
+        },
+        {
+          "id": "d",
+          "text": "O(n log n)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "There is one visit per node."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When moving right for a floor, what candidate is saved?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The right child key"
+        },
+        {
+          "id": "b",
+          "text": "The root only"
+        },
+        {
+          "id": "c",
+          "text": "No candidate"
+        },
+        {
+          "id": "d",
+          "text": "The current key"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The current key is below the target and may be the best floor."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the floor of 8 when 8 exists?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "The root"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Floor and ceil both equal an exact match."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Does an ordinary BST automatically balance itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only with duplicates"
+        },
+        {
+          "id": "b",
+          "text": "No"
+        },
+        {
+          "id": "c",
+          "text": "Always"
+        },
+        {
+          "id": "d",
+          "text": "Only on search"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Its shape depends on insertion order."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What space can recursive validation use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(h)"
+        },
+        {
+          "id": "b",
+          "text": "O(1) always"
+        },
+        {
+          "id": "c",
+          "text": "O(n squared)"
+        },
+        {
+          "id": "d",
+          "text": "O(log n) always"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The call stack can contain one frame per level."
+    }
+  ]
+}

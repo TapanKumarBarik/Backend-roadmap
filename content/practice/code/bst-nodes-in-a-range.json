@@ -1,0 +1,33 @@
+{
+  "title": "BST nodes in a range",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+  "description": "Count inclusive matches while skipping subtrees that cannot contain an answer.",
+  "related": [
+    "floor-and-ceil-in-bst",
+    "common-nodes-in-two-bst"
+  ],
+  "statement": "Write `count_range(root, low, high)`. Return the number of keys in the closed interval [low, high]. Both endpoints are integers and both count. Return zero for an empty tree or a reversed interval. Use the ordering to skip irrelevant subtrees.\n\nEach tree is a strict BST of distinct integer keys with at most 50,000 nodes. A missing link is `None`. Each `TreeNode` has `val`, `left` and `right`.\n\n**Examples**\n\n```python\nt = TreeNode(5, TreeNode(2), TreeNode(9))\ncount_range(t, 2, 5)  # 2\ncount_range(t, 5, 5)  # 1\ncount_range(t, 6, 8)  # 0\n```",
+  "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef count_range(root, low, high):\n    ...\n",
+  "tests": [
+    "def make(a):\n    if not a:\n        return None\n    m = len(a) // 2\n    return TreeNode(a[m], make(a[:m]), make(a[m+1:]))\nt = TreeNode(8, TreeNode(3, None, TreeNode(6)), TreeNode(10))\na = make([2,5,9])",
+    "assert count_range(a,2,5) == 2",
+    "assert count_range(a,5,5) == 1",
+    "assert count_range(a,6,8) == 0",
+    "assert count_range(None,-2,5) == 0",
+    "assert count_range(t,10,3) == 0",
+    "assert count_range(t,4,10) == 3",
+    "assert count_range(t,3,7) == 2",
+    "assert count_range(make([-7,-2,0,12]),-8,0) == 3",
+    "assert count_range(make(list(range(50000))),0,49999) == 50000",
+    "assert count_range(make(list(range(50000))),34000,34002) == 3"
+  ],
+  "hints": [
+    "Start with a traversal that counts matching keys.",
+    "If the node equals the lower bound, can any smaller key qualify?",
+    "Count with inclusive comparisons and explore children with strict comparisons."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef count_range(root, low, high):\n    if low > high:\n        return 0\n    todo = [root] if root else []\n    count = 0\n    while todo:\n        node = todo.pop()\n        if low <= node.val <= high:\n            count += 1\n        if node.val > low and node.left:\n            todo.append(node.left)\n        if node.val < high and node.right:\n            todo.append(node.right)\n    return count\n",
+  "explanation": "At or below low the entire left subtree is too small. At or above high the entire right subtree is too large. Every match and at most two boundary paths are visited, so the cost is O(h + k) for k matches, O(n) in the worst case. Depth-first search keeps O(h) pending nodes. Add one per match even when its key is negative."
+}

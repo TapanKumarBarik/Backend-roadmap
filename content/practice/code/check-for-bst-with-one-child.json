@@ -1,0 +1,33 @@
+{
+  "title": "Check for BST with One Child",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+  "description": "Decide whether a preorder can come from a strict search tree with no branching.",
+  "related": [
+    "sorted-array-to-balanced-bst",
+    "validate-binary-search-tree"
+  ],
+  "statement": "Write `one_child(pre)`. Given up to 100,000 integers, return a boolean. Could this be the preorder (root, left, right) of a strict BST where every non-leaf has exactly one child? Empty and single-node trees qualify. Duplicates and impossible preorders must return `False`. Aim for a single pass with constant extra space.\n\n**Examples**\n\n```python\none_child([8, 3, 6, 4]) # True\none_child([8, 3, 10])   # False\none_child([2, 2])       # False\n```",
+  "starter": "def one_child(pre):\n    ...\n",
+  "tests": [
+    "assert one_child([8,3,6,4]) is True",
+    "assert one_child([8,3,10]) is False",
+    "assert one_child([2,2]) is False",
+    "assert one_child([]) is True",
+    "assert one_child([7]) is True",
+    "assert one_child([8,3,9,4]) is False",
+    "assert one_child([8,3,6,3]) is False",
+    "assert one_child([-2,3,0,1]) is True",
+    "assert one_child([10,5,7,6,8]) is False",
+    "assert one_child(list(range(100000))) is True",
+    "assert one_child(list(range(100000,0,-1))) is True"
+  ],
+  "hints": [
+    "Draw a tree with no fork. What comes immediately after a parent?",
+    "Keep the allowed interval for the rest of the chain.",
+    "Each move tightens one end of the interval. Test both strict bounds."
+  ],
+  "solution": "def one_child(pre):\n    low, high = float(\"-inf\"), float(\"inf\")\n    for i in range(1, len(pre)):\n        parent, child = pre[i-1], pre[i]\n        if child < parent:\n            high = parent\n        else:\n            low = parent\n        if not low < child < high:\n            return False\n    return True\n",
+  "explanation": "In a chain, every next key must be the current node’s only child. Going left puts every subsequent key below the parent. Going right puts every subsequent key above it. A failed bound makes that chain impossible. If all checks pass, connecting consecutive keys constructs a witness. O(n) time and O(1) extra space."
+}

@@ -1,0 +1,32 @@
+{
+  "title": "Common Nodes in Two BST",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+  "description": "Sum shared keys even when two trees have different shapes.",
+  "related": [
+    "bst-nodes-in-a-range",
+    "floor-and-ceil-in-bst"
+  ],
+  "statement": "Write `common_sum(first, second)`. Return the exact integer sum of keys present in both trees. Count each shared key once, including negative keys. Return zero for no matches. Try to avoid storing all keys.\n\nEach tree is a strict BST of distinct integer keys with at most 50,000 nodes. A missing link is `None`. Each `TreeNode` has `val`, `left` and `right`.\n\n**Examples**\n\n```python\na = TreeNode(5, TreeNode(2), TreeNode(9))\nb = TreeNode(2, None, TreeNode(9))\ncommon_sum(a, b)     # 11\ncommon_sum(a, None)  # 0\n```",
+  "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef common_sum(first, second):\n    ...\n",
+  "tests": [
+    "def make(a):\n    if not a:\n        return None\n    m = len(a) // 2\n    return TreeNode(a[m], make(a[:m]), make(a[m+1:]))\nt = TreeNode(8, TreeNode(3, None, TreeNode(6)), TreeNode(10))",
+    "assert common_sum(make([2,5,9]),TreeNode(2,None,TreeNode(9))) == 11",
+    "assert common_sum(t,None) == 0",
+    "assert common_sum(None,t) == 0",
+    "assert common_sum(t,t) == 27",
+    "assert common_sum(t,make([1,4,7,9])) == 0",
+    "assert common_sum(make([-8,-2,0,10]),make([-8,0,5])) == -8",
+    "assert common_sum(TreeNode(10**14),TreeNode(10**14)) == 10**14",
+    "assert common_sum(make([1,5,10,15]),make([-4,5,6,12,15,21])) == 20",
+    "assert common_sum(make(list(range(20000))),make(list(range(0,30000,3)))) == sum(range(0,20000,3))"
+  ],
+  "hints": [
+    "Which traversal gives a sorted stream?",
+    "When one key is smaller, can it ever match a later key in the other stream?",
+    "Advance both streams on equality and stop when either runs out."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef common_sum(first, second):\n    def keys(node):\n        stack = []\n        while stack or node:\n            while node:\n                stack.append(node)\n                node = node.left\n            node = stack.pop()\n            yield node.val\n            node = node.right\n\n    a, b = keys(first), keys(second)\n    x, y = next(a, None), next(b, None)\n    total = 0\n    while x is not None and y is not None:\n        if x < y:\n            x = next(a, None)\n        elif y < x:\n            y = next(b, None)\n        else:\n            total += x\n            x, y = next(a, None), next(b, None)\n    return total\n",
+  "explanation": "Inorder yields increasing keys. If x < y, every remaining key on the second side is at least y, so x can be discarded. On equality add once and consume both. Each node enters and leaves a stack once. Time is O(n + m), with O(h₁ + h₂) stack space. A zero key is a real value, so check explicitly for exhaustion."
+}
