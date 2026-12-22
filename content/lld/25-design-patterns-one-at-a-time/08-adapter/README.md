@@ -710,7 +710,13 @@ When it starts adding rules, caching or retries (that is Decorator/Proxy), or wh
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Adapter: Text Readings in Any Unit to Celsius](/practice/code/adapter-temperature-sensor/):** parse "72.5F" style readings into one unit and refuse impossible ones.
+- **[Adapter: Status Codes in, Exceptions and a Dict Face Out](/practice/code/adapter-status-code-store/):** one translation point turns legacy codes into KeyError, PermissionError and get().
+- **[Adapter: A Push Source Behind a Pull Interface](/practice/code/adapter-push-to-pull/):** take(n) and first() over a callback source that must be stopped early.
+
+More practice on the same ideas:
 
 - **[Payment Adapter](/practice/code/payment-adapter/):** translate one interface into another.
 - **[Payment Gateway Adapters](/practice/code/lld-payment-adapters/):** several gateways behind one port.

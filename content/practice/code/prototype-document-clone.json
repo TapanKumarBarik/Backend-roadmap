@@ -1,0 +1,57 @@
+{
+  "title": "Prototype: A Document That Clones Without Sharing",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/06-prototype/README.md",
+  "description": "Write clone(**changes) so the copy shares no list or dict with the original, and a change is applied to the copy only.",
+  "related": [
+    {
+      "slug": "lld-prototype-document",
+      "why": "The same idea with a registry of templates."
+    },
+    {
+      "slug": "immutable-client-options",
+      "why": "Copy with one change, but immutable."
+    }
+  ],
+  "statement": "Write the class `Document(title, tags=None, meta=None)`.\n\n- `title`: a non-empty `str`, else `ValueError`.\n- `tags`: a `list` of `str` (default empty), else `ValueError`. The document keeps **its own copy** of the list.\n- `meta`: a `dict` (default empty), else `ValueError`. The document keeps its own **deep** copy: dicts and lists nested inside are copied too.\n- `clone(**changes)` returns a new document of the **same class** (`type(self)`), with every field copied so that changing the clone's tags or nested meta never changes the original. `changes` may contain `title`, `tags` and `meta`, which replace the copied value (and are validated and copied like in the constructor, so the caller's list is not kept either). Any other name raises `TypeError`.\n- `==` compares class, title, tags and meta; comparing with another type is `False`.\n\n**Example**\n\n```python\nd = Document(\"Plan\", [\"a\"], {\"owner\": {\"name\": \"x\"}})\nc = d.clone(title=\"Plan B\")\nc.meta[\"owner\"][\"name\"] = \"y\"\nd.meta[\"owner\"][\"name\"]   # 'x'\n```",
+  "starter": "class Document:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nd = Document(\"Plan\", [\"a\"], {\"owner\": {\"name\": \"x\"}, \"n\": [1, 2]})",
+    "assert d.title == \"Plan\" and d.tags == [\"a\"] and d.meta == {\"owner\": {\"name\": \"x\"}, \"n\": [1, 2]}",
+    "c = d.clone()",
+    "assert c is not d and c == d and c.tags == d.tags and c.tags is not d.tags and c.meta is not d.meta",
+    "c.tags.append(\"b\")",
+    "assert d.tags == [\"a\"] and c != d",
+    "c2 = d.clone()\nc2.meta[\"owner\"][\"name\"] = \"y\"\nc2.meta[\"n\"].append(3)",
+    "assert d.meta == {\"owner\": {\"name\": \"x\"}, \"n\": [1, 2]}",
+    "e = d.clone(title=\"Plan B\")",
+    "assert e.title == \"Plan B\" and e.tags == [\"a\"] and d.title == \"Plan\" and e != d",
+    "t = [\"z\"]\nf = d.clone(tags=t)\nt.append(\"q\")",
+    "assert f.tags == [\"z\"] and d.tags == [\"a\"]",
+    "m = {\"k\": [1]}\ng = d.clone(meta=m)\nm[\"k\"].append(2)",
+    "assert g.meta == {\"k\": [1]}",
+    "h = d.clone(title=\"T\", tags=[], meta={})",
+    "assert h.title == \"T\" and h.tags == [] and h.meta == {}",
+    "src_tags = [\"p\", \"q\"]\nsrc_meta = {\"x\": [1]}\nk = Document(\"K\", src_tags, src_meta)\nsrc_tags.append(\"r\")\nsrc_meta[\"x\"].append(2)",
+    "assert k.tags == [\"p\", \"q\"] and k.meta == {\"x\": [1]}",
+    "dflt1, dflt2 = Document(\"A\"), Document(\"B\")\ndflt1.tags.append(\"x\")\ndflt1.meta[\"m\"] = 1",
+    "assert dflt2.tags == [] and dflt2.meta == {}",
+    "class Memo(Document):\n    pass\nmm = Memo(\"m\", [\"t\"])",
+    "assert type(mm.clone()) is Memo and type(mm.clone(title=\"n\")) is Memo",
+    "assert Document(\"a\") != Memo(\"a\") and Document(\"a\") == Document(\"a\") and Document(\"a\") != Document(\"b\")",
+    "assert Document(\"a\", [\"x\"]) != Document(\"a\", [\"y\"]) and Document(\"a\", [], {\"k\": 1}) != Document(\"a\", [], {\"k\": 2})",
+    "assert (Document(\"a\") == \"a\") is False and (Document(\"a\") == None) is False",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, Document, bad), bad\nfor bad in (\"abc\", (\"a\",), [1], [\"a\", 2]):\n    assert raises(ValueError, Document, \"t\", bad), bad\nfor bad in ([], \"x\", 5, [(\"k\", 1)]):\n    assert raises(ValueError, Document, \"t\", [], bad), bad",
+    "assert raises(TypeError, lambda: d.clone(color=\"red\")) and raises(TypeError, lambda: d.clone(title=\"x\", extra=1))",
+    "assert raises(ValueError, lambda: d.clone(title=\"\")) and raises(ValueError, lambda: d.clone(tags=\"abc\")) and raises(ValueError, lambda: d.clone(meta=[]))",
+    "assert d.title == \"Plan\" and d.tags == [\"a\"]"
+  ],
+  "hints": [
+    "`list(tags)` makes a new list but the strings inside are immutable, so one level is enough for tags.",
+    "Use `copy.deepcopy` for `meta`: its values can be lists and dicts.",
+    "Build the clone with `type(self)(...)` so validation and copying happen in one place."
+  ],
+  "solution": "from copy import deepcopy\n\n\nclass Document:\n    def __init__(self, title, tags=None, meta=None):\n        if type(title) is not str or not title:\n            raise ValueError(\"title must be a non-empty string\")\n        tags = [] if tags is None else tags\n        if type(tags) is not list or any(type(t) is not str for t in tags):\n            raise ValueError(\"tags must be a list of strings\")\n        meta = {} if meta is None else meta\n        if type(meta) is not dict:\n            raise ValueError(\"meta must be a dict\")\n        self.title = title\n        self.tags = list(tags)\n        self.meta = deepcopy(meta)\n\n    def clone(self, **changes):\n        unknown = set(changes) - {\"title\", \"tags\", \"meta\"}\n        if unknown:\n            raise TypeError(\"cannot change \" + \", \".join(sorted(unknown)))\n        fields = {\"title\": self.title, \"tags\": self.tags, \"meta\": self.meta}\n        fields.update(changes)\n        return type(self)(fields[\"title\"], fields[\"tags\"], fields[\"meta\"])\n\n    def __eq__(self, other):\n        if type(other) is not type(self):\n            return False\n        return (self.title, self.tags, self.meta) == (other.title, other.tags, other.meta)\n\n    __hash__ = None\n",
+  "explanation": "A prototype is useful only when the copy is really independent. The constructor copies the list (`list(tags)`) and deep-copies the dict, and `clone` goes **through the constructor**, so every path that creates a document makes its own copies and validates them. The caller's `tags=t` is copied too: a clone that kept `t` would change when the caller later changed `t`.\n\n`type(self)(...)` keeps a subclass a subclass, which is why `clone` does not say `Document(...)`. `__hash__ = None` is deliberate: the object is mutable and compares by value, so it must not be a dict key."
+}

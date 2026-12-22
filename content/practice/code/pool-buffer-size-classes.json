@@ -1,0 +1,55 @@
+{
+  "title": "Object Pool: A Buffer Pool With Size Classes",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/07-object-pool/README.md",
+  "description": "Hand out zeroed bytearrays rounded up to a power of two, reuse them from per-size idle lists, and keep only a few idle per size.",
+  "related": [
+    {
+      "slug": "lld-object-pool",
+      "why": "The one-size version of the same pool."
+    },
+    {
+      "slug": "lld-timeout-connection-pool",
+      "why": "A pool that waits for a free item."
+    }
+  ],
+  "statement": "Write `BufferPool(max_idle=2)`, a pool of `bytearray` buffers in **size classes**.\n\n- `acquire(n)`: `n` must be an `int` from 1 to `1 << 20` (not `bool`), else `ValueError`. The buffer has length equal to the smallest power of two that is **at least `n` and at least 16**: `acquire(1)` and `acquire(16)` give 16, `acquire(17)` gives 32, `acquire(100)` gives 128.\n- If an idle buffer of that class exists, reuse it (a **hit**); otherwise make a new one (a **miss**). Every buffer returned by `acquire` is all zero bytes.\n- `release(buf)`: `buf` must be a buffer that was handed out and is **still out** (by identity), else `ValueError`. Its contents are **zeroed** and, if that class has fewer than `max_idle` idle buffers, it becomes idle; otherwise it is **dropped** (counted, not kept).\n- `stats()` returns `{\"hits\": h, \"misses\": m, \"idle\": total idle buffers, \"dropped\": d}`.\n\n**Example**\n\n```python\npool = BufferPool()\nb = pool.acquire(100)      # len(b) == 128\npool.release(b)\npool.acquire(70) is b      # True: same class, reused\n```",
+  "starter": "class BufferPool:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\npool = BufferPool()",
+    "assert pool.stats() == {\"hits\": 0, \"misses\": 0, \"idle\": 0, \"dropped\": 0}",
+    "for n, size in ((1, 16), (15, 16), (16, 16), (17, 32), (32, 32), (33, 64), (100, 128), (128, 128), (129, 256), (1 << 20, 1 << 20), ((1 << 19) + 1, 1 << 20)):\n    buf = pool.acquire(n)\n    assert type(buf) is bytearray and len(buf) == size and not any(buf), (n, size)",
+    "assert pool.stats()[\"misses\"] == 11 and pool.stats()[\"hits\"] == 0",
+    "pool = BufferPool()\nb = pool.acquire(100)\nb[0] = 255\nb[127] = 7\npool.release(b)",
+    "assert pool.stats() == {\"hits\": 0, \"misses\": 1, \"idle\": 1, \"dropped\": 0}",
+    "assert not any(b)",
+    "c = pool.acquire(70)",
+    "assert c is b and len(c) == 128 and not any(c) and pool.stats() == {\"hits\": 1, \"misses\": 1, \"idle\": 0, \"dropped\": 0}",
+    "d = pool.acquire(20)",
+    "assert d is not c and len(d) == 32 and pool.stats()[\"misses\"] == 2",
+    "pool.release(c)\ne = pool.acquire(16)",
+    "assert e is not c and len(e) == 16 and pool.stats()[\"idle\"] == 1",
+    "assert raises(ValueError, pool.release, c) and raises(ValueError, pool.release, bytearray(128)) and raises(ValueError, pool.release, e.copy())",
+    "assert raises(ValueError, pool.release, None) and raises(ValueError, pool.release, bytes(16))",
+    "pool = BufferPool(max_idle=2)\nbufs = [pool.acquire(10) for _ in range(3)]\nfor buf in bufs:\n    buf[0] = 1\n    pool.release(buf)",
+    "assert pool.stats() == {\"hits\": 0, \"misses\": 3, \"idle\": 2, \"dropped\": 1}",
+    "assert pool.acquire(5) is bufs[1] and pool.acquire(5) is bufs[0]",
+    "assert pool.stats()[\"hits\"] == 2 and pool.stats()[\"idle\"] == 0",
+    "big = pool.acquire(1000)\nsmall = pool.acquire(10)\npool.release(big)\npool.release(small)",
+    "assert pool.stats()[\"idle\"] == 2 and pool.stats()[\"dropped\"] == 1",
+    "assert pool.acquire(600) is big and pool.acquire(16) is small",
+    "zero = BufferPool(max_idle=0)\nz = zero.acquire(16)\nzero.release(z)",
+    "assert zero.stats() == {\"hits\": 0, \"misses\": 1, \"idle\": 0, \"dropped\": 1}",
+    "assert zero.acquire(16) is not z",
+    "for bad in (0, -5, (1 << 20) + 1, 2.0, \"8\", None, True):\n    assert raises(ValueError, pool.acquire, bad), bad",
+    "assert pool.stats()[\"misses\"] == 5 and raises(ValueError, BufferPool, -1)"
+  ],
+  "hints": [
+    "Start at 16 and double until the size is at least `n`.",
+    "Keep a dict from size to a list of idle buffers, and a dict of buffers that are out keyed by `id`.",
+    "Zero a buffer with `buf[:] = bytes(len(buf))` so it stays the same object."
+  ],
+  "solution": "class BufferPool:\n    def __init__(self, max_idle=2):\n        if type(max_idle) is not int or max_idle < 0:\n            raise ValueError(\"max_idle must be an int of at least 0\")\n        self._max_idle = max_idle\n        self._idle = {}\n        self._out = {}\n        self._hits = 0\n        self._misses = 0\n        self._dropped = 0\n\n    def acquire(self, n):\n        if type(n) is not int or not 1 <= n <= 1 << 20:\n            raise ValueError(\"n must be an int from 1 to 1048576\")\n        size = 16\n        while size < n:\n            size *= 2\n        shelf = self._idle.setdefault(size, [])\n        if shelf:\n            buf = shelf.pop()\n            self._hits += 1\n        else:\n            buf = bytearray(size)\n            self._misses += 1\n        self._out[id(buf)] = buf\n        return buf\n\n    def release(self, buf):\n        if type(buf) is not bytearray or self._out.get(id(buf)) is not buf:\n            raise ValueError(\"not a buffer that is out\")\n        del self._out[id(buf)]\n        buf[:] = bytes(len(buf))\n        shelf = self._idle.setdefault(len(buf), [])\n        if len(shelf) < self._max_idle:\n            shelf.append(buf)\n        else:\n            self._dropped += 1\n\n    def stats(self):\n        idle = sum(len(shelf) for shelf in self._idle.values())\n        return {\"hits\": self._hits, \"misses\": self._misses, \"idle\": idle, \"dropped\": self._dropped}\n",
+  "explanation": "Rounding every request up to a power of two is what makes reuse possible: a buffer for 100 bytes is the same 128-byte buffer that later serves a request for 70. Without classes, almost no two requests would match and the pool would never hit.\n\nZeroing on **release** (not on acquire) means a buffer sitting in the pool never holds the previous caller's bytes, and capping the idle list per class stops one burst of traffic from pinning memory forever: the extra buffers are dropped and left to the garbage collector. Tracking the buffers that are out by `id` is what rejects a double release and a foreign `bytearray` of the right size."
+}

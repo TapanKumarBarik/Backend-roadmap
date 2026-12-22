@@ -1,0 +1,55 @@
+{
+  "title": "Prototype: A Registry That Hands Out Private Copies",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/06-prototype/README.md",
+  "description": "Register a prototype under a name, store a private copy of it, and return a fresh clone with optional overrides on every create.",
+  "related": [
+    {
+      "slug": "lld-prototype-document",
+      "why": "The simpler registry of templates."
+    },
+    {
+      "slug": "lld-game-save",
+      "why": "Snapshots that must not share state."
+    }
+  ],
+  "statement": "Write `PrototypeRegistry`. A prototype is any object with a method `clone(**overrides)` that returns a new object.\n\n- `register(name, proto)`: `name` is a non-empty `str` (else `ValueError`); `proto` must have a callable `clone` (else `TypeError`); a name that is already registered raises `ValueError`. The registry stores **a clone of `proto`** (`proto.clone()`), not `proto` itself, so changing `proto` afterwards changes nothing in the registry.\n- `create(name, /, **overrides)` (the name is positional-only, so an override may itself be called `name`) returns `stored.clone(**overrides)`: a new object every time; the stored one is never handed out. An unknown name raises `KeyError`.\n- `unregister(name)` removes a name (`KeyError` if unknown).\n- `names()` returns the registered names as a sorted list; `len(registry)` is how many; `name in registry` works.\n\n**Example**\n\n```python\nreg = PrototypeRegistry()\nreg.register(\"goblin\", Sprite(\"goblin\", [\"walk\"]))\na = reg.create(\"goblin\", name=\"goblin-1\")\n```",
+  "starter": "class PrototypeRegistry:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Sprite:\n    def __init__(self, name, frames):\n        self.name = name\n        self.frames = list(frames)\n    def clone(self, **overrides):\n        fields = {\"name\": self.name, \"frames\": self.frames}\n        fields.update(overrides)\n        return Sprite(fields[\"name\"], fields[\"frames\"])\nreg = PrototypeRegistry()",
+    "assert len(reg) == 0 and reg.names() == [] and \"goblin\" not in reg",
+    "goblin = Sprite(\"goblin\", [\"walk\"])\nreg.register(\"goblin\", goblin)\ngoblin.frames.append(\"jump\")\ngoblin.name = \"changed\"\na = reg.create(\"goblin\")",
+    "assert isinstance(a, Sprite) and a is not goblin and a.name == \"goblin\" and a.frames == [\"walk\"]",
+    "a.frames.append(\"x\")\nb = reg.create(\"goblin\")",
+    "assert b is not a and b.frames == [\"walk\"]",
+    "c = reg.create(\"goblin\", name=\"goblin-3\")",
+    "assert c.name == \"goblin-3\" and c.frames == [\"walk\"] and reg.create(\"goblin\").name == \"goblin\"",
+    "d = reg.create(\"goblin\", frames=[\"run\", \"die\"])",
+    "assert d.frames == [\"run\", \"die\"] and reg.create(\"goblin\").frames == [\"walk\"]",
+    "reg.register(\"orc\", Sprite(\"orc\", []))",
+    "assert reg.names() == [\"goblin\", \"orc\"] and len(reg) == 2 and \"orc\" in reg and \"elf\" not in reg",
+    "reg.register(\"elf\", Sprite(\"elf\", [\"bow\"]))",
+    "assert reg.names() == [\"elf\", \"goblin\", \"orc\"]",
+    "assert raises(ValueError, reg.register, \"orc\", Sprite(\"again\", []))",
+    "assert reg.create(\"orc\").name == \"orc\"",
+    "reg.unregister(\"orc\")",
+    "assert \"orc\" not in reg and len(reg) == 2 and reg.names() == [\"elf\", \"goblin\"]",
+    "reg.register(\"orc\", Sprite(\"orc2\", []))",
+    "assert reg.create(\"orc\").name == \"orc2\"",
+    "assert raises(KeyError, reg.create, \"dragon\") and raises(KeyError, reg.unregister, \"dragon\") and raises(KeyError, reg.create, \"\")",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, reg.register, bad, Sprite(\"x\", [])), bad",
+    "assert raises(TypeError, reg.register, \"plain\", object()) and raises(TypeError, reg.register, \"num\", 5)",
+    "class NotCallable:\n    clone = 3",
+    "assert raises(TypeError, reg.register, \"nc\", NotCallable())",
+    "assert \"plain\" not in reg and \"nc\" not in reg and len(reg) == 3",
+    "assert reg.create(\"goblin\", name=\"name\").name == \"name\""
+  ],
+  "hints": [
+    "Store `proto.clone()`, not `proto`.",
+    "`create` must call `clone` on the stored object and return the result.",
+    "`callable(getattr(proto, \"clone\", None))` tests for a usable `clone` in one line."
+  ],
+  "solution": "class PrototypeRegistry:\n    def __init__(self):\n        self._stored = {}\n\n    def register(self, name, proto):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        if not callable(getattr(proto, \"clone\", None)):\n            raise TypeError(\"a prototype needs a clone method\")\n        if name in self._stored:\n            raise ValueError(\"already registered: \" + name)\n        self._stored[name] = proto.clone()\n\n    def create(self, name, /, **overrides):\n        if name not in self._stored:\n            raise KeyError(name)\n        return self._stored[name].clone(**overrides)\n\n    def unregister(self, name):\n        if name not in self._stored:\n            raise KeyError(name)\n        del self._stored[name]\n\n    def names(self):\n        return sorted(self._stored)\n\n    def __len__(self):\n        return len(self._stored)\n\n    def __contains__(self, name):\n        return name in self._stored\n",
+  "explanation": "The registry keeps **its own copy** of what you register. If it kept `proto` itself, the next edit to `proto` would silently change every future `create`; and if `create` returned the stored object, one caller's change would reach all the others. Cloning on the way in and on the way out is the whole discipline.\n\nThe order of the checks in `register` matters for the error type: a bad name is a `ValueError`, a thing without `clone` is a `TypeError`, and a duplicate name is a `ValueError` raised before anything is stored, so a failed call leaves the registry as it was."
+}

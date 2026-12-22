@@ -1,0 +1,56 @@
+{
+  "title": "Decorator: Extras, Discounts and Tax Where the Order Matters",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/11-decorator/README.md",
+  "description": "Wrap a priced item in Extra, PercentOff and Tax layers that share the item interface, with integer cents and a described, order-dependent total.",
+  "related": [
+    {
+      "slug": "lld-text-decorators",
+      "why": "Wrappers around text instead of money."
+    },
+    {
+      "slug": "lld-checkout-discounts",
+      "why": "Discounts as pluggable parts."
+    }
+  ],
+  "statement": "A **priced thing** has two methods: `description()` and `cost()` (an `int` number of cents). Write the base `Item(name, cents)` and three wrappers that are themselves priced things:\n\n- `Item(name, cents)`: `name` a non-empty `str`, `cents` an `int` of at least 0 (not `bool`), else `ValueError`. `description()` is the name, `cost()` the cents.\n- `Extra(inner, name, cents)`: adds `cents`. Its description is `inner.description() + \" + \" + name`.\n- `PercentOff(inner, pct)`: `pct` an `int` from 0 to 100. The cost is `inner.cost()` minus the discount, where the discount is `pct` percent of the inner cost **rounded half up** in whole cents (`(cost * pct + 50) // 100`). The description is `inner.description() + \" (-<pct>%)\"`.\n- `Tax(inner, pct)`: `pct` an `int` from 0 to 100. The cost is the inner cost plus the tax, the tax being rounded half up in the same way. The description is `inner.description() + \" (+<pct>% tax)\"`.\n\nEvery wrapper must check that `inner` has callable `description` and `cost` (`TypeError`), and must not change `inner`: asking the inner thing for its cost afterwards gives the same answer. Wrappers can be stacked in any order and any depth, and **the order changes the result**.\n\n**Example**\n\n```python\nTax(PercentOff(Extra(Item(\"Tea\", 1000), \"milk\", 200), 10), 10).cost()   # 1188\n```",
+  "starter": "class Item:\n    ...\n\n\nclass Extra:\n    ...\n\n\nclass PercentOff:\n    ...\n\n\nclass Tax:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ntea = Item(\"Tea\", 1000)",
+    "assert tea.description() == \"Tea\" and tea.cost() == 1000",
+    "milk = Extra(tea, \"milk\", 200)",
+    "assert milk.description() == \"Tea + milk\" and milk.cost() == 1200 and tea.cost() == 1000 and tea.description() == \"Tea\"",
+    "off = PercentOff(milk, 10)",
+    "assert off.description() == \"Tea + milk (-10%)\" and off.cost() == 1080 and milk.cost() == 1200",
+    "taxed = Tax(off, 10)",
+    "assert taxed.description() == \"Tea + milk (-10%) (+10% tax)\" and taxed.cost() == 1188 and off.cost() == 1080",
+    "other_order = PercentOff(Tax(milk, 10), 10)",
+    "assert other_order.cost() == 1188 and other_order.description() == \"Tea + milk (+10% tax) (-10%)\"",
+    "a = Tax(Extra(Item(\"X\", 1005), \"y\", 0), 10).cost()\nb = Extra(Tax(Item(\"X\", 1005), 10), \"y\", 0).cost()",
+    "assert a == b == 1106",
+    "c = Extra(Tax(Item(\"X\", 1000), 10), \"z\", 5).cost()\nd = Tax(Extra(Item(\"X\", 1000), \"z\", 5), 10).cost()",
+    "assert c == 1105 and d == 1106 and c != d",
+    "assert PercentOff(Item(\"p\", 1010), 5).cost() == 1010 - 51 and PercentOff(Item(\"p\", 1000), 5).cost() == 950",
+    "assert PercentOff(Item(\"p\", 10), 5).cost() == 10 - 1 and PercentOff(Item(\"p\", 9), 5).cost() == 9 and PercentOff(Item(\"p\", 1), 50).cost() == 0",
+    "assert Tax(Item(\"p\", 1010), 5).cost() == 1010 + 51 and Tax(Item(\"p\", 9), 5).cost() == 9 and Tax(Item(\"p\", 10), 5).cost() == 11",
+    "assert PercentOff(Item(\"p\", 333), 100).cost() == 0 and PercentOff(Item(\"p\", 333), 0).cost() == 333",
+    "assert Tax(Item(\"p\", 333), 100).cost() == 666 and Tax(Item(\"p\", 333), 0).cost() == 333",
+    "assert Item(\"free\", 0).cost() == 0 and Extra(Item(\"free\", 0), \"e\", 0).cost() == 0",
+    "stacked = Item(\"Cake\", 500)\nfor i in range(3):\n    stacked = Extra(stacked, \"n%d\" % i, 100)",
+    "assert stacked.cost() == 800 and stacked.description() == \"Cake + n0 + n1 + n2\"",
+    "class Custom:\n    def description(self):\n        return \"custom\"\n    def cost(self):\n        return 77",
+    "assert Extra(Custom(), \"e\", 3).cost() == 80 and Tax(Custom(), 100).description() == \"custom (+100% tax)\" and PercentOff(Custom(), 50).cost() == 38",
+    "calls = []\nclass Counting:\n    def description(self):\n        return \"c\"\n    def cost(self):\n        calls.append(1)\n        return 100\nTax(PercentOff(Counting(), 10), 10).cost()",
+    "assert len(calls) == 1",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, Item, bad, 1) and raises(ValueError, Extra, tea, bad, 1), bad\nfor bad in (-1, 1.5, True, \"5\", None):\n    assert raises(ValueError, Item, \"n\", bad) and raises(ValueError, Extra, tea, \"n\", bad), bad\nfor bad in (-1, 101, 1.5, True, \"5\", None):\n    assert raises(ValueError, PercentOff, tea, bad) and raises(ValueError, Tax, tea, bad), bad\nfor bad in (object(), None, 5, \"tea\"):\n    assert raises(TypeError, Extra, bad, \"n\", 1) and raises(TypeError, PercentOff, bad, 10) and raises(TypeError, Tax, bad, 10), bad\nclass OnlyCost:\n    def cost(self):\n        return 1\nclass WeirdCost:\n    description = lambda self: \"w\"\n    cost = 5",
+    "assert raises(TypeError, Extra, OnlyCost(), \"n\", 1) and raises(TypeError, Tax, WeirdCost(), 10)"
+  ],
+  "hints": [
+    "Each wrapper keeps `inner` and implements the same two methods by calling `inner` and changing the answer.",
+    "Write the rounding once: `(cost * pct + 50) // 100`, and use it in both percent wrappers.",
+    "Call `inner.cost()` once per `cost()` call and keep it in a variable."
+  ],
+  "solution": "def _inner(thing):\n    if not callable(getattr(thing, \"description\", None)) or not callable(getattr(thing, \"cost\", None)):\n        raise TypeError(\"the wrapped thing needs description and cost methods\")\n    return thing\n\n\ndef _cents(value):\n    if type(value) is not int or value < 0:\n        raise ValueError(\"cents must be an int of at least 0\")\n    return value\n\n\ndef _pct(value):\n    if type(value) is not int or not 0 <= value <= 100:\n        raise ValueError(\"pct must be an int from 0 to 100\")\n    return value\n\n\ndef _share(cost, pct):\n    return (cost * pct + 50) // 100\n\n\nclass Item:\n    def __init__(self, name, cents):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        self._name = name\n        self._cents = _cents(cents)\n\n    def description(self):\n        return self._name\n\n    def cost(self):\n        return self._cents\n\n\nclass Extra:\n    def __init__(self, inner, name, cents):\n        if type(name) is not str or not name:\n            raise ValueError(\"name must be a non-empty string\")\n        self._inner = _inner(inner)\n        self._name = name\n        self._cents = _cents(cents)\n\n    def description(self):\n        return self._inner.description() + \" + \" + self._name\n\n    def cost(self):\n        return self._inner.cost() + self._cents\n\n\nclass PercentOff:\n    def __init__(self, inner, pct):\n        self._inner = _inner(inner)\n        self._pct = _pct(pct)\n\n    def description(self):\n        return self._inner.description() + \" (-\" + str(self._pct) + \"%)\"\n\n    def cost(self):\n        cost = self._inner.cost()\n        return cost - _share(cost, self._pct)\n\n\nclass Tax:\n    def __init__(self, inner, pct):\n        self._inner = _inner(inner)\n        self._pct = _pct(pct)\n\n    def description(self):\n        return self._inner.description() + \" (+\" + str(self._pct) + \"% tax)\"\n\n    def cost(self):\n        cost = self._inner.cost()\n        return cost + _share(cost, self._pct)\n",
+  "explanation": "Each wrapper has the same two methods as the thing it wraps, so a caller holding a `Tax(PercentOff(Extra(Item(...))))` cannot tell it from a plain `Item`. A wrapper does one job and asks `inner` for the rest, and it asks **once**: the `Counting` test pins that a stack of three layers makes one call down, not three.\n\nThe order is part of the design. Taking 10% off and then adding 10% tax is not the same as the other way round, because each percentage applies to a different base, and the test that compares `c` and `d` shows the same effect with an extra added before or after tax. Money is in integer cents with one explicit rounding rule (`(cost * pct + 50) // 100`, half up), so there is no float to drift and the rule is the same in both wrappers."
+}

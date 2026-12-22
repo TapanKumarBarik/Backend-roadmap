@@ -687,7 +687,13 @@ A naive recursive copy loops forever on cycles (Python's `deepcopy` uses a memo 
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Prototype: A Document That Clones Without Sharing](/practice/code/prototype-document-clone/):** clone with one field changed and no shared list or dict.
+- **[Prototype: A Registry That Hands Out Private Copies](/practice/code/prototype-registry-copies/):** store a copy on register, return a fresh clone on create.
+- **[Prototype: A Deep Clone That Keeps Sharing and Survives Cycles](/practice/code/prototype-deep-clone/):** a memo keeps shared references shared and stops cycles.
+
+More practice on the same ideas:
 
 - **[Prototype Registry](/practice/code/lld-prototype-document/):** clone from registered templates.
 - **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** copy with one change instead of cloning mutable state.

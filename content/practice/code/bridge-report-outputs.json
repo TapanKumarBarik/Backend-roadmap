@@ -1,0 +1,69 @@
+{
+  "title": "Bridge: Reports and Output Formats That Vary Separately",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/09-bridge/README.md",
+  "description": "Write two output formats (CSV, Markdown) and two reports (table, totals) so that every report works with every format.",
+  "related": [
+    {
+      "slug": "lld-payment-adapters",
+      "why": "Several implementations behind one port."
+    },
+    {
+      "slug": "lld-shipping-strategies",
+      "why": "Strategy, the close cousin of bridge."
+    }
+  ],
+  "statement": "An **output** has three methods: `heading(text)`, `row(cells)` and `result()`. A **report** builds a document by calling them. Write both sides.\n\n**Outputs** (every cell is converted with `str`):\n\n- `CsvOutput`: `heading(text)` adds the line `# text`. `row(cells)` adds the cells joined with `,`, where a cell that contains `,`, `\"` or a newline is wrapped in double quotes with every inner `\"` doubled.\n- `MarkdownOutput`: `heading(text)` adds `## text`. The **first** `row` after a heading adds `| a | b |` and then the separator `| --- | --- |` (one `---` per cell); later rows add `| x | y |`. A `|` inside a cell is written `\\|`. A `row` with no heading before it is a plain row line.\n- `result()` returns all lines joined with `\"\\n\"` and then **resets** the output, so the same output object can be used for another report.\n\n**Reports** (both take `output` first, a non-empty `str` title, and have `render()`; an output without the three methods raises `TypeError`, a bad title `ValueError`):\n\n- `TableReport(output, title, header, rows)`: `render()` calls `heading(title)`, `row(header)`, one `row` per row, and returns `output.result()`.\n- `TotalsReport(output, title, rows)`: `rows` are `(label, amount)` pairs (`label` a non-empty `str`, `amount` an `int`, not `bool`, else `ValueError`). `render()` writes the heading, the row `[\"label\", \"total\"]`, one row per **distinct label in order of first appearance** with the sum of its amounts, and a last row `[\"TOTAL\", grand total]`.\n\n**Example**\n\n```python\nTableReport(CsvOutput(), \"Sales\", [\"item\", \"qty\"], [[\"pen\", 2]]).render()\n# '# Sales\\nitem,qty\\npen,2'\n```",
+  "starter": "class CsvOutput:\n    ...\n\n\nclass MarkdownOutput:\n    ...\n\n\nclass TableReport:\n    ...\n\n\nclass TotalsReport:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert TableReport(CsvOutput(), \"Sales\", [\"item\", \"qty\"], [[\"pen\", 2]]).render() == \"# Sales\\nitem,qty\\npen,2\"",
+    "assert TableReport(MarkdownOutput(), \"Sales\", [\"item\", \"qty\"], [[\"pen\", 2], [\"ink\", 10]]).render() == \"## Sales\\n| item | qty |\\n| --- | --- |\\n| pen | 2 |\\n| ink | 10 |\"",
+    "assert TableReport(CsvOutput(), \"T\", [\"a\"], []).render() == \"# T\\na\"",
+    "assert TableReport(MarkdownOutput(), \"T\", [\"a\", \"b\", \"c\"], []).render() == \"## T\\n| a | b | c |\\n| --- | --- | --- |\"",
+    "csv = CsvOutput()\ncsv.row([\"plain\", 1, None, 2.5, True])",
+    "assert csv.result() == \"plain,1,None,2.5,True\"",
+    "csv.row([\"a,b\", 'say \"hi\"', \"line\\nbreak\", \"ok\"])",
+    "assert csv.result() == '\"a,b\",\"say \"\"hi\"\"\",\"line\\nbreak\",ok'",
+    "csv.row([\"\", \"x\"])",
+    "assert csv.result() == \",x\"",
+    "assert csv.result() == \"\"",
+    "csv.heading(\"H\")\ncsv.row([1])\ncsv.row([2])",
+    "assert csv.result() == \"# H\\n1\\n2\" and csv.result() == \"\"",
+    "md = MarkdownOutput()\nmd.row([\"x\", \"y\"])\nmd.row([\"z\", \"w\"])",
+    "assert md.result() == \"| x | y |\\n| z | w |\"",
+    "md.heading(\"A\")\nmd.row([\"a|b\", \"c\"])\nmd.row([\"d\", \"e\"])\nmd.heading(\"B\")\nmd.row([\"only\"])",
+    "assert md.result() == \"## A\\n| a\\\\|b | c |\\n| --- | --- |\\n| d | e |\\n## B\\n| only |\\n| --- |\"",
+    "assert md.result() == \"\"",
+    "md.heading(\"X\")",
+    "assert md.result() == \"## X\"",
+    "md.row([\"p\"])",
+    "assert md.result() == \"| p |\"",
+    "rows = [[\"pen\", 2], [\"ink\", 10]]\nhead = [\"item\", \"qty\"]\nlater = TableReport(CsvOutput(), \"L\", head, rows)\nrows.append([\"new\", 1])\nrows[0][1] = 99\nhead[0] = \"changed\"",
+    "assert later.render() == \"# L\\nitem,qty\\npen,2\\nink,10\"",
+    "rows = [[\"pen\", 2], [\"ink\", 10]]\nfor make in (CsvOutput, MarkdownOutput):\n    out = make()\n    report = TableReport(out, \"R\", [\"item\", \"qty\"], rows)\n    assert report.render() == report.render()\n    assert rows == [[\"pen\", 2], [\"ink\", 10]]",
+    "assert TotalsReport(CsvOutput(), \"Totals\", [(\"pen\", 2), (\"ink\", 10), (\"pen\", 5)]).render() == \"# Totals\\nlabel,total\\npen,7\\nink,10\\nTOTAL,17\"",
+    "assert TotalsReport(MarkdownOutput(), \"Totals\", [(\"b\", 1), (\"a\", 2), (\"b\", -4)]).render() == \"## Totals\\n| label | total |\\n| --- | --- |\\n| b | -3 |\\n| a | 2 |\\n| TOTAL | -1 |\"",
+    "assert TotalsReport(CsvOutput(), \"Empty\", []).render() == \"# Empty\\nlabel,total\\nTOTAL,0\"",
+    "assert TotalsReport(CsvOutput(), \"One\", [(\"a,b\", 1)]).render() == '# One\\nlabel,total\\n\"a,b\",1\\nTOTAL,1'",
+    "class Spy:\n    def __init__(self):\n        self.calls = []\n    def heading(self, text):\n        self.calls.append((\"heading\", text))\n    def row(self, cells):\n        self.calls.append((\"row\", list(cells)))\n    def result(self):\n        self.calls.append((\"result\",))\n        return \"done\"\nspy = Spy()",
+    "assert TableReport(spy, \"S\", [\"h\"], [[\"a\"], [\"b\"]]).render() == \"done\"",
+    "assert spy.calls == [(\"heading\", \"S\"), (\"row\", [\"h\"]), (\"row\", [\"a\"]), (\"row\", [\"b\"]), (\"result\",)]",
+    "spy2 = Spy()",
+    "assert TotalsReport(spy2, \"S\", [(\"x\", 1), (\"x\", 2)]).render() == \"done\"",
+    "assert spy2.calls == [(\"heading\", \"S\"), (\"row\", [\"label\", \"total\"]), (\"row\", [\"x\", 3]), (\"row\", [\"TOTAL\", 3]), (\"result\",)]",
+    "for bad_output in (object(), None, \"csv\"):\n    assert raises(TypeError, TableReport, bad_output, \"T\", [], []) and raises(TypeError, TotalsReport, bad_output, \"T\", []), bad_output\nclass NoResult:\n    def heading(self, text): pass\n    def row(self, cells): pass",
+    "assert raises(TypeError, TableReport, NoResult(), \"T\", [], [])",
+    "class Attr:\n    heading = 1\n    row = 2\n    result = 3",
+    "assert raises(TypeError, TableReport, Attr(), \"T\", [], []) and raises(TypeError, TotalsReport, Attr(), \"T\", [])",
+    "for bad_title in (\"\", 5, None):\n    assert raises(ValueError, TableReport, CsvOutput(), bad_title, [], []) and raises(ValueError, TotalsReport, CsvOutput(), bad_title, []), bad_title\nfor bad_rows in ([(\"\", 1)], [(5, 1)], [(\"a\", \"1\")], [(\"a\", 1.5)], [(\"a\", True)], [(\"a\", None)]):\n    assert raises(ValueError, TotalsReport, CsvOutput(), \"T\", bad_rows), bad_rows"
+  ],
+  "hints": [
+    "Write one small helper for the output interface check and one for the title, and use them in both reports.",
+    "For Markdown, remember with a flag that the next row is the header row; the heading sets it.",
+    "A `dict` keeps first-appearance order, so totals by label need no extra sorting."
+  ],
+  "solution": "def _check(output, title):\n    for name in (\"heading\", \"row\", \"result\"):\n        if not callable(getattr(output, name, None)):\n            raise TypeError(\"an output needs \" + name)\n    if type(title) is not str or not title:\n        raise ValueError(\"title must be a non-empty string\")\n\n\nclass CsvOutput:\n    def __init__(self):\n        self._lines = []\n\n    @staticmethod\n    def _cell(value):\n        text = str(value)\n        if any(ch in text for ch in ',\"\\n'):\n            return '\"' + text.replace('\"', '\"\"') + '\"'\n        return text\n\n    def heading(self, text):\n        self._lines.append(\"# \" + text)\n\n    def row(self, cells):\n        self._lines.append(\",\".join(self._cell(c) for c in cells))\n\n    def result(self):\n        text = \"\\n\".join(self._lines)\n        self._lines = []\n        return text\n\n\nclass MarkdownOutput:\n    def __init__(self):\n        self._lines = []\n        self._header_next = False\n\n    def heading(self, text):\n        self._lines.append(\"## \" + text)\n        self._header_next = True\n\n    def row(self, cells):\n        parts = [str(c).replace(\"|\", \"\\\\|\") for c in cells]\n        self._lines.append(\"| \" + \" | \".join(parts) + \" |\")\n        if self._header_next:\n            self._lines.append(\"| \" + \" | \".join(\"---\" for _ in parts) + \" |\")\n            self._header_next = False\n\n    def result(self):\n        text = \"\\n\".join(self._lines)\n        self._lines = []\n        self._header_next = False\n        return text\n\n\nclass TableReport:\n    def __init__(self, output, title, header, rows):\n        _check(output, title)\n        self._output = output\n        self._title = title\n        self._header = list(header)\n        self._rows = [list(r) for r in rows]\n\n    def render(self):\n        self._output.heading(self._title)\n        self._output.row(self._header)\n        for r in self._rows:\n            self._output.row(r)\n        return self._output.result()\n\n\nclass TotalsReport:\n    def __init__(self, output, title, rows):\n        _check(output, title)\n        totals = {}\n        for label, amount in rows:\n            if type(label) is not str or not label or type(amount) is not int:\n                raise ValueError(\"a row is a (label, int amount) pair\")\n            totals[label] = totals.get(label, 0) + amount\n        self._output = output\n        self._title = title\n        self._totals = totals\n\n    def render(self):\n        self._output.heading(self._title)\n        self._output.row([\"label\", \"total\"])\n        for label, amount in self._totals.items():\n            self._output.row([label, amount])\n        self._output.row([\"TOTAL\", sum(self._totals.values())])\n        return self._output.result()\n",
+  "explanation": "Two things vary independently: **what the report says** (a table, a totals summary) and **how it is written** (CSV, Markdown). The reports know only the three-method output interface; the outputs know nothing about tables or totals. Two reports and two outputs are four classes that give four combinations, and a third format (HTML, say) is one new class that works with both reports.\n\nNotice where each rule lives. Quoting and `|` escaping are properties of the **format**, so they are in the outputs; summing by label is a property of the **report**, so it is in `TotalsReport`. The `Spy` test output shows the contract: the reports call `heading`, `row`, `row`..., then `result`, in that order. And `result()` resets the output, so rendering twice gives the same text instead of a document that grows."
+}

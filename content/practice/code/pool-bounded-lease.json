@@ -1,0 +1,70 @@
+{
+  "title": "Object Pool: A Bounded Pool With a Lease",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/07-object-pool/README.md",
+  "description": "Create items lazily up to a limit, reuse the most recently released one, reject a second release, and give the item back even when the work fails.",
+  "related": [
+    {
+      "slug": "lld-object-pool",
+      "why": "The plain acquire and release version."
+    },
+    {
+      "slug": "python-context-manager-pool",
+      "why": "Another pool used through with."
+    }
+  ],
+  "statement": "Write `PoolExhausted` (a subclass of `RuntimeError`) and `Pool(factory, max_size, reset=None)`.\n\n- `factory` must be callable (`TypeError`); `max_size` is an `int` of at least 1, not a `bool` (`ValueError`); `reset` is `None` or callable (`TypeError`).\n- `acquire()`: if an idle item exists, return the **most recently released** one; otherwise, if fewer than `max_size` items were created, call `factory()` and return the new item; otherwise raise `PoolExhausted`. Items are created **lazily**, only when needed. If `factory` raises, the error propagates and nothing is counted.\n- `release(item)`: the item must be one that is **currently acquired** (checked by identity, not equality; items may be equal lists). Otherwise raise `ValueError`, so a second release of the same item fails. If `reset` was given, call `reset(item)` first and then make the item idle. If `reset` raises, the error propagates and the item is **discarded**: it is not idle again and it no longer counts as created.\n- `lease()` is a context manager (`with pool.lease() as item:`): it acquires, yields the item, and releases it when the block ends, **also when the block raises** (the exception still propagates).\n- `stats()` returns `{\"created\": n, \"in_use\": n, \"idle\": n}`.\n\n**Example**\n\n```python\npool = Pool(lambda: [], 2)\nwith pool.lease() as item:\n    item.append(1)\npool.stats()   # {'created': 1, 'in_use': 0, 'idle': 1}\n```",
+  "starter": "class PoolExhausted(RuntimeError):\n    pass\n\n\nclass Pool:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nmade = []\ndef factory():\n    item = [\"conn\", len(made)]\n    made.append(item)\n    return item",
+    "assert issubclass(PoolExhausted, RuntimeError)",
+    "pool = Pool(factory, 2)",
+    "assert pool.stats() == {\"created\": 0, \"in_use\": 0, \"idle\": 0} and made == []",
+    "a = pool.acquire()",
+    "assert made == [a] and pool.stats() == {\"created\": 1, \"in_use\": 1, \"idle\": 0}",
+    "b = pool.acquire()",
+    "assert b is not a and pool.stats() == {\"created\": 2, \"in_use\": 2, \"idle\": 0}",
+    "assert raises(PoolExhausted, pool.acquire) and len(made) == 2",
+    "pool.release(a)\npool.release(b)",
+    "assert pool.stats() == {\"created\": 2, \"in_use\": 0, \"idle\": 2}",
+    "assert pool.acquire() is b and pool.acquire() is a",
+    "assert raises(PoolExhausted, pool.acquire)",
+    "pool.release(a)",
+    "assert raises(ValueError, pool.release, a)",
+    "assert raises(ValueError, pool.release, [\"conn\", 99])",
+    "assert raises(ValueError, pool.release, [\"conn\", 1])",
+    "assert pool.stats() == {\"created\": 2, \"in_use\": 1, \"idle\": 1}",
+    "pool.release(b)",
+    "assert len(made) == 2 and pool.stats() == {\"created\": 2, \"in_use\": 0, \"idle\": 2}",
+    "pool2 = Pool(list, 3)\nx, y = pool2.acquire(), pool2.acquire()",
+    "assert x == y and x is not y",
+    "assert raises(ValueError, pool2.release, [])",
+    "pool2.release(y)",
+    "assert raises(ValueError, pool2.release, x.copy()) and pool2.stats()[\"in_use\"] == 1",
+    "pool2.release(x)",
+    "assert pool2.acquire() is x",
+    "with pool2.lease() as item:\n    assert item is not x and pool2.stats()[\"in_use\"] == 2\n    item.append(\"used\")",
+    "assert pool2.stats() == {\"created\": 2, \"in_use\": 1, \"idle\": 1}",
+    "class Boom(Exception):\n    pass\ndef failing_block():\n    with pool2.lease():\n        raise Boom()",
+    "assert raises(Boom, failing_block) and pool2.stats() == {\"created\": 2, \"in_use\": 1, \"idle\": 1}",
+    "with pool2.lease() as again:\n    assert again == [\"used\"]\ncleared = []\npool3 = Pool(list, 1, reset=lambda item: (cleared.append(len(item)), item.clear()))\nwith pool3.lease() as item:\n    item.extend([1, 2, 3])",
+    "assert cleared == [3] and pool3.acquire() == []",
+    "calls = []\ndef bad_factory():\n    calls.append(1)\n    if len(calls) == 1:\n        raise OSError(\"down\")\n    return object()\npool4 = Pool(bad_factory, 1)",
+    "assert raises(OSError, pool4.acquire) and pool4.stats() == {\"created\": 0, \"in_use\": 0, \"idle\": 0}",
+    "assert pool4.acquire() is not None and pool4.stats()[\"created\"] == 1",
+    "def strict_reset(item):\n    raise KeyError(\"dirty\")\npool5 = Pool(object, 1, reset=strict_reset)\nonly = pool5.acquire()",
+    "assert raises(KeyError, pool5.release, only) and pool5.stats() == {\"created\": 0, \"in_use\": 0, \"idle\": 0}",
+    "assert pool5.acquire() is not only",
+    "assert raises(ValueError, pool5.release, only)",
+    "for bad in (0, -1, True, 2.0, \"2\", None):\n    assert raises(ValueError, Pool, factory, bad), bad",
+    "assert raises(TypeError, Pool, \"no\", 1) and raises(TypeError, Pool, None, 1) and raises(TypeError, Pool, factory, 1, \"reset\")"
+  ],
+  "hints": [
+    "Keep two things: a list of idle items (use `pop()` for last-in first-out) and a dict of acquired items keyed by `id(item)`.",
+    "`@contextmanager` plus `try: yield item finally: release` gives you the lease.",
+    "On a failing `reset`, lower the created count and re-raise: the item is not put back."
+  ],
+  "solution": "from contextlib import contextmanager\n\n\nclass PoolExhausted(RuntimeError):\n    pass\n\n\nclass Pool:\n    def __init__(self, factory, max_size, reset=None):\n        if not callable(factory):\n            raise TypeError(\"factory must be callable\")\n        if type(max_size) is not int or max_size < 1:\n            raise ValueError(\"max_size must be an int of at least 1\")\n        if reset is not None and not callable(reset):\n            raise TypeError(\"reset must be callable\")\n        self._factory = factory\n        self._max = max_size\n        self._reset = reset\n        self._idle = []\n        self._out = {}\n        self._created = 0\n\n    def acquire(self):\n        if self._idle:\n            item = self._idle.pop()\n        elif self._created < self._max:\n            item = self._factory()\n            self._created += 1\n        else:\n            raise PoolExhausted(\"pool exhausted\")\n        self._out[id(item)] = item\n        return item\n\n    def release(self, item):\n        if id(item) not in self._out or self._out[id(item)] is not item:\n            raise ValueError(\"not acquired from this pool\")\n        del self._out[id(item)]\n        if self._reset is not None:\n            try:\n                self._reset(item)\n            except Exception:\n                self._created -= 1\n                raise\n        self._idle.append(item)\n\n    @contextmanager\n    def lease(self):\n        item = self.acquire()\n        try:\n            yield item\n        finally:\n            self.release(item)\n\n    def stats(self):\n        return {\"created\": self._created, \"in_use\": len(self._out), \"idle\": len(self._idle)}\n",
+  "explanation": "Three rules make a pool safe. **Leased items are tracked by identity** (`id(item)`), so releasing a copy that merely compares equal is rejected, and a second `release` of the same object is rejected because the first one removed it from the leased table. **Items come back last-in first-out**, which keeps recently used (and likely still warm) items in play. And a **reset that fails discards the item**: putting a half-cleaned object back would hand the next borrower someone else's state, so it is dropped and the slot is free to be created again.\n\n`lease()` is a `try/finally` around the `yield`, so the item goes back even when the caller's block raises; the exception is not swallowed."
+}

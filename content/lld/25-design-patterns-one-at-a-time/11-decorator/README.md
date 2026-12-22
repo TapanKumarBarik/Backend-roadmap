@@ -879,7 +879,13 @@ Yes. `Cache(Auth(x))` serves cached data without an auth check; `Auth(Cache(x))`
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Decorator: Extras, Discounts and Tax Where the Order Matters](/practice/code/decorator-priced-wrappers/):** wrappers around a priced item, integer cents, and an order-dependent total.
+- **[Decorator: A Rate Limit as a Function Decorator](/practice/code/decorator-rate-limited/):** a sliding-window limit with an injected clock, kept metadata and a reset.
+- **[Decorator: Stackable Stream Wrappers That Delegate Everything](/practice/code/decorator-stream-wrappers/):** upper-case, counting and buffered wrappers that pass flush, close and closed through.
+
+More practice on the same ideas:
 
 - **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** wrap text with stackable layers.
 - **[Retry and Logging Decorators](/practice/code/retry-logging-decorators/):** add retries and logs around a call.

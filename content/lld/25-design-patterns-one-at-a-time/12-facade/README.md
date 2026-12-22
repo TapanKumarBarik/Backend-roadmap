@@ -731,7 +731,13 @@ No. It offers a convenient path, but the subsystem stays public for advanced use
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Facade: One place_order Call That Undoes Itself](/practice/code/facade-order-checkout/):** coordinate stock, payment and shipping, and release or refund in the right order on failure.
+- **[Facade: Start and Stop Services in Dependency Order](/practice/code/facade-startup-sequence/):** dependencies first, reverse on stop, and a clean unwind when one service fails.
+- **[Facade: One load() Over Parsing, Validation and Defaults](/practice/code/facade-settings-loader/):** a key = value file turned into typed settings, with the first problem reported by line.
+
+More practice on the same ideas:
 
 - **[Smart Home Facade](/practice/code/lld-smart-home-facade/):** one call coordinating several devices.
 - **[Payment Adapter](/practice/code/payment-adapter/):** compare: adapt one interface, not simplify many.

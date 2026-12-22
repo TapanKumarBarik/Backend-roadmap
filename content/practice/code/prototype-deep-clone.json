@@ -1,0 +1,52 @@
+{
+  "title": "Prototype: A Deep Clone That Keeps Sharing and Survives Cycles",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/06-prototype/README.md",
+  "description": "Implement deep_clone for lists, dicts, sets and tuples so a reference shared inside the data stays shared in the copy and a cycle does not loop forever.",
+  "related": [
+    {
+      "slug": "clone-graph",
+      "why": "Cloning a graph needs the same memo of already-copied nodes."
+    },
+    {
+      "slug": "lld-game-save",
+      "why": "Snapshots that must not share state."
+    }
+  ],
+  "statement": "Write `deep_clone(value)` without using the `copy` module.\n\nIt supports `None`, `bool`, `int`, `float`, `str`, `bytes` (returned as they are) and exactly the types `list`, `dict`, `set` and `tuple`, which it copies recursively (keys of a dict and members of a set are cloned too). Anything else, including **subclasses** such as `class L(list)`, raises `TypeError`.\n\nTwo properties matter:\n\n1. **Sharing is kept.** If the same list is reachable by two paths in the original, the copy has **one** new list reachable by those two paths.\n2. **Cycles work.** A list that contains itself becomes a new list that contains itself (no `RecursionError`).\n\nThe original is never changed.\n\n**Example**\n\n```python\na = [1]\ndata = {\"x\": a, \"y\": a}\nc = deep_clone(data)\nc[\"x\"] is c[\"y\"]   # True\nc[\"x\"] is a        # False\n```",
+  "starter": "def deep_clone(value):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfor v in (None, True, 7, 2.5, \"s\", b\"b\", \"\"):\n    assert deep_clone(v) == v and type(deep_clone(v)) is type(v)\nsrc = {\"a\": [1, 2, {\"b\": [3]}], \"t\": (1, [2]), \"s\": {1, (2, 3)}}\nc = deep_clone(src)",
+    "assert c == src and c is not src and c[\"a\"] is not src[\"a\"] and c[\"a\"][2] is not src[\"a\"][2] and c[\"a\"][2][\"b\"] is not src[\"a\"][2][\"b\"]",
+    "assert c[\"t\"] is not src[\"t\"] and c[\"t\"][1] is not src[\"t\"][1] and type(c[\"t\"]) is tuple and type(c[\"s\"]) is set and c[\"s\"] is not src[\"s\"]",
+    "c[\"a\"][2][\"b\"].append(4)\nc[\"t\"][1].append(9)\nc[\"s\"].add(99)",
+    "assert src == {\"a\": [1, 2, {\"b\": [3]}], \"t\": (1, [2]), \"s\": {1, (2, 3)}}",
+    "shared = [1]\ndata = {\"x\": shared, \"y\": shared, \"z\": [shared]}\nd = deep_clone(data)",
+    "assert d[\"x\"] is d[\"y\"] and d[\"z\"][0] is d[\"x\"] and d[\"x\"] is not shared and d[\"x\"] == [1]",
+    "d[\"x\"].append(2)",
+    "assert shared == [1] and d[\"y\"] == [1, 2]",
+    "other = [1]\ne = deep_clone([shared, other])",
+    "assert e[0] is not e[1]",
+    "loop = [1]\nloop.append(loop)\nf = deep_clone(loop)",
+    "assert f is not loop and f[0] == 1 and f[1] is f and loop[1] is loop",
+    "dl = {}\ndl[\"self\"] = dl\ndl[\"list\"] = [dl]\ng = deep_clone(dl)",
+    "assert g is not dl and g[\"self\"] is g and g[\"list\"][0] is g and dl[\"self\"] is dl",
+    "h = deep_clone((shared, shared))",
+    "assert h[0] is h[1] and h[0] is not shared",
+    "tup = (1, [2])\nz = deep_clone([tup, tup])",
+    "assert z[0] is z[1] and z[0] is not tup and z[0][1] is not tup[1]",
+    "k = deep_clone({(1, 2): [3]})",
+    "assert k == {(1, 2): [3]}",
+    "assert deep_clone([]) == [] and deep_clone({}) == {} and deep_clone(set()) == set() and deep_clone(()) == ()",
+    "class L(list):\n    pass\nclass D(dict):\n    pass\nfor bad in (object(), L(), D(), frozenset([1]), lambda: 0, 1 + 2j, [object()], {\"k\": object()}, [[L()]]):\n    assert raises(TypeError, deep_clone, bad)\nbig = [[i] for i in range(50)]",
+    "assert deep_clone(big) == big and all(x is not y for x, y in zip(deep_clone(big), big))"
+  ],
+  "hints": [
+    "Keep a dict from `id(obj)` to the new object and pass it down the recursion.",
+    "Put the new empty list in the memo **before** you copy its items.",
+    "Test the exact type with `type(value) is list`; a subclass must raise `TypeError`."
+  ],
+  "solution": "def deep_clone(value, _memo=None):\n    memo = {} if _memo is None else _memo\n    if value is None or type(value) in (bool, int, float, str, bytes):\n        return value\n    key = id(value)\n    if key in memo:\n        return memo[key]\n    if type(value) is list:\n        out = []\n        memo[key] = out\n        out.extend(deep_clone(item, memo) for item in value)\n        return out\n    if type(value) is dict:\n        out = {}\n        memo[key] = out\n        for k, v in value.items():\n            out[deep_clone(k, memo)] = deep_clone(v, memo)\n        return out\n    if type(value) is set:\n        out = set()\n        memo[key] = out\n        out.update(deep_clone(item, memo) for item in value)\n        return out\n    if type(value) is tuple:\n        out = tuple(deep_clone(item, memo) for item in value)\n        memo[key] = out\n        return out\n    raise TypeError(\"cannot clone \" + type(value).__name__)\n",
+  "explanation": "The `memo` maps `id(original)` to the copy that was already made. It does two jobs: when a reference is met a second time, the same copy is returned (sharing is kept), and when a container contains itself, the copy is **registered before its contents are filled in**, so the inner reference finds the half-built copy instead of recursing forever.\n\nThat is why `memo[key] = out` comes before the loop for lists, dicts and sets. A tuple cannot be created empty and filled later, so it is registered after; a cycle can only reach a tuple through a list or dict, and those are already in the memo. This is what `copy.deepcopy` does, written out."
+}

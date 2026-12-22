@@ -1,0 +1,66 @@
+{
+  "title": "Composite: An Org Chart That Refuses Cycles",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/10-composite/README.md",
+  "description": "Employees and managers share one interface for salary, headcount, depth and search, and a manager cannot be added under itself or under its own report.",
+  "related": [
+    {
+      "slug": "file-tree-composite",
+      "why": "The same shape with files and folders."
+    },
+    {
+      "slug": "lld-menu-composite",
+      "why": "A menu of items and submenus."
+    }
+  ],
+  "statement": "Write `Employee(name, salary)` (a leaf) and `Manager(name, salary)` (a composite). A name is a non-empty `str`, a salary an `int` of at least 0 (not `bool`); otherwise `ValueError`.\n\nBoth classes have the **same methods**, so a caller never asks which kind it has:\n\n- `total_salary()`: the node's salary plus, for a manager, everything below.\n- `headcount()`: the number of people in the subtree **including itself** (an employee has 1).\n- `depth()`: an employee has depth 1; a manager has 1 plus the largest depth among its reports (a manager with no reports has depth 1).\n- `find(name)`: the list of names on the path **from this node down to the first person called `name`** in depth-first, insertion order (this node included, so `find` of its own name is `[name]`), or `None` if nobody has that name.\n- `parent`: the manager it was added to, or `None`.\n\nManager only:\n\n- `add(person)`: `person` must be an `Employee` or `Manager` (`TypeError`). It must not already have a parent (`ValueError`), must not be the manager itself and must not be one of the manager's **ancestors** (`ValueError`, it would make a cycle). It returns the manager, so calls chain. An `Employee` has no `add`: calling it raises `AttributeError` as for any missing method.\n- `remove(person)`: detaches a direct report (its `parent` becomes `None`); `ValueError` if the person is not a direct report.\n- `reports`: a **new list** of the direct reports each time it is read.\n\n**Example**\n\n```python\nboss = Manager(\"Ann\", 100).add(Employee(\"Bo\", 50))\nboss.total_salary()    # 150\n```",
+  "starter": "class Employee:\n    ...\n\n\nclass Manager:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nsolo = Employee(\"Zed\", 40)",
+    "assert solo.total_salary() == 40 and solo.headcount() == 1 and solo.depth() == 1 and solo.parent is None",
+    "assert solo.find(\"Zed\") == [\"Zed\"] and solo.find(\"x\") is None",
+    "assert not hasattr(solo, \"add\")",
+    "ceo = Manager(\"Ann\", 100)",
+    "assert ceo.total_salary() == 100 and ceo.headcount() == 1 and ceo.depth() == 1 and ceo.reports == [] and ceo.find(\"Ann\") == [\"Ann\"]",
+    "cto, cfo = Manager(\"Cy\", 80), Manager(\"Di\", 70)\ndev1, dev2, acct = Employee(\"Eve\", 50), Employee(\"Flo\", 45), Employee(\"Gus\", 30)",
+    "assert ceo.add(cto) is ceo",
+    "ceo.add(cfo)\ncto.add(dev1).add(dev2)\ncfo.add(acct)",
+    "assert ceo.reports == [cto, cfo] and cto.reports == [dev1, dev2] and dev1.parent is cto and cto.parent is ceo and ceo.parent is None",
+    "assert ceo.total_salary() == 100 + 80 + 70 + 50 + 45 + 30 and cto.total_salary() == 175 and cfo.total_salary() == 100",
+    "assert ceo.headcount() == 6 and cto.headcount() == 3 and cfo.headcount() == 2 and dev1.headcount() == 1",
+    "assert ceo.depth() == 3 and cto.depth() == 2 and cfo.depth() == 2 and dev2.depth() == 1",
+    "assert ceo.find(\"Gus\") == [\"Ann\", \"Di\", \"Gus\"] and ceo.find(\"Flo\") == [\"Ann\", \"Cy\", \"Flo\"] and cto.find(\"Gus\") is None and ceo.find(\"Cy\") == [\"Ann\", \"Cy\"]",
+    "twin_a, twin_b = Employee(\"Twin\", 1), Employee(\"Twin\", 2)\ncfo.add(twin_a)\ncto.add(twin_b)",
+    "assert ceo.find(\"Twin\") == [\"Ann\", \"Cy\", \"Twin\"]",
+    "shown = ceo.reports\nshown.append(\"junk\")",
+    "assert len(ceo.reports) == 2",
+    "assert raises(ValueError, ceo.add, ceo) and raises(ValueError, cto.add, ceo) and raises(ValueError, dev1.parent.add, ceo)",
+    "deep = Manager(\"Deep\", 1)\ncto.add(deep)",
+    "assert raises(ValueError, deep.add, ceo) and raises(ValueError, deep.add, cto) and raises(ValueError, deep.add, deep)",
+    "assert raises(ValueError, cfo.add, dev1) and raises(ValueError, cto.add, dev1)",
+    "assert raises(TypeError, ceo.add, \"bob\") and raises(TypeError, ceo.add, None) and raises(TypeError, ceo.add, 5)",
+    "free = Manager(\"Free\", 5)\ndeep.add(free)",
+    "assert free.parent is deep",
+    "before = ceo.headcount()\ncto.remove(deep)",
+    "assert deep.parent is None and ceo.headcount() == before - 2 and deep.reports == [free]",
+    "assert raises(ValueError, cto.remove, deep) and raises(ValueError, ceo.remove, dev1) and raises(ValueError, ceo.remove, \"x\")",
+    "ceo.add(deep)",
+    "assert deep.parent is ceo and ceo.depth() == 3",
+    "moved = Manager(\"Moved\", 3)\nfree.add(moved)",
+    "assert ceo.depth() == 4 and raises(ValueError, moved.add, deep)",
+    "cfo.remove(acct)",
+    "assert acct.parent is None",
+    "cto.add(acct)",
+    "assert acct.parent is cto and cfo.total_salary() == 70 + 1",
+    "for bad in (\"\", 5, None):\n    assert raises(ValueError, Employee, bad, 1) and raises(ValueError, Manager, bad, 1), bad\nfor bad in (-1, 1.5, True, \"5\", None):\n    assert raises(ValueError, Employee, \"a\", bad) and raises(ValueError, Manager, \"a\", bad), bad",
+    "assert Employee(\"zero\", 0).total_salary() == 0"
+  ],
+  "hints": [
+    "Let `Manager` extend `Employee` so every method exists on both; the manager adds recursion over its reports.",
+    "To refuse a cycle, walk from the manager up through `parent` and compare with `is`.",
+    "`find` returns the path of names: on a match return `[self.name]`, otherwise prepend your name to a child's path."
+  ],
+  "solution": "def _check(name, salary):\n    if type(name) is not str or not name:\n        raise ValueError(\"name must be a non-empty string\")\n    if type(salary) is not int or salary < 0:\n        raise ValueError(\"salary must be an int of at least 0\")\n\n\nclass Employee:\n    def __init__(self, name, salary):\n        _check(name, salary)\n        self.name = name\n        self.salary = salary\n        self.parent = None\n\n    def total_salary(self):\n        return self.salary\n\n    def headcount(self):\n        return 1\n\n    def depth(self):\n        return 1\n\n    def find(self, name):\n        return [self.name] if self.name == name else None\n\n\nclass Manager(Employee):\n    def __init__(self, name, salary):\n        super().__init__(name, salary)\n        self._reports = []\n\n    @property\n    def reports(self):\n        return list(self._reports)\n\n    def add(self, person):\n        if not isinstance(person, Employee):\n            raise TypeError(\"only an Employee or a Manager can be added\")\n        if person.parent is not None:\n            raise ValueError(\"already has a manager\")\n        node = self\n        while node is not None:\n            if node is person:\n                raise ValueError(\"this would make a cycle\")\n            node = node.parent\n        person.parent = self\n        self._reports.append(person)\n        return self\n\n    def remove(self, person):\n        if not any(r is person for r in self._reports):\n            raise ValueError(\"not a direct report\")\n        self._reports = [r for r in self._reports if r is not person]\n        person.parent = None\n\n    def total_salary(self):\n        return self.salary + sum(r.total_salary() for r in self._reports)\n\n    def headcount(self):\n        return 1 + sum(r.headcount() for r in self._reports)\n\n    def depth(self):\n        return 1 + max((r.depth() for r in self._reports), default=0)\n\n    def find(self, name):\n        if self.name == name:\n            return [self.name]\n        for r in self._reports:\n            path = r.find(name)\n            if path is not None:\n                return [self.name] + path\n        return None\n",
+  "explanation": "The composite part is that `Manager` and `Employee` answer the same four questions, and `Manager` answers them by asking its reports the same question: `total_salary`, `headcount`, `depth` and `find` all recurse, and the base case is the leaf. The caller of `ceo.total_salary()` never checks a type.\n\nBecause a composite is a tree you build by hand, **the tree must stay a tree**. `add` therefore walks up from the manager through `parent` and refuses the person if it meets them, which covers adding itself, adding an ancestor, and (through the `parent is not None` check) adding someone who already has a boss. Without those two checks a cycle would make `total_salary` recurse until Python raised `RecursionError`."
+}

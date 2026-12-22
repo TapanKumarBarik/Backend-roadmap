@@ -782,7 +782,13 @@ Bridge is designed up front to let abstraction and implementation vary; Adapter 
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Bridge: Shapes That Draw Through Any Renderer](/practice/code/bridge-shapes-renderers/):** the shape side: validate sizes, delegate drawing, swap or scale without touching the renderer.
+- **[Bridge: One Remote for Every Device](/practice/code/bridge-remote-devices/):** a basic and an advanced remote with mute that work with any device.
+- **[Bridge: Reports and Output Formats That Vary Separately](/practice/code/bridge-report-outputs/):** two reports and two formats, every pair works.
+
+More practice on the same ideas:
 
 - **[Payment Gateway Adapters](/practice/code/lld-payment-adapters/):** compare the two-sided split with adaptation.
 - **[Stackable Text Decorators](/practice/code/lld-text-decorators/):** another way to vary behaviour.

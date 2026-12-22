@@ -751,7 +751,13 @@ Cycles (a folder containing itself) cause infinite recursion, and very deep tree
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Composite: An Org Chart That Refuses Cycles](/practice/code/composite-org-chart/):** one interface for employees and managers, and a tree that stays a tree.
+- **[Composite: An Expression Tree That Prints and Evaluates Itself](/practice/code/composite-expression-tree/):** nodes that evaluate, print with only the parentheses that are needed, and count themselves.
+- **[Composite: Folder Totals From a Flat List of Files](/practice/code/composite-folder-sizes/):** build the implied folders and their totals from a flat dict of paths.
+
+More practice on the same ideas:
 
 - **[File Tree (Composite)](/practice/code/file-tree-composite/):** one interface for files and folders.
 - **[Menu Tree (Composite)](/practice/code/lld-menu-composite/):** a menu of items and submenus.

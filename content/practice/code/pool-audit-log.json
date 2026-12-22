@@ -1,0 +1,50 @@
+{
+  "title": "Object Pool: Audit an Acquire and Release Log",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/07-object-pool/README.md",
+  "description": "Read a log of acquire and release events and report leaks, double acquires, double releases and the peak number of items out at once.",
+  "related": [
+    {
+      "slug": "gateway-contract-check",
+      "why": "Another checker that tests behaviour from the outside."
+    },
+    {
+      "slug": "lld-object-pool",
+      "why": "The pool whose log you are auditing."
+    }
+  ],
+  "statement": "Write `audit(events)`, a checker for the log of a pool. `events` is a list of `(action, item_id)` pairs, where `action` is `\"acquire\"` or `\"release\"` and `item_id` is a non-empty `str`. Anything else (an unknown action, an item that is not a 2-tuple, a bad id) raises `ValueError`.\n\nWalk the events in order, remembering which ids are **out**:\n\n- `acquire` of an id that is already out: record it in `double_acquire` (the pool handed the same item to two people) and change nothing else.\n- `acquire` of an id that is not out: it is now out.\n- `release` of an id that is out: it is no longer out.\n- `release` of an id that is not out: record it in `double_release` and change nothing else.\n\nReturn a dict with:\n\n- `\"leaked\"`: the ids still out at the end, sorted.\n- `\"double_acquire\"` and `\"double_release\"`: the offending ids **in the order they happened** (an id is listed once per offence).\n- `\"peak\"`: the largest number of ids out at one time.\n- `\"ok\"`: `True` only if all three lists are empty.\n\n**Example**\n\n```python\naudit([(\"acquire\", \"a\"), (\"release\", \"a\"), (\"release\", \"a\")])\n# {'leaked': [], 'double_acquire': [], 'double_release': ['a'], 'peak': 1, 'ok': False}\n```",
+  "starter": "def audit(events):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert audit([]) == {\"leaked\": [], \"double_acquire\": [], \"double_release\": [], \"peak\": 0, \"ok\": True}",
+    "assert audit([(\"acquire\", \"a\"), (\"release\", \"a\")]) == {\"leaked\": [], \"double_acquire\": [], \"double_release\": [], \"peak\": 1, \"ok\": True}",
+    "assert audit([(\"acquire\", \"a\"), (\"release\", \"a\"), (\"release\", \"a\")]) == {\"leaked\": [], \"double_acquire\": [], \"double_release\": [\"a\"], \"peak\": 1, \"ok\": False}",
+    "assert audit([(\"acquire\", \"a\"), (\"acquire\", \"a\")]) == {\"leaked\": [\"a\"], \"double_acquire\": [\"a\"], \"double_release\": [], \"peak\": 1, \"ok\": False}",
+    "assert audit([(\"release\", \"z\")]) == {\"leaked\": [], \"double_acquire\": [], \"double_release\": [\"z\"], \"peak\": 0, \"ok\": False}",
+    "r = audit([(\"acquire\", \"b\"), (\"acquire\", \"a\"), (\"acquire\", \"c\")])",
+    "assert r[\"leaked\"] == [\"a\", \"b\", \"c\"] and r[\"peak\"] == 3 and r[\"ok\"] is False",
+    "r = audit([(\"acquire\", \"a\"), (\"acquire\", \"b\"), (\"release\", \"a\"), (\"acquire\", \"c\"), (\"release\", \"b\"), (\"release\", \"c\"), (\"acquire\", \"d\"), (\"release\", \"d\")])",
+    "assert r == {\"leaked\": [], \"double_acquire\": [], \"double_release\": [], \"peak\": 2, \"ok\": True}",
+    "r = audit([(\"acquire\", \"a\"), (\"acquire\", \"a\"), (\"release\", \"a\"), (\"release\", \"a\")])",
+    "assert r[\"double_acquire\"] == [\"a\"] and r[\"double_release\"] == [\"a\"] and r[\"leaked\"] == [] and r[\"peak\"] == 1",
+    "r = audit([(\"release\", \"x\"), (\"acquire\", \"y\"), (\"acquire\", \"y\"), (\"release\", \"x\"), (\"acquire\", \"y\")])",
+    "assert r[\"double_release\"] == [\"x\", \"x\"] and r[\"double_acquire\"] == [\"y\", \"y\"] and r[\"leaked\"] == [\"y\"] and r[\"peak\"] == 1",
+    "r = audit([(\"acquire\", \"a\"), (\"acquire\", \"b\"), (\"acquire\", \"a\"), (\"release\", \"a\"), (\"release\", \"b\")])",
+    "assert r[\"peak\"] == 2 and r[\"double_acquire\"] == [\"a\"] and r[\"leaked\"] == []",
+    "r = audit([(\"acquire\", \"1\"), (\"acquire\", \"2\"), (\"release\", \"1\"), (\"release\", \"2\"), (\"acquire\", \"3\"), (\"acquire\", \"4\"), (\"acquire\", \"5\")])",
+    "assert r[\"peak\"] == 3 and r[\"leaked\"] == [\"3\", \"4\", \"5\"]",
+    "log = [(\"acquire\", \"a\"), (\"release\", \"a\")]\naudit(log)",
+    "assert log == [(\"acquire\", \"a\"), (\"release\", \"a\")]",
+    "assert audit(iter([(\"acquire\", \"q\")]))[\"leaked\"] == [\"q\"]",
+    "for bad in ([(\"grab\", \"a\")], [(\"Acquire\", \"a\")], [(\"acquire\", \"\")], [(\"acquire\", 5)], [(\"acquire\", None)], [(\"acquire\",)], [(\"acquire\", \"a\", 1)], [\"acquire\"], [None], [[\"acquire\", \"a\"]]):\n    assert raises(ValueError, audit, bad), bad"
+  ],
+  "hints": [
+    "Keep a set of ids that are out; the peak is the largest its size reaches.",
+    "A rule-breaking event is only recorded; it must not change the set.",
+    "Validate each event before using it: a tuple of two, a known action, a non-empty `str` id."
+  ],
+  "solution": "def audit(events):\n    out = set()\n    double_acquire = []\n    double_release = []\n    peak = 0\n    for event in events:\n        if type(event) is not tuple or len(event) != 2:\n            raise ValueError(\"an event is an (action, id) pair\")\n        action, item = event\n        if action not in (\"acquire\", \"release\"):\n            raise ValueError(\"unknown action: \" + repr(action))\n        if type(item) is not str or not item:\n            raise ValueError(\"an id is a non-empty string\")\n        if action == \"acquire\":\n            if item in out:\n                double_acquire.append(item)\n            else:\n                out.add(item)\n                peak = max(peak, len(out))\n        elif item in out:\n            out.remove(item)\n        else:\n            double_release.append(item)\n    return {\n        \"leaked\": sorted(out),\n        \"double_acquire\": double_acquire,\n        \"double_release\": double_release,\n        \"peak\": peak,\n        \"ok\": not (out or double_acquire or double_release),\n    }\n",
+  "explanation": "A pool bug is rarely visible in one call: a leak shows only at the end, a double release only if you remember what was out. A log checker keeps exactly that memory, a set of ids that are out, and turns each rule into one branch.\n\nNote what a violation does **not** change: a double acquire leaves the id out once (so a single release after it frees it), and a stray release does not push the count below zero. That keeps the later events judged on the real state, and `peak` measures the most items that were genuinely out together."
+}

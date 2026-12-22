@@ -1,0 +1,69 @@
+{
+  "title": "Bridge: One Remote for Every Device",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/09-bridge/README.md",
+  "description": "Write a basic remote and an advanced remote with mute that both work with any device that offers power and volume.",
+  "related": [
+    {
+      "slug": "lld-shipping-strategies",
+      "why": "Strategy, the close cousin of bridge."
+    },
+    {
+      "slug": "uml-choose-the-relationship",
+      "why": "The has-a link between the two sides."
+    }
+  ],
+  "statement": "A **device** is any object with: `is_on()`, `power(on)` (turn on or off), `volume()`, `set_volume(v)` and an attribute `max_volume`. Devices are written elsewhere (the tests define a TV and a radio with different limits); you write the **remote** side.\n\nWrite `Remote(device)` and `AdvancedRemote(Remote)`:\n\n- The device must have those members (else `TypeError`).\n- `Remote.toggle_power()` turns an on device off and an off device on, and returns the new state (`True` for on).\n- `Remote.volume_up(step=1)` and `volume_down(step=1)` change the volume by `step`, **clamped** to `0 .. device.max_volume`, call `device.set_volume` with the new value and return it. `step` must be an `int` of at least 1, not `bool` (`ValueError`). If the device is off, raise `RuntimeError(\"device is off\")` and change nothing.\n- `AdvancedRemote.mute()`: when not muted, remember the current volume, set the volume to 0 and return `True`; when muted, restore the remembered volume and return `False`. Off device: `RuntimeError`.\n- While muted, `volume_up` / `volume_down` first **unmute** (restore the remembered volume) and then change it as usual.\n- Turning the device off while muted first restores the remembered volume, then powers off, so the next power-on is not silent.\n\n**Example**\n\n```python\nremote = AdvancedRemote(tv)\nremote.volume_up(3)   # 3\nremote.mute()         # True; the tv is at 0\nremote.mute()         # False; the tv is back at 3\n```",
+  "starter": "class Remote:\n    ...\n\n\nclass AdvancedRemote(Remote):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Tv:\n    max_volume = 10\n    def __init__(self, on=False, volume=0):\n        self._on, self._volume, self.sets = on, volume, []\n    def is_on(self):\n        return self._on\n    def power(self, on):\n        self._on = on\n    def volume(self):\n        return self._volume\n    def set_volume(self, v):\n        self.sets.append(v)\n        self._volume = v\nclass Radio(Tv):\n    max_volume = 3\ntv = Tv()\nr = Remote(tv)",
+    "assert r.toggle_power() is True and tv.is_on() is True",
+    "assert r.toggle_power() is False and tv.is_on() is False",
+    "assert raises(RuntimeError, r.volume_up) and raises(RuntimeError, r.volume_down) and tv.sets == [] and tv.volume() == 0",
+    "try:\n    r.volume_up()\nexcept RuntimeError as error:\n    assert str(error) == \"device is off\"\nr.toggle_power()",
+    "assert r.volume_up() == 1 and r.volume_up(4) == 5 and tv.volume() == 5 and tv.sets == [1, 5]",
+    "assert r.volume_down() == 4 and r.volume_down(2) == 2",
+    "assert r.volume_up(100) == 10 and tv.volume() == 10",
+    "assert r.volume_down(100) == 0 and tv.volume() == 0",
+    "assert r.volume_down() == 0",
+    "radio = Radio(on=True)",
+    "assert Remote(radio).volume_up(2) == 2 and Remote(radio).volume_up(5) == 3 and radio.volume() == 3",
+    "for bad in (0, -1, True, 1.5, \"1\", None):\n    assert raises(ValueError, r.volume_up, bad) and raises(ValueError, r.volume_down, bad), bad",
+    "assert tv.volume() == 0",
+    "for bad in (object(), None, 5):\n    assert raises(TypeError, Remote, bad) and raises(TypeError, AdvancedRemote, bad), bad\nclass NoMax:\n    is_on = power = volume = set_volume = lambda *a: None",
+    "assert raises(TypeError, Remote, NoMax())",
+    "for missing in (\"is_on\", \"power\", \"volume\", \"set_volume\"):\n    parts = {\"is_on\": lambda self: True, \"power\": lambda self, on: None, \"volume\": lambda self: 0, \"set_volume\": lambda self, v: None, \"max_volume\": 5}\n    del parts[missing]\n    assert raises(TypeError, Remote, type(\"Partial\", (), parts)()), missing\nadv_tv = Tv(on=True)\na = AdvancedRemote(adv_tv)",
+    "assert isinstance(a, Remote)",
+    "assert a.volume_up(3) == 3",
+    "assert a.mute() is True and adv_tv.volume() == 0",
+    "assert a.mute() is False and adv_tv.volume() == 3",
+    "assert a.mute() is True and a.mute() is False and adv_tv.volume() == 3",
+    "assert a.mute() is True and a.volume_up() == 4 and adv_tv.volume() == 4",
+    "assert a.mute() is True and a.mute() is False and adv_tv.volume() == 4",
+    "assert a.mute() is True and raises(ValueError, a.volume_up, 0) and adv_tv.volume() == 0 and a.mute() is False and adv_tv.volume() == 4",
+    "assert a.mute() is True and a.volume_down(2) == 2 and adv_tv.volume() == 2",
+    "a.volume_up(100)",
+    "assert a.mute() is True and a.volume_up(100) == 10",
+    "adv_tv.set_volume(0)",
+    "assert a.mute() is True and a.mute() is False and adv_tv.volume() == 0",
+    "a.volume_up(6)",
+    "assert a.mute() is True",
+    "assert a.toggle_power() is False and adv_tv.volume() == 6 and adv_tv.is_on() is False",
+    "assert raises(RuntimeError, a.mute) and raises(RuntimeError, a.volume_up)",
+    "assert a.toggle_power() is True and adv_tv.volume() == 6",
+    "assert a.mute() is True and a.mute() is False and adv_tv.volume() == 6",
+    "assert a.toggle_power() is False and a.toggle_power() is True and adv_tv.volume() == 6",
+    "other = Radio(on=True)\nb = AdvancedRemote(other)\nb.volume_up(2)",
+    "assert b.mute() is True and b.mute() is False and other.volume() == 2 and adv_tv.volume() == 6",
+    "old = Remote(Tv(on=True))",
+    "assert old.volume_up(2) == 2 and not hasattr(old, \"mute\")"
+  ],
+  "hints": [
+    "Keep the device in one attribute and call only its five members.",
+    "`max(0, min(device.max_volume, current + delta))` clamps both ends in one line.",
+    "In `AdvancedRemote`, remember the volume in `self._saved`; `None` means not muted."
+  ],
+  "solution": "class Remote:\n    def __init__(self, device):\n        for name in (\"is_on\", \"power\", \"volume\", \"set_volume\"):\n            if not callable(getattr(device, name, None)):\n                raise TypeError(\"a device needs \" + name)\n        if not hasattr(device, \"max_volume\"):\n            raise TypeError(\"a device needs max_volume\")\n        self._device = device\n\n    def toggle_power(self):\n        on = not self._device.is_on()\n        self._device.power(on)\n        return on\n\n    def _change(self, delta):\n        if not self._device.is_on():\n            raise RuntimeError(\"device is off\")\n        volume = max(0, min(self._device.max_volume, self._device.volume() + delta))\n        self._device.set_volume(volume)\n        return volume\n\n    @staticmethod\n    def _step(step):\n        if type(step) is not int or step < 1:\n            raise ValueError(\"step must be an int of at least 1\")\n        return step\n\n    def volume_up(self, step=1):\n        return self._change(self._step(step))\n\n    def volume_down(self, step=1):\n        return self._change(-self._step(step))\n\n\nclass AdvancedRemote(Remote):\n    def __init__(self, device):\n        super().__init__(device)\n        self._saved = None\n\n    def _unmute(self):\n        if self._saved is not None:\n            self._device.set_volume(self._saved)\n            self._saved = None\n\n    def mute(self):\n        if not self._device.is_on():\n            raise RuntimeError(\"device is off\")\n        if self._saved is None:\n            self._saved = self._device.volume()\n            self._device.set_volume(0)\n            return True\n        self._unmute()\n        return False\n\n    def volume_up(self, step=1):\n        self._step(step)\n        self._unmute()\n        return super().volume_up(step)\n\n    def volume_down(self, step=1):\n        self._step(step)\n        self._unmute()\n        return super().volume_down(step)\n\n    def toggle_power(self):\n        if self._device.is_on():\n            self._unmute()\n        return super().toggle_power()\n",
+  "explanation": "Here the two hierarchies are **remotes** (basic, advanced) and **devices** (TV, radio, anything with those five members). `AdvancedRemote` adds behaviour on the abstraction side without a `MuteTvRemote` and a `MuteRadioRemote`; a new device needs no new remote. The only thing the remotes know about a device is its small interface, including the limit `max_volume`, which is why the radio clamps at 3 and the TV at 10 with the same code.\n\nThe muted state lives in the **remote**, not the device: the device only knows its volume. That is a design choice to notice, since two remotes for one device would not see each other's mute. The order in `volume_up` matters too: check the step first, then unmute, then change, so a bad step leaves the mute alone."
+}

@@ -1,0 +1,53 @@
+{
+  "title": "Facade: One load() Over Parsing, Validation and Defaults",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/12-facade/README.md",
+  "description": "Hide a key = value parser, type checks, defaults and required keys behind one load call that reports the first problem with its line number.",
+  "related": [
+    {
+      "slug": "lld-config-builder",
+      "why": "Another way to build a validated configuration."
+    },
+    {
+      "slug": "smell-report",
+      "why": "Spot a facade that turns into a god class."
+    }
+  ],
+  "statement": "Write `SettingsFacade(schema)`. `schema` is a dict from a key to a tuple: `(type,)` for a **required** key, or `(type, default)` for an optional one, where `type` is `str`, `int` or `bool` and the default has exactly that type (`bool` is not an `int` here). A key is a non-empty `str` without spaces or `=`. A bad schema raises `ValueError`.\n\n`load(text)` (`text` must be a `str`, else `TypeError`) parses a settings file and returns a **new dict** with every schema key:\n\n- Lines are stripped. Blank lines and lines starting with `#` are ignored.\n- Every other line is `key = value`: split at the **first** `=`, strip both sides. A line with no `=` raises `ValueError(\"line N: expected key = value\")` (`N` counts from 1, including ignored lines).\n- A key that is not in the schema raises `ValueError(\"line N: unknown key K\")`; a key that appears twice raises `ValueError(\"line N: duplicate key K\")`.\n- Values: for `str` the text as it is (it may be empty); for `int` an optional `-` followed by digits only, else `ValueError(\"line N: K must be an int\")`; for `bool` exactly `true` or `false`, else `ValueError(\"line N: K must be true or false\")`.\n- Lines are checked in order, and the **first** problem is the one reported.\n- After all lines, required keys that were not given raise `ValueError(\"missing: a, b\")` (sorted). Optional keys that were not given get their default.\n\n**Example**\n\n```python\nSettingsFacade({\"port\": (int, 80), \"name\": (str,)}).load(\"name = web\\n# comment\\nport = 8080\")\n# {'port': 8080, 'name': 'web'}\n```",
+  "starter": "class SettingsFacade:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef message(call, *args):\n    try:\n        call(*args)\n    except ValueError as error:\n        return str(error)\n    return None\nschema = {\"name\": (str,), \"port\": (int, 80), \"debug\": (bool, False), \"motto\": (str, \"hi\"), \"limit\": (int,)}\nf = SettingsFacade(schema)\nr = f.load(\"name = web\\nlimit = 5\")",
+    "assert r == {\"name\": \"web\", \"port\": 80, \"debug\": False, \"motto\": \"hi\", \"limit\": 5}",
+    "assert f.load(\"name=web\\nlimit=-12\\nport = 8080\\ndebug = true\\nmotto =\") == {\"name\": \"web\", \"port\": 8080, \"debug\": True, \"motto\": \"\", \"limit\": -12}",
+    "assert f.load(\"\\n# a comment\\n   \\n  name   =   web  \\n#limit = 9\\n limit = 0\\n\") == {\"name\": \"web\", \"port\": 80, \"debug\": False, \"motto\": \"hi\", \"limit\": 0}",
+    "assert f.load(\"name = a = b\\nlimit = 1\")[\"name\"] == \"a = b\" and f.load(\"name = x # not a comment\\nlimit = 1\")[\"name\"] == \"x # not a comment\"",
+    "assert f.load(\"name = web\\nlimit = 007\\nport = -0\")[\"limit\"] == 7",
+    "first, second = f.load(\"name = a\\nlimit = 1\"), f.load(\"name = a\\nlimit = 1\")\nfirst[\"name\"] = \"changed\"",
+    "assert second[\"name\"] == \"a\" and f.load(\"name = a\\nlimit = 1\")[\"name\"] == \"a\"",
+    "assert message(f.load, \"name = web\\nlimit = 1\\nbogus = 3\") == \"line 3: unknown key bogus\"",
+    "assert message(f.load, \"name = web\\nname = again\\nlimit = 1\") == \"line 2: duplicate key name\"",
+    "assert message(f.load, \"# top\\n\\nname web\") == \"line 3: expected key = value\"",
+    "assert message(f.load, \"name = web\\nlimit = five\") == \"line 2: limit must be an int\"",
+    "for bad_int in (\"1.5\", \"\", \"+5\", \"--5\", \"5 5\", \"0x10\", \"-\", \"1e3\", \"\\u0663\", \" \"):\n    assert message(f.load, \"name = web\\nlimit = \" + bad_int) == \"line 2: limit must be an int\", bad_int\nfor bad_bool in (\"True\", \"TRUE\", \"yes\", \"1\", \"\", \"no\"):\n    assert message(f.load, \"name = web\\nlimit = 1\\ndebug = \" + bad_bool) == \"line 3: debug must be true or false\", bad_bool",
+    "assert f.load(\"name = web\\nlimit = 1\\ndebug = false\")[\"debug\"] is False",
+    "assert message(f.load, \"limit = 1\") == \"missing: name\" and message(f.load, \"\") == \"missing: limit, name\" and message(f.load, \"# only\\n\\n\") == \"missing: limit, name\"",
+    "assert message(f.load, \"bogus = 1\\nlimit = x\") == \"line 1: unknown key bogus\"",
+    "assert message(f.load, \"limit = x\\nbogus = 1\") == \"line 1: limit must be an int\"",
+    "assert message(f.load, \"name = a\\nname = b\\nbogus = 1\") == \"line 2: duplicate key name\"",
+    "assert message(f.load, \"port = x\\nname = n\") == \"line 1: port must be an int\"",
+    "assert message(f.load, \"name = a\\r\\nlimit = 3\\r\\n\") is None and f.load(\"name = a\\r\\nlimit = 3\\r\\n\")[\"limit\"] == 3",
+    "only_optional = SettingsFacade({\"a\": (int, 1), \"b\": (bool, True)})",
+    "assert only_optional.load(\"\") == {\"a\": 1, \"b\": True} and only_optional.load(\"b = false\") == {\"a\": 1, \"b\": False}",
+    "assert SettingsFacade({}).load(\"\") == {} and message(SettingsFacade({}).load, \"x = 1\") == \"line 1: unknown key x\"",
+    "for bad in (None, 5, b\"name = x\", [\"name = x\"]):\n    assert raises(TypeError, f.load, bad), bad\nfor bad_schema in ([], None, {\"a\": int}, {\"a\": ()}, {\"a\": (float,)}, {\"a\": (list,)}, {\"a\": (int, \"1\")}, {\"a\": (int, True)}, {\"a\": (bool, 1)}, {\"a\": (str, 5)}, {\"a\": (int, 1, 2)}, {\"a\": (5,)},\n                   {\"\": (int,)}, {\"a b\": (int,)}, {\"a=b\": (int,)}, {5: (int,)}, {\"a\": [int]}):\n    assert raises(ValueError, SettingsFacade, bad_schema), bad_schema\nmine = {\"k\": (int, 1)}\ng = SettingsFacade(mine)\nmine[\"k\"] = (str,)\nmine[\"j\"] = (int,)",
+    "assert g.load(\"\") == {\"k\": 1}"
+  ],
+  "hints": [
+    "`line.split(\"=\", 1)` splits only at the first `=`.",
+    "For `int`, check the characters yourself: an optional leading `-`, then only `0123456789`.",
+    "Report problems while you read the lines; check for missing required keys only after the last line."
+  ],
+  "solution": "_TYPES = (str, int, bool)\n\n\nclass SettingsFacade:\n    def __init__(self, schema):\n        if type(schema) is not dict:\n            raise ValueError(\"schema must be a dict\")\n        self._schema = {}\n        for key, spec in schema.items():\n            if type(key) is not str or not key or \"=\" in key or any(ch.isspace() for ch in key):\n                raise ValueError(\"bad key: \" + repr(key))\n            if type(spec) is not tuple or len(spec) not in (1, 2) or spec[0] not in _TYPES:\n                raise ValueError(\"bad spec for \" + key)\n            if len(spec) == 2 and type(spec[1]) is not spec[0]:\n                raise ValueError(\"the default of \" + key + \" must be a \" + spec[0].__name__)\n            self._schema[key] = spec\n\n    def load(self, text):\n        if type(text) is not str:\n            raise TypeError(\"text must be a string\")\n        found = {}\n        for number, raw in enumerate(text.splitlines(), 1):\n            line = raw.strip()\n            if not line or line.startswith(\"#\"):\n                continue\n            if \"=\" not in line:\n                raise ValueError(\"line \" + str(number) + \": expected key = value\")\n            key, value = (part.strip() for part in line.split(\"=\", 1))\n            if key not in self._schema:\n                raise ValueError(\"line \" + str(number) + \": unknown key \" + key)\n            if key in found:\n                raise ValueError(\"line \" + str(number) + \": duplicate key \" + key)\n            found[key] = self._convert(number, key, value)\n        missing = sorted(k for k, spec in self._schema.items() if len(spec) == 1 and k not in found)\n        if missing:\n            raise ValueError(\"missing: \" + \", \".join(missing))\n        return {k: found[k] if k in found else spec[1] for k, spec in self._schema.items()}\n\n    def _convert(self, number, key, value):\n        kind = self._schema[key][0]\n        where = \"line \" + str(number) + \": \" + key\n        if kind is str:\n            return value\n        if kind is int:\n            digits = value[1:] if value.startswith(\"-\") else value\n            if not digits or not all(ch in \"0123456789\" for ch in digits):\n                raise ValueError(where + \" must be an int\")\n            return int(value)\n        if value not in (\"true\", \"false\"):\n            raise ValueError(where + \" must be true or false\")\n        return value == \"true\"\n",
+  "explanation": "`load` is the one call a program needs, and behind it sit four separate jobs: **parsing** (strip, skip comments, split on the first `=`), **validation** (known key, no duplicate, the right type), **conversion** (text to `int` or `bool`) and **defaults and required keys**. The caller sees none of the seams, and a bad file gives one message with a line number.\n\nThe tests pin the places where such a loader usually drifts. The `=` is split **once**, so a value may contain `=`; `#` only starts a comment at the start of a line; `int` accepts only `-` and the digits `0-9` (`str.isdigit` would accept `\"\\u0663\"`, and `int()` itself accepts `\"+5\"` and `\" 5\"`); and errors are reported in line order, so the first bad line wins even when a later line is also wrong and even when a required key is also missing."
+}

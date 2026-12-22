@@ -1,0 +1,49 @@
+{
+  "title": "Composite: Folder Totals From a Flat List of Files",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/10-composite/README.md",
+  "description": "Given a flat dict of file paths and sizes, build the implied folders and return the total size of every folder including the root.",
+  "related": [
+    {
+      "slug": "lld-in-memory-file-system",
+      "why": "A fuller tree with paths."
+    },
+    {
+      "slug": "file-tree-composite",
+      "why": "The same totals with real node classes."
+    }
+  ],
+  "statement": "Write `folder_sizes(files)`. `files` is a dict from a file path to its size in bytes. A path is made of segments joined by `\"/\"` (`\"docs/a.txt\"`); sizes are `int`s of at least 0, not `bool`.\n\nReturn a dict that has one entry for **every folder** that is implied by the paths, with the total size of all files below it (at any depth). The root folder is the key `\"/\"`; the other folders are written like `\"docs\"` and `\"docs/img\"`, without a leading or trailing slash. Files are **not** keys. The keys are in **sorted order** (`list(result)` equals `sorted(result)`).\n\nRaise `ValueError` for: a path that is not a non-empty `str`, a path with an empty segment (a leading, trailing or doubled `/`), a segment that is `\".\"` or `\"..\"`, a size that is not a valid size, and a path that is **both a file and a folder** (for example `\"a\"` and `\"a/b\"` together). `files` must be a `dict`, else `TypeError`. The input is not changed.\n\n**Example**\n\n```python\nfolder_sizes({\"a/b/c.txt\": 5, \"a/d.txt\": 3, \"e.txt\": 1})\n# {'/': 9, 'a': 8, 'a/b': 5}\n```",
+  "starter": "def folder_sizes(files):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert folder_sizes({}) == {\"/\": 0}",
+    "assert folder_sizes({\"e.txt\": 1}) == {\"/\": 1}",
+    "assert folder_sizes({\"a/b/c.txt\": 5, \"a/d.txt\": 3, \"e.txt\": 1}) == {\"/\": 9, \"a\": 8, \"a/b\": 5}",
+    "assert folder_sizes({\"docs/a.txt\": 10, \"docs/img/p.png\": 200, \"docs/img/q.png\": 300, \"src/main.py\": 40, \"src/lib/x.py\": 7}) == {\"/\": 557, \"docs\": 510, \"docs/img\": 500, \"src\": 47, \"src/lib\": 7}",
+    "assert folder_sizes({\"x/y/z/w.txt\": 4}) == {\"/\": 4, \"x\": 4, \"x/y\": 4, \"x/y/z\": 4}",
+    "assert folder_sizes({\"a/f\": 0, \"b/g\": 0}) == {\"/\": 0, \"a\": 0, \"b\": 0}",
+    "r = folder_sizes({\"b/z\": 1, \"a/y\": 2, \"a/b/x\": 3, \"c\": 4})",
+    "assert list(r) == sorted(r) == [\"/\", \"a\", \"a/b\", \"b\"] and r == {\"/\": 10, \"a\": 5, \"a/b\": 3, \"b\": 1}",
+    "assert folder_sizes({\"a/b\": 1, \"a/c\": 2, \"ab/c\": 4}) == {\"/\": 7, \"a\": 3, \"ab\": 4}",
+    "assert folder_sizes({\"a.txt\": 1, \"a/b.txt\": 2}) == {\"/\": 3, \"a\": 2}",
+    "src = {\"d/f\": 1, \"d/e/g\": 2}\nbefore = dict(src)\nfolder_sizes(src)",
+    "assert src == before",
+    "assert folder_sizes({\"a b/c d.txt\": 2}) == {\"/\": 2, \"a b\": 2}",
+    "assert folder_sizes({\"d/f.txt\": 1, \"d/f.txt.bak\": 2}) == {\"/\": 3, \"d\": 3}",
+    "assert folder_sizes({\"d/e\": 1, \"d/e2/f\": 2}) == {\"/\": 3, \"d\": 3, \"d/e2\": 2}",
+    "assert raises(ValueError, folder_sizes, {\"a\": 1, \"a/b\": 2}) and raises(ValueError, folder_sizes, {\"a/b\": 1, \"a\": 2})",
+    "assert raises(ValueError, folder_sizes, {\"a/b/c\": 1, \"a/b\": 2}) and raises(ValueError, folder_sizes, {\"a/b\": 1, \"a/b/c/d\": 2})",
+    "for bad in (\"\", \"/\", \"/a\", \"a/\", \"a//b\", \"//\", \"./a\", \"a/./b\", \"../a\", \"a/..\", \"a/../b\", \".\", \"..\"):\n    assert raises(ValueError, folder_sizes, {bad: 1}), bad\nfor bad in (5, None, b\"a\", (\"a\",)):\n    assert raises(ValueError, folder_sizes, {bad: 1}), bad\nfor bad in (-1, 1.5, True, \"5\", None):\n    assert raises(ValueError, folder_sizes, {\"a/b\": bad}), bad\nfor bad in ([], [(\"a\", 1)], None, \"a\", 5):\n    assert raises(TypeError, folder_sizes, bad), bad",
+    "assert folder_sizes({\"ok\": 1, \"a/b\": 2}) == {\"/\": 3, \"a\": 2} and raises(ValueError, folder_sizes, {\"ok\": 1, \"bad//x\": 2})",
+    "assert folder_sizes({\"a..b/c\": 1, \"...\": 2}) == {\"/\": 3, \"a..b\": 1}"
+  ],
+  "hints": [
+    "For `\"a/b/c.txt\"` the folders are `\"a\"` and `\"a/b\"`: the joined prefixes of the segments except the last.",
+    "Collect all file paths and all implied folders first; if the two sets share a name, raise.",
+    "Return `{key: totals[key] for key in sorted(totals)}` so the order is stable."
+  ],
+  "solution": "def folder_sizes(files):\n    if type(files) is not dict:\n        raise TypeError(\"files must be a dict\")\n    totals = {\"/\": 0}\n    folders = set()\n    leaves = set()\n    for path, size in files.items():\n        if type(path) is not str or not path:\n            raise ValueError(\"a path is a non-empty string\")\n        if type(size) is not int or size < 0:\n            raise ValueError(\"a size is an int of at least 0\")\n        parts = path.split(\"/\")\n        for part in parts:\n            if part in (\"\", \".\", \"..\"):\n                raise ValueError(\"bad segment in \" + path)\n        leaves.add(path)\n        for i in range(1, len(parts)):\n            folders.add(\"/\".join(parts[:i]))\n    clash = leaves & folders\n    if clash:\n        raise ValueError(\"both a file and a folder: \" + min(clash))\n    for folder in folders:\n        totals[folder] = 0\n    for path, size in files.items():\n        parts = path.split(\"/\")\n        totals[\"/\"] += size\n        for i in range(1, len(parts)):\n            totals[\"/\".join(parts[:i])] += size\n    return {key: totals[key] for key in sorted(totals)}\n",
+  "explanation": "The input is flat, but the answer is about a **tree** nobody built: each path adds its size to every folder on the way down, which is exactly \"a folder's total is the sum of what is below it\" without creating node classes. Walking the prefixes of each path (`parts[:1]`, `parts[:2]`, ...) is the composite recursion turned into a loop.\n\nThe validation is the real exercise. A name cannot be a file and a folder at the same time, so the set of file paths and the set of implied folders must not overlap; segments such as `\"\"`, `\".\"` and `\"..\"` are rejected because they would give two spellings of one folder. Everything is checked **before** any total is built, so a bad path late in the dict cannot leave a half-result."
+}

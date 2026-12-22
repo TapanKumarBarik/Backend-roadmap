@@ -1,0 +1,57 @@
+{
+  "title": "Composite: An Expression Tree That Prints and Evaluates Itself",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/10-composite/README.md",
+  "description": "Build Num, Var, Add, Mul and Neg nodes that share evaluate(), str() with only the parentheses that are needed, and variables().",
+  "related": [
+    {
+      "slug": "file-tree-composite",
+      "why": "The same recursion over files and folders."
+    },
+    {
+      "slug": "lld-tree-iterator",
+      "why": "Walking a tree without recursion in the caller."
+    }
+  ],
+  "statement": "Write five node classes with the same interface: `Num(value)`, `Var(name)`, `Add(*terms)`, `Mul(*factors)` and `Neg(operand)`.\n\n- `Num(value)`: an `int` or `float` (not `bool`), else `ValueError`. `Var(name)`: a non-empty `str` that is an identifier (`str.isidentifier()`), else `ValueError`.\n- `Add` and `Mul` take **at least two** operands, every one a node, else `ValueError`. `Neg` takes one node. A non-node operand raises `TypeError`.\n- `evaluate(env=None)`: `Num` gives its value; `Var` gives `env[name]` and raises `ValueError(\"unbound: <name>\")` when it is missing (`env` may be `None`); `Add` sums, `Mul` multiplies, `Neg` negates.\n- `str(node)`: `Num` is `str(value)`; `Var` is its name; `Add` joins its operands with `\" + \"`; `Mul` joins with `\" * \"`, but wraps an operand **that is an `Add`** in parentheses; `Neg` is `\"-\"` followed by its operand, wrapped in parentheses when the operand is an `Add` or a `Mul`. Nothing else is parenthesised.\n- `variables()`: the sorted list of distinct variable names used in the tree.\n- `size()`: the number of nodes in the tree, itself included.\n\n**Example**\n\n```python\ne = Mul(Add(Num(1), Var(\"x\")), Num(3))\nstr(e)                   # '(1 + x) * 3'\ne.evaluate({\"x\": 2})     # 9\n```",
+  "starter": "class Num:\n    ...\n\n\nclass Var:\n    ...\n\n\nclass Add:\n    ...\n\n\nclass Mul:\n    ...\n\n\nclass Neg:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nn, x, y = Num(3), Var(\"x\"), Var(\"y\")",
+    "assert n.evaluate() == 3 and str(n) == \"3\" and n.variables() == [] and n.size() == 1",
+    "assert str(Num(2.5)) == \"2.5\" and str(Num(-4)) == \"-4\" and Num(2.5).evaluate({\"x\": 1}) == 2.5",
+    "assert x.evaluate({\"x\": 7}) == 7 and x.evaluate({\"x\": 7, \"y\": 1}) == 7 and str(x) == \"x\" and x.variables() == [\"x\"] and x.size() == 1",
+    "for env in (None, {}, {\"y\": 1}):\n    try:\n        x.evaluate(env)\n        raise AssertionError(\"no error\")\n    except ValueError as error:\n        assert str(error) == \"unbound: x\", str(error)\ne = Mul(Add(Num(1), Var(\"x\")), Num(3))",
+    "assert str(e) == \"(1 + x) * 3\" and e.evaluate({\"x\": 2}) == 9 and e.variables() == [\"x\"] and e.size() == 5",
+    "assert str(Add(Num(1), Mul(Num(2), Var(\"x\")))) == \"1 + 2 * x\" and Add(Num(1), Mul(Num(2), Var(\"x\"))).evaluate({\"x\": 5}) == 11",
+    "assert str(Add(Num(1), Num(2), Num(3))) == \"1 + 2 + 3\" and Add(Num(1), Num(2), Num(3)).evaluate() == 6",
+    "assert str(Mul(Num(2), Num(3), Num(4))) == \"2 * 3 * 4\" and Mul(Num(2), Num(3), Num(4)).evaluate() == 24",
+    "assert str(Add(Add(Num(1), Num(2)), Num(3))) == \"1 + 2 + 3\"",
+    "assert str(Mul(Add(Num(1), Num(2)), Add(Num(3), Num(4)))) == \"(1 + 2) * (3 + 4)\"",
+    "assert str(Mul(Mul(Num(1), Num(2)), Num(3))) == \"1 * 2 * 3\"",
+    "assert str(Mul(Num(2), Neg(Var(\"x\")))) == \"2 * -x\" and Mul(Num(2), Neg(Var(\"x\"))).evaluate({\"x\": 5}) == -10",
+    "assert str(Neg(Num(3))) == \"-3\" and Neg(Num(3)).evaluate() == -3 and str(Neg(Var(\"x\"))) == \"-x\"",
+    "assert str(Neg(Add(Num(1), Num(2)))) == \"-(1 + 2)\" and Neg(Add(Num(1), Num(2))).evaluate() == -3",
+    "assert str(Neg(Mul(Num(2), Var(\"x\")))) == \"-(2 * x)\" and Neg(Mul(Num(2), Var(\"x\"))).evaluate({\"x\": 4}) == -8",
+    "assert str(Neg(Neg(Var(\"x\")))) == \"--x\" and Neg(Neg(Num(2))).evaluate() == 2",
+    "assert str(Add(Neg(Var(\"x\")), Num(1))) == \"-x + 1\"",
+    "assert str(Add(Num(-1), Var(\"x\"))) == \"-1 + x\"",
+    "big = Add(Mul(Var(\"b\"), Var(\"b\")), Neg(Mul(Num(4), Mul(Var(\"a\"), Var(\"c\")))))",
+    "assert str(big) == \"b * b + -(4 * a * c)\" and big.evaluate({\"a\": 1, \"b\": 5, \"c\": 2}) == 17 and big.variables() == [\"a\", \"b\", \"c\"] and big.size() == 10",
+    "assert Add(Var(\"z\"), Var(\"a\"), Var(\"z\")).variables() == [\"a\", \"z\"]",
+    "assert Mul(Var(\"x\"), Var(\"x\")).size() == 3 and Neg(Num(1)).size() == 2 and Add(Num(1), Num(2), Num(3)).size() == 4",
+    "assert Add(Num(0.5), Num(0.25)).evaluate() == 0.75",
+    "tree = Add(Var(\"x\"), Num(1))\ntree.evaluate({\"x\": 1})",
+    "assert tree.evaluate({\"x\": 10}) == 11 and str(tree) == \"x + 1\"",
+    "for bad in (True, \"3\", None, [1], 1 + 2j):\n    assert raises(ValueError, Num, bad), bad\nfor bad in (\"\", \"1x\", \"a b\", \"x-y\", 5, None):\n    assert raises(ValueError, Var, bad), bad",
+    "assert raises(ValueError, Add, Num(1)) and raises(ValueError, Add) and raises(ValueError, Mul, Num(1)) and raises(ValueError, Mul)",
+    "assert raises(TypeError, Add, Num(1), 2) and raises(TypeError, Mul, \"a\", Num(1)) and raises(TypeError, Neg, 5) and raises(TypeError, Neg, None) and raises(TypeError, Add, Num(1), None)"
+  ],
+  "hints": [
+    "Give the base class `variables` (sorted) and `size`, and let each node report its own names and size.",
+    "Only `Mul` needs to look at its operand's type, to wrap an `Add` in parentheses.",
+    "`type(value) in (int, float)` keeps `bool` out."
+  ],
+  "solution": "class _Node:\n    def variables(self):\n        return sorted(self._names())\n\n    def _names(self):\n        return set()\n\n    def size(self):\n        return 1\n\n\ndef _need_nodes(operands):\n    for operand in operands:\n        if not isinstance(operand, _Node):\n            raise TypeError(\"an operand must be a node\")\n\n\nclass Num(_Node):\n    def __init__(self, value):\n        if type(value) not in (int, float):\n            raise ValueError(\"a number must be an int or a float\")\n        self.value = value\n\n    def evaluate(self, env=None):\n        return self.value\n\n    def __str__(self):\n        return str(self.value)\n\n\nclass Var(_Node):\n    def __init__(self, name):\n        if type(name) is not str or not name.isidentifier():\n            raise ValueError(\"a variable name must be an identifier\")\n        self.name = name\n\n    def evaluate(self, env=None):\n        if not env or self.name not in env:\n            raise ValueError(\"unbound: \" + self.name)\n        return env[self.name]\n\n    def _names(self):\n        return {self.name}\n\n    def __str__(self):\n        return self.name\n\n\nclass _Many(_Node):\n    def __init__(self, *operands):\n        if len(operands) < 2:\n            raise ValueError(\"at least two operands are needed\")\n        _need_nodes(operands)\n        self.operands = operands\n\n    def _names(self):\n        return set().union(*(o._names() for o in self.operands))\n\n    def size(self):\n        return 1 + sum(o.size() for o in self.operands)\n\n\nclass Add(_Many):\n    def evaluate(self, env=None):\n        return sum(o.evaluate(env) for o in self.operands)\n\n    def __str__(self):\n        return \" + \".join(str(o) for o in self.operands)\n\n\nclass Mul(_Many):\n    def evaluate(self, env=None):\n        result = 1\n        for o in self.operands:\n            result *= o.evaluate(env)\n        return result\n\n    def __str__(self):\n        return \" * \".join(\"(\" + str(o) + \")\" if isinstance(o, Add) else str(o) for o in self.operands)\n\n\nclass Neg(_Node):\n    def __init__(self, operand):\n        _need_nodes([operand])\n        self.operand = operand\n\n    def evaluate(self, env=None):\n        return -self.operand.evaluate(env)\n\n    def _names(self):\n        return self.operand._names()\n\n    def size(self):\n        return 1 + self.operand.size()\n\n    def __str__(self):\n        text = str(self.operand)\n        return \"-(\" + text + \")\" if isinstance(self.operand, (Add, Mul)) else \"-\" + text\n",
+  "explanation": "Every node answers `evaluate`, `str`, `variables` and `size`, and every composite answers by asking its children: the tree is walked by the nodes themselves, there is no `isinstance` ladder in a visitor function. `size` is the cleanest picture of it: a leaf is `1`, a composite is `1` plus the sum over its operands.\n\nThe printing rules are the interesting part, because **parentheses carry meaning**. `1 + 2 * x` needs none (multiplication binds tighter), but `(1 + x) * 3` does, so only `Mul` wraps an `Add` operand, and only `Neg` wraps an `Add` or a `Mul`. Adding parentheses everywhere would be simpler and also wrong in the sense of the tests: they pin down that nothing else is wrapped. The check `not env or ...` treats `None` and `{}` the same way: a variable with nothing to look in is unbound."
+}

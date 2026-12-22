@@ -1,0 +1,72 @@
+{
+  "title": "Decorator: A Rate Limit as a Function Decorator",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/11-decorator/README.md",
+  "description": "Write a decorator factory that allows at most N calls in a sliding window, with an injected clock, kept function metadata and a reset.",
+  "related": [
+    {
+      "slug": "retry-logging-decorators",
+      "why": "More function decorators that add behaviour around a call."
+    },
+    {
+      "slug": "python-decorators-and-closures",
+      "why": "Closures behind a decorator."
+    }
+  ],
+  "statement": "Write `RateLimitExceeded` (a subclass of `RuntimeError`) and the decorator factory `rate_limited(max_calls, per_seconds, clock)`.\n\n- `max_calls` is an `int` of at least 1 (not `bool`), `per_seconds` an `int` or `float` greater than 0 (not `bool`), both else `ValueError`; `clock` must be callable, else `TypeError`. These are checked when `rate_limited(...)` is called, not on the first call.\n- `@rate_limited(2, 10, clock)` wraps a function. A call at time `t = clock()` is **allowed** if fewer than `max_calls` allowed calls happened in the window **after `t - per_seconds`** (a call made exactly `per_seconds` ago no longer counts). An allowed call is recorded and the function is called; its result is returned. A call that is not allowed raises `RateLimitExceeded` **without calling the function** and is not recorded.\n- Call the clock **once** per call of the wrapper.\n- If the wrapped function raises, the call still counts (it was allowed) and the exception propagates.\n- The wrapper keeps the function's `__name__` and `__doc__`, and passes every argument through.\n- `wrapper.reset()` forgets all recorded calls.\n\n**Example**\n\n```python\n@rate_limited(2, 10, clock)\ndef ping(): ...\n# calls at t=0 and t=5 are allowed, a call at t=9 is refused, a call at t=10 is allowed again\n```",
+  "starter": "class RateLimitExceeded(RuntimeError):\n    pass\n\n\ndef rate_limited(max_calls, per_seconds, clock):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Clock:\n    def __init__(self):\n        self.now = 0.0\n        self.reads = 0\n    def __call__(self):\n        self.reads += 1\n        return self.now",
+    "assert issubclass(RateLimitExceeded, RuntimeError)",
+    "clock = Clock()\nseen = []\n@rate_limited(2, 10, clock)\ndef ping(label=\"x\", *, times=1):\n    \"\"\"Say hi.\"\"\"\n    seen.append((label, times))\n    return label * times",
+    "assert ping.__name__ == \"ping\" and ping.__doc__ == \"Say hi.\"",
+    "assert ping() == \"x\" and ping(\"ab\", times=2) == \"abab\" and seen == [(\"x\", 1), (\"ab\", 2)]",
+    "clock.now = 5",
+    "assert raises(RateLimitExceeded, ping) and len(seen) == 2",
+    "clock.now = 9.99",
+    "assert raises(RateLimitExceeded, ping) and len(seen) == 2",
+    "clock.now = 10",
+    "assert ping(\"c\") == \"c\" and len(seen) == 3",
+    "clock.now = 10.5",
+    "assert ping(\"d\") == \"d\" and len(seen) == 4",
+    "clock.now = 11",
+    "assert raises(RateLimitExceeded, ping) and len(seen) == 4",
+    "clock.now = 20",
+    "assert ping(\"e\") == \"e\"",
+    "clock.now = 20.5",
+    "assert ping(\"f\") == \"f\" and len(seen) == 6",
+    "assert raises(RateLimitExceeded, ping) and len(seen) == 6",
+    "ping.reset()",
+    "assert ping(\"g\") == \"g\" and ping(\"h\") == \"h\" and raises(RateLimitExceeded, ping)",
+    "clock2 = Clock()\nreads_before = clock2.reads\n@rate_limited(1, 1, clock2)\ndef one():\n    return 1",
+    "assert clock2.reads == reads_before == 0",
+    "one()",
+    "assert clock2.reads == 1",
+    "raises(RateLimitExceeded, one)",
+    "assert clock2.reads == 2",
+    "clock2.now = 1",
+    "assert one() == 1 and clock2.reads == 3",
+    "class Boom(Exception):\n    pass\nclock3 = Clock()\n@rate_limited(2, 100, clock3)\ndef risky(fail):\n    if fail:\n        raise Boom()\n    return \"ok\"",
+    "assert raises(Boom, risky, True) and raises(Boom, risky, True) and raises(RateLimitExceeded, risky, False)",
+    "clock4 = Clock()\n@rate_limited(3, 1.5, clock4)\ndef tick():\n    return \"t\"\nfor t in (0, 0.5, 1.0):\n    clock4.now = t\n    assert tick() == \"t\"\nclock4.now = 1.4",
+    "assert raises(RateLimitExceeded, tick)",
+    "clock4.now = 1.5",
+    "assert tick() == \"t\"",
+    "clock4.now = 2.0",
+    "assert tick() == \"t\"",
+    "clock4.now = 2.1",
+    "assert raises(RateLimitExceeded, tick)",
+    "clock5 = Clock()\n@rate_limited(1, 5, clock5)\ndef a():\n    return \"a\"\n@rate_limited(1, 5, clock5)\ndef b():\n    return \"b\"",
+    "assert a() == \"a\" and b() == \"b\" and raises(RateLimitExceeded, a) and raises(RateLimitExceeded, b)",
+    "for bad in (0, -1, True, 2.0, \"2\", None):\n    assert raises(ValueError, rate_limited, bad, 10, clock), bad\nfor bad in (0, -1, True, \"5\", None, False):\n    assert raises(ValueError, rate_limited, 2, bad, clock), bad\nfor bad in (None, 5, \"clock\"):\n    assert raises(TypeError, rate_limited, 2, 10, bad), bad",
+    "assert raises(ValueError, rate_limited, 0, 10, None)"
+  ],
+  "hints": [
+    "Keep a list of timestamps of allowed calls inside the decorator; drop the ones that are too old before counting.",
+    "Read `clock()` once at the start of the wrapper and use that value for the whole decision.",
+    "`@wraps(func)` copies the name and the docstring; `wrapper.reset = times.clear` gives you the reset."
+  ],
+  "solution": "from functools import wraps\n\n\nclass RateLimitExceeded(RuntimeError):\n    pass\n\n\ndef rate_limited(max_calls, per_seconds, clock):\n    if type(max_calls) is not int or max_calls < 1:\n        raise ValueError(\"max_calls must be an int of at least 1\")\n    if type(per_seconds) not in (int, float) or not per_seconds > 0:\n        raise ValueError(\"per_seconds must be a number greater than 0\")\n    if not callable(clock):\n        raise TypeError(\"clock must be callable\")\n\n    def decorate(func):\n        times = []\n\n        @wraps(func)\n        def wrapper(*args, **kwargs):\n            now = clock()\n            times[:] = [t for t in times if t > now - per_seconds]\n            if len(times) >= max_calls:\n                raise RateLimitExceeded(\"rate limit exceeded\")\n            times.append(now)\n            return func(*args, **kwargs)\n\n        wrapper.reset = times.clear\n        return wrapper\n\n    return decorate\n",
+  "explanation": "A function decorator is a closure: `rate_limited(...)` checks its settings and returns `decorate`, which gives each wrapped function its **own** `times` list, so two decorated functions (`a` and `b` above) do not share a limit even when they share a clock. The window is sliding: old timestamps are dropped on every call, with `t > now - per_seconds` deciding that a call made exactly `per_seconds` ago is out.\n\nThe clock is a parameter so the behaviour can be tested without sleeping, and it is read once per call so a clock that moves between two reads cannot make the two decisions disagree. `functools.wraps` keeps `__name__` and `__doc__`, which is what keeps tracebacks and help readable. The call is recorded **before** the function runs, so a function that raises still used its slot."
+}

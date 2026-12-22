@@ -1,0 +1,45 @@
+{
+  "title": "Adapter: Text Readings in Any Unit to Celsius",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/08-adapter/README.md",
+  "description": "Adapt a vendor sensor that returns strings like \"72.5F\" to a port that returns a float in Celsius, and refuse readings that cannot be real.",
+  "related": [
+    {
+      "slug": "payment-adapter",
+      "why": "The same job for money instead of temperature."
+    },
+    {
+      "slug": "lld-payment-adapters",
+      "why": "Several vendors behind one port."
+    }
+  ],
+  "statement": "A vendor class has a method `read_raw()` that returns a string such as `\"72.5F\"`, `\" -40 c \"` or `\"273.15K\"`. Our code wants a port with `read()` that returns a **float in Celsius rounded to 2 decimals**.\n\nWrite `CelsiusSensor(sensor)`:\n\n- The constructor raises `TypeError` if `sensor` has no callable `read_raw`.\n- `read()` calls `sensor.read_raw()` exactly once and parses the string: strip spaces, the **last character** is the unit (`C`, `F` or `K`, upper or lower case), the rest (spaces allowed between) is a number. Convert: `F` gives `(f - 32) * 5 / 9`, `K` gives `k - 273.15`, `C` is unchanged.\n- Raise `ValueError` for: a reading that is not a string, an unknown or missing unit, a number that does not parse, `nan` or `inf`, and a temperature below absolute zero: the converted value, **rounded to 2 decimals**, is below `-273.15` C (so `-459.67F` and `0K` are fine).\n- `average(n)` takes `n` readings (`n` an `int` of at least 1, not `bool`, else `ValueError`), and returns the mean of the rounded readings, rounded to 2 decimals. It calls `read_raw` exactly `n` times.\n\n**Example**\n\n```python\nCelsiusSensor(vendor).read()   # vendor says \"72.5F\"  ->  22.5\n```",
+  "starter": "class CelsiusSensor:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Vendor:\n    def __init__(self, *readings):\n        self.readings = list(readings)\n        self.calls = 0\n    def read_raw(self):\n        self.calls += 1\n        return self.readings[(self.calls - 1) % len(self.readings)]\ndef one(text):\n    return CelsiusSensor(Vendor(text)).read()\nfor text, expected in ((\"72.5F\", 22.5), (\"98.6F\", 37.0), (\"212F\", 100.0), (\"32F\", 0.0), (\"-40F\", -40.0), (\"50f\", 10.0), (\" 100.4 F \", 38.0), (\"-459.67F\", -273.15),\n                       (\"21.5C\", 21.5), (\"-40c\", -40.0), (\"0C\", 0.0), (\" 7 C\", 7.0), (\"-273.15C\", -273.15),\n                       (\"300K\", 26.85), (\"273.15K\", 0.0), (\"373.15k\", 100.0), (\"0K\", -273.15), (\"310.15K\", 37.0)):\n    r = one(text)\n    assert type(r) is float and r == expected, (text, r)",
+    "assert one(\"20.126C\") == 20.13 and one(\"20.124C\") == 20.12 and one(\"-273.151C\") == -273.15",
+    "v = Vendor(\"72.5F\")\ns = CelsiusSensor(v)",
+    "assert v.calls == 0",
+    "s.read()",
+    "assert v.calls == 1",
+    "v2 = Vendor(\"72.5F\", \"74.3F\", \"76.1F\")\ns2 = CelsiusSensor(v2)",
+    "assert s2.average(3) == 23.5 and v2.calls == 3",
+    "assert s2.average(1) == 22.5 and v2.calls == 4",
+    "v3 = Vendor(\"21.1C\", \"22.2C\")",
+    "assert CelsiusSensor(v3).average(2) == 21.65 and v3.calls == 2",
+    "v4 = Vendor(\"1C\", \"2C\", \"4C\")",
+    "assert CelsiusSensor(v4).average(3) == 2.33",
+    "for bad in (\"\", \"  \", \"F\", \"C\", \"72.5\", \"72.5X\", \"72,5C\", \"abcC\", \"--5C\", \"nanC\", \"infC\", \"-infF\", \"1e999K\", \"-300C\", \"-460F\", \"-1K\", \"5 5C\", \"5R\", \"5 x\", \"-273.156C\"):\n    assert raises(ValueError, one, bad), bad\nfor bad in (72.5, None, 5, b\"72C\", [\"72C\"]):\n    assert raises(ValueError, one, bad), bad\nfor bad in (0, -1, True, 2.0, \"2\", None):\n    assert raises(ValueError, s2.average, bad), bad",
+    "assert raises(TypeError, CelsiusSensor, object()) and raises(TypeError, CelsiusSensor, None)",
+    "class NoCall:\n    read_raw = \"text\"",
+    "assert raises(TypeError, CelsiusSensor, NoCall())"
+  ],
+  "hints": [
+    "Take `raw.strip()`, then the last character as the unit and everything before it as the number for `float()`.",
+    "`float(\"nan\")` and `float(\"inf\")` parse fine, so check `math.isfinite` yourself.",
+    "Round to 2 decimals first, then compare with `-273.15`."
+  ],
+  "solution": "import math\n\n\nclass CelsiusSensor:\n    def __init__(self, sensor):\n        if not callable(getattr(sensor, \"read_raw\", None)):\n            raise TypeError(\"the sensor needs a read_raw method\")\n        self._sensor = sensor\n\n    def read(self):\n        raw = self._sensor.read_raw()\n        if type(raw) is not str:\n            raise ValueError(\"a reading is a string\")\n        raw = raw.strip()\n        if len(raw) < 2:\n            raise ValueError(\"a reading is a number and a unit\")\n        unit = raw[-1].upper()\n        if unit not in (\"C\", \"F\", \"K\"):\n            raise ValueError(\"unknown unit: \" + raw[-1])\n        try:\n            number = float(raw[:-1])\n        except ValueError:\n            raise ValueError(\"not a number: \" + raw[:-1].strip()) from None\n        if not math.isfinite(number):\n            raise ValueError(\"the number must be finite\")\n        if unit == \"F\":\n            number = (number - 32) * 5 / 9\n        elif unit == \"K\":\n            number = number - 273.15\n        number = round(number, 2)\n        if number < -273.15:\n            raise ValueError(\"below absolute zero\")\n        return number\n\n    def average(self, n):\n        if type(n) is not int or n < 1:\n            raise ValueError(\"n must be an int of at least 1\")\n        readings = [self.read() for _ in range(n)]\n        return round(sum(readings) / n, 2)\n",
+  "explanation": "The adapter is the only place that knows the vendor's text format, its three units and its quirks. Our code sees one method, `read()`, and one unit. Two details are worth copying: the reading is parsed **once per `read()`** (the adapter does not call the vendor twice to be careful), and the checks that make a reading impossible (not finite, below absolute zero) are done at the boundary, so nothing wrong travels into the rest of the program.\n\nThe rounding comes before the absolute-zero check on purpose: `-459.67F` converts to `-273.15000000000003`, which is the same temperature as `-273.15C` seen through floating point, and rejecting it would be wrong."
+}

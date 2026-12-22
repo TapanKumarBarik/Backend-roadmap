@@ -1,0 +1,50 @@
+{
+  "title": "Adapter: Status Codes in, Exceptions and a Dict Face Out",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/08-adapter/README.md",
+  "description": "Wrap a legacy store whose fetch returns (code, value) so callers get a mapping with KeyError, PermissionError and a safe get.",
+  "related": [
+    {
+      "slug": "payment-adapter",
+      "why": "Translating one interface into another."
+    },
+    {
+      "slug": "python-solid-dip-notification-port",
+      "why": "Depending on a port you own."
+    }
+  ],
+  "statement": "A legacy store has one method, `fetch(key)`, that returns a pair `(code, value)`:\n\n- code `0`: found, `value` is the data;\n- code `1`: no such key;\n- code `2`: access denied;\n- any other code: an internal error.\n\nWrite `StoreAdapter(legacy)` that gives callers a mapping-like face:\n\n- `store[key]` returns the value for code 0; code 1 raises `KeyError(key)`; code 2 raises `PermissionError(key)`; any other code raises `RuntimeError(\"legacy error <code>\")` (for example `legacy error 7`).\n- `store.get(key, default=None)` returns the value, or `default` when the key is **missing** (code 1). A denied or failing fetch still raises its exception.\n- `key in store` is `True` for code 0, `False` for code 1, and for the other codes raises the same exception as `store[key]`.\n- Every method makes **exactly one** `fetch` call. A `key` that is not a non-empty `str` raises `TypeError` **before** any fetch. The constructor raises `TypeError` if `legacy` has no callable `fetch`.\n\n**Example**\n\n```python\nstore = StoreAdapter(legacy)\nstore.get(\"nope\", 0)    # 0, when the legacy code is 1\n```",
+  "starter": "class StoreAdapter:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Legacy:\n    def __init__(self):\n        self.calls = []\n        self.table = {\"a\": (0, 10), \"none\": (0, None), \"gone\": (1, None), \"locked\": (2, None), \"broken\": (7, None), \"odd\": (-1, None), \"big\": (500, None)}\n    def fetch(self, key):\n        self.calls.append(key)\n        return self.table.get(key, (1, None))\nlegacy = Legacy()\nstore = StoreAdapter(legacy)",
+    "assert legacy.calls == []",
+    "assert store[\"a\"] == 10 and legacy.calls == [\"a\"]",
+    "assert store[\"none\"] is None",
+    "assert raises(KeyError, store.__getitem__, \"gone\") and raises(KeyError, store.__getitem__, \"missing\")",
+    "try:\n    store[\"gone\"]\nexcept KeyError as error:\n    assert error.args == (\"gone\",)",
+    "assert raises(PermissionError, store.__getitem__, \"locked\")",
+    "try:\n    store[\"locked\"]\nexcept PermissionError as error:\n    assert error.args == (\"locked\",)\nfor key, text in ((\"broken\", \"legacy error 7\"), (\"odd\", \"legacy error -1\"), (\"big\", \"legacy error 500\")):\n    try:\n        store[key]\n        raise AssertionError(\"no error\")\n    except RuntimeError as error:\n        assert str(error) == text, str(error)\nlegacy.calls.clear()",
+    "assert store.get(\"a\") == 10 and store.get(\"a\", 99) == 10 and legacy.calls == [\"a\", \"a\"]",
+    "assert store.get(\"none\", 5) is None",
+    "assert store.get(\"gone\") is None and store.get(\"gone\", 0) == 0 and store.get(\"missing\", \"d\") == \"d\"",
+    "assert raises(PermissionError, store.get, \"locked\") and raises(PermissionError, store.get, \"locked\", 1)",
+    "assert raises(RuntimeError, store.get, \"broken\") and raises(RuntimeError, store.get, \"broken\", 1)",
+    "legacy.calls.clear()",
+    "assert (\"a\" in store) is True and (\"none\" in store) is True and (\"gone\" in store) is False and (\"missing\" in store) is False",
+    "assert legacy.calls == [\"a\", \"none\", \"gone\", \"missing\"]",
+    "assert raises(PermissionError, store.__contains__, \"locked\") and raises(RuntimeError, store.__contains__, \"broken\")",
+    "legacy.calls.clear()\nfor bad in (\"\", 5, None, [\"a\"], b\"a\", 1.5):\n    assert raises(TypeError, store.__getitem__, bad) and raises(TypeError, store.get, bad) and raises(TypeError, store.__contains__, bad), bad",
+    "assert legacy.calls == []",
+    "assert raises(TypeError, StoreAdapter, object()) and raises(TypeError, StoreAdapter, None)",
+    "class NoFetch:\n    fetch = 5",
+    "assert raises(TypeError, StoreAdapter, NoFetch())"
+  ],
+  "hints": [
+    "Write one private method that returns `(found, value)` or raises; build `[]`, `get` and `in` on it.",
+    "Check the key type before calling `fetch`.",
+    "A stored `None` is a real value: do not use `None` to mean \"missing\"."
+  ],
+  "solution": "class StoreAdapter:\n    def __init__(self, legacy):\n        if not callable(getattr(legacy, \"fetch\", None)):\n            raise TypeError(\"the legacy store needs a fetch method\")\n        self._legacy = legacy\n\n    def _lookup(self, key):\n        if type(key) is not str or not key:\n            raise TypeError(\"key must be a non-empty string\")\n        code, value = self._legacy.fetch(key)\n        if code == 0:\n            return True, value\n        if code == 1:\n            return False, None\n        if code == 2:\n            raise PermissionError(key)\n        raise RuntimeError(\"legacy error \" + str(code))\n\n    def __getitem__(self, key):\n        found, value = self._lookup(key)\n        if not found:\n            raise KeyError(key)\n        return value\n\n    def get(self, key, default=None):\n        found, value = self._lookup(key)\n        return value if found else default\n\n    def __contains__(self, key):\n        return self._lookup(key)[0]\n",
+  "explanation": "The legacy API reports trouble with numbers; Python callers expect exceptions and `get`. The adapter has **one** translation point, `_lookup`, which turns the code into either a result or the right exception, and the three public methods are thin views of it. That is why each makes exactly one `fetch`, and why a denied key behaves the same in `[]`, `get` and `in`.\n\nNote the two different meanings of \"no value\": `store.get(\"none\", 5)` is `None` because the key exists and holds `None`, while a missing key gives the default. Using the value `None` as the \"missing\" marker would get this wrong; the adapter carries a separate `found` flag."
+}

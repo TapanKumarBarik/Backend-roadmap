@@ -1,0 +1,54 @@
+{
+  "title": "Bridge: Shapes That Draw Through Any Renderer",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/09-bridge/README.md",
+  "description": "Write the shape side of a bridge: circles and rectangles that validate their size and draw by calling whatever renderer they hold.",
+  "related": [
+    {
+      "slug": "lld-shipping-strategies",
+      "why": "Strategy, the close cousin of bridge."
+    },
+    {
+      "slug": "lld-text-decorators",
+      "why": "Another way to vary behaviour without subclass-per-combination."
+    }
+  ],
+  "statement": "A **renderer** is any object with two methods: `circle(r)` and `rect(w, h)`, each returning a string. Renderers are written elsewhere (the tests define some); you write the **shape** side.\n\nWrite `Shape(renderer)`, `Circle(renderer, r)` and `Rect(renderer, w, h)`, where `Circle` and `Rect` are subclasses of `Shape`.\n\n- The renderer must have callable `circle` and `rect`, else `TypeError`. It is available as `shape.renderer`.\n- Sizes (`r`, `w`, `h`) must be an `int` or `float` (not `bool`) greater than 0, else `ValueError`.\n- `draw()` calls exactly **one** renderer method with the shape's own numbers (`circle(r)` or `rect(w, h)`) and returns its result.\n- `with_renderer(new)` returns a **new shape of the same class and size** that draws through `new`; the old shape is unchanged and still uses its old renderer.\n- `scaled(k)` (`k` an `int` or `float`, not `bool`, greater than 0, else `ValueError`) returns a new shape of the same class and renderer with **every size multiplied by `k`**.\n- A shape never inspects which renderer it has: a renderer class that did not exist when the shapes were written must work.\n\n**Example**\n\n```python\nCircle(SvgRenderer(), 3).draw()                 # whatever SvgRenderer.circle(3) returns\nCircle(SvgRenderer(), 3).with_renderer(Ascii())  # the same circle, drawn by Ascii\n```",
+  "starter": "class Shape:\n    ...\n\n\nclass Circle(Shape):\n    ...\n\n\nclass Rect(Shape):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Svg:\n    def circle(self, r):\n        return \"<circle r=%s>\" % r\n    def rect(self, w, h):\n        return \"<rect w=%s h=%s>\" % (w, h)\nclass Ascii:\n    def circle(self, r):\n        return \"(o) r=%s\" % r\n    def rect(self, w, h):\n        return \"[] %sx%s\" % (w, h)\nclass Recorder:\n    def __init__(self):\n        self.calls = []\n    def circle(self, r):\n        self.calls.append((\"circle\", r))\n        return \"c\"\n    def rect(self, w, h):\n        self.calls.append((\"rect\", w, h))\n        return \"r\"\nsvg, ascii_ = Svg(), Ascii()\nc = Circle(svg, 3)",
+    "assert isinstance(c, Shape) and isinstance(Rect(svg, 1, 2), Shape) and c.renderer is svg",
+    "assert c.draw() == \"<circle r=3>\" and Circle(ascii_, 3).draw() == \"(o) r=3\"",
+    "assert Rect(svg, 2, 5).draw() == \"<rect w=2 h=5>\" and Rect(ascii_, 2.5, 5).draw() == \"[] 2.5x5\"",
+    "rec = Recorder()",
+    "assert Circle(rec, 4).draw() == \"c\" and Rect(rec, 6, 7).draw() == \"r\"",
+    "assert rec.calls == [(\"circle\", 4), (\"rect\", 6, 7)]",
+    "rec.calls.clear()\nCircle(rec, 1)\nRect(rec, 1, 1)",
+    "assert rec.calls == []",
+    "swapped = c.with_renderer(ascii_)",
+    "assert type(swapped) is Circle and swapped is not c and swapped.draw() == \"(o) r=3\" and c.draw() == \"<circle r=3>\" and c.renderer is svg and swapped.renderer is ascii_",
+    "rs = Rect(svg, 2, 5).with_renderer(ascii_)",
+    "assert type(rs) is Rect and rs.draw() == \"[] 2x5\"",
+    "class Latex:\n    def circle(self, r):\n        return \"\\\\circle{%s}\" % r\n    def rect(self, w, h):\n        return \"\\\\rect{%s,%s}\" % (w, h)",
+    "assert Circle(Latex(), 2).draw() == \"\\\\circle{2}\" and Rect(Latex(), 1, 3).draw() == \"\\\\rect{1,3}\"",
+    "s = Circle(svg, 3).scaled(2)",
+    "assert type(s) is Circle and s.draw() == \"<circle r=6>\" and s.renderer is svg",
+    "assert Rect(ascii_, 2, 3).scaled(2).draw() == \"[] 4x6\" and Rect(ascii_, 2, 3).scaled(0.5).draw() == \"[] 1.0x1.5\"",
+    "orig = Rect(svg, 2, 3)\norig.scaled(10)",
+    "assert orig.draw() == \"<rect w=2 h=3>\"",
+    "assert Circle(svg, 2.5).scaled(2).draw() == \"<circle r=5.0>\"",
+    "for bad in (0, -1, True, False, \"3\", None, 0.0):\n    assert raises(ValueError, Circle, svg, bad), bad\n    assert raises(ValueError, Rect, svg, bad, 1) and raises(ValueError, Rect, svg, 1, bad), bad\n    assert raises(ValueError, c.scaled, bad), bad\nfor bad in (object(), None, \"svg\"):\n    assert raises(TypeError, Circle, bad, 1) and raises(TypeError, Rect, bad, 1, 1), bad\nclass OnlyCircle:\n    def circle(self, r):\n        return \"\"\nclass WeirdRect:\n    circle = lambda self, r: \"\"\n    rect = 5",
+    "assert raises(TypeError, Circle, OnlyCircle(), 1) and raises(TypeError, Rect, OnlyCircle(), 1, 1) and raises(TypeError, Circle, WeirdRect(), 1)",
+    "class OnlyRect:\n    def rect(self, w, h):\n        return \"\"",
+    "assert raises(TypeError, Circle, OnlyRect(), 1) and raises(TypeError, Rect, OnlyRect(), 1, 1)",
+    "assert raises(TypeError, c.with_renderer, object())"
+  ],
+  "hints": [
+    "Check the renderer once, in `Shape.__init__`, with `callable(getattr(...))` for both methods.",
+    "`type(value) in (int, float)` rejects `bool`; then require `value > 0`.",
+    "Give each shape a way to list its sizes and to rebuild itself with a new renderer and new sizes."
+  ],
+  "solution": "def _size(value):\n    if type(value) not in (int, float) or not value > 0:\n        raise ValueError(\"a size must be a number greater than 0\")\n    return value\n\n\nclass Shape:\n    def __init__(self, renderer):\n        if not callable(getattr(renderer, \"circle\", None)) or not callable(getattr(renderer, \"rect\", None)):\n            raise TypeError(\"a renderer needs circle and rect methods\")\n        self.renderer = renderer\n\n    def draw(self):\n        raise NotImplementedError\n\n    def with_renderer(self, renderer):\n        return self._rebuild(renderer, self._sizes())\n\n    def scaled(self, k):\n        k = _size(k)\n        return self._rebuild(self.renderer, [s * k for s in self._sizes()])\n\n\nclass Circle(Shape):\n    def __init__(self, renderer, r):\n        super().__init__(renderer)\n        self.r = _size(r)\n\n    def draw(self):\n        return self.renderer.circle(self.r)\n\n    def _sizes(self):\n        return [self.r]\n\n    def _rebuild(self, renderer, sizes):\n        return Circle(renderer, *sizes)\n\n\nclass Rect(Shape):\n    def __init__(self, renderer, w, h):\n        super().__init__(renderer)\n        self.w = _size(w)\n        self.h = _size(h)\n\n    def draw(self):\n        return self.renderer.rect(self.w, self.h)\n\n    def _sizes(self):\n        return [self.w, self.h]\n\n    def _rebuild(self, renderer, sizes):\n        return Rect(renderer, *sizes)\n",
+  "explanation": "The point of a bridge is that the shape holds a renderer and **only calls its methods**; nothing in `Circle` or `Rect` names `Svg` or `Ascii`. That is why the `Latex` renderer, written after the shapes, works unchanged, and why there is no `SvgCircle` class: two shape classes and N renderers are 2 + N classes, not 2 x N.\n\n`with_renderer` and `scaled` return **new** objects built through the constructors, so the validation runs again and the old shape is never modified. `_rebuild` is the one thing each shape knows about itself; everything else lives once in `Shape`."
+}

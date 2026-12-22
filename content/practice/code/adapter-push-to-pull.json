@@ -1,0 +1,55 @@
+{
+  "title": "Adapter: A Push Source Behind a Pull Interface",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/08-adapter/README.md",
+  "description": "Adapt a source that calls you back with each item into take(n) and first(), and make the source stop as soon as you have enough.",
+  "related": [
+    {
+      "slug": "lld-tree-iterator",
+      "why": "Another walk that hands items out one at a time."
+    },
+    {
+      "slug": "payment-adapter",
+      "why": "Translating one interface into another."
+    }
+  ],
+  "statement": "A legacy source has one method, `run(callback)`: it calls `callback(item)` for every item, in order, and **stops as soon as `callback` returns `False`**. Any other return value (including `None`) means \"keep going\". It can be run again from the start.\n\nWrite `PullAdapter(source)` that offers a pull interface:\n\n- `take(n)` returns a **list of the first `n` items** (fewer if the source has fewer). `n` must be an `int` of at least 0, not `bool` (`ValueError`). It starts the source with **one** `run` call, and the source must be stopped right after the `n`-th item: no further item is delivered. `take(0)` returns `[]` and does **not** run the source.\n- `first(default=None)` returns the first item, or `default` if the source has no items (it stops the source after one item).\n- Each call starts the source again from the beginning.\n- The constructor raises `TypeError` if `source` has no callable `run`.\n\n**Example**\n\n```python\nPullAdapter(source).take(2)    # [first item, second item], and the source delivered only two\n```",
+  "starter": "class PullAdapter:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Source:\n    def __init__(self, items):\n        self.items = list(items)\n        self.runs = 0\n        self.delivered = 0\n    def run(self, callback):\n        self.runs += 1\n        for item in self.items:\n            self.delivered += 1\n            if callback(item) is False:\n                return\nsrc = Source([\"a\", \"b\", \"c\", \"d\"])\npull = PullAdapter(src)",
+    "assert src.runs == 0",
+    "assert pull.take(2) == [\"a\", \"b\"] and src.runs == 1 and src.delivered == 2",
+    "assert pull.take(1) == [\"a\"] and src.runs == 2 and src.delivered == 3",
+    "assert pull.take(4) == [\"a\", \"b\", \"c\", \"d\"] and src.delivered == 7",
+    "assert pull.take(10) == [\"a\", \"b\", \"c\", \"d\"] and src.delivered == 11 and src.runs == 4",
+    "runs = src.runs",
+    "assert pull.take(0) == [] and src.runs == runs and src.delivered == 11",
+    "assert pull.first() == \"a\" and src.runs == runs + 1 and src.delivered == 12",
+    "empty = Source([])\npe = PullAdapter(empty)",
+    "assert pe.take(3) == [] and empty.runs == 1 and empty.delivered == 0",
+    "assert pe.first() is None and pe.first(\"none\") == \"none\" and pe.first(default=0) == 0",
+    "assert PullAdapter(Source([None, 1])).first(\"d\") is None",
+    "assert PullAdapter(Source([None, 1])).take(2) == [None, 1]",
+    "assert PullAdapter(Source([False, True])).take(2) == [False, True]",
+    "one = Source([7])",
+    "assert PullAdapter(one).take(1) == [7] and one.delivered == 1",
+    "res = PullAdapter(src).take(3)\nres.append(\"x\")",
+    "assert PullAdapter(src).take(3) == [\"a\", \"b\", \"c\"]",
+    "class Counting:\n    def __init__(self):\n        self.stopped_after = None\n        self.seen = 0\n    def run(self, callback):\n        for i in range(1000):\n            self.seen += 1\n            if callback(i) is False:\n                self.stopped_after = i\n                return\nendless = Counting()",
+    "assert PullAdapter(endless).take(5) == [0, 1, 2, 3, 4] and endless.stopped_after == 4 and endless.seen == 5",
+    "assert PullAdapter(endless).first() == 0 and endless.stopped_after == 0",
+    "for bad in (-1, True, 1.5, \"2\", None):\n    assert raises(ValueError, pull.take, bad), bad",
+    "assert raises(TypeError, PullAdapter, object()) and raises(TypeError, PullAdapter, None)",
+    "class NoRun:\n    run = 3",
+    "assert raises(TypeError, PullAdapter, NoRun())",
+    "assert src.runs == 7"
+  ],
+  "hints": [
+    "The callback appends the item and returns `False` once you have `n` items.",
+    "`take(0)` must return `[]` without calling `run`.",
+    "Build `first` on `take(1)`, and use the length of the list, not the value of the item, to see if there was one."
+  ],
+  "solution": "class PullAdapter:\n    def __init__(self, source):\n        if not callable(getattr(source, \"run\", None)):\n            raise TypeError(\"the source needs a run method\")\n        self._source = source\n\n    def take(self, n):\n        if type(n) is not int or n < 0:\n            raise ValueError(\"n must be an int of at least 0\")\n        items = []\n        if n == 0:\n            return items\n\n        def collect(item):\n            items.append(item)\n            return len(items) < n\n\n        self._source.run(collect)\n        return items\n\n    def first(self, default=None):\n        items = self.take(1)\n        return items[0] if items else default\n",
+  "explanation": "A push source owns the loop; a pull consumer wants to own it. The adapter bridges the two with a callback that **collects** and **says when to stop**: returning `len(items) < n` is `True` (keep going) until the n-th item arrives and then `False`, which the source treats as \"stop now\". That is the difference between `take(2)` delivering two items and delivering the whole feed and throwing most of it away.\n\n`first` is built on `take(1)`, so there is one place that knows how to start and stop the source. `take(0)` returns before calling `run`, because a source that is started with nothing to collect would deliver its first item for no reason."
+}

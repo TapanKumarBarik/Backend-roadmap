@@ -805,7 +805,13 @@ Allocation is cheap in managed runtimes and pooling adds complexity, locking and
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Object Pool: A Bounded Pool With a Lease](/practice/code/pool-bounded-lease/):** lazy creation, last-in first-out reuse, no double release, and a with-block that always gives the item back.
+- **[Object Pool: A Buffer Pool With Size Classes](/practice/code/pool-buffer-size-classes/):** zeroed buffers rounded up to a power of two, reused per size, a few idle per size.
+- **[Object Pool: Audit an Acquire and Release Log](/practice/code/pool-audit-log/):** report leaks, double acquires, double releases and the peak.
+
+More practice on the same ideas:
 
 - **[Object Pool](/practice/code/lld-object-pool/):** acquire, release and exhaustion.
 - **[Connection Pool With Timeouts](/practice/code/lld-timeout-connection-pool/):** wait for a free item with a deadline.

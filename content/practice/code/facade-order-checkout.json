@@ -1,0 +1,65 @@
+{
+  "title": "Facade: One place_order Call That Undoes Itself",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/12-facade/README.md",
+  "description": "Coordinate inventory, payment and shipping behind one call, and release or refund in the right order when a later step fails.",
+  "related": [
+    {
+      "slug": "lld-smart-home-facade",
+      "why": "One call coordinating several devices."
+    },
+    {
+      "slug": "lld-checkout-discounts",
+      "why": "A simple entry point over pluggable parts."
+    }
+  ],
+  "statement": "Three subsystems are given to you (the tests supply fakes):\n\n- `inventory.reserve(sku, qty)` returns `True` or `False`; `inventory.release(sku, qty)` undoes a reservation;\n- `payments.charge(customer, cents)` returns `True` (charged) or `False` (declined); `payments.refund(customer, cents)` undoes a charge;\n- `shipping.ship(customer, lines)` returns a tracking string, or raises.\n\nWrite `OutOfStock` and `PaymentDeclined` (both subclasses of `Exception`) and the facade `OrderFacade(inventory, payments, shipping, prices)`, where `prices` is a dict from sku to a price in cents (an `int` of at least 0, not `bool`). The constructor raises `TypeError` if a subsystem lacks one of the methods above (`reserve` and `release`; `charge` and `refund`; `ship`) and `ValueError` for bad prices.\n\n`place_order(customer, items)`: `customer` is a non-empty `str`; `items` is a non-empty list of `(sku, qty)` tuples, `qty` an `int` of at least 1 (not `bool`), every sku in `prices`, no sku twice. Any violation raises `ValueError` **before any subsystem is called**. Then, in this order:\n\n1. `reserve` each line, in order. If one returns `False`, **release** every line reserved so far, **in reverse order**, and raise `OutOfStock(sku)`.\n2. The total is the sum of `price * qty`. `charge(customer, total)`. If it returns `False`, release all reservations in reverse order and raise `PaymentDeclined(customer)`.\n3. `ship(customer, lines)` with the lines as a list of `(sku, qty)` tuples. If it raises, `refund(customer, total)`, then release all reservations in reverse order, and let the same exception propagate.\n4. On success return `{\"tracking\": <tracking>, \"total\": <total>}`.\n\nIf `charge` itself raises, release the reservations in reverse order and let it propagate (nothing was charged, so no refund).\n\n**Example**\n\n```python\nOrderFacade(inv, pay, ship, {\"pen\": 150}).place_order(\"ann\", [(\"pen\", 2)])\n# {'tracking': 'T-1', 'total': 300}\n```",
+  "starter": "class OutOfStock(Exception):\n    pass\n\n\nclass PaymentDeclined(Exception):\n    pass\n\n\nclass OrderFacade:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Boom(Exception):\n    pass\nclass World:\n    def __init__(self, stock=None, accept=True, charge_error=None, ship_error=None):\n        self.log = []\n        self.stock = {\"pen\": 10, \"ink\": 1, \"pad\": 5} if stock is None else stock\n        self.accept, self.charge_error, self.ship_error = accept, charge_error, ship_error\n    def reserve(self, sku, qty):\n        self.log.append((\"reserve\", sku, qty))\n        if self.stock.get(sku, 0) >= qty:\n            self.stock[sku] -= qty\n            return True\n        return False\n    def release(self, sku, qty):\n        self.log.append((\"release\", sku, qty))\n        self.stock[sku] += qty\n    def charge(self, customer, cents):\n        self.log.append((\"charge\", customer, cents))\n        if self.charge_error:\n            raise self.charge_error\n        return self.accept\n    def refund(self, customer, cents):\n        self.log.append((\"refund\", customer, cents))\n    def ship(self, customer, lines):\n        self.log.append((\"ship\", customer, lines))\n        if self.ship_error:\n            raise self.ship_error\n        return \"T-%d\" % len([e for e in self.log if e[0] == \"ship\"])\nprices = {\"pen\": 150, \"ink\": 400, \"pad\": 0}\ndef facade(world):\n    return OrderFacade(world, world, world, prices)\nw = World()",
+    "assert facade(w).place_order(\"ann\", [(\"pen\", 2), (\"ink\", 1)]) == {\"tracking\": \"T-1\", \"total\": 700}",
+    "assert w.log == [(\"reserve\", \"pen\", 2), (\"reserve\", \"ink\", 1), (\"charge\", \"ann\", 700), (\"ship\", \"ann\", [(\"pen\", 2), (\"ink\", 1)])]",
+    "assert w.stock == {\"pen\": 8, \"ink\": 0, \"pad\": 5}",
+    "w = World()",
+    "assert facade(w).place_order(\"bob\", [(\"pad\", 3)]) == {\"tracking\": \"T-1\", \"total\": 0} and w.log[1] == (\"charge\", \"bob\", 0)",
+    "w = World()\ntry:\n    facade(w).place_order(\"ann\", [(\"pen\", 2), (\"pad\", 1), (\"ink\", 5)])\n    raise AssertionError(\"no error\")\nexcept OutOfStock as error:\n    assert error.args == (\"ink\",)",
+    "assert w.log == [(\"reserve\", \"pen\", 2), (\"reserve\", \"pad\", 1), (\"reserve\", \"ink\", 5), (\"release\", \"pad\", 1), (\"release\", \"pen\", 2)]",
+    "assert w.stock == {\"pen\": 10, \"ink\": 1, \"pad\": 5}",
+    "w = World()",
+    "assert raises(OutOfStock, facade(w).place_order, \"ann\", [(\"ink\", 2)]) and w.log == [(\"reserve\", \"ink\", 2)]",
+    "w = World(accept=False)\ntry:\n    facade(w).place_order(\"cy\", [(\"pen\", 1), (\"pad\", 2)])\n    raise AssertionError(\"no error\")\nexcept PaymentDeclined as error:\n    assert error.args == (\"cy\",)",
+    "assert w.log == [(\"reserve\", \"pen\", 1), (\"reserve\", \"pad\", 2), (\"charge\", \"cy\", 150), (\"release\", \"pad\", 2), (\"release\", \"pen\", 1)]",
+    "assert w.stock == {\"pen\": 10, \"ink\": 1, \"pad\": 5}",
+    "w = World(charge_error=Boom(\"net\"))",
+    "assert raises(Boom, facade(w).place_order, \"di\", [(\"pen\", 1), (\"pad\", 1)])",
+    "assert w.log == [(\"reserve\", \"pen\", 1), (\"reserve\", \"pad\", 1), (\"charge\", \"di\", 150), (\"release\", \"pad\", 1), (\"release\", \"pen\", 1)]",
+    "w = World(ship_error=Boom(\"truck\"))\ntry:\n    facade(w).place_order(\"ed\", [(\"pen\", 1), (\"ink\", 1)])\n    raise AssertionError(\"no error\")\nexcept Boom as error:\n    assert str(error) == \"truck\"",
+    "assert w.log == [(\"reserve\", \"pen\", 1), (\"reserve\", \"ink\", 1), (\"charge\", \"ed\", 550), (\"ship\", \"ed\", [(\"pen\", 1), (\"ink\", 1)]), (\"refund\", \"ed\", 550), (\"release\", \"ink\", 1), (\"release\", \"pen\", 1)]",
+    "assert w.stock == {\"pen\": 10, \"ink\": 1, \"pad\": 5}",
+    "w = World()\nf = facade(w)",
+    "assert f.place_order(\"a\", [(\"pen\", 1)])[\"tracking\"] == \"T-1\" and f.place_order(\"b\", [(\"pen\", 1)])[\"tracking\"] == \"T-2\"",
+    "w = World()\nf = facade(w)\nfor bad_customer in (\"\", 5, None):\n    assert raises(ValueError, f.place_order, bad_customer, [(\"pen\", 1)]), bad_customer\nfor bad_items in ([], None, \"pen\", [(\"nope\", 1)], [(\"pen\", 0)], [(\"pen\", -1)], [(\"pen\", True)], [(\"pen\", 1.5)], [(\"pen\", \"1\")], [(5, 1)], [(\"pen\", 1), (\"pen\", 2)], [(\"pen\",)], [\"pen\"], [(\"pen\", 1, 2)], [None]):\n    assert raises(ValueError, f.place_order, \"ann\", bad_items), bad_items",
+    "assert w.log == []",
+    "class NoRefund:\n    reserve = release = charge = ship = staticmethod(lambda *a: True)",
+    "assert raises(TypeError, OrderFacade, w, w, object(), prices) and raises(TypeError, OrderFacade, object(), w, w, prices)",
+    "assert raises(TypeError, OrderFacade, w, NoRefund(), w, prices)",
+    "class Weird:\n    reserve = release = charge = refund = ship = 5",
+    "assert raises(TypeError, OrderFacade, Weird(), w, w, prices) and raises(TypeError, OrderFacade, w, Weird(), w, prices) and raises(TypeError, OrderFacade, w, w, Weird(), prices)",
+    "mine = {\"pen\": 150}\nw9 = World()\nf9 = OrderFacade(w9, w9, w9, mine)\nmine[\"pen\"] = 1",
+    "assert f9.place_order(\"ann\", [(\"pen\", 1)])[\"total\"] == 150",
+    "assert raises(ValueError, f9.place_order, \"ann\", ((\"pen\", 1),))",
+    "assert raises(TypeError, OrderFacade, w, w, None, prices)",
+    "class OnlyReserve:\n    def reserve(self, sku, qty): return True",
+    "assert raises(TypeError, OrderFacade, OnlyReserve(), w, w, prices)",
+    "for bad_prices in ({\"pen\": -1}, {\"pen\": 1.5}, {\"pen\": True}, {\"pen\": \"5\"}):\n    assert raises(ValueError, OrderFacade, w, w, w, bad_prices), bad_prices",
+    "assert raises(ValueError, OrderFacade, w, w, w, [(\"pen\", 5)]) and raises(ValueError, OrderFacade, w, w, w, None)"
+  ],
+  "hints": [
+    "Validate the whole request before the first subsystem call.",
+    "Keep a list of what you reserved and a flag for whether you charged; on any failure undo exactly those.",
+    "Use a bare `raise` inside `except` to let the original exception continue."
+  ],
+  "solution": "class OutOfStock(Exception):\n    pass\n\n\nclass PaymentDeclined(Exception):\n    pass\n\n\nclass OrderFacade:\n    def __init__(self, inventory, payments, shipping, prices):\n        for part, names in ((inventory, (\"reserve\", \"release\")), (payments, (\"charge\", \"refund\")), (shipping, (\"ship\",))):\n            for name in names:\n                if not callable(getattr(part, name, None)):\n                    raise TypeError(\"a subsystem needs \" + name)\n        if type(prices) is not dict or any(type(p) is not int or p < 0 for p in prices.values()):\n            raise ValueError(\"prices must be a dict of ints of at least 0\")\n        self._inventory = inventory\n        self._payments = payments\n        self._shipping = shipping\n        self._prices = dict(prices)\n\n    def _check(self, customer, items):\n        if type(customer) is not str or not customer:\n            raise ValueError(\"customer must be a non-empty string\")\n        if type(items) is not list or not items:\n            raise ValueError(\"items must be a non-empty list\")\n        seen = set()\n        for item in items:\n            if type(item) is not tuple or len(item) != 2:\n                raise ValueError(\"an item is a (sku, qty) pair\")\n            sku, qty = item\n            if type(sku) is not str or sku not in self._prices:\n                raise ValueError(\"unknown sku: \" + repr(sku))\n            if sku in seen:\n                raise ValueError(\"sku twice: \" + sku)\n            seen.add(sku)\n            if type(qty) is not int or qty < 1:\n                raise ValueError(\"qty must be an int of at least 1\")\n\n    def place_order(self, customer, items):\n        self._check(customer, items)\n        total = sum(self._prices[sku] * qty for sku, qty in items)\n        reserved = []\n        charged = False\n        try:\n            for sku, qty in items:\n                if not self._inventory.reserve(sku, qty):\n                    raise OutOfStock(sku)\n                reserved.append((sku, qty))\n            if not self._payments.charge(customer, total):\n                raise PaymentDeclined(customer)\n            charged = True\n            tracking = self._shipping.ship(customer, [tuple(i) for i in items])\n        except Exception:\n            if charged:\n                self._payments.refund(customer, total)\n            for sku, qty in reversed(reserved):\n                self._inventory.release(sku, qty)\n            raise\n        return {\"tracking\": tracking, \"total\": total}\n",
+  "explanation": "The facade's value is not hiding three classes; it is owning the **sequence and its undo**. A caller who talks to the subsystems directly has to remember that a failed charge means releasing stock, that a failed shipment means a refund *and* a release, and in which order. `place_order` keeps that knowledge in one `try/except`: what was done (`reserved`, `charged`) decides what is undone, and the reservations are released in **reverse** order, the way a stack unwinds.\n\nValidation happens first and touches nothing, so a bad request leaves `w.log` empty. The refund comes before the releases because the money is the thing most worth returning if a release itself were to fail. The same exception is re-raised so the caller still learns *why* the order failed."
+}

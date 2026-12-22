@@ -1,0 +1,69 @@
+{
+  "title": "Facade: Start and Stop Services in Dependency Order",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/12-facade/README.md",
+  "description": "Hide the start order of services behind start() and stop(): dependencies first, reverse order on stop, and a clean unwind when one fails to start.",
+  "related": [
+    {
+      "slug": "lld-smart-home-facade",
+      "why": "One call coordinating several parts."
+    },
+    {
+      "slug": "python-context-manager-pool",
+      "why": "Acquire and release in matching order."
+    }
+  ],
+  "statement": "Write `StartupError` (a subclass of `RuntimeError`) and `ServiceManager(services)`. `services` is a dict from a service name (non-empty `str`) to a pair `(deps, service)`: `deps` is a list of names the service needs, and `service` has callable `start()` and `stop()` (else `TypeError`).\n\nAt construction the manager works out the **start order**: repeatedly take the alphabetically smallest service whose dependencies are all already in the order. Raise `ValueError` for a dependency that is not a service name, a service that depends on itself, and a dependency cycle.\n\n- `order` is a property returning the start order as a new list.\n- `start()` calls `start()` on every service in order and returns the list of started names. If the manager is already started it raises `RuntimeError(\"already started\")`. If a service's `start()` raises, call `stop()` on the services started so far, **in reverse order** (ignoring errors from those stops), and raise `StartupError(\"service <name> failed to start\")` chained from the original error. The manager is then not started.\n- `stop()` calls `stop()` on every started service in **reverse start order** and returns the stopped names. If the manager is not started it does nothing and returns `[]`. If some `stop()` calls raise, it still calls all the others, marks the manager as stopped, and then raises `RuntimeError(\"failed to stop: a, b\")` naming the failed services in the order they were stopped.\n- `running()` returns the names that are started, in start order.\n\n**Example**\n\n```python\nServiceManager({\"web\": ([\"db\"], web), \"db\": ([], db)}).order   # ['db', 'web']\n```",
+  "starter": "class StartupError(RuntimeError):\n    pass\n\n\nclass ServiceManager:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Svc:\n    def __init__(self, name, log, fail_start=False, fail_stop=False):\n        self.name, self.log, self.fail_start, self.fail_stop = name, log, fail_start, fail_stop\n    def start(self):\n        self.log.append(\"start \" + self.name)\n        if self.fail_start:\n            raise OSError(\"cannot start \" + self.name)\n    def stop(self):\n        self.log.append(\"stop \" + self.name)\n        if self.fail_stop:\n            raise OSError(\"cannot stop \" + self.name)\ndef build(spec, log, fail_start=(), fail_stop=()):\n    return ServiceManager({name: (deps, Svc(name, log, name in fail_start, name in fail_stop)) for name, deps in spec.items()})",
+    "assert issubclass(StartupError, RuntimeError)",
+    "log = []\nm = build({\"web\": [\"db\", \"cache\"], \"db\": [], \"cache\": [\"db\"], \"app\": [\"web\"]}, log)",
+    "assert m.order == [\"db\", \"cache\", \"web\", \"app\"] and log == [] and m.running() == []",
+    "o = m.order\no.append(\"x\")",
+    "assert m.order == [\"db\", \"cache\", \"web\", \"app\"]",
+    "assert m.start() == [\"db\", \"cache\", \"web\", \"app\"] and log == [\"start db\", \"start cache\", \"start web\", \"start app\"] and m.running() == [\"db\", \"cache\", \"web\", \"app\"]",
+    "assert raises(RuntimeError, m.start) and log == [\"start db\", \"start cache\", \"start web\", \"start app\"]",
+    "try:\n    m.start()\nexcept RuntimeError as error:\n    assert str(error) == \"already started\"\nlog.clear()",
+    "assert m.stop() == [\"app\", \"web\", \"cache\", \"db\"] and log == [\"stop app\", \"stop web\", \"stop cache\", \"stop db\"] and m.running() == []",
+    "log.clear()",
+    "assert m.stop() == [] and log == []",
+    "assert m.start() == [\"db\", \"cache\", \"web\", \"app\"]",
+    "log.clear()\nlog2 = []\nm2 = build({\"b\": [], \"a\": [], \"c\": [\"a\", \"b\"], \"0\": []}, log2)",
+    "assert m2.order == [\"0\", \"a\", \"b\", \"c\"]",
+    "m3 = build({\"z\": [], \"y\": [\"z\"], \"x\": []}, [])",
+    "assert m3.order == [\"x\", \"z\", \"y\"]",
+    "assert build({}, []).order == [] and build({}, []).start() == [] and build({}, []).stop() == []",
+    "log3 = []\nm4 = build({\"db\": [], \"cache\": [\"db\"], \"web\": [\"cache\"]}, log3, fail_start=(\"web\",))\ntry:\n    m4.start()\n    raise AssertionError(\"no error\")\nexcept StartupError as error:\n    assert str(error) == \"service web failed to start\" and isinstance(error.__cause__, OSError) and str(error.__cause__) == \"cannot start web\"",
+    "assert log3 == [\"start db\", \"start cache\", \"start web\", \"stop cache\", \"stop db\"] and m4.running() == []",
+    "assert m4.stop() == []",
+    "log4 = []\nm5 = build({\"db\": [], \"cache\": [\"db\"], \"web\": [\"cache\"]}, log4, fail_start=(\"db\",))",
+    "assert raises(StartupError, m5.start) and log4 == [\"start db\"]",
+    "log5 = []\nm6 = build({\"db\": [], \"cache\": [\"db\"], \"web\": [\"cache\"]}, log5, fail_start=(\"cache\",), fail_stop=(\"db\",))",
+    "assert raises(StartupError, m6.start) and log5 == [\"start db\", \"start cache\", \"stop db\"] and m6.running() == []",
+    "log6 = []\nm7 = build({\"a\": [], \"b\": [\"a\"], \"c\": [\"b\"], \"d\": [\"c\"]}, log6, fail_stop=(\"c\", \"a\"))\nm7.start()\nlog6.clear()\ntry:\n    m7.stop()\n    raise AssertionError(\"no error\")\nexcept RuntimeError as error:\n    assert str(error) == \"failed to stop: c, a\" and not isinstance(error, StartupError)",
+    "assert log6 == [\"stop d\", \"stop c\", \"stop b\", \"stop a\"] and m7.running() == []",
+    "assert m7.stop() == [] and m7.start() == [\"a\", \"b\", \"c\", \"d\"]",
+    "log7 = []\nm8 = build({\"a\": [], \"b\": [\"a\"]}, log7, fail_start=(\"a\",))",
+    "assert raises(StartupError, m8.start)",
+    "for spec in ({\"a\": [\"missing\"]}, {\"a\": [\"a\"]}, {\"a\": [\"b\"], \"b\": [\"a\"]}, {\"a\": [\"c\"], \"b\": [\"a\"], \"c\": [\"b\"], \"d\": []}):\n    assert raises(ValueError, build, spec, []), spec",
+    "assert raises(TypeError, ServiceManager, {\"a\": ([], object())}) and raises(TypeError, ServiceManager, {\"a\": ([], None)})",
+    "class OnlyStart:\n    def start(self): pass",
+    "assert raises(TypeError, ServiceManager, {\"a\": ([], OnlyStart())})",
+    "class OnlyStop:\n    def stop(self): pass\nclass NotCallable:\n    start = stop = 5",
+    "assert raises(TypeError, ServiceManager, {\"a\": ([], OnlyStop())}) and raises(TypeError, ServiceManager, {\"a\": ([], NotCallable())})",
+    "m10 = build({\"a\": [\"x\", \"y\"], \"x\": [], \"y\": [\"x\"]}, [])",
+    "assert m10.order == [\"x\", \"y\", \"a\"]",
+    "shown = m10.running()\nm10.start()\nshown = m10.running()\nshown.append(\"junk\")",
+    "assert m10.running() == [\"x\", \"y\", \"a\"]",
+    "assert m8.running() == []"
+  ],
+  "hints": [
+    "Compute the order once in the constructor: pick the smallest name whose dependencies are all already ordered; if none is ready, there is a cycle.",
+    "In `start`, keep the names started so far; on failure stop them in reverse and raise `StartupError(...) from error`.",
+    "In `stop`, wrap each call in `try` and keep going; raise one `RuntimeError` at the end."
+  ],
+  "solution": "class StartupError(RuntimeError):\n    pass\n\n\nclass ServiceManager:\n    def __init__(self, services):\n        if type(services) is not dict:\n            raise TypeError(\"services must be a dict\")\n        self._deps = {}\n        self._services = {}\n        for name, entry in services.items():\n            if type(name) is not str or not name:\n                raise ValueError(\"a service name is a non-empty string\")\n            if type(entry) is not tuple or len(entry) != 2:\n                raise TypeError(\"an entry is a (deps, service) pair\")\n            deps, service = entry\n            if type(deps) is not list or any(type(d) is not str for d in deps):\n                raise TypeError(\"deps must be a list of names\")\n            if not callable(getattr(service, \"start\", None)) or not callable(getattr(service, \"stop\", None)):\n                raise TypeError(\"a service needs start and stop methods\")\n            self._deps[name] = list(deps)\n            self._services[name] = service\n        for name, deps in self._deps.items():\n            for dep in deps:\n                if dep not in self._deps:\n                    raise ValueError(name + \" needs unknown service \" + dep)\n        self._order = self._sorted()\n        self._running = []\n\n    def _sorted(self):\n        order = []\n        left = set(self._deps)\n        while left:\n            ready = sorted(n for n in left if all(d in order for d in self._deps[n]))\n            if not ready:\n                raise ValueError(\"dependency cycle\")\n            order.append(ready[0])\n            left.remove(ready[0])\n        return order\n\n    @property\n    def order(self):\n        return list(self._order)\n\n    def running(self):\n        return list(self._running)\n\n    def start(self):\n        if self._running:\n            raise RuntimeError(\"already started\")\n        started = []\n        for name in self._order:\n            try:\n                self._services[name].start()\n            except Exception as error:\n                for done in reversed(started):\n                    try:\n                        self._services[done].stop()\n                    except Exception:\n                        pass\n                raise StartupError(\"service \" + name + \" failed to start\") from error\n            started.append(name)\n        self._running = started\n        return list(started)\n\n    def stop(self):\n        stopped = []\n        failed = []\n        for name in reversed(self._running):\n            try:\n                self._services[name].stop()\n            except Exception:\n                failed.append(name)\n            stopped.append(name)\n        self._running = []\n        if failed:\n            raise RuntimeError(\"failed to stop: \" + \", \".join(failed))\n        return stopped\n",
+  "explanation": "`start()` and `stop()` are the whole interface, and the facade's job is everything between them: **order** (dependencies first, the alphabetically smallest ready service so the order is the same every run), **unwinding** (a service that fails to start must not leave the earlier ones running), and **collecting** (one service that cannot stop must not stop the others from stopping).\n\nTwo decisions are worth defending. Errors from the unwinding stops are swallowed because the error that matters is the original start failure, which is kept as `__cause__`; and a failed `stop()` still marks the manager as stopped, because a retry would stop the healthy services twice. The cycle check falls out of the ordering loop: if nothing is ready and something is left, those services wait on each other."
+}
