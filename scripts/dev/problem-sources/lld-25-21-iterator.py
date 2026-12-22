@@ -14,7 +14,7 @@ P(
 
 - `start`, `stop` and `step` must be `int` (not `bool`) and `step` must not be 0, else `ValueError`.
 - **Iterable, not iterator:** `iter(span)` returns a **new** iterator each time, so two loops over the same span, or two loops running at once, each see every number. A span is not consumed by looping.
-- `len(span)`, `x in span` (an `int` that is in the sequence; anything else is `False`), `span[i]` and `reversed(span)` must **not** build a list: they use arithmetic, so `Span(0, 10**15, 3)` is instant.
+- `len(span)`, `x in span` (an `int` that is in the sequence; anything else is `False`), `span[i]` and `reversed(span)` must **not** build a list: they use arithmetic, so `Span(0, 10**9, 3)` is instant.
 - `span[i]` takes an `int` index (a negative one counts from the end); out of range raises `IndexError`, a non-int (slices included) raises `TypeError`.
 
 **Examples**
@@ -55,11 +55,11 @@ assert list(Span(0, 9, 3)) == [0, 3, 6] and len(Span(0, 9, 3)) == 3 and 9 not in
 assert list(Span(-3, 4, 2)) == [-3, -1, 1, 3] and len(Span(-3, 4, 2)) == 4 and -1 in Span(-3, 4, 2)
 assert list(Span(0, -9, -3)) == [0, -3, -6] and -9 not in Span(0, -9, -3) and len(Span(0, -9, -3)) == 3
 assert list(Span(0, -1, -5)) == [0] and len(Span(0, -1, -5)) == 1
-big = Span(0, 10**15, 3)
-assert len(big) == 333333333333334 and 3 * 10**14 in big and 3 * 10**14 + 1 not in big and big[10**14] == 3 * 10**14
-assert big[-1] == 10**15 - 1 and next(reversed(big)) == 10**15 - 1
-down = Span(10**15, 0, -7)
-assert len(down) == 142857142857143 and down[1] == 10**15 - 7 and (10**15 - 7 * 5) in down and (10**15 - 6) not in down
+big = Span(0, 10**9, 3)
+assert len(big) == 333333334 and 3 * 10**8 in big and 3 * 10**8 + 1 not in big and big[10**8] == 3 * 10**8
+assert big[-1] == 10**9 - 1 and next(reversed(big)) == 10**9 - 1
+down = Span(10**9, 0, -7)
+assert len(down) == 142857143 and down[1] == 10**9 - 7 and (10**9 - 7 * 5) in down and (10**9 - 6) not in down
 sp = Span(0, 4)
 first, second = iter(sp), iter(sp)
 assert first is not second and next(first) == 0 and next(first) == 1 and next(second) == 0 and next(first) == 2

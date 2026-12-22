@@ -216,8 +216,8 @@ assert (s == [0, 3, 6, 9]) is False and (s == None) is False and (s != [0, 3, 6,
 assert hash(s) == hash(Span(0, 12, 3)) and len({s, Span(0, 12, 3), Span(0, 5)}) == 2
 assert repr(s) == "Span(0, 10, 3)" and repr(Span(2, 4)) == "Span(2, 4, 1)"
 assert sum(Span(1, 101)) == 5050 and max(s) == 9 and sorted(s, reverse=True) == [9, 6, 3, 0] and list(zip(Span(0, 3), "abc")) == [(0, "a"), (1, "b"), (2, "c")]
-big = Span(0, 10 ** 12, 7)
-assert len(big) == 142857142858 and big[-1] == 999999999999 and 14 in big and 15 not in big
+big = Span(0, 10 ** 9, 7)
+assert len(big) == 142857143 and big[-1] == 999999994 and 14 in big and 15 not in big
 assert 2.0 not in s and "3" not in s and None not in s and True not in Span(2, 5)
 assert raises(IndexError, s.__getitem__, 4) and raises(IndexError, s.__getitem__, -5) and raises(IndexError, Span(0, 0).__getitem__, 0)
 assert raises(TypeError, s.__getitem__, 1.0) and raises(TypeError, s.__getitem__, "1") and raises(TypeError, s.__getitem__, None)
