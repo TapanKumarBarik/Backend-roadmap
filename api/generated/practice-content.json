@@ -385092,6 +385092,129 @@
    "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef has_path_sum(root, target_sum):\n    if root is None:\n        return False\n    remaining = target_sum - root.val\n    if root.left is None and root.right is None:      # a leaf: the path ends here\n        return remaining == 0\n    return has_path_sum(root.left, remaining) or has_path_sum(root.right, remaining)\n",
    "explanation": "**The idea.** Walk down from the root and subtract each node's value from the target as you go. A path works when, at a leaf, nothing is left: the remaining target is exactly 0. Every node asks its children the same question with a smaller target, which makes a short recursion: the answer is `True` if the left subtree or the right subtree has such a path.\n\n**The traps.** (1) A leaf is a node with no children at all. A node with only one child is not a leaf, so a path that stops there does not count. (2) An empty tree has no path, even for target 0. If you return `remaining == 0` for `None`, a node with a single child wrongly counts as a leaf, because its missing child \"ends the path\". (3) Values can be negative, so a running sum that goes past the target can still come back; never give up on \"sum > target\".\n\n**Complexity.** O(n) time (each node is visited at most once) and O(h) space for the recursion, where h is the height of the tree. Follow-up: return the path itself, or all such paths. Keep the current path in a list and remove the last node when you go back up: that is backtracking."
   },
+  "pattern-answer-five-beats": {
+   "title": "Patterns: Grade a Five-Beat Answer",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+   "description": "Check a spoken pattern answer against the five beats: problem, name, structure, trade-off, and where you have seen it.",
+   "related": [
+    {
+     "slug": "smell-report",
+     "why": "Also says the smell before the fix."
+    },
+    {
+     "slug": "interview-time-plan",
+     "why": "Also plans an interview answer."
+    }
+   ],
+   "statement": "The lecture's answer has five beats, in this order: `problem`, `name`, `structure`, `trade_off`, `seen_in`. Write `grade(answer)`.\n\n`answer` is a list of `(beat, text)` pairs in the order they were spoken. Each `beat` must be one of the five names and each `text` a non-empty string after `strip()`, a beat may appear **once** only; otherwise `ValueError`.\n\nReturn a dict:\n\n- `\"missing\"`: the beats that were not spoken, in the canonical order above (a list);\n- `\"name_first\"`: `True` when `name` was spoken **before** `problem` (including when `problem` is missing altogether and `name` is present);\n- `\"score\"`: `5 - len(missing)`, minus 1 more when `name_first` is `True`, never below 0.\n\n**Examples**\n\n```python\ngrade([(\"problem\", \"a growing if/elif\"), (\"name\", \"Strategy\"), (\"structure\", \"an interface and two classes\"),\n       (\"trade_off\", \"more classes\"), (\"seen_in\", \"sorting key functions\")])\n# {'missing': [], 'name_first': False, 'score': 5}\ngrade([(\"name\", \"Singleton\")])\n# {'missing': ['problem', 'structure', 'trade_off', 'seen_in'], 'name_first': True, 'score': 0}\n```",
+   "starter": "def grade(answer):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfull = [(\"problem\", \"a growing if/elif\"), (\"name\", \"Strategy\"), (\"structure\", \"an interface and two classes\"), (\"trade_off\", \"more classes\"), (\"seen_in\", \"sorting key functions\")]",
+    "assert grade(full) == {\"missing\": [], \"name_first\": False, \"score\": 5}",
+    "assert grade([(\"seen_in\", \"x\"), (\"trade_off\", \"t\"), (\"structure\", \"s\"), (\"problem\", \"p\"), (\"name\", \"N\")]) == {\"missing\": [], \"name_first\": False, \"score\": 5}",
+    "assert grade([(\"name\", \"Singleton\")]) == {\"missing\": [\"problem\", \"structure\", \"trade_off\", \"seen_in\"], \"name_first\": True, \"score\": 0}",
+    "assert grade([]) == {\"missing\": [\"problem\", \"name\", \"structure\", \"trade_off\", \"seen_in\"], \"name_first\": False, \"score\": 0}",
+    "assert grade([(\"problem\", \"p\")]) == {\"missing\": [\"name\", \"structure\", \"trade_off\", \"seen_in\"], \"name_first\": False, \"score\": 1}",
+    "assert grade([(\"name\", \"N\"), (\"problem\", \"p\"), (\"structure\", \"s\"), (\"trade_off\", \"t\"), (\"seen_in\", \"x\")]) == {\"missing\": [], \"name_first\": True, \"score\": 4}",
+    "assert grade([(\"problem\", \"p\"), (\"structure\", \"s\"), (\"name\", \"N\")]) == {\"missing\": [\"trade_off\", \"seen_in\"], \"name_first\": False, \"score\": 3}",
+    "assert grade([(\"name\", \"N\"), (\"trade_off\", \"t\")]) == {\"missing\": [\"problem\", \"structure\", \"seen_in\"], \"name_first\": True, \"score\": 1}",
+    "assert grade([(\"seen_in\", \"x\"), (\"trade_off\", \"t\"), (\"structure\", \"s\"), (\"name\", \"N\"), (\"problem\", \"p\")]) == {\"missing\": [], \"name_first\": True, \"score\": 4}",
+    "assert grade([(\"name\", \"N\"), (\"structure\", \"s\"), (\"trade_off\", \"t\"), (\"seen_in\", \"x\")]) == {\"missing\": [\"problem\"], \"name_first\": True, \"score\": 3}",
+    "assert grade([(\"name\", \"N\")] + [(\"problem\", \"p\")])[\"score\"] == 1",
+    "assert grade([(\"name\", \"  N  \"), (\"problem\", \" p \")]) == {\"missing\": [\"structure\", \"trade_off\", \"seen_in\"], \"name_first\": True, \"score\": 1}",
+    "assert grade([(\"structure\", \"s\"), (\"trade_off\", \"t\"), (\"seen_in\", \"x\")]) == {\"missing\": [\"problem\", \"name\"], \"name_first\": False, \"score\": 3}",
+    "assert grade(((\"problem\", \"p\"), (\"name\", \"n\")))[\"missing\"] == [\"structure\", \"trade_off\", \"seen_in\"]",
+    "for bad in ([(\"idea\", \"x\")], [(\"problem\", \"\")], [(\"problem\", \"   \")], [(\"problem\", 5)], [(\"problem\", None)], [(\"problem\", \"a\"), (\"problem\", \"b\")], [(\"name\",)], [\"name\"], None, 5, [(\"PROBLEM\", \"x\")], [(1, \"x\")]):\n    assert raises(ValueError, grade, bad), bad\nsrc = [(\"problem\", \"p\")]\ngrade(src)",
+    "assert src == [(\"problem\", \"p\")]",
+    "res = grade(full)",
+    "assert type(res[\"missing\"]) is list and type(res[\"score\"]) is int and res[\"name_first\"] is False"
+   ],
+   "hints": [
+    "Collect the spoken beats in order while validating each pair.",
+    "`missing` is the canonical list filtered by what was not spoken.",
+    "`name_first` compares the two positions with `index`, and handles a missing `problem` separately."
+   ],
+   "solution": "BEATS = [\"problem\", \"name\", \"structure\", \"trade_off\", \"seen_in\"]\n\n\ndef grade(answer):\n    if not isinstance(answer, (list, tuple)):\n        raise ValueError(\"answer must be a list of (beat, text) pairs\")\n    spoken = []\n    for pair in answer:\n        if not isinstance(pair, (list, tuple)) or len(pair) != 2:\n            raise ValueError(\"each item must be a (beat, text) pair\")\n        beat, text = pair\n        if beat not in BEATS or type(beat) is not str:\n            raise ValueError(\"unknown beat\")\n        if type(text) is not str or not text.strip():\n            raise ValueError(\"each beat needs some text\")\n        if beat in spoken:\n            raise ValueError(\"a beat may appear only once\")\n        spoken.append(beat)\n\n    missing = [beat for beat in BEATS if beat not in spoken]\n    name_first = \"name\" in spoken and (\"problem\" not in spoken or spoken.index(\"name\") < spoken.index(\"problem\"))\n    score = max(0, 5 - len(missing) - (1 if name_first else 0))\n    return {\"missing\": missing, \"name_first\": name_first, \"score\": score}\n",
+   "explanation": "The five beats are the lecture's checklist made executable. The one **judgement** in it is `name_first`: naming the pattern before the problem is the habit the lecture warns about, because it sounds like recall rather than understanding, so it costs a point. When `problem` was never said at all, any spoken `name` counts as first.\n\nThe validation matters as much as the grading: a misspelt beat, an empty text or a repeated beat would otherwise be silently counted as a full answer. A real interview tool works the same way: reject malformed input loudly, then score what remains."
+  },
+  "pattern-branch-to-table": {
+   "title": "Patterns: Turn a Growing Branch Into a Table",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+   "description": "Replace an if/elif price ladder with data, so a new tier is one more row and no change to the code.",
+   "related": [
+    {
+     "slug": "lld-checkout-discounts",
+     "why": "Also replaces a branch with pluggable rules."
+    },
+    {
+     "slug": "pricing-strategies",
+     "why": "The same fee idea as strategy objects."
+    }
+   ],
+   "statement": "Many \"patterns\" are a lookup table in disguise. Write `tier_price(tiers, qty)`.\n\n`tiers` is a list of `(upto, unit_price)` pairs in **increasing** `upto` order; the last pair has `upto` of `None` (no limit). The price of `qty` units is `qty * unit_price` of the **first** tier with `qty <= upto`.\n\n- `qty` must be an `int` of at least 1 (`bool` is not allowed), otherwise `ValueError`.\n- `tiers` must be a non-empty list or tuple of pairs, `upto` positive ints strictly increasing, unit prices numbers that are not negative, and only the last `upto` may (and must) be `None`; anything else raises `ValueError`.\n- The tiers are not changed.\n\n**Examples**\n\n```python\ntiers = [(10, 5.0), (100, 4.0), (None, 3.0)]\ntier_price(tiers, 10)    # 50.0\ntier_price(tiers, 11)    # 44.0\ntier_price(tiers, 500)   # 1500.0\n```",
+   "starter": "def tier_price(tiers, qty):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ntiers = [(10, 5.0), (100, 4.0), (None, 3.0)]",
+    "assert tier_price(tiers, 1) == 5.0 and tier_price(tiers, 10) == 50.0",
+    "assert tier_price(tiers, 11) == 44.0 and tier_price(tiers, 100) == 400.0",
+    "assert tier_price(tiers, 101) == 303.0 and tier_price(tiers, 500) == 1500.0",
+    "assert tier_price([(None, 2)], 7) == 14 and tier_price([(None, 0)], 3) == 0",
+    "assert tier_price([(1, 9), (None, 1)], 1) == 9 and tier_price([(1, 9), (None, 1)], 2) == 2",
+    "assert tier_price(((5, 2.0), (None, 1.0)), 5) == 10.0",
+    "assert tier_price([(3, 1), (6, 2), (9, 3), (None, 4)], 7) == 21 and tier_price([(3, 1), (6, 2), (9, 3), (None, 4)], 9) == 27",
+    "extended = tiers[:-1] + [(1000, 2.5), (None, 2.0)]",
+    "assert tier_price(extended, 500) == 1250.0 and tier_price(extended, 1001) == 2002.0 and tiers == [(10, 5.0), (100, 4.0), (None, 3.0)]",
+    "for bad in (0, -1, 1.5, \"3\", None, True):\n    assert raises(ValueError, tier_price, tiers, bad), bad\nfor bad in ([], (), None, \"x\", 5, [(None,)], [5], [(None, 1, 2)], [(10, 5.0)], [(None, 1), (None, 2)], [(10, 5), (10, 4), (None, 3)], [(20, 5), (10, 4), (None, 3)], [(0, 5), (None, 3)], [(-5, 5), (None, 3)], [(1.5, 5), (None, 3)], [(10, -1), (None, 3)], [(10, \"x\"), (None, 3)], [(None, 3), (10, 5)], [(True, 5), (None, 3)], [(10, True), (None, 3)]):\n    assert raises(ValueError, tier_price, bad, 1), bad"
+   ],
+   "hints": [
+    "Validate the whole table first, keeping the previous limit to check the order.",
+    "Only the last tier may have `None` as its limit, and it must.",
+    "Then return `qty * price` for the first tier whose limit is `None` or at least `qty`."
+   ],
+   "solution": "def tier_price(tiers, qty):\n    if type(qty) is not int or qty < 1:\n        raise ValueError(\"qty must be an int of at least 1\")\n    if not isinstance(tiers, (list, tuple)) or not tiers:\n        raise ValueError(\"tiers must be a non-empty list or tuple\")\n    previous = 0\n    for position, tier in enumerate(tiers):\n        if not isinstance(tier, (list, tuple)) or len(tier) != 2:\n            raise ValueError(\"each tier is an (upto, unit_price) pair\")\n        upto, price = tier\n        if type(price) not in (int, float) or price < 0:\n            raise ValueError(\"a unit price is a number that is not negative\")\n        last = position == len(tiers) - 1\n        if last:\n            if upto is not None:\n                raise ValueError(\"the last tier must have no limit\")\n        else:\n            if type(upto) is not int or upto <= previous:\n                raise ValueError(\"limits must be positive and strictly increasing\")\n            previous = upto\n    for upto, price in tiers:\n        if upto is None or qty <= upto:\n            return qty * price\n",
+   "explanation": "The branch `if qty <= 10: ... elif qty <= 100: ...` is **data pretending to be code**. Moving the numbers into a list of `(upto, price)` rows means a new tier is a new row (`extended` in the tests) and the function never changes: that is the open/closed idea without a single new class. The lecture's advice is to reach for a class hierarchy only when the rows would need different *behaviour*, not different numbers.\n\nValidating the table up front is what makes this safe to hand to non-programmers: unsorted limits or a missing final `None` would otherwise give silently wrong prices."
+  },
+  "pattern-worth-it": {
+   "title": "Patterns: Is a Pattern Worth It Here?",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+   "description": "Decide between plain code, a lookup table and a real pattern, and say why plain code sometimes wins.",
+   "related": [
+    {
+     "slug": "smell-report",
+     "why": "Also matches a situation to a response."
+    },
+    {
+     "slug": "pricing-strategies",
+     "why": "A case where behaviour, not data, varies."
+    }
+   ],
+   "statement": "Write `advice(variants, differs_by, change_expected)` that returns one of `\"plain code\"`, `\"lookup table\"` or `\"pattern\"`.\n\n- `variants`: how many cases there are, an `int` of at least 1 (`bool` not allowed).\n- `differs_by`: `\"data\"` (the cases differ only in numbers or names) or `\"behaviour\"` (they run different logic).\n- `change_expected`: a `bool`, whether new cases are likely to appear.\n\nAnything else raises `ValueError`. Rules, in this order:\n\n1. one variant and no change expected: `\"plain code\"`;\n2. the cases differ by data: `\"lookup table\"`;\n3. otherwise: `\"pattern\"`.\n\n**Examples**\n\n```python\nadvice(1, \"behaviour\", False)   # 'plain code'\nadvice(4, \"data\", True)         # 'lookup table'\nadvice(3, \"behaviour\", False)   # 'pattern'\n```",
+   "starter": "def advice(variants, differs_by, change_expected):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert advice(1, \"behaviour\", False) == \"plain code\" and advice(1, \"data\", False) == \"plain code\"",
+    "assert advice(4, \"data\", True) == \"lookup table\" and advice(2, \"data\", False) == \"lookup table\"",
+    "assert advice(1, \"data\", True) == \"lookup table\"",
+    "assert advice(3, \"behaviour\", False) == \"pattern\" and advice(2, \"behaviour\", True) == \"pattern\"",
+    "assert advice(1, \"behaviour\", True) == \"pattern\"",
+    "assert advice(100, \"behaviour\", True) == \"pattern\" and advice(100, \"data\", False) == \"lookup table\"",
+    "for bad in (0, -1, 1.0, \"2\", None, True):\n    assert raises(ValueError, advice, bad, \"data\", False), bad\nfor bad in (\"Data\", \"other\", \"\", None, 5, [\"data\"]):\n    assert raises(ValueError, advice, 2, bad, False), bad\nfor bad in (0, 1, \"yes\", None, \"True\"):\n    assert raises(ValueError, advice, 2, \"data\", bad), bad",
+    "assert raises(ValueError, advice, 0, \"nonsense\", 3)"
+   ],
+   "hints": [
+    "Validate the three inputs first, then apply the rules in order.",
+    "Rule 1 needs both conditions: exactly one variant and no change expected.",
+    "After rule 1, data means a table and everything else means a pattern."
+   ],
+   "solution": "def advice(variants, differs_by, change_expected):\n    if type(variants) is not int or variants < 1:\n        raise ValueError(\"variants must be an int of at least 1\")\n    if differs_by not in (\"data\", \"behaviour\") or type(differs_by) is not str:\n        raise ValueError(\"differs_by must be 'data' or 'behaviour'\")\n    if type(change_expected) is not bool:\n        raise ValueError(\"change_expected must be a bool\")\n    if variants == 1 and not change_expected:\n        return \"plain code\"\n    if differs_by == \"data\":\n        return \"lookup table\"\n    return \"pattern\"\n",
+   "explanation": "The decision is deliberately short, because that is the lecture's point: the right answer is very often **not** a pattern. One case that nobody expects to grow needs no structure at all. Cases that differ only in numbers are a table (see `tier_price`). Only different **logic**, or logic that is expected to multiply, earns a class per case.\n\nThe rules run in order, so the first matching one wins: a single behaviour that is expected to change skips \"plain code\" and lands on \"pattern\", while a single data case with change coming becomes a table."
+  },
   "payment-adapter": {
    "title": "Payment Adapter",
    "topic": "python-fundamentals",

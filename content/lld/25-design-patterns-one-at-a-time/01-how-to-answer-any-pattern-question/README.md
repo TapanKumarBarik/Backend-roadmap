@@ -3,7 +3,7 @@
 # 25.1 · How to Answer Any Design Pattern Question
 
 <!-- hero: lld -->
-**Low-Level Design · Lecture 25.1 · 25 minutes** · Prerequisites: .
+**Low-Level Design · Lecture 25.1 · 25 minutes** · Prerequisites: the classes and interfaces from [Track 24](../../24-oop-interview-questions/README.md).
 
 > [!sixty]
 > 1. Start from the **pain** (a branch that keeps growing, a hard-wired dependency), not from the pattern name.
@@ -520,7 +520,13 @@ It works but hides a global dependency and makes tests share state. I'd inject o
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Patterns: Grade a Five-Beat Answer](/practice/code/pattern-answer-five-beats/):** check an answer for problem, name, structure, trade-off and where you saw it.
+- **[Patterns: Turn a Growing Branch Into a Table](/practice/code/pattern-branch-to-table/):** a price ladder as data, so a new tier is one more row.
+- **[Patterns: Is a Pattern Worth It Here?](/practice/code/pattern-worth-it/):** choose plain code, a table or a real pattern.
+
+More practice on the same ideas:
 
 - **[The 45-Minute Clock: Split Any Length into Whole Minutes](/practice/code/interview-time-plan/):** plan an interview round.
 - **[Name the Smell: Smell, Principle, Refactoring](/practice/code/smell-report/):** say the smell, the principle and the fix.

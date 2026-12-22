@@ -1,0 +1,37 @@
+{
+  "title": "Patterns: Is a Pattern Worth It Here?",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+  "description": "Decide between plain code, a lookup table and a real pattern, and say why plain code sometimes wins.",
+  "related": [
+    {
+      "slug": "smell-report",
+      "why": "Also matches a situation to a response."
+    },
+    {
+      "slug": "pricing-strategies",
+      "why": "A case where behaviour, not data, varies."
+    }
+  ],
+  "statement": "Write `advice(variants, differs_by, change_expected)` that returns one of `\"plain code\"`, `\"lookup table\"` or `\"pattern\"`.\n\n- `variants`: how many cases there are, an `int` of at least 1 (`bool` not allowed).\n- `differs_by`: `\"data\"` (the cases differ only in numbers or names) or `\"behaviour\"` (they run different logic).\n- `change_expected`: a `bool`, whether new cases are likely to appear.\n\nAnything else raises `ValueError`. Rules, in this order:\n\n1. one variant and no change expected: `\"plain code\"`;\n2. the cases differ by data: `\"lookup table\"`;\n3. otherwise: `\"pattern\"`.\n\n**Examples**\n\n```python\nadvice(1, \"behaviour\", False)   # 'plain code'\nadvice(4, \"data\", True)         # 'lookup table'\nadvice(3, \"behaviour\", False)   # 'pattern'\n```",
+  "starter": "def advice(variants, differs_by, change_expected):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert advice(1, \"behaviour\", False) == \"plain code\" and advice(1, \"data\", False) == \"plain code\"",
+    "assert advice(4, \"data\", True) == \"lookup table\" and advice(2, \"data\", False) == \"lookup table\"",
+    "assert advice(1, \"data\", True) == \"lookup table\"",
+    "assert advice(3, \"behaviour\", False) == \"pattern\" and advice(2, \"behaviour\", True) == \"pattern\"",
+    "assert advice(1, \"behaviour\", True) == \"pattern\"",
+    "assert advice(100, \"behaviour\", True) == \"pattern\" and advice(100, \"data\", False) == \"lookup table\"",
+    "for bad in (0, -1, 1.0, \"2\", None, True):\n    assert raises(ValueError, advice, bad, \"data\", False), bad\nfor bad in (\"Data\", \"other\", \"\", None, 5, [\"data\"]):\n    assert raises(ValueError, advice, 2, bad, False), bad\nfor bad in (0, 1, \"yes\", None, \"True\"):\n    assert raises(ValueError, advice, 2, \"data\", bad), bad",
+    "assert raises(ValueError, advice, 0, \"nonsense\", 3)"
+  ],
+  "hints": [
+    "Validate the three inputs first, then apply the rules in order.",
+    "Rule 1 needs both conditions: exactly one variant and no change expected.",
+    "After rule 1, data means a table and everything else means a pattern."
+  ],
+  "solution": "def advice(variants, differs_by, change_expected):\n    if type(variants) is not int or variants < 1:\n        raise ValueError(\"variants must be an int of at least 1\")\n    if differs_by not in (\"data\", \"behaviour\") or type(differs_by) is not str:\n        raise ValueError(\"differs_by must be 'data' or 'behaviour'\")\n    if type(change_expected) is not bool:\n        raise ValueError(\"change_expected must be a bool\")\n    if variants == 1 and not change_expected:\n        return \"plain code\"\n    if differs_by == \"data\":\n        return \"lookup table\"\n    return \"pattern\"\n",
+  "explanation": "The decision is deliberately short, because that is the lecture's point: the right answer is very often **not** a pattern. One case that nobody expects to grow needs no structure at all. Cases that differ only in numbers are a table (see `tier_price`). Only different **logic**, or logic that is expected to multiply, earns a class per case.\n\nThe rules run in order, so the first matching one wins: a single behaviour that is expected to change skips \"plain code\" and lands on \"pattern\", while a single data case with change coming becomes a table."
+}

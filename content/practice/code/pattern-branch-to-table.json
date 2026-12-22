@@ -1,0 +1,39 @@
+{
+  "title": "Patterns: Turn a Growing Branch Into a Table",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+  "description": "Replace an if/elif price ladder with data, so a new tier is one more row and no change to the code.",
+  "related": [
+    {
+      "slug": "lld-checkout-discounts",
+      "why": "Also replaces a branch with pluggable rules."
+    },
+    {
+      "slug": "pricing-strategies",
+      "why": "The same fee idea as strategy objects."
+    }
+  ],
+  "statement": "Many \"patterns\" are a lookup table in disguise. Write `tier_price(tiers, qty)`.\n\n`tiers` is a list of `(upto, unit_price)` pairs in **increasing** `upto` order; the last pair has `upto` of `None` (no limit). The price of `qty` units is `qty * unit_price` of the **first** tier with `qty <= upto`.\n\n- `qty` must be an `int` of at least 1 (`bool` is not allowed), otherwise `ValueError`.\n- `tiers` must be a non-empty list or tuple of pairs, `upto` positive ints strictly increasing, unit prices numbers that are not negative, and only the last `upto` may (and must) be `None`; anything else raises `ValueError`.\n- The tiers are not changed.\n\n**Examples**\n\n```python\ntiers = [(10, 5.0), (100, 4.0), (None, 3.0)]\ntier_price(tiers, 10)    # 50.0\ntier_price(tiers, 11)    # 44.0\ntier_price(tiers, 500)   # 1500.0\n```",
+  "starter": "def tier_price(tiers, qty):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ntiers = [(10, 5.0), (100, 4.0), (None, 3.0)]",
+    "assert tier_price(tiers, 1) == 5.0 and tier_price(tiers, 10) == 50.0",
+    "assert tier_price(tiers, 11) == 44.0 and tier_price(tiers, 100) == 400.0",
+    "assert tier_price(tiers, 101) == 303.0 and tier_price(tiers, 500) == 1500.0",
+    "assert tier_price([(None, 2)], 7) == 14 and tier_price([(None, 0)], 3) == 0",
+    "assert tier_price([(1, 9), (None, 1)], 1) == 9 and tier_price([(1, 9), (None, 1)], 2) == 2",
+    "assert tier_price(((5, 2.0), (None, 1.0)), 5) == 10.0",
+    "assert tier_price([(3, 1), (6, 2), (9, 3), (None, 4)], 7) == 21 and tier_price([(3, 1), (6, 2), (9, 3), (None, 4)], 9) == 27",
+    "extended = tiers[:-1] + [(1000, 2.5), (None, 2.0)]",
+    "assert tier_price(extended, 500) == 1250.0 and tier_price(extended, 1001) == 2002.0 and tiers == [(10, 5.0), (100, 4.0), (None, 3.0)]",
+    "for bad in (0, -1, 1.5, \"3\", None, True):\n    assert raises(ValueError, tier_price, tiers, bad), bad\nfor bad in ([], (), None, \"x\", 5, [(None,)], [5], [(None, 1, 2)], [(10, 5.0)], [(None, 1), (None, 2)], [(10, 5), (10, 4), (None, 3)], [(20, 5), (10, 4), (None, 3)], [(0, 5), (None, 3)], [(-5, 5), (None, 3)], [(1.5, 5), (None, 3)], [(10, -1), (None, 3)], [(10, \"x\"), (None, 3)], [(None, 3), (10, 5)], [(True, 5), (None, 3)], [(10, True), (None, 3)]):\n    assert raises(ValueError, tier_price, bad, 1), bad"
+  ],
+  "hints": [
+    "Validate the whole table first, keeping the previous limit to check the order.",
+    "Only the last tier may have `None` as its limit, and it must.",
+    "Then return `qty * price` for the first tier whose limit is `None` or at least `qty`."
+  ],
+  "solution": "def tier_price(tiers, qty):\n    if type(qty) is not int or qty < 1:\n        raise ValueError(\"qty must be an int of at least 1\")\n    if not isinstance(tiers, (list, tuple)) or not tiers:\n        raise ValueError(\"tiers must be a non-empty list or tuple\")\n    previous = 0\n    for position, tier in enumerate(tiers):\n        if not isinstance(tier, (list, tuple)) or len(tier) != 2:\n            raise ValueError(\"each tier is an (upto, unit_price) pair\")\n        upto, price = tier\n        if type(price) not in (int, float) or price < 0:\n            raise ValueError(\"a unit price is a number that is not negative\")\n        last = position == len(tiers) - 1\n        if last:\n            if upto is not None:\n                raise ValueError(\"the last tier must have no limit\")\n        else:\n            if type(upto) is not int or upto <= previous:\n                raise ValueError(\"limits must be positive and strictly increasing\")\n            previous = upto\n    for upto, price in tiers:\n        if upto is None or qty <= upto:\n            return qty * price\n",
+  "explanation": "The branch `if qty <= 10: ... elif qty <= 100: ...` is **data pretending to be code**. Moving the numbers into a list of `(upto, price)` rows means a new tier is a new row (`extended` in the tests) and the function never changes: that is the open/closed idea without a single new class. The lecture's advice is to reach for a class hierarchy only when the rows would need different *behaviour*, not different numbers.\n\nValidating the table up front is what makes this safe to hand to non-programmers: unsorted limits or a missing final `None` would otherwise give silently wrong prices."
+}

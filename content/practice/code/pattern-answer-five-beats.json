@@ -1,0 +1,47 @@
+{
+  "title": "Patterns: Grade a Five-Beat Answer",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+  "description": "Check a spoken pattern answer against the five beats: problem, name, structure, trade-off, and where you have seen it.",
+  "related": [
+    {
+      "slug": "smell-report",
+      "why": "Also says the smell before the fix."
+    },
+    {
+      "slug": "interview-time-plan",
+      "why": "Also plans an interview answer."
+    }
+  ],
+  "statement": "The lecture's answer has five beats, in this order: `problem`, `name`, `structure`, `trade_off`, `seen_in`. Write `grade(answer)`.\n\n`answer` is a list of `(beat, text)` pairs in the order they were spoken. Each `beat` must be one of the five names and each `text` a non-empty string after `strip()`, a beat may appear **once** only; otherwise `ValueError`.\n\nReturn a dict:\n\n- `\"missing\"`: the beats that were not spoken, in the canonical order above (a list);\n- `\"name_first\"`: `True` when `name` was spoken **before** `problem` (including when `problem` is missing altogether and `name` is present);\n- `\"score\"`: `5 - len(missing)`, minus 1 more when `name_first` is `True`, never below 0.\n\n**Examples**\n\n```python\ngrade([(\"problem\", \"a growing if/elif\"), (\"name\", \"Strategy\"), (\"structure\", \"an interface and two classes\"),\n       (\"trade_off\", \"more classes\"), (\"seen_in\", \"sorting key functions\")])\n# {'missing': [], 'name_first': False, 'score': 5}\ngrade([(\"name\", \"Singleton\")])\n# {'missing': ['problem', 'structure', 'trade_off', 'seen_in'], 'name_first': True, 'score': 0}\n```",
+  "starter": "def grade(answer):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfull = [(\"problem\", \"a growing if/elif\"), (\"name\", \"Strategy\"), (\"structure\", \"an interface and two classes\"), (\"trade_off\", \"more classes\"), (\"seen_in\", \"sorting key functions\")]",
+    "assert grade(full) == {\"missing\": [], \"name_first\": False, \"score\": 5}",
+    "assert grade([(\"seen_in\", \"x\"), (\"trade_off\", \"t\"), (\"structure\", \"s\"), (\"problem\", \"p\"), (\"name\", \"N\")]) == {\"missing\": [], \"name_first\": False, \"score\": 5}",
+    "assert grade([(\"name\", \"Singleton\")]) == {\"missing\": [\"problem\", \"structure\", \"trade_off\", \"seen_in\"], \"name_first\": True, \"score\": 0}",
+    "assert grade([]) == {\"missing\": [\"problem\", \"name\", \"structure\", \"trade_off\", \"seen_in\"], \"name_first\": False, \"score\": 0}",
+    "assert grade([(\"problem\", \"p\")]) == {\"missing\": [\"name\", \"structure\", \"trade_off\", \"seen_in\"], \"name_first\": False, \"score\": 1}",
+    "assert grade([(\"name\", \"N\"), (\"problem\", \"p\"), (\"structure\", \"s\"), (\"trade_off\", \"t\"), (\"seen_in\", \"x\")]) == {\"missing\": [], \"name_first\": True, \"score\": 4}",
+    "assert grade([(\"problem\", \"p\"), (\"structure\", \"s\"), (\"name\", \"N\")]) == {\"missing\": [\"trade_off\", \"seen_in\"], \"name_first\": False, \"score\": 3}",
+    "assert grade([(\"name\", \"N\"), (\"trade_off\", \"t\")]) == {\"missing\": [\"problem\", \"structure\", \"seen_in\"], \"name_first\": True, \"score\": 1}",
+    "assert grade([(\"seen_in\", \"x\"), (\"trade_off\", \"t\"), (\"structure\", \"s\"), (\"name\", \"N\"), (\"problem\", \"p\")]) == {\"missing\": [], \"name_first\": True, \"score\": 4}",
+    "assert grade([(\"name\", \"N\"), (\"structure\", \"s\"), (\"trade_off\", \"t\"), (\"seen_in\", \"x\")]) == {\"missing\": [\"problem\"], \"name_first\": True, \"score\": 3}",
+    "assert grade([(\"name\", \"N\")] + [(\"problem\", \"p\")])[\"score\"] == 1",
+    "assert grade([(\"name\", \"  N  \"), (\"problem\", \" p \")]) == {\"missing\": [\"structure\", \"trade_off\", \"seen_in\"], \"name_first\": True, \"score\": 1}",
+    "assert grade([(\"structure\", \"s\"), (\"trade_off\", \"t\"), (\"seen_in\", \"x\")]) == {\"missing\": [\"problem\", \"name\"], \"name_first\": False, \"score\": 3}",
+    "assert grade(((\"problem\", \"p\"), (\"name\", \"n\")))[\"missing\"] == [\"structure\", \"trade_off\", \"seen_in\"]",
+    "for bad in ([(\"idea\", \"x\")], [(\"problem\", \"\")], [(\"problem\", \"   \")], [(\"problem\", 5)], [(\"problem\", None)], [(\"problem\", \"a\"), (\"problem\", \"b\")], [(\"name\",)], [\"name\"], None, 5, [(\"PROBLEM\", \"x\")], [(1, \"x\")]):\n    assert raises(ValueError, grade, bad), bad\nsrc = [(\"problem\", \"p\")]\ngrade(src)",
+    "assert src == [(\"problem\", \"p\")]",
+    "res = grade(full)",
+    "assert type(res[\"missing\"]) is list and type(res[\"score\"]) is int and res[\"name_first\"] is False"
+  ],
+  "hints": [
+    "Collect the spoken beats in order while validating each pair.",
+    "`missing` is the canonical list filtered by what was not spoken.",
+    "`name_first` compares the two positions with `index`, and handles a missing `problem` separately."
+  ],
+  "solution": "BEATS = [\"problem\", \"name\", \"structure\", \"trade_off\", \"seen_in\"]\n\n\ndef grade(answer):\n    if not isinstance(answer, (list, tuple)):\n        raise ValueError(\"answer must be a list of (beat, text) pairs\")\n    spoken = []\n    for pair in answer:\n        if not isinstance(pair, (list, tuple)) or len(pair) != 2:\n            raise ValueError(\"each item must be a (beat, text) pair\")\n        beat, text = pair\n        if beat not in BEATS or type(beat) is not str:\n            raise ValueError(\"unknown beat\")\n        if type(text) is not str or not text.strip():\n            raise ValueError(\"each beat needs some text\")\n        if beat in spoken:\n            raise ValueError(\"a beat may appear only once\")\n        spoken.append(beat)\n\n    missing = [beat for beat in BEATS if beat not in spoken]\n    name_first = \"name\" in spoken and (\"problem\" not in spoken or spoken.index(\"name\") < spoken.index(\"problem\"))\n    score = max(0, 5 - len(missing) - (1 if name_first else 0))\n    return {\"missing\": missing, \"name_first\": name_first, \"score\": score}\n",
+  "explanation": "The five beats are the lecture's checklist made executable. The one **judgement** in it is `name_first`: naming the pattern before the problem is the habit the lecture warns about, because it sounds like recall rather than understanding, so it costs a point. When `problem` was never said at all, any spoken `name` counts as first.\n\nThe validation matters as much as the grading: a misspelt beat, an empty text or a repeated beat would otherwise be silently counted as a full answer. A real interview tool works the same way: reject malformed input loudly, then score what remains."
+}
