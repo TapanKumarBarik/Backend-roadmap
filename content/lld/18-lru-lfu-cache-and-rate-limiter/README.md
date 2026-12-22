@@ -1,148 +1,363 @@
-# LRU / LFU Cache & Rate Limiter — O(1) Eviction, Token Bucket, Sliding Window
+# 18 · LRU / LFU Cache & Rate Limiter: O(1) Eviction, Token Bucket, Sliding Window
 
-> **Prerequisites:** [08 · Behavioral Patterns I](../08-behavioral-patterns-i/README.md) (Strategy for eviction policy), [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md), [11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md)  
-> **Reading time:** ~30 minutes (plus ~10 to run the demos)  
-> **Audience:** LLD rounds — "implement an LRU cache in O(1)" and "design a rate limiter," the two most-asked small systems
+<!-- hero: lld -->
+**Low-Level Design · Lecture 18 · 75 minutes** · Prerequisites: [08 · Behavioral Patterns I](../08-behavioral-patterns-i/README.md) (Strategy for the eviction policy), [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md) and [11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md).
 
-> [!NOTE]
-> **In one line:** A cache is a **hash map plus an ordering structure** (doubly linked list for LRU, frequency buckets for LFU) so both lookup and eviction are O(1); a rate limiter is **a tiny per-key state machine** (tokens, or timestamps) that must update atomically and read time from an **injected clock**.
+> [!sixty]
+> 1. **A cache is a hash map plus an ordering structure** (a doubly linked list for LRU, frequency buckets for LFU), so lookup and eviction are both O(1).
+> 2. **`get` is a write**: it reorders. Keep the two structures behind one lock and one method; a read-write lock does not help.
+> 3. **LFU keeps `min_freq` incrementally**, never by scanning, and breaks ties by recency. The eviction policy is a Strategy.
+> 4. **A rate limiter is a tiny per-key state machine** read-clock, refill, decide, update as one atomic step, with an **injected monotonic clock**. Token bucket allows bursts; fixed windows double-burst at the boundary; the sliding window counter is the cheap fix.
+> 5. **Across servers the read-modify-write must be one atomic script** (Redis Lua): `GET` then `SET` is a race. Idle keys must expire or state grows forever.
 
-> [!TIP]
-> **Golden rule:** If two structures must stay in sync, put them behind **one lock** and one method. For caches, `get` is a *write* (it reorders), so it needs the same exclusive lock as `put`. For limiters, read-the-clock → refill → decide → update must be a single atomic step.
+## Roadmap
 
-> [!TIP]
-> **Try it:** See the four rate-limit algorithms side by side in the [Rate Limiting simulator](/tools/rate-limiting/), sketch `Cache → EvictionPolicy` in [LLD Studio](/tools/lld-studio/), then run the Python demos below.
+*"Implement an LRU cache with O(1) get and put."* Then *"Now LFU."* Then *"Make it thread-safe."* Then *"Design a rate limiter: 100 requests per minute per user."* Then *"Now across 10 servers."* That ladder is the interview, and each rung adds one idea. This lecture climbs it with runnable code.
 
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [LRU/LFU Cache & Rate Limiter (Python PDF)](/notes/lld-study-pack/lld-case-18-lru-lfu-cache-and-rate-limiter.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+After this lecture you will be able to:
 
----
+- build an LRU with a map and ordered list, and explain why both
+- keep LFU's `min_freq` incrementally and break ties by recency
+- make the eviction policy a Strategy and bound a cache by weight
+- implement a token bucket on an injected clock
+- explain the fixed-window boundary burst and fix it with two counters
+- make a limiter atomic across servers and bound its memory
 
-## 1. Interview pressure
+> [!key] **If two structures must stay in sync, put them behind one lock and one method.**
 
-*"Implement an LRU cache with O(1) get and put."* → then: *"Now LFU."* → then: *"Make it thread-safe."* → then: *"Design a rate limiter: 100 requests per minute per user."* → then: *"Now across 10 servers."*
+> [!tip] **Try it:** see the four algorithms side by side in the [Rate Limiting simulator](/tools/rate-limiting/) and sketch `Cache → EvictionPolicy` in [LLD Studio](/tools/lld-studio/). PDF: [LRU/LFU Cache & Rate Limiter](/notes/lld-study-pack/lld-case-18-lru-lfu-cache-and-rate-limiter.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
-That ladder is the interview. Each rung adds one idea:
+## A puzzle: which key is evicted?
+
+An LRU cache holds two entries. You `put a`, `put b`, `get a`, then `put c`. Which key is evicted, and why would a cache that ignores `get` for ordering pick the other one?
+
+```python
+from collections import OrderedDict
+
+cache = OrderedDict()
+capacity = 2
+
+
+def put(key, value):
+    cache[key] = value
+    cache.move_to_end(key)
+    if len(cache) > capacity:
+        print("evict", cache.popitem(last=False)[0])
+
+
+put("a", 1)
+put("b", 2)
+cache.move_to_end("a")          # get("a") counts as a use
+put("c", 3)
+print(list(cache))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+evict b
+['a', 'c']
+```
+
+`b` is evicted: reading `a` made it more recent than `b`. A cache that did not reorder on `get` would have evicted `a`, the entry that was just used. That is why `get` is a **write**.
+
+</details>
+
+## When this shows up in an interview
 
 | Rung | The idea they want to hear |
 | :--- | :--- |
-| LRU O(1) | Hash map **+** doubly linked list; map points at nodes |
-| LFU O(1) | Frequency → bucket of keys; track `min_freq` incrementally |
+| LRU, O(1) | A hash map **and** a doubly linked list; the map points at nodes |
+| LFU, O(1) | Frequency to a bucket of keys; track `min_freq` incrementally |
 | Thread-safe | One lock; `get` mutates order so it is a write |
-| Pluggable policy | `EvictionPolicy` interface — Strategy |
-| Rate limiter | Token bucket (bursts OK) vs sliding window (strict) — and say why |
+| Pluggable policy | An `EvictionPolicy` interface: Strategy |
+| Rate limiter | Token bucket (bursts) versus sliding window (strict), and why |
 | Testable | Inject the clock; never `sleep()` in tests |
-| Distributed | Atomic read-modify-write in Redis (Lua), not GET then SET |
+| Distributed | An atomic read-modify-write in Redis (Lua), not `GET` then `SET` |
 
-**The smells:** a `list.remove(key)` in the cache (O(n)); `time.time()` baked into the limiter; `GET tokens` → compute → `SET tokens` against Redis.
-
-**LRU: Map + Doubly Linked List**
+**The smells:** `list.remove(key)` in the cache (O(n)); `time.time()` baked into the limiter; `GET tokens`, compute, `SET tokens` against Redis.
 
 ```mermaid
 flowchart TD
   M["map: key to node"] -.-> N1["node k3"]
-  H["HEAD sentinel (MRU)"] <--> N1
+  H["HEAD (most recent)"] <--> N1
   N1 <--> N2["node k1"]
-  N2 <--> N3["node k2"]
-  N3 <--> T["TAIL sentinel (evict)"]
+  N2 <--> T["TAIL (evict)"]
 ```
 
-**LFU: Frequency Buckets**
+| Policy | Evicts | Structure | Best for | Weakness |
+| :--- | :--- | :--- | :--- | :--- |
+| **LRU** | Least recently used | map and doubly linked list | Sessions, general caches | A scan flushes the hot set |
+| **LFU** | Least frequently used (ties: oldest) | map, freq buckets and `min_freq` | A stable hot set (CDN, catalog) | Old popular items never leave |
+| **FIFO** | Oldest inserted | map and queue | Simple buffers | Ignores usage |
+| **TinyLFU / ARC** | Adaptive | Sketches or four lists | Production caches | Mention it, do not implement it |
 
-```mermaid
-flowchart TD
-  MF["min_freq = 1"] --> B1["freq 1: k5 (oldest to newest)"]
-  B1 --> B2["freq 2: k1, k3"]
-  B2 --> B5["freq 5: k9"]
+## Step 1: LRU by hand
+
+### By hand
+
+Why a map **and** a list? The map gives O(1) lookup but no order. The list gives O(1) "move to front" and "remove from the tail" *if you hold the node*, and the map stores exactly those node pointers. Dummy head and tail **sentinels** remove every "is it first or last?" branch.
+
+### Step 1: the node-level code
+
+```python
+class Node:
+    def __init__(self, key=None, value=None):
+        self.key, self.value, self.prev, self.next = key, value, None, None
+
+
+class LRU:
+    def __init__(self, capacity):
+        self.capacity, self.map = capacity, {}
+        self.head, self.tail = Node(), Node()
+        self.head.next, self.tail.prev = self.tail, self.head
+
+    def _remove(self, node):
+        node.prev.next, node.next.prev = node.next, node.prev
+
+    def _push_front(self, node):
+        node.next, node.prev = self.head.next, self.head
+        self.head.next.prev = node
+        self.head.next = node
+
+    def get(self, key):
+        if key not in self.map:
+            return None
+        node = self.map[key]
+        self._remove(node)
+        self._push_front(node)
+        return node.value
+
+    def put(self, key, value):
+        if key in self.map:
+            self._remove(self.map[key])
+        elif len(self.map) == self.capacity:
+            victim = self.tail.prev
+            self._remove(victim)
+            del self.map[victim.key]
+        node = self.map[key] = Node(key, value)
+        self._push_front(node)
+
+    def order(self):
+        out, node = [], self.head.next
+        while node is not self.tail:
+            out.append(node.key)
+            node = node.next
+        return out
+
+
+c = LRU(2)
+c.put("a", 1)
+c.put("b", 2)
+c.get("a")
+c.put("c", 3)
+print(c.order(), c.get("b"))
 ```
 
-**Token Bucket Rate Limiter**
-
-```mermaid
-flowchart TD
-  Rq["request(key)"] --> Ref["refill: tokens = min(cap, tokens + dt * rate)"]
-  Ref --> Dec{"tokens >= 1?"}
-  Dec -->|yes| Ok["tokens -= 1, allow"]
-  Dec -->|no| No["reject: 429"]
+```text
+['c', 'a'] None
 ```
 
----
+After `get a` the order is `a, b` (newest first); inserting `c` evicts the tail, `b`, and a later `get b` is a miss. Every operation touches a constant number of pointers, so both are O(1). A singly linked list would make removal O(n) because you need the previous node.
 
-## 2. Quick comparison
+## Step 2: LFU by hand
 
-### Eviction policies
+### By hand
 
-| Policy | Evicts | Structure | get / put | Best for | Weakness |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **LRU** | Least recently used | map + doubly linked list | O(1) / O(1) | Sessions, general app caches | Scan pollution (one big scan flushes the cache) |
-| **LFU** | Least frequently used (ties: oldest) | map + freq → ordered bucket + `min_freq` | O(1) / O(1) | Stable hot set (CDN, catalog) | Old popular items never leave; new items evicted instantly |
-| **FIFO** | Oldest inserted | map + queue | O(1) | Simple buffers | Ignores usage entirely |
-| **TinyLFU / ARC** | Adaptive | Sketches / 4 lists | O(1) | Production caches (Caffeine, Postgres) | Complex — mention, don't implement |
+LFU evicts the **least frequently** used key, breaking ties by **least recently**. Keep a map from key to frequency, buckets from frequency to an ordered set of keys, and `min_freq`. Touching a key moves it from bucket *f* to *f + 1*; if bucket *f* empties it is deleted, and if *f* was `min_freq`, then `min_freq = f + 1`. A new key always sets `min_freq = 1`. **Never scan** for the minimum.
 
-### Rate-limiting algorithms
+### Step 1: buckets and min_freq
 
-| Algorithm | State per key | Bursts | Boundary problem | Precision | Use when |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Token bucket** | `tokens`, `last_refill` | Yes, up to capacity | None | Good | Default for APIs: allows short bursts, bounds average rate |
-| **Leaky bucket** | queue + drain rate | Smoothed out | None | Good | You need a **steady** output rate (e.g. calling a fragile downstream) |
-| **Fixed window counter** | `count`, `window_id` | Yes | **2× burst across the boundary** | Poor | Cheap and rough |
-| **Sliding window log** | every timestamp | No | None | Exact | Small limits, strict fairness; memory O(limit) per key |
-| **Sliding window counter** | two counters | Mostly no | ~none (approximate) | Close | Large limits at scale; O(1) memory |
+```python
+from collections import OrderedDict, defaultdict
 
----
 
-## 3. Walkthrough — requirements → entities → methods
+class LFU:
+    def __init__(self, capacity):
+        self.capacity, self.vals, self.freq = capacity, {}, {}
+        self.buckets = defaultdict(OrderedDict)
+        self.min_freq = 0
 
-### Cache
+    def _touch(self, key):
+        f = self.freq[key]
+        del self.buckets[f][key]
+        if not self.buckets[f]:
+            del self.buckets[f]
+            if self.min_freq == f:
+                self.min_freq = f + 1
+        self.freq[key] = f + 1
+        self.buckets[f + 1][key] = None
 
-**Requirements:** fixed capacity; `get(key)` and `put(key, value)` in O(1); evict by a policy when full; safe under concurrent callers; policy replaceable.
+    def get(self, key):
+        if key not in self.vals:
+            return None
+        self._touch(key)
+        return self.vals[key]
 
-| Entity | Role |
-| :--- | :--- |
-| `Cache<K,V>` | Public API; owns the lock and the key→value map |
-| `EvictionPolicy<K>` | Strategy: `on_access`, `on_insert`, `on_remove`, `victim` |
-| `Node` (LRU) / bucket (LFU) | Internal bookkeeping |
+    def put(self, key, value):
+        if key in self.vals:
+            self.vals[key] = value
+            self._touch(key)
+            return
+        if len(self.vals) == self.capacity:
+            victim, _ = self.buckets[self.min_freq].popitem(last=False)
+            if not self.buckets[self.min_freq]:
+                del self.buckets[self.min_freq]
+            del self.vals[victim], self.freq[victim]
+        self.vals[key], self.freq[key], self.min_freq = value, 1, 1
+        self.buckets[1][key] = None
 
-| Method | Contract |
-| :--- | :--- |
-| `get(key)` | Returns value or default; **counts as an access** (reorders / bumps frequency) |
-| `put(key, value)` | Insert or update (update also counts as access); if full, evict `victim()` first |
-| `size()` | For tests and metrics |
 
-### Rate limiter
+c = LFU(2)
+c.put("a", 1)
+c.put("b", 2)
+c.get("a")
+c.get("a")
+c.put("c", 3)
+print(sorted(c.vals), c.freq, c.min_freq)
+c.put("d", 4)
+print(sorted(c.vals))
+```
 
-**Requirements:** at most *N* requests per window per key; allow short bursts (token bucket); deterministic tests; thread-safe; per-key isolation.
+```text
+['a', 'c'] {'a': 3, 'c': 1} 1
+['a', 'd']
+```
 
-| Entity | Role |
-| :--- | :--- |
-| `RateLimiter` | Interface: `allow(key) -> bool` |
-| `TokenBucketLimiter`, `SlidingWindowLogLimiter`, … | Strategies |
-| `Clock` | Injected time source (`now()`), faked in tests |
-| per-key state | `(tokens, last_refill)` or a deque of timestamps |
+`a` has frequency 3, `b` 1, so inserting `c` evicts `b`. Then `c` (frequency 1) is the least frequent and is evicted for `d`, even though it is the newest: that is LFU's known weakness, and the reason for aging and TinyLFU. Empty buckets are deleted and `min_freq` moves incrementally, which is the whole performance story.
 
-| Method | Contract |
-| :--- | :--- |
-| `allow(key)` | One atomic step: read clock → update state → return decision |
-| `Clock.now()` | **Monotonic** time (not wall clock) so NTP jumps can't refill buckets |
+## Step 3: the policy is a Strategy, the cache is bounded by weight
 
----
+### By hand
 
-## 4. The design decisions that matter (say these out loud)
+If asked to "support LRU and LFU", move the ordering logic into an `EvictionPolicy` (`on_access`, `on_insert`, `on_remove`, `victim`); the `Cache` keeps the map and the lock. Real caches are also bounded by **size**, not count: one insert can evict several entries, and an entry heavier than the whole cache must be refused before anything is evicted.
 
-1. **Why map + list?** Map gives O(1) lookup but no order. List gives O(1) move/remove *if you hold the node*. The map stores node pointers, so you get both.
-2. **Sentinels.** Dummy `HEAD` and `TAIL` nodes remove every "is it the first/last?" branch. Fewer branches, fewer bugs.
-3. **`get` is a write.** It moves the node. A read–write lock does not help: all readers become writers. Use one mutex (or shard keys across N independent caches, as real libraries do).
-4. **LFU `min_freq` is incremental.** When a key leaves bucket `f` and that bucket empties, delete the bucket; if `f == min_freq`, then `min_freq = f + 1`. A new key always resets `min_freq = 1`. Never *scan* for the minimum.
-5. **LFU ties break by LRU.** Each bucket is ordered; evict the oldest key in the `min_freq` bucket.
-6. **Policy as Strategy.** If asked "support both LRU and LFU," move ordering logic into an `EvictionPolicy`; `Cache` keeps the map and lock.
-7. **Inject the clock.** `limiter = TokenBucket(5, 1, clock)`. Tests call `clock.advance(2)` instead of `sleep(2)`.
-8. **Use monotonic time.** Wall clocks jump (NTP, DST). A backwards jump would give negative refill; clamp `elapsed` at 0 anyway.
-9. **Refill lazily.** No background thread. On each `allow`, compute `tokens = min(cap, tokens + elapsed × rate)`. State is just two numbers.
-10. **Per-key state grows.** Mention eviction of idle keys (TTL, or put the state in an LRU cache — a nice callback to the first half).
+### Step 1: eviction by weight
 
----
+```python
+from collections import OrderedDict
 
-## 5. Code — LRU, LFU, and pluggable eviction
+capacity, used = 10, 0
+items = OrderedDict()                      # key -> weight, oldest first
+for key, weight in [("a", 4), ("b", 4), ("c", 4), ("d", 9)]:
+    items[key] = weight
+    used += weight
+    evicted = []
+    while used > capacity:
+        old, w = items.popitem(last=False)
+        used -= w
+        evicted.append(old)
+    print(key, "evicted", evicted, "used", used)
+```
+
+```text
+a evicted [] used 4
+b evicted [] used 8
+c evicted ['a'] used 8
+d evicted ['b', 'c'] used 9
+```
+
+Adding `c` made the total 12, so `a` went; adding `d` (weight 9) evicted both `b` and `c` to get under 10. You write this with replacement, a too-heavy guard and recency refresh in the editor below.
+
+## Step 4: a token bucket on an injected clock
+
+### By hand
+
+Each key has two numbers: `tokens` and `last_refill`. On every call, **refill lazily**: `tokens = min(capacity, tokens + elapsed × rate)`; if `tokens >= 1`, take one and allow, else reject. There is no background thread. Time comes from an **injected monotonic clock**, so tests call `clock.advance(2)` instead of `sleep(2)`, and an NTP jump cannot refill the bucket (also clamp `elapsed >= 0`).
+
+### Step 1: a fake clock
+
+```python
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def now(self):
+        return self.t
+
+    def advance(self, seconds):
+        self.t += seconds
+
+
+class TokenBucket:
+    def __init__(self, capacity, rate, clock):
+        self.capacity, self.rate, self.clock = capacity, rate, clock
+        self.tokens, self.last = float(capacity), clock.now()
+
+    def allow(self):
+        now = self.clock.now()
+        self.tokens = min(self.capacity, self.tokens + max(0.0, now - self.last) * self.rate)
+        self.last = now
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        return False
+
+
+clock = Clock()
+bucket = TokenBucket(3, 1, clock)
+print([bucket.allow() for _ in range(5)])
+clock.advance(2)
+print([bucket.allow() for _ in range(3)])
+```
+
+```text
+[True, True, True, False, False]
+[True, True, False]
+```
+
+A burst of three is allowed, the next two are rejected, and after 2 simulated seconds two more tokens exist: the long-run rate is bounded by the refill rate and bursts by the capacity, with no sleeping in the test. The keyed, exact-integer version with a retry-after hint is the third problem in the editor below.
+
+## Step 5: the boundary burst and the sliding window counter
+
+### By hand
+
+A **fixed window** of 4 per 10 time units forgets everything at `t = 10`: a client can send 4 at `t = 9` and 4 more at `t = 10`, which is 8 in two ticks. The **sliding window counter** keeps the previous window's count too and weights it by how much of that window still overlaps: `estimate = previous × (window − elapsed) / window + current`.
+
+### Step 1: compare the two
+
+```python
+def fixed_window(times, limit=4, window=10):
+    counts, out = {}, []
+    for t in times:
+        w = t // window
+        ok = counts.get(w, 0) < limit
+        counts[w] = counts.get(w, 0) + ok
+        out.append(ok)
+    return out
+
+
+def sliding_counter(times, limit=4, window=10):
+    cur_id, cur, prev, out = None, 0, 0, []
+    for t in times:
+        w = t // window
+        if cur_id is None:
+            cur_id = w
+        elif w == cur_id + 1:
+            prev, cur, cur_id = cur, 0, w
+        elif w > cur_id + 1:
+            prev, cur, cur_id = 0, 0, w
+        elapsed = t - cur_id * window
+        ok = prev * (window - elapsed) + cur * window + window <= limit * window
+        cur += ok
+        out.append(ok)
+    return out
+
+
+times = [6, 7, 8, 9, 10, 11, 12, 13]
+print(fixed_window(times))
+print(sliding_counter(times))
+```
+
+```text
+[True, True, True, True, True, True, True, True]
+[True, True, True, True, False, False, False, True]
+```
+
+The fixed window lets all four requests at `10..13` through right after four at `6..9`: eight in eight time units against a limit of four per ten. The sliding counter denies `10, 11, 12` because the previous window still counts almost fully, and allows `13` once enough of it has slid out. You write the integer version, which also refuses time going backwards, in the editor below.
+
+## Step 6: the full code, cache
 
 ````carousel
 ```python
@@ -525,9 +740,7 @@ public sealed class Cache<K, V> where K : notnull
 ```
 ````
 
----
-
-## 6. Code — token bucket, sliding window, injected clock
+## Step 7: the full code, limiter
 
 ````carousel
 ```python
@@ -745,7 +958,7 @@ public sealed class SlidingWindowLogLimiter : IRateLimiter
 ```
 ````
 
-**Distributed version — the one line that matters:** `GET` tokens → compute → `SET` tokens across pods is a check-then-act race (two pods read `5`, both write `4`, two requests allowed for one token). Do the whole thing in **one Redis Lua script**; Redis runs scripts one at a time, so there is no interleaving:
+**Distributed version, the one line that matters:** `GET` tokens, compute, `SET` tokens across pods is a check-then-act race (two pods read `5`, both write `4`, two requests allowed for one token). Do the whole thing in **one Redis Lua script**; Redis runs scripts one at a time, so there is no interleaving:
 
 ```lua
 -- KEYS[1] = bucket key; ARGV = capacity, refill_per_sec, now_ms
@@ -763,155 +976,346 @@ redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000) * 2)   -- idle keys 
 return allowed
 ```
 
----
+## Rate-limiting algorithms
 
-## 7. Edges — and when not to use these
+| Algorithm | State per key | Bursts | Boundary problem | Precision | Use when |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Token bucket** | `tokens`, `last_refill` | Yes, up to capacity | None | Good | The default for APIs: short bursts, bounded average |
+| **Leaky bucket** | queue and drain rate | Smoothed out | None | Good | A **steady** output rate to a fragile downstream |
+| **Fixed window counter** | `count`, `window_id` | Yes | **2x burst across the boundary** | Poor | Cheap and rough |
+| **Sliding window log** | every timestamp | No | None | Exact | Small limits; memory O(limit) per key |
+| **Sliding window counter** | two counters | Mostly no | Approximately none | Close | Large limits at scale; O(1) memory |
 
-- **Cache `None`/null values.** `get` returning `None` is ambiguous (missing vs stored `None`). Use a sentinel or a `(found, value)` return (`TryGet` in C#).
-- **TTL.** Store an expiry timestamp per entry; check on `get` (lazy expiry) and sweep occasionally. TTL and capacity eviction are *independent* — expired entries should leave first.
-- **Cache stampede.** 1,000 requests miss the same key and all hit the DB. Fix with single-flight (one loader per key, others wait) plus jittered TTLs.
-- **LFU staleness.** An item hit 10,000 times last week never leaves; a brand-new hot item is evicted immediately. Fixes: **aging** (periodically halve all counts) or **TinyLFU** with an admission filter.
-- **Scan pollution in LRU.** One big sequential scan flushes the hot set. Mention segmented LRU / 2Q / ARC.
-- **Limiter state growth.** One entry per key forever. Expire idle keys, or keep limiter state in an LRU cache.
-- **Clock.** Monotonic only; clamp elapsed ≥ 0.
-- **Cost-based limits.** `allow(key, cost=3)`: take *n* tokens at once; the same code path.
-- **Fail open or closed?** If the limiter's backing store (Redis) is down: *open* (allow) protects availability, *closed* (reject) protects the backend. Decide per endpoint, and say it.
+## Edges and when not to use these
+
+- **Cache `None` values.** `get` returning `None` is ambiguous (missing versus stored). Use a sentinel or a `(found, value)` return.
+- **TTL.** Store an expiry per entry; check on `get` (lazy) and sweep occasionally. TTL and capacity eviction are independent: expired entries leave first.
+- **Cache stampede.** 1,000 requests miss the same key and all hit the DB. Single-flight (one loader per key) plus jittered TTLs.
+- **LFU staleness.** An item hit 10,000 times last week never leaves. Age the counts (halve them periodically) or use TinyLFU.
+- **Scan pollution in LRU.** One big scan flushes the hot set. Mention segmented LRU, 2Q or ARC.
+- **Limiter state growth.** One entry per key forever: expire idle keys, or keep the state in an LRU cache.
+- **Cost-based limits.** `allow(key, cost=3)` takes *n* tokens through the same code path.
+- **Fail open or closed?** If Redis is down, *open* protects availability and *closed* protects the backend. Decide per endpoint and say it.
 
 | Situation | Do this instead |
 | :--- | :--- |
-| Python and "just LRU" | `functools.lru_cache` / `OrderedDict.move_to_end` — then still explain the map + list |
-| One process, 10 req/s limit | A semaphore or a sleep-based throttle is fine; no per-key state |
-| Need strictly smooth outflow to a fragile service | Leaky bucket (a queue + fixed drain), not token bucket |
-| Huge scale, small accuracy loss OK | Sliding window **counter** (O(1) memory), not the log |
+| Python and "just LRU" | `functools.lru_cache` or `OrderedDict.move_to_end`, and still explain map and list |
+| One process, 10 req/s | A semaphore or a sleep-based throttle; no per-key state |
+| A strictly smooth outflow | A leaky bucket, not a token bucket |
+| Huge scale, small accuracy loss OK | The sliding window **counter**, not the log |
 
----
+## Which tool?
 
-## 8. War story (short)
+| You see | Do this |
+| :--- | :--- |
+| "O(1) get and put, evict oldest-used" | Map and doubly linked list |
+| "Evict the least popular" | LFU buckets and `min_freq` |
+| "Bounded by memory, not count" | Evict by total weight |
+| "100 per minute per user, bursts OK" | A token bucket on an injected clock |
+| "Strict, no boundary burst" | Sliding window (counter or log) |
+| "Ten servers" | One atomic Lua script, with an expiry |
 
-A flash-sale catalog cache used a hand-rolled LFU. Two bugs: empty frequency buckets were never deleted, and `min_freq` was found by **scanning** every bucket key on eviction. With 500,000 distinct counts, `put` went from microseconds to ~2 s. Pods ran out of memory and crash-looped; all traffic fell through to Postgres at once and took it down (a stampede).
+## A recipe
 
-**Fix:** delete empty buckets; update `min_freq` incrementally (the `_touch` method above); wrap loads in single-flight; add a circuit breaker so a sick cache can't take down the database.
+```mermaid
+flowchart TD
+  A["Map plus order"] --> B["One lock, one method"]
+  B --> C["EvictionPolicy Strategy"]
+  C --> D["Limiter: injected clock"]
+  D --> E["Atomic per-key step"]
+  E --> F["Expire idle keys"]
+```
 
----
+## Tricks and traps
 
-## 9. What you'd say in two minutes
+> [!pitfall]
+> **The LFU that scanned.** A flash-sale catalog cache used a hand-rolled LFU. Two bugs: empty frequency buckets were never deleted, and `min_freq` was found by **scanning** every bucket key on each eviction. With 500,000 distinct counts, `put` went from microseconds to about 2 seconds. Pods ran out of memory and crash-looped; all traffic fell through to Postgres at once and took it down (a stampede). **Fix:** delete empty buckets; update `min_freq` incrementally; wrap loads in single-flight; add a circuit breaker so a sick cache cannot take down the database.
 
-> "For LRU I keep a hash map from key to node plus a doubly linked list ordered by recency, with sentinel head and tail so there are no edge cases. `get` moves the node to the front; `put` inserts at the front and, when full, removes the node before the tail sentinel and its map entry. Both are O(1). Because `get` reorders, it needs the same lock as `put` — a read-write lock doesn't help.
+| Anti-pattern | Fix |
+| :--- | :--- |
+| `list.remove(key)` or `list.index` in the cache | A map to nodes: O(1) |
+| Reading with no lock because "it is just a get" | `get` reorders: take the lock |
+| Scanning for `min_freq` | Track it incrementally |
+| Leaving empty LFU buckets | Delete them: a slow leak |
+| `time.time()` inside the limiter | Inject a monotonic clock |
+| `time.sleep` in tests | Advance a fake clock |
+| `GET` then `SET` on Redis | A Lua script, or `INCR` with `EXPIRE` |
+| A fixed window called "100/min" | A client gets 200 around the boundary |
+| Unbounded per-key limiter state | Expire idle keys |
+| A cache key built by string concatenation | `"12" + "en_US"` collides with `"12e" + "n_US"`: use a structured key |
+
+## Real-world examples
+
+- **Redis, Memcached, Caffeine, Postgres buffer cache:** LRU variants, TinyLFU and clock algorithms.
+- **API gateways and Stripe, GitHub, Cloudflare:** token buckets and sliding windows with `Retry-After`.
+- **CDNs:** LFU-like popularity with TTLs and admission filters.
+- **Operating systems:** page replacement is the same eviction problem.
+
+## Practice
+
+Try each item before opening the answer.
+
+### 1. By hand
+
+An LFU holds `a` (frequency 3) and `b` (frequency 1), capacity 2. You `get b` twice, then `put c`. Which key is evicted?
+
+<details>
+<summary>Answer</summary>
+
+`b` now has frequency 3, tying with `a`; ties go to the **least recently used**, and `a` was used longer ago, so `a` is evicted.
+
+</details>
+
+### 2. Predict the output
+
+```python
+tokens, capacity, rate = 0.0, 3, 2
+elapsed = 5
+tokens = min(capacity, tokens + elapsed * rate)
+print(tokens)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+3
+```
+
+`0 + 5 × 2 = 10`, but the bucket holds at most `3`, so a long idle time never builds up more than a full burst.
+
+</details>
+
+### 3. Find the bug
+
+```python
+def allow(redis, key):
+    tokens = int(redis.get(key) or 0)
+    if tokens > 0:
+        redis.set(key, tokens - 1)
+        return True
+    return False
+```
+
+What goes wrong with ten app servers?
+
+<details>
+<summary>Answer</summary>
+
+Two servers can read the same `tokens` before either writes, so both allow a request for one token. Do the whole read-compute-write in one atomic step (a Lua script, or `DECR` and check the result), and give the key an expiry.
+
+</details>
+
+### 4. Why one lock for the whole cache?
+
+<details>
+<summary>Answer</summary>
+
+The map and the list must change together, and `get` changes the list. A read-write lock does not help because every reader becomes a writer; to scale, shard the keys across several independent caches.
+
+</details>
+
+### 5. When is the token bucket the wrong choice?
+
+<details>
+<summary>Answer</summary>
+
+When the downstream needs a strictly smooth rate: bursts of up to `capacity` are exactly what a token bucket permits, so use a leaky bucket (a queue and a fixed drain) instead.
+
+</details>
+
+### 6. Idle keys
+
+<details>
+<summary>Answer</summary>
+
+A bucket that would be full again is indistinguishable from a new key, so it can be deleted. Without cleanup an attacker with a million keys is a memory attack.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[LRU Cache Bounded by Total Weight](/practice/code/weighted-lru-cache/):** one insert can evict several entries; a too-heavy one changes nothing.
+- **[Sliding Window Counter: Two Numbers, No Boundary Burst](/practice/code/sliding-window-counter-limiter/):** the weighted previous window, in integers.
+- **[Per-Key Token Buckets with Retry-After and Cleanup](/practice/code/keyed-bucket-retry-after/):** exact milli-token arithmetic and idle-key cleanup.
+
+The classics: [LRU Cache](/practice/code/lld-lru-cache/), [LFU Cache](/practice/code/lld-lfu-cache/) and [Sliding Window Rate Limiter](/practice/code/lld-sliding-window-rate-limiter/).
+
+## What you'd say in two minutes
+
+> "For LRU I keep a hash map from key to node plus a doubly linked list ordered by recency, with sentinel head and tail so there are no edge cases. `get` moves the node to the front; `put` inserts at the front and, when full, removes the node before the tail sentinel and its map entry. Both are O(1). Because `get` reorders, it needs the same lock as `put`.
 >
-> LFU is a map from key to frequency, plus buckets from frequency to an ordered set of keys, plus `min_freq`. Touching a key moves it from bucket *f* to *f+1*; if bucket *f* empties I delete it and, if it was the minimum, bump `min_freq`. Eviction pops the oldest key from the `min_freq` bucket, so ties go to LRU. I'd also mention LFU's staleness problem and TinyLFU.
+> LFU is a map from key to frequency, plus buckets from frequency to an ordered set of keys, plus `min_freq`. Touching a key moves it from bucket *f* to *f + 1*; if bucket *f* empties I delete it and, if it was the minimum, bump `min_freq`. Eviction pops the oldest key from the `min_freq` bucket, so ties go to LRU. I would mention LFU's staleness and TinyLFU.
 >
-> For rate limiting I'd default to token bucket: two numbers per key, lazy refill, burst up to capacity, long-run rate bounded. Time comes from an injected monotonic clock so tests don't sleep. Fixed window has the boundary double-burst; sliding window log is exact but costs memory; the sliding window counter is the cheap approximation. Across servers, the read-modify-write must be one atomic Redis Lua script — GET-then-SET is a race."
+> For rate limiting I default to a token bucket: two numbers per key, lazy refill, burst up to capacity, long-run rate bounded. Time comes from an injected monotonic clock. Fixed windows have the boundary double burst; the sliding window log is exact but costs memory; the sliding window counter is the cheap approximation. Across servers the read-modify-write must be one atomic Redis Lua script, and idle keys need an expiry."
 
----
-
-## 10. Anti-patterns
-
-1. **`list.remove(key)` / `list.index` in the cache** — O(n); defeats the whole point.
-2. **Reading with no lock because "it's just a get"** — `get` reorders; you will corrupt the list.
-3. **Scanning for `min_freq`** — O(buckets) on every eviction. Track it incrementally.
-4. **Leaving empty LFU buckets** — slow memory leak.
-5. **`time.time()` / `DateTime.Now` inside the limiter** — flaky tests, NTP jumps. Inject a monotonic clock.
-6. **`time.sleep` in tests** — slow and nondeterministic; advance a fake clock.
-7. **`GET` then `SET` on Redis** — race across pods. Lua / `INCR` + `EXPIRE` / atomic script.
-8. **Fixed window and calling it "100/min"** — a client gets 200 in two seconds around the boundary.
-9. **Unbounded per-key limiter state** — an attacker with a million keys is a memory attack.
-10. **Cache key built by string concatenation** (`user_id + lang`) — `"12"+"en_US"` collides with `"12e"+"n_US"`. Use a structured key or a delimiter that cannot appear in parts.
-
----
-
-## 11. Interview questions
+## Mini interview Q&A
 
 <details>
 <summary><strong>1. Why a hash map and a doubly linked list for LRU? [BASIC]</strong></summary>
 
-The map gives O(1) lookup of a node; the list gives O(1) "move to front" and "remove from tail" *if* you already hold the node pointer. The map stores that pointer. Singly linked would make removal O(n) because you need the previous node. Sentinels remove first/last special cases.
+The map gives O(1) lookup of a node; the list gives O(1) move-to-front and remove-from-tail if you hold the node pointer. Singly linked would make removal O(n). Sentinels remove first and last special cases.
 
 </details>
 
 <details>
-<summary><strong>2. LRU or LFU — which would you pick for X? [BASIC]</strong></summary>
+<summary><strong>2. Why is `get` a write? [BASIC]</strong></summary>
 
-LRU for session-like or "recent is relevant" workloads; it adapts quickly. LFU for a stable popular set (product catalog, CDN assets). LFU risks keeping stale popular items and evicting new ones; LRU risks scan pollution. If you need both, say "TinyLFU or ARC — production libraries do that" and move on.
-
-</details>
-
-<details>
-<summary><strong>3. Can I use a read-write lock so `get`s run in parallel? [TRICKY]</strong></summary>
-
-Not for a strict LRU: `get` mutates the list, so it is a writer. Options: (a) one mutex (fine for most services); (b) shard keys across N independent caches, each with its own lock; (c) approximate recency — record accesses into a buffer and apply them in batches (what Caffeine does). Also note per-node locks bring deadlock risk when relinking neighbors.
+It moves the node, so it must be exclusive with `put`. A read-write lock does not help; shard keys across independent caches to scale.
 
 </details>
 
 <details>
-<summary><strong>4. Add TTL to the LRU cache. [SCENARIO]</strong></summary>
+<summary><strong>3. How does LFU stay O(1)? [TRICKY]</strong></summary>
 
-Store `expires_at` in each node. On `get`, if expired, remove and treat as a miss (lazy expiry). Add a periodic sweep (or a min-heap on expiry) so dead entries don't occupy capacity. Inject the clock again. Expired entries should be evicted before live LRU victims.
-
-</details>
-
-<details>
-<summary><strong>5. 100 requests/min per user across 10 API pods. [SCENARIO]</strong></summary>
-
-Shared state in Redis, updated by one atomic Lua script (token bucket or sliding-window counter). Key per user with `PEXPIRE` so idle users disappear. Optionally keep a small local token allowance per pod to cut Redis round-trips (accepting slight over-admission). Decide fail-open vs fail-closed if Redis is down. Mention clock skew: use Redis `TIME` or pass one app-side time source consistently.
+Frequency buckets plus an incrementally tracked `min_freq`. A new key resets it to 1; when the minimum bucket empties it moves to `f + 1`. No scan.
 
 </details>
 
 <details>
-<summary><strong>6. 5,000 requests miss the same cache key at once. What happens, and how do you stop it? [SCENARIO]</strong></summary>
+<summary><strong>4. Support both LRU and LFU. [SCENARIO]</strong></summary>
 
-A cache stampede: all 5,000 go to the database. Use single-flight — the first caller loads, the rest wait on the same future — plus TTL jitter so many keys don't expire together, and optionally serve-stale-while-revalidate. A circuit breaker protects the DB if the load itself is failing.
-
-</details>
-
-<details>
-<summary><strong>7. Fixed window counter allows 200 requests in a "100/minute" limiter. How? [TRICKY]</strong></summary>
-
-Send 100 at 12:00:59 (end of window 1) and 100 at 12:01:00 (start of window 2). Both windows are within the limit, but the real elapsed time is one second. Sliding window log removes it exactly (memory O(limit)); sliding window counter approximates it by weighting the previous window; token bucket bounds the rate by construction.
+An `EvictionPolicy` Strategy; the cache keeps the map and lock and asks the policy for a `victim`.
 
 </details>
 
 <details>
-<summary><strong>8. Your LFU keeps evicting the newest hot item. Why? [TRICKY]</strong></summary>
+<summary><strong>5. Token bucket versus sliding window? [SCENARIO]</strong></summary>
 
-A new key has frequency 1, so it is always the cheapest to evict — meanwhile old items carry huge historical counts. Fixes: age counts (halve periodically), cap the maximum frequency, or use TinyLFU: a small LRU "window" admits new keys and a frequency sketch decides whether a newcomer deserves to replace a victim.
+Token bucket allows bursts up to capacity with two numbers per key; a sliding window is stricter. For large limits at scale, the sliding window counter gives close accuracy in O(1) memory.
 
 </details>
 
----
+<details>
+<summary><strong>6. How do you test a limiter without sleeping? [BASIC]</strong></summary>
 
-## 12. Try it
+Inject a clock and advance it. Use a monotonic clock in production.
 
-1. Play with the [Rate Limiting simulator](/tools/rate-limiting/): fire a burst at the boundary of a fixed window, then at a token bucket and a sliding window. Match what you see to the boundary demo above.
-2. Run the Python demos. Then delete the line `del self._buckets[f]` in `_touch` and write a test that shows the memory leak (count `len(lfu._buckets)` after 1,000 gets on one key).
-3. Add TTL to `LRUCache` using the injected clock. Test expiry with `FakeClock`, no sleeping.
-4. Add `allow(key, cost=3)` to the token bucket.
-5. Write a 20-thread test: 20 threads call `limiter.allow("u")` 1,000 times each against capacity 100 and a frozen clock. Exactly 100 should succeed. Then remove the lock and watch it fail.
-6. Draw `Cache → EvictionPolicy → {LruPolicy, LfuPolicy}` in [LLD Studio](/tools/lld-studio/) and mark where the lock lives.
+</details>
 
----
+<details>
+<summary><strong>7. The limiter runs on 10 servers. [SCENARIO]</strong></summary>
 
-## 13. One-page cheat sheet
+State goes in Redis and the read-refill-decide-write is one Lua script. `GET` then `SET` races. Add `PEXPIRE` so idle keys disappear.
+
+</details>
+
+<details>
+<summary><strong>8. Redis is down. [TRICKY]</strong></summary>
+
+Fail open protects availability; fail closed protects the backend. Decide per endpoint and say which.
+
+</details>
+
+## Quiz
+
+1. Why does an LRU cache need both a map and a list?
+   - A) The map gives lookup, the list gives O(1) reordering
+   - B) The list gives lookup
+   - C) The map gives ordering
+   - D) It is a style choice
+2. Why is `get` a write in an LRU?
+   - A) It deletes the key
+   - B) It logs the access
+   - C) It copies the value
+   - D) It reorders the list
+3. How does LFU find the minimum frequency in O(1)?
+   - A) By scanning the buckets
+   - B) By tracking `min_freq` incrementally
+   - C) By sorting
+   - D) By a heap on every get
+4. How does LFU break ties?
+   - A) Randomly
+   - B) By key name
+   - C) By least recent use within the bucket
+   - D) By insertion of the newest
+5. What does a token bucket allow?
+   - A) Only a steady rate
+   - B) No bursts
+   - C) Unlimited requests
+   - D) Bursts up to capacity with a bounded long-run rate
+6. What is the fixed-window boundary problem?
+   - A) A client can send up to twice the limit across a window boundary
+   - B) Windows never reset
+   - C) Counters overflow
+   - D) Clocks drift
+7. Why must a distributed limiter use one atomic script?
+   - A) Scripts are faster
+   - B) `GET` then `SET` lets two servers allow one token twice
+   - C) Redis forbids `GET`
+   - D) To save memory
+8. Why inject the clock?
+   - A) To avoid time zones
+   - B) Clocks are slow
+   - C) Tests can advance time instead of sleeping
+   - D) To make the limiter faster
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **A**: lookup and O(1) reordering.
+2. **D**: a hit reorders.
+3. **B**: incremental `min_freq`.
+4. **C**: LFU ties go to LRU.
+5. **D**: bursts bounded by capacity.
+6. **A**: up to twice the limit.
+7. **B**: the read-modify-write races.
+8. **C**: deterministic tests.
+
+</details>
+
+For more practice, take the full quiz set [Cache and rate limiter](/practice/quiz/lld-cache-and-rate-limiter/) (16 questions).
+
+## Glossary
+
+- **LRU / LFU:** evict the least recently or least frequently used entry.
+- **Sentinel:** a dummy head or tail node that removes edge cases.
+- **`min_freq`:** the smallest frequency with a non-empty LFU bucket.
+- **Token bucket:** a counter that refills at a rate up to a capacity.
+- **Sliding window counter:** two window counts weighted by overlap.
+- **Single-flight:** one loader per missing key; the others wait.
+- **Fail open / closed:** allow or reject when the limiter's store is down.
+
+## One-page cheat sheet
 
 ```text
-LRU        map(key -> node) + doubly linked list, sentinels. get/put = unlink + push_front.
-           Evict tail.prev. get() REORDERS -> needs the lock.
-LFU        key->value, key->freq, freq->OrderedDict(keys), min_freq.
-           touch: bucket[f] -> bucket[f+1]; empty bucket deleted; min_freq++ if it was min.
-           put new: evict oldest in bucket[min_freq]; min_freq = 1.
-Policy     Cache(map + lock) + EvictionPolicy(on_insert/on_access/on_remove/victim)  [Strategy]
-
-TOKEN BUCKET   tokens = min(cap, tokens + dt*rate); allow if tokens >= 1. Bursts OK.
-LEAKY BUCKET   queue drained at fixed rate. Smooth output.
-FIXED WINDOW   cheap; 2x burst at the boundary.
-SLIDING LOG    exact; O(limit) memory.   SLIDING COUNTER  prev*overlap + cur; O(1) memory.
-CLOCK          inject it; monotonic; clamp elapsed >= 0; tests advance(), never sleep().
-DISTRIBUTED    one atomic Redis Lua script. Never GET then SET. Decide fail-open/closed.
-
-Say aloud: "Which two structures must stay in sync, and what is the single lock?"
+LRU        map key->node + doubly linked list (sentinels). get/put O(1). get is a WRITE -> one lock.
+LFU        key->freq, freq->ordered bucket, min_freq tracked incrementally. ties: oldest in bucket.
+           delete empty buckets; new key => min_freq = 1.
+POLICY     EvictionPolicy Strategy: on_access / on_insert / on_remove / victim.
+WEIGHT     evict while used > capacity; refuse weight > capacity BEFORE evicting.
+LIMITER    token bucket: tokens, last_refill; lazy refill; inject a monotonic clock.
+           fixed window: 2x boundary burst. sliding counter: prev*(w-elapsed)/w + cur.
+DISTRIBUTED one Redis Lua script (read-refill-decide-write) + PEXPIRE.
+STATE      expire idle keys; a full bucket == a new key.
+Say aloud: "Two structures in sync, one lock, one method; the limiter's clock is injected."
 ```
 
----
+## Check yourself
+
+> [!check]
+> - I can build an O(1) LRU with a map and a list
+> - I can keep LFU's `min_freq` incrementally
+> - I can bound a cache by weight
+> - I can write a token bucket on an injected clock
+> - I can explain the boundary burst and fix it
+> - I can make a limiter atomic across servers
+
+## Go deeper on the site
+
+- [Behavioral Patterns I](../08-behavioral-patterns-i/README.md): Strategy
+- [Concurrency-Safe Design](../10-concurrency-safe-design/README.md): one lock, one method
+- [Ride-Sharing](../17-ride-sharing/README.md): short critical sections and an atomic claim
+
+## Further reading
+
+- [Python docs: `collections.OrderedDict`](https://docs.python.org/3/library/collections.html#collections.OrderedDict)
+- [Redis: Lua scripting](https://redis.io/docs/latest/develop/interact/programmability/eval-intro/)
+- [Caffeine: TinyLFU design](https://github.com/ben-manes/caffeine/wiki/Design)
+- [Stripe: Scaling your API with rate limiters](https://stripe.com/blog/rate-limiters)
 
 ## Next
 
-**[19 · API & Library Design, Dependency Injection](../19-api-library-design-and-di/README.md)** — fluent APIs, versioning, and constructor injection.
+**[19 · Public API & Library Design](../19-api-library-design-and-di/README.md)**: builders, options and dependency injection.

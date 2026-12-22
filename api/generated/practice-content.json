@@ -65401,6 +65401,447 @@
     }
    ]
   },
+  "binary-search-trees-1": {
+   "title": "Binary search trees 1",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/03-binary-search-trees-1/README.md",
+   "description": "Trace search and insertion, validate bounds and find floor and ceil.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Where does 4 go after comparing 8, 3 and 6?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Right of 6"
+      },
+      {
+       "id": "b",
+       "text": "Left of 3"
+      },
+      {
+       "id": "c",
+       "text": "Right of 8"
+      },
+      {
+       "id": "d",
+       "text": "Left of 6"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "4 is smaller than 8, larger than 3 and smaller than 6."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does an empty search link tell you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The root is missing"
+      },
+      {
+       "id": "b",
+       "text": "The key is duplicated"
+      },
+      {
+       "id": "c",
+       "text": "The key is absent"
+      },
+      {
+       "id": "d",
+       "text": "The tree is invalid"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Search has exhausted the only possible path."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the floor of 5 among 1, 4, 6 and 8?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The largest key no greater than 5 is 4."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the ceil of 5 among 1, 4, 6 and 8?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The smallest key at least 5 is 6."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Can 9 occur in the left subtree of 8?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes if its parent is 3"
+      },
+      {
+       "id": "b",
+       "text": "Yes if it is a leaf"
+      },
+      {
+       "id": "c",
+       "text": "Yes if the tree is balanced"
+      },
+      {
+       "id": "d",
+       "text": "No"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every descendant on the left must be smaller than 8."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the worst search time in a chain of n nodes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(log n)"
+      },
+      {
+       "id": "b",
+       "text": "O(n squared)"
+      },
+      {
+       "id": "c",
+       "text": "O(n)"
+      },
+      {
+       "id": "d",
+       "text": "O(1)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The search can visit every node."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which traversal lists distinct BST keys in ascending order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Level order"
+      },
+      {
+       "id": "b",
+       "text": "Inorder"
+      },
+      {
+       "id": "c",
+       "text": "Preorder"
+      },
+      {
+       "id": "d",
+       "text": "Postorder"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Inorder visits left, node, then right."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does inserting a duplicate do in this lesson?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Leaves the tree unchanged"
+      },
+      {
+       "id": "b",
+       "text": "Adds a right child"
+      },
+      {
+       "id": "c",
+       "text": "Adds a left child"
+      },
+      {
+       "id": "d",
+       "text": "Deletes the key"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The example deliberately ignores duplicates."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the extra space for iterative search?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n)"
+      },
+      {
+       "id": "b",
+       "text": "O(h)"
+      },
+      {
+       "id": "c",
+       "text": "O(n squared)"
+      },
+      {
+       "id": "d",
+       "text": "O(1)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It stores only the current node."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What must validation pass to each subtree?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A sorted array"
+      },
+      {
+       "id": "b",
+       "text": "The node count"
+      },
+      {
+       "id": "c",
+       "text": "Ancestor bounds"
+      },
+      {
+       "id": "d",
+       "text": "Only its parent key"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Both bounds preserve restrictions from all ancestors."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Where does sorted ascending insertion place each next key?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At a random node"
+      },
+      {
+       "id": "b",
+       "text": "At the right end"
+      },
+      {
+       "id": "c",
+       "text": "At the left end"
+      },
+      {
+       "id": "d",
+       "text": "At the root"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each new key exceeds the previous keys."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the cost of visiting every node once?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n)"
+      },
+      {
+       "id": "b",
+       "text": "O(log n)"
+      },
+      {
+       "id": "c",
+       "text": "O(1)"
+      },
+      {
+       "id": "d",
+       "text": "O(n log n)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "There is one visit per node."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "When moving right for a floor, what candidate is saved?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The right child key"
+      },
+      {
+       "id": "b",
+       "text": "The root only"
+      },
+      {
+       "id": "c",
+       "text": "No candidate"
+      },
+      {
+       "id": "d",
+       "text": "The current key"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The current key is below the target and may be the best floor."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the floor of 8 when 8 exists?",
+     "options": [
+      {
+       "id": "a",
+       "text": "None"
+      },
+      {
+       "id": "b",
+       "text": "The root"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Floor and ceil both equal an exact match."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Does an ordinary BST automatically balance itself?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only with duplicates"
+      },
+      {
+       "id": "b",
+       "text": "No"
+      },
+      {
+       "id": "c",
+       "text": "Always"
+      },
+      {
+       "id": "d",
+       "text": "Only on search"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Its shape depends on insertion order."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What space can recursive validation use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(h)"
+      },
+      {
+       "id": "b",
+       "text": "O(1) always"
+      },
+      {
+       "id": "c",
+       "text": "O(n squared)"
+      },
+      {
+       "id": "d",
+       "text": "O(log n) always"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The call stack can contain one frame per level."
+    }
+   ]
+  },
   "bit-tricks-and-xor-problems": {
    "title": "Bit tricks and XOR problems",
    "topic": "algorithms",
@@ -173824,6 +174265,447 @@
       "c"
      ],
      "explanation": "So use it only when the types are stable."
+    }
+   ]
+  },
+  "lld-cache-and-rate-limiter": {
+   "title": "LLD: cache and rate limiter",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/18-lru-lfu-cache-and-rate-limiter/README.md",
+   "description": "O(1) LRU and LFU, eviction as a Strategy and by weight, token bucket on an injected clock, fixed versus sliding window and atomic distributed limiting.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why does an LRU cache need both a map and a list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The map gives lookup, the list gives O(1) reordering"
+      },
+      {
+       "id": "b",
+       "text": "The list gives lookup"
+      },
+      {
+       "id": "c",
+       "text": "The map gives ordering"
+      },
+      {
+       "id": "d",
+       "text": "It is a style choice"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The map stores node pointers."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why is `get` a write in an LRU?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It deletes the key"
+      },
+      {
+       "id": "b",
+       "text": "It reorders the list"
+      },
+      {
+       "id": "c",
+       "text": "It logs the access"
+      },
+      {
+       "id": "d",
+       "text": "It copies the value"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "So it needs the same lock as `put`."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why do sentinel head and tail nodes help?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are faster"
+      },
+      {
+       "id": "b",
+       "text": "They store values"
+      },
+      {
+       "id": "c",
+       "text": "They remove first and last special cases"
+      },
+      {
+       "id": "d",
+       "text": "They are required by Python"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Fewer branches, fewer bugs."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How does LFU find the minimum frequency in O(1)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It tracks `min_freq` incrementally"
+      },
+      {
+       "id": "b",
+       "text": "By scanning the buckets"
+      },
+      {
+       "id": "c",
+       "text": "By sorting"
+      },
+      {
+       "id": "d",
+       "text": "By a heap on every get"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Never scan."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How does LFU break ties?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Randomly"
+      },
+      {
+       "id": "b",
+       "text": "By least recent use within the lowest bucket"
+      },
+      {
+       "id": "c",
+       "text": "By key name"
+      },
+      {
+       "id": "d",
+       "text": "By newest insertion"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Ties go to LRU."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What must happen to an empty LFU bucket?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is kept for reuse"
+      },
+      {
+       "id": "b",
+       "text": "It is filled"
+      },
+      {
+       "id": "c",
+       "text": "It is deleted"
+      },
+      {
+       "id": "d",
+       "text": "It becomes min_freq"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Otherwise memory leaks slowly."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A cache is bounded by total weight. An entry heavier than the whole cache arrives. What is right?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Evict everything and insert it"
+      },
+      {
+       "id": "b",
+       "text": "Insert it and evict later"
+      },
+      {
+       "id": "c",
+       "text": "Split it"
+      },
+      {
+       "id": "d",
+       "text": "Refuse it before evicting anything"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Otherwise the loop empties the cache."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does a token bucket allow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bursts up to capacity with a bounded long-run rate"
+      },
+      {
+       "id": "b",
+       "text": "Only a steady rate"
+      },
+      {
+       "id": "c",
+       "text": "No bursts"
+      },
+      {
+       "id": "d",
+       "text": "Unlimited requests"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Capacity bounds the burst; rate bounds the average."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why refill lazily?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Threads are banned"
+      },
+      {
+       "id": "b",
+       "text": "No background thread: compute the refill on each call"
+      },
+      {
+       "id": "c",
+       "text": "Refills are free"
+      },
+      {
+       "id": "d",
+       "text": "To avoid the clock"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "State is just two numbers."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why inject the clock?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To avoid time zones"
+      },
+      {
+       "id": "b",
+       "text": "Clocks are slow"
+      },
+      {
+       "id": "c",
+       "text": "Tests advance time instead of sleeping"
+      },
+      {
+       "id": "d",
+       "text": "To speed up the limiter"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "And use a monotonic clock in production."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the fixed-window boundary problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A client can send up to twice the limit across a boundary"
+      },
+      {
+       "id": "b",
+       "text": "Windows never reset"
+      },
+      {
+       "id": "c",
+       "text": "Counters overflow"
+      },
+      {
+       "id": "d",
+       "text": "Clocks drift"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Four at t=9 and four at t=10."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How does the sliding window counter fix it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It stores every timestamp"
+      },
+      {
+       "id": "b",
+       "text": "It weights the previous window by how much still overlaps"
+      },
+      {
+       "id": "c",
+       "text": "It uses a bigger window"
+      },
+      {
+       "id": "d",
+       "text": "It sleeps"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Two numbers per key."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why must a denied request not be counted by the sliding counter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "It is simpler"
+      },
+      {
+       "id": "c",
+       "text": "Otherwise a client hammering a full limiter never recovers"
+      },
+      {
+       "id": "d",
+       "text": "Denied requests are free"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Denials must not extend the penalty."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why must a distributed limiter use one atomic script?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Scripts are faster"
+      },
+      {
+       "id": "b",
+       "text": "Redis forbids GET"
+      },
+      {
+       "id": "c",
+       "text": "To save memory"
+      },
+      {
+       "id": "d",
+       "text": "GET then SET lets two servers allow one token twice"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Read-modify-write must not interleave."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why expire idle limiter keys?",
+     "options": [
+      {
+       "id": "a",
+       "text": "State grows per key forever, which is a memory attack"
+      },
+      {
+       "id": "b",
+       "text": "To refill buckets"
+      },
+      {
+       "id": "c",
+       "text": "To reset the clock"
+      },
+      {
+       "id": "d",
+       "text": "Redis requires it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A full bucket looks like a new key."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A limiter store is down. What are the choices?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always allow"
+      },
+      {
+       "id": "b",
+       "text": "Fail open (allow) or fail closed (reject), decided per endpoint"
+      },
+      {
+       "id": "c",
+       "text": "Always reject"
+      },
+      {
+       "id": "d",
+       "text": "Retry forever"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Availability versus protecting the backend."
     }
    ]
   },
@@ -320840,6 +321722,39 @@
    "solution": "def unique_in_order(items):\n    seen = set()\n    result = []\n    for item in items:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n",
    "explanation": "Two collections, two jobs. The set `seen` answers \"have I met this value?\" in constant time, so 100,000 items take 100,000 quick checks. The list `result` keeps the order. Asking `item not in result` instead would scan the list every time, which is 5 billion looks for 100,000 distinct items.\n\n`list(dict.fromkeys(items))` does the same in one line, because a dict keeps keys in the order they were added."
   },
+  "keyed-bucket-retry-after": {
+   "title": "Per-Key Token Buckets with Retry-After and Cleanup",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/18-lru-lfu-cache-and-rate-limiter/README.md",
+   "description": "Token buckets per key in exact integer arithmetic that tell a rejected caller how long to wait, and drop idle keys so limiter memory cannot grow forever.",
+   "related": [
+    {
+     "slug": "token-bucket-rate-limiter",
+     "why": "The single-bucket version."
+    },
+    {
+     "slug": "sliding-window-counter-limiter",
+     "why": "The strict alternative with two counters."
+    }
+   ],
+   "statement": "A good limiter answers \"how long until I may retry?\", keeps each user's bucket separate and does not leak memory for users who left. Write a class `KeyedLimiter`:\n\n`KeyedLimiter(capacity, rate)`: a bucket holds up to `capacity` tokens and refills `rate` tokens per **second**; both whole numbers `>= 1`. A new key starts **full**.\n\nAll times are whole **milliseconds**. To stay exact, count in **milli-tokens** (1 token = 1000): a bucket gains `rate` milli-tokens per millisecond, up to `capacity * 1000`.\n\n- `allow(key, now)` returns `(True, 0)` and takes one token, or `(False, retry_ms)` when fewer than one token is available, where `retry_ms` is the **smallest whole number of milliseconds** after which a request would succeed (round up). A denied request takes nothing. `key` is a non-empty string; `now` a whole number `>= 0` that must not go **backwards for that key** (`ValueError(\"time went backwards\")`).\n- `cleanup(now)` deletes every key whose bucket would be **full again** at `now` (it cannot be told apart from a brand-new key) and returns how many were deleted.\n- `size`: a property, the number of keys currently stored.\n\n`ValueError` for bad arguments (`bool` is not a number), before anything changes.\n\n**Example**\n\n```python\nrl = KeyedLimiter(3, 2)                   # 3 tokens, 2 per second\n[rl.allow(\"ann\", 0) for _ in range(4)]    # three (True, 0), then (False, 500)\nrl.allow(\"ann\", 500)                      # (True, 0)\n```",
+   "starter": "class KeyedLimiter:\n    def __init__(self, capacity, rate):\n        ...\n\n    def allow(self, key, now):\n        ...\n\n    def cleanup(self, now):\n        ...\n\n    @property\n    def size(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    rl = KeyedLimiter(3, 2)\n    assert [rl.allow(\"ann\", 0) for _ in range(3)] == [(True, 0)] * 3\n    assert rl.allow(\"ann\", 0) == (False, 500)\n    assert rl.allow(\"ann\", 250) == (False, 250)\n    assert rl.allow(\"ann\", 500) == (True, 0)\n    assert rl.allow(\"ann\", 500) == (False, 500)\n    assert rl.allow(\"bob\", 0) == (True, 0)\n    assert rl.size == 2\n    rl3 = KeyedLimiter(1, 3)\n    assert rl3.allow(\"k\", 0) == (True, 0)\n    assert rl3.allow(\"k\", 0) == (False, 334)\n    assert rl3.allow(\"k\", 333) == (False, 1)\n    assert rl3.allow(\"k\", 334) == (True, 0)\n    return True\ndef part2():\n    rl = KeyedLimiter(2, 1)\n    assert rl.allow(\"a\", 0) == (True, 0)\n    assert rl.allow(\"a\", 0) == (True, 0)\n    assert rl.allow(\"a\", 10) == (False, 990)\n    assert rl.allow(\"a\", 1000) == (True, 0)\n    assert rl.allow(\"a\", 1000) == (False, 1000)\n    assert rl.allow(\"a\", 100000) == (True, 0)\n    assert rl.allow(\"a\", 100000) == (True, 0)\n    assert rl.allow(\"a\", 100000) == (False, 1000)\n    big = KeyedLimiter(5, 10)\n    assert [big.allow(\"x\", 0)[0] for _ in range(5)] == [True] * 5\n    assert big.allow(\"x\", 0) == (False, 100)\n    assert big.allow(\"x\", 99) == (False, 1)\n    assert big.allow(\"x\", 100) == (True, 0)\n    assert big.allow(\"x\", 150) == (False, 50)\n    assert big.allow(\"x\", 200) == (True, 0)\n    return True\ndef part3():\n    rl = KeyedLimiter(2, 1)\n    rl.allow(\"a\", 0)\n    rl.allow(\"b\", 0)\n    rl.allow(\"b\", 0)\n    assert rl.size == 2\n    assert rl.cleanup(999) == 0 and rl.size == 2\n    assert rl.cleanup(1000) == 1 and rl.size == 1\n    assert rl.allow(\"a\", 5000) == (True, 0) and rl.allow(\"a\", 5000) == (True, 0)\n    assert rl.allow(\"a\", 5000) == (False, 1000)\n    assert rl.cleanup(1999) == 0\n    assert rl.cleanup(2000) == 1 and rl.size == 1\n    assert rl.cleanup(10 ** 6) == 1 and rl.size == 0\n    assert rl.cleanup(10 ** 6) == 0\n    rl.allow(\"z\", 50)\n    assert raises(ValueError, rl.allow, \"z\", 49)\n    assert rl.allow(\"z\", 50) == (True, 0)\n    assert rl.allow(\"other\", 10) == (True, 0)\n    return True\ndef part4():\n    for bad in ((0, 1), (1, 0), (-1, 1), (1, -1), (True, 1), (1, True), (1.5, 1), (1, 1.5), (\"2\", 1), (None, 1)):\n        assert raises(ValueError, KeyedLimiter, *bad)\n    rl = KeyedLimiter(2, 1)\n    for key in (\"\", None, 5):\n        assert raises(ValueError, rl.allow, key, 0)\n    for now in (-1, True, 1.5, \"0\", None):\n        assert raises(ValueError, rl.allow, \"k\", now)\n        assert raises(ValueError, rl.cleanup, now)\n    assert rl.size == 0\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Store `[milli_tokens, last_ms]` per key. Refill is `min(capacity * 1000, milli + (now - last) * rate)`.",
+    "The wait for a missing `m` milli-tokens is `ceil(m / rate)` milliseconds; with integers that is `-(-m // rate)`.",
+    "In `cleanup`, compute what each bucket would hold at `now`; keys that are full again can be deleted."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass KeyedLimiter:\n    def __init__(self, capacity, rate):\n        if not _whole(capacity) or capacity < 1 or not _whole(rate) or rate < 1:\n            raise ValueError(\"capacity and rate must be whole numbers >= 1\")\n        self._full = capacity * 1000\n        self._rate = rate\n        self._buckets = {}     # key -> [milli_tokens, last_ms]\n\n    def _refilled(self, milli, last, now):\n        return min(self._full, milli + (now - last) * self._rate)\n\n    def allow(self, key, now):\n        if type(key) is not str or key == \"\" or not _whole(now) or now < 0:\n            raise ValueError(\"bad key or time\")\n        bucket = self._buckets.get(key)\n        if bucket is None:\n            bucket = [self._full, now]\n        elif now < bucket[1]:\n            raise ValueError(\"time went backwards\")\n        milli = self._refilled(bucket[0], bucket[1], now)\n        if milli >= 1000:\n            self._buckets[key] = [milli - 1000, now]\n            return True, 0\n        self._buckets[key] = [milli, now]\n        return False, -(-(1000 - milli) // self._rate)\n\n    def cleanup(self, now):\n        if not _whole(now) or now < 0:\n            raise ValueError(\"now must be a whole number >= 0\")\n        idle = [k for k, (milli, last) in self._buckets.items()\n                if self._refilled(milli, last, max(now, last)) >= self._full]\n        for k in idle:\n            del self._buckets[k]\n        return len(idle)\n\n    @property\n    def size(self):\n        return len(self._buckets)\n",
+   "explanation": "Counting in **milli-tokens** keeps everything an integer: refill is `elapsed_ms * rate` and one request costs exactly `1000`, so there are no floats and no off-by-one from rounding. The retry hint is the ceiling of `missing / rate`, written `-(-missing // rate)`: it is the first whole millisecond at which the bucket reaches one token, so a client that waits exactly that long is **guaranteed** to be allowed (the tests check `retry - 1` fails and `retry` succeeds). A denied call takes nothing; because refill is linear in elapsed time, storing the refilled value or waiting and refilling later gives the same answers.\n\n`cleanup` solves the memory problem from the lecture: a bucket that would be full again is indistinguishable from a key never seen, so deleting it changes no future answer, and the state is bounded by the number of *recently active* keys. A dropped-and-returned key starts full, which is exactly what it would have been. Time is checked per key because separate clients' clocks need not be globally ordered."
+  },
   "knn-classifier": {
    "title": "K-Nearest Neighbours",
    "topic": "ml-from-scratch",
@@ -341697,6 +342612,37 @@
    ],
    "explanation": "**Why Skip Lists?** Invented by William Pugh in 1990, skip lists replace deterministic tree balance invariants with probabilistic height distribution. By giving each node a $p = 1/2$ probability of promoting to the next level up, the number of nodes at level $k$ is roughly $N / 2^k$. This produces $O(\\log N)$ average-case search, insertion, and deletion complexity with simpler concurrency locks and memory locality than balanced BSTs."
   },
+  "sliding-window-counter-limiter": {
+   "title": "Sliding Window Counter: Two Numbers, No Boundary Burst",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/18-lru-lfu-cache-and-rate-limiter/README.md",
+   "description": "A rate limiter that weights the previous fixed window by how much of it still overlaps the sliding window, so a burst at a window boundary is not allowed twice.",
+   "related": [
+    {
+     "slug": "lld-sliding-window-rate-limiter",
+     "why": "The exact sliding-window log, which stores every timestamp."
+    },
+    {
+     "slug": "token-bucket-rate-limiter",
+     "why": "The burst-friendly alternative."
+    }
+   ],
+   "statement": "A fixed window of 100 requests per minute lets a client send 100 at 0:59 and 100 more at 1:00. The **sliding window counter** fixes this with two numbers per key. Write a class `SlidingWindowCounter`:\n\n`SlidingWindowCounter(limit, window)`: `limit` requests per `window` time units; both whole numbers `>= 1`.\n\n`allow(now)` returns `True` or `False`. `now` is a whole number `>= 0`.\n\n- Time is cut into fixed windows `[0, window)`, `[window, 2*window)`, ... Keep the count of the **current** window and of the **previous** one. When time moves into the next window, the old current count becomes the previous one; if more than one whole window was skipped, the previous count is `0`.\n- Let `elapsed = now - start_of_current_window`. The **estimated** count is `previous * (window - elapsed) / window + current`.\n- Allow the request when `estimate + 1 <= limit` (use integers: `previous * (window - elapsed) + current * window + window <= limit * window`). An allowed request increments `current`; a **denied request is not counted**.\n- `now` must never go backwards: `ValueError(\"time went backwards\")`. Bad arguments are a `ValueError` (`bool` is not a number).\n\n**Example**\n\n```python\nrl = SlidingWindowCounter(4, 10)\n[rl.allow(t) for t in (6, 7, 8, 9)]      # [True, True, True, True]\n[rl.allow(t) for t in (10, 11, 12, 13)]  # [False, False, False, True]   no boundary burst\n```",
+   "starter": "class SlidingWindowCounter:\n    def __init__(self, limit, window):\n        ...\n\n    def allow(self, now):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef run(rl, times):\n    return [rl.allow(t) for t in times]\ndef part1():\n    rl = SlidingWindowCounter(4, 10)\n    assert run(rl, (0, 1, 2, 3)) == [True] * 4\n    assert run(rl, (4, 9, 9)) == [False] * 3\n    assert run(rl, (10,)) == [False]\n    assert run(rl, (15, 15, 15)) == [True, True, False]\n    assert run(rl, (20, 20, 20)) == [True, True, False]\n    assert run(rl, (45, 45, 45, 45, 45)) == [True, True, True, True, False]\n    rl = SlidingWindowCounter(4, 10)\n    assert run(rl, (6, 7, 8, 9)) == [True] * 4\n    assert run(rl, (10, 11, 12, 13)) == [False, False, False, True]\n    return True\ndef part2():\n    rl = SlidingWindowCounter(1, 10)\n    assert run(rl, (0, 5, 9)) == [True, False, False]\n    assert run(rl, (10, 19, 20)) == [False, False, True]\n    rl = SlidingWindowCounter(3, 5)\n    assert run(rl, (0, 0, 0, 0)) == [True, True, True, False]\n    assert run(rl, (5, 6, 7, 8, 9, 10, 14, 14)) == [False, False, True, False, True, True, True, False]\n    return True\ndef part3():\n    rl = SlidingWindowCounter(2, 10)\n    assert run(rl, (3, 3)) == [True, True]\n    assert run(rl, (35, 35, 35)) == [True, True, False]\n    assert raises(ValueError, rl.allow, 34)\n    assert run(rl, (35,)) == [False]\n    one = SlidingWindowCounter(5, 1)\n    assert run(one, (0, 0, 0, 0, 0, 0)) == [True] * 5 + [False]\n    assert run(one, (1,)) == [False]\n    for bad in ((0, 5), (-1, 5), (True, 5), (1.5, 5), (\"4\", 5), (4, 0), (4, -3), (4, True), (4, 2.5), (4, None)):\n        assert raises(ValueError, SlidingWindowCounter, *bad)\n    for bad in (-1, True, 1.5, \"3\", None):\n        assert raises(ValueError, SlidingWindowCounter(2, 10).allow, bad)\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()"
+   ],
+   "hints": [
+    "Keep `current`, `previous` and the id of the current window (`now // window`). Moving to the next window: `previous = current`, `current = 0`; skipping further: `previous = 0` too.",
+    "Compare `previous * (window - elapsed) + current * window + window` with `limit * window`: this is the estimate plus one request, scaled by `window` so everything stays an integer."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass SlidingWindowCounter:\n    def __init__(self, limit, window):\n        if not _whole(limit) or limit < 1 or not _whole(window) or window < 1:\n            raise ValueError(\"limit and window must be whole numbers >= 1\")\n        self._limit, self._window = limit, window\n        self._id = None\n        self._current = 0\n        self._previous = 0\n        self._last = 0\n\n    def allow(self, now):\n        if not _whole(now) or now < 0:\n            raise ValueError(\"now must be a whole number >= 0\")\n        if now < self._last:\n            raise ValueError(\"time went backwards\")\n        self._last = now\n        window_id = now // self._window\n        if self._id is None:\n            self._id = window_id\n        elif window_id == self._id + 1:\n            self._previous, self._current, self._id = self._current, 0, window_id\n        elif window_id > self._id + 1:\n            self._previous, self._current, self._id = 0, 0, window_id\n        elapsed = now - self._id * self._window\n        weighted = self._previous * (self._window - elapsed) + self._current * self._window\n        if weighted + self._window <= self._limit * self._window:\n            self._current += 1\n            return True\n        return False\n",
+   "explanation": "The fixed-window counter forgets everything at the boundary, which is exactly when a client can double its rate. The sliding window counter keeps the **previous** window's count and treats it as spread evenly across that window, so at time `elapsed` into the current window only the fraction `(window - elapsed) / window` of it still \"overlaps\" the last `window` units. The estimate is therefore `previous * (window - elapsed) / window + current`, and the whole decision uses two integers per key: O(1) memory, unlike the log which stores every timestamp.\n\nThe test with limit 4 shows the point: four requests at `6..9` fill the window, and at `10` and `11` the previous window still counts almost fully, so they are denied; only at `13` has enough of it slid out. Two details matter: a **denied request is not counted** (otherwise a client hammering a full limiter would never recover), and skipping more than a whole window resets the previous count to zero. The cross-multiplied integer test avoids floating-point division entirely."
+  },
   "sliding-window-rate-limiter": {
    "title": "Sliding Window Rate Limiter",
    "topic": "caching-and-limits",
@@ -346685,6 +347631,37 @@
    ],
    "solution": "def wave_array(nums):\n    b = sorted(nums)\n    for i in range(0, len(b) - 1, 2):\n        b[i], b[i + 1] = b[i + 1], b[i]\n    return b\n",
    "explanation": "**The idea.** A single pass that swaps any two neighbours that are in the wrong order makes *a* wave in O(n), but the statement asks for the smallest one in dictionary order, and that phrase is the signal to sort. Sorted, the list is the smallest arrangement there is. The wave rule requires the first value to be at least the second, so the first two places cannot stay in sorted order unless the values are equal; the least you can change is to swap them. The same holds for each next pair of places.\n\n**Why the smallest.** With different values, the first place cannot hold the smallest value: the second place would have to be even smaller. So the smallest it can hold is the second smallest, and then the smallest goes second. The same argument applies to places 2 and 3 with the next two values, and so on. When values are equal a swap changes nothing, and the same rule gives the right list. If the length is odd the last value stays: it only has to be at least as large as the value before it, which holds because it is the largest.\n\n**Complexity.** O(n log n) for the sort, then one pass of swaps: O(n log n) time and O(n) extra memory for the sorted copy.\n\n**Where it is used.** Rearranging data to alternate high and low values appears in test data for sorting-sensitive code, in alternating layouts, and as the standard small example of how the words \"smallest in dictionary order\" point at sorting.\n\n**Mistakes to avoid.** Returning the sorted list (it is not a wave). Swapping starting at place 1 instead of 0, or swapping overlapping pairs so that values rotate. Making the largest wave by sorting in descending order. Missing the last value when the length is odd. Sorting `nums` in place when the statement says not to."
+  },
+  "weighted-lru-cache": {
+   "title": "LRU Cache Bounded by Total Weight",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/18-lru-lfu-cache-and-rate-limiter/README.md",
+   "description": "An LRU cache whose capacity is a total weight (bytes) instead of a count: one insert can evict several old entries, and one that is too heavy changes nothing.",
+   "related": [
+    {
+     "slug": "lld-lru-cache",
+     "why": "The count-bounded LRU this builds on."
+    },
+    {
+     "slug": "lld-lfu-cache",
+     "why": "Frequency instead of recency as the eviction rule."
+    }
+   ],
+   "statement": "Real caches are bounded by **size**, not by item count. Write a class `WeightedLRU`:\n\n`WeightedLRU(capacity)`: `capacity` is a whole number `>= 1` (`bool` is not a number), the maximum total weight.\n\n- `put(key, value, weight)`: `key` is a non-empty string, `weight` a whole number `>= 1`. The entry becomes the **most recently used**; putting an existing key **replaces** its value and weight. Then, while the total weight is **above** the capacity, evict the **least recently used** entry. Returns the list of evicted keys, oldest first (`[]` if none). A total equal to the capacity fits.\n  - A `weight` larger than the capacity raises `ValueError(\"too heavy\")` and changes **nothing** (an existing entry with that key stays as it was).\n- `get(key, default=None)`: returns the value and marks the entry most recently used; a missing key returns `default` (a stored `None` is a hit).\n- `delete(key)`: removes the entry; `True` if it existed, else `False`.\n- `keys()`: the keys from least to most recently used (a new list).\n- `used`: a property, the current total weight; `len(cache)` is the number of entries.\n\n`ValueError` for bad arguments, raised before anything changes.\n\n**Example**\n\n```python\nc = WeightedLRU(10)\nc.put(\"a\", \"A\", 4); c.put(\"b\", \"B\", 4)\nc.put(\"c\", \"C\", 4)     # ['a']      total 12 > 10: evict the oldest\nc.put(\"d\", \"D\", 9)     # ['b', 'c'] total 13 then 9\n```",
+   "starter": "class WeightedLRU:\n    def __init__(self, capacity):\n        ...\n\n    def put(self, key, value, weight):\n        ...\n\n    def get(self, key, default=None):\n        ...\n\n    def delete(self, key):\n        ...\n\n    def keys(self):\n        ...\n\n    @property\n    def used(self):\n        ...\n\n    def __len__(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    c = WeightedLRU(10)\n    assert c.put(\"a\", \"A\", 4) == [] and c.put(\"b\", \"B\", 4) == []\n    assert c.used == 8 and len(c) == 2 and c.keys() == [\"a\", \"b\"]\n    assert c.get(\"a\") == \"A\" and c.keys() == [\"b\", \"a\"]\n    assert c.put(\"c\", \"C\", 4) == [\"b\"]\n    assert c.keys() == [\"a\", \"c\"] and c.used == 8\n    assert c.put(\"d\", \"D\", 9) == [\"a\", \"c\"]\n    assert c.keys() == [\"d\"] and c.used == 9 and len(c) == 1\n    assert c.put(\"d\", \"D2\", 3) == []\n    assert c.used == 3 and c.get(\"d\") == \"D2\"\n    assert c.put(\"e\", \"E\", 7) == []\n    assert c.used == 10 and c.keys() == [\"d\", \"e\"]\n    assert c.put(\"f\", \"F\", 1) == [\"d\"]\n    assert c.keys() == [\"e\", \"f\"] and c.used == 8\n    assert c.put(\"e\", \"E2\", 10) == [\"f\"]\n    assert c.keys() == [\"e\"] and c.used == 10 and c.get(\"e\") == \"E2\"\n    return True\ndef part2():\n    c = WeightedLRU(10)\n    c.put(\"e\", \"E\", 10)\n    assert raises(ValueError, c.put, \"z\", \"Z\", 11)\n    assert c.keys() == [\"e\"] and c.used == 10 and c.get(\"z\") is None\n    assert raises(ValueError, c.put, \"e\", \"other\", 11)\n    assert c.get(\"e\") == \"E\" and c.used == 10\n    assert c.delete(\"e\") is True and c.delete(\"e\") is False\n    assert c.used == 0 and len(c) == 0 and c.keys() == []\n    assert c.get(\"nope\") is None and c.get(\"nope\", 5) == 5\n    c.put(\"n\", None, 1)\n    assert c.get(\"n\", \"miss\") is None\n    c2 = WeightedLRU(5)\n    c2.put(\"a\", 1, 2)\n    c2.put(\"b\", 2, 2)\n    assert c2.delete(\"a\") is True and c2.used == 2\n    assert c2.put(\"c\", 3, 3) == [] and c2.keys() == [\"b\", \"c\"]\n    ks = c2.keys()\n    ks.append(\"zzz\")\n    assert c2.keys() == [\"b\", \"c\"]\n    c3 = WeightedLRU(3)\n    c3.put(\"a\", 1, 1)\n    c3.put(\"b\", 2, 1)\n    c3.put(\"c\", 3, 1)\n    c3.get(\"a\")\n    assert c3.put(\"d\", 4, 1) == [\"b\"]\n    assert c3.put(\"a\", 9, 2) == [\"c\"]\n    assert c3.keys() == [\"d\", \"a\"] and c3.used == 3\n    return True\ndef part3():\n    for bad in (0, -1, True, 1.5, \"3\", None):\n        assert raises(ValueError, WeightedLRU, bad)\n    c = WeightedLRU(5)\n    for k in (\"\", None, 5, (\"a\",)):\n        assert raises(ValueError, c.put, k, 1, 1)\n    for w in (0, -1, True, 1.5, \"2\", None):\n        assert raises(ValueError, c.put, \"a\", 1, w)\n    assert len(c) == 0 and c.used == 0\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()"
+   ],
+   "hints": [
+    "Keep a dict from key to `(value, weight)`: Python dicts remember insertion order, so the first key is the oldest. Move a key to the end by popping and re-inserting it.",
+    "Reject `weight > capacity` first. For a replacement, subtract the old weight before adding the new one, then evict the first key while `used > capacity`."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass WeightedLRU:\n    def __init__(self, capacity):\n        if not _whole(capacity) or capacity < 1:\n            raise ValueError(\"capacity must be a whole number >= 1\")\n        self._capacity = capacity\n        self._items = {}          # key -> (value, weight); dict order = recency, oldest first\n        self._used = 0\n\n    def put(self, key, value, weight):\n        if type(key) is not str or key == \"\":\n            raise ValueError(\"key must be a non-empty string\")\n        if not _whole(weight) or weight < 1:\n            raise ValueError(\"weight must be a whole number >= 1\")\n        if weight > self._capacity:\n            raise ValueError(\"too heavy\")\n        if key in self._items:\n            self._used -= self._items.pop(key)[1]\n        self._items[key] = (value, weight)\n        self._used += weight\n        evicted = []\n        while self._used > self._capacity:\n            oldest = next(iter(self._items))\n            self._used -= self._items.pop(oldest)[1]\n            evicted.append(oldest)\n        return evicted\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        entry = self._items.pop(key)\n        self._items[key] = entry\n        return entry[0]\n\n    def delete(self, key):\n        if key not in self._items:\n            return False\n        self._used -= self._items.pop(key)[1]\n        return True\n\n    def keys(self):\n        return list(self._items)\n\n    @property\n    def used(self):\n        return self._used\n\n    def __len__(self):\n        return len(self._items)\n",
+   "explanation": "The structure is the same as the count-bounded LRU: an ordered map where the oldest entry is first, so a hit is `pop` and re-insert (move to the end) and eviction takes the first key, all O(1). What changes is the **eviction condition**: instead of \"more than N items\" it is \"total weight above the capacity\", so one large insert can evict several small entries in a loop.\n\nThree details are the interview points. An entry that alone exceeds the capacity must be **rejected before** anything is evicted; otherwise the loop would empty the whole cache and then evict the new entry too. Replacing a key first removes its old weight, so a replacement is not double counted. And because the new entry is the most recent, the loop can never evict it once its own weight fits. `get` reorders, so in a real service it takes the same lock as `put`."
   },
   "weighted-split-remainder": {
    "title": "Split by Weights Without Losing a Cent",

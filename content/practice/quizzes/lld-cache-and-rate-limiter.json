@@ -1,0 +1,441 @@
+{
+  "title": "LLD: cache and rate limiter",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/18-lru-lfu-cache-and-rate-limiter/README.md",
+  "description": "O(1) LRU and LFU, eviction as a Strategy and by weight, token bucket on an injected clock, fixed versus sliding window and atomic distributed limiting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does an LRU cache need both a map and a list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The map gives lookup, the list gives O(1) reordering"
+        },
+        {
+          "id": "b",
+          "text": "The list gives lookup"
+        },
+        {
+          "id": "c",
+          "text": "The map gives ordering"
+        },
+        {
+          "id": "d",
+          "text": "It is a style choice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The map stores node pointers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `get` a write in an LRU?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It deletes the key"
+        },
+        {
+          "id": "b",
+          "text": "It reorders the list"
+        },
+        {
+          "id": "c",
+          "text": "It logs the access"
+        },
+        {
+          "id": "d",
+          "text": "It copies the value"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "So it needs the same lock as `put`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do sentinel head and tail nodes help?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are faster"
+        },
+        {
+          "id": "b",
+          "text": "They store values"
+        },
+        {
+          "id": "c",
+          "text": "They remove first and last special cases"
+        },
+        {
+          "id": "d",
+          "text": "They are required by Python"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fewer branches, fewer bugs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does LFU find the minimum frequency in O(1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It tracks `min_freq` incrementally"
+        },
+        {
+          "id": "b",
+          "text": "By scanning the buckets"
+        },
+        {
+          "id": "c",
+          "text": "By sorting"
+        },
+        {
+          "id": "d",
+          "text": "By a heap on every get"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Never scan."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does LFU break ties?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Randomly"
+        },
+        {
+          "id": "b",
+          "text": "By least recent use within the lowest bucket"
+        },
+        {
+          "id": "c",
+          "text": "By key name"
+        },
+        {
+          "id": "d",
+          "text": "By newest insertion"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Ties go to LRU."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What must happen to an empty LFU bucket?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is kept for reuse"
+        },
+        {
+          "id": "b",
+          "text": "It is filled"
+        },
+        {
+          "id": "c",
+          "text": "It is deleted"
+        },
+        {
+          "id": "d",
+          "text": "It becomes min_freq"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Otherwise memory leaks slowly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A cache is bounded by total weight. An entry heavier than the whole cache arrives. What is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Evict everything and insert it"
+        },
+        {
+          "id": "b",
+          "text": "Insert it and evict later"
+        },
+        {
+          "id": "c",
+          "text": "Split it"
+        },
+        {
+          "id": "d",
+          "text": "Refuse it before evicting anything"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise the loop empties the cache."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a token bucket allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bursts up to capacity with a bounded long-run rate"
+        },
+        {
+          "id": "b",
+          "text": "Only a steady rate"
+        },
+        {
+          "id": "c",
+          "text": "No bursts"
+        },
+        {
+          "id": "d",
+          "text": "Unlimited requests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Capacity bounds the burst; rate bounds the average."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why refill lazily?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Threads are banned"
+        },
+        {
+          "id": "b",
+          "text": "No background thread: compute the refill on each call"
+        },
+        {
+          "id": "c",
+          "text": "Refills are free"
+        },
+        {
+          "id": "d",
+          "text": "To avoid the clock"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "State is just two numbers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why inject the clock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To avoid time zones"
+        },
+        {
+          "id": "b",
+          "text": "Clocks are slow"
+        },
+        {
+          "id": "c",
+          "text": "Tests advance time instead of sleeping"
+        },
+        {
+          "id": "d",
+          "text": "To speed up the limiter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "And use a monotonic clock in production."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the fixed-window boundary problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A client can send up to twice the limit across a boundary"
+        },
+        {
+          "id": "b",
+          "text": "Windows never reset"
+        },
+        {
+          "id": "c",
+          "text": "Counters overflow"
+        },
+        {
+          "id": "d",
+          "text": "Clocks drift"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Four at t=9 and four at t=10."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does the sliding window counter fix it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stores every timestamp"
+        },
+        {
+          "id": "b",
+          "text": "It weights the previous window by how much still overlaps"
+        },
+        {
+          "id": "c",
+          "text": "It uses a bigger window"
+        },
+        {
+          "id": "d",
+          "text": "It sleeps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two numbers per key."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why must a denied request not be counted by the sliding counter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It is simpler"
+        },
+        {
+          "id": "c",
+          "text": "Otherwise a client hammering a full limiter never recovers"
+        },
+        {
+          "id": "d",
+          "text": "Denied requests are free"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Denials must not extend the penalty."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why must a distributed limiter use one atomic script?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Scripts are faster"
+        },
+        {
+          "id": "b",
+          "text": "Redis forbids GET"
+        },
+        {
+          "id": "c",
+          "text": "To save memory"
+        },
+        {
+          "id": "d",
+          "text": "GET then SET lets two servers allow one token twice"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Read-modify-write must not interleave."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why expire idle limiter keys?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State grows per key forever, which is a memory attack"
+        },
+        {
+          "id": "b",
+          "text": "To refill buckets"
+        },
+        {
+          "id": "c",
+          "text": "To reset the clock"
+        },
+        {
+          "id": "d",
+          "text": "Redis requires it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A full bucket looks like a new key."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A limiter store is down. What are the choices?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always allow"
+        },
+        {
+          "id": "b",
+          "text": "Fail open (allow) or fail closed (reject), decided per endpoint"
+        },
+        {
+          "id": "c",
+          "text": "Always reject"
+        },
+        {
+          "id": "d",
+          "text": "Retry forever"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Availability versus protecting the backend."
+    }
+  ]
+}
