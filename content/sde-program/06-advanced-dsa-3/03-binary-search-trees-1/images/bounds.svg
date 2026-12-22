@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="164" viewBox="0 0 420 164" role="img">
+  <title>The right child of 3 is 9, which breaks the upper bound of 8.</title>
+  <rect x=".5" y=".5" width="419" height="163" rx="14" fill="#fbfbf9" stroke="#e4e4de"/>
+  <path d="M235 20V144" stroke="#d8d8d0"/>
+  <g stroke-linecap="round" stroke-width="2">
+    <path d="M117 30L62 82" stroke="#91969c"/>
+    <path d="M117 30L172 82" stroke="#91969c"/>
+    <path d="M62 82L100 134" stroke="#91969c"/>
+  </g>
+  <g font-family="system-ui, sans-serif" font-size="16" font-weight="650" text-anchor="middle">
+    <circle cx="117" cy="30" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5"/>
+    <text x="117" y="35.5" fill="#16181c">8</text>
+    <circle cx="62" cy="82" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5"/>
+    <text x="62" y="87.5" fill="#16181c">3</text>
+    <circle cx="172" cy="82" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5"/>
+    <text x="172" y="87.5" fill="#16181c">10</text>
+    <circle cx="100" cy="134" r="17" fill="#fce4e6" stroke="#ac2447" stroke-width="1.5"/>
+    <text x="100" y="139.5" fill="#16181c">9</text>
+  </g>
+  <g font-family="system-ui, sans-serif">
+    <text x="255" y="39" font-size="13" fill="#934707" font-weight="700">CHECK 9</text>
+    <text x="255" y="70" font-size="18" fill="#16181c" font-weight="700">3 &lt; key &lt; 8</text>
+    <text x="255" y="102" font-size="15" fill="#464a51" font-weight="450">9 passes 3 but</text>
+    <text x="255" y="123" font-size="15" fill="#464a51" font-weight="450">exceeds 8.</text>
+  </g>
+</svg>

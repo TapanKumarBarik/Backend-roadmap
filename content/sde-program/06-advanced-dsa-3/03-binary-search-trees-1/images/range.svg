@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="208" viewBox="0 0 420 208" role="img">
+  <title>Four matches in the inclusive range from 4 to 10. The branches to 1 and 14 are skipped.</title>
+  <rect x=".5" y=".5" width="419" height="207" rx="14" fill="#fbfbf9" stroke="#e4e4de"/>
+  <path d="M235 20V188" stroke="#d8d8d0"/>
+  <g stroke-linecap="round" stroke-width="2">
+    <path d="M119 30L65 79" stroke="#91969c"/>
+    <path d="M119 30L169 79" stroke="#ab5b14"/>
+    <path d="M65 79L30 128" stroke="#8a9099" stroke-dasharray="4 5"/>
+    <path d="M65 79L99 128" stroke="#91969c"/>
+    <path d="M169 79L205 128" stroke="#8a9099" stroke-dasharray="4 5"/>
+    <path d="M99 128L65 177" stroke="#ab5b14"/>
+  </g>
+  <g font-family="system-ui, sans-serif" font-size="16" font-weight="650" text-anchor="middle">
+    <circle cx="119" cy="30" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="119" y="35.5" fill="#16181c">8</text>
+    <circle cx="65" cy="79" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5"/>
+    <text x="65" y="84.5" fill="#16181c">3</text>
+    <circle cx="169" cy="79" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="169" y="84.5" fill="#16181c">10</text>
+    <circle cx="30" cy="128" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <text x="30" y="133.5" fill="#575c65">1</text>
+    <circle cx="99" cy="128" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="99" y="133.5" fill="#16181c">6</text>
+    <circle cx="205" cy="128" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <text x="205" y="133.5" fill="#575c65">14</text>
+    <circle cx="65" cy="177" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="65" y="182.5" fill="#16181c">4</text>
+  </g>
+  <g font-family="system-ui, sans-serif">
+    <text x="255" y="61" font-size="13" fill="#934707" font-weight="700">RANGE  4 – 10</text>
+    <text x="255" y="92" font-size="18" fill="#16181c" font-weight="700">4 matches</text>
+    <text x="255" y="124" font-size="15" fill="#464a51" font-weight="450">Visit 3 to reach 6.</text>
+    <text x="255" y="145" font-size="15" fill="#464a51" font-weight="450">Skip 1 and 14.</text>
+  </g>
+</svg>

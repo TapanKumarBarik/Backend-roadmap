@@ -16,8 +16,9 @@ const warnings = [];
 const fail = (file, message) => problems.push(`${file}: ${message}`);
 const warn = (file, message) => warnings.push(`${file}: ${message}`);
 
-// Images mentioned inside code samples (an email template, an XSS example) are examples, not images the page shows.
-const withoutCode = (md) => md.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, '').replace(/`[^`\n]*`/g, '');
+// Match the full opening fence so a three-backtick example inside a
+// four-backtick carousel cannot hide images in the following section.
+const withoutCode = (md) => md.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, '').replace(/`[^`\n]*`/g, '');
 
 function imagesIn(md) {
   const found = [];

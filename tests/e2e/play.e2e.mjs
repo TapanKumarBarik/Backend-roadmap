@@ -1789,3 +1789,18 @@ test('cache budget handles cold reads, restoration and a rounded threshold', asy
   assert.match(await status(), /50 queries.*over budget/);
   await context.close();
 });
+
+test('lecture 62: seat 5 has neighbors 4 and 6, and a new query clears the old floor', async () => {
+  const { context, page } = await open();
+  try {
+    const figure = await piece(page, 'bst-neighbors');
+    const stage = figure.locator('.lec-step__stage');
+    await stage.press('End');
+    assert.match(await stage.innerText(), /Floor 4 · Ceil 6/);
+    await figure.getByRole('button', { name: '0', exact: true }).click();
+    await stage.press('End');
+    assert.match(await stage.innerText(), /Floor none · Ceil 1/);
+  } finally {
+    await context.close();
+  }
+});

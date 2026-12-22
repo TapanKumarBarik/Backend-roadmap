@@ -243,6 +243,7 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The next greater value with a stack'
   },
+  'bst-neighbors': { kind: 'Step through', title: 'Find the floor and ceil in a search tree' },
   'traversal-stack': {
     kind: 'Step through',
     title: 'Tree traversals with a stack'

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="208" viewBox="0 0 420 208" role="img">
+  <title>The chain 8, 3, 6, 4 would need a second branch at 6 for key 7.</title>
+  <rect x=".5" y=".5" width="419" height="207" rx="14" fill="#fbfbf9" stroke="#e4e4de"/>
+  <path d="M235 20V188" stroke="#d8d8d0"/>
+  <g stroke-linecap="round" stroke-width="2">
+    <path d="M140 30L63 79" stroke="#ab5b14"/>
+    <path d="M63 79L126 128" stroke="#ab5b14"/>
+    <path d="M126 128L85 177" stroke="#ab5b14"/>
+    <path d="M126 128L169 177" stroke="#8a9099" stroke-dasharray="4 5"/>
+  </g>
+  <g font-family="system-ui, sans-serif" font-size="16" font-weight="650" text-anchor="middle">
+    <circle cx="140" cy="30" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="140" y="35.5" fill="#16181c">8</text>
+    <circle cx="63" cy="79" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="63" y="84.5" fill="#16181c">3</text>
+    <circle cx="126" cy="128" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="126" y="133.5" fill="#16181c">6</text>
+    <circle cx="85" cy="177" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="85" y="182.5" fill="#16181c">4</text>
+    <circle cx="169" cy="177" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <text x="169" y="182.5" fill="#575c65">7</text>
+  </g>
+  <g font-family="system-ui, sans-serif">
+    <text x="255" y="61" font-size="13" fill="#934707" font-weight="700">ONE CHILD?</text>
+    <text x="255" y="92" font-size="18" fill="#16181c" font-weight="700">3 &lt; key &lt; 6</text>
+    <text x="255" y="124" font-size="15" fill="#464a51" font-weight="450">7 would add a</text>
+    <text x="255" y="145" font-size="15" fill="#464a51" font-weight="450">fork under 6.</text>
+  </g>
+</svg>

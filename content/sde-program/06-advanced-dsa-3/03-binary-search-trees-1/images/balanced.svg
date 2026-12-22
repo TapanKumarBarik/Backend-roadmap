@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="164" viewBox="0 0 420 164" role="img">
+  <title>A three-level tree rooted at 4 with search path 4, 6, 7.</title>
+  <rect x=".5" y=".5" width="419" height="163" rx="14" fill="#fbfbf9" stroke="#e4e4de"/>
+  <path d="M235 20V144" stroke="#d8d8d0"/>
+  <g stroke-linecap="round" stroke-width="2">
+    <path d="M117 30L62 82" stroke="#91969c"/>
+    <path d="M117 30L172 82" stroke="#ab5b14"/>
+    <path d="M62 82L32 134" stroke="#91969c"/>
+    <path d="M62 82L92 134" stroke="#91969c"/>
+    <path d="M172 82L142 134" stroke="#91969c"/>
+    <path d="M172 82L202 134" stroke="#ab5b14"/>
+  </g>
+  <g font-family="system-ui, sans-serif" font-size="16" font-weight="650" text-anchor="middle">
+    <circle cx="117" cy="30" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="117" y="35.5" fill="#16181c">4</text>
+    <circle cx="62" cy="82" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5"/>
+    <text x="62" y="87.5" fill="#16181c">2</text>
+    <circle cx="172" cy="82" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="172" y="87.5" fill="#16181c">6</text>
+    <circle cx="32" cy="134" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5"/>
+    <text x="32" y="139.5" fill="#16181c">1</text>
+    <circle cx="92" cy="134" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5"/>
+    <text x="92" y="139.5" fill="#16181c">3</text>
+    <circle cx="142" cy="134" r="17" fill="#fff" stroke="#999eaa" stroke-width="1.5"/>
+    <text x="142" y="139.5" fill="#16181c">5</text>
+    <circle cx="202" cy="134" r="17" fill="#f9dfbd" stroke="#aa590d" stroke-width="1.5"/>
+    <text x="202" y="139.5" fill="#16181c">7</text>
+  </g>
+  <g font-family="system-ui, sans-serif">
+    <text x="255" y="39" font-size="13" fill="#934707" font-weight="700">FIND 7</text>
+    <text x="255" y="70" font-size="18" fill="#16181c" font-weight="700">4 → 6 → 7</text>
+    <text x="255" y="102" font-size="15" fill="#464a51" font-weight="450">3 visits instead</text>
+    <text x="255" y="123" font-size="15" fill="#464a51" font-weight="450">of 7 in a chain.</text>
+  </g>
+</svg>

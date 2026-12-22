@@ -70,6 +70,7 @@ export const PIECES = {
   'lru-order': () => import('./widgets/lruOrder.js'),
   'bracket-stack': () => import('./widgets/bracketStack.js'),
   'monotone-stack': () => import('./widgets/monotoneStack.js'),
+  'bst-neighbors': () => import('./widgets/bstNeighbors.js'),
   'traversal-stack': () => import('./widgets/traversalStack.js'),
   'level-queue': () => import('./widgets/levelQueue.js'),
   'ring-queue': () => import('./widgets/ringQueue.js'),
