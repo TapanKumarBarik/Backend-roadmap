@@ -27,6 +27,17 @@ After this lecture you will be able to:
 
 > [!key] A binary search tree orders whole subtrees. Each comparison can eliminate one side, preserve a useful candidate or narrow the interval of legal keys. The longest search path determines the worst lookup cost.
 
+## Why a tree and not a list or a hash set?
+
+| Structure | Find | Insert | Floor, ceil, range | Keys in sorted order |
+|---|---|---|---|---|
+| Unsorted list | n visits | 1 step | Scan everything | Sort first |
+| Sorted array | log n, by binary search | n, everything after it shifts | log n plus the answers | Already sorted |
+| Hash set | 1 on average | 1 on average | Not supported | Sort first |
+| Balanced BST | h, about log n | h, about log n | h plus the answers | Inorder walk |
+
+A hash set cannot answer “which seats are next to 5?” and a sorted array pays n shifts for every cancellation. A BST is the structure that keeps lookup, change **and** order cheap, provided its height stays small. That proviso is the thread of this lecture.
+
 ## The seat that is missing
 
 ![Searching for seat 5 visits 8, 3, 6 and 4.](images/seat-search.svg)
@@ -189,7 +200,7 @@ mismatches: 0
 
 ### By hand
 
-Insert 1 through 7 in order. Then try 4, 2, 6, 1, 3, 5, 7. How many nodes do you visit to find 7?
+Insert the keys 1 through 7 into an empty tree in that order. Then build a second tree by inserting 4, 2, 6, 1, 3, 5, 7 in that order. How many nodes do you visit to find 7 in each?
 
 <details><summary>Compare the shapes</summary>
 
@@ -200,6 +211,8 @@ The first root is 1 and every link points right. The other tree starts at 4 and 
 *Choosing the middle key keeps the two sides close in height.*
 
 </details>
+
+A tree is **balanced** here when, at every node, the heights of its two child subtrees differ by at most one. Checking only the root is not enough, because a lopsided subtree can hide lower down.
 
 ### Step 1 · Count the repeated work
 
@@ -271,6 +284,8 @@ direct build nodes: 100000 levels: 17
 ````
 
 Halving gives child groups that differ in size by at most one. Repeating that at each node keeps their heights within one level. Construction takes O(n) time and O(log n) call space, in addition to the output. With an even number of keys either middle is possible.
+
+This builds a balanced tree **once**. If keys keep arriving and leaving, plain insertion can degrade it again. Real ordered collections (`TreeMap` in Java, `std::map` in C++) use a **self-balancing** tree such as an AVL or red-black tree, which repairs the shape with small rotations after each change. Those rotations are not on this lecture's path; what matters here is why they exist: the height is the price.
 
 [Build a balanced BST in the editor](/practice/code/sorted-array-to-balanced-bst/)
 
@@ -461,7 +476,101 @@ for (const x of [0, 5, 8, 20]) {
 
 > [!model] Picture a bookmark below the request and another above it. Each turn moves one bookmark closer. A match puts both bookmarks on the same key.
 
-For h occupied levels one query takes O(h) time on a nonempty tree and O(1) extra space. If the customer needs a **strictly earlier** departure, equality cannot settle the predecessor. Continue left instead.
+For h occupied levels one query takes O(h) time on a nonempty tree and O(1) extra space.
+
+### Step 3 · Strictly before and strictly after
+
+A customer who holds seat 8 and asks for the seat **before** it does not want 8 back. Equality must not stop the walk. For a strictly smaller key, a match means the answer lies further **left**, so treat `k >= x` as “go left”. For a strictly larger key, treat `k <= x` as “go right”. Each function keeps one candidate.
+
+````carousel
+
+```python
+def below(p, x):
+    best = None
+    while p:
+        k, left, right = p
+        if k < x:
+            best, p = k, right
+        else:
+            p = left
+    return best
+
+
+def above(p, x):
+    best = None
+    while p:
+        k, left, right = p
+        if k > x:
+            best, p = k, left
+        else:
+            p = right
+    return best
+
+
+def leaf(x):
+    return [x, None, None]
+
+
+root = [8, [3, leaf(1), [6, leaf(4), None]], [10, None, leaf(14)]]
+keys = [1, 3, 4, 6, 8, 10, 14]
+for x in range(21):
+    assert below(root, x) == max((k for k in keys if k < x), default=None)
+    assert above(root, x) == min((k for k in keys if k > x), default=None)
+for x in [0, 8, 14, 20]:
+    print(x, below(root, x), above(root, x))
+```
+
+```text
+0 None 1
+8 6 10
+14 10 None
+20 14 None
+```
+
+<!-- slide -->
+
+```javascript
+function below(p, x) {
+  let best = null;
+  while (p) {
+    const [k, left, right] = p;
+    if (k < x) { best = k; p = right; }
+    else p = left;
+  }
+  return best;
+}
+function above(p, x) {
+  let best = null;
+  while (p) {
+    const [k, left, right] = p;
+    if (k > x) { best = k; p = left; }
+    else p = right;
+  }
+  return best;
+}
+const leaf = x => [x, null, null];
+const root = [8, [3, leaf(1), [6, leaf(4), null]], [10, null, leaf(14)]];
+const keys = [1, 3, 4, 6, 8, 10, 14];
+for (let x = 0; x <= 20; x++) {
+  const lo = keys.filter(k => k < x).pop() ?? null;
+  const hi = keys.find(k => k > x) ?? null;
+  if (below(root, x) !== lo || above(root, x) !== hi) throw Error("Mismatch");
+}
+for (const x of [0, 8, 14, 20]) {
+  console.log(x, below(root, x), above(root, x));
+}
+```
+
+```text
+0 null 1
+8 6 10
+14 10 null
+20 14 null
+```
+
+````
+
+The seat strictly before 8 is 6, the largest key of 8's left subtree, and the seat after it is 10. That “largest on the left, smallest on the right” pair is exactly what deleting a node with two children needs, which is the first topic of the next lecture.
 
 [Answer a batch of floor and ceil queries](/practice/code/floor-and-ceil-in-bst/)
 
@@ -802,7 +911,7 @@ The only visited keys outside the answer lie along the two boundary paths. For k
 | An exact target | One link | Only one subtree can contain it |
 | Sorted input | Two array indices | Direct construction skips repeated searches |
 | A possibly corrupt tree | Two bounds per pending node | Both ancestors and parents constrain a key |
-| A target in a gap | Two best keys | A discarded branch may contain the last useful candidate at its root |
+| A target in a gap | Two best keys | The best key on each side is one you have already walked past |
 | A preorder with no forks | One pair of strict bounds | There is no sibling to return to |
 | Two ordered trees | Two pending paths | Each yields the next smallest key |
 | A closed range | Two endpoints and a count | Both subtrees may contain answers |
@@ -826,6 +935,10 @@ The only visited keys outside the answer lie along the two boundary paths. For k
 | Test a chain preorder | O(n) | O(1) |
 | Sum common keys | O(n + m) | O(h₁ + h₂) |
 | Count in range | O(h + k) | O(h) |
+
+## What this lecture leaves out
+
+Deleting a key is not here. It has three cases (a leaf, one child, two children) and the two-child case uses the neighbor idea from Step 3. It opens [Binary Search Trees 2](../04-binary-search-trees-2/README.md), together with the kth smallest key.
 
 ## Real-world examples
 
@@ -881,7 +994,7 @@ An extension for frequent range counts is to store each subtree’s size. The st
 > Sorted insertion can create a chain. The last key requires n inspections. A balanced tree limits the height, which is the quantity the lookup actually depends on.
 
 > [!interview] Is a sorted inorder sequence enough to validate this tree?
-> It must increase strictly. Every left descendant appears before its root and every right descendant appears after it. A repeated key breaks the strict rule.
+> Yes, if it increases strictly. Every left descendant appears before its root and every right descendant appears after it. A repeated key breaks the strict rule.
 
 > [!interview] Which approach would you use for a million neighbor queries on a fixed chain?
 > Flatten it once in inorder, then use binary search for each request. This spends O(n) space to avoid repeated linear walks. For frequent changes consider a balanced ordered collection.
