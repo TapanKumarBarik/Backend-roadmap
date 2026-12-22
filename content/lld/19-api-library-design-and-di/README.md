@@ -1,34 +1,69 @@
-# Public API & Library Design: Builders, Options and Dependency Injection
+# 19 · Public API & Library Design: Builders, Options and Dependency Injection
 
-> **Prerequisites:** [04 · SOLID](../04-solid-principles/README.md), [06 · Creational Patterns](../06-creational-patterns/README.md), [18 · LRU/LFU Cache & Rate Limiter](../18-lru-lfu-cache-and-rate-limiter/README.md)  
-> **Reading time:** ~25 minutes  
-> **Audience:** Anyone asked to "design an SDK / client library / shared service" in an LLD round, or who owns code that other teams import
+<!-- hero: lld -->
+**Low-Level Design · Lecture 19 · 60 minutes** · Prerequisites: [04 · SOLID](../04-solid-principles/README.md), [06 · Creational Patterns](../06-creational-patterns/README.md) and [18 · LRU/LFU Cache & Rate Limiter](../18-lru-lfu-cache-and-rate-limiter/README.md).
 
-> [!NOTE]
-> **In one line:** A public API is a promise to strangers — make objects hard to construct wrongly (builders / options objects, required things in the constructor), hand them their collaborators from outside (constructor injection), and change the surface only with a version number that tells the truth.
+> [!sixty]
+> 1. **A public API is a promise to strangers.** Make objects hard to construct wrongly and safe to share.
+> 2. **Required collaborators go in the constructor**, typed as small interfaces, so the object is valid from the first instant and tests inject fakes.
+> 3. **Optional settings go in a named, immutable options object with defaults**, validated once; add a builder only for ordering or cross-field validation.
+> 4. **Wire everything in one composition root.** Domain classes never `new` their own network client; a Service Locator hides dependencies and is an anti-pattern.
+> 5. **Change the surface only with a version number that tells the truth:** PATCH fixes, MINOR adds (with defaults), MAJOR breaks, and deprecate before you remove.
 
-> [!TIP]
-> **Golden rule:** Required collaborators go in the **constructor**; optional settings go in a **named, immutable options object**; the concrete wiring happens in **one composition root**. If a caller must remember to call `set_x()` before `do_y()`, or a library `new`s its own HTTP client, the design is leaking.
+## Roadmap
 
-> [!TIP]
-> **Try it:** Sketch `BillingService → PaymentGateway / Metrics` in [LLD Studio](/tools/lld-studio/), then run the Python example below and swap the fake for a second fake.
+*"Design a small HTTP client library other teams will import. It needs timeouts, retries and headers, and it must be easy to test."* The interviewer probes three things at once: can I **construct** it without a nine-argument call full of booleans, does the business class **receive** its network client or create it, and if you add a setting next quarter do **three hundred services break**? This lecture answers each with runnable code.
 
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [API, Library Design & DI (Python PDF)](/notes/lld-study-pack/lld-19-api-library-design-and-di.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
+After this lecture you will be able to:
 
----
+- design an options object that never exists half-valid
+- use constructor injection and test with fakes
+- choose between options object, builder and fluent API
+- explain why a Service Locator and setter injection hurt
+- avoid mutable defaults and captive dependencies
+- decide the next version number and read a caret range
 
-## 1. The smell: when this topic shows up
+> [!key] **Required in the constructor, optional in an options object, wired at the root.**
 
-Interviewer: *"Design a small HTTP client library other teams will import. It needs timeouts, retries, headers, and it must be easy to test."*
+> [!tip] **Try it:** Sketch `BillingService → PaymentGateway / Metrics` in [LLD Studio](/tools/lld-studio/). PDF: [API, Library Design & DI](/notes/lld-study-pack/lld-19-api-library-design-and-di.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
-They are probing three things at once:
+## A puzzle: the default that remembered
 
-1. **Construction ergonomics** — can I build it without a 9-argument constructor and a `true, false, null` call that nobody can read?
-2. **Dependency direction** — does my business class create its own network client, or receive one?
-3. **Evolvability** — if you add a setting next quarter, do 300 services break?
+A library author writes a constructor with a default list of tags. Two callers each create a client and add a tag. How many tags does the second client have?
 
-Smells that give it away:
+```python
+class Client:
+    def __init__(self, tags=[]):
+        self.tags = tags
+
+
+a = Client()
+a.tags.append("billing")
+b = Client()
+b.tags.append("search")
+print(a.tags, b.tags, a.tags is b.tags)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['billing', 'search'] ['billing', 'search'] True
+```
+
+Both clients share **one** list: Python creates the default once, when the function is defined, so every instance that uses the default mutates the same object. A public API must not have this trap. Use `tags=None` and build a fresh list inside, or better, a **frozen options object** that nobody can mutate.
+
+</details>
+
+## When this shows up in an interview
+
+They are probing:
+
+1. **Construction ergonomics.** Can I build it without a 9-argument constructor and a call like `HttpClient("https://api", "POST", None, 30, 3, True, False, "{}")`?
+2. **Dependency direction.** Does the business class create its own network client, or receive one?
+3. **Evolvability.** If you add a setting next quarter, do 300 services break?
+
+The smells that give it away:
 
 ```text
 HttpClient("https://api", "POST", None, 30, 3, True, False, "{}")   # boolean blindness
@@ -36,69 +71,203 @@ class Billing:  def __init__(self): self.gw = StripeGateway()        # hidden co
 client = PaymentClient(); client.charge(100)                          # forgot set_api_key() -> crash
 ```
 
-**Composition Root (Wiring)**
-
 ```mermaid
 flowchart TD
-  subgraph Root["Composition root (main / container)"]
+  subgraph Root["Composition root"]
     Cfg["ClientOptions (frozen)"]
     Stripe["StripeGateway"]
     Dd["DatadogMetrics"]
   end
-  Root -->|"constructs & injects"| Billing["BillingService"]
+  Root --> Billing["BillingService"]
+  Billing --> G["PaymentGateway (interface)"]
+  Billing --> M["Metrics (interface)"]
 ```
-
-**Interfaces & Test Fakes**
-
-```mermaid
-flowchart LR
-  Billing["BillingService"] --> GwI["PaymentGateway (interface)"]
-  Billing --> MI["Metrics (interface)"]
-  Stripe["StripeGateway"] -.->|implements| GwI
-  Fake["FakeGateway (tests)"] -.->|implements| GwI
-  Dd["DatadogMetrics"] -.->|implements| MI
-```
-
-`BillingService` only knows two interfaces. Production wires Stripe + Datadog; tests wire fakes. Nothing inside `BillingService` changes.
-
----
-
-## 2. Which tool for which problem
 
 | Problem | Tool | Why |
 | :--- | :--- | :--- |
-| Many optional settings | **Options object** (frozen dataclass) or **fluent builder** | Self-documenting, order-free, add a field without breaking callers |
-| Settings must be validated together | Builder with `build()` that validates | Object can never exist half-configured |
-| Business class needs a network / DB / clock | **Constructor injection** of an interface | Visible dependencies, trivially fakeable |
-| Many collaborators (6+) in one constructor | Split the class (SRP) — **not** a service locator | Long constructor is a smell, not a reason to hide dependencies |
-| Library must keep working for old callers | **SemVer** + deprecation window | Breaking change = MAJOR, additive = MINOR |
+| Many optional settings | **Options object** (frozen) or a **fluent builder** | Self-documenting, order-free, a new field breaks nobody |
+| Settings validated together | A builder whose `build()` validates | The object can never exist half-configured |
+| A class needs a network, DB or clock | **Constructor injection** of an interface | Visible dependencies, trivially faked |
+| Six or more collaborators | Split the class (SRP), **not** a locator | A long constructor is a smell, not a reason to hide dependencies |
+| Old callers must keep working | **SemVer** and a deprecation window | Breaking is MAJOR, additive is MINOR |
 
-### DI flavors compared
-
-| Flavor | How | Verdict |
+| DI flavour | How | Verdict |
 | :--- | :--- | :--- |
-| **Constructor injection** | Dependencies are `__init__` parameters | Default choice: object is valid from the first instant |
-| **Setter / method injection** | `set_gateway(g)` after construction | Temporal coupling; use only for truly optional collaborators |
-| **Service Locator** | `Locator.get(IGateway)` inside the class | Hidden dependencies, runtime-only failure — avoid |
-| **Container (framework)** | Registers types, builds the graph | Fine, as long as classes stay container-agnostic |
+| **Constructor injection** | Dependencies are `__init__` parameters | The default: valid from the first instant |
+| **Setter or method injection** | `set_gateway(g)` after construction | Temporal coupling; only for truly optional collaborators |
+| **Service Locator** | `Locator.get(IGateway)` inside the class | Hidden dependencies and runtime-only failure: avoid |
+| **Container (framework)** | Registers types and builds the graph | Fine, if classes stay container-agnostic |
 
----
+## Step 1: an options object that cannot be wrong
 
-## 3. Walkthrough: a small payments client
+### By hand
 
-**Requirements (keep tiny):** a `BillingService` charges invoices through a gateway, records a metric, and takes `timeout` / `retries` / `user_agent` settings. Tomorrow we add `idempotency_prefix`; yesterday's callers must not break.
+Settings are independent and have defaults, so make them one **frozen** value: `timeout`, `retries`, `user_agent`, and tomorrow `idempotency_prefix`. Validate them **once**, when the object is created, so an invalid `ClientOptions` can never exist. Because it is frozen, change means *copy with change*.
 
-**Entities:**
+### Step 1: freeze, validate, copy
 
-- `ClientOptions` — immutable settings with defaults.
-- `PaymentGateway` (Protocol) — what billing needs, nothing more.
-- `Metrics` (Protocol) — `increment(name)`.
-- `BillingService` — orchestrates; receives both via constructor.
-- `ClientOptionsBuilder` — optional fluent façade that validates in `build()`.
+```python
+from dataclasses import dataclass, replace
 
-**Key methods:** `ClientOptions.with_(...)` (copy-with-change via `dataclasses.replace`, since the object is frozen), `BillingService.process_invoice(...)`.
 
-**Extension point:** add a field to `ClientOptions` with a default → existing callers compile and run unchanged. Add a second gateway → new class implementing `PaymentGateway`; `BillingService` untouched.
+@dataclass(frozen=True)
+class ClientOptions:
+    timeout: float = 30
+    retries: int = 3
+    user_agent: str = "sdk/1.0"
+
+    def __post_init__(self):
+        if self.timeout <= 0 or not 0 <= self.retries <= 10:
+            raise ValueError("bad options")
+
+    def with_(self, **changes):
+        return replace(self, **changes)
+
+
+base = ClientOptions()
+fast = base.with_(timeout=5, retries=0)
+print(base, fast, base == ClientOptions())
+try:
+    base.timeout = 1
+except AttributeError as error:
+    print("frozen:", type(error).__name__)
+try:
+    base.with_(retries=99)
+except ValueError as error:
+    print("rejected:", error)
+```
+
+```text
+ClientOptions(timeout=30, retries=3, user_agent='sdk/1.0') ClientOptions(timeout=5, retries=0, user_agent='sdk/1.0') True
+frozen: FrozenInstanceError
+rejected: bad options
+```
+
+The original is untouched, the copy is validated by the same rules, equal values compare equal, and assigning to a field is an error. Adding `idempotency_prefix=""` tomorrow is a MINOR change: every existing call keeps working. You write the full version in the editor below.
+
+## Step 2: receive your collaborators
+
+### By hand
+
+`BillingService` needs a gateway and metrics. It declares them in its **constructor**, as the small interfaces it uses (`charge`, `increment`), and creates nothing. Production passes Stripe and Datadog; a test passes two ten-line fakes.
+
+### Step 1: inject and fake
+
+```python
+class FakeGateway:
+    def __init__(self):
+        self.calls = []
+
+    def charge(self, key, cents):
+        self.calls.append((key, cents))
+        return "ch_1"
+
+
+class FakeMetrics:
+    def __init__(self):
+        self.names = []
+
+    def increment(self, name):
+        self.names.append(name)
+
+
+class Billing:
+    def __init__(self, gateway, metrics):
+        self._gateway, self._metrics = gateway, metrics
+
+    def process(self, invoice_id, cents):
+        charge_id = self._gateway.charge("inv-" + invoice_id, cents)
+        self._metrics.increment("charge.ok")
+        return charge_id
+
+
+gateway, metrics = FakeGateway(), FakeMetrics()
+print(Billing(gateway, metrics).process("7", 1999))
+print(gateway.calls, metrics.names)
+```
+
+```text
+ch_1
+[('inv-7', 1999)] ['charge.ok']
+```
+
+No network, no mocking library: the test passes in microseconds and asserts on what the fakes recorded. Had `Billing` written `self.gw = StripeGateway()` inside its constructor, this test could not exist. You write the version with retries and a stable idempotency key in the editor below.
+
+## Step 3: the composition root
+
+### By hand
+
+Somewhere the concrete classes have to be chosen. Do it in **one place**, `main` (or a container), and nowhere else: domain code never calls `new Stripe...`. Swapping Stripe for Adyen is then a one-line change at the root.
+
+### Step 1: wiring in one place
+
+```python
+class FakeGateway:
+    def charge(self, key, cents):
+        return "ch_1"
+
+
+class FakeMetrics:
+    def increment(self, name):
+        pass
+
+
+class Billing:
+    def __init__(self, gateway, metrics):
+        self._gateway, self._metrics = gateway, metrics
+
+
+def build_service(env):
+    gateway = FakeGateway() if env == "test" else None       # a real gateway in production
+    if gateway is None:
+        raise RuntimeError("configure a real gateway")
+    return Billing(gateway, FakeMetrics())
+
+
+service = build_service("test")
+print(type(service).__name__, type(service._gateway).__name__)
+```
+
+```text
+Billing FakeGateway
+```
+
+`Billing` has no idea which gateway it holds. A container such as a DI framework only automates this wiring; the classes themselves stay free of any container, so they work without one in tests.
+
+## Step 4: the version number tells the truth
+
+### By hand
+
+| Change | Bump | Example |
+| :--- | :--- | :--- |
+| A bug fix, internals only | PATCH `1.4.x` | Fix a race inside the cache |
+| A backward-compatible addition | MINOR `1.x.0` | A new optional `idempotency_prefix` with a default |
+| Remove, rename, change a signature or its meaning | MAJOR `x.0.0` | `charge(int)` becomes `charge(Money)` |
+
+### Step 1: compute it
+
+```python
+def bump(version, changes):
+    major, minor, patch = map(int, version.split("."))
+    if "breaking" in changes:
+        return f"{major + 1}.0.0"
+    if "feature" in changes:
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+print(bump("1.4.2", ["fix"]), bump("1.4.2", ["fix", "feature"]), bump("1.4.2", ["breaking", "fix"]))
+print("1.10.0" < "1.9.0", (1, 10, 0) < (1, 9, 0))
+```
+
+```text
+1.4.3 1.5.0 2.0.0
+True False
+```
+
+The largest change decides, so one breaking change makes the whole release a MAJOR. The last line is a classic trap: comparing versions as **text** says `1.10.0 < 1.9.0`; compare them as tuples of numbers. The editor problem adds the pre-1.0 rule and caret ranges.
+
+## Step 5: the full code
 
 ````carousel
 ```python
@@ -293,115 +462,295 @@ public static class BillingRegistration
 | Decision | Payoff |
 | :--- | :--- |
 | `frozen=True` options | Safe to share across threads; no caller can mutate shared config |
-| Validation in `__post_init__` / `Build()` | An invalid `ClientOptions` can never exist |
+| Validation in `__post_init__` or `Build()` | An invalid `ClientOptions` can never exist |
 | Protocols for gateway and metrics | Tests inject fakes; no mocking framework needed |
 | One composition root | Swapping Stripe for Adyen is a one-line change in `main` |
-| Defaulted fields | New option = MINOR release; old callers untouched |
+| Defaulted fields | A new option is a MINOR release; old callers are untouched |
 
----
-
-## 4. Edges: where this goes wrong
+## Edges: where this goes wrong
 
 - **Setter injection and temporal coupling.** `client = PaymentClient(); client.charge(100)` with a forgotten `set_api_key` fails at the *worst* time. Mandatory things go in the constructor; if there are too many, the class has too many jobs.
-- **Service Locator.** `Locator.get(IDatabase)` inside a method hides dependencies and fails at runtime, not at construction. Tests must set global state, which breaks parallel test runs.
-- **Mutable default arguments.** `def __init__(self, headers={})` shares one dict across all instances. Use `None` or a frozen options object.
-- **Captive dependency (containers).** Registering a *scoped* service inside a *singleton* freezes the first request's instance forever. Rule: a service may only depend on services with the same or a longer lifetime — a singleton must never depend on a scoped one.
+- **Service Locator.** `Locator.get(IDatabase)` inside a method hides dependencies and fails at runtime; tests must set global state.
+- **Mutable default arguments.** `def __init__(self, headers={})` shares one dict across all instances (the puzzle).
+- **Captive dependency (containers).** A *scoped* service registered inside a *singleton* freezes the first request's instance forever. A service may only depend on services with the same or a longer lifetime.
 - **Optional parameters are not binary-safe (C#).** Adding `compress = false` to `Export(path)` is source-compatible but changes the compiled signature; already-built callers throw `MissingMethodException`. Keep the old overload and delegate.
-- **Over-abstraction.** One implementation and no test pain? A plain class is fine. Add the interface when you have a second implementation *or* need to fake it.
-- **Leaky builders.** A builder whose `build()` can return a half-valid object is just a setter bag with extra steps.
+- **Over-abstraction.** One implementation and no test pain? A plain class is fine. Add the interface when you have a second implementation or need a fake.
+- **Leaky builders.** A builder whose `build()` can return a half-valid object is a setter bag with extra steps.
 
-### SemVer in one table
+**Illustrative failure (a common pattern, not a named incident):** a shared auth SDK added a *required* `region` constructor argument and shipped it as a PATCH. Every service on `^1.4.0` picked it up on the next build; about 240 pipelines failed at once and restarting pods crash-looped. Fixes: an options object with defaults, a CI check that diffs the public API against the last release, and a MAJOR bump with a deprecation window for anything truly breaking.
 
-| Change | Bump | Example |
-| :--- | :--- | :--- |
-| Bug fix, internals only | PATCH `1.4.x` | Fix a race inside the cache |
-| Backward-compatible addition | MINOR `1.x.0` | New optional `idempotency_prefix` with a default |
-| Remove / rename / change signature or semantics | MAJOR `x.0.0` | `charge(int)` → `charge(Money)` |
+## When not to use the heavy version
 
-**Illustrative failure (a common pattern, not a named incident):** a shared auth SDK added a *required* `region` constructor argument and shipped it as a PATCH. Every service on `^1.4.0` picked it up on the next build; ~240 pipelines failed at once and restarting pods crash-looped. Fixes: options object with defaults, a CI check that diffs the public API against the last release, and a deprecation window (mark old surface `@deprecated` for two minors before removal).
+| Situation | Do this instead |
+| :--- | :--- |
+| A private helper used in one file | A plain function; no options object |
+| One implementation and no test pain | A concrete class; add the interface later |
+| Two optional settings, ever | Keyword arguments with defaults |
+| An internal service not published | Skip SemVer ceremony; keep the deprecation habit |
 
----
+## Which tool?
 
-## 5. What you'd say in two minutes
+| You see | Do this |
+| :--- | :--- |
+| "A constructor with nine arguments" | An options object or builder |
+| "Forgot to call `set_x()`" | Move it into the constructor |
+| "Cannot unit test it, it calls Stripe" | Inject a gateway interface |
+| "Add a setting without breaking callers" | A defaulted field, a MINOR release |
+| "Constructor takes seven collaborators" | Split the class (SRP) |
+| "Singleton returns stale data" | A captive dependency: inject a factory |
 
-> "I'd make construction impossible to get wrong. Required collaborators — the gateway and metrics — are constructor parameters typed as small interfaces, so the service is valid the moment it exists and tests can inject fakes. Optional settings live in an immutable options object with defaults, optionally built through a fluent builder that validates in `build()`. That way adding a setting is additive. All concrete wiring happens in one composition root — `main` or the DI container — not inside the library. I'd avoid a service locator because it hides dependencies, and avoid setter injection for anything mandatory because of temporal coupling. For evolution, I'd follow SemVer: additive is minor, breaking is major with a deprecation window, and I'd diff the public API in CI so nobody ships a breaking change as a patch."
+## A recipe
 
----
+```mermaid
+flowchart TD
+  A["List required collaborators"] --> B["Constructor, small interfaces"]
+  B --> C["Optional settings: frozen options"]
+  C --> D["Validate once"]
+  D --> E["Wire in one root"]
+  E --> F["Version with SemVer"]
+```
 
-## 6. Anti-patterns
+## Tricks and traps
+
+> [!pitfall]
+> **The PATCH that broke 240 pipelines.** A shared SDK made a new `region` argument required and released it as a patch. Everything pinned to `^1.4.0` accepted it automatically, and the next build of every service failed. The cause was not the argument: it was **a version number that lied** (a breaking change shipped as a PATCH) and a constructor with no defaults. **Fix:** new settings are optional with a default (MINOR), anything breaking is a MAJOR, and the public API is diffed against the last release in CI so the number is checked by a machine.
 
 | Anti-pattern | Why it hurts | Fix |
 | :--- | :--- | :--- |
-| Telescoping constructor with positional booleans | Unreadable, order-sensitive, breaks on every new flag | Options object / builder with named setters |
-| `self.gw = StripeGateway()` inside the service | Untestable, welded to one vendor | Inject `PaymentGateway` |
+| A telescoping constructor with positional booleans | Unreadable, order-sensitive | An options object or builder with named fields |
+| `self.gw = StripeGateway()` inside the service | Untestable, welded to a vendor | Inject `PaymentGateway` |
 | Service Locator in domain code | Hidden dependencies, runtime failures | Constructor injection |
-| Mutable shared config | One caller changes timeouts for everyone | `frozen=True` + `with_()` |
-| Breaking change in a PATCH | Mass build failures | SemVer + API-diff gate in CI |
-| Interface for every noun | Noise, indirection | Interface at real boundaries only |
+| Mutable shared config | One caller changes timeouts for everyone | `frozen=True` and `with_()` |
+| A breaking change in a PATCH | Mass build failures | SemVer and an API-diff gate |
+| An interface for every noun | Noise and indirection | Interfaces at real boundaries only |
 
----
+## Real-world examples
 
-## 7. Interview questions
+- **AWS and Stripe SDKs:** a client object configured once with defaults, plus per-call options.
+- **Java and .NET containers (Spring, ASP.NET Core):** constructor injection and lifetimes (singleton, scoped, transient).
+- **npm and PyPI:** caret and compatible-release ranges depend entirely on honest SemVer.
+- **Go's `http.Client` and functional options:** the same "defaults plus named options" idea.
+
+## Practice
+
+Try each item before opening the answer.
+
+### 1. By hand
+
+A library is at `2.3.1`. The next release contains a bug fix, a new optional parameter with a default, and a removed deprecated method. What is the version?
+
+<details>
+<summary>Answer</summary>
+
+`3.0.0`: removing a method is breaking, the largest change decides, and MINOR and PATCH reset to `0`.
+
+</details>
+
+### 2. Predict the output
+
+```python
+print((1, 10, 0) > (1, 9, 0), "1.10.0" > "1.9.0")
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True False
+```
+
+As numbers `1.10.0` is newer; as text `"1.1"` sorts before `"1.9"`, so the string comparison is wrong. Always compare parsed numbers.
+
+</details>
+
+### 3. Find the bug
+
+```python
+class Billing:
+    def __init__(self):
+        self.gateway = StripeGateway()
+```
+
+What is wrong, and how do you test `Billing` today?
+
+<details>
+<summary>Answer</summary>
+
+The class creates its own concrete collaborator, so a test would call the real vendor (or need monkeypatching). Accept the gateway in the constructor, typed by the methods `Billing` needs, and create `StripeGateway` once, in the composition root.
+
+</details>
+
+### 4. Builder or options object?
+
+<details>
+<summary>Answer</summary>
+
+An options object (a frozen dataclass or record) when the settings are independent and defaulted. A builder when you need ordering, cross-field validation or a readable multi-step construction. A builder can produce an options object.
+
+</details>
+
+### 5. A singleton depends on a scoped DB context
+
+<details>
+<summary>Answer</summary>
+
+A captive dependency: the singleton keeps the first scope's instance forever and returns stale data. Make the consumer scoped, or inject a factory and create a short-lived instance per operation.
+
+</details>
+
+### 6. Adding a required setting
+
+<details>
+<summary>Answer</summary>
+
+Do not make it required in a minor. Add it with a default (MINOR). If it truly must be required, ship a MAJOR, keep the old path with a deprecation warning for at least two minors, and publish a migration note.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** frozen, validated at creation, changed by copying.
+- **[Billing Service: Injected Gateway, Retries, Idempotency Key](/practice/code/constructor-injection-billing/):** constructor injection tested with fakes.
+- **[Semantic Versions: Bump Rules and Caret Ranges](/practice/code/semver-bump-and-caret/):** the number that tells the truth.
+
+More: [Server Config Builder](/practice/code/lld-config-builder/) (the fluent builder version).
+
+## What you'd say in two minutes
+
+> "I'd make construction impossible to get wrong. Required collaborators, the gateway and metrics, are constructor parameters typed as small interfaces, so the service is valid the moment it exists and tests can inject fakes. Optional settings live in an immutable options object with defaults, optionally built through a fluent builder that validates in `build()`. That way adding a setting is a MINOR release and old callers keep working.
+>
+> All the concrete wiring happens in one composition root, so swapping Stripe for Adyen is one line and the domain never calls `new`. I avoid setter injection for mandatory dependencies (temporal coupling) and Service Locator (hidden dependencies, runtime failures), and I watch for mutable defaults and captive dependencies. I version with SemVer, deprecate before removing, and diff the public API in CI so a breaking change cannot ship as a patch."
+
+## Mini interview Q&A
 
 <details>
 <summary><strong>1. Why prefer constructor injection over setter injection? [BASIC]</strong></summary>
 
-Constructor injection makes the object valid from the first instant and makes dependencies visible in the signature. Setter injection allows half-configured objects and temporal coupling (`charge()` before `set_api_key()`). Use setters only for genuinely optional collaborators.
+It makes the object valid from the first instant and makes dependencies visible in the signature. Setter injection allows half-configured objects and temporal coupling (`charge()` before `set_api_key()`).
 
 </details>
 
 <details>
-<summary><strong>2. DIP vs IoC vs DI? [BASIC]</strong></summary>
+<summary><strong>2. DIP versus IoC versus DI? [BASIC]</strong></summary>
 
-**DIP** is the design rule: depend on abstractions. **IoC** means a framework or caller owns the control flow / object creation. **DI** is the technique that supplies the concrete collaborators, usually through the constructor.
-
-</details>
-
-<details>
-<summary><strong>3. When do you pick a builder vs an options object? [BASIC]</strong></summary>
-
-Options object (frozen dataclass or record) when settings are independent and defaulted. Builder when you need ordering, cross-field validation, or a readable multi-step construction. They compose: a builder can produce an options object.
+**DIP** is the design rule: depend on abstractions. **IoC** means a framework or caller owns control flow or object creation. **DI** is the technique that supplies the concrete collaborators, usually through the constructor.
 
 </details>
 
 <details>
-<summary><strong>4. Why is Service Locator considered an anti-pattern? [TRICKY]</strong></summary>
+<summary><strong>3. Builder or options object? [BASIC]</strong></summary>
 
-The class's constructor no longer reveals what it needs, missing registrations fail at runtime inside a method rather than at construction, and tests must mutate global state. Constructor injection fixes all three.
+Options object when settings are independent and defaulted. Builder when you need ordering, cross-field validation or a readable multi-step construction. A builder can produce an options object.
+
+</details>
+
+<details>
+<summary><strong>4. Why is Service Locator an anti-pattern? [TRICKY]</strong></summary>
+
+The constructor no longer reveals what the class needs, missing registrations fail at runtime inside a method, and tests must mutate global state.
 
 </details>
 
 <details>
 <summary><strong>5. You must add a required setting to a published SDK. How? [SCENARIO]</strong></summary>
 
-Don't make it required in a minor. Add it as an optional field with a sensible default (MINOR). If it truly must be required, ship a MAJOR, keep the old path with a `DeprecationWarning` / `[Obsolete]` for at least two minors, and publish a migration note.
+Add it as an optional field with a default (MINOR). If it truly must be required, ship a MAJOR with a deprecation period and a migration note.
 
 </details>
 
 <details>
-<summary><strong>6. A singleton service depends on a scoped DB context and returns stale data. Why? [SCENARIO]</strong></summary>
+<summary><strong>6. A singleton returns stale data from a scoped DB context. Why? [SCENARIO]</strong></summary>
 
-Captive dependency: the singleton captured the first scope's instance and keeps it forever. Make the consumer scoped, or inject a factory (`IServiceScopeFactory` / a `Callable`) and create a short-lived instance per operation.
-
-</details>
-
-<details>
-<summary><strong>7. Python: why does `def __init__(self, tags=[])` bite library authors? [TRICKY]</strong></summary>
-
-The default list is created once at function-definition time and shared by every instance. Use `tags: list | None = None` and build a fresh list inside, or a frozen options object.
+A captive dependency. Make the consumer scoped, or inject a factory and create a short-lived instance per operation.
 
 </details>
 
 <details>
-<summary><strong>8. Your constructor now takes seven collaborators. What do you do? [SCENARIO]</strong></summary>
+<summary><strong>7. Why does `def __init__(self, tags=[])` bite? [TRICKY]</strong></summary>
 
-Treat it as an SRP smell: split the class by responsibility, or group cohesive collaborators behind a facade. Hiding them behind a service locator doesn't fix the design, it just hides the symptom.
+The default list is created once and shared by every instance. Use `None` and build a fresh list, or a frozen options object.
 
 </details>
 
----
+<details>
+<summary><strong>8. Your constructor takes seven collaborators. [SCENARIO]</strong></summary>
 
-## 8. One-page cheat sheet
+An SRP smell: split the class by responsibility or group cohesive collaborators behind a facade. A service locator only hides the symptom.
+
+</details>
+
+## Quiz
+
+1. Where do required collaborators belong?
+   - A) In a setter
+   - B) In a global
+   - C) In the constructor
+   - D) In a config file
+2. Where do optional settings belong?
+   - A) In a frozen options object with defaults
+   - B) In many positional booleans
+   - C) In globals
+   - D) In setters called in any order
+3. Why validate in `__post_init__` or `build()`?
+   - A) It is faster
+   - B) An invalid object can then never exist
+   - C) Python requires it
+   - D) To log errors
+4. What is a composition root?
+   - A) A base class
+   - B) The one place that chooses and wires concrete classes
+   - C) A database table
+   - D) A design pattern for trees
+5. What is wrong with Service Locator?
+   - A) It is slow
+   - B) It needs threads
+   - C) It cannot be typed
+   - D) It hides dependencies and fails at runtime
+6. A backward-compatible new option is which release?
+   - A) PATCH
+   - B) MINOR
+   - C) MAJOR
+   - D) None
+7. What does `^1.4.0` accept?
+   - A) Only 1.4.0
+   - B) Anything newer
+   - C) 1.4.0 up to but not including 2.0.0
+   - D) 1.x and 2.x
+8. What is a captive dependency?
+   - A) A singleton that holds a scoped instance forever
+   - B) A required argument
+   - C) A frozen object
+   - D) A private method
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **C**: valid from the first instant.
+2. **A**: named, immutable, defaulted.
+3. **B**: validate once.
+4. **B**: one wiring place.
+5. **D**: hidden and runtime-only.
+6. **B**: additive with a default.
+7. **C**: compatible means the major is unchanged.
+8. **A**: stale scoped data.
+
+</details>
+
+For more practice, take the full quiz set [Public API and DI design](/practice/quiz/lld-api-library-design-di/) (16 questions).
+
+## Glossary
+
+- **Options object:** a named, immutable bundle of settings with defaults.
+- **Constructor injection:** dependencies supplied as constructor parameters.
+- **Composition root:** the single place where concrete classes are wired.
+- **Service Locator:** a global registry classes pull dependencies from; an anti-pattern.
+- **SemVer:** `MAJOR.MINOR.PATCH` with a promise about compatibility.
+- **Deprecation:** announcing a removal before doing it.
+- **Captive dependency:** a long-lived object holding a short-lived one.
+
+## One-page cheat sheet
 
 ```text
 Required deps     -> constructor, typed as small interfaces (Protocol / interface)
@@ -416,14 +765,28 @@ Containers        -> singleton must not depend on scoped (captive dependency)
 Opener: "Required in the constructor, optional in an options object, wired at the root."
 ```
 
----
+## Check yourself
+
+> [!check]
+> - I can design a frozen, validated options object
+> - I can inject collaborators and test with fakes
+> - I can choose between options object and builder
+> - I can say why a Service Locator hurts
+> - I can name mutable defaults and captive dependencies
+> - I can decide the next version number
+
+## Go deeper on the site
+
+- [SOLID Principles](../04-solid-principles/README.md): the Dependency Inversion Principle
+- [Creational Patterns](../06-creational-patterns/README.md): Builder
+- [Concurrency-Safe Design](../10-concurrency-safe-design/README.md): immutability and sharing
 
 ## Further reading
 
 - [Semantic Versioning 2.0.0](https://semver.org/)
-- [Martin Fowler — Inversion of Control Containers and the Dependency Injection pattern](https://martinfowler.com/articles/injection.html)
-- [Mark Seemann — Service Locator is an Anti-Pattern](https://blog.ploeh.dk/2010/02/03/ServiceLocatorisanAnti-Pattern/)
+- [Martin Fowler: Inversion of Control Containers and the Dependency Injection pattern](https://martinfowler.com/articles/injection.html)
+- [Mark Seemann: Service Locator is an Anti-Pattern](https://blog.ploeh.dk/2010/02/03/ServiceLocatorisanAnti-Pattern/)
 
 ## Next
 
-**[20 · Anti-Patterns & Code Smells](../20-anti-patterns-and-code-smells/README.md)** — God objects, anemic models, train wrecks, and how to name the principle you're fixing.
+**[20 · Anti-Patterns & Code Smells](../20-anti-patterns-and-code-smells/README.md)**: god objects, anemic models, train wrecks, and how to name the principle you are fixing.

@@ -1,0 +1,441 @@
+{
+  "title": "LLD: public API and dependency injection",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/19-api-library-design-and-di/README.md",
+  "description": "Frozen options objects, constructor injection with fakes, the composition root, mutable defaults, captive dependencies and SemVer.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where do required collaborators belong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the constructor"
+        },
+        {
+          "id": "b",
+          "text": "In a setter"
+        },
+        {
+          "id": "c",
+          "text": "In a global"
+        },
+        {
+          "id": "d",
+          "text": "In a config file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The object is valid from the first instant."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where do optional settings belong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In positional booleans"
+        },
+        {
+          "id": "b",
+          "text": "In a frozen options object with defaults"
+        },
+        {
+          "id": "c",
+          "text": "In globals"
+        },
+        {
+          "id": "d",
+          "text": "In setters called in any order"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Named, order-free and extensible."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why validate options when the object is created?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "An invalid object can then never exist"
+        },
+        {
+          "id": "d",
+          "text": "To log errors"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`__post_init__` or `build()`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `frozen=True` buy a shared options object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No caller can mutate settings under another thread"
+        },
+        {
+          "id": "b",
+          "text": "Faster attribute access"
+        },
+        {
+          "id": "c",
+          "text": "Automatic validation"
+        },
+        {
+          "id": "d",
+          "text": "Smaller memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Change means copy with change."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a composition root?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A base class"
+        },
+        {
+          "id": "b",
+          "text": "The one place that chooses and wires concrete classes"
+        },
+        {
+          "id": "c",
+          "text": "A database table"
+        },
+        {
+          "id": "d",
+          "text": "A tree pattern"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Domain code never calls `new`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why inject a gateway interface into a billing service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "It avoids retries"
+        },
+        {
+          "id": "c",
+          "text": "Tests can pass a fake and no network is needed"
+        },
+        {
+          "id": "d",
+          "text": "It speeds up Stripe"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Small interfaces make fakes trivial."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is wrong with Service Locator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "It needs threads"
+        },
+        {
+          "id": "c",
+          "text": "It cannot be typed"
+        },
+        {
+          "id": "d",
+          "text": "It hides dependencies and fails at runtime"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The constructor no longer says what is needed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is temporal coupling in setter injection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A method only works if another was called first"
+        },
+        {
+          "id": "b",
+          "text": "Two threads share a setter"
+        },
+        {
+          "id": "c",
+          "text": "A slow constructor"
+        },
+        {
+          "id": "d",
+          "text": "A time zone bug"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`charge()` before `set_api_key()` crashes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A backward-compatible new option with a default is which release?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PATCH"
+        },
+        {
+          "id": "b",
+          "text": "MINOR"
+        },
+        {
+          "id": "c",
+          "text": "MAJOR"
+        },
+        {
+          "id": "d",
+          "text": "No release"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Additive means MINOR."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A release has one fix, one feature and one removed method. Which bump?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PATCH"
+        },
+        {
+          "id": "b",
+          "text": "MINOR"
+        },
+        {
+          "id": "c",
+          "text": "MAJOR, because the largest change decides"
+        },
+        {
+          "id": "d",
+          "text": "No bump"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Removal is breaking."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `^1.4.0` accept?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.4.0 up to but not including 2.0.0"
+        },
+        {
+          "id": "b",
+          "text": "Only 1.4.0"
+        },
+        {
+          "id": "c",
+          "text": "Anything newer"
+        },
+        {
+          "id": "d",
+          "text": "1.x and 2.x"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The left-most non-zero part must not change."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `^0.4.2` accept?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Anything below 1.0.0"
+        },
+        {
+          "id": "b",
+          "text": "0.4.2 up to but not including 0.5.0"
+        },
+        {
+          "id": "c",
+          "text": "Only 0.4.2"
+        },
+        {
+          "id": "d",
+          "text": "0.4.x and 0.5.x"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Before 1.0 the next digit is the breaking one."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why must versions be compared as numbers, not text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Text is slower"
+        },
+        {
+          "id": "b",
+          "text": "Numbers are shorter"
+        },
+        {
+          "id": "c",
+          "text": "As text, 1.10.0 sorts before 1.9.0"
+        },
+        {
+          "id": "d",
+          "text": "Text cannot hold dots"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Parse into tuples of ints."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a mutable default argument do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies it each time"
+        },
+        {
+          "id": "b",
+          "text": "Raises an error"
+        },
+        {
+          "id": "c",
+          "text": "Freezes it"
+        },
+        {
+          "id": "d",
+          "text": "Every instance using the default shares one object"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The default is created once, at definition."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a captive dependency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A singleton holding a scoped instance forever"
+        },
+        {
+          "id": "b",
+          "text": "A required argument"
+        },
+        {
+          "id": "c",
+          "text": "A frozen object"
+        },
+        {
+          "id": "d",
+          "text": "A private method"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The singleton returns stale scoped data."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A constructor takes seven collaborators. What is the right move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a Service Locator"
+        },
+        {
+          "id": "b",
+          "text": "Split the class by responsibility"
+        },
+        {
+          "id": "c",
+          "text": "Make them setters"
+        },
+        {
+          "id": "d",
+          "text": "Make them globals"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A long constructor is a smell, not a reason to hide dependencies."
+    }
+  ]
+}

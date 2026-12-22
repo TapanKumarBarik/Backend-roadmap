@@ -173386,6 +173386,447 @@
     }
    ]
   },
+  "lld-api-library-design-di": {
+   "title": "LLD: public API and dependency injection",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/19-api-library-design-and-di/README.md",
+   "description": "Frozen options objects, constructor injection with fakes, the composition root, mutable defaults, captive dependencies and SemVer.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Where do required collaborators belong?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In the constructor"
+      },
+      {
+       "id": "b",
+       "text": "In a setter"
+      },
+      {
+       "id": "c",
+       "text": "In a global"
+      },
+      {
+       "id": "d",
+       "text": "In a config file"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The object is valid from the first instant."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Where do optional settings belong?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In positional booleans"
+      },
+      {
+       "id": "b",
+       "text": "In a frozen options object with defaults"
+      },
+      {
+       "id": "c",
+       "text": "In globals"
+      },
+      {
+       "id": "d",
+       "text": "In setters called in any order"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Named, order-free and extensible."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why validate options when the object is created?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "An invalid object can then never exist"
+      },
+      {
+       "id": "d",
+       "text": "To log errors"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`__post_init__` or `build()`."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `frozen=True` buy a shared options object?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No caller can mutate settings under another thread"
+      },
+      {
+       "id": "b",
+       "text": "Faster attribute access"
+      },
+      {
+       "id": "c",
+       "text": "Automatic validation"
+      },
+      {
+       "id": "d",
+       "text": "Smaller memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Change means copy with change."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is a composition root?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A base class"
+      },
+      {
+       "id": "b",
+       "text": "The one place that chooses and wires concrete classes"
+      },
+      {
+       "id": "c",
+       "text": "A database table"
+      },
+      {
+       "id": "d",
+       "text": "A tree pattern"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Domain code never calls `new`."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why inject a gateway interface into a billing service?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is shorter"
+      },
+      {
+       "id": "b",
+       "text": "It avoids retries"
+      },
+      {
+       "id": "c",
+       "text": "Tests can pass a fake and no network is needed"
+      },
+      {
+       "id": "d",
+       "text": "It speeds up Stripe"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Small interfaces make fakes trivial."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is wrong with Service Locator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slow"
+      },
+      {
+       "id": "b",
+       "text": "It needs threads"
+      },
+      {
+       "id": "c",
+       "text": "It cannot be typed"
+      },
+      {
+       "id": "d",
+       "text": "It hides dependencies and fails at runtime"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The constructor no longer says what is needed."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is temporal coupling in setter injection?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A method only works if another was called first"
+      },
+      {
+       "id": "b",
+       "text": "Two threads share a setter"
+      },
+      {
+       "id": "c",
+       "text": "A slow constructor"
+      },
+      {
+       "id": "d",
+       "text": "A time zone bug"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`charge()` before `set_api_key()` crashes."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A backward-compatible new option with a default is which release?",
+     "options": [
+      {
+       "id": "a",
+       "text": "PATCH"
+      },
+      {
+       "id": "b",
+       "text": "MINOR"
+      },
+      {
+       "id": "c",
+       "text": "MAJOR"
+      },
+      {
+       "id": "d",
+       "text": "No release"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Additive means MINOR."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "A release has one fix, one feature and one removed method. Which bump?",
+     "options": [
+      {
+       "id": "a",
+       "text": "PATCH"
+      },
+      {
+       "id": "b",
+       "text": "MINOR"
+      },
+      {
+       "id": "c",
+       "text": "MAJOR, because the largest change decides"
+      },
+      {
+       "id": "d",
+       "text": "No bump"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Removal is breaking."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `^1.4.0` accept?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1.4.0 up to but not including 2.0.0"
+      },
+      {
+       "id": "b",
+       "text": "Only 1.4.0"
+      },
+      {
+       "id": "c",
+       "text": "Anything newer"
+      },
+      {
+       "id": "d",
+       "text": "1.x and 2.x"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The left-most non-zero part must not change."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `^0.4.2` accept?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Anything below 1.0.0"
+      },
+      {
+       "id": "b",
+       "text": "0.4.2 up to but not including 0.5.0"
+      },
+      {
+       "id": "c",
+       "text": "Only 0.4.2"
+      },
+      {
+       "id": "d",
+       "text": "0.4.x and 0.5.x"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Before 1.0 the next digit is the breaking one."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why must versions be compared as numbers, not text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Text is slower"
+      },
+      {
+       "id": "b",
+       "text": "Numbers are shorter"
+      },
+      {
+       "id": "c",
+       "text": "As text, 1.10.0 sorts before 1.9.0"
+      },
+      {
+       "id": "d",
+       "text": "Text cannot hold dots"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Parse into tuples of ints."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does a mutable default argument do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies it each time"
+      },
+      {
+       "id": "b",
+       "text": "Raises an error"
+      },
+      {
+       "id": "c",
+       "text": "Freezes it"
+      },
+      {
+       "id": "d",
+       "text": "Every instance using the default shares one object"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The default is created once, at definition."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is a captive dependency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A singleton holding a scoped instance forever"
+      },
+      {
+       "id": "b",
+       "text": "A required argument"
+      },
+      {
+       "id": "c",
+       "text": "A frozen object"
+      },
+      {
+       "id": "d",
+       "text": "A private method"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The singleton returns stale scoped data."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A constructor takes seven collaborators. What is the right move?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use a Service Locator"
+      },
+      {
+       "id": "b",
+       "text": "Split the class by responsibility"
+      },
+      {
+       "id": "c",
+       "text": "Make them setters"
+      },
+      {
+       "id": "d",
+       "text": "Make them globals"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A long constructor is a smell, not a reason to hide dependencies."
+    }
+   ]
+  },
   "lld-behavioral-patterns-i": {
    "title": "LLD: behavioral patterns I",
    "topic": "object-oriented-design",
@@ -312991,6 +313432,38 @@
    "solution": "import bisect\nimport hashlib\n\n\nclass HashRing:\n    def __init__(self, nodes=(), replicas=100):\n        self._replicas = replicas\n        self._nodes = set()\n        self._owner = {}                  # position on the ring -> node\n        self._positions = []              # the positions, sorted\n        for node in nodes:\n            self.add(node)\n\n    @staticmethod\n    def _hash(text):\n        return int(hashlib.md5(text.encode(\"utf-8\")).hexdigest(), 16)\n\n    def add(self, node):\n        if node in self._nodes:\n            return\n        self._nodes.add(node)\n        for replica in range(self._replicas):\n            self._owner[self._hash(f\"{node}#{replica}\")] = node\n        self._positions = sorted(self._owner)\n\n    def remove(self, node):\n        if node not in self._nodes:\n            return\n        self._nodes.discard(node)\n        self._owner = {position: owner for position, owner in self._owner.items() if owner != node}\n        self._positions = sorted(self._owner)\n\n    def node_for(self, key):\n        if not self._positions:\n            return None\n        index = bisect.bisect(self._positions, self._hash(key)) % len(self._positions)   # first position after the key, wrapping\n        return self._owner[self._positions[index]]\n",
    "explanation": "**The problem with `hash(key) % n`.** Going from `n` to `n + 1` servers changes the answer for almost every key, so nearly the whole cache is invalidated at once.\n\n**The ring.** Hash each server onto a circle (here the integers up to 2¹²⁸, wrapping around). A key belongs to the first server clockwise from the key's own hash. A new server now takes over only the keys between it and its predecessor (about 1/n of them), and a removed server hands its keys to the next one clockwise; nothing else moves.\n\n**Virtual nodes.** With one point per server the arcs are very uneven, so one server can own several times more keys than another. Placing each server at many points (`replicas`) averages that out, and it also spreads a removed server's keys across all the others instead of dumping them on one neighbour.\n\n**Implementation.** A sorted list of positions and a dict from position to node: a lookup is a binary search (`bisect`) followed by `% len(positions)` to wrap around. Positions come only from the node's name and the replica number, which is what makes \"only the changed node's keys move\" true. Hash with `hashlib.md5`; the built-in `hash()` of a string is randomised in every process.\n\n**Complexity.** Lookup is O(log(nodes × replicas)). Adding or removing a node costs the hashing of its `replicas` positions plus a re-sort here; a balanced tree would avoid the re-sort. Distributed caches, sharded databases and load balancers use this idea."
   },
+  "constructor-injection-billing": {
+   "title": "Billing Service: Injected Gateway, Retries, Idempotency Key",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/19-api-library-design-and-di/README.md",
+   "description": "A service that receives its gateway and metrics through the constructor, retries only transient failures with a stable idempotency key, and can be tested entirely with fakes.",
+   "related": [
+    {
+     "slug": "immutable-client-options",
+     "why": "The options object the service reads its settings from."
+    },
+    {
+     "slug": "lld-config-builder",
+     "why": "Building the configuration the service needs."
+    }
+   ],
+   "statement": "Hide nothing: a class that needs a gateway and metrics must **receive** them. Write:\n\n```python\nclass TransientError(Exception): ...        # a failure worth retrying (timeout, 503)\n\nclass BillingService:\n    def __init__(self, gateway, metrics, options=None): ...\n    def process_invoice(self, invoice_id, cents): ...\n```\n\n- `gateway` has `charge(key, cents)` returning a charge id; `metrics` has `increment(name)`. Either being `None` is `ValueError(\"gateway required\")` / `ValueError(\"metrics required\")` **at construction**. `options` may be `None`; then use `retries = 3` and `idempotency_prefix = \"\"`. Otherwise it is any object with the attributes `retries` and `idempotency_prefix`.\n- `process_invoice(invoice_id, cents)`: `invoice_id` is a non-empty string and `cents` a whole number `> 0` (`bool` is not a number), else `ValueError` and **no gateway call**.\n- The idempotency **key** is `idempotency_prefix + invoice_id`; the **same key** is used for every attempt.\n- Make up to `1 + retries` attempts, calling `gateway.charge(key, cents)`.\n  - Success: `metrics.increment(\"charge.ok\")` and return the charge id.\n  - `TransientError` with attempts left: `metrics.increment(\"charge.retry\")` and try again.\n  - `TransientError` on the **last** attempt: `metrics.increment(\"charge.failed\")` and re-raise it.\n  - Any **other** exception: `metrics.increment(\"charge.failed\")` and re-raise at once (no retry).\n\n**Example**\n\n```python\nsvc = BillingService(gateway, metrics, options)\nsvc.process_invoice(\"inv-7\", 1999)    # 'ch_1' after one transient failure and one retry\n```",
+   "starter": "class TransientError(Exception):\n    pass\n\n\nclass BillingService:\n    def __init__(self, gateway, metrics, options=None):\n        ...\n\n    def process_invoice(self, invoice_id, cents):\n        ...\n",
+   "tests": [
+    "from types import SimpleNamespace\ndef raises(error, call, *args, **kw):\n    try:\n        call(*args, **kw)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass FakeGateway:\n    def __init__(self, *outcomes):\n        self.outcomes, self.calls = list(outcomes), []\n    def charge(self, key, cents):\n        self.calls.append((key, cents))\n        out = self.outcomes.pop(0)\n        if isinstance(out, BaseException):\n            raise out\n        return out\nclass FakeMetrics:\n    def __init__(self):\n        self.names = []\n    def increment(self, name):\n        self.names.append(name)\ndef opts(retries=3, prefix=\"\"):\n    return SimpleNamespace(retries=retries, idempotency_prefix=prefix)\ndef part1():\n    g, m = FakeGateway(\"ch_1\"), FakeMetrics()\n    svc = BillingService(g, m)\n    assert svc.process_invoice(\"inv-1\", 1999) == \"ch_1\"\n    assert g.calls == [(\"inv-1\", 1999)] and m.names == [\"charge.ok\"]\n    g, m = FakeGateway(*[TransientError(\"x\")] * 3, \"ch_4\"), FakeMetrics()\n    assert BillingService(g, m).process_invoice(\"d\", 5) == \"ch_4\" and len(g.calls) == 4\n    g, m = FakeGateway(*[TransientError(\"x\")] * 4), FakeMetrics()\n    assert raises(TransientError, BillingService(g, m).process_invoice, \"d\", 5) and len(g.calls) == 4\n    g, m = FakeGateway(TransientError(\"503\"), TransientError(\"503\"), \"ch_9\"), FakeMetrics()\n    svc = BillingService(g, m, opts(3, \"inv-\"))\n    assert svc.process_invoice(\"7\", 500) == \"ch_9\"\n    assert g.calls == [(\"inv-7\", 500)] * 3\n    assert m.names == [\"charge.retry\", \"charge.retry\", \"charge.ok\"]\n    return True\ndef part2():\n    g, m = FakeGateway(*[TransientError(\"x\")] * 3), FakeMetrics()\n    svc = BillingService(g, m, opts(2))\n    assert raises(TransientError, svc.process_invoice, \"a\", 100)\n    assert len(g.calls) == 3\n    assert m.names == [\"charge.retry\", \"charge.retry\", \"charge.failed\"]\n    g, m = FakeGateway(TransientError(\"x\")), FakeMetrics()\n    svc = BillingService(g, m, opts(0))\n    assert raises(TransientError, svc.process_invoice, \"a\", 100)\n    assert len(g.calls) == 1 and m.names == [\"charge.failed\"]\n    g, m = FakeGateway(ValueError(\"card declined\"), \"never\"), FakeMetrics()\n    svc = BillingService(g, m, opts(5))\n    assert raises(ValueError, svc.process_invoice, \"a\", 100)\n    assert len(g.calls) == 1 and m.names == [\"charge.failed\"]\n    g, m = FakeGateway(TransientError(\"x\"), KeyError(\"k\"), \"never\"), FakeMetrics()\n    svc = BillingService(g, m, opts(5))\n    assert raises(KeyError, svc.process_invoice, \"a\", 100)\n    assert len(g.calls) == 2 and m.names == [\"charge.retry\", \"charge.failed\"]\n    return True\ndef part3():\n    g, m = FakeGateway(\"ch_1\", \"ch_2\"), FakeMetrics()\n    svc = BillingService(g, m, opts(1, \"p-\"))\n    assert svc.process_invoice(\"a\", 1) == \"ch_1\" and svc.process_invoice(\"b\", 2) == \"ch_2\"\n    assert g.calls == [(\"p-a\", 1), (\"p-b\", 2)] and m.names == [\"charge.ok\", \"charge.ok\"]\n    g, m = FakeGateway(\"never\"), FakeMetrics()\n    svc = BillingService(g, m)\n    for inv, cents in ((\"\", 100), (None, 100), (5, 100), (\"a\", 0), (\"a\", -1), (\"a\", True), (\"a\", 1.5), (\"a\", \"10\"), (\"a\", None)):\n        assert raises(ValueError, svc.process_invoice, inv, cents)\n    assert g.calls == [] and m.names == []\n    return True\ndef part4():\n    g, m = FakeGateway(), FakeMetrics()\n    for gw, mt in ((None, m), (g, None), (None, None)):\n        assert raises(ValueError, BillingService, gw, mt)\n    try:\n        BillingService(None, m)\n        assert False\n    except ValueError as e:\n        assert str(e) == \"gateway required\"\n    try:\n        BillingService(g, None)\n        assert False\n    except ValueError as e:\n        assert str(e) == \"metrics required\"\n    svc = BillingService(g, m)\n    assert g.calls == [] and m.names == []\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "Validate the constructor arguments and the call arguments before any gateway call.",
+    "Compute `key = prefix + invoice_id` once, outside the loop. Loop up to `1 + retries` times; catch `TransientError` separately from other exceptions."
+   ],
+   "solution": "class TransientError(Exception):\n    pass\n\n\nclass BillingService:\n    def __init__(self, gateway, metrics, options=None):\n        if gateway is None:\n            raise ValueError(\"gateway required\")\n        if metrics is None:\n            raise ValueError(\"metrics required\")\n        self._gateway = gateway\n        self._metrics = metrics\n        self._retries = 3 if options is None else options.retries\n        self._prefix = \"\" if options is None else options.idempotency_prefix\n\n    def process_invoice(self, invoice_id, cents):\n        if type(invoice_id) is not str or invoice_id == \"\":\n            raise ValueError(\"invoice_id must be a non-empty string\")\n        if type(cents) is not int or cents <= 0:\n            raise ValueError(\"cents must be a whole number > 0\")\n        key = self._prefix + invoice_id\n        attempts = 1 + self._retries\n        for attempt in range(1, attempts + 1):\n            try:\n                charge_id = self._gateway.charge(key, cents)\n            except TransientError:\n                if attempt == attempts:\n                    self._metrics.increment(\"charge.failed\")\n                    raise\n                self._metrics.increment(\"charge.retry\")\n            except Exception:\n                self._metrics.increment(\"charge.failed\")\n                raise\n            else:\n                self._metrics.increment(\"charge.ok\")\n                return charge_id\n",
+   "explanation": "`BillingService` creates nothing. The gateway and metrics arrive through the **constructor**, typed by what the service needs (`charge`, `increment`) and not by a vendor, so production wires Stripe and Datadog while the tests wire two tiny fakes with no mocking library. A missing collaborator fails **at construction**, not on the first charge three hours into a deploy: an object is valid from the first instant.\n\nTwo behaviours are the interview points. The **idempotency key is computed once and reused for every retry**, so the gateway can recognise a repeated charge and a retry after a timeout cannot bill the customer twice. And only a `TransientError` is retried: a declined card or a programming error is final, so retrying it would waste time or make a bad situation worse. Metrics are emitted for each outcome so the retry behaviour is observable. Settings come from an options object with just two attributes, so any compatible object (including the frozen one from the previous problem) works."
+  },
   "container-with-most-water": {
    "title": "Container With Most Water",
    "topic": "two-pointers-and-sliding-window",
@@ -320694,6 +321167,38 @@
    ],
    "solution": "import copy\nimport time\n\n\nclass IdempotencyConflict(Exception):\n    \"\"\"Raised when a key that is still remembered is reused for a different request.\"\"\"\n\n\nclass IdempotencyStore:\n    def __init__(self, ttl, clock=time.monotonic):\n        self.ttl = ttl\n        self.clock = clock\n        self._seen = {}                  # key -> (expires_at, the request as it was, the response)\n\n    def run(self, key, request, action):\n        now = self.clock()\n        entry = self._seen.get(key)\n        if entry is not None and now < entry[0]:\n            _, first_request, response = entry\n            if request != first_request:\n                raise IdempotencyConflict(f\"key {key!r} was already used for a different request\")\n            return response              # a retry: replay the first response\n        response = action()              # if this raises, nothing has been stored yet\n        self._seen[key] = (now + self.ttl, copy.deepcopy(request), response)   # a copy: the caller may edit their dict\n        return response\n",
    "explanation": "**The idea.** The client sends a unique key with each request. The first time the server sees a key it does the work and stores the response under that key; any later request with the same key gets the stored response instead of repeating the work. That makes \"retry on timeout\" safe for payments, order creation and anything else with side effects.\n\n**The rules that matter.** (1) Same key, same request: replay. (2) Same key, *different* request: refuse, because the client has a bug and quietly replaying the old answer would hide it (Stripe, for one, answers with an error). To compare, remember the request as it was at the first call, with a copy or a fingerprint such as a hash of its canonical JSON; a caller that edits and resends the same dict would otherwise be compared with itself. (3) A key lives only for a limited time from the first request, so the store does not grow for ever; after that the key is new again. (4) If the action fails, store nothing, so that the client can retry with the same key.\n\n**What this sketch leaves out.** Two requests with the same key that arrive at the same moment can both find nothing and both run. A real system claims the key atomically first (`INSERT ... ON CONFLICT DO NOTHING`, or Redis `SET key value NX EX ttl`), stores an \"in progress\" marker, and makes the second request wait or answer 409. It keeps the key and the response in the same database transaction as the side effect, so a response is never recorded for work that was rolled back, and it deletes expired keys instead of keeping them in memory.\n\n**Complexity.** O(1) per request, plus the cost of copying the request."
+  },
+  "immutable-client-options": {
+   "title": "Immutable Options Object with Copy-With-Change",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/19-api-library-design-and-di/README.md",
+   "description": "A frozen settings object with defaults that validates itself on creation and produces changed copies, so a new option never breaks existing callers.",
+   "related": [
+    {
+     "slug": "lld-config-builder",
+     "why": "The same idea built through a fluent builder."
+    },
+    {
+     "slug": "constructor-injection-billing",
+     "why": "A service that receives these options and its collaborators from outside."
+    }
+   ],
+   "statement": "A public API should be hard to construct wrongly and safe to share. Write a class `ClientOptions`:\n\n`ClientOptions(timeout=30, retries=3, user_agent=\"sdk/1.0\", idempotency_prefix=\"\")`: keyword arguments with these defaults, available as attributes.\n\nRules, checked **when the object is created**, each a `ValueError`:\n\n- `timeout` is a number (`int` or `float`, not `bool`) `> 0`.\n- `retries` is a whole number from `0` to `10` (`bool` is not a number).\n- `user_agent` is a non-empty string.\n- `idempotency_prefix` is a string (it may be empty).\n\nThe object is **immutable**: assigning to any attribute raises `AttributeError`. Two options with equal values are `==` and have the same `hash`.\n\n`with_(**changes)` returns a **new** `ClientOptions` with those fields changed (validated by the same rules) and leaves the original untouched. An unknown field name is `ValueError(\"unknown option\")`; no changes returns an equal copy.\n\n**Example**\n\n```python\nbase = ClientOptions()\nfast = base.with_(timeout=5, retries=0)\n(base.timeout, fast.timeout, fast.retries)      # (30, 5, 0)\n```",
+   "starter": "class ClientOptions:\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args, **kw):\n    try:\n        call(*args, **kw)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    o = ClientOptions()\n    assert (o.timeout, o.retries, o.user_agent, o.idempotency_prefix) == (30, 3, \"sdk/1.0\", \"\")\n    p = ClientOptions(timeout=2.5, retries=0, user_agent=\"svc/2\", idempotency_prefix=\"inv-\")\n    assert (p.timeout, p.retries, p.user_agent, p.idempotency_prefix) == (2.5, 0, \"svc/2\", \"inv-\")\n    assert ClientOptions(retries=10).retries == 10\n    assert ClientOptions() == ClientOptions() and ClientOptions() != ClientOptions(retries=2)\n    assert hash(ClientOptions(timeout=5)) == hash(ClientOptions(timeout=5))\n    assert len({ClientOptions(), ClientOptions(), ClientOptions(retries=1)}) == 2\n    assert ClientOptions() != \"options\" and ClientOptions() != None\n    return True\ndef part2():\n    o = ClientOptions()\n    for name, value in ((\"timeout\", 1), (\"retries\", 1), (\"user_agent\", \"x\"), (\"idempotency_prefix\", \"y\")):\n        assert raises(AttributeError, setattr, o, name, value)\n    assert (o.timeout, o.retries) == (30, 3)\n    assert raises(AttributeError, setattr, o, \"extra\", 1)\n    return True\ndef part3():\n    base = ClientOptions(timeout=10, user_agent=\"svc/1\")\n    fast = base.with_(timeout=5, retries=0)\n    assert (base.timeout, base.retries) == (10, 3)\n    assert (fast.timeout, fast.retries, fast.user_agent) == (5, 0, \"svc/1\")\n    assert base.with_() == base and base.with_() is not base\n    assert base.with_(timeout=10) == base\n    assert fast.with_(idempotency_prefix=\"p-\").idempotency_prefix == \"p-\"\n    assert raises(ValueError, base.with_, colour=\"red\")\n    assert raises(ValueError, base.with_, timeout=0)\n    assert raises(ValueError, base.with_, retries=11)\n    assert base.timeout == 10\n    try:\n        base.with_(nope=1)\n        assert False\n    except ValueError as e:\n        assert str(e) == \"unknown option\"\n    return True\ndef part4():\n    for kw in ({\"timeout\": 0}, {\"timeout\": -1}, {\"timeout\": True}, {\"timeout\": \"5\"}, {\"timeout\": None},\n               {\"retries\": -1}, {\"retries\": 11}, {\"retries\": True}, {\"retries\": 1.5}, {\"retries\": \"2\"},\n               {\"user_agent\": \"\"}, {\"user_agent\": None}, {\"user_agent\": 5},\n               {\"idempotency_prefix\": None}, {\"idempotency_prefix\": 5}):\n        assert raises(ValueError, ClientOptions, **kw)\n    assert ClientOptions(timeout=0.001).timeout == 0.001\n    assert ClientOptions(retries=0).retries == 0\n    assert raises(TypeError, ClientOptions, colour=\"red\")\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()",
+    "assert part4()"
+   ],
+   "hints": [
+    "`@dataclass(frozen=True)` gives immutability, `==` and `hash` with no extra code. Validate in `__post_init__`.",
+    "`with_` can call `dataclasses.replace(self, **changes)` after checking that every name is a real field (`dataclasses.fields`)."
+   ],
+   "solution": "from dataclasses import dataclass, replace, fields\n\n\n@dataclass(frozen=True)\nclass ClientOptions:\n    timeout: float = 30\n    retries: int = 3\n    user_agent: str = \"sdk/1.0\"\n    idempotency_prefix: str = \"\"\n\n    def __post_init__(self):\n        if type(self.timeout) not in (int, float) or self.timeout <= 0:\n            raise ValueError(\"timeout must be a number > 0\")\n        if type(self.retries) is not int or not 0 <= self.retries <= 10:\n            raise ValueError(\"retries must be a whole number 0..10\")\n        if type(self.user_agent) is not str or self.user_agent == \"\":\n            raise ValueError(\"user_agent must be a non-empty string\")\n        if type(self.idempotency_prefix) is not str:\n            raise ValueError(\"idempotency_prefix must be a string\")\n\n    def with_(self, **changes):\n        known = {f.name for f in fields(self)}\n        if not set(changes) <= known:\n            raise ValueError(\"unknown option\")\n        return replace(self, **changes)\n",
+   "explanation": "A frozen dataclass gives the four properties a published options object needs for free: **immutability** (a caller cannot change shared config under another thread), **value equality and hashing** (two equal settings are interchangeable and usable as dictionary keys), keyword construction with **defaults** (adding a field with a default is a backwards-compatible MINOR release) and a place to **validate once**, in `__post_init__`, so an invalid `ClientOptions` can never exist.\n\n`with_` is copy-with-change: `dataclasses.replace` builds a new object and re-runs the same validation, so the copy is as safe as the original, and the original is never touched. The type checks use `type(x) is` so that `True` is not accepted as a number of retries, a classic Python trap. Rejecting unknown names in `with_` turns a typo like `timout=5` into an error instead of a silently ignored setting."
   },
   "implement-power-function": {
    "title": "Implement Power Function",
@@ -340506,6 +341011,75 @@
    ],
    "solution": "def to_clock(total):\n    hours = total // 3600\n    minutes = (total % 3600) // 60\n    seconds = total % 60\n    return f\"{hours}:{minutes:02d}:{seconds:02d}\"\n",
    "explanation": "Take the biggest unit first and keep what is left. `total // 3600` is the whole hours. `total % 3600` is what is left after them, and `// 60` of that is the whole minutes. `total % 60` is the seconds. The format `:02d` pads a number with a zero to two digits. The tests compare with `divmod`, a different way to get the same pieces.\n\nA mistake to avoid: `(total // 60) % 60` also gives the minutes, but `total // 60` alone does not (it counts the hours in too)."
+  },
+  "semver-bump-and-caret": {
+   "title": "Semantic Versions: Bump Rules and Caret Ranges",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/19-api-library-design-and-di/README.md",
+   "description": "Decide the next version from a list of changes and check whether a caret range accepts a version, so a breaking change can never ship as a patch.",
+   "related": [
+    {
+     "slug": "immutable-client-options",
+     "why": "Adding an option with a default is a minor release."
+    },
+    {
+     "slug": "constructor-injection-billing",
+     "why": "A public class whose signature you must not break casually."
+    }
+   ],
+   "statement": "A published library keeps a promise with its version number. Write two functions:\n\n`next_version(version, changes)`\n\n- `version` is `\"MAJOR.MINOR.PATCH\"`, three non-negative whole numbers with no spaces (leading zeros are not allowed except for `0` itself).\n- `changes` is a non-empty list of strings from `\"fix\"`, `\"feature\"`, `\"deprecation\"`, `\"breaking\"`. The **largest** change decides:\n  - `\"breaking\"`: bump MAJOR, reset MINOR and PATCH to `0`. **Exception:** while MAJOR is `0` (initial development) a breaking change bumps **MINOR** and resets PATCH.\n  - `\"feature\"` or `\"deprecation\"`: bump MINOR, reset PATCH.\n  - `\"fix\"`: bump PATCH.\n\n`caret_allows(spec, version)`\n\n- `spec` is `\"^MAJOR.MINOR.PATCH\"`. It allows every version `>= spec` that does not change the **left-most non-zero** part: `^1.4.0` allows `1.4.0` up to (not including) `2.0.0`; `^0.4.2` allows `0.4.2` up to `0.5.0`; `^0.0.3` allows only `0.0.3`.\n- Returns `True` or `False`.\n\n`ValueError` for any malformed version, spec, change name, or an empty or non-list `changes`.\n\n**Example**\n\n```python\nnext_version(\"1.4.2\", [\"fix\", \"feature\"])    # '1.5.0'\nnext_version(\"0.4.2\", [\"breaking\"])          # '0.5.0'\ncaret_allows(\"^1.4.0\", \"1.9.3\")              # True\ncaret_allows(\"^1.4.0\", \"2.0.0\")              # False\n```",
+   "starter": "def next_version(version, changes):\n    ...\n\n\ndef caret_allows(spec, version):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert next_version(\"1.4.2\", [\"fix\"]) == \"1.4.3\"",
+    "assert next_version(\"1.4.2\", [\"feature\"]) == \"1.5.0\"",
+    "assert next_version(\"1.4.2\", [\"deprecation\"]) == \"1.5.0\"",
+    "assert next_version(\"1.4.2\", [\"breaking\"]) == \"2.0.0\"",
+    "assert next_version(\"1.4.2\", [\"fix\", \"feature\"]) == \"1.5.0\"",
+    "assert next_version(\"1.4.2\", [\"feature\", \"fix\", \"breaking\", \"fix\"]) == \"2.0.0\"",
+    "assert next_version(\"1.4.2\", [\"fix\", \"deprecation\", \"fix\"]) == \"1.5.0\"",
+    "assert next_version(\"1.4.2\", [\"fix\", \"fix\"]) == \"1.4.3\"",
+    "assert next_version(\"0.4.2\", [\"breaking\"]) == \"0.5.0\"",
+    "assert next_version(\"0.4.2\", [\"feature\"]) == \"0.5.0\"",
+    "assert next_version(\"0.4.2\", [\"fix\"]) == \"0.4.3\"",
+    "assert next_version(\"0.0.0\", [\"breaking\"]) == \"0.1.0\"",
+    "assert next_version(\"0.9.9\", [\"breaking\", \"fix\"]) == \"0.10.0\"",
+    "assert next_version(\"9.9.9\", [\"breaking\"]) == \"10.0.0\"",
+    "assert next_version(\"1.9.9\", [\"fix\"]) == \"1.9.10\"",
+    "assert next_version(\"1.0.0\", [\"feature\"]) == \"1.1.0\"",
+    "assert next_version(\"10.20.30\", [\"feature\"]) == \"10.21.0\"",
+    "for bad in (\"1.4\", \"1.4.2.1\", \"1.4.x\", \"a.b.c\", \"\", \"1.4.-2\", \" 1.4.2\", \"1.4.2 \", \"01.4.2\", \"1.04.2\", \"1.4.02\", \"v1.4.2\", None, 142, \"1..2\"):\n    assert raises(ValueError, next_version, bad, [\"fix\"])\nfor bad in ([], None, \"fix\", (\"fix\",), [\"patch\"], [\"fix\", \"major\"], [None], [\"FIX\"]):\n    assert raises(ValueError, next_version, \"1.0.0\", bad)",
+    "assert caret_allows(\"^1.4.0\", \"1.4.0\") is True",
+    "assert caret_allows(\"^1.4.0\", \"1.9.3\") is True",
+    "assert caret_allows(\"^1.4.0\", \"1.4.1\") is True",
+    "assert caret_allows(\"^1.4.0\", \"1.3.9\") is False",
+    "assert caret_allows(\"^1.4.0\", \"2.0.0\") is False",
+    "assert caret_allows(\"^1.4.0\", \"0.9.0\") is False",
+    "assert caret_allows(\"^1.4.3\", \"1.4.2\") is False",
+    "assert caret_allows(\"^1.4.3\", \"1.4.3\") is True",
+    "assert caret_allows(\"^1.4.3\", \"1.5.0\") is True",
+    "assert caret_allows(\"^1.0.0\", \"1.99.99\") is True",
+    "assert caret_allows(\"^0.4.2\", \"0.4.2\") is True",
+    "assert caret_allows(\"^0.4.2\", \"0.4.9\") is True",
+    "assert caret_allows(\"^0.4.2\", \"0.5.0\") is False",
+    "assert caret_allows(\"^0.4.2\", \"0.4.1\") is False",
+    "assert caret_allows(\"^0.4.2\", \"1.4.2\") is False",
+    "assert caret_allows(\"^0.0.3\", \"0.0.3\") is True",
+    "assert caret_allows(\"^0.0.3\", \"0.0.4\") is False",
+    "assert caret_allows(\"^0.0.3\", \"0.0.2\") is False",
+    "assert caret_allows(\"^0.0.0\", \"0.0.0\") is True",
+    "assert caret_allows(\"^0.0.0\", \"0.0.1\") is False",
+    "assert caret_allows(\"^2.0.0\", \"10.0.0\") is False",
+    "assert caret_allows(\"^1.2.3\", \"1.10.0\") is True",
+    "for bad in (\"1.4.0\", \"^1.4\", \"~1.4.0\", \"^a.b.c\", \"\", None, \"^ 1.4.0\", \"^01.4.0\", \"^1.4.0 \"):\n    assert raises(ValueError, caret_allows, bad, \"1.4.0\")\nfor bad in (\"1.4\", \"x\", \"\", None, \"1.4.0.0\", \"01.2.3\"):\n    assert raises(ValueError, caret_allows, \"^1.4.0\", bad)"
+   ],
+   "hints": [
+    "Parse with a strict regex and compare versions as tuples of ints, never as strings.",
+    "For the caret: the part that must stay equal is the first non-zero one. If major > 0, major must match; elif minor > 0, major 0 and minor must match; else the version must equal the spec."
+   ],
+   "solution": "import re\n\n_VERSION = re.compile(r\"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\")\n_RANK = {\"fix\": 0, \"feature\": 1, \"deprecation\": 1, \"breaking\": 2}\n\n\ndef _parse(text):\n    if type(text) is not str or not _VERSION.fullmatch(text):\n        raise ValueError(\"bad version\")\n    return tuple(int(p) for p in text.split(\".\"))\n\n\ndef next_version(version, changes):\n    major, minor, patch = _parse(version)\n    if type(changes) is not list or not changes or any(c not in _RANK for c in changes):\n        raise ValueError(\"bad changes\")\n    biggest = max(_RANK[c] for c in changes)\n    if biggest == 2:\n        if major == 0:\n            return \"0.%d.0\" % (minor + 1)\n        return \"%d.0.0\" % (major + 1)\n    if biggest == 1:\n        return \"%d.%d.0\" % (major, minor + 1)\n    return \"%d.%d.%d\" % (major, minor, patch + 1)\n\n\ndef caret_allows(spec, version):\n    if type(spec) is not str or not spec.startswith(\"^\"):\n        raise ValueError(\"bad spec\")\n    low = _parse(spec[1:])\n    v = _parse(version)\n    if v < low:\n        return False\n    if low[0] > 0:\n        return v[0] == low[0]\n    if low[1] > 0:\n        return v[0] == 0 and v[1] == low[1]\n    return v == low\n",
+   "explanation": "Semantic versioning is a **contract in three digits**: PATCH means \"same behaviour, a bug fixed\", MINOR means \"something was added, nothing was taken away\" and MAJOR means \"an existing caller may break\". `next_version` takes the **largest** change in a release, because a release that contains one breaking change is a breaking release however many fixes ride along. Before 1.0.0 the rules are looser by convention (anything may change), so a breaking change bumps MINOR instead. A deprecation is announced in a MINOR release and removed only in the next MAJOR, which gives callers a whole version to migrate.\n\n`caret_allows` encodes what `^1.4.0` promises a consumer: \"I accept everything that is compatible\", where compatible means the **left-most non-zero** digit is unchanged. That is why `^0.4.2` stops at `0.5.0` and `^0.0.3` accepts only itself: for pre-1.0 software the next digit is the breaking one. Parsing with a strict regular expression rejects `01.2.3`, spaces and `v1.2.3`, so a malformed version fails loudly instead of being compared as text (where `\"1.10.0\" < \"1.9.0\"`)."
   },
   "sender-registry": {
    "title": "Sender Registry (Factory)",
