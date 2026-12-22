@@ -87,7 +87,8 @@ export const LISTING_COPY = {
   exercises: 'Exercises',
   interviewSets: 'Interview preparation',
   codingSets: 'Coding interview questions',
-  quizTitle: (title) => fitTitle(`${title}: quiz with answers`, `${title}: quiz`, title),
+  // the last forms keep a long lesson title from being the quiz page's title too (two pages must not share one): a short "(quiz)" after the title, the title cut to leave room for it
+  quizTitle: (title) => fitTitle(`${title}: quiz with answers`, `${title}: quiz`, `${title} (quiz)`, `${cutText(title, TITLE_MAX - 1, 30)} (quiz)`),
   quizDescription: (quiz) => fitDescription(quiz.description, [`${An(quiz.questions.length)} ${quiz.questions.length}-question ${quiz.difficulty} quiz on ${quiz.topic}, with an explanation for every answer.`, `${quiz.questions.length} questions, each explained.`, 'Each answer explained.']),
   interviewTitle: (title) => fitTitle(`${title}: interview questions and answers`, `${title}: interview questions`, title),
   interviewDescription: (set) => fitDescription(`${set.title}: ${set.questions.length} ${set.difficulty} interview questions`, ['Each with a model answer to check yourself against.', 'Each with a model answer.']),

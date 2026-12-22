@@ -56861,7 +56861,7 @@
    ]
   },
   "backend-db-replication-and-sharding": {
-   "title": "Replication and Sharding",
+   "title": "Replication and Sharding in Backend Databases",
    "topic": "backend",
    "difficulty": "intermediate",
    "module": "backend/04-databases-and-data-layer/08-replication-and-sharding/README.md",
