@@ -1,0 +1,60 @@
+{
+  "title": "Encapsulation: A Decorator That Rolls Back Broken State",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/29-oop-pillar-1-encapsulation/01-invariants-and-access-control/README.md",
+  "description": "Write keeps_invariant(check): a method decorator that restores the object when a method raises or leaves a rule broken, so no caller ever sees half-changed state.",
+  "related": [
+    {
+      "slug": "python-decorators-and-closures",
+      "why": "How a decorator that takes an argument is built."
+    },
+    {
+      "slug": "lld-kv-transactions",
+      "why": "Rollback of a whole store, one level up."
+    }
+  ],
+  "statement": "Write `InvariantError` and the decorator factory `keeps_invariant(check)`.\n\n```python\nclass Account:\n    def __init__(self):\n        self.balance = 10\n        self.history = []\n\n    @keeps_invariant(lambda self: self.balance >= 0)\n    def withdraw(self, amount):\n        self.balance -= amount\n        self.history.append(amount)\n        return self.balance\n```\n\n- `InvariantError` is a subclass of `ValueError`.\n- `keeps_invariant(check)`: `check` must be callable, else `TypeError` (raised right away, when the decorator is created). It returns a decorator for **methods**.\n- A decorated method, when called, first takes a **snapshot** of the object's attributes (a deep copy of `self.__dict__`, so a list or dict inside is copied too), then runs the method with all its arguments and returns its result.\n- If the method **raises**, the object is restored from the snapshot and the same exception is re-raised.\n- If the method returns but `check(self)` is falsy, the object is restored and `InvariantError` is raised. If `check` is truthy, nothing else happens.\n- The restore replaces the attributes in `self.__dict__` with the snapshot's, and an attribute the method added is removed. The method keeps its `__name__` and `__doc__`.\n\n**Examples**\n\n```python\na = Account()\na.withdraw(4)       # 6\na.withdraw(50)      # InvariantError; a.balance is still 6, a.history is still [4]\n```",
+  "starter": "class InvariantError(ValueError):\n    ...\n\n\ndef keeps_invariant(check):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Account:\n    def __init__(self):\n        self.balance = 10\n        self.history = []\n\n    @keeps_invariant(lambda self: self.balance >= 0)\n    def withdraw(self, amount):\n        \"Take money out.\"\n        self.balance -= amount\n        self.history.append(amount)\n        return self.balance\n\n    @keeps_invariant(lambda self: self.balance >= 0)\n    def risky(self, amount):\n        self.history.append((\"risky\", amount))\n        self.balance -= amount\n        if amount == 3:\n            raise KeyError(\"boom\")\n        return \"done\"\n\n    @keeps_invariant(lambda self: self.balance >= 0)\n    def add_note(self, text, urgent=False):\n        self.note = (text, urgent)\n        return self\n\n    @keeps_invariant(lambda self: len(self.history) <= 2)\n    def log(self, item):\n        self.history.append(item)",
+    "assert issubclass(InvariantError, ValueError)",
+    "a = Account()",
+    "assert a.withdraw(4) == 6 and a.balance == 6 and a.history == [4]",
+    "assert raises(InvariantError, a.withdraw, 50)",
+    "assert a.balance == 6 and a.history == [4]",
+    "assert a.withdraw(6) == 0 and a.balance == 0 and a.history == [4, 6]",
+    "assert raises(InvariantError, a.withdraw, 1) and a.balance == 0 and a.history == [4, 6]",
+    "assert raises(ValueError, a.withdraw, 1)",
+    "b = Account()",
+    "assert b.risky(2) == \"done\" and b.balance == 8 and b.history == [(\"risky\", 2)]",
+    "assert raises(KeyError, b.risky, 3)",
+    "assert b.balance == 8 and b.history == [(\"risky\", 2)]",
+    "assert raises(InvariantError, b.risky, 100)",
+    "assert b.balance == 8 and b.history == [(\"risky\", 2)]",
+    "try:\n    b.risky(3)\nexcept KeyError as error:\n    assert error.args == (\"boom\",)\nelse:\n    raise AssertionError(\"no error\")\nc = Account()\nc.withdraw(1)",
+    "assert c.history == [1] and c.balance == 9",
+    "d = Account()",
+    "assert d.add_note(\"hi\", urgent=True) is d and d.note == (\"hi\", True)",
+    "e = Account()\ne.log(\"x\")\ne.log(\"y\")",
+    "assert raises(InvariantError, e.log, \"z\") and e.history == [\"x\", \"y\"]",
+    "class Rich:\n    def __init__(self):\n        self.items = [1]\n    @keeps_invariant(lambda self: self.items)\n    def empty(self):\n        self.items = []\n        return \"x\"\nr = Rich()",
+    "assert raises(InvariantError, r.empty) and r.items == [1]",
+    "class Strict:\n    def __init__(self):\n        self.items = []\n    @keeps_invariant(lambda self: not any(i < 0 for i in self.items))\n    def add(self, *values):\n        for v in values:\n            self.items.append(v)\n        self.extra = True\ns = Strict()\ns.add(1, 2)",
+    "assert s.items == [1, 2] and s.extra is True",
+    "assert raises(InvariantError, s.add, 3, -4)",
+    "assert s.items == [1, 2] and s.extra is True",
+    "t = Strict()",
+    "assert raises(InvariantError, t.add, -1) and t.items == [] and \"extra\" not in vars(t)",
+    "assert Account.withdraw.__name__ == \"withdraw\" and Account.withdraw.__doc__ == \"Take money out.\"",
+    "for bad in (None, 5, \"x\", [lambda s: True]):\n    assert raises(TypeError, keeps_invariant, bad), bad\ncalls = []\nclass Probe:\n    def __init__(self):\n        self.n = 0\n    @keeps_invariant(lambda self: calls.append(self.n) or True)\n    def bump(self):\n        self.n += 1\np = Probe()\np.bump()\np.bump()",
+    "assert calls == [1, 2] and p.n == 2"
+  ],
+  "hints": [
+    "Three nested functions: `keeps_invariant(check)` returns `decorator(method)`, which returns `wrapper(self, *args, **kwargs)`.",
+    "Take `copy.deepcopy(self.__dict__)` before the call; a shallow copy would share the same inner list.",
+    "To restore, call `self.__dict__.clear()` and then `self.__dict__.update(snapshot)`; in `except`, restore and use a bare `raise`."
+  ],
+  "solution": "import copy\nimport functools\n\n\nclass InvariantError(ValueError):\n    pass\n\n\ndef keeps_invariant(check):\n    if not callable(check):\n        raise TypeError(\"check must be callable\")\n\n    def decorator(method):\n        @functools.wraps(method)\n        def wrapper(self, *args, **kwargs):\n            snapshot = copy.deepcopy(self.__dict__)\n            try:\n                result = method(self, *args, **kwargs)\n            except BaseException:\n                _restore(self, snapshot)\n                raise\n            if not check(self):\n                _restore(self, snapshot)\n                raise InvariantError(f\"{method.__name__} would break the invariant\")\n            return result\n\n        return wrapper\n\n    return decorator\n\n\ndef _restore(obj, snapshot):\n    obj.__dict__.clear()\n    obj.__dict__.update(snapshot)\n",
+  "explanation": "Encapsulation says an object must be valid from creation to the end; this decorator gives that promise to **any** method without repeating the code. It works in three steps: snapshot, run, judge. The snapshot is a `copy.deepcopy` of `__dict__`: a shallow copy would hold the *same* `history` list, which the method has already changed, so rolling back would restore nothing (the test with `history == [4]` fails with a shallow copy). Restoring with `clear()` then `update()` also removes an attribute the method added, such as `extra`.\n\nBoth failure paths restore: an exception from the method (the original exception is re-raised with a bare `raise`, so its type and arguments are intact) and a falsy `check`. The factory-and-decorator shape (`keeps_invariant(check)` returns `decorator`, which returns `wrapper`) is the standard way to give a decorator an argument, and `functools.wraps` keeps the name and the doc string. The cost is a deep copy on every call, so this suits small objects and rules that are expensive to get wrong."
+}

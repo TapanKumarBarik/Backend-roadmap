@@ -1,0 +1,56 @@
+{
+  "title": "Storage Abstraction: A Harness That Tests Whether a Store Keeps the Contract",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/30-oop-pillar-2-abstraction/03-worked-storage-abstraction/README.md",
+  "description": "Every implementation must behave the same, not just have the same method names. Write the checker that runs the seven contract rules against any store and reports which ones it breaks.",
+  "related": [
+    {
+      "slug": "gateway-contract-check",
+      "why": "The same idea for payment gateways."
+    },
+    {
+      "slug": "lld-payment-adapters",
+      "why": "Several vendors behind one port."
+    }
+  ],
+  "statement": "A **store** is any object with `save(key, data)`, `load(key)` and `delete(key)`. Its contract has seven rules:\n\n1. After `save(\"k\", b\"v\")`, `load(\"k\")` returns `b\"v\"`.\n2. `load` of an unknown key raises `KeyError`.\n3. Saving the same key twice **replaces** the value (`b\"1\"` then `b\"2\"` loads as `b\"2\"`).\n4. Keys are **case-sensitive**: `\"A\"` and `\"a\"` are two different keys that keep their own values.\n5. A blank key (`\"\"` or `\"   \"`) raises `ValueError` from `save`.\n6. Data that is not `bytes` (a `str`, a `bytearray`) raises `TypeError` from `save`, and nothing is stored (a later `load` of that key raises `KeyError`).\n7. `delete(\"k\")` removes a saved key (a later `load` raises `KeyError`), and `delete` of a key that is not there (also a second delete) raises `KeyError`.\n\nWrite `contract_failures(factory)`. `factory` is a callable that returns a **new, empty store** each time it is called (anything else: `TypeError`). The function gets a fresh store for each rule, runs the rule, and returns a **sorted list of the rule numbers the store breaks** (`[]` for a store that keeps all seven).\n\nA rule counts as broken when the store gives a wrong answer **or** raises an exception other than the one the rule expects (for example a `RuntimeError` in `load`). `contract_failures` itself must never raise because of what a store does.\n\n**Examples**\n\n```python\ncontract_failures(MemoryStore)       # []\ncontract_failures(CaseInsensitive)   # [4]\n```",
+  "starter": "def contract_failures(factory):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Good:\n    def __init__(self):\n        self.d = {}\n    def _key(self, key):\n        if not isinstance(key, str) or not key.strip():\n            raise ValueError(\"bad key\")\n        return key\n    def save(self, key, data):\n        key = self._key(key)\n        if type(data) is not bytes:\n            raise TypeError(\"bytes only\")\n        self.d[key] = data\n        return key\n    def load(self, key):\n        return self.d[self._key(key)]\n    def delete(self, key):\n        del self.d[self._key(key)]\nclass NoReplace(Good):\n    def save(self, key, data):\n        key = self._key(key)\n        if type(data) is not bytes:\n            raise TypeError(\"bytes only\")\n        self.d.setdefault(key, data)\n        return key\nclass CaseBlind(Good):\n    def _key(self, key):\n        return super()._key(key).lower()\nclass AcceptsBlank(Good):\n    def _key(self, key):\n        if not isinstance(key, str):\n            raise ValueError(\"bad key\")\n        return key\nclass AcceptsText(Good):\n    def save(self, key, data):\n        self.d[self._key(key)] = data\nclass SilentMissing(Good):\n    def load(self, key):\n        return self.d.get(self._key(key))\nclass SilentDelete(Good):\n    def delete(self, key):\n        self.d.pop(self._key(key), None)\nclass NeverDeletes(Good):\n    def delete(self, key):\n        self._key(key)\n        if key not in self.d:\n            raise KeyError(key)\nclass Forgetful(Good):\n    def save(self, key, data):\n        super().save(key, data[:-1])\nclass WrongError(Good):\n    def load(self, key):\n        try:\n            return super().load(key)\n        except KeyError:\n            raise LookupError(\"not found\") from None\nclass Exploding(Good):\n    def load(self, key):\n        raise RuntimeError(\"boom\")\nclass Stubborn(Good):\n    def save(self, key, data):\n        raise RuntimeError(\"cannot save\")\nclass Silent(Good):\n    def delete(self, key):\n        pass\nclass AcceptsSpaces(Good):\n    def _key(self, key):\n        if not isinstance(key, str) or not key:\n            raise ValueError(\"bad key\")\n        return key\nclass AcceptsBytearray(Good):\n    def save(self, key, data):\n        key = self._key(key)\n        if not isinstance(data, (bytes, bytearray)):\n            raise TypeError(\"bytes only\")\n        self.d[key] = data\nclass StoresThenFails(Good):\n    def save(self, key, data):\n        key = self._key(key)\n        self.d[key] = data\n        if type(data) is not bytes:\n            raise TypeError(\"bytes only\")\nclass ForgivesSecondDelete(Good):\n    def __init__(self):\n        super().__init__()\n        self.gone = set()\n    def delete(self, key):\n        if key in self.gone:\n            return\n        super().delete(key)\n        self.gone.add(key)\nclass ForgivesNeverSaved(Good):\n    def __init__(self):\n        super().__init__()\n        self.gone = set()\n    def delete(self, key):\n        if key not in self.d and key not in self.gone:\n            return\n        super().delete(key)\n        self.gone.add(key)",
+    "assert contract_failures(Good) == []",
+    "assert contract_failures(NoReplace) == [3]",
+    "assert contract_failures(CaseBlind) == [4]",
+    "assert contract_failures(AcceptsBlank) == [5]",
+    "assert contract_failures(AcceptsText) == [6]",
+    "assert contract_failures(SilentMissing) == [2, 6, 7]",
+    "assert contract_failures(SilentDelete) == [7]",
+    "assert contract_failures(NeverDeletes) == [7]",
+    "assert contract_failures(Forgetful) == [1, 3, 4]",
+    "assert contract_failures(WrongError) == [2, 6, 7]",
+    "assert contract_failures(Exploding) == [1, 2, 3, 4, 6, 7]",
+    "assert contract_failures(Stubborn) == [1, 3, 4, 5, 6, 7]",
+    "assert contract_failures(Silent) == [7]",
+    "assert contract_failures(AcceptsSpaces) == [5]",
+    "assert contract_failures(AcceptsBytearray) == [6]",
+    "assert contract_failures(StoresThenFails) == [6]",
+    "assert contract_failures(ForgivesSecondDelete) == [7]",
+    "assert contract_failures(ForgivesNeverSaved) == [7]",
+    "result = contract_failures(NoReplace)",
+    "assert isinstance(result, list) and all(type(n) is int for n in result)",
+    "assert contract_failures(Forgetful) == sorted(contract_failures(Forgetful))",
+    "made = []\ndef counting():\n    store = Good()\n    made.append(store)\n    return store",
+    "assert contract_failures(counting) == []",
+    "assert len(made) == 7 and len({id(x) for x in made}) == 7",
+    "for bad in (None, 5, \"Good\", Good(), [Good], {}):\n    assert raises(TypeError, contract_failures, bad), bad\nclass BrokenFactory:\n    pass",
+    "assert raises(TypeError, contract_failures, BrokenFactory())",
+    "assert contract_failures(lambda: Good()) == []"
+  ],
+  "hints": [
+    "Write one tiny helper `_expects(error, call, *args)` that is `True` only when exactly that exception type is raised.",
+    "Run each rule in its own `try/except Exception` with a store from a new `factory()` call, and collect the numbers of the rules that fail.",
+    "For rule 6, also check that `load(\"k\")` raises `KeyError` after the rejected saves."
+  ],
+  "solution": "def _expects(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\n\n\ndef _rule_1(s):\n    s.save(\"k\", b\"v\")\n    return s.load(\"k\") == b\"v\"\n\n\ndef _rule_2(s):\n    return _expects(KeyError, s.load, \"missing\")\n\n\ndef _rule_3(s):\n    s.save(\"k\", b\"1\")\n    s.save(\"k\", b\"2\")\n    return s.load(\"k\") == b\"2\"\n\n\ndef _rule_4(s):\n    s.save(\"A\", b\"upper\")\n    s.save(\"a\", b\"lower\")\n    return s.load(\"A\") == b\"upper\" and s.load(\"a\") == b\"lower\"\n\n\ndef _rule_5(s):\n    return _expects(ValueError, s.save, \"\", b\"v\") and _expects(ValueError, s.save, \"   \", b\"v\")\n\n\ndef _rule_6(s):\n    return (_expects(TypeError, s.save, \"k\", \"text\")\n            and _expects(TypeError, s.save, \"k\", bytearray(b\"x\"))\n            and _expects(KeyError, s.load, \"k\"))\n\n\ndef _rule_7(s):\n    s.save(\"k\", b\"v\")\n    s.delete(\"k\")\n    return (_expects(KeyError, s.load, \"k\")\n            and _expects(KeyError, s.delete, \"k\")\n            and _expects(KeyError, s.delete, \"never\"))\n\n\n_RULES = ((1, _rule_1), (2, _rule_2), (3, _rule_3), (4, _rule_4), (5, _rule_5), (6, _rule_6), (7, _rule_7))\n\n\ndef contract_failures(factory):\n    if not callable(factory):\n        raise TypeError(\"factory must be callable\")\n    failed = []\n    for number, rule in _RULES:\n        try:\n            ok = rule(factory())\n        except Exception:\n            ok = False\n        if not ok:\n            failed.append(number)\n    return sorted(failed)\n",
+  "explanation": "The lesson says that every implementation must keep the same **behaviour**, not just the same method names. A harness like this is how that sentence becomes a test: seven rules written once, run against any store. Each rule gets a **fresh** store from `factory()`, so one broken rule cannot spill into another, and every rule is wrapped so that a store that raises the wrong exception (a `RuntimeError`, or a `LookupError` where `KeyError` is promised) is simply reported as breaking that rule instead of crashing the harness. Note that `LookupError` is the *parent* of `KeyError`, so `except KeyError` does not catch it, which is why `WrongError` fails rules 2, 6 and 7.\n\nRules that expect an exception use a small helper that returns `True` only for the **expected** exception type; \"raised nothing\" and \"raised something else\" are both failures. Rule 6 also checks that nothing was stored after the bad call, which catches stores that accept the data and then complain. In real projects this is a *contract test suite*: write it once per abstraction and run it against `InMemoryStore`, `FileStore`, `BucketStore` and every future store. The expected results in the tests (for example `[1, 3, 4]` for the store that drops the last byte, since rules 1, 3 and 4 all compare saved bytes) come from running the reference solution."
+}

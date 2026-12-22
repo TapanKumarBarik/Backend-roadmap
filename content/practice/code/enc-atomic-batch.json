@@ -1,0 +1,63 @@
+{
+  "title": "Interview Q&A: A Batch That Applies Fully or Not at All",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/29-oop-pillar-1-encapsulation/04-worked-cart-and-interview-prep/README.md",
+  "description": "Validate, then mutate, for a whole list of operations: replay them on the side first, so that one bad operation in the middle leaves the account and its history exactly as they were.",
+  "related": [
+    {
+      "slug": "lld-kv-transactions",
+      "why": "All-or-nothing changes to a store."
+    },
+    {
+      "slug": "lld-bank-account",
+      "why": "A guarded account to compare with."
+    }
+  ],
+  "statement": "Write the class `Account`, whose `apply(ops)` changes the account **all at once or not at all**.\n\n- `Account(opening=0)`: `opening` an `int` `>= 0` (no `bool`), else `ValueError`.\n- `balance` and `history` are read-only properties. `history` is a `tuple` of the operations applied so far, each as a tuple `(kind, amount)`.\n- `apply(ops)` takes an iterable of operations. An operation is a tuple `(kind, amount)` where `kind` is `\"deposit\"` or `\"withdraw\"` and `amount` is an `int` `>= 1` (no `bool`).\n  - The operations are applied **in order**, and the balance may never go below zero at any step (`withdraw` takes money out at that point in the sequence).\n  - If **every** operation is valid, all of them are applied (and added to the history) and the new balance is returned.\n  - If any operation is invalid (not a 2-tuple, an unknown kind, a bad amount, or a withdrawal that would take the balance below zero at that step), raise `ValueError` whose message starts with `\"op N: \"` where `N` is the **position** of the first bad operation, counting from `0`. **Nothing** is applied, and `history` and `balance` stay exactly as they were.\n  - `ops` is read **once**, so a generator works. An empty batch is valid and returns the balance.\n\n**Examples**\n\n```python\na = Account(100)\na.apply([(\"deposit\", 50), (\"withdraw\", 120)])   # 30\na.apply([(\"withdraw\", 10), (\"withdraw\", 50)])   # ValueError: op 1: ...\na.balance                                        # 30 (the first withdraw was not applied)\n```",
+  "starter": "class Account:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef failure(call, *args):\n    try:\n        call(*args)\n    except ValueError as error:\n        return str(error)\n    return None\na = Account(100)",
+    "assert a.balance == 100 and a.history == ()",
+    "assert a.apply([(\"deposit\", 50), (\"withdraw\", 120)]) == 30",
+    "assert a.balance == 30 and a.history == ((\"deposit\", 50), (\"withdraw\", 120))",
+    "msg = failure(a.apply, [(\"withdraw\", 10), (\"withdraw\", 50)])",
+    "assert msg is not None and msg.startswith(\"op 1: \")",
+    "assert a.balance == 30 and a.history == ((\"deposit\", 50), (\"withdraw\", 120))",
+    "assert failure(a.apply, [(\"withdraw\", 31)]).startswith(\"op 0: \") and a.balance == 30",
+    "assert a.apply([(\"withdraw\", 30)]) == 0 and a.balance == 0",
+    "assert failure(a.apply, [(\"deposit\", 5), (\"deposit\", 5), (\"withdraw\", 11)]).startswith(\"op 2: \") and a.balance == 0",
+    "assert a.apply([(\"deposit\", 5), (\"deposit\", 5), (\"withdraw\", 10)]) == 0",
+    "assert len(a.history) == 6 and a.history[-1] == (\"withdraw\", 10)",
+    "b = Account(10)",
+    "assert b.apply([]) == 10 and b.apply(()) == 10 and b.history == ()",
+    "assert b.apply(iter([(\"deposit\", 1)])) == 11",
+    "assert b.apply(op for op in [(\"deposit\", 4), (\"withdraw\", 5)]) == 10",
+    "assert b.history == ((\"deposit\", 1), (\"deposit\", 4), (\"withdraw\", 5))",
+    "c = Account(5)",
+    "assert c.apply([(\"withdraw\", 5), (\"deposit\", 7), (\"withdraw\", 7)]) == 0",
+    "d = Account(0)",
+    "assert failure(d.apply, [(\"withdraw\", 1)]).startswith(\"op 0: \")",
+    "assert failure(d.apply, [(\"deposit\", 3), (\"withdraw\", 4)]).startswith(\"op 1: \") and d.balance == 0 and d.history == ()",
+    "bad_ops = [\n    (\"transfer\", 5), (\"Deposit\", 5), (5, 5), (None, 5), (\"deposit\", 0), (\"deposit\", -1), (\"deposit\", 1.5), (\"deposit\", \"5\"), (\"deposit\", True), (\"deposit\", None),\n    (\"deposit\",), (\"deposit\", 5, 6), (), \"ab\", [\"deposit\", 5], None, 5, {\"deposit\": 5},\n]\nfor bad in bad_ops:\n    e = Account(20)\n    msg = failure(e.apply, [(\"deposit\", 1), bad, (\"deposit\", 100)])\n    assert msg is not None and msg.startswith(\"op 1: \"), (bad, msg)\n    assert e.balance == 20 and e.history == (), bad\n    e2 = Account(20)\n    assert failure(e2.apply, [bad]).startswith(\"op 0: \"), bad\nfirst_bad = Account(20)",
+    "assert failure(first_bad.apply, [(\"deposit\", 1), (\"oops\", 1), (\"withdraw\", 999)]).startswith(\"op 1: \")",
+    "f = Account(1)",
+    "assert raises(AttributeError, setattr, f, \"balance\", 99) and raises(AttributeError, setattr, f, \"history\", ())",
+    "f.apply([(\"deposit\", 1)])\nh = f.history",
+    "assert isinstance(h, tuple) and h == ((\"deposit\", 1),) and f.history == h",
+    "calls = []\ndef stream():\n    for op in [(\"deposit\", 5), (\"withdraw\", 1), (\"withdraw\", 100), (\"deposit\", 7)]:\n        calls.append(op)\n        yield op\ng = Account(0)",
+    "assert failure(g.apply, stream()).startswith(\"op 2: \") and g.balance == 0 and g.history == ()",
+    "assert raises(ValueError, g.apply, [(\"withdraw\", 100)])",
+    "for bad in (-1, 1.5, \"5\", None, True):\n    assert raises(ValueError, Account, bad), bad",
+    "assert Account(0).balance == 0 and len(Account().history) == 0",
+    "m, n = Account(1), Account(2)\nm.apply([(\"deposit\", 9)])",
+    "assert n.balance == 2 and n.history == () and m.balance == 10"
+  ],
+  "hints": [
+    "Keep a local `running` balance and a local list; assign to `self` only after the loop has finished without an error.",
+    "Use `enumerate(ops)` so the error can say which position failed first.",
+    "Check that the operation is a 2-tuple before you unpack it, then the kind, then the amount, then the running balance."
+  ],
+  "solution": "def _bad(op):\n    if not isinstance(op, tuple) or len(op) != 2:\n        return \"an operation must be a (kind, amount) tuple\"\n    kind, amount = op\n    if kind not in (\"deposit\", \"withdraw\"):\n        return f\"unknown kind {kind!r}\"\n    if type(amount) is not int or amount < 1:\n        return \"amount must be a whole number, 1 or more\"\n    return None\n\n\nclass Account:\n    def __init__(self, opening=0):\n        if type(opening) is not int or opening < 0:\n            raise ValueError(\"opening must be a whole number, 0 or more\")\n        self._balance = opening\n        self._log = []\n\n    @property\n    def balance(self):\n        return self._balance\n\n    @property\n    def history(self):\n        return tuple(self._log)\n\n    def apply(self, ops):\n        running = self._balance\n        accepted = []\n        for position, op in enumerate(ops):\n            problem = _bad(op)\n            if problem is None:\n                kind, amount = op\n                running += amount if kind == \"deposit\" else -amount\n                if running < 0:\n                    problem = \"the balance would go below zero\"\n            if problem is not None:\n                raise ValueError(f\"op {position}: {problem}\")\n            accepted.append(op)\n        self._balance = running\n        self._log.extend(accepted)\n        return self._balance\n",
+  "explanation": "\"Validate, then mutate\" works for one call; for a **batch** the whole batch is the unit. The trick is to replay the operations on a *local* variable, `running`, and collect them in `accepted`. Nothing on `self` is touched while the loop runs, so any `raise` leaves the account exactly as it was. Only after the loop has passed every operation do the last two lines commit: one assignment for the balance and one `extend` for the history. There is no moment where the object is half-updated.\n\nThe check \"never below zero **at that step**\" is why the replay must follow the order: `[(\"withdraw\", 10), (\"deposit\", 50)]` on an empty account fails at op 0 even though the end balance would be fine. The error carries the position of the first bad operation, found with `enumerate`, and the generator test shows `ops` is read once and the loop stops at the failure. Everything outside sees only `balance` and a tuple copy of the history."
+}

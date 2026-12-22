@@ -2,6 +2,9 @@
 
 # 29.1 · Invariants & Access Control (Python vs. C#)
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 29.1 · 30 minutes** · Prerequisites: [28.11 · Your First Classes and Objects](../../28-python-basics-step-by-step/11-your-first-classes-and-objects/README.md).
+
 > [!sixty]
 > 1. An **invariant** is a rule that must always hold, such as `0 <= reserved <= on_hand`.
 > 2. Methods are the **only door** that may change state; they check the rule before they change anything.
@@ -9,7 +12,21 @@
 > 4. A public field that anyone can write cannot protect an invariant.
 > 5. State the invariant in a sentence before you write the class.
 
----
+## Roadmap
+
+OOP rests on four pillars, and encapsulation is the first: how do I stop my object from being broken? This lecture defines the rules an object must never break (its invariants), shows who may enforce them, and compares how Python and C# let you close the door.
+
+After this lecture you will be able to:
+
+- say what an invariant is and write one for a class
+- explain encapsulation, information hiding and abstraction without mixing them up
+- check first and change second so a failed call changes nothing
+- compare Python `_name` with C# `private`
+- give a read-only view of a field with a property
+
+> [!key] **Write the invariant first, then hide what could break it.** Constructors refuse to build an invalid object; every method that changes state checks before it changes.
+
+> [!tip] **Try it:** Open the `Stock` class from the puzzle and write its invariant as one sentence. Then list every line that could break it, and close each one.
 
 ## A puzzle: a reserved count that exceeded the stock
 
@@ -71,7 +88,7 @@ The method refuses the second reservation (`True False 3`), yet `s.reserved = 99
 
 </details>
 
-## 1. Roadmap: where this chapter sits
+## The four pillars: where this chapter sits
 
 OOP rests on four pillars. This is the first one, and the other three lean on it.
 
@@ -81,18 +98,6 @@ OOP rests on four pillars. This is the first one, and the other three lean on it
 | 2. Abstraction | How do I let callers ignore the details? | [30](../../30-oop-pillar-2-abstraction/README.md) |
 | 3. Inheritance | How do I reuse and extend a type? | [31](../../31-oop-pillar-3-inheritance/README.md) |
 | 4. Polymorphism | How do I let one call do different things? | [32](../../32-oop-pillar-4-polymorphism/README.md) |
-
-**What you can do after this chapter**
-
-- Explain encapsulation, information hiding and abstraction without mixing them up.
-- Turn a "bag of public fields" into a class that protects its own rules.
-- Use Python properties and C# properties correctly, including validation.
-- Stop the classic **aliasing bug** where a getter hands out your internal list.
-- Use immutable types (frozen dataclass, C# `record`) where they fit.
-- Spot anemic objects, shared class attributes and leaky getters in a code review.
-- Give a clear two-minute answer when an interviewer says "explain encapsulation".
-
-The teaching order is: concept, explanation, code, diagrams, practice, project, interview.
 
 ---
 
@@ -313,7 +318,13 @@ sequenceDiagram
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Encapsulation: Stock That Cannot Over-Reserve](/practice/code/enc-stock-reservations/):** a rule that holds after every call, with read-only properties.
+- **[Encapsulation: A Decorator That Rolls Back Broken State](/practice/code/enc-invariant-guard/):** restore an object when a method raises or leaves a rule broken.
+- **[Encapsulation: A PIN Lock That Never Shows Its PIN](/practice/code/enc-pin-lock/):** a hidden secret, a private counter and a repr that leaks nothing.
+
+More practice on the same ideas:
 
 - **[Encapsulated Wallet](/practice/code/oop-wallet-encapsulation/):** guard a balance behind methods.
 - **[Guarded Locker](/practice/code/guarded-locker/):** state that only methods can change.
@@ -322,6 +333,47 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 1: invariants and access control](/practice/quiz/oop-encapsulation-invariants-access/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [29.2 · Properties, Defensive Copies & Immutability](../02-properties-defensive-copies-immutability/README.md)
+> "Encapsulation means the data and the code that guards it live together, and every change goes through methods that check the rules, so the object is valid from creation to the end. I start by writing the invariants, for example balance is never negative. The constructor refuses to build an invalid object, and each method validates first and mutates second. Python has only the underscore convention, C# has a compiler-enforced private, so in Python I add read-only properties for the fields that matter."
+
+## One-page cheat sheet
+
+```text
+Invariant   = a rule that is true whenever no method is running (0 <= reserved <= on_hand)
+Write it     first; it tells you what to hide
+Constructor  refuses to build an invalid object
+Method       validate first, mutate second; a failed call changes nothing
+One door     one private helper that every public method calls
+Python       _name = convention (+ read-only @property); __name = mangling, not security
+C#           private = compiler guarantee (CS0122); start private, open up what you must
+Three words  encapsulation = mechanism | information hiding = goal | abstraction = view
+```
+
+## Check yourself
+
+> [!check]
+> - I can say what an invariant is and write one for a class
+> - I can explain encapsulation, information hiding and abstraction without mixing them up
+> - I can check first and change second so a failed call changes nothing
+> - I can compare Python `_name` with C# `private`
+> - I can give a read-only view of a field with a property
+
+## Go deeper on the site
+
+- [29.2 · Properties, Defensive Copies & Immutability](../02-properties-defensive-copies-immutability/README.md): the next lecture
+- [Python Basics: Your First Classes and Objects](../../28-python-basics-step-by-step/11-your-first-classes-and-objects/README.md)
+- [Track 29 overview](../README.md)
+
+## Further reading
+
+- [Python data model: special method names](https://docs.python.org/3/reference/datamodel.html#special-method-names)
+- [Python docs: `property`](https://docs.python.org/3/library/functions.html#property)
+- [Python tutorial: Private variables](https://docs.python.org/3/tutorial/classes.html#private-variables)
+- [Real Python: Python property()](https://realpython.com/python-property/)
+- [Microsoft Learn: Access modifiers in C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/access-modifiers)
+- [Microsoft Learn: Properties in C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/properties)
+
+## Next
+
+**[29.2 · Properties, Defensive Copies & Immutability](../02-properties-defensive-copies-immutability/README.md)**: properties that validate, defensive copies, and immutable values.

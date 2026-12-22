@@ -1,0 +1,55 @@
+{
+  "title": "Encapsulation: Stock That Cannot Over-Reserve",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/01-invariants-and-access-control/README.md",
+  "description": "Write a Stock class whose rule 0 <= reserved <= on_hand holds after every call, with read-only properties and no way to write the numbers directly.",
+  "related": [
+    {
+      "slug": "oop-wallet-encapsulation",
+      "why": "The one-number version of the same idea."
+    },
+    {
+      "slug": "lld-inventory-reservations",
+      "why": "Reservations with expiry, one step further."
+    }
+  ],
+  "statement": "Write the class `Stock`. Its **invariant** is `0 <= reserved <= on_hand`, and it must hold after every call, including calls that fail.\n\n- `Stock(on_hand)`: `on_hand` must be an `int` that is `>= 0` (a `bool` is not allowed), else `ValueError`. Nothing is reserved at first.\n- Read-only properties: `on_hand`, `reserved` and `available` (which is `on_hand - reserved`). Assigning to any of them raises `AttributeError`.\n- `reserve(n)`: puts `n` units aside. Returns `True` when there was room and `False` when there was not (nothing changes in that case).\n- `release(n)`: gives `n` reserved units back. Releasing more than is reserved raises `ValueError`.\n- `ship(n)`: the reserved units leave the shop: both `reserved` and `on_hand` go down by `n`. Shipping more than is reserved raises `ValueError`.\n- `restock(n)`: `on_hand` goes up by `n`.\n\nIn all four methods `n` must be an `int` that is `>= 1` (no `bool`), else `ValueError`, and a failed call changes nothing. `repr(stock)` is `Stock(on_hand=5, reserved=3)`.\n\n**Examples**\n\n```python\ns = Stock(5)\ns.reserve(3), s.reserve(3), s.reserved     # (True, False, 3)\ns.reserved = 99                            # AttributeError\n```",
+  "starter": "class Stock:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Stock(5)",
+    "assert s.on_hand == 5 and s.reserved == 0 and s.available == 5",
+    "assert s.reserve(3) is True and s.reserve(3) is False and s.reserved == 3 and s.available == 2",
+    "assert s.reserve(2) is True and s.reserved == 5 and s.available == 0 and s.reserve(1) is False",
+    "assert raises(AttributeError, setattr, s, \"reserved\", 99) and raises(AttributeError, setattr, s, \"on_hand\", 1) and raises(AttributeError, setattr, s, \"available\", 1)",
+    "assert s.reserved == 5 and s.on_hand == 5",
+    "s.release(2)",
+    "assert s.reserved == 3 and s.available == 2 and s.on_hand == 5",
+    "assert raises(ValueError, s.release, 4) and s.reserved == 3",
+    "s.release(3)",
+    "assert s.reserved == 0",
+    "t = Stock(10)\nt.reserve(6)\nt.ship(4)",
+    "assert t.on_hand == 6 and t.reserved == 2 and t.available == 4",
+    "assert raises(ValueError, t.ship, 3) and t.on_hand == 6 and t.reserved == 2",
+    "t.ship(2)",
+    "assert t.on_hand == 4 and t.reserved == 0",
+    "t.restock(6)",
+    "assert t.on_hand == 10 and t.available == 10",
+    "assert Stock(0).reserve(1) is False and Stock(0).available == 0",
+    "u = Stock(3)",
+    "assert u.reserve(3) is True and u.reserve(1) is False",
+    "assert repr(Stock(5)) == \"Stock(on_hand=5, reserved=0)\"",
+    "u.restock(1)",
+    "assert repr(u) == \"Stock(on_hand=4, reserved=3)\"",
+    "for bad in (-1, 1.5, \"5\", None, True):\n    assert raises(ValueError, Stock, bad), bad\nw = Stock(5)\nw.reserve(2)\nfor method in (w.reserve, w.release, w.ship, w.restock):\n    for bad in (0, -1, 1.5, \"1\", None, True):\n        assert raises(ValueError, method, bad), (method, bad)",
+    "assert w.on_hand == 5 and w.reserved == 2",
+    "import random\nrng = random.Random(7)\nx = Stock(8)\nfor _ in range(300):\n    op = rng.choice([\"reserve\", \"release\", \"ship\", \"restock\"])\n    n = rng.randint(1, 5)\n    try:\n        getattr(x, op)(n)\n    except ValueError:\n        pass\n    assert 0 <= x.reserved <= x.on_hand and x.available == x.on_hand - x.reserved"
+  ],
+  "hints": [
+    "Keep the numbers in `_on_hand` and `_reserved`, and expose them with read-only `@property` methods.",
+    "In every method, validate `n` and compare it with the limit before you change anything.",
+    "`ship` must lower `_reserved` and `_on_hand` by the same amount, or the rule breaks."
+  ],
+  "solution": "def _positive(n):\n    if type(n) is not int or n < 1:\n        raise ValueError(\"n must be a whole number, 1 or more\")\n\n\nclass Stock:\n    def __init__(self, on_hand):\n        if type(on_hand) is not int or on_hand < 0:\n            raise ValueError(\"on_hand must be a whole number, 0 or more\")\n        self._on_hand = on_hand\n        self._reserved = 0\n\n    @property\n    def on_hand(self):\n        return self._on_hand\n\n    @property\n    def reserved(self):\n        return self._reserved\n\n    @property\n    def available(self):\n        return self._on_hand - self._reserved\n\n    def reserve(self, n):\n        _positive(n)\n        if n > self.available:\n            return False\n        self._reserved += n\n        return True\n\n    def release(self, n):\n        _positive(n)\n        if n > self._reserved:\n            raise ValueError(\"cannot release more than is reserved\")\n        self._reserved -= n\n\n    def ship(self, n):\n        _positive(n)\n        if n > self._reserved:\n            raise ValueError(\"cannot ship more than is reserved\")\n        self._reserved -= n\n        self._on_hand -= n\n\n    def restock(self, n):\n        _positive(n)\n        self._on_hand += n\n\n    def __repr__(self):\n        return f\"Stock(on_hand={self._on_hand}, reserved={self._reserved})\"\n",
+  "explanation": "The invariant `0 <= reserved <= on_hand` is protected by a **door**: the numbers live in `_on_hand` and `_reserved`, the properties only read them, and four methods are the only way to change them. Each method **checks first and changes second**, so a refused or invalid call leaves the object untouched. That is the difference from the lesson's unprotected `Stock`, where `s.reserved = 99` just worked.\n\n`reserve` refuses with `False` when there is not enough room because \"not enough stock\" is a normal business answer; `release` and `ship` raise `ValueError` for more than is reserved because that is a caller bug. `ship` lowers both numbers together, so the rule still holds (`reserved - n <= on_hand - n`). The long random loop at the end of the tests checks the invariant after hundreds of calls, which is how you test a rule that must hold *always*."
+}

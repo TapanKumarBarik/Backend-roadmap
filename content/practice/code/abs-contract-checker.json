@@ -1,0 +1,51 @@
+{
+  "title": "Contracts: Read a Contract Without Creating the Object",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/01-contracts-and-visual-diagrams/README.md",
+  "description": "Three small functions that answer \"does this class meet the contract?\" by shape (a protocol check) and by the abstract methods it still owes (an ABC check), without ever calling the constructor.",
+  "related": [
+    {
+      "slug": "abstract-capabilities-by-shape",
+      "why": "Matching by shape in a larger exercise."
+    },
+    {
+      "slug": "oop-abstract-payment",
+      "why": "An abstract class with concrete subclasses."
+    }
+  ],
+  "statement": "Write three functions. The first two work on a class **or** an instance; none of them may create an object or call a constructor.\n\n- `missing_members(candidate, required)` checks a contract **by shape**. `required` is an iterable of member names. It returns a **sorted list** (no repeats) of the names that `candidate` does **not** offer as a callable. A name that is missing, or whose value is not callable (for example an attribute that holds `5`), is reported. `required` itself must not be a plain `str` (`TypeError`, a common mistake: `\"save\"` would be read letter by letter); every name in it must be a `str` (else `TypeError`) and not blank (else `ValueError`).\n- `abstract_left(cls)` returns the **sorted list** of abstract method and property names that the class `cls` has **not yet implemented**. A class that is not abstract at all, or is fully implemented, gives `[]`. A non-class raises `TypeError`.\n- `can_create(cls)` is `True` when `cls` is a class with nothing abstract left (so `cls()` would not fail with the abstract-class error), and `False` otherwise. It must **not** call `cls()` or `cls.__init__`. A non-class raises `TypeError`.\n\n**Examples**\n\n```python\nclass Half:\n    def save(self, k, v): ...\nmissing_members(Half, [\"save\", \"load\"])      # ['load']\n```",
+  "starter": "def missing_members(candidate, required):\n    ...\n\n\ndef abstract_left(cls):\n    ...\n\n\ndef can_create(cls):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfrom abc import ABC, abstractmethod\nclass Memory:\n    def save(self, k, v): pass\n    def load(self, k): pass\n    def delete(self, k): pass\nclass Half:\n    def save(self, k, v): pass\nclass Odd:\n    load = 5\n    save = None\n    @property\n    def delete(self):\n        return lambda k: None",
+    "assert missing_members(Memory, [\"save\", \"load\"]) == [] and missing_members(Memory(), [\"save\", \"load\", \"delete\"]) == []",
+    "assert missing_members(Half, [\"save\", \"load\"]) == [\"load\"] and missing_members(Half(), [\"load\", \"delete\", \"save\"]) == [\"delete\", \"load\"]",
+    "assert missing_members(Half, []) == [] and missing_members(Half, ()) == [] and missing_members(Half, iter([\"save\"])) == []",
+    "assert missing_members(Half, [\"zeta\", \"alpha\", \"zeta\", \"alpha\"]) == [\"alpha\", \"zeta\"]",
+    "assert missing_members(Odd, [\"load\", \"save\"]) == [\"load\", \"save\"] and missing_members(Odd(), [\"load\", \"save\"]) == [\"load\", \"save\"]",
+    "assert missing_members(Odd(), [\"delete\"]) == [] and missing_members(Odd, [\"delete\"]) == [\"delete\"]",
+    "assert missing_members(Half, (\"save\", \"load\")) == [\"load\"] and missing_members(Half, {\"load\", \"save\"}) == [\"load\"]",
+    "assert missing_members(Half, (n for n in [\"load\"])) == [\"load\"] and missing_members(len, [\"__call__\"]) == []",
+    "assert missing_members(None, [\"load\"]) == [\"load\"] and missing_members(5, [\"bit_length\", \"nope\"]) == [\"nope\"]",
+    "for bad in (\"save\", \"\", b\"save\"):\n    assert raises(TypeError, missing_members, Half, bad), bad\nfor bad in ([5], [\"save\", None], [\"save\", (\"load\",)], [b\"x\"]):\n    assert raises(TypeError, missing_members, Half, bad), bad\nfor bad in ([\"\"], [\"  \"], [\"save\", \"\"]):\n    assert raises(ValueError, missing_members, Half, bad), bad",
+    "assert raises(TypeError, missing_members, Half, 5) and raises(TypeError, missing_members, Half, None)",
+    "class Storage(ABC):\n    @abstractmethod\n    def save(self, key, value): ...\n    @abstractmethod\n    def load(self, key): ...\n    def has(self, key):\n        return self.load(key) is not None\nclass Partial(Storage):\n    def save(self, key, value):\n        pass\nclass Full(Partial):\n    def load(self, key):\n        return None\nclass WithProp(ABC):\n    @property\n    @abstractmethod\n    def name(self): ...\n    @abstractmethod\n    def area(self): ...\nclass PropDone(WithProp):\n    @property\n    def name(self):\n        return \"x\"\n    def area(self):\n        return 1\nclass Plain:\n    def go(self): pass",
+    "assert abstract_left(Storage) == [\"load\", \"save\"] and abstract_left(Partial) == [\"load\"] and abstract_left(Full) == []",
+    "assert abstract_left(WithProp) == [\"area\", \"name\"] and abstract_left(PropDone) == []",
+    "assert abstract_left(Plain) == [] and abstract_left(object) == [] and abstract_left(int) == []",
+    "for bad in (Full(), 5, None, \"Storage\", Storage.save):\n    assert raises(TypeError, abstract_left, bad), bad\n    assert raises(TypeError, can_create, bad), bad\ncreated = []\nclass Counting:\n    def __init__(self):\n        created.append(1)\n        raise RuntimeError(\"must not be called\")\nclass CountingAbstract(ABC):\n    def __init__(self):\n        created.append(2)\n    @abstractmethod\n    def go(self): ...",
+    "assert can_create(Full) is True and can_create(Partial) is False and can_create(Storage) is False",
+    "assert can_create(PropDone) is True and can_create(WithProp) is False",
+    "assert can_create(Plain) is True and can_create(object) is True and can_create(Counting) is True and can_create(CountingAbstract) is False",
+    "assert created == []",
+    "assert can_create(Full) is True and abstract_left(Full) == []",
+    "assert raises(TypeError, Storage) and raises(TypeError, Partial) and not raises(TypeError, Full)"
+  ],
+  "hints": [
+    "An abstract class keeps the names it still owes in `cls.__abstractmethods__`; use `getattr(cls, \"__abstractmethods__\", ())`.",
+    "For the shape check, `callable(getattr(candidate, name, None))` is `False` for a missing name and for a plain value.",
+    "Reject a `str` or `bytes` as `required` before you loop, and collect the names in a `set` to drop repeats."
+  ],
+  "solution": "import inspect\n\n\ndef missing_members(candidate, required):\n    if isinstance(required, (str, bytes)):\n        raise TypeError(\"required must be a collection of names, not one string\")\n    names = set()\n    for name in required:\n        if not isinstance(name, str):\n            raise TypeError(\"every name must be a string\")\n        if not name.strip():\n            raise ValueError(\"names must not be blank\")\n        names.add(name)\n    return sorted(name for name in names if not callable(getattr(candidate, name, None)))\n\n\ndef abstract_left(cls):\n    if not inspect.isclass(cls):\n        raise TypeError(\"cls must be a class\")\n    return sorted(getattr(cls, \"__abstractmethods__\", ()))\n\n\ndef can_create(cls):\n    return not abstract_left(cls)\n",
+  "explanation": "Python keeps the contract of an abstract class where you can read it: `ABCMeta` stores the names that are still unimplemented in `cls.__abstractmethods__` (a `frozenset`, empty once every abstract name has an override). Reading that set answers \"could I create this?\" without calling the constructor, and the failure the lesson shows (`TypeError` on `Half()`) happens for exactly the classes where the set is not empty. A plain class has no such attribute, so `getattr(..., ())` gives `[]`.\n\nThe shape check is the Protocol idea written by hand: look up each name with `getattr(candidate, name, None)` and ask only whether it is callable. That is why an attribute holding `5` counts as missing, and why it works for a class and for an instance alike. The input checks matter too: passing the single string `\"save\"` as `required` would otherwise be read letter by letter, so a `str` is rejected up front. Names go through a `set` first, which removes repeats, and the result is sorted so callers get a stable report."
+}

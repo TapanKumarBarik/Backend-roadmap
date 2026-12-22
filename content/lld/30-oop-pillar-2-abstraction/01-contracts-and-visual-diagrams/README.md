@@ -2,6 +2,9 @@
 
 # 30.1 · Contracts, Side-by-Side Code & Visual Diagrams
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 30.1 · 35 minutes** · Prerequisites: [29.4 · Worked Cart, Wallet Mini-Project & Interview Q&A](../../29-oop-pillar-1-encapsulation/04-worked-cart-and-interview-prep/README.md).
+
 > [!sixty]
 > 1. An **abstraction** is a contract: what callers can do, without how.
 > 2. An **ABC** enforces the contract when you try to create an object.
@@ -9,7 +12,21 @@
 > 4. Callers write `store.load(uid)`; they never name `MemoryStorage`.
 > 5. Keep contracts small: a Protocol with one method is easy to satisfy and to fake.
 
----
+## Roadmap
+
+Encapsulation protects the inside of an object; abstraction decides what the outside sees. This lecture explains an abstraction as a contract (what callers can ask for, not how it is done), compares abstract classes, interfaces and Protocols in Python and C#, and gives you two diagrams to draw it.
+
+After this lecture you will be able to:
+
+- explain abstraction as a contract and tell it apart from encapsulation
+- say what an abstract method, an abstract class, an interface and a Protocol are
+- write an ABC and a Protocol in Python and an abstract class or interface in C#
+- explain when "cannot instantiate" is enforced in each language
+- draw the class diagram with `<<interface>>` and `<<abstract>>` and use the flowchart to pick a tool
+
+> [!key] **A contract is smaller and simpler than the thing it hides.** Callers write `store.load(uid)`; they never name `MemoryStorage`.
+
+> [!tip] **Try it:** Open [LLD Studio](/tools/lld-studio/) and draw `Shape`, `Circle` and `Printable` with the right arrows: inheritance solid, realization dashed.
 
 ## A puzzle: a storage that forgot to load
 
@@ -74,23 +91,6 @@ ann unknown
 The half-implemented class cannot be created: `TypeError`, because `load` is still abstract. The function `read_user` asks for something with `load` only (a one-method Protocol), so `MemoryStorage` works and an unknown id falls back to `unknown`. The caller depends on the contract and never on the concrete class.
 
 </details>
-
-## 1. Roadmap: what you will learn
-
-You will go through the chapter in this order. Each step builds on the one before.
-
-1. **Concept.** What abstraction is, and how it differs from encapsulation.
-2. **Explanation.** Levels of abstraction. Abstract method, abstract class, interface, protocol.
-3. **Code.** Abstract classes in Python and C#, the exact errors, template method, abstract properties.
-4. **Design.** How to build a good abstraction. Leaky abstractions. Interface Segregation. Dependency inversion with a fake for tests. When *not* to abstract.
-5. **Visual.** Two diagrams: a class diagram with `<<interface>>` and `<<abstract>>`, and a decision flowchart.
-6. **Practice.** A full worked example, edge cases, anti-patterns, then exercises.
-7. **Project.** Build a pluggable exporter.
-8. **Interview.** A two-minute answer, a cheat sheet, and ten questions with model answers.
-
-By the end you should be able to say, in your own words: *"Abstraction lets callers depend on a contract instead of an implementation, so I can swap, extend and test the implementation without touching the callers."*
-
----
 
 ## 2. The concept
 
@@ -618,14 +618,16 @@ flowchart TD
 
 The last box is important. Not every class needs an interface in front of it.
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Contracts: Read a Contract Without Creating the Object](/practice/code/abs-contract-checker/):** a shape check for a protocol and the abstract names an ABC still owes, with no constructor call.
+- **[Contracts: A Template Method That Cannot Be Overridden](/practice/code/abs-template-job/):** fixed order setup, execute, teardown; teardown always runs; run() is final.
+- **[Contracts: Shapes Behind One Abstract Class](/practice/code/abs-shape-abc/):** an abstract method, an abstract property and a function that accepts any Shape.
+
+More practice on the same ideas:
 
 - **[Abstract Payment Methods](/practice/code/oop-abstract-payment/):** an abstract contract with implementations.
 - **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** a contract plus shared code.
@@ -634,6 +636,49 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 2: contracts and visual diagrams](/practice/quiz/oop-abstraction-contracts/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [30.2 · Designing Abstractions & Dependency Inversion](../02-designing-abstractions-and-dip/README.md)
+> "Abstraction means exposing only the essential operations and hiding how they are done, so callers depend on a contract instead of an implementation and I can swap, extend and test the implementation. In Python I use an ABC when implementations share code or state, and a Protocol for a contract by shape; in C# an interface or an abstract class. An abstract class cannot be created until every abstract method is implemented: Python raises TypeError at runtime, C# refuses to compile. And I keep the contract small, because a one-method contract is easy to satisfy and easy to fake."
+
+## One-page cheat sheet
+
+```text
+Abstraction     = show the essentials (the contract), hide how it is done
+Encapsulation   = protect the inside (private fields + rules)
+Abstract method = name and signature, no body; subclasses must supply one
+Abstract class  = incomplete on purpose; cannot be created; may hold state and code
+Interface       = pure contract (C#: interface; Python: ABC of only abstract methods)
+Protocol        = Python contract by SHAPE: right methods => it matches, no inheritance
+Python          @abstractmethod needs ABC; TypeError when you create the object
+C#              abstract / interface: compile errors CS0144 and CS0534
+Rule            the contract must be smaller than what it hides; keep it to a few methods
+Not always      a plain class with one implementation needs no interface
+```
+
+## Check yourself
+
+> [!check]
+> - I can explain abstraction as a contract and tell it apart from encapsulation
+> - I can say what an abstract method, an abstract class, an interface and a Protocol are
+> - I can write an ABC and a Protocol in Python and an abstract class or interface in C#
+> - I can explain when "cannot instantiate" is enforced in each language
+> - I can draw the class diagram with `<<interface>>` and `<<abstract>>` and use the flowchart to pick a tool
+
+## Go deeper on the site
+
+- [30.2 · Designing Abstractions & Dependency Inversion](../02-designing-abstractions-and-dip/README.md): the next lecture
+- [29.1 · Invariants & Access Control (encapsulation)](../../29-oop-pillar-1-encapsulation/01-invariants-and-access-control/README.md)
+- [Track 30 overview](../README.md)
+
+## Further reading
+
+- [Python docs: `abc` (abstract base classes)](https://docs.python.org/3/library/abc.html)
+- [Python docs: `typing.Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol)
+- [PEP 544: Protocols (structural subtyping)](https://peps.python.org/pep-0544/)
+- [Real Python: Python interfaces and abstract base classes](https://realpython.com/python-interface/)
+- [Microsoft Learn: Abstract and sealed classes](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/abstract-and-sealed-classes-and-class-members)
+- [Microsoft Learn: Interfaces in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
+
+## Next
+
+**[30.2 · Designing Abstractions & Dependency Inversion](../02-designing-abstractions-and-dip/README.md)**: design a good abstraction and invert the dependency.

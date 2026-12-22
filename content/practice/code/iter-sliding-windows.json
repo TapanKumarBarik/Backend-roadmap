@@ -1,0 +1,58 @@
+{
+  "title": "Generators: Lazy Sliding Windows",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/28-python-basics-step-by-step/08-comprehensions-and-iteration/README.md",
+  "description": "Write a generator that yields every run of size neighbouring items from any iterable, pulling from the source only when the next window is asked for.",
+  "related": [
+    {
+      "slug": "python-generators-and-iterators",
+      "why": "Lazy batching, the cousin that cuts a stream into pieces."
+    },
+    {
+      "slug": "fix-exhausted-generator",
+      "why": "What happens when you loop over a generator twice."
+    }
+  ],
+  "statement": "Write `windows(iterable, size)`, a generator of **sliding windows**: every run of `size` neighbouring items, as a tuple, moving one step at a time.\n\n```python\nlist(windows([1, 2, 3, 4], 2))   # [(1, 2), (2, 3), (3, 4)]\nlist(windows(\"abcd\", 3))         # [('a', 'b', 'c'), ('b', 'c', 'd')]\n```\n\nRules:\n\n- `iterable` can be any iterable, including an endless one and a one-shot iterator. Do **not** turn it into a list.\n- It must be **lazy**: asking for the first window pulls exactly `size` items from the source, and each further window pulls exactly one more. Nothing is read before the first `next()`.\n- If the source has fewer than `size` items, there are no windows (an empty generator, not an error). `size == 1` gives one tuple per item.\n- Each window is a new `tuple`; a window you keep must not change when the generator moves on.\n- `size` must be an `int` that is `>= 1` (a `bool` is not allowed), else `ValueError`. The error must be raised **when `windows(...)` is called**, not later at the first `next()`. `iterable` that cannot be iterated raises `TypeError` at the call too.\n\n**Examples**\n\n```python\nw = windows(iter(range(10)), 3)\nnext(w)    # (0, 1, 2)\nnext(w)    # (1, 2, 3)\n```",
+  "starter": "def windows(iterable, size):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Source:\n    \"\"\"An iterator that counts how many items were taken from it.\"\"\"\n    def __init__(self, items):\n        self._it = iter(items)\n        self.taken = 0\n    def __iter__(self):\n        return self\n    def __next__(self):\n        value = next(self._it)\n        self.taken += 1\n        return value",
+    "assert list(windows([1, 2, 3, 4], 2)) == [(1, 2), (2, 3), (3, 4)]",
+    "assert list(windows(\"abcd\", 3)) == [(\"a\", \"b\", \"c\"), (\"b\", \"c\", \"d\")]",
+    "assert list(windows([1, 2, 3], 3)) == [(1, 2, 3)]",
+    "assert list(windows([1, 2, 3], 4)) == [] and list(windows([], 2)) == []",
+    "assert list(windows([5, 6, 7], 1)) == [(5,), (6,), (7,)]",
+    "assert list(windows(range(5), 2)) == [(0, 1), (1, 2), (2, 3), (3, 4)]",
+    "assert list(windows({\"a\": 1, \"b\": 2, \"c\": 3}, 2)) == [(\"a\", \"b\"), (\"b\", \"c\")]",
+    "assert all(type(w) is tuple for w in windows(range(4), 2))",
+    "src = Source(range(10))\nw = windows(src, 3)",
+    "assert src.taken == 0",
+    "assert next(w) == (0, 1, 2) and src.taken == 3",
+    "assert next(w) == (1, 2, 3) and src.taken == 4",
+    "assert next(w) == (2, 3, 4) and src.taken == 5",
+    "one = Source(range(5))\nw1 = windows(one, 1)",
+    "assert next(w1) == (0,) and one.taken == 1",
+    "assert next(w1) == (1,) and one.taken == 2",
+    "short = Source([1, 2])\nws = windows(short, 3)",
+    "assert short.taken == 0",
+    "assert list(ws) == [] and short.taken == 2",
+    "import itertools\nendless = windows(itertools.count(), 3)",
+    "assert next(endless) == (0, 1, 2) and next(endless) == (1, 2, 3)",
+    "kept = []\nfor item in windows([1, 2, 3, 4], 2):\n    kept.append(item)",
+    "assert kept == [(1, 2), (2, 3), (3, 4)]",
+    "g = windows([1, 2, 3], 2)",
+    "assert list(g) == [(1, 2), (2, 3)] and list(g) == []",
+    "assert sum(sum(w) for w in windows([1, 2, 3, 4, 5], 3)) == 6 + 9 + 12",
+    "for bad in (0, -1, 2.0, \"2\", None, True):\n    assert raises(ValueError, windows, [1, 2, 3], bad), bad",
+    "assert raises(TypeError, windows, 5, 2) and raises(TypeError, windows, None, 2)",
+    "assert raises(ValueError, windows, 5, 0)"
+  ],
+  "hints": [
+    "A `collections.deque(maxlen=size)` drops its oldest item when a new one arrives.",
+    "Validate in a normal function and return a second, inner generator, so the error appears at the call.",
+    "Yield only when the deque is full, and yield `tuple(window)` so the caller gets a copy."
+  ],
+  "solution": "from collections import deque\n\n\ndef windows(iterable, size):\n    if type(size) is not int or size < 1:\n        raise ValueError(\"size must be a whole number, 1 or more\")\n    source = iter(iterable)\n    return _slide(source, size)\n\n\ndef _slide(source, size):\n    window = deque(maxlen=size)\n    for item in source:\n        window.append(item)\n        if len(window) == size:\n            yield tuple(window)\n",
+  "explanation": "A generator function does not run until the first `next()`, so the checks cannot live inside it: `windows` is an ordinary function that validates, calls `iter(iterable)` (which raises `TypeError` for a number) and then returns the inner generator. This is the usual \"validate now, work later\" shape.\n\nLaziness comes from the `for item in source` loop inside the generator: each pass pulls one item, and the generator pauses at `yield`. A `deque(maxlen=size)` forgets the oldest item by itself, so the first window costs `size` pulls and each later one costs one. Yielding `tuple(window)` makes a fresh object, so a kept window never changes. The `Source` class in the tests counts the pulls, which is how you can tell a lazy generator from one that quietly built a list first."
+}

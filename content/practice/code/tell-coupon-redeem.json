@@ -1,0 +1,62 @@
+{
+  "title": "Tell, Don't Ask: A Coupon That Decides for Itself",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/03-tell-dont-ask-and-hiding-representation/README.md",
+  "description": "Callers say \"redeem this price today\"; the coupon checks expiry, remaining uses and minimum spend, and counts a use only when it succeeded.",
+  "related": [
+    {
+      "slug": "wallet-tell-dont-ask",
+      "why": "The same idea with a balance."
+    },
+    {
+      "slug": "rich-order-lifecycle",
+      "why": "An order that owns its own rules."
+    }
+  ],
+  "statement": "Write the class `Coupon`. A caller should **tell** it to redeem a price, not ask for its fields and decide outside.\n\n- `Coupon(code, percent_off, max_uses, expires_day, min_spend_cents=0)`:\n  - `code` is a non-blank `str`, stored `strip()`-ed and upper-case;\n  - `percent_off` is an `int` from `1` to `100`; `max_uses` an `int` `>= 1`; `expires_day` an `int` `>= 0` (the **last** day it works); `min_spend_cents` an `int` `>= 0`;\n  - none of the numbers may be a `bool`. Anything else raises `ValueError`.\n- `redeem(price_cents, today)`: `price_cents` is an `int` `>= 1` and `today` an `int` `>= 0` (else `ValueError`). The coupon applies **its own rules**, in this order, and raises `ValueError` with exactly this message when one fails:\n  1. `today > expires_day`: `\"expired\"`\n  2. no uses left: `\"used up\"`\n  3. `price_cents < min_spend_cents`: `\"below minimum spend\"`\n- When all pass, it counts one use and returns the new price in cents: `price_cents - price_cents * percent_off // 100` (the discount is rounded **down**). A failed `redeem` does not count a use.\n- `uses_left` is a read-only property; assigning to it raises `AttributeError`.\n- `repr(c)` is `Coupon('SAVE10', 10% off, 2 uses left)`; with one use left it is `1 use left`.\n\n**Examples**\n\n```python\nc = Coupon(\"save10\", 10, 2, expires_day=30)\nc.redeem(999, today=5)       # 900   (the discount 99.9 is rounded down to 99)\nc.uses_left                  # 1\n```",
+  "starter": "class Coupon:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef message(call, *args):\n    try:\n        call(*args)\n    except ValueError as error:\n        return str(error)\n    return None\nc = Coupon(\"save10\", 10, 2, expires_day=30)",
+    "assert c.uses_left == 2",
+    "assert c.redeem(999, 5) == 900 and c.uses_left == 1",
+    "assert c.redeem(1000, 30) == 900 and c.uses_left == 0",
+    "assert message(c.redeem, 1000, 5) == \"used up\" and c.uses_left == 0",
+    "d = Coupon(\"half\", 50, 5, 10)",
+    "assert d.redeem(101, 0) == 101 - 50 and d.redeem(1, 0) == 1 and d.redeem(3, 10) == 2",
+    "assert Coupon(\"all\", 100, 1, 0).redeem(500, 0) == 0",
+    "assert Coupon(\"one\", 1, 1, 0).redeem(99, 0) == 99 and Coupon(\"one\", 1, 1, 0).redeem(100, 0) == 99",
+    "e = Coupon(\"late\", 10, 3, 10)",
+    "assert message(e.redeem, 100, 11) == \"expired\" and e.uses_left == 3",
+    "assert e.redeem(100, 10) == 90 and e.uses_left == 2",
+    "assert message(e.redeem, 100, 11) == \"expired\"",
+    "f = Coupon(\"min\", 20, 3, 10, min_spend_cents=500)",
+    "assert message(f.redeem, 499, 0) == \"below minimum spend\" and f.uses_left == 3",
+    "assert f.redeem(500, 0) == 400 and f.uses_left == 2",
+    "g = Coupon(\"both\", 10, 1, 5, 100)\ng.redeem(100, 0)",
+    "assert message(g.redeem, 50, 0) == \"used up\"",
+    "assert message(g.redeem, 50, 9) == \"expired\"",
+    "h = Coupon(\"x\", 10, 1, 5, 100)",
+    "assert message(h.redeem, 50, 9) == \"expired\"",
+    "assert message(Coupon(\"y\", 10, 1, 5, 100).redeem, 50, 0) == \"below minimum spend\"",
+    "assert raises(AttributeError, setattr, c, \"uses_left\", 99) and c.uses_left == 0",
+    "assert repr(Coupon(\"save10\", 10, 2, 30)) == \"Coupon('SAVE10', 10% off, 2 uses left)\"",
+    "assert repr(Coupon(\" a \", 5, 1, 0)) == \"Coupon('A', 5% off, 1 use left)\"",
+    "k = Coupon(\"k\", 10, 3, 9)\nk.redeem(100, 0)",
+    "assert repr(k) == \"Coupon('K', 10% off, 2 uses left)\"",
+    "l1, l2 = Coupon(\"a\", 10, 2, 9), Coupon(\"a\", 10, 2, 9)\nl1.redeem(100, 0)",
+    "assert l2.uses_left == 2",
+    "for bad in ((\"\", 10, 1, 1), (\"  \", 10, 1, 1), (5, 10, 1, 1), (None, 10, 1, 1), (\"a\", 0, 1, 1), (\"a\", 101, 1, 1), (\"a\", 10.5, 1, 1), (\"a\", True, 1, 1),\n            (\"a\", 10, 0, 1), (\"a\", 10, True, 1), (\"a\", 10, 1.0, 1), (\"a\", 10, 1, -1), (\"a\", 10, 1, True), (\"a\", 10, 1, \"5\"), (\"a\", \"10\", 1, 1)):\n    assert raises(ValueError, Coupon, *bad), bad",
+    "assert raises(ValueError, Coupon, \"a\", 10, 1, 1, -1) and raises(ValueError, Coupon, \"a\", 10, 1, 1, True) and raises(ValueError, Coupon, \"a\", 10, 1, 1, 1.5)",
+    "assert Coupon(\"a\", 1, 1, 0).uses_left == 1 and Coupon(\"a\", 100, 1, 0).uses_left == 1 and Coupon(\"a\", 10, 1, 0, 0).uses_left == 1",
+    "m = Coupon(\"m\", 10, 5, 9)\nfor bad in ((0, 1), (-5, 1), (1.5, 1), (\"9\", 1), (None, 1), (True, 1), (100, -1), (100, 1.5), (100, \"1\"), (100, None), (100, True)):\n    assert raises(ValueError, m.redeem, *bad), bad",
+    "assert m.uses_left == 5"
+  ],
+  "hints": [
+    "Validate the constructor arguments first, then keep them in private attributes; expose only `uses_left`.",
+    "In `redeem`, run the checks in the order given and change `_uses_left` only after all of them passed.",
+    "Use integer arithmetic: `price - price * percent // 100` rounds the discount down."
+  ],
+  "solution": "def _whole(value, minimum):\n    return type(value) is int and value >= minimum\n\n\nclass Coupon:\n    def __init__(self, code, percent_off, max_uses, expires_day, min_spend_cents=0):\n        if not isinstance(code, str) or not code.strip():\n            raise ValueError(\"code must be a non-blank string\")\n        if not _whole(percent_off, 1) or percent_off > 100:\n            raise ValueError(\"percent_off must be from 1 to 100\")\n        if not _whole(max_uses, 1):\n            raise ValueError(\"max_uses must be 1 or more\")\n        if not _whole(expires_day, 0):\n            raise ValueError(\"expires_day must be 0 or more\")\n        if not _whole(min_spend_cents, 0):\n            raise ValueError(\"min_spend_cents must be 0 or more\")\n        self._code = code.strip().upper()\n        self._percent = percent_off\n        self._uses_left = max_uses\n        self._expires_day = expires_day\n        self._min_spend = min_spend_cents\n\n    @property\n    def uses_left(self):\n        return self._uses_left\n\n    def redeem(self, price_cents, today):\n        if not _whole(price_cents, 1) or not _whole(today, 0):\n            raise ValueError(\"price_cents must be 1 or more and today 0 or more\")\n        if today > self._expires_day:\n            raise ValueError(\"expired\")\n        if self._uses_left == 0:\n            raise ValueError(\"used up\")\n        if price_cents < self._min_spend:\n            raise ValueError(\"below minimum spend\")\n        self._uses_left -= 1\n        return price_cents - price_cents * self._percent // 100\n\n    def __repr__(self):\n        uses = \"1 use left\" if self._uses_left == 1 else f\"{self._uses_left} uses left\"\n        return f\"Coupon({self._code!r}, {self._percent}% off, {uses})\"\n",
+  "explanation": "The caller's whole job is `coupon.redeem(price, today)`. It never reads `expires_day` or the use count, because those would be the \"ask\" half: a caller that checks `if today <= c.expires_day and c.uses > 0` has copied the coupon's rules, and the copies drift apart. Here all three rules live in one method, in a fixed order, so the tests can state which message wins when two rules fail (`expired` before `used up` before `below minimum spend`).\n\nTwo details make the tell-style safe. The use is counted only **after** every check passed, so a refused redeem costs nothing. And the integer arithmetic `price - price * percent // 100` rounds the discount down, so the shop never gives away a fraction of a cent (for 999 cents at 10% the discount is 99, not 99.9). The state is private and `uses_left` is read-only: the outside can see how many uses remain, but only `redeem` can spend one."
+}

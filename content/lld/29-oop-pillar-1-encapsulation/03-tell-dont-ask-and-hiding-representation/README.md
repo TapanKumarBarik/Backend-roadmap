@@ -2,6 +2,9 @@
 
 # 29.3 · Tell, Don't Ask & Hiding Representation
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 29.3 · 30 minutes** · Prerequisites: [29.2 · Properties, Defensive Copies & Immutability](../02-properties-defensive-copies-immutability/README.md).
+
 > [!sixty]
 > 1. **Ask**: the caller reads fields and decides. **Tell**: the caller says what it wants and the object decides.
 > 2. Rules scattered across callers get copied wrong; rules inside the object exist once.
@@ -9,7 +12,21 @@
 > 4. The **Law of Demeter**: talk to your direct collaborators, not to their internals.
 > 5. Expose behaviour (`pay`) and read-only facts (`balance`), not raw setters.
 
----
+## Roadmap
+
+A class can have private fields and still be broken by its callers, if they read the fields and make the decisions. This lecture moves rules into the object (tell, do not ask), keeps callers from reaching through objects (the Law of Demeter), explains why getters and setters on every field are not encapsulation, and shows how hiding the representation lets you change storage later.
+
+After this lecture you will be able to:
+
+- rewrite "ask then decide" code as one call that tells the object what you want
+- explain the Law of Demeter and fix a train wreck like `order.customer.address.city`
+- tell a real behaviour method from a getter and setter pair
+- tell a class attribute from an instance attribute and spot the shared list
+- hide how data is stored so it can change without touching callers
+
+> [!key] **Callers say what they want; the object decides.** Expose behaviour and read-only facts, not raw setters, and keep the storage a secret.
+
+> [!tip] **Try it:** Find an `if obj.field ... : obj.field = ...` in your own code and turn it into one method on the object.
 
 ## A puzzle: a wallet that anyone could set to minus five
 
@@ -361,14 +378,16 @@ flowchart TD
   Log --> Done["invariants hold again"]
 ```
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Tell, Don't Ask: A Coupon That Decides for Itself](/practice/code/tell-coupon-redeem/):** one `redeem` call; expiry, uses and minimum spend live inside.
+- **[Law of Demeter: An Order That Talks Only to Its Friend](/practice/code/demeter-ship-label/):** three classes in a chain, each calling exactly one method of the next.
+- **[Hiding Representation: A Wallet Whose Storage Can Change](/practice/code/hide-wallet-cents/):** money strings outside, integer cents inside, no float anywhere.
+
+More practice on the same ideas:
 
 - **[Wallet: Tell, Don't Ask](/practice/code/wallet-tell-dont-ask/):** move the rule into the wallet.
 - **[Anemic to Rich: An Order That Owns Its Rules](/practice/code/rich-order-lifecycle/):** give an order its own behaviour.
@@ -377,6 +396,48 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 1: tell, don't ask and hiding representation](/practice/quiz/oop-encapsulation-tell-dont-ask/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [29.4 · Worked Cart, Wallet Mini-Project & Interview Q&A](../04-worked-cart-and-interview-prep/README.md)
+> "Tell, don't ask: instead of reading a balance and deciding outside, I call `withdraw(50)` and the object decides, so the rule exists once and cannot be skipped. The Law of Demeter says to talk to your direct friends, so `order.shipping_city()` instead of `order.customer.address.city`. A getter and a setter on every field is a public field in a costume; I prefer named actions. And I hide the representation: callers see a balance string and `add`, while inside I store integer cents, so I can change the storage later without touching any caller."
+
+## One-page cheat sheet
+
+```text
+Ask      if acct.balance >= 50: acct.balance -= 50     (rule escaped into the caller)
+Tell     acct.withdraw(50)                              (rule lives with the data)
+Demeter  talk to self, your fields, your parameters, what you create
+         order.customer.address.city  ->  order.shipping_city()
+Setters  get_x/set_x on every field = a public field in a costume (anemic model)
+         prefer named actions: ship(), cancel(), withdraw()
+Shared   class-level [] is ONE list for every object; make per-object state in __init__
+Hide     store integer cents, show "12.75"; change storage, not callers
+Fluent chains on immutable values (text.strip().lower()) are fine
+```
+
+## Check yourself
+
+> [!check]
+> - I can rewrite "ask then decide" code as one call that tells the object what you want
+> - I can explain the Law of Demeter and fix a train wreck like `order.customer.address.city`
+> - I can tell a real behaviour method from a getter and setter pair
+> - I can tell a class attribute from an instance attribute and spot the shared list
+> - I can hide how data is stored so it can change without touching callers
+
+## Go deeper on the site
+
+- [29.2 · Properties, Defensive Copies & Immutability](../02-properties-defensive-copies-immutability/README.md): the previous lecture
+- [29.4 · Worked Cart, Wallet Mini-Project & Interview Q&A](../04-worked-cart-and-interview-prep/README.md): the next lecture
+- [Track 29 overview](../README.md)
+
+## Further reading
+
+- [Martin Fowler: TellDontAsk](https://martinfowler.com/bliki/TellDontAsk.html)
+- [Martin Fowler: AnemicDomainModel](https://martinfowler.com/bliki/AnemicDomainModel.html)
+- [Python tutorial: Class and instance variables](https://docs.python.org/3/tutorial/classes.html#class-and-instance-variables)
+- [Python docs: `decimal`](https://docs.python.org/3/library/decimal.html)
+- [Python FAQ: Why are floating-point calculations so inaccurate?](https://docs.python.org/3/faq/design.html#why-are-floating-point-calculations-so-inaccurate)
+- [Microsoft Learn: Static members in C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/static-classes-and-static-class-members)
+
+## Next
+
+**[29.4 · Worked Cart, Wallet Mini-Project & Interview Q&A](../04-worked-cart-and-interview-prep/README.md)**: a full shopping cart, a wallet that cannot be corrupted, and the interview answers.

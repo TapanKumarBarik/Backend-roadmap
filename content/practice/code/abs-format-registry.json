@@ -1,0 +1,64 @@
+{
+  "title": "Mini-Project: A Format Registry, Add a Format Without Editing the Caller",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/04-practice-mini-project-and-interview/README.md",
+  "description": "A registry maps format names to classes. Registering is one decorator; the code that exports never changes, and an unknown name gets a clear error listing the known ones.",
+  "related": [
+    {
+      "slug": "sender-registry",
+      "why": "Register senders by name."
+    },
+    {
+      "slug": "python-solid-strategy-registry",
+      "why": "Extend behaviour by registering, not editing."
+    }
+  ],
+  "statement": "Write the class `FormatRegistry`. It maps format names to **classes** that have an `export(records)` method.\n\n- `register(name)` returns a **class decorator**. The name is normalised with `strip()` and `lower()` and must then match letters, digits and `_`, starting with a letter (else `ValueError`; a non-`str` is a `TypeError`). The decorated object must be a class with a callable `export` attribute (else `TypeError`). A name that is already registered raises `ValueError` and the first registration **stays**. The decorator returns the class unchanged, so it can still be used directly.\n- `names()` returns the registered names as a sorted list.\n- `create(name, *args, **kwargs)` looks the name up (normalised the same way; a non-`str` is a `TypeError`) and returns `cls(*args, **kwargs)`. An unknown name raises `ValueError(\"unknown format 'xml'; known: csv, json\")`, with the **sorted** known names joined by `, ` (`known: none` when the registry is empty; the name in quotes is the name as given, shown with `!r`).\n- `export(records, fmt)` is `self.create(fmt).export(records)`.\n- `unregister(name)` removes a name (same error as `create` for an unknown one) and returns `None`.\n- `name in registry` (normalised) and `len(registry)` work.\n- Every registry is independent: registering in one does not affect another.\n\n**Examples**\n\n```python\nregistry = FormatRegistry()\n\n@registry.register(\"csv\")\nclass Csv:\n    def export(self, records): ...\n\nregistry.names()        # ['csv']\n```",
+  "starter": "class FormatRegistry:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef message(call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except ValueError as error:\n        return str(error)\n    return None\nreg = FormatRegistry()",
+    "assert reg.names() == [] and len(reg) == 0 and \"csv\" not in reg",
+    "assert message(reg.create, \"csv\") == \"unknown format 'csv'; known: none\"",
+    "@reg.register(\"csv\")\nclass Csv:\n    def export(self, records):\n        return \",\".join(str(r) for r in records)\n@reg.register(\" JSON \")\nclass Json:\n    def __init__(self, indent=0, *, tag=\"j\"):\n        self.indent = indent\n        self.tag = tag\n    def export(self, records):\n        return self.tag + str(len(records))",
+    "assert Csv().export([1, 2]) == \"1,2\" and isinstance(Csv(), Csv)",
+    "assert reg.names() == [\"csv\", \"json\"] and len(reg) == 2",
+    "assert \"csv\" in reg and \"CSV\" in reg and \"  Json \" in reg and \"xml\" not in reg",
+    "c = reg.create(\"csv\")",
+    "assert type(c) is Csv and c is not reg.create(\"csv\")",
+    "j = reg.create(\" JSON\", 4, tag=\"t\")",
+    "assert type(j) is Json and j.indent == 4 and j.tag == \"t\"",
+    "assert reg.export([1, 2, 3], \"csv\") == \"1,2,3\" and reg.export([1, 2, 3], \"Json\") == \"j3\"",
+    "assert message(reg.create, \"xml\") == \"unknown format 'xml'; known: csv, json\"",
+    "assert message(reg.create, \" XML \") == \"unknown format ' XML '; known: csv, json\"",
+    "assert message(reg.export, [1], \"yaml\") == \"unknown format 'yaml'; known: csv, json\"",
+    "@reg.register(\"aaa\")\nclass First:\n    def export(self, records):\n        return \"first\"\n@reg.register(\"zzz\")\nclass Last:\n    def export(self, records):\n        return \"last\"",
+    "assert reg.names() == [\"aaa\", \"csv\", \"json\", \"zzz\"]",
+    "assert message(reg.create, \"q\") == \"unknown format 'q'; known: aaa, csv, json, zzz\"",
+    "class Other:\n    def export(self, records):\n        return \"other\"\ndef duplicate():\n    reg.register(\"CSV\")(Other)",
+    "assert raises(ValueError, duplicate) and message(duplicate) is not None",
+    "assert type(reg.create(\"csv\")) is Csv and reg.names() == [\"aaa\", \"csv\", \"json\", \"zzz\"]",
+    "assert reg.unregister(\"zzz\") is None and reg.names() == [\"aaa\", \"csv\", \"json\"] and \"zzz\" not in reg and len(reg) == 3",
+    "assert message(reg.unregister, \"zzz\") == \"unknown format 'zzz'; known: aaa, csv, json\"",
+    "reg.register(\"zzz\")(Other)",
+    "assert reg.export([], \"zzz\") == \"other\" and reg.names()[-1] == \"zzz\"",
+    "for bad in (\"\", \"  \", \"1abc\", \"a-b\", \"a b\", \"a.b\", \"_x\", \"caf\\u00e9\", \"x/y\"):\n    assert raises(ValueError, reg.register, bad), bad\nfor bad in (5, None, b\"csv\", [\"csv\"]):\n    assert raises(TypeError, reg.register, bad), bad\n    assert raises(TypeError, reg.create, bad), bad\n    assert raises(TypeError, reg.unregister, bad), bad",
+    "assert reg.register(\"ok_1\") is not None",
+    "class NoExport:\n    pass\nclass BadExport:\n    export = 5\ndef lone():\n    pass\nfor bad in (NoExport, BadExport, 5, None, lone, \"Csv\", Csv(), Csv.export):\n    assert raises(TypeError, reg.register(\"fresh\"), bad), bad",
+    "assert \"fresh\" not in reg",
+    "assert reg.register(\"fresh\")(Csv) is Csv and \"fresh\" in reg",
+    "other = FormatRegistry()",
+    "assert other.names() == [] and \"csv\" not in other and len(other) == 0",
+    "other.register(\"csv\")(Other)",
+    "assert type(other.create(\"csv\")) is Other and type(reg.create(\"csv\")) is Csv",
+    "assert message(other.create, \"json\") == \"unknown format 'json'; known: csv\"",
+    "assert raises(ValueError, reg.create, \"\")"
+  ],
+  "hints": [
+    "Normalise a name with `strip().lower()` in one helper, and validate it against `[a-z][a-z0-9_]*` with `re.fullmatch`.",
+    "Make `register(name)` return the decorator; the decorator checks the class, refuses duplicates, stores it and returns it unchanged.",
+    "Keep one `_lookup` that raises the \"unknown format ...; known: ...\" error and use it from `create` and `unregister`."
+  ],
+  "solution": "import re\n\n_NAME = re.compile(r\"[a-z][a-z0-9_]*\")\n\n\ndef _normal(name):\n    if not isinstance(name, str):\n        raise TypeError(\"a format name must be a string\")\n    return name.strip().lower()\n\n\nclass FormatRegistry:\n    def __init__(self):\n        self._classes = {}\n\n    def register(self, name):\n        key = _normal(name)\n        if _NAME.fullmatch(key) is None:\n            raise ValueError(\"a format name needs letters, digits and _, starting with a letter\")\n\n        def decorator(cls):\n            if not isinstance(cls, type) or not callable(getattr(cls, \"export\", None)):\n                raise TypeError(\"only classes with an export method can be registered\")\n            if key in self._classes:\n                raise ValueError(f\"format {key!r} is already registered\")\n            self._classes[key] = cls\n            return cls\n\n        return decorator\n\n    def names(self):\n        return sorted(self._classes)\n\n    def _lookup(self, name):\n        key = _normal(name)\n        if key not in self._classes:\n            known = \", \".join(self.names()) or \"none\"\n            raise ValueError(f\"unknown format {name!r}; known: {known}\")\n        return key\n\n    def create(self, name, *args, **kwargs):\n        return self._classes[self._lookup(name)](*args, **kwargs)\n\n    def export(self, records, fmt):\n        return self.create(fmt).export(records)\n\n    def unregister(self, name):\n        del self._classes[self._lookup(name)]\n\n    def __contains__(self, name):\n        return _normal(name) in self._classes\n\n    def __len__(self):\n        return len(self._classes)\n",
+  "explanation": "The registry is how the lesson's rule \"adding a format touches one new class\" is made literal: a new format is a class plus one `@registry.register(\"name\")` line, and `export(records, fmt)` never changes, because it knows only names and the `export` contract. That is the open-closed idea in a few lines, and it is the same shape as the lesson's `EXPORTERS` dictionary in the puzzle, now with the checks a real one needs. The registry is an **object**, not a module-level dict, so each test (and each application) gets its own, and two registries cannot interfere.\n\nThe checks protect the contract. The decorator verifies, at registration time, that the thing is a class with a callable `export`, so a mistake fails when the module loads, not when a user asks for the format. A duplicate name raises and leaves the first class in place, because silently replacing a format would change behaviour for code that was already using it. Names are normalised once (`strip().lower()`), so `\" JSON \"` and `\"json\"` are the same format, but the error message shows the name **as the caller wrote it** (`!r`). The sorted list of known names in the message turns \"unknown format\" into something the caller can act on, the \"clear error, not `None`\" point from the lesson."
+}

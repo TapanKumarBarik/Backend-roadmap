@@ -1,0 +1,65 @@
+{
+  "title": "Classes: A Playlist That Never Shares Its List",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/28-python-basics-step-by-step/11-your-first-classes-and-objects/README.md",
+  "description": "Two names for one object, a default list that every call shares, and a list passed in by the caller: write a class that never lets two playlists change each other.",
+  "related": [
+    {
+      "slug": "objects-separate-carts",
+      "why": "The same shared-state trap in a shopping cart."
+    },
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "Why a mutable class attribute is shared."
+    }
+  ],
+  "statement": "Write the class `Playlist`.\n\n- `Playlist(songs=None)`: `songs` is an optional iterable of non-blank `str` titles. Each title is stored after `strip()`. A playlist built **without** `songs` is empty, and two such playlists must **not** share a list. The playlist must keep **its own copy** of what it was given: changing the caller's list afterwards must not change the playlist. A non-iterable raises `TypeError`; a title that is not a non-blank `str` raises `ValueError`.\n- `songs` is a read-only attribute: it returns a **new `list`** every time, so editing the result never changes the playlist.\n- `add(title)`: appends one title (same rules; raises `ValueError`) and returns `None`. A title already in the playlist is **ignored** (compare after strip, case-sensitive); it is not added twice.\n- `copy()` returns a new, independent `Playlist` with the same songs in the same order.\n- `merged(other)` returns a **new** playlist: the songs of `self`, then the songs of `other` that are not already there. Neither original changes. A non-`Playlist` raises `TypeError`.\n- `len(p)` is the number of songs; `\"Blue\" in p` is a membership test; `p == q` is `True` when both are playlists with the same songs in the same order; `repr(p)` is `Playlist(['A', 'B'])`.\n\n**Examples**\n\n```python\na = Playlist([\"Blue\"])\nb = a.copy()\nb.add(\"Red\")\na.songs, b.songs     # (['Blue'], ['Blue', 'Red'])\n```",
+  "starter": "class Playlist:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\na = Playlist([\"Blue\"])\nb = a.copy()\nb.add(\"Red\")",
+    "assert a.songs == [\"Blue\"] and b.songs == [\"Blue\", \"Red\"]",
+    "e1, e2 = Playlist(), Playlist()\ne1.add(\"X\")",
+    "assert e1.songs == [\"X\"] and e2.songs == [] and len(e2) == 0",
+    "assert Playlist().songs == [] and Playlist([]).songs == []",
+    "mine = [\"A\", \"B\"]\np = Playlist(mine)\nmine.append(\"C\")\nmine[0] = \"Z\"",
+    "assert p.songs == [\"A\", \"B\"]",
+    "p.add(\"D\")",
+    "assert mine == [\"Z\", \"B\", \"C\"]",
+    "got = p.songs\ngot.append(\"HACK\")\ngot.clear()",
+    "assert p.songs == [\"A\", \"B\", \"D\"] and len(p) == 3",
+    "assert p.songs is not p.songs and type(p.songs) is list",
+    "assert Playlist((\"A\", \"B\")).songs == [\"A\", \"B\"] and Playlist(iter([\"A\", \"B\"])).songs == [\"A\", \"B\"]",
+    "assert Playlist([\"  A \", \"B\"]).songs == [\"A\", \"B\"]",
+    "q = Playlist([\"A\"])",
+    "assert q.add(\"B\") is None and q.songs == [\"A\", \"B\"]",
+    "q.add(\"A\")\nq.add(\" B \")",
+    "assert q.songs == [\"A\", \"B\"]",
+    "q.add(\"a\")",
+    "assert q.songs == [\"A\", \"B\", \"a\"]",
+    "x, y = Playlist([\"A\", \"B\"]), Playlist([\"B\", \"C\", \"D\"])\nm = x.merged(y)",
+    "assert m.songs == [\"A\", \"B\", \"C\", \"D\"] and x.songs == [\"A\", \"B\"] and y.songs == [\"B\", \"C\", \"D\"]",
+    "assert m is not x and m is not y",
+    "m.add(\"E\")",
+    "assert x.songs == [\"A\", \"B\"] and y.songs == [\"B\", \"C\", \"D\"]",
+    "assert Playlist().merged(Playlist()).songs == [] and Playlist([\"A\"]).merged(Playlist()).songs == [\"A\"] and Playlist().merged(Playlist([\"A\"])).songs == [\"A\"]",
+    "assert Playlist([\"A\", \"A2\"]).merged(Playlist([\"A2\", \"A\"])).songs == [\"A\", \"A2\"]",
+    "c = x.copy()",
+    "assert c == x and c is not x and c.songs == x.songs",
+    "c.add(\"Q\")",
+    "assert c != x and x.songs == [\"A\", \"B\"]",
+    "assert Playlist([\"A\", \"B\"]) == Playlist([\"A\", \"B\"]) and Playlist([\"A\", \"B\"]) != Playlist([\"B\", \"A\"])",
+    "assert Playlist() == Playlist() and Playlist([\"A\"]) != [\"A\"] and not (Playlist([\"A\"]) == \"A\")",
+    "assert \"A\" in x and \"Z\" not in x and len(x) == 2 and len(Playlist()) == 0",
+    "assert repr(Playlist([\"A\", \"B\"])) == \"Playlist(['A', 'B'])\" and repr(Playlist()) == \"Playlist([])\"",
+    "for bad in (5, 3.5, True):\n    assert raises(TypeError, Playlist, bad), bad\nfor bad in ([\"\"], [\"  \"], [5], [\"A\", None], [[\"A\"]]):\n    assert raises(ValueError, Playlist, bad), bad\nfor bad in (\"\", \"  \", 5, None):\n    assert raises(ValueError, Playlist().add, bad), bad\nfor bad in ([\"A\"], \"A\", None, 5):\n    assert raises(TypeError, x.merged, bad), bad",
+    "assert raises(AttributeError, setattr, x, \"songs\", [])"
+  ],
+  "hints": [
+    "Use `songs=None` as the default and make the list inside `__init__`; never write `songs=[]` in the signature.",
+    "Loop over the argument and build your own list; do not keep the caller's list.",
+    "Return `list(self._songs)` from the property, and build `copy()` and `merged()` as new `Playlist` objects."
+  ],
+  "solution": "class Playlist:\n    def __init__(self, songs=None):\n        self._songs = []\n        if songs is not None:\n            for title in songs:\n                self._add(title)\n\n    def _add(self, title):\n        if not isinstance(title, str) or not title.strip():\n            raise ValueError(\"a title must be a non-blank string\")\n        title = title.strip()\n        if title not in self._songs:\n            self._songs.append(title)\n\n    @property\n    def songs(self):\n        return list(self._songs)\n\n    def add(self, title):\n        self._add(title)\n\n    def copy(self):\n        return Playlist(self._songs)\n\n    def merged(self, other):\n        if not isinstance(other, Playlist):\n            raise TypeError(\"can only merge with a Playlist\")\n        return Playlist(self._songs + other._songs)\n\n    def __len__(self):\n        return len(self._songs)\n\n    def __contains__(self, title):\n        return title in self._songs\n\n    def __eq__(self, other):\n        if not isinstance(other, Playlist):\n            return NotImplemented\n        return self._songs == other._songs\n\n    __hash__ = None\n\n    def __repr__(self):\n        return f\"Playlist({self._songs!r})\"\n",
+  "explanation": "Every sharing bug in the lesson is one of three mistakes, and this class avoids each. A default of `songs=[]` in the signature would be created **once** and shared by every playlist, so the default here is `None` and the list is created inside `__init__`. Storing the caller's list (`self._songs = songs`) would give two names to one object, so the constructor loops over the argument and builds its own list. Returning `self._songs` from a getter would let the caller edit the inside, so `songs` returns `list(self._songs)`.\n\n`copy()` and `merged()` both build a new `Playlist` from a list, which copies it. Routing the constructor and `add` through one private `_add` keeps the strip, the type check and the duplicate rule in a single place, so `merged` gets them for free (and drops duplicates the same way). `__eq__` returns `NotImplemented` for a non-playlist, so `Playlist([\"A\"]) == [\"A\"]` is `False`; setting `__hash__ = None` says clearly that a changing object is not a dict key."
+}

@@ -1,0 +1,69 @@
+{
+  "title": "Dependency Inversion: A Reminder Service Tested With Fakes",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/30-oop-pillar-2-abstraction/02-designing-abstractions-and-dip/README.md",
+  "description": "A service that never reads the real time and never names a vendor: it receives a clock and a channel, sends what is due, keeps what failed, and gives up after three tries.",
+  "related": [
+    {
+      "slug": "python-solid-dip-notification-port",
+      "why": "The smaller version: one injected notifier."
+    },
+    {
+      "slug": "lld-testable-report-mailer",
+      "why": "Another service made testable by injection."
+    }
+  ],
+  "statement": "Write `ReminderService(clock, channel)`. It depends only on two **contracts**, which you receive from outside:\n\n- a **clock**: any object with a method `now()` that returns the current time as an `int` (for example minutes);\n- a **channel**: any object with a method `send(to, text)`.\n\nThe constructor raises `TypeError` if either object does not have its callable method. The service must **not** import or use the real time, `print`, or any vendor class.\n\nBehaviour:\n\n- `schedule(user, text, at)`: `user` and `text` non-blank `str`, `at` an `int` `>= 0` (no `bool`), else `ValueError`. It returns the reminder's **id**: `1` for the first, `2` for the next, and so on (ids are never reused).\n- `tick()` calls `clock.now()` **exactly once**, then handles every pending reminder with `at <= now`, ordered by `(at, id)`: it calls `channel.send(user, text)`.\n  - If `send` returns normally, the reminder is **done** (never sent again).\n  - If `send` raises **any** exception, the reminder stays pending and counts one failed attempt, and `tick` carries on with the others. After the **third** failed attempt the reminder is **dead**: it leaves the pending list for good and is never tried again.\n  - `tick` returns the list of ids that were sent in this call, in the order they were sent.\n- `pending` is a tuple of the ids still waiting (due or not), in id order. `dead` is a tuple of dead ids, in the order they died. Both are read-only.\n\n**Examples**\n\n```python\nservice = ReminderService(clock, channel)    # fakes in the tests\nservice.schedule(\"ann\", \"stand up\", at=10)   # 1\nservice.tick()                               # [1] once the clock says 10 or later\n```",
+  "starter": "class ReminderService:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Clock:\n    def __init__(self, t=0):\n        self.t = t\n        self.calls = 0\n    def now(self):\n        self.calls += 1\n        return self.t\nclass Channel:\n    def __init__(self):\n        self.sent = []\n        self.fail = set()\n        self.tries = []\n    def send(self, to, text):\n        self.tries.append((to, text))\n        if text in self.fail:\n            raise ConnectionError(\"down\")\n        self.sent.append((to, text))\nclock, ch = Clock(0), Channel()\ns = ReminderService(clock, ch)",
+    "assert s.pending == () and s.dead == ()",
+    "assert s.schedule(\"ann\", \"a\", 10) == 1 and s.schedule(\"bob\", \"b\", 5) == 2 and s.schedule(\"cy\", \"c\", 5) == 3 and s.schedule(\"di\", \"d\", 99) == 4",
+    "assert s.pending == (1, 2, 3, 4)",
+    "assert s.tick() == [] and clock.calls == 1 and ch.sent == []",
+    "clock.t = 5",
+    "assert s.tick() == [2, 3] and clock.calls == 2 and ch.sent == [(\"bob\", \"b\"), (\"cy\", \"c\")]",
+    "assert s.pending == (1, 4)",
+    "clock.t = 10",
+    "assert s.tick() == [1] and ch.sent[-1] == (\"ann\", \"a\") and s.pending == (4,)",
+    "assert s.tick() == [] and len(ch.sent) == 3 and clock.calls == 4",
+    "clock.t = 1000",
+    "assert s.tick() == [4] and s.pending == () and s.dead == () and clock.calls == 5",
+    "assert s.tick() == [] and len(ch.sent) == 4 and s.schedule(\"x\", \"y\", 0) == 5",
+    "order = Channel()\nc2 = Clock(50)\ns2 = ReminderService(c2, order)\ns2.schedule(\"u\", \"late\", 30)\ns2.schedule(\"u\", \"early\", 10)\ns2.schedule(\"u\", \"same-1\", 20)\ns2.schedule(\"u\", \"same-2\", 20)",
+    "assert s2.tick() == [2, 3, 4, 1] and [t for _, t in order.sent] == [\"early\", \"same-1\", \"same-2\", \"late\"]",
+    "f_clock, f_ch = Clock(10), Channel()\nf_ch.fail = {\"bad\"}\ns3 = ReminderService(f_clock, f_ch)\ns3.schedule(\"a\", \"good1\", 1)\ns3.schedule(\"a\", \"bad\", 1)\ns3.schedule(\"a\", \"good2\", 1)",
+    "assert s3.tick() == [1, 3] and s3.pending == (2,) and s3.dead == ()",
+    "assert f_ch.sent == [(\"a\", \"good1\"), (\"a\", \"good2\")]",
+    "assert s3.tick() == [] and s3.pending == (2,) and s3.dead == ()",
+    "assert s3.tick() == [] and s3.pending == () and s3.dead == (2,)",
+    "tries_before = len(f_ch.tries)",
+    "assert s3.tick() == [] and s3.tick() == [] and len(f_ch.tries) == tries_before",
+    "assert [t for _, t in f_ch.tries].count(\"bad\") == 3",
+    "f_ch.fail = set()",
+    "assert s3.tick() == [] and s3.dead == (2,)",
+    "heal_clock, heal = Clock(5), Channel()\nheal.fail = {\"flaky\"}\ns4 = ReminderService(heal_clock, heal)\ns4.schedule(\"a\", \"flaky\", 5)",
+    "assert s4.tick() == [] and s4.tick() == []",
+    "heal.fail = set()",
+    "assert s4.tick() == [1] and s4.pending == () and s4.dead == ()",
+    "d_clock, d_ch = Clock(1), Channel()\nd_ch.fail = {\"x\", \"y\"}\ns5 = ReminderService(d_clock, d_ch)\ns5.schedule(\"a\", \"x\", 1)\ns5.schedule(\"a\", \"y\", 1)\nfor _ in range(3):\n    s5.tick()",
+    "assert s5.dead == (1, 2) and s5.pending == ()",
+    "late = Clock(0)\ns6 = ReminderService(late, Channel())\ns6.schedule(\"a\", \"not yet\", 1)\nfor _ in range(5):\n    assert s6.tick() == []",
+    "assert s6.pending == (1,) and s6.dead == ()",
+    "class Boom:\n    def send(self, to, text):\n        raise KeyError(\"any exception counts\")\ns7 = ReminderService(Clock(9), Boom())\ns7.schedule(\"a\", \"t\", 0)\ns7.tick()\ns7.tick()\ns7.tick()",
+    "assert s7.dead == (1,)",
+    "assert raises(AttributeError, setattr, s, \"pending\", ()) and raises(AttributeError, setattr, s, \"dead\", ())",
+    "class NoNow:\n    pass\nclass NoSend:\n    send = 5\nfor bad in (NoNow(), None, 5, \"clock\", NoSend()):\n    assert raises(TypeError, ReminderService, bad, Channel()), bad\n    assert raises(TypeError, ReminderService, Clock(), bad), bad\nfor bad in ((\"\", \"t\", 1), (\"  \", \"t\", 1), (5, \"t\", 1), (\"a\", \"\", 1), (\"a\", None, 1), (\"a\", \"t\", -1), (\"a\", \"t\", 1.5), (\"a\", \"t\", True), (\"a\", \"t\", \"1\"), (\"a\", \"t\", None)):\n    assert raises(ValueError, s.schedule, *bad), bad",
+    "assert s.schedule(\"ok\", \"ok\", 0) == 6 and s.pending == (5, 6)",
+    "a, b = ReminderService(Clock(5), Channel()), ReminderService(Clock(5), Channel())\na.schedule(\"u\", \"t\", 1)",
+    "assert b.pending == () and b.schedule(\"u\", \"t\", 1) == 1"
+  ],
+  "hints": [
+    "Check `callable(getattr(obj, \"now\", None))` for the clock and the same for `send` on the channel, and raise `TypeError`.",
+    "Keep waiting reminders in a dict by id and failure counts in another; sort due ones by `(at, id)`.",
+    "Catch `Exception` around `channel.send`; count a failure, and move the reminder to the dead list on the third one."
+  ],
+  "solution": "class ReminderService:\n    def __init__(self, clock, channel):\n        if not callable(getattr(clock, \"now\", None)):\n            raise TypeError(\"clock needs a now() method\")\n        if not callable(getattr(channel, \"send\", None)):\n            raise TypeError(\"channel needs a send(to, text) method\")\n        self._clock = clock\n        self._channel = channel\n        self._next_id = 1\n        self._waiting = {}\n        self._failures = {}\n        self._dead = []\n\n    @property\n    def pending(self):\n        return tuple(sorted(self._waiting))\n\n    @property\n    def dead(self):\n        return tuple(self._dead)\n\n    def schedule(self, user, text, at):\n        for value in (user, text):\n            if not isinstance(value, str) or not value.strip():\n                raise ValueError(\"user and text must be non-blank strings\")\n        if type(at) is not int or at < 0:\n            raise ValueError(\"at must be a whole number, 0 or more\")\n        reminder_id = self._next_id\n        self._next_id += 1\n        self._waiting[reminder_id] = (user, text, at)\n        return reminder_id\n\n    def tick(self):\n        now = self._clock.now()\n        due = sorted((at, rid) for rid, (user, text, at) in self._waiting.items() if at <= now)\n        sent = []\n        for at, rid in due:\n            user, text, _ = self._waiting[rid]\n            try:\n                self._channel.send(user, text)\n            except Exception:\n                self._failures[rid] = self._failures.get(rid, 0) + 1\n                if self._failures[rid] >= 3:\n                    del self._waiting[rid]\n                    self._dead.append(rid)\n                continue\n            del self._waiting[rid]\n            sent.append(rid)\n        return sent\n",
+  "explanation": "`ReminderService` is a **high-level** rule (\"send what is due, retry what failed, give up after three\"). Everything it needs from the outside world comes in through two small contracts, `now()` and `send(to, text)`, which it receives in the constructor. That is dependency inversion in one picture: the rule owns the sockets, and a real clock, an email sender or a test fake plugs into them. The proof is in the tests: they run the whole three-strike story with a `Clock` whose time is a plain field and a `Channel` that records calls, and no sleeping, no network and no real time are involved.\n\nDesign choices worth saying aloud in an interview. The constructor checks the **shape** of its collaborators (a callable `now`, a callable `send`) and fails at wiring time with a `TypeError` instead of deep inside `tick`. `tick` reads the clock exactly once, so every reminder in a tick is judged against the same moment. Failures are counted per reminder and catch any `Exception`, because the service does not know which errors a vendor throws; that is also why the channel contract needs no vendor exception class. A reminder is removed from `_waiting` only after a successful send or its third failure, so there is no state where it is both pending and done."
+}

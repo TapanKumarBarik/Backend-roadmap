@@ -1,0 +1,69 @@
+{
+  "title": "Encapsulation: A PIN Lock That Never Shows Its PIN",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/01-invariants-and-access-control/README.md",
+  "description": "Hide a secret and a failure counter behind methods: read-only status properties, a lock after three wrong tries, and a repr that leaks nothing.",
+  "related": [
+    {
+      "slug": "guarded-locker",
+      "why": "A locker that only its methods can change."
+    },
+    {
+      "slug": "strict-percentage",
+      "why": "Refusing bad values at the door."
+    }
+  ],
+  "statement": "Write the class `PinLock`.\n\n- `PinLock(pin)`: `pin` must be a `str` of exactly four ASCII digits (`\"0000\"` to `\"9999\"`), else `ValueError`.\n- `try_pin(guess)`: `guess` must be a `str`, else `TypeError` (and nothing is counted). Then:\n  - If the lock is **locked**, raise `PermissionError` (the guess is not even compared).\n  - A correct guess returns `True` and sets the count of wrong tries back to `0`.\n  - A wrong guess returns `False` and counts one wrong try. The **third wrong try in a row** locks the lock.\n- `locked` (a `bool`) and `attempts_left` (`3` minus the wrong tries; `0` once locked) are **read-only** properties: assigning to them raises `AttributeError`.\n- `reset(owner_pin, new_pin)`: if `owner_pin` is not the current PIN, raise `PermissionError` and change nothing (this is not counted as a wrong try). If it is correct, `new_pin` must be valid (else `ValueError`, nothing changes); then the new PIN is set, the lock is unlocked and the count is `0`. Works on a locked lock. Returns `None`.\n- The PIN must not be stored or shown: no attribute of the object equals the PIN (`pin` itself, `_pin`, ...), `hasattr(lock, \"pin\")` is `False`, and `repr(lock)` is `PinLock(locked=False, attempts_left=3)` (with the current values) and never contains the PIN.\n\n**Examples**\n\n```python\nlock = PinLock(\"4821\")\nlock.try_pin(\"0000\"), lock.attempts_left     # (False, 2)\nlock.try_pin(\"4821\"), lock.attempts_left     # (True, 3)\n```",
+  "starter": "class PinLock:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlock = PinLock(\"4821\")",
+    "assert lock.locked is False and lock.attempts_left == 3",
+    "assert lock.try_pin(\"0000\") is False and lock.attempts_left == 2 and lock.locked is False",
+    "assert lock.try_pin(\"4821\") is True and lock.attempts_left == 3",
+    "assert lock.try_pin(\"1\") is False and lock.try_pin(\"2\") is False and lock.attempts_left == 1 and not lock.locked",
+    "assert lock.try_pin(\"4821\") is True and lock.attempts_left == 3",
+    "assert lock.try_pin(\"a\") is False and lock.try_pin(\"b\") is False and lock.locked is False",
+    "assert lock.try_pin(\"c\") is False",
+    "assert lock.locked is True and lock.attempts_left == 0",
+    "assert raises(PermissionError, lock.try_pin, \"4821\") and raises(PermissionError, lock.try_pin, \"nope\")",
+    "assert lock.locked is True and lock.attempts_left == 0",
+    "assert raises(TypeError, lock.try_pin, 5) and raises(PermissionError, lock.reset, 5, \"1111\")",
+    "assert raises(AttributeError, setattr, lock, \"locked\", False) and raises(AttributeError, setattr, lock, \"attempts_left\", 3)",
+    "assert lock.locked is True",
+    "assert raises(PermissionError, lock.reset, \"9999\", \"1111\") and lock.locked is True",
+    "assert raises(PermissionError, lock.try_pin, \"4821\")",
+    "assert lock.reset(\"4821\", \"7777\") is None",
+    "assert lock.locked is False and lock.attempts_left == 3",
+    "assert lock.try_pin(\"4821\") is False and lock.try_pin(\"7777\") is True",
+    "assert lock.reset(\"7777\", \"0042\") is None and lock.try_pin(\"0042\") is True",
+    "assert raises(ValueError, lock.reset, \"0042\", \"12\") and lock.try_pin(\"0042\") is True",
+    "assert raises(ValueError, lock.reset, \"0042\", \"abcd\") and lock.try_pin(\"0042\") is True",
+    "lock.try_pin(\"x\")",
+    "assert lock.attempts_left == 2",
+    "assert raises(PermissionError, lock.reset, \"bad\", \"1111\") and lock.attempts_left == 2",
+    "assert lock.reset(\"0042\", \"1111\") is None and lock.attempts_left == 3 and lock.try_pin(\"1111\") is True",
+    "for bad in (5, None, 4821):\n    assert raises(TypeError, lock.try_pin, bad), bad",
+    "assert lock.attempts_left == 3",
+    "for bad in (\"123\", \"12345\", \"\", \"12a4\", \"abcd\", 1234, None, chr(0x661) * 4, \" 123\", \"123 \"):\n    assert raises(ValueError, PinLock, bad), bad\nfresh = PinLock(\"0731\")",
+    "assert repr(fresh) == \"PinLock(locked=False, attempts_left=3)\"",
+    "fresh.try_pin(\"1\")\nfresh.try_pin(\"2\")",
+    "assert repr(fresh) == \"PinLock(locked=False, attempts_left=1)\"",
+    "fresh.try_pin(\"3\")",
+    "assert repr(fresh) == \"PinLock(locked=True, attempts_left=0)\"",
+    "assert \"0731\" not in repr(fresh) and \"0731\" not in str(fresh)",
+    "for name in (\"pin\", \"_pin\", \"secret\", \"_secret\", \"code\", \"_code\"):\n    assert not hasattr(fresh, name), name",
+    "assert all(value != \"0731\" for value in vars(fresh).values())",
+    "assert all(\"0731\" != str(value) for value in vars(fresh).values())",
+    "assert fresh.reset(\"0731\", \"5555\") is None and all(value != \"5555\" for value in vars(fresh).values())",
+    "two = PinLock(\"1111\")\nother = PinLock(\"2222\")\ntwo.try_pin(\"9\")",
+    "assert other.attempts_left == 3 and two.attempts_left == 2"
+  ],
+  "hints": [
+    "Store a digest of the PIN (for example `hashlib.sha256`), never the PIN itself, and compare digests.",
+    "Compute `locked` and `attempts_left` from one private counter, so they cannot disagree.",
+    "Check the type of `guess` first, then whether the lock is locked, and only then compare."
+  ],
+  "solution": "import hashlib\n\n\ndef _valid(pin):\n    return isinstance(pin, str) and len(pin) == 4 and pin.isascii() and pin.isdigit()\n\n\nclass PinLock:\n    _LIMIT = 3\n\n    def __init__(self, pin):\n        if not _valid(pin):\n            raise ValueError(\"pin must be four digits\")\n        self._salt = f\"lock-{id(self)}\"\n        self._digest = self._hash(pin)\n        self._wrong = 0\n\n    def _hash(self, pin):\n        return hashlib.sha256((self._salt + pin).encode(\"utf-8\")).hexdigest()\n\n    @property\n    def locked(self):\n        return self._wrong >= self._LIMIT\n\n    @property\n    def attempts_left(self):\n        return max(0, self._LIMIT - self._wrong)\n\n    def try_pin(self, guess):\n        if not isinstance(guess, str):\n            raise TypeError(\"guess must be a string\")\n        if self.locked:\n            raise PermissionError(\"the lock is locked\")\n        if self._hash(guess) == self._digest:\n            self._wrong = 0\n            return True\n        self._wrong += 1\n        return False\n\n    def reset(self, owner_pin, new_pin):\n        if not isinstance(owner_pin, str) or self._hash(owner_pin) != self._digest:\n            raise PermissionError(\"wrong pin\")\n        if not _valid(new_pin):\n            raise ValueError(\"pin must be four digits\")\n        self._digest = self._hash(new_pin)\n        self._wrong = 0\n\n    def __repr__(self):\n        return f\"PinLock(locked={self.locked}, attempts_left={self.attempts_left})\"\n",
+  "explanation": "Two things are hidden. The **secret** is stored only as a salted SHA-256 digest, so `vars(lock)` never holds the PIN and there is no getter to leak it; a guess is compared by hashing it the same way. The **count of wrong tries** is private, and the outside world sees only two read-only properties derived from it. Because `locked` is computed from `_wrong`, the two can never disagree, which is a small example of information hiding: callers cannot tell (and need not know) that the lock is a counter.\n\nThe order of checks in `try_pin` is part of the contract: the type check first (a non-string is a caller bug, not a wrong guess), then the locked check before any comparison, so a locked lock gives an attacker no yes/no answer at all. `reset` works on a locked lock, but only with the owner PIN, and a failed `reset` neither unlocks nor counts. `_valid` uses `isascii()` because `str.isdigit()` alone accepts digits from other scripts, such as Arabic-Indic digits."
+}

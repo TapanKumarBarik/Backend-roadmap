@@ -1,0 +1,62 @@
+{
+  "title": "Immutability: A Settings Mapping That Changes by Copying",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/29-oop-pillar-1-encapsulation/02-properties-defensive-copies-immutability/README.md",
+  "description": "Write a read-only mapping value object: it copies its input, refuses every kind of in-place change, is equal and hashable by content, and offers with_value and without that return new objects.",
+  "related": [
+    {
+      "slug": "immutable-client-options",
+      "why": "The same copy-with-change idea with fixed fields."
+    },
+    {
+      "slug": "equality-immutable-coordinate",
+      "why": "Equality and hash for an immutable value."
+    }
+  ],
+  "statement": "Write the class `Settings`, an **immutable** mapping from names to values.\n\n- `Settings(values=None)`: `values` is `None` or a `dict`; anything else is a `TypeError`. Every key must be a `str` (else `TypeError`) that is not blank (else `ValueError`). Every value must be **hashable** (else `TypeError`), so a list or a dict as a value is refused. The settings keep their **own copy**: changing the original dict later changes nothing.\n- It reads like a dict: `s[\"a\"]`, `len(s)`, `\"a\" in s`, iteration over the keys in insertion order, `s.get(\"a\", default)`, `s.items()`, `s.keys()`, `s.values()`. A missing key raises `KeyError`.\n- It cannot change: `s[\"a\"] = 1` and `del s[\"a\"]` raise `TypeError`; setting any attribute raises `AttributeError`.\n- `s.as_dict()` returns a **new** `dict` each time.\n- `s.with_value(key, value)` returns a **new** `Settings` with the key set (a new key goes to the end; an existing key keeps its place). `s.without(key)` returns a new `Settings` without the key (`KeyError` if it is not there). The original never changes. The same key and value rules apply.\n- Equality is by content and ignores order: `Settings({\"a\": 1, \"b\": 2}) == Settings({\"b\": 2, \"a\": 1})`. A `Settings` is **never** equal to a plain `dict`. Equal settings have equal hashes, so they work in a `set` and as dict keys.\n- `repr(s)` is `Settings({'a': 1})`.\n\n**Examples**\n\n```python\ns = Settings({\"theme\": \"dark\"})\nt = s.with_value(\"size\", 12)\ns.as_dict(), t.as_dict()     # ({'theme': 'dark'}, {'theme': 'dark', 'size': 12})\n```",
+  "starter": "class Settings:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nsrc = {\"theme\": \"dark\", \"size\": 12}\ns = Settings(src)\nsrc[\"theme\"] = \"light\"\nsrc[\"extra\"] = 1",
+    "assert s[\"theme\"] == \"dark\" and len(s) == 2 and \"extra\" not in s",
+    "assert s[\"size\"] == 12 and \"size\" in s and \"nope\" not in s and s.get(\"nope\") is None and s.get(\"nope\", 5) == 5 and s.get(\"size\", 5) == 12",
+    "assert list(s) == [\"theme\", \"size\"] and list(s.keys()) == [\"theme\", \"size\"] and list(s.values()) == [\"dark\", 12] and list(s.items()) == [(\"theme\", \"dark\"), (\"size\", 12)]",
+    "assert raises(KeyError, s.__getitem__, \"nope\")",
+    "assert len(Settings()) == 0 and len(Settings({})) == 0 and Settings().as_dict() == {}",
+    "def setitem(obj, key, value):\n    obj[key] = value\ndef delitem(obj, key):\n    del obj[key]",
+    "assert raises(TypeError, setitem, s, \"theme\", \"x\") and raises(TypeError, setitem, s, \"new\", 1) and raises(TypeError, delitem, s, \"theme\")",
+    "assert raises(AttributeError, setattr, s, \"theme\", \"x\") and raises(AttributeError, setattr, s, \"extra\", 1) and raises(AttributeError, setattr, s, \"_data\", {})",
+    "assert s[\"theme\"] == \"dark\"",
+    "d = s.as_dict()",
+    "assert d == {\"theme\": \"dark\", \"size\": 12} and d is not s.as_dict()",
+    "d[\"theme\"] = \"hack\"\nd[\"new\"] = 1",
+    "assert s[\"theme\"] == \"dark\" and \"new\" not in s and s.as_dict() == {\"theme\": \"dark\", \"size\": 12}",
+    "t = s.with_value(\"size\", 14)",
+    "assert t.as_dict() == {\"theme\": \"dark\", \"size\": 14} and s[\"size\"] == 12 and t is not s",
+    "u = s.with_value(\"lang\", \"en\")",
+    "assert u.as_dict() == {\"theme\": \"dark\", \"size\": 12, \"lang\": \"en\"} and list(u) == [\"theme\", \"size\", \"lang\"] and len(s) == 2",
+    "v = s.with_value(\"theme\", \"light\")",
+    "assert list(v) == [\"theme\", \"size\"] and v[\"theme\"] == \"light\"",
+    "w = s.without(\"theme\")",
+    "assert w.as_dict() == {\"size\": 12} and len(s) == 2 and w is not s",
+    "assert raises(KeyError, s.without, \"nope\")",
+    "assert Settings({\"a\": 1, \"b\": 2}) == Settings({\"b\": 2, \"a\": 1}) and Settings({\"a\": 1}) != Settings({\"a\": 2}) and Settings({\"a\": 1}) != Settings({\"a\": 1, \"b\": 2})",
+    "assert hash(Settings({\"a\": 1, \"b\": 2})) == hash(Settings({\"b\": 2, \"a\": 1}))",
+    "assert Settings({\"a\": 1}) != {\"a\": 1} and not (Settings({\"a\": 1}) == {\"a\": 1}) and {\"a\": 1} != Settings({\"a\": 1}) and Settings() != {} and Settings({\"a\": 1}) != \"a\"",
+    "assert len({Settings({\"a\": 1}), Settings({\"a\": 1}), Settings({\"a\": 2})}) == 2",
+    "cache = {Settings({\"a\": 1}): \"hit\"}",
+    "assert cache[Settings({\"a\": 1})] == \"hit\"",
+    "assert Settings({\"a\": (1, 2)})[\"a\"] == (1, 2) and Settings({\"a\": None})[\"a\"] is None and Settings({\"a\": frozenset({1})}) == Settings({\"a\": frozenset({1})})",
+    "assert repr(Settings({\"a\": 1})) == \"Settings({'a': 1})\" and repr(Settings()) == \"Settings({})\"",
+    "for bad in ([\"a\"], \"a\", 5, [(\"a\", 1)]):\n    assert raises(TypeError, Settings, bad), bad\nfor bad in ({1: \"x\"}, {None: \"x\"}, {(\"a\",): 1}):\n    assert raises(TypeError, Settings, bad), bad\nfor bad in ({\"\": 1}, {\"  \": 1}):\n    assert raises(ValueError, Settings, bad), bad\nfor bad in ({\"a\": [1]}, {\"a\": {\"b\": 1}}, {\"a\": {1, 2}}, {\"ok\": 1, \"a\": [1]}):\n    assert raises(TypeError, Settings, bad), bad",
+    "assert raises(TypeError, s.with_value, 5, 1) and raises(ValueError, s.with_value, \" \", 1) and raises(TypeError, s.with_value, \"a\", [1]) and raises(TypeError, s.with_value, \"a\", {})",
+    "assert len(s) == 2"
+  ],
+  "hints": [
+    "Subclass `collections.abc.Mapping` and define `__getitem__`, `__iter__` and `__len__`; you get `get`, `items` and `in` for free.",
+    "Copy the dict in `__init__`, never return it, and build `with_value` and `without` from a copy.",
+    "Define `__eq__` (with `NotImplemented` for non-`Settings`) and a matching `__hash__` built from `frozenset(items)`."
+  ],
+  "solution": "from collections.abc import Mapping\n\n\nclass Settings(Mapping):\n    __slots__ = (\"_data\",)\n\n    def __init__(self, values=None):\n        if values is None:\n            values = {}\n        if not isinstance(values, dict):\n            raise TypeError(\"values must be a dict or None\")\n        data = {}\n        for key, value in values.items():\n            _check(key, value)\n            data[key] = value\n        object.__setattr__(self, \"_data\", data)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"Settings cannot be changed\")\n\n    def __getitem__(self, key):\n        return self._data[key]\n\n    def __iter__(self):\n        return iter(self._data)\n\n    def __len__(self):\n        return len(self._data)\n\n    def as_dict(self):\n        return dict(self._data)\n\n    def with_value(self, key, value):\n        _check(key, value)\n        data = dict(self._data)\n        data[key] = value\n        return Settings(data)\n\n    def without(self, key):\n        data = dict(self._data)\n        del data[key]\n        return Settings(data)\n\n    def __eq__(self, other):\n        if not isinstance(other, Settings):\n            return NotImplemented\n        return self._data == other._data\n\n    def __hash__(self):\n        return hash(frozenset(self._data.items()))\n\n    def __repr__(self):\n        return f\"Settings({self._data!r})\"\n\n\ndef _check(key, value):\n    if not isinstance(key, str):\n        raise TypeError(\"keys must be strings\")\n    if not key.strip():\n        raise ValueError(\"keys must not be blank\")\n    try:\n        hash(value)\n    except TypeError:\n        raise TypeError(\"values must be hashable (immutable)\") from None\n",
+  "explanation": "Immutable means **no door for change**, so every route that could change the object is closed. The input dict is copied (`data[key] = value`), so the caller cannot reach in. `Mapping` provides read access only: it has no `__setitem__` or `__delitem__`, so `s[\"a\"] = 1` raises `TypeError` by itself. `__slots__` plus a raising `__setattr__` stops attribute changes, and `as_dict()` returns a copy so the inner dict is never exposed. Values must be hashable because a list value could still be changed through a shared reference (`s[\"a\"].append(1)`), which would defeat the point.\n\nChange is done by **copying**: `with_value` and `without` copy the data, modify the copy and wrap it in a new `Settings`. Because the object can never change, its hash can never change, which is what makes it safe as a dict key. `__eq__` compares the dicts (dict equality ignores order) and returns `NotImplemented` for anything else; `Mapping` would otherwise make a `Settings` equal to a plain dict, and the tests require it not to be. The hash uses `frozenset` of the items so it is order-free, matching the equality."
+}

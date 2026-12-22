@@ -1,0 +1,49 @@
+{
+  "title": "Comprehensions: Two Kinds of If",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/08-comprehensions-and-iteration/README.md",
+  "description": "Write three tiny functions over a price list: a trailing if that filters, an if/else that chooses a value, and a set comprehension that removes repeats.",
+  "related": [
+    {
+      "slug": "python-lambda-and-comprehensions",
+      "why": "The same comprehension forms on a longer pipeline."
+    },
+    {
+      "slug": "keep-first-appearance",
+      "why": "Filtering while keeping order, without a comprehension."
+    }
+  ],
+  "statement": "A shop keeps its menu as a list of `(name, price)` pairs, with the price in whole cents. Write three functions. Each is one comprehension.\n\n- `affordable(items, budget)` returns the **names** whose price is at most `budget`, in the original order. A trailing `if` **filters**: an item that fails it is gone.\n- `label_all(items, budget)` returns a dict `{name: \"ok\" or \"over\"}`. An `if/else` in front **chooses a value**: every item stays, and `\"ok\"` means the price is at most `budget`. If a name appears twice, the later pair wins.\n- `first_letters(items)` returns the **set** of upper-case first letters of the names (a name is read after `strip()`, so `\" tea\"` gives `\"T\"`).\n\nAll three check their input first:\n\n- `items` must be a `list`, else `TypeError`.\n- Every element must be a `tuple` of exactly two things: a `str` name that is not blank, and an `int` price that is `>= 0` (a `bool` is not a price). Anything else is a `ValueError`.\n- `budget` must be an `int` that is `>= 0` (not a `bool`), else `ValueError`. `first_letters` has no budget.\n\n**Examples**\n\n```python\nmenu = [(\"tea\", 250), (\"milk\", 120), (\"cake\", 480)]\naffordable(menu, 300)            # ['tea', 'milk']\nlabel_all(menu, 300)             # {'tea': 'ok', 'milk': 'ok', 'cake': 'over'}\nfirst_letters(menu)              # {'T', 'M', 'C'}\n```",
+  "starter": "def affordable(items, budget):\n    ...\n\n\ndef label_all(items, budget):\n    ...\n\n\ndef first_letters(items):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nmenu = [(\"tea\", 250), (\"milk\", 120), (\"cake\", 480)]",
+    "assert affordable(menu, 300) == [\"tea\", \"milk\"]",
+    "assert label_all(menu, 300) == {\"tea\": \"ok\", \"milk\": \"ok\", \"cake\": \"over\"}",
+    "assert first_letters(menu) == {\"T\", \"M\", \"C\"}",
+    "assert affordable(menu, 250) == [\"tea\", \"milk\"] and affordable(menu, 249) == [\"milk\"]",
+    "assert affordable(menu, 0) == [] and affordable(menu, 480) == [\"tea\", \"milk\", \"cake\"]",
+    "assert affordable([], 100) == [] and label_all([], 100) == {} and first_letters([]) == set()",
+    "assert affordable([(\"free\", 0)], 0) == [\"free\"] and label_all([(\"free\", 0)], 0) == {\"free\": \"ok\"}",
+    "assert label_all(menu, 119) == {\"tea\": \"over\", \"milk\": \"over\", \"cake\": \"over\"}",
+    "assert label_all(menu, 120)[\"milk\"] == \"ok\" and label_all(menu, 121)[\"milk\"] == \"ok\"",
+    "twice = [(\"tea\", 900), (\"milk\", 100), (\"tea\", 100)]",
+    "assert label_all(twice, 500) == {\"tea\": \"ok\", \"milk\": \"ok\"}",
+    "assert affordable(twice, 500) == [\"milk\", \"tea\"]",
+    "assert label_all([(\"tea\", 100), (\"tea\", 900)], 500) == {\"tea\": \"over\"}",
+    "assert first_letters([(\"tea\", 1), (\"tin\", 2), (\"Tom\", 3), (\"ale\", 4)]) == {\"T\", \"A\"}",
+    "assert first_letters([(\" tea\", 1), (\"\\tmilk\", 2)]) == {\"T\", \"M\"}",
+    "assert isinstance(first_letters(menu), set) and isinstance(label_all(menu, 1), dict)",
+    "got = affordable(menu, 300)\ngot.append(\"x\")",
+    "assert affordable(menu, 300) == [\"tea\", \"milk\"] and len(menu) == 3",
+    "for func in (lambda m: affordable(m, 1), lambda m: label_all(m, 1), first_letters):\n    assert raises(TypeError, func, \"tea:250\")\n    assert raises(TypeError, func, ((\"tea\", 250),))\n    assert raises(TypeError, func, None)\n    assert raises(ValueError, func, [(\"tea\", 250), \"milk\"])\n    assert raises(ValueError, func, [[\"tea\", 250]])\n    assert raises(ValueError, func, [(\"tea\",)])\n    assert raises(ValueError, func, [(\"tea\", 250, 1)])\n    assert raises(ValueError, func, [(\"\", 250)])\n    assert raises(ValueError, func, [(\"   \", 250)])\n    assert raises(ValueError, func, [(5, 250)])\n    assert raises(ValueError, func, [(\"tea\", -1)])\n    assert raises(ValueError, func, [(\"tea\", 2.5)])\n    assert raises(ValueError, func, [(\"tea\", True)])\n    assert raises(ValueError, func, [(\"tea\", \"250\")])\n    assert raises(ValueError, func, [(\"ok\", 1), (\"tea\", None)])\nfor bad in (-1, 1.5, \"10\", None, True):\n    assert raises(ValueError, affordable, menu, bad), bad\n    assert raises(ValueError, label_all, menu, bad), bad",
+    "assert raises(ValueError, affordable, [(\"\", 1)], -1)"
+  ],
+  "hints": [
+    "`[name for name, price in items if ...]` filters; `{name: (a if cond else b) for ...}` chooses a value.",
+    "Write one helper that checks `items` and use it in all three functions, so the checks stay the same.",
+    "Reject a `bool` price with `type(price) is not int`, because `True` is an `int` in Python."
+  ],
+  "solution": "def _check(items):\n    if not isinstance(items, list):\n        raise TypeError(\"items must be a list\")\n    for pair in items:\n        if not isinstance(pair, tuple) or len(pair) != 2:\n            raise ValueError(\"each item must be a (name, price) tuple\")\n        name, price = pair\n        if not isinstance(name, str) or not name.strip():\n            raise ValueError(\"name must be a non-blank string\")\n        if type(price) is not int or price < 0:\n            raise ValueError(\"price must be a whole number of cents, 0 or more\")\n\n\ndef _check_budget(budget):\n    if type(budget) is not int or budget < 0:\n        raise ValueError(\"budget must be a whole number of cents, 0 or more\")\n\n\ndef affordable(items, budget):\n    _check(items)\n    _check_budget(budget)\n    return [name for name, price in items if price <= budget]\n\n\ndef label_all(items, budget):\n    _check(items)\n    _check_budget(budget)\n    return {name: (\"ok\" if price <= budget else \"over\") for name, price in items}\n\n\ndef first_letters(items):\n    _check(items)\n    return {name.strip()[0].upper() for name, price in items}\n",
+  "explanation": "The two `if`s do different jobs. At the **end** of a comprehension, `if price <= budget` is a filter: the item is skipped, so the result can be shorter. In **front**, `\"ok\" if price <= budget else \"over\"` is an expression that picks a value for every item, so the result keeps its length. Mixing them up is the classic mistake, and the tests with `budget` at 119, 120 and 121 show it.\n\nThe dict comprehension builds `{name: label}` pair by pair, so a repeated name overwrites the earlier one, which is why `label_all(twice, 500)` ends with `\"tea\": \"ok\"`. The set comprehension keeps one copy of each letter. The validation lives in a plain helper, not inside the comprehension: a comprehension that needs three conditions and two error messages is the \"too clever\" case from the lesson."
+}

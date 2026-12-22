@@ -1,17 +1,9 @@
-# Comprehensions and Iteration
+> **Track:** [28 · Python Basics, Step by Step](../README.md) · **Part 8 of 11**
 
-> **Prerequisites:** the [Python Refresher](/learn/00-python-refresher/) lessons on lists, tuples, sets and dictionaries.  
-> **Reading time:** ~30 minutes  
-> **Audience:** a complete beginner who can already write loops, functions and the four collection types
+# 28.8 · Comprehensions and Iteration
 
-> [!NOTE]
-> **In one line:** Python can loop over almost anything, and it has short, readable ways to build a new list, set or dict from an old one (comprehensions) or to produce values one at a time without storing them all (generators).
-
-> [!TIP]
-> **Golden rule:** Write the plain `for` loop first. Turn it into a comprehension only when the result still reads like one English sentence.
-
-> [!TIP]
-> **Try it:** Open any Python prompt (type `python` in a terminal) and paste the small examples one by one. Change a number and run it again. Nothing here can break your computer.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 28.8 · 35 minutes** · Prerequisites: the [Python Refresher](/learn/00-python-refresher/) lessons on lists, tuples, sets and dictionaries.
 
 > [!sixty]
 > 1. A comprehension builds a new list, set or dict from any iterable in one readable line.
@@ -20,7 +12,21 @@
 > 4. The loop variable of a comprehension does not leak into the surrounding scope.
 > 5. If a comprehension needs three levels or side effects, write a loop.
 
----
+## Roadmap
+
+You already know how to write `for item in my_list:`. This lecture shows why that line works for a list, a string, a file and a dict, and how to build a new list, set or dict from an old one in a single readable line, or to hand out values one at a time without storing them all.
+
+After this lecture you will be able to:
+
+- say what an iterable and an iterator are
+- write list, set and dict comprehensions with a filter or a chosen value
+- tell a trailing `if` from an `if/else` in front
+- use a generator expression or `yield` when values should be lazy
+- decide when a plain loop is clearer than a comprehension
+
+> [!key] **Write the plain `for` loop first.** Turn it into a comprehension only when the result still reads like one English sentence.
+
+> [!tip] **Try it:** Open a Python prompt (type `python` in a terminal) and paste the small examples one by one. Change a number and run them again. Nothing here can break your computer.
 
 ## A puzzle: two kinds of if
 
@@ -59,21 +65,6 @@ A trailing `if` drops items (`[4, 16, 36]`) while `x if cond else y` in front ke
 </details>
 
 ---
-
----
-
-## 1. Roadmap
-
-Here is the road for this module.
-
-1. What "iterable" and "iterator" mean, and what a `for` loop really does.
-2. Comprehensions: list, set and dict, with conditions and nesting.
-3. Generator expressions and generator functions (`yield`): lazy values.
-4. The everyday helpers: `enumerate`, `zip`, `reversed`, `sorted`, `map`, `filter`, `any`, `all`.
-5. A first look at `itertools`.
-6. When a comprehension is too clever.
-
-You already know how to write `for item in my_list:`. By the end you will know why that line works for a list, a string, a file and a dict, and how to write the same loop in one line when that helps.
 
 ---
 
@@ -774,8 +765,11 @@ A generator is an iterator and it is exhausted after the first pass. Make a new 
 `Select`, `Where` and a method returning `IEnumerable<T>` that uses `yield return`. LINQ is lazy until you enumerate it (`foreach`, `ToList()`).
 </details>
 
-## Cheat sheet
+## What you'd say in two minutes
 
+> "An iterable is anything a for loop can go over; an iterator is the bookmark that remembers the position and is used up after one pass. A comprehension builds a new list, set or dict from an iterable: a trailing if filters, an if/else in front chooses a value. A generator expression with round brackets does the same lazily, one value at a time, so I use it for big or endless data. If a comprehension needs three levels or side effects, I write the loop."
+
+## One-page cheat sheet
 ```text
 [f(x) for x in xs if cond]          list comp        {f(x) for x in xs}   set comp
 {k: v for k, v in pairs}           dict comp        (f(x) for x in xs)   generator (lazy)
@@ -790,7 +784,13 @@ Too clever? write the loop.
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Comprehensions: Two Kinds of If](/practice/code/comp-two-kinds-of-if/):** a filtering `if`, a value-choosing `if/else` and a set comprehension over a price list.
+- **[Generators: Lazy Sliding Windows](/practice/code/iter-sliding-windows/):** a generator that pulls from its source only as windows are asked for.
+- **[Iterators: A Countdown You Can Loop Twice](/practice/code/iter-reusable-countdown/):** an iterable class that hands every loop a fresh iterator.
+
+More practice on the same ideas:
 
 - **[Lambda, Comprehensions & Pipeline Transform](/practice/code/python-lambda-and-comprehensions/):** transform data in one expression.
 - **[Lazy Generator Batching](/practice/code/python-generators-and-iterators/):** process a stream lazily.
@@ -799,9 +799,20 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python basics: comprehensions and iteration](/practice/quiz/python-basics-comprehensions-iteration/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say what an iterable and an iterator are
+> - I can write list, set and dict comprehensions with a filter or a chosen value
+> - I can tell a trailing `if` from an `if/else` in front
+> - I can use a generator expression or `yield` when values should be lazy
+> - I can decide when a plain loop is clearer than a comprehension
+
+## Go deeper on the site
+
+- [28.11 · Your First Classes and Objects](../11-your-first-classes-and-objects/README.md): the next lecture
+- [Python Refresher](/learn/00-python-refresher/)
+- [Track 28 overview](../README.md)
 
 ## Further reading
 
@@ -816,4 +827,4 @@ For more practice, take the full quiz set [Python basics: comprehensions and ite
 
 ## Next
 
-**[11 · Your first classes and objects](../11-your-first-classes-and-objects/README.md)** — bundle data and behaviour into one object.
+**[28.11 · Your First Classes and Objects](../11-your-first-classes-and-objects/README.md)**: bundle data and behaviour into one object.

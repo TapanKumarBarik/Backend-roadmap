@@ -1,0 +1,55 @@
+{
+  "title": "Classes: A Pet With Its Own Hunger and a Shared Count",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/11-your-first-classes-and-objects/README.md",
+  "description": "Write your first full class: per-object data set in __init__, methods that change it, __str__ and __repr__, and one counter that all pets share.",
+  "related": [
+    {
+      "slug": "oop-class-vs-instance-attributes",
+      "why": "The shared-versus-per-object idea on its own."
+    },
+    {
+      "slug": "oop-rectangle-basics",
+      "why": "A first class with methods, without state that changes."
+    }
+  ],
+  "statement": "Write the class `Pet`.\n\n- `Pet(name, species=\"dog\")`: `name` must be a non-blank `str` (it is stored after `strip()`), `species` a non-blank `str` (stored lower-case, stripped). Anything else raises `ValueError`.\n- Each pet has its own `hunger`, a whole number from `0` (full) to `10` (starving). A new pet starts at `5`.\n- `feed(amount)`: `amount` must be an `int` that is `>= 1` (a `bool` is not allowed), else `ValueError`. It lowers `hunger` by `amount`, but never below `0`, and **returns the new hunger**.\n- `play()`: raises `hunger` by `2`, but never above `10`, and returns the new hunger.\n- `is_hungry()` is `True` when `hunger >= 7`.\n- `Pet.count` is a **class attribute**: how many pets have been created so far. It starts at `0`, goes up by one for every pet that is created, and a pet that fails validation is not counted. It is shared, so every pet sees the same number.\n- `str(pet)` is `\"Rex the dog (hunger 5)\"` and `repr(pet)` is `\"Pet('Rex', 'dog')\"`.\n\nMethods return values; they do not print.\n\n**Examples**\n\n```python\na, b = Pet(\"Rex\"), Pet(\"Tom\", \"Cat\")\na.feed(3)          # 2\nb.hunger           # 5: each pet has its own\nPet.count          # 2 (when these are the only pets)\n```",
+  "starter": "class Pet:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nstart = Pet.count\na = Pet(\"Rex\")\nb = Pet(\"  Tom \", \" Cat \")",
+    "assert Pet.count == start + 2 and a.count == start + 2 and b.count == start + 2",
+    "assert a.name == \"Rex\" and a.species == \"dog\" and b.name == \"Tom\" and b.species == \"cat\"",
+    "assert a.hunger == 5 and b.hunger == 5",
+    "assert a.feed(3) == 2 and a.hunger == 2 and b.hunger == 5",
+    "assert a.feed(5) == 0 and a.hunger == 0 and a.feed(1) == 0",
+    "assert a.play() == 2 and a.play() == 4 and a.hunger == 4 and b.hunger == 5",
+    "for _ in range(10):\n    b.play()",
+    "assert b.hunger == 10 and b.play() == 10",
+    "assert b.feed(10) == 0 and Pet(\"Z\").feed(5) == 0 and Pet(\"Z\").feed(4) == 1",
+    "c = Pet(\"Lu\")",
+    "assert not c.is_hungry()",
+    "c.play()",
+    "assert c.hunger == 7 and c.is_hungry()",
+    "c.feed(1)",
+    "assert c.hunger == 6 and not c.is_hungry()",
+    "d = Pet(\"Fin\", \"Fish\")",
+    "assert str(d) == \"Fin the fish (hunger 5)\" and repr(d) == \"Pet('Fin', 'fish')\"",
+    "d.feed(2)",
+    "assert str(d) == \"Fin the fish (hunger 3)\" and repr(Pet(\"Rex\")) == \"Pet('Rex', 'dog')\"",
+    "before = Pet.count\nfor bad in ((\"\",), (\"   \",), (5,), (None,), (\"Rex\", \"\"), (\"Rex\", \"  \"), (\"Rex\", 3), (\"Rex\", None)):\n    assert raises(ValueError, Pet, *bad), bad",
+    "assert Pet.count == before",
+    "e = Pet(\"Ed\")\nfor bad in (0, -2, 1.5, \"2\", None, True):\n    assert raises(ValueError, e.feed, bad), bad",
+    "assert e.hunger == 5",
+    "before = Pet.count\nPet(\"One\")\nPet(\"Two\")",
+    "assert Pet.count == before + 2 and e.count == before + 2",
+    "assert \"count\" not in vars(e) and \"hunger\" in vars(e) and \"hunger\" not in vars(Pet)"
+  ],
+  "hints": [
+    "Put `count = 0` in the class body, and add to it with `Pet.count += 1` (not `self.count`).",
+    "Validate everything first, set the attributes, and only then increase the counter.",
+    "`max(0, hunger - amount)` and `min(10, hunger + 2)` keep the value inside its range."
+  ],
+  "solution": "class Pet:\n    count = 0\n\n    def __init__(self, name, species=\"dog\"):\n        if not isinstance(name, str) or not name.strip():\n            raise ValueError(\"name must be a non-blank string\")\n        if not isinstance(species, str) or not species.strip():\n            raise ValueError(\"species must be a non-blank string\")\n        self.name = name.strip()\n        self.species = species.strip().lower()\n        self.hunger = 5\n        Pet.count += 1\n\n    def feed(self, amount):\n        if type(amount) is not int or amount < 1:\n            raise ValueError(\"amount must be a whole number, 1 or more\")\n        self.hunger = max(0, self.hunger - amount)\n        return self.hunger\n\n    def play(self):\n        self.hunger = min(10, self.hunger + 2)\n        return self.hunger\n\n    def is_hungry(self):\n        return self.hunger >= 7\n\n    def __str__(self):\n        return f\"{self.name} the {self.species} (hunger {self.hunger})\"\n\n    def __repr__(self):\n        return f\"Pet({self.name!r}, {self.species!r})\"\n",
+  "explanation": "Three kinds of data live in three places. `name`, `species` and `hunger` are set on `self` in `__init__`, so every pet has its own copy; feeding one pet leaves the other alone. `count` sits in the class body, so there is one number for all pets, and `Pet.count += 1` writes to the class. Writing `self.count += 1` instead would read the shared value and then create a **new instance attribute** that shadows it, which is exactly the trap in the lesson's section on class and instance attributes; the last test (`\"count\" not in vars(e)`) would catch that.\n\nAll checks happen before `Pet.count += 1`, so a pet that fails validation is not counted. `feed` and `play` clamp with `max` and `min` so the invariant `0 <= hunger <= 10` always holds. `__str__` is for people and `__repr__` for debugging, with the quotes that `!r` adds."
+}

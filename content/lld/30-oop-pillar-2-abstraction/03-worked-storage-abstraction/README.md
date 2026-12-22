@@ -2,6 +2,9 @@
 
 # 30.3 · Worked Storage Abstraction & Anti-Patterns
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 30.3 · 35 minutes** · Prerequisites: [30.2 · Designing Abstractions & Dependency Inversion](../02-designing-abstractions-and-dip/README.md).
+
 > [!sixty]
 > 1. A good storage abstraction speaks the caller's language: save, load, with an opaque handle.
 > 2. Do **not** leak details such as file paths, SQL or HTTP status codes through it.
@@ -9,7 +12,21 @@
 > 4. A decorator or subclass may adapt behaviour as long as the contract holds.
 > 5. Anti-patterns: a god interface, a leaky return value, a type check on the implementation.
 
----
+## Roadmap
+
+This lecture puts the contract and dependency inversion together in one worked example: an abstract blob store with a template method, real and fake implementations, and a caller that knows only the abstract type. Then it walks through the edge cases interviewers push on and the anti-patterns to avoid.
+
+After this lecture you will be able to:
+
+- design a storage abstraction that speaks the caller's language and returns an opaque handle
+- use a template method so every store validates keys the same way
+- swap or wrap an implementation without changing a caller
+- answer the edge-case questions about abstract classes in Python and C#
+- name the common abstraction anti-patterns and their fixes
+
+> [!key] **Every implementation must keep the behaviour, not just the method names.** A caller depends on `BlobStore`; a file, a bucket, a cache or a fake can stand behind it.
+
+> [!tip] **Try it:** Write a `FakeStore` for a class of yours that writes to disk, and run one test against both the real store and the fake.
 
 ## A puzzle: a save that returned a file path
 
@@ -446,8 +463,7 @@ What this example shows:
 
 ---
 
-## 12. The two-minute spoken answer
-
+## What you'd say in two minutes
 > "Abstraction means exposing only what a caller needs and hiding how it is done. Think of a car dashboard: the steering wheel and pedals are the same for petrol, diesel and electric engines. In code, the dashboard is a **contract**, and the engine is the **implementation**.
 >
 > It is different from encapsulation. Encapsulation protects the *data* inside an object with private fields and validation. Abstraction decides what the *outside* should see, using abstract classes, interfaces or protocols.
@@ -460,8 +476,7 @@ What this example shows:
 
 ---
 
-## 13. Cheat sheet
-
+## One-page cheat sheet
 ```text
 ABSTRACTION  = expose the essential contract, hide the how
 vs ENCAPSULATION = protect the data inside (private + validation)
@@ -481,14 +496,16 @@ SOLID   : I = small interfaces,  D = depend on the contract, inject the tool
 Smells  : interface for everything, god interface, leaky signature, NotImplementedError base
 ```
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Storage Abstraction: A BlobStore With a Template Method and a Fake](/practice/code/abs-blobstore-template/):** validate once in the base class, implement three steps in a fake, and call it through the abstract type.
+- **[Storage Abstraction: A Harness That Tests Whether a Store Keeps the Contract](/practice/code/abs-store-contract-harness/):** seven contract rules run against any store, reporting the ones it breaks.
+- **[Storage Abstraction: A Namespace Wrapper That Keeps the Contract](/practice/code/abs-namespaced-store/):** prefix every key with a tenant name and never let the prefix leak back.
+
+More practice on the same ideas:
 
 - **[Gateway Contract Check](/practice/code/gateway-contract-check/):** verify every implementation obeys one contract.
 - **[Payment Gateway Adapters](/practice/code/lld-payment-adapters/):** several vendors behind one port.
@@ -497,6 +514,31 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 2: worked storage abstraction and anti-patterns](/practice/quiz/oop-abstraction-worked-storage/) (16 questions).
 
----
+## Check yourself
 
-**Next:** [30.4 · Practice, Pluggable Exporter & Interview Q&A](../04-practice-mini-project-and-interview/README.md)
+> [!check]
+> - I can design a storage abstraction that speaks the caller's language and returns an opaque handle
+> - I can use a template method so every store validates keys the same way
+> - I can swap or wrap an implementation without changing a caller
+> - I can answer the edge-case questions about abstract classes in Python and C#
+> - I can name the common abstraction anti-patterns and their fixes
+
+## Go deeper on the site
+
+- [30.2 · Designing Abstractions & Dependency Inversion](../02-designing-abstractions-and-dip/README.md): the previous lecture
+- [30.4 · Practice, Pluggable Exporter & Interview Q&A](../04-practice-mini-project-and-interview/README.md): the next lecture
+- [Track 30 overview](../README.md)
+
+## Further reading
+
+- [Python docs: `abc` (abstract base classes)](https://docs.python.org/3/library/abc.html)
+- [Python docs: `typing.Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol)
+- [Python docs: `unittest.mock`](https://docs.python.org/3/library/unittest.mock.html)
+- [Martin Fowler: Dependency Injection (the pattern)](https://martinfowler.com/articles/injection.html)
+- [Joel Spolsky: The Law of Leaky Abstractions](https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/)
+- [Microsoft Learn: Abstract and sealed classes](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/abstract-and-sealed-classes-and-class-members)
+- [Microsoft Learn: Interfaces in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
+
+## Next
+
+**[30.4 · Practice, Pluggable Exporter & Interview Q&A](../04-practice-mini-project-and-interview/README.md)**: a pluggable exporter, the practice drills and the interview answers.

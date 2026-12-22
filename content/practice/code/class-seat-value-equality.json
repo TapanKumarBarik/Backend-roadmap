@@ -1,0 +1,54 @@
+{
+  "title": "Classes: A Seat That Equals Another Seat",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/28-python-basics-step-by-step/11-your-first-classes-and-objects/README.md",
+  "description": "By default two objects with the same data are different. Write a small class that compares by value, works in a set, and returns a new object instead of changing itself.",
+  "related": [
+    {
+      "slug": "lld-money-value-object",
+      "why": "A value object with arithmetic."
+    },
+    {
+      "slug": "equality-immutable-coordinate",
+      "why": "Equality and hashing for an immutable coordinate."
+    }
+  ],
+  "statement": "Write the class `Seat` and the function `free_seats(wanted, taken)`.\n\n`Seat(row, number)`:\n\n- `row` is a single upper-case letter `\"A\"` to `\"Z\"` (a `str`); `number` is an `int` from `1` to `99` (not a `bool`). Anything else raises `ValueError`.\n- `row` and `number` are read-only attributes (assigning to them raises `AttributeError`).\n- `str(seat)` is `\"B7\"`; `repr(seat)` is `Seat('B', 7)`.\n- Two seats are **equal** when their row and number are equal. A seat is never equal to a string or a tuple (`Seat(\"B\", 7) == \"B7\"` is `False`). Equal seats have the same hash, so a `set` of seats holds each seat once.\n- `next_seat()` returns a **new** `Seat` with the number one higher in the same row; the old seat does not change. If that would pass `99`, raise `ValueError`.\n\n`free_seats(wanted, taken)` returns a list of the seats in `wanted` that are not in `taken`, in the order of `wanted`, each seat at most once. `wanted` and `taken` are iterables of `Seat`; anything in them that is not a `Seat` raises `TypeError`. The inputs are not changed.\n\n**Examples**\n\n```python\nSeat(\"B\", 7) == Seat(\"B\", 7)                    # True\nfree_seats([Seat(\"A\", 1), Seat(\"A\", 2)], [Seat(\"A\", 1)])    # [Seat('A', 2)]\n```",
+  "starter": "class Seat:\n    ...\n\n\ndef free_seats(wanted, taken):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Seat(\"B\", 7)",
+    "assert s.row == \"B\" and s.number == 7 and str(s) == \"B7\" and repr(s) == \"Seat('B', 7)\"",
+    "assert str(Seat(\"A\", 1)) == \"A1\" and str(Seat(\"Z\", 99)) == \"Z99\"",
+    "assert Seat(\"B\", 7) == Seat(\"B\", 7) and Seat(\"B\", 7) != Seat(\"B\", 8) and Seat(\"B\", 7) != Seat(\"C\", 7)",
+    "assert Seat(\"B\", 7) is not Seat(\"B\", 7)",
+    "assert Seat(\"B\", 7) != \"B7\" and Seat(\"B\", 7) != (\"B\", 7) and not (Seat(\"B\", 7) == None)",
+    "assert hash(Seat(\"B\", 7)) == hash(Seat(\"B\", 7))",
+    "assert len({Seat(\"B\", 7), Seat(\"B\", 7), Seat(\"B\", 8), Seat(\"C\", 7)}) == 3",
+    "assert Seat(\"B\", 7) in {Seat(\"B\", 7)} and Seat(\"B\", 7) in [Seat(\"B\", 7)] and Seat(\"B\", 9) not in {Seat(\"B\", 7)}",
+    "assert {Seat(\"A\", 1): \"vip\"}[Seat(\"A\", 1)] == \"vip\"",
+    "assert raises(AttributeError, setattr, s, \"row\", \"C\") and raises(AttributeError, setattr, s, \"number\", 8)",
+    "assert raises(AttributeError, setattr, s, \"_row\", \"C\") and raises(AttributeError, setattr, s, \"extra\", 1) and s.row == \"B\"",
+    "n = s.next_seat()",
+    "assert n == Seat(\"B\", 8) and n is not s and s == Seat(\"B\", 7)",
+    "assert Seat(\"A\", 98).next_seat() == Seat(\"A\", 99)",
+    "assert raises(ValueError, Seat(\"A\", 99).next_seat)",
+    "for bad in ((\"a\", 1), (\"AB\", 1), (\"\", 1), (\"1\", 1), (5, 1), (None, 1), (\"A\", 0), (\"A\", 100), (\"A\", -1), (\"A\", 1.5), (\"A\", \"1\"), (\"A\", None), (\"A\", True)):\n    assert raises(ValueError, Seat, *bad), bad\na1, a2, a3, a4 = Seat(\"A\", 1), Seat(\"A\", 2), Seat(\"A\", 3), Seat(\"A\", 4)",
+    "assert free_seats([a1, a2, a3], [a2]) == [a1, a3]",
+    "assert free_seats([a3, a1, a2], [Seat(\"A\", 2)]) == [a3, a1]",
+    "assert free_seats([a1, Seat(\"A\", 1), a2], []) == [a1, a2]",
+    "assert free_seats([], [a1]) == [] and free_seats([a1], [a1]) == [] and free_seats([a1], [Seat(\"A\", 1)]) == []",
+    "assert free_seats([a1, a2], [a3, a4]) == [a1, a2]",
+    "wanted, taken = [a1, a2], [a1]\nfree_seats(wanted, taken)",
+    "assert wanted == [a1, a2] and taken == [a1]",
+    "assert free_seats(iter([a1, a2]), iter([a2])) == [a1] and free_seats((a2, a1), {a1}) == [a2]",
+    "for call in (lambda: free_seats([a1, \"A2\"], []), lambda: free_seats([a1], [\"A1\"]), lambda: free_seats([(\"A\", 1)], []), lambda: free_seats([a1], [None])):\n    assert raises(TypeError, call), call"
+  ],
+  "hints": [
+    "Define `__eq__` and `__hash__` together, both built from the `(row, number)` pair.",
+    "Return `NotImplemented` from `__eq__` when the other object is not a `Seat`.",
+    "For `free_seats`, put `taken` into a set and keep a second set for the seats already added to the result."
+  ],
+  "solution": "class Seat:\n    __slots__ = (\"_row\", \"_number\")\n\n    def __init__(self, row, number):\n        if type(row) is not str or len(row) != 1 or not \"A\" <= row <= \"Z\":\n            raise ValueError(\"row must be one capital letter\")\n        if type(number) is not int or not 1 <= number <= 99:\n            raise ValueError(\"number must be a whole number from 1 to 99\")\n        object.__setattr__(self, \"_row\", row)\n        object.__setattr__(self, \"_number\", number)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"a Seat cannot be changed\")\n\n    @property\n    def row(self):\n        return self._row\n\n    @property\n    def number(self):\n        return self._number\n\n    def next_seat(self):\n        return Seat(self._row, self._number + 1)\n\n    def __eq__(self, other):\n        if not isinstance(other, Seat):\n            return NotImplemented\n        return (self._row, self._number) == (other._row, other._number)\n\n    def __hash__(self):\n        return hash((self._row, self._number))\n\n    def __str__(self):\n        return f\"{self._row}{self._number}\"\n\n    def __repr__(self):\n        return f\"Seat({self._row!r}, {self._number})\"\n\n\ndef free_seats(wanted, taken):\n    taken = list(taken)\n    for seat in taken:\n        if not isinstance(seat, Seat):\n            raise TypeError(\"taken must hold Seat objects\")\n    taken_set = set(taken)\n    result, seen = [], set()\n    for seat in wanted:\n        if not isinstance(seat, Seat):\n            raise TypeError(\"wanted must hold Seat objects\")\n        if seat not in taken_set and seat not in seen:\n            seen.add(seat)\n            result.append(seat)\n    return result\n",
+  "explanation": "By default Python compares objects by identity, so `Seat(\"B\", 7) == Seat(\"B\", 7)` would be `False` and a `set` would keep both. Defining `__eq__` makes the comparison by value; returning `NotImplemented` for a non-seat lets Python answer `False` for a string or a tuple instead of guessing. Whenever `__eq__` is defined, `__hash__` must agree with it (equal objects, same hash), and hashing the `(row, number)` pair does that; this is what lets a seat be a set member or a dict key.\n\nThe class is read-only (`__setattr__` raises), so its hash can never change while it sits in a set. `next_seat()` builds a new `Seat`, which validates the new number for free (100 raises `ValueError`). In `free_seats`, `taken_set` makes each lookup fast and the `seen` set drops repeats while the list keeps the order of `wanted`; a wrong type is rejected with `TypeError` rather than silently never matching."
+}

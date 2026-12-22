@@ -1,0 +1,59 @@
+{
+  "title": "Hiding Representation: A Wallet Whose Storage Can Change",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/03-tell-dont-ask-and-hiding-representation/README.md",
+  "description": "Callers use money strings like \"12.75\". Store integer cents inside so that 0.10 + 0.20 is exactly 0.30, and keep the cents out of sight.",
+  "related": [
+    {
+      "slug": "lld-money-value-object",
+      "why": "Money as a value object with arithmetic."
+    },
+    {
+      "slug": "oop-wallet-encapsulation",
+      "why": "A wallet that guards its balance."
+    }
+  ],
+  "statement": "Write the class `Wallet`. Its callers see **strings** such as `\"12.75\"`; it must keep exact money inside, so floats are out.\n\n- An **amount string** is digits, optionally followed by `.` and one or two digits: `\"10\"`, `\"10.5\"`, `\"10.50\"` and `\"0.05\"` are valid; `\"-1\"`, `\".5\"`, `\"1.\"`, `\"1.234\"`, `\"1,5\"`, `\"1e3\"`, `\" 5\"`, `\"\"` and `\"abc\"` are not. A non-`str` raises `TypeError`; an invalid string raises `ValueError`.\n- `Wallet(opening=\"0.00\")` starts with that amount (a valid amount string, zero allowed).\n- `balance` is a read-only property: the balance as a string with **exactly two decimals** (`\"12.75\"`, `\"0.30\"`, `\"10.00\"`).\n- `add(amount)`: the amount must be **greater than zero**, else `ValueError`. It returns `None`.\n- `spend(amount)`: greater than zero, else `ValueError`; more than the balance raises `ValueError(\"insufficient funds\")` and changes nothing. Spending exactly the balance is allowed. Returns `None`.\n- `can_afford(amount)` returns `True` when the amount is at most the balance (a valid amount string is required; zero is allowed).\n- `history` is a read-only property: a `tuple` of strings, one per successful `add` or `spend`, such as `\"+2.25\"` and `\"-1.00\"` (always two decimals, in order).\n- No float may be stored in the wallet (`vars(wallet)` holds no `float`), and there must be no public attribute or property for the cents.\n\n**Examples**\n\n```python\nw = Wallet(\"0.10\")\nw.add(\"0.20\")\nw.balance        # '0.30'   (with floats, 0.1 + 0.2 is 0.30000000000000004)\n```",
+  "starter": "class Wallet:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nw = Wallet(\"0.10\")\nw.add(\"0.20\")",
+    "assert w.balance == \"0.30\"",
+    "assert Wallet().balance == \"0.00\" and Wallet(\"10\").balance == \"10.00\" and Wallet(\"10.5\").balance == \"10.50\" and Wallet(\"0.05\").balance == \"0.05\" and Wallet(\"007.25\").balance == \"7.25\"",
+    "w2 = Wallet(\"10.50\")",
+    "assert w2.add(\"2.25\") is None and w2.balance == \"12.75\"",
+    "assert w2.spend(\"12.75\") is None and w2.balance == \"0.00\"",
+    "assert raises(ValueError, w2.spend, \"0.01\") and w2.balance == \"0.00\"",
+    "w3 = Wallet(\"5\")\nw3.spend(\"0.01\")",
+    "assert w3.balance == \"4.99\"",
+    "w3.add(\"1000000.01\")",
+    "assert w3.balance == \"1000005.00\"",
+    "w3.spend(\"1000005\")",
+    "assert w3.balance == \"0.00\"",
+    "big = Wallet(\"99999999999999999.99\")\nbig.add(\"0.01\")",
+    "assert big.balance == \"100000000000000000.00\"",
+    "total = Wallet()\nfor _ in range(10):\n    total.add(\"0.10\")",
+    "assert total.balance == \"1.00\"",
+    "cnt = Wallet(\"1.00\")\nfor _ in range(100):\n    cnt.spend(\"0.01\")",
+    "assert cnt.balance == \"0.00\"",
+    "try:\n    Wallet(\"1\").spend(\"2\")\nexcept ValueError as error:\n    assert str(error) == \"insufficient funds\"\nelse:\n    raise AssertionError(\"no error\")\np = Wallet(\"3.00\")",
+    "assert p.can_afford(\"3\") and p.can_afford(\"3.00\") and p.can_afford(\"2.99\") and p.can_afford(\"0\") and not p.can_afford(\"3.01\") and not p.can_afford(\"100\")",
+    "assert p.balance == \"3.00\" and p.history == ()",
+    "p.add(\"1.5\")\np.spend(\"0.25\")\np.add(\"2\")",
+    "assert p.history == (\"+1.50\", \"-0.25\", \"+2.00\") and type(p.history) is tuple",
+    "assert raises(ValueError, p.spend, \"50\") and raises(ValueError, p.add, \"0\") and p.history == (\"+1.50\", \"-0.25\", \"+2.00\")",
+    "assert raises(AttributeError, setattr, p, \"balance\", \"9.00\") and raises(AttributeError, setattr, p, \"history\", ())",
+    "for name in (\"cents\", \"_cents_public\", \"balance_cents\", \"total_cents\", \"amount\", \"value\"):\n    assert not hasattr(p, name), name",
+    "assert not any(isinstance(v, float) for v in vars(p).values())",
+    "assert not any(isinstance(v, float) for v in vars(Wallet(\"0.1\")).values())",
+    "for bad in (\"-1\", \".5\", \"1.\", \"1.234\", \"1,5\", \"1e3\", \" 5\", \"5 \", \"\", \"abc\", \"1.2.3\", \"+1\", \"0x10\", chr(0x661)):\n    assert raises(ValueError, Wallet, bad), bad\n    assert raises(ValueError, Wallet().add, bad), bad\n    assert raises(ValueError, Wallet(\"5\").spend, bad), bad\n    assert raises(ValueError, Wallet().can_afford, bad), bad\nfor bad in (5, 1.5, None, True, b\"1\"):\n    assert raises(TypeError, Wallet, bad), bad\n    assert raises(TypeError, Wallet().add, bad), bad\n    assert raises(TypeError, Wallet(\"5\").spend, bad), bad\n    assert raises(TypeError, Wallet().can_afford, bad), bad\nfor call in (Wallet().add, Wallet(\"5\").spend):\n    assert raises(ValueError, call, \"0\") and raises(ValueError, call, \"0.00\") and raises(ValueError, call, \"00\")\na, b = Wallet(\"1\"), Wallet(\"2\")\na.add(\"1\")",
+    "assert b.balance == \"2.00\" and a.balance == \"2.00\" and a.history == (\"+1.00\",) and b.history == ()"
+  ],
+  "hints": [
+    "Parse every amount in one helper that returns integer cents; use `re.fullmatch(r\"[0-9]+(?:\\.[0-9]{1,2})?\", text)`.",
+    "Format cents back with `f\"{cents // 100}.{cents % 100:02d}\"`.",
+    "Validate the amount and the balance before you change `_cents` or append to the log."
+  ],
+  "solution": "import re\n\n_AMOUNT = re.compile(r\"[0-9]+(?:\\.[0-9]{1,2})?\")\n\n\ndef _to_cents(text):\n    if not isinstance(text, str):\n        raise TypeError(\"an amount must be a string\")\n    if _AMOUNT.fullmatch(text) is None:\n        raise ValueError(f\"not a valid amount: {text!r}\")\n    whole, _, fraction = text.partition(\".\")\n    return int(whole) * 100 + int((fraction + \"00\")[:2])\n\n\ndef _show(cents):\n    return f\"{cents // 100}.{cents % 100:02d}\"\n\n\nclass Wallet:\n    def __init__(self, opening=\"0.00\"):\n        self._cents = _to_cents(opening)\n        self._log = []\n\n    @property\n    def balance(self):\n        return _show(self._cents)\n\n    @property\n    def history(self):\n        return tuple(self._log)\n\n    def add(self, amount):\n        cents = _to_cents(amount)\n        if cents == 0:\n            raise ValueError(\"amount must be greater than zero\")\n        self._cents += cents\n        self._log.append(\"+\" + _show(cents))\n\n    def spend(self, amount):\n        cents = _to_cents(amount)\n        if cents == 0:\n            raise ValueError(\"amount must be greater than zero\")\n        if cents > self._cents:\n            raise ValueError(\"insufficient funds\")\n        self._cents -= cents\n        self._log.append(\"-\" + _show(cents))\n\n    def can_afford(self, amount):\n        return _to_cents(amount) <= self._cents\n",
+  "explanation": "Callers only ever see strings: `balance`, `add(\"2.25\")`, `history`. That is the wall. Behind it the wallet stores **integer cents**, where `0.10 + 0.20` is `10 + 20 == 30` and nothing drifts; with floats the same sum is `0.30000000000000004`. Because no caller ever saw the cents, switching the inside from `float` to `int` changed no caller, which is the whole argument for information hiding in the lesson. The tests enforce the wall from the outside: no float in `vars(wallet)` and no public `cents` name.\n\nAll parsing goes through one function, `_to_cents`, so the rules (digits, an optional `.` and one or two digits, nothing else) exist once; `re.fullmatch` with `[0-9]` rejects `\" 5\"`, `\"1e3\"`, `\"+1\"` and also non-ASCII digits that `\\d` would accept. A bad type is a `TypeError` and a bad string a `ValueError`, checked before any change, so a failed call leaves both the balance and the history alone. `history` returns `tuple(self._log)`, a copy, for the same reason the previous lecture gave: never hand out the inside."
+}

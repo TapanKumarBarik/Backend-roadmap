@@ -2,6 +2,9 @@
 
 # 30.4 · Practice, Pluggable Exporter & Interview Q&A
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 30.4 · 40 minutes** · Prerequisites: [30.3 · Worked Storage Abstraction & Anti-Patterns](../03-worked-storage-abstraction/README.md).
+
 > [!sixty]
 > 1. A registry maps a format name to an exporter; one `export(rows, fmt)` function uses it.
 > 2. Adding a format is adding a function and registering it, with no edit to `export`.
@@ -9,7 +12,20 @@
 > 4. A decorator can register exporters when the module loads.
 > 5. In the interview: contract, registry, error handling, test per exporter.
 
----
+## Roadmap
+
+This lecture is the practice session for the whole pillar: six exercises, a pluggable exporter mini project built on a template method, a registry that adds formats without editing the caller, and the interview questions with model answers.
+
+After this lecture you will be able to:
+
+- build a pluggable exporter whose formats differ in only a few small steps
+- register formats by name and give a clear error for an unknown one
+- spot a leaky or too-wide contract in a review
+- answer the standard abstraction interview questions in plain words
+
+> [!key] **To add a format you write one new class and register it; the caller does not change.** If you had to edit the caller, the abstraction leaked.
+
+> [!tip] **Try it:** Add a fourth format (say, TSV) to the exporter in the mini project and count how many existing lines you had to change. The answer should be zero.
 
 ## A puzzle: two exporters and a missing format
 
@@ -278,9 +294,54 @@ A base class defines a fixed algorithm in a concrete method (`generate()`) and l
 
 </details>
 
----
+## Problems to solve in the code editor
 
-## 17. Further reading
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Mini-Project: A Pluggable Exporter With a Template Method](/practice/code/abs-exporter-template/):** one export() fixes the layout, three formats fill in the steps, and save_report works with any exporter and store.
+- **[Mini-Project: A Format Registry, Add a Format Without Editing the Caller](/practice/code/abs-format-registry/):** register classes by name with a decorator and fail clearly for an unknown name.
+- **[Interview Q&A: A Linter That Spots a Leaky Contract](/practice/code/abs-contract-leak-linter/):** flag vendor-specific parameters, very wide methods and god interfaces.
+
+More practice on the same ideas:
+
+- **[Sender Registry (Factory)](/practice/code/sender-registry/):** register senders by name.
+- **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** extend by registering.
+- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose an implementation by key.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** route through one interface.
+
+For more practice, take the full quiz set [OOP pillar 2: pluggable exporter mini project](/practice/quiz/oop-abstraction-pluggable-exporter/) (16 questions).
+
+## What you'd say in two minutes
+
+> "An abstraction shows the caller what it can do and hides how. I write the contract first, put the fixed algorithm in a template method, and let each format fill in a few steps. A registry maps names to classes, so a new format is one class and one line, and the caller never changes. An unknown name raises a clear error. I test the contract once and run it against every implementation, and I watch for leaks such as vendor names in parameters."
+
+## One-page cheat sheet
+
+```text
+Contract     = what callers may rely on (names, types, errors), not how it is done
+Template     = base class fixes the order; subclasses fill the abstract steps
+Registry     = name -> class; add a format = new class + one register line
+Unknown name = raise a clear error that lists the known names, never return None
+Leak         = vendor words (bucket, region, host) in the contract; fix with a neutral name
+God contract = too many methods; split into small roles (ISP)
+Test         = one contract test, run against the real class and the fake
+```
+
+## Check yourself
+
+> [!check]
+> - I can build a pluggable exporter whose formats differ in only a few small steps
+> - I can register formats by name and give a clear error for an unknown one
+> - I can spot a leaky or too-wide contract in a review
+> - I can answer the standard abstraction interview questions in plain words
+
+## Go deeper on the site
+
+- [30.3 · Worked Storage Abstraction & Anti-Patterns](../03-worked-storage-abstraction/README.md): the previous lecture
+- [31 · OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md): the next lecture
+- [Track 30 overview](../README.md)
+
+## Further reading
 
 - [Python docs: `abc` - Abstract Base Classes](https://docs.python.org/3/library/abc.html)
 - [Python docs: `typing.Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol)
@@ -291,23 +352,6 @@ A base class defines a fixed algorithm in a concrete method (`generate()`) and l
 - [Refactoring Guru: Template Method](https://refactoring.guru/design-patterns/template-method)
 - [Joel Spolsky: The Law of Leaky Abstractions](https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/)
 
----
+## Next
 
-Previous: [OOP Pillar 1: Encapsulation](../../29-oop-pillar-1-encapsulation/README.md) · Next: [OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md)
-
-
-
-## Problems to solve in the code editor
-
-Write the code yourself, press **Run tests**, and fix it until every test passes.
-
-- **[Sender Registry (Factory)](/practice/code/sender-registry/):** register senders by name.
-- **[SOLID OCP: Extensible Discount Registry](/practice/code/python-solid-strategy-registry/):** extend by registering.
-- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose an implementation by key.
-- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** route through one interface.
-
-For more practice, take the full quiz set [OOP pillar 2: pluggable exporter mini project](/practice/quiz/oop-abstraction-pluggable-exporter/) (16 questions).
-
----
-
-**Back to track:** [30 · OOP Pillar 2: Abstraction](../README.md)
+**[31 · OOP Pillar 3: Inheritance](../../31-oop-pillar-3-inheritance/README.md)**: inheritance: reusing and specialising behaviour, and when not to.

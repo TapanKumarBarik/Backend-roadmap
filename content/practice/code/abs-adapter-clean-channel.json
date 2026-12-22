@@ -1,0 +1,51 @@
+{
+  "title": "Abstraction: Hide a Leaky Mail API Behind a Clean Channel",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/02-designing-abstractions-and-dip/README.md",
+  "description": "The vendor API wants host, port, TLS flag and returns status strings. Write the adapter whose send(to, text) takes only what the caller knows and speaks in domain errors.",
+  "related": [
+    {
+      "slug": "lld-payment-adapters",
+      "why": "Adapters in front of payment providers."
+    },
+    {
+      "slug": "abstract-channel-template",
+      "why": "A channel contract with a template method."
+    }
+  ],
+  "statement": "A vendor class has a **leaky** API: every call must carry its configuration.\n\n```python\nmailer.send_mail(host, port, use_tls, recipient, body)\n# returns a status string: \"250 OK\" on success, anything else (like \"550 no such user\") on rejection;\n# raises ConnectionError when the server cannot be reached\n```\n\nWrite the **clean contract** that callers use, `send(to, text)`, as the class `SmtpChannel`, plus the error type `DeliveryError`.\n\n- `DeliveryError` is a subclass of `Exception`.\n- `SmtpChannel(mailer, host, port=25, use_tls=False)`:\n  - `mailer` must have a callable `send_mail` (else `TypeError`);\n  - `host` is a non-blank `str` (stored stripped); `port` an `int` from `1` to `65535` (no `bool`); `use_tls` a `bool`; else `ValueError`.\n- `send(to, text)` takes **exactly these two parameters** (the configuration must not leak into the contract):\n  - `to` must be a `str` with exactly one `@` and something before and after it, and no spaces (else `ValueError`); `text` a non-blank `str` (else `ValueError`). Nothing is sent when the input is bad.\n  - It calls `mailer.send_mail` **once**, with the stored host, port and TLS flag, the recipient and the `text` after `strip()`.\n  - A status starting with `\"250\"` means success: return `None`. Any other status raises `DeliveryError(\"rejected: <status>\")`.\n  - A `ConnectionError` from the mailer raises `DeliveryError(\"unreachable\")` (the original error is kept as the cause). Any other exception passes through unchanged.\n- The channel offers **no public attribute** for host, port or the TLS flag.\n\n**Examples**\n\n```python\nchannel = SmtpChannel(mailer, \"mail.example.com\", 587, True)\nchannel.send(\"ann@example.com\", \"hello\")      # calls mailer.send_mail(\"mail.example.com\", 587, True, \"ann@example.com\", \"hello\")\n```",
+  "starter": "class DeliveryError(Exception):\n    ...\n\n\nclass SmtpChannel:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nimport inspect\nclass LeakyMailer:\n    def __init__(self, status=\"250 OK\", error=None):\n        self.status = status\n        self.error = error\n        self.calls = []\n    def send_mail(self, host, port, use_tls, recipient, body):\n        self.calls.append((host, port, use_tls, recipient, body))\n        if self.error is not None:\n            raise self.error\n        return self.status\nm = LeakyMailer()\nch = SmtpChannel(m, \"mail.example.com\", 587, True)",
+    "assert ch.send(\"ann@example.com\", \"hello\") is None",
+    "assert m.calls == [(\"mail.example.com\", 587, True, \"ann@example.com\", \"hello\")]",
+    "assert ch.send(\"bob@x.io\", \"  padded text \\n\") is None and m.calls[-1] == (\"mail.example.com\", 587, True, \"bob@x.io\", \"padded text\")",
+    "d = SmtpChannel(m, \" relay.local \")\nd.send(\"c@d\", \"hi\")",
+    "assert m.calls[-1] == (\"relay.local\", 25, False, \"c@d\", \"hi\")",
+    "assert list(inspect.signature(ch.send).parameters) == [\"to\", \"text\"]",
+    "assert issubclass(DeliveryError, Exception)",
+    "for name in (\"host\", \"port\", \"use_tls\", \"tls\", \"mailer\"):\n    assert not hasattr(ch, name), name\nrejected = SmtpChannel(LeakyMailer(\"550 no such user\"), \"h\")\ntry:\n    rejected.send(\"ghost@x.io\", \"hi\")\nexcept DeliveryError as error:\n    assert str(error) == \"rejected: 550 no such user\"\nelse:\n    raise AssertionError(\"no error\")",
+    "assert raises(DeliveryError, SmtpChannel(LeakyMailer(\"451 try later\"), \"h\").send, \"a@b\", \"t\")",
+    "assert raises(DeliveryError, SmtpChannel(LeakyMailer(\"\"), \"h\").send, \"a@b\", \"t\")",
+    "assert raises(DeliveryError, SmtpChannel(LeakyMailer(\"OK 250\"), \"h\").send, \"a@b\", \"t\")",
+    "assert raises(DeliveryError, SmtpChannel(LeakyMailer(\"25\"), \"h\").send, \"a@b\", \"t\")",
+    "assert SmtpChannel(LeakyMailer(\"250\"), \"h\").send(\"a@b\", \"t\") is None and SmtpChannel(LeakyMailer(\"250-extra\"), \"h\").send(\"a@b\", \"t\") is None",
+    "down = LeakyMailer(error=ConnectionError(\"refused\"))\ntry:\n    SmtpChannel(down, \"h\").send(\"a@b\", \"t\")\nexcept DeliveryError as error:\n    assert str(error) == \"unreachable\" and isinstance(error.__cause__, ConnectionError)\nelse:\n    raise AssertionError(\"no error\")",
+    "assert len(down.calls) == 1",
+    "boom = LeakyMailer(error=KeyError(\"other\"))",
+    "assert raises(KeyError, SmtpChannel(boom, \"h\").send, \"a@b\", \"t\") and not raises(DeliveryError, SmtpChannel(boom, \"h\").send, \"a@b\", \"t\")",
+    "clean = LeakyMailer()\ncc = SmtpChannel(clean, \"h\")\nfor bad in (\"\", \"no-at\", \"a@\", \"@b\", \"a@b@c\", \"a b@c\", \"a@b c\", 5, None, [\"a@b\"], \" \"):\n    assert raises(ValueError, cc.send, bad, \"text\"), bad\nfor bad in (\"\", \"   \", 5, None, b\"x\"):\n    assert raises(ValueError, cc.send, \"a@b\", bad), bad",
+    "assert clean.calls == []",
+    "class NoMail:\n    pass\nclass WrongMail:\n    send_mail = \"no\"\nfor bad in (NoMail(), None, 5, WrongMail()):\n    assert raises(TypeError, SmtpChannel, bad, \"h\"), bad\nfor bad in (\"\", \"  \", 5, None):\n    assert raises(ValueError, SmtpChannel, clean, bad), bad\nfor bad in (0, -1, 65536, 1.5, \"25\", None, True):\n    assert raises(ValueError, SmtpChannel, clean, \"h\", bad), bad\nfor bad in (1, 0, \"yes\", None):\n    assert raises(ValueError, SmtpChannel, clean, \"h\", 25, bad), bad",
+    "assert SmtpChannel(clean, \"h\", 1).send(\"a@b\", \"t\") is None and SmtpChannel(clean, \"h\", 65535).send(\"a@b\", \"t\") is None",
+    "assert clean.calls[-1][1] == 65535 and clean.calls[-2][1] == 1"
+  ],
+  "hints": [
+    "Store host, port and the TLS flag in private attributes and pass them to `send_mail` yourself.",
+    "`raise DeliveryError(\"unreachable\") from error` translates the vendor error and keeps the cause.",
+    "Check `to` before you call the mailer: one `@`, text on both sides, no spaces."
+  ],
+  "solution": "class DeliveryError(Exception):\n    pass\n\n\nclass SmtpChannel:\n    def __init__(self, mailer, host, port=25, use_tls=False):\n        if not callable(getattr(mailer, \"send_mail\", None)):\n            raise TypeError(\"mailer needs a send_mail method\")\n        if not isinstance(host, str) or not host.strip():\n            raise ValueError(\"host must be a non-blank string\")\n        if type(port) is not int or not 1 <= port <= 65535:\n            raise ValueError(\"port must be from 1 to 65535\")\n        if type(use_tls) is not bool:\n            raise ValueError(\"use_tls must be True or False\")\n        self._mailer = mailer\n        self._host = host.strip()\n        self._port = port\n        self._tls = use_tls\n\n    def send(self, to, text):\n        if not isinstance(to, str) or \" \" in to or to.count(\"@\") != 1:\n            raise ValueError(\"to must look like name@domain\")\n        name, _, domain = to.partition(\"@\")\n        if not name or not domain:\n            raise ValueError(\"to must look like name@domain\")\n        if not isinstance(text, str) or not text.strip():\n            raise ValueError(\"text must be a non-blank string\")\n        try:\n            status = self._mailer.send_mail(self._host, self._port, self._tls, to, text.strip())\n        except ConnectionError as error:\n            raise DeliveryError(\"unreachable\") from error\n        if not str(status).startswith(\"250\"):\n            raise DeliveryError(f\"rejected: {status}\")\n",
+  "explanation": "The vendor API is a textbook **leaky abstraction**: to send one mail, the caller must know the host, the port, whether to use TLS, and how to read a status string. The adapter moves all of that **inside**: the constructor takes the configuration once, and `send(to, text)` takes only what the caller actually has. The test `list(inspect.signature(ch.send).parameters) == [\"to\", \"text\"]` checks exactly the lesson's rule \"configuration lives inside the implementation\", and the `hasattr` checks make sure the settings did not simply reappear as public attributes.\n\nThe second half of a good abstraction is **speaking the caller's language** in failures. A caller of `send` should not have to know that \"550\" means a rejected recipient or that the vendor raises `ConnectionError`; it catches one `DeliveryError`, with a readable message, and `raise ... from error` keeps the original cause for debugging. Unexpected errors (a `KeyError` from a bug in the vendor code) are *not* translated, because hiding them would hide real problems. Input is validated before the mailer is called, so a bad address costs nothing and no half-sent mail exists."
+}

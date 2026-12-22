@@ -2,6 +2,9 @@
 
 # 30.2 · Designing Abstractions & Dependency Inversion
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 30.2 · 30 minutes** · Prerequisites: [30.1 · Contracts, Side-by-Side Code & Visual Diagrams](../01-contracts-and-visual-diagrams/README.md).
+
 > [!sixty]
 > 1. **Dependency inversion**: high-level code depends on an abstraction it owns, and details implement it.
 > 2. The service says "I need something that can `send`", not "I need SMTP".
@@ -9,7 +12,21 @@
 > 4. Design the abstraction from the **caller's needs**, not from one vendor's API.
 > 5. Do not abstract until there is a second implementation or a test that needs a fake.
 
----
+## Roadmap
+
+Knowing what a contract is does not tell you how to design a good one. This lecture gives five habits for a small, stable contract in the caller's language, shows how an abstraction leaks, explains the Dependency Inversion Principle with a fake for tests, and says when not to abstract at all.
+
+After this lecture you will be able to:
+
+- name five habits of a good abstraction
+- spot a leaky abstraction and fix it
+- explain dependency inversion and draw the before and after
+- inject an implementation so a fake can replace it in a test
+- say when an interface is premature
+
+> [!key] **The high-level code owns the contract; the details plug into it.** Design the abstraction from the caller's needs, not from one vendor's API.
+
+> [!tip] **Try it:** Take a class of yours that creates its own `EmailSender` inside. Change it to receive a `Channel` through the constructor, and write a fake that records what it was sent.
 
 ## A puzzle: one service, three notifiers
 
@@ -434,14 +451,16 @@ Abstraction costs something: an extra file, an extra jump when reading, an extra
 
 A useful rule: **wait for the second real case**. One example tells you nothing about what varies. Two or three examples show you where the seams are. Many experienced engineers repeat this as "duplication is cheaper than the wrong abstraction".
 
----
-
-
-
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Dependency Inversion: A Reminder Service Tested With Fakes](/practice/code/dip-reminder-service/):** a service that receives a clock and a channel, retries three times and never touches the real time.
+- **[Abstraction: Hide a Leaky Mail API Behind a Clean Channel](/practice/code/abs-adapter-clean-channel/):** an adapter whose `send(to, text)` carries no configuration and speaks in domain errors.
+- **[Abstraction: Wrappers That Keep the Same Contract](/practice/code/abs-composed-channels/):** a retrying channel and a fan-out channel that can wrap each other.
+
+More practice on the same ideas:
 
 - **[SOLID DIP: Injected Notifier Port](/practice/code/python-solid-dip-notification-port/):** depend on an injected port.
 - **[Order Processor with Injected Parts](/practice/code/order-processor-di/):** inject collaborators.
@@ -450,6 +469,46 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 2: designing abstractions and dependency inversion](/practice/quiz/oop-abstraction-designing-dip/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [30.3 · Worked Storage Abstraction & Anti-Patterns](../03-worked-storage-abstraction/README.md)
+> "Dependency inversion means the business rule depends on an abstraction that it owns, and the details, like SMTP or a database, implement that abstraction. So the order service says "I need something that can send", not "I need SMTP". I inject the implementation through the constructor, so a test can pass a fake that records calls. I design the contract from the caller's needs, keep it small, and I do not abstract until there is a second implementation or a test that needs a fake, because an interface with one class behind it is just extra files."
+
+## One-page cheat sheet
+
+```text
+Good contract   small, stable, named by WHAT not HOW, in the caller's language, promises written down
+Leaky           the caller must know SMTP host / SQL / HTTP codes to use it correctly
+DIP             high-level and low-level code both depend on an abstraction the HIGH level owns
+Inversion       is the principle; injection (constructor parameter) is the technique
+Fake            a test double that records calls; possible only because the contract is small
+Before          Notifier -> EmailSender (SMTP)
+After           Notifier -> Channel <- EmailChannel, FakeChannel
+Not yet         one implementation and no fake = delete the interface; wait for the second case
+Smells          premature abstraction, speculative generality, wrong abstraction
+```
+
+## Check yourself
+
+> [!check]
+> - I can name five habits of a good abstraction
+> - I can spot a leaky abstraction and fix it
+> - I can explain dependency inversion and draw the before and after
+> - I can inject an implementation so a fake can replace it in a test
+> - I can say when an interface is premature
+
+## Go deeper on the site
+
+- [30.1 · Contracts, Side-by-Side Code & Visual Diagrams](../01-contracts-and-visual-diagrams/README.md): the previous lecture
+- [30.3 · Worked Storage Abstraction & Anti-Patterns](../03-worked-storage-abstraction/README.md): the next lecture
+- [Track 30 overview](../README.md)
+
+## Further reading
+
+- [Martin Fowler: Dependency Injection (the pattern)](https://martinfowler.com/articles/injection.html)
+- [Joel Spolsky: The Law of Leaky Abstractions](https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/)
+- [Python docs: `unittest.mock` and test doubles](https://docs.python.org/3/library/unittest.mock.html)
+- [Microsoft Learn: Dependency injection in .NET](https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection)
+
+## Next
+
+**[30.3 · Worked Storage Abstraction & Anti-Patterns](../03-worked-storage-abstraction/README.md)**: a worked storage abstraction with a template method and a fake, and the anti-patterns.

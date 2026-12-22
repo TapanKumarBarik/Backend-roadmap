@@ -1,0 +1,55 @@
+{
+  "title": "Storage Abstraction: A Namespace Wrapper That Keeps the Contract",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/03-worked-storage-abstraction/README.md",
+  "description": "One store, many tenants: a wrapper prefixes every key with its namespace, passes everything else through, and shows the caller only its own keys, never the prefixed ones.",
+  "related": [
+    {
+      "slug": "lld-repository-cache-proxy",
+      "why": "Another wrapper around a store."
+    },
+    {
+      "slug": "lld-text-decorators",
+      "why": "Wrapping an object in the same interface."
+    }
+  ],
+  "statement": "A **store** is any object with `save(key, data)`, `load(key)` and `delete(key)`; `save` returns the key, `load` returns the bytes or raises `KeyError`, `delete` raises `KeyError` for an unknown key.\n\nWrite `NamespacedStore(inner, namespace)`, a wrapper that is itself a store:\n\n- `inner` must have callable `save`, `load` and `delete` (else `TypeError`). `namespace` must be a non-blank `str` of at most 20 characters with no `/` in it (else `ValueError`); it is stored `strip()`-ed and is available as the read-only property `namespace`.\n- `save(key, data)`: `key` must be a non-blank `str` (else `ValueError`), `data` must be `bytes` (else `TypeError`). These checks come **before** any call to `inner`. It then calls `inner.save(\"<namespace>/<key>\", data)` and returns `key` (the caller's own key, **not** the prefixed one).\n- `load(key)` and `delete(key)` check the key the same way and call `inner.load` / `inner.delete` with the prefixed key. `load` returns what `inner` returned; `delete` returns `None`.\n- If `inner` raises `KeyError`, the wrapper raises `KeyError(key)` with the **caller's** key, so the prefix never leaks. Any other exception from `inner` passes through unchanged.\n- Two wrappers on the same inner store with different namespaces do not see each other's keys; with the same namespace they share them.\n- `repr(store)` is `NamespacedStore('tenant-a')`.\n\n**Examples**\n\n```python\na = NamespacedStore(inner, \"tenant-a\")\na.save(\"report\", b\"1\")     # inner.save(\"tenant-a/report\", b\"1\"), returns 'report'\n```",
+  "starter": "class NamespacedStore:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Inner:\n    def __init__(self):\n        self.d = {}\n        self.calls = []\n    def save(self, key, data):\n        self.calls.append((\"save\", key))\n        self.d[key] = data\n        return key\n    def load(self, key):\n        self.calls.append((\"load\", key))\n        return self.d[key]\n    def delete(self, key):\n        self.calls.append((\"delete\", key))\n        del self.d[key]\ninner = Inner()\na = NamespacedStore(inner, \"tenant-a\")\nb = NamespacedStore(inner, \"tenant-b\")",
+    "assert a.save(\"report\", b\"A\") == \"report\" and inner.d == {\"tenant-a/report\": b\"A\"}",
+    "assert b.save(\"report\", b\"B\") == \"report\" and inner.d == {\"tenant-a/report\": b\"A\", \"tenant-b/report\": b\"B\"}",
+    "assert a.load(\"report\") == b\"A\" and b.load(\"report\") == b\"B\"",
+    "assert inner.calls[-2:] == [(\"load\", \"tenant-a/report\"), (\"load\", \"tenant-b/report\")]",
+    "a.save(\"report\", b\"A2\")",
+    "assert a.load(\"report\") == b\"A2\" and b.load(\"report\") == b\"B\"",
+    "twin = NamespacedStore(inner, \"tenant-a\")",
+    "assert twin.load(\"report\") == b\"A2\"",
+    "assert a.delete(\"report\") is None and \"tenant-a/report\" not in inner.d and \"tenant-b/report\" in inner.d",
+    "assert inner.calls[-1] == (\"delete\", \"tenant-a/report\")",
+    "try:\n    a.load(\"report\")\nexcept KeyError as error:\n    assert error.args == (\"report\",)\nelse:\n    raise AssertionError(\"no error\")\ntry:\n    a.delete(\"ghost\")\nexcept KeyError as error:\n    assert error.args == (\"ghost\",)\nelse:\n    raise AssertionError(\"no error\")",
+    "assert raises(KeyError, b.load, \"nope\") and raises(KeyError, a.load, \"report\")",
+    "assert a.namespace == \"tenant-a\" and NamespacedStore(inner, \"  x  \").namespace == \"x\"",
+    "assert repr(a) == \"NamespacedStore('tenant-a')\" and repr(NamespacedStore(inner, \" t \")) == \"NamespacedStore('t')\"",
+    "assert raises(AttributeError, setattr, a, \"namespace\", \"other\") and a.namespace == \"tenant-a\"",
+    "quiet = Inner()\nq = NamespacedStore(quiet, \"q\")\nfor bad in (\"\", \"   \", 5, None, b\"k\", [\"k\"]):\n    assert raises(ValueError, q.save, bad, b\"v\"), bad\n    assert raises(ValueError, q.load, bad), bad\n    assert raises(ValueError, q.delete, bad), bad\nfor bad in (\"text\", bytearray(b\"x\"), None, 5, [1]):\n    assert raises(TypeError, q.save, \"k\", bad), bad",
+    "assert quiet.calls == []",
+    "assert q.save(\"a/b\", b\"slash\") == \"a/b\" and quiet.d == {\"q/a/b\": b\"slash\"} and q.load(\"a/b\") == b\"slash\"",
+    "assert q.save(\" padded \", b\"p\") == \" padded \" and \"q/ padded \" in quiet.d",
+    "class Failing:\n    def save(self, key, data):\n        raise OSError(\"disk full\")\n    def load(self, key):\n        raise PermissionError(\"denied\")\n    def delete(self, key):\n        raise RuntimeError(\"boom\")\nf = NamespacedStore(Failing(), \"f\")",
+    "assert raises(OSError, f.save, \"k\", b\"v\") and raises(PermissionError, f.load, \"k\") and raises(RuntimeError, f.delete, \"k\")",
+    "assert not raises(KeyError, f.load, \"k\")",
+    "class Missing:\n    def save(self, key, data): pass\n    def load(self, key): pass\nclass NoSave:\n    def load(self, key): pass\n    def delete(self, key): pass\nclass NoLoad:\n    def save(self, key, data): pass\n    def delete(self, key): pass\nclass NotCallable:\n    save = 1\n    load = 2\n    delete = 3\nfor bad in (Missing(), NoSave(), NoLoad(), NotCallable(), None, 5, \"inner\", object()):\n    assert raises(TypeError, NamespacedStore, bad, \"ns\"), bad\nfor bad in (\"\", \"   \", \"a/b\", \"/\", \"x\" * 21, 5, None, b\"ns\"):\n    assert raises(ValueError, NamespacedStore, inner, bad), bad",
+    "assert NamespacedStore(inner, \"x\" * 20).namespace == \"x\" * 20",
+    "nested = NamespacedStore(NamespacedStore(inner, \"outer\"), \"inner\")\nnested.save(\"k\", b\"deep\")",
+    "assert \"outer/inner/k\" in inner.d and nested.load(\"k\") == b\"deep\" and raises(KeyError, nested.load, \"none\")"
+  ],
+  "hints": [
+    "Check that `inner` has callable `save`, `load` and `delete`; build the prefixed key in one helper that also validates the key.",
+    "Validate key and data before calling `inner`; return the caller's `key`, not the prefixed one, from `save`.",
+    "Catch only `KeyError` around `inner.load` and `inner.delete` and re-raise `KeyError(key) from None`."
+  ],
+  "solution": "def _check_key(key):\n    if not isinstance(key, str) or not key.strip():\n        raise ValueError(\"a key must be a non-blank string\")\n\n\nclass NamespacedStore:\n    def __init__(self, inner, namespace):\n        for name in (\"save\", \"load\", \"delete\"):\n            if not callable(getattr(inner, name, None)):\n                raise TypeError(f\"inner needs a {name} method\")\n        if not isinstance(namespace, str) or not namespace.strip() or len(namespace.strip()) > 20 or \"/\" in namespace:\n            raise ValueError(\"namespace must be a short non-blank string without '/'\")\n        self._inner = inner\n        self._namespace = namespace.strip()\n\n    @property\n    def namespace(self):\n        return self._namespace\n\n    def _full(self, key):\n        _check_key(key)\n        return f\"{self._namespace}/{key}\"\n\n    def save(self, key, data):\n        full = self._full(key)\n        if not isinstance(data, bytes):\n            raise TypeError(\"data must be bytes\")\n        self._inner.save(full, data)\n        return key\n\n    def load(self, key):\n        full = self._full(key)\n        try:\n            return self._inner.load(full)\n        except KeyError:\n            raise KeyError(key) from None\n\n    def delete(self, key):\n        full = self._full(key)\n        try:\n            self._inner.delete(full)\n        except KeyError:\n            raise KeyError(key) from None\n\n    def __repr__(self):\n        return f\"NamespacedStore({self._namespace!r})\"\n",
+  "explanation": "`NamespacedStore` keeps the **same contract** as the store it wraps, so any code that works with a store works with the wrapper, and wrappers nest (the last test stacks one on another and the inner store sees `outer/inner/k`). It changes exactly one thing: the keys the inner store sees. The caller still speaks in its own keys: `save` returns the caller's key, and a `KeyError` carries the caller's key too, because `raise KeyError(key) from None` replaces the inner error. Otherwise the message would leak `tenant-a/report`, which is exactly the \"leaky return value\" anti-pattern of the lesson, only in an error.\n\nValidation is repeated in the wrapper and happens **before** any call to the inner store, so a bad key or bad data never reaches storage (the `quiet.calls == []` test). Only `KeyError` is translated: a disk error or a permission error from the inner store is a different problem and must pass through unchanged. The namespace rules (no `/`, at most 20 characters) are what keep tenants apart: with a `/` allowed, namespace `a/b` plus key `c` would collide with namespace `a` plus key `b/c`."
+}

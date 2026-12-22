@@ -1,0 +1,69 @@
+{
+  "title": "Storage Abstraction: A BlobStore With a Template Method and a Fake",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/03-worked-storage-abstraction/README.md",
+  "description": "An abstract store validates every key and value once, then calls three abstract steps; an in-memory fake implements them; the caller code only ever knows the abstract type.",
+  "related": [
+    {
+      "slug": "gateway-contract-check",
+      "why": "Checking that every implementation obeys one contract."
+    },
+    {
+      "slug": "lld-repository-cache-proxy",
+      "why": "A cache that wraps a store and keeps its contract."
+    }
+  ],
+  "statement": "Write the abstract class `BlobStore` (use `ABC`), the fake `InMemoryStore`, and two functions that know only the abstract type.\n\n`BlobStore` has three **abstract** steps: `_write(key, data)`, `_read(key)` (returns the bytes, raises `KeyError` for an unknown key) and `_remove(key)` (raises `KeyError` for an unknown key). It cannot be created, and neither can a subclass missing one of them. Its public methods are **concrete** and form the template:\n\n- `save(key, data)` validates, then calls `_write`, then returns `key` (the handle). `load(key)` validates the key, then returns `_read(key)`. `delete(key)` validates the key, then calls `_remove(key)` and returns `None`. `exists(key)` validates the key and returns `True` or `False` (a `KeyError` from `_read` means `False`).\n- A key must be a `str` that is not blank and has at most 100 characters (else `ValueError`). `data` must be `bytes` (else `TypeError`; a `str` or `bytearray` is **not** accepted). **Validation happens first**: when it fails, none of the abstract steps is called.\n\n`InMemoryStore()` is the fake for tests: it implements the three steps with a dict. Its read-only property `size` is the number of stored keys.\n\nThe caller code:\n\n- `archive_report(store, title, text)`: `store` must be a `BlobStore` (`TypeError`); `title` a non-blank `str` and `text` a `str` (`ValueError` / `TypeError`). The key is the title in lower case with the words joined by `-`, then `.txt` (`\"Q3  Sales Report\"` gives `\"q3-sales-report.txt\"`). The text is saved as UTF-8 bytes. It returns the handle from `save`.\n- `read_report(store, key)`: `store` must be a `BlobStore` (`TypeError`); it loads the key and returns the text decoded from UTF-8.\n\n**Examples**\n\n```python\nstore = InMemoryStore()\nhandle = archive_report(store, \"Q3 Sales\", \"ok\")   # 'q3-sales.txt'\nread_report(store, handle)                        # 'ok'\n```",
+  "starter": "from abc import ABC, abstractmethod\n\n\nclass BlobStore(ABC):\n    ...\n\n\nclass InMemoryStore(BlobStore):\n    ...\n\n\ndef archive_report(store, title, text):\n    ...\n\n\ndef read_report(store, key):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert raises(TypeError, BlobStore)",
+    "class NoRemove(BlobStore):\n    def _write(self, key, data): pass\n    def _read(self, key): return b\"\"\nclass NoRead(BlobStore):\n    def _write(self, key, data): pass\n    def _remove(self, key): pass\nclass NoWrite(BlobStore):\n    def _read(self, key): return b\"\"\n    def _remove(self, key): pass",
+    "assert raises(TypeError, NoRemove) and raises(TypeError, NoRead) and raises(TypeError, NoWrite)",
+    "class Spy(InMemoryStore):\n    def __init__(self):\n        super().__init__()\n        self.calls = []\n    def _write(self, key, data):\n        self.calls.append((\"write\", key))\n        super()._write(key, data)\n    def _read(self, key):\n        self.calls.append((\"read\", key))\n        return super()._read(key)\n    def _remove(self, key):\n        self.calls.append((\"remove\", key))\n        super()._remove(key)\ns = Spy()",
+    "assert isinstance(s, BlobStore) and s.size == 0",
+    "assert s.save(\"k\", b\"v\") == \"k\" and s.load(\"k\") == b\"v\" and s.size == 1",
+    "assert s.calls == [(\"write\", \"k\"), (\"read\", \"k\")]",
+    "assert s.save(\"k\", b\"w\") == \"k\" and s.load(\"k\") == b\"w\" and s.size == 1",
+    "s.save(\"A\", b\"upper\")\ns.save(\"a\", b\"lower\")",
+    "assert s.load(\"A\") == b\"upper\" and s.load(\"a\") == b\"lower\" and s.size == 3",
+    "assert s.save(\" spaced \", b\"x\") == \" spaced \" and s.load(\" spaced \") == b\"x\"",
+    "assert s.save(\"x\" * 100, b\"\") == \"x\" * 100 and s.load(\"x\" * 100) == b\"\"",
+    "assert s.exists(\"k\") is True and s.exists(\"zzz\") is False and s.exists(\" spaced \") is True",
+    "assert s.size == 5",
+    "assert s.delete(\"k\") is None and s.exists(\"k\") is False and s.size == 4",
+    "assert raises(KeyError, s.load, \"k\") and raises(KeyError, s.delete, \"k\") and raises(KeyError, s.load, \"never\") and raises(KeyError, s.delete, \"never\")",
+    "fresh = Spy()\nfor bad in (\"\", \"   \", \"\\t\\n\", 5, None, b\"k\", [\"k\"], \"x\" * 101):\n    for call in (lambda k: fresh.save(k, b\"v\"), fresh.load, fresh.delete, fresh.exists):\n        assert raises(ValueError, call, bad), bad",
+    "assert fresh.calls == [] and fresh.size == 0",
+    "for bad in (\"text\", bytearray(b\"x\"), None, 5, [1], memoryview(b\"x\")):\n    assert raises(TypeError, fresh.save, \"k\", bad), bad",
+    "assert fresh.calls == [] and fresh.size == 0",
+    "assert fresh.save(\"ok\", b\"\") == \"ok\" and fresh.calls == [(\"write\", \"ok\")]",
+    "class Sub(bytes):\n    pass",
+    "assert fresh.save(\"sub\", Sub(b\"z\")) == \"sub\"",
+    "store = InMemoryStore()",
+    "assert archive_report(store, \"Q3  Sales Report\", \"numbers\") == \"q3-sales-report.txt\"",
+    "assert read_report(store, \"q3-sales-report.txt\") == \"numbers\" and store.size == 1",
+    "assert archive_report(store, \"  Annual\\tReview  \", \"x\") == \"annual-review.txt\" and archive_report(store, \"Report\", \"\") == \"report.txt\"",
+    "assert read_report(store, \"report.txt\") == \"\" and archive_report(store, \"Caf\\u00e9 Menu\", \"caf\\u00e9 cr\\u00e8me\") == \"caf\\u00e9-menu.txt\"",
+    "assert read_report(store, \"caf\\u00e9-menu.txt\") == \"caf\\u00e9 cr\\u00e8me\" ",
+    "assert store.load(\"caf\\u00e9-menu.txt\") == \"caf\\u00e9 cr\\u00e8me\".encode(\"utf-8\")",
+    "archive_report(store, \"Report\", \"second\")",
+    "assert read_report(store, \"report.txt\") == \"second\"",
+    "spy = Spy()\narchive_report(spy, \"Plain\", \"t\")",
+    "assert spy.calls == [(\"write\", \"plain.txt\")]",
+    "assert raises(KeyError, read_report, store, \"missing.txt\")",
+    "for bad in (None, {}, \"store\", object(), InMemoryStore):\n    assert raises(TypeError, archive_report, bad, \"T\", \"x\"), bad\nfor bad in (\"\", \"  \", 5, None):\n    assert raises(ValueError, archive_report, store, bad, \"x\"), bad\nfor bad in (5, None, b\"x\", [\"x\"]):\n    assert raises(TypeError, archive_report, store, \"T\", bad), bad",
+    "assert raises(ValueError, read_report, store, \"\") and raises(TypeError, read_report, None, \"k\")",
+    "other = InMemoryStore()",
+    "assert other.size == 0 and store.size > 0",
+    "assert raises(AttributeError, setattr, other, \"size\", 5)"
+  ],
+  "hints": [
+    "Declare `_write`, `_read` and `_remove` with `@abstractmethod`, and write `save`, `load`, `delete` and `exists` as ordinary methods that validate first.",
+    "Put the key check in one helper so all four public methods share it.",
+    "`\"-\".join(title.lower().split())` collapses any run of white space; add `.txt` and encode the text with `.encode(\"utf-8\")`."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\ndef _check_key(key):\n    if not isinstance(key, str) or not key.strip() or len(key) > 100:\n        raise ValueError(\"a key must be a non-blank string of at most 100 characters\")\n\n\nclass BlobStore(ABC):\n    @abstractmethod\n    def _write(self, key, data):\n        ...\n\n    @abstractmethod\n    def _read(self, key):\n        ...\n\n    @abstractmethod\n    def _remove(self, key):\n        ...\n\n    def save(self, key, data):\n        _check_key(key)\n        if not isinstance(data, bytes):\n            raise TypeError(\"data must be bytes\")\n        self._write(key, data)\n        return key\n\n    def load(self, key):\n        _check_key(key)\n        return self._read(key)\n\n    def delete(self, key):\n        _check_key(key)\n        self._remove(key)\n\n    def exists(self, key):\n        _check_key(key)\n        try:\n            self._read(key)\n        except KeyError:\n            return False\n        return True\n\n\nclass InMemoryStore(BlobStore):\n    def __init__(self):\n        self._data = {}\n\n    @property\n    def size(self):\n        return len(self._data)\n\n    def _write(self, key, data):\n        self._data[key] = data\n\n    def _read(self, key):\n        return self._data[key]\n\n    def _remove(self, key):\n        del self._data[key]\n\n\ndef archive_report(store, title, text):\n    if not isinstance(store, BlobStore):\n        raise TypeError(\"store must be a BlobStore\")\n    if not isinstance(title, str) or not title.strip():\n        raise ValueError(\"title must be a non-blank string\")\n    if not isinstance(text, str):\n        raise TypeError(\"text must be a string\")\n    key = \"-\".join(title.lower().split()) + \".txt\"\n    return store.save(key, text.encode(\"utf-8\"))\n\n\ndef read_report(store, key):\n    if not isinstance(store, BlobStore):\n        raise TypeError(\"store must be a BlobStore\")\n    return store.load(key).decode(\"utf-8\")\n",
+  "explanation": "`BlobStore` is a **template method**: `save`, `load`, `delete` and `exists` are written once and do the part that must be identical for every store (check the key, check the data type) before they call one abstract step. A new store, say a bucket or a file system, has to write only `_write`, `_read` and `_remove` and gets the validation for free, and no implementation can forget it. The tests prove the order with `Spy`: when validation fails, the call log stays empty, so a bad key never reaches storage.\n\nThe caller functions `archive_report` and `read_report` show the point of the whole lecture: they know only `BlobStore`, never `InMemoryStore` or a file path. `save` returns the key as an **opaque handle**, so a caller can `load` it later without knowing how it is stored; compare the lesson's `LeakyStorage`, whose `save` returned a path. The fake makes the callers testable without a disk or a network. Subtle points: `isinstance(data, bytes)` rejects `bytearray` and `memoryview` (they are mutable views), the key limit counts characters, and `exists` is a concrete method built on `_read`, so even it cannot skip validation."
+}

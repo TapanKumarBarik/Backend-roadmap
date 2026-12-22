@@ -1,0 +1,66 @@
+{
+  "title": "Interview Q&A: A Linter That Spots a Leaky Contract",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/30-oop-pillar-2-abstraction/04-practice-mini-project-and-interview/README.md",
+  "description": "Turn the code-review comment \"this contract leaks\" into a small tool: read the methods of a class and report vendor-specific parameter names, very wide methods and god interfaces.",
+  "related": [
+    {
+      "slug": "gateway-contract-check",
+      "why": "Checking a contract from the outside."
+    },
+    {
+      "slug": "python-solid-isp-role-protocols",
+      "why": "Splitting a god interface into small roles."
+    }
+  ],
+  "statement": "Write `audit_contract(cls, banned=DEFAULT_BANNED, max_methods=5, max_params=4)`, a tiny design linter for a contract class, and the constant `DEFAULT_BANNED`.\n\n`DEFAULT_BANNED` is the tuple `(\"bucket\", \"region\", \"host\", \"port\", \"path\", \"url\", \"sql\", \"table\", \"connection\", \"token\")`.\n\nThe audit looks at the **public methods** of the class: functions that are found on the class (own or inherited) and whose name does not start with `_`. Properties, class methods and static methods are ignored. It returns a **sorted list of finding strings**:\n\n- `\"leaky: <method>(<param>)\"` for each parameter (not counting the first one, `self`) whose **lower-cased name contains** any banned word. One finding per method and parameter.\n- `\"wide: <method> has <n> parameters\"` when a method has more than `max_params` parameters, not counting `self`.\n- `\"god interface: <n> public methods\"` when the class has more than `max_methods` public methods.\n\nAn empty list means no findings.\n\nInput rules: `cls` must be a class (`TypeError`); `banned` must be an iterable of non-blank `str` that is not itself a `str` (`TypeError` for a bad type, `ValueError` for a blank word; an empty iterable is fine); `max_methods` and `max_params` must be `int` values `>= 1` and not `bool` (`ValueError`).\n\n**Examples**\n\n```python\nclass Storage:\n    def save(self, bucket_name, aws_region, key, data): ...\n\naudit_contract(Storage)   # ['leaky: save(aws_region)', 'leaky: save(bucket_name)']\n```",
+  "starter": "DEFAULT_BANNED = ()\n\n\ndef audit_contract(cls, banned=DEFAULT_BANNED, max_methods=5, max_params=4):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfrom abc import ABC, abstractmethod",
+    "assert DEFAULT_BANNED == (\"bucket\", \"region\", \"host\", \"port\", \"path\", \"url\", \"sql\", \"table\", \"connection\", \"token\")",
+    "class Leaky:\n    def save(self, bucket_name, aws_region, key, data): ...",
+    "assert audit_contract(Leaky) == [\"leaky: save(aws_region)\", \"leaky: save(bucket_name)\"]",
+    "class Clean(ABC):\n    @abstractmethod\n    def save(self, key, data): ...\n    @abstractmethod\n    def load(self, key): ...",
+    "assert audit_contract(Clean) == []",
+    "class Mixed:\n    def connect(self, Host, PORT=5432): ...\n    def query(self, sql_text, params): ...\n    def close(self): ...",
+    "assert audit_contract(Mixed) == [\"leaky: connect(Host)\", \"leaky: connect(PORT)\", \"leaky: query(sql_text)\"]",
+    "class OneParamTwice:\n    def send(self, url_path_token): ...",
+    "assert audit_contract(OneParamTwice) == [\"leaky: send(url_path_token)\"]",
+    "class Wide:\n    def copy(self, a, b, c, d, e): ...\n    def move(self, a, b, c, d): ...",
+    "assert audit_contract(Wide) == [\"wide: copy has 5 parameters\"]",
+    "assert audit_contract(Wide, max_params=3) == [\"wide: copy has 5 parameters\", \"wide: move has 4 parameters\"]",
+    "assert audit_contract(Wide, max_params=5) == []",
+    "class Wider:\n    def f(self, a, b, c, d, e, bucket): ...",
+    "assert audit_contract(Wider) == [\"leaky: f(bucket)\", \"wide: f has 6 parameters\"]",
+    "class God:\n    def a(self): ...\n    def b(self): ...\n    def c(self): ...\n    def d(self): ...\n    def e(self): ...\n    def f(self): ...",
+    "assert audit_contract(God) == [\"god interface: 6 public methods\"]",
+    "assert audit_contract(God, max_methods=6) == [] and audit_contract(God, max_methods=5) == [\"god interface: 6 public methods\"]",
+    "class Five:\n    def a(self): ...\n    def b(self): ...\n    def c(self): ...\n    def d(self): ...\n    def e(self): ...",
+    "assert audit_contract(Five) == [] and audit_contract(Five, max_methods=4) == [\"god interface: 5 public methods\"]",
+    "class Hidden:\n    def _private(self, bucket, host): ...\n    def __dunder__(self, region): ...\n    @property\n    def table(self): return 1\n    @classmethod\n    def build(cls, bucket): ...\n    @staticmethod\n    def helper(x, bucket): ...\n    def ok(self, key): ...",
+    "assert audit_contract(Hidden) == []",
+    "class Base:\n    def read(self, file_path): ...\nclass Child(Base):\n    def write(self, key): ...\n    def read(self, key): ...",
+    "assert audit_contract(Child) == []",
+    "class Child2(Base):\n    def write(self, key): ...",
+    "assert audit_contract(Child2) == [\"leaky: read(file_path)\"]",
+    "class Counted:\n    def a(self, x): ...\n    def b(self, x): ...\n    def c(self, x): ...\n    def d(self, x): ...\n    def e(self, x): ...\n    def f(self, token): ...",
+    "assert audit_contract(Counted) == [\"god interface: 6 public methods\", \"leaky: f(token)\"]",
+    "assert audit_contract(Leaky, banned=[]) == [] and audit_contract(Leaky, banned=(\"key\",)) == [\"leaky: save(key)\"]",
+    "assert audit_contract(Leaky, banned=iter([\"data\"])) == [\"leaky: save(data)\"] and audit_contract(Leaky, banned={\"region\"}) == [\"leaky: save(aws_region)\"]",
+    "assert audit_contract(Leaky, (\"BUCKET\",)) == []",
+    "class OnlySelf:\n    def get(self): ...",
+    "assert audit_contract(OnlySelf, banned=(\"self\",)) == []",
+    "class NoArgs:\n    pass",
+    "assert audit_contract(NoArgs) == [] and audit_contract(object) == []",
+    "for bad in (Leaky(), 5, None, \"Leaky\", Leaky.save):\n    assert raises(TypeError, audit_contract, bad), bad\nfor bad in (\"bucket\", b\"bucket\", 5, None, [5], [\"bucket\", None], [(\"a\",)]):\n    assert raises(TypeError, audit_contract, Leaky, banned=bad), bad\nfor bad in ([\"\"], [\"  \"], [\"bucket\", \"\"]):\n    assert raises(ValueError, audit_contract, Leaky, banned=bad), bad\nfor bad in (0, -1, 1.5, \"5\", None, True):\n    assert raises(ValueError, audit_contract, Leaky, max_methods=bad), bad\n    assert raises(ValueError, audit_contract, Leaky, max_params=bad), bad",
+    "assert audit_contract(Leaky, max_methods=1, max_params=1) == [\"leaky: save(aws_region)\", \"leaky: save(bucket_name)\", \"wide: save has 4 parameters\"]"
+  ],
+  "hints": [
+    "`inspect.getmembers(cls, inspect.isfunction)` returns the functions on a class; skip names that start with `_`.",
+    "`list(inspect.signature(fn).parameters)[1:]` gives the parameter names without `self`.",
+    "Compare `param.lower()` with each banned word using `in`, and sort the findings at the end."
+  ],
+  "solution": "import inspect\n\nDEFAULT_BANNED = (\"bucket\", \"region\", \"host\", \"port\", \"path\", \"url\", \"sql\", \"table\", \"connection\", \"token\")\n\n\ndef _whole(value):\n    return type(value) is int and value >= 1\n\n\ndef audit_contract(cls, banned=DEFAULT_BANNED, max_methods=5, max_params=4):\n    if not inspect.isclass(cls):\n        raise TypeError(\"cls must be a class\")\n    if isinstance(banned, (str, bytes)):\n        raise TypeError(\"banned must be a collection of words, not one string\")\n    words = []\n    for word in banned:\n        if not isinstance(word, str):\n            raise TypeError(\"every banned word must be a string\")\n        if not word.strip():\n            raise ValueError(\"banned words must not be blank\")\n        words.append(word)\n    if not _whole(max_methods) or not _whole(max_params):\n        raise ValueError(\"max_methods and max_params must be whole numbers, 1 or more\")\n    findings = []\n    methods = [(name, fn) for name, fn in inspect.getmembers(cls, inspect.isfunction) if not name.startswith(\"_\") and not isinstance(inspect.getattr_static(cls, name), staticmethod)]\n    for name, fn in methods:\n        params = list(inspect.signature(fn).parameters)[1:]\n        for param in params:\n            if any(word in param.lower() for word in words):\n                findings.append(f\"leaky: {name}({param})\")\n        if len(params) > max_params:\n            findings.append(f\"wide: {name} has {len(params)} parameters\")\n    if len(methods) > max_methods:\n        findings.append(f\"god interface: {len(methods)} public methods\")\n    return sorted(findings)\n",
+  "explanation": "A code review comment like \"this contract leaks\" is a rule you can check mechanically. The lesson's Exercise 5 (`save(bucket_name, aws_region, key, data)`) and its anti-pattern table give three: **leaky** parameter names (details of one vendor), **wide** methods, and a **god interface** with too many methods. `inspect.getmembers(cls, inspect.isfunction)` lists the functions on a class including inherited ones, which is why a child that does not override `read` still reports `read(file_path)` from its parent; properties, class methods and underscore names are not part of the public contract, so they are skipped. `inspect.signature(fn).parameters` gives the names in order, and `[1:]` drops `self`.\n\nMatching is on the **lower-cased parameter name** against each lower-case banned word, so `PORT` and `Host` are found, and `url_path_token` is one finding, not three. The words themselves are compared as given (`\"BUCKET\"` in `banned` matches nothing, because the parameter is lower-cased and the word is not), which the tests pin down so a change is deliberate. The result is `sorted` so the report is stable. A linter like this is blunt, and the lesson says so: it cannot know a good abstraction, but it can stop the obvious leak from reaching review."
+}

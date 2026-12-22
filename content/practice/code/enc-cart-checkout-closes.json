@@ -1,0 +1,69 @@
+{
+  "title": "Worked Example: A Cart That Closes at Checkout",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/04-worked-cart-and-interview-prep/README.md",
+  "description": "Lines are immutable values, the total is computed, history cannot be edited from outside, and after checkout nothing may change.",
+  "related": [
+    {
+      "slug": "lld-shopping-cart",
+      "why": "Another cart with its own set of rules."
+    },
+    {
+      "slug": "order-with-lines",
+      "why": "Exposing lines without exposing the container."
+    }
+  ],
+  "statement": "Write `LineItem`, `CartClosed` and `Cart`.\n\n- `LineItem(sku, qty, unit_cents)` is a **frozen dataclass** (no changes after creation, equal by value) with a computed property `total_cents` (`qty * unit_cents`).\n- `CartClosed` is an exception class (a subclass of `Exception`).\n- `Cart()` starts empty and open.\n  - `add(sku, qty, unit_cents)`: `sku` a non-blank `str` (stored `strip()`-ed), `qty` an `int` `>= 1`, `unit_cents` an `int` `>= 0`; no `bool`; else `ValueError`. Adding a `sku` that is already in the cart **merges** the quantity, but only if the price is the same, else `ValueError`. History gets `\"add SKU xQTY\"` (for example `\"add pen x2\"`, using the qty of *this* call).\n  - `remove(sku, qty=None)`: an unknown `sku` raises `KeyError`. With `qty=None` the whole line goes (history `\"remove SKU\"`). With an `int` `qty >= 1` (else `ValueError`, no `bool`) that many units go; more than the line holds raises `ValueError`; removing all of them removes the line (history `\"remove SKU xQTY\"`).\n  - `checkout()`: raises `ValueError` for an empty cart; otherwise **closes** the cart, adds `\"checkout\"` to the history and returns `lines()`.\n  - After checkout, `add`, `remove` and `checkout` all raise `CartClosed` (this check comes first, even before argument checks).\n- Queries: `total_cents` (a property, computed from the lines, never stored), `lines()` (a `tuple` of `LineItem`, in the order the skus were first added), `history()` (a `tuple` of strings) and `closed` (a read-only property).\n- A call that fails changes **nothing**, including the history.\n\n**Examples**\n\n```python\nc = Cart()\nc.add(\"pen\", 2, 150)\nc.add(\"pen\", 1, 150)\nc.lines()          # (LineItem(sku='pen', qty=3, unit_cents=150),)\nc.total_cents      # 450\n```",
+  "starter": "class LineItem:\n    ...\n\n\nclass CartClosed(Exception):\n    ...\n\n\nclass Cart:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = Cart()",
+    "assert c.lines() == () and c.history() == () and c.total_cents == 0 and c.closed is False",
+    "c.add(\"pen\", 2, 150)\nc.add(\"pen\", 1, 150)",
+    "assert c.lines() == (LineItem(\"pen\", 3, 150),) and c.total_cents == 450",
+    "c.add(\"ink\", 1, 0)\nc.add(\" cap \", 4, 25)",
+    "assert c.lines() == (LineItem(\"pen\", 3, 150), LineItem(\"ink\", 1, 0), LineItem(\"cap\", 4, 25)) and c.total_cents == 550",
+    "assert c.history() == (\"add pen x2\", \"add pen x1\", \"add ink x1\", \"add cap x4\")",
+    "line = c.lines()[0]",
+    "assert line.total_cents == 450 and line.sku == \"pen\" and line.qty == 3 and line.unit_cents == 150",
+    "assert raises(AttributeError, setattr, line, \"qty\", 99) and c.lines()[0].qty == 3",
+    "assert LineItem(\"a\", 1, 2) == LineItem(\"a\", 1, 2) and hash(LineItem(\"a\", 1, 2)) == hash(LineItem(\"a\", 1, 2)) and LineItem(\"a\", 1, 2) != LineItem(\"a\", 2, 2)",
+    "assert isinstance(c.lines(), tuple) and isinstance(c.history(), tuple)",
+    "assert raises(AttributeError, setattr, c, \"total_cents\", 1) and raises(AttributeError, setattr, c, \"closed\", True)",
+    "before_lines, before_history = c.lines(), c.history()\nfor bad in ((\"\", 1, 1), (\"  \", 1, 1), (5, 1, 1), (None, 1, 1), (\"x\", 0, 1), (\"x\", -1, 1), (\"x\", 1.5, 1), (\"x\", True, 1), (\"x\", \"1\", 1),\n            (\"x\", 1, -1), (\"x\", 1, 1.5), (\"x\", 1, True), (\"x\", 1, None), (\"pen\", 1, 151), (\"pen\", 1, 149)):\n    assert raises(ValueError, c.add, *bad), bad",
+    "assert c.lines() == before_lines and c.history() == before_history",
+    "c.remove(\"ink\")",
+    "assert c.lines() == (LineItem(\"pen\", 3, 150), LineItem(\"cap\", 4, 25)) and c.history()[-1] == \"remove ink\"",
+    "c.remove(\"pen\", 1)",
+    "assert c.lines()[0] == LineItem(\"pen\", 2, 150) and c.history()[-1] == \"remove pen x1\"",
+    "c.remove(\"cap\", 4)",
+    "assert c.lines() == (LineItem(\"pen\", 2, 150),) and c.history()[-1] == \"remove cap x4\"",
+    "assert raises(KeyError, c.remove, \"ghost\") and raises(KeyError, c.remove, \"cap\") and raises(KeyError, c.remove, \"ghost\", 1)",
+    "before_lines, before_history = c.lines(), c.history()\nfor bad in (3, 0, -1, 1.5, \"1\", True):\n    assert raises(ValueError, c.remove, \"pen\", bad), bad",
+    "assert c.lines() == before_lines and c.history() == before_history",
+    "c.add(\"cap\", 1, 99)",
+    "assert c.lines() == (LineItem(\"pen\", 2, 150), LineItem(\"cap\", 1, 99))",
+    "c.remove(\"pen\")\nc.add(\"pen\", 1, 10)",
+    "assert c.lines() == (LineItem(\"cap\", 1, 99), LineItem(\"pen\", 1, 10))",
+    "single = Cart()\nsingle.add(\"t\", 1, 5)\nfor bad in (True, 1.0, \"1\", 0):\n    assert raises(ValueError, single.remove, \"t\", bad), bad",
+    "assert single.lines() == (LineItem(\"t\", 1, 5),) and single.history() == (\"add t x1\",)",
+    "assert raises(ValueError, Cart().checkout) and Cart().closed is False",
+    "e = Cart()",
+    "assert raises(ValueError, e.checkout) and e.closed is False and e.history() == ()",
+    "e.add(\"a\", 1, 100)\ndone = e.checkout()",
+    "assert done == (LineItem(\"a\", 1, 100),) and e.closed is True and e.history() == (\"add a x1\", \"checkout\") and e.total_cents == 100",
+    "assert raises(CartClosed, e.add, \"b\", 1, 1) and raises(CartClosed, e.remove, \"a\") and raises(CartClosed, e.checkout)",
+    "assert raises(CartClosed, e.add, \"\", 0, -1) and raises(CartClosed, e.remove, \"ghost\")",
+    "assert e.lines() == (LineItem(\"a\", 1, 100),) and e.history() == (\"add a x1\", \"checkout\") and e.total_cents == 100",
+    "assert issubclass(CartClosed, Exception) and not issubclass(CartClosed, ValueError)",
+    "x, y = Cart(), Cart()\nx.add(\"a\", 1, 1)",
+    "assert y.lines() == () and y.history() == ()"
+  ],
+  "hints": [
+    "Use `@dataclass(frozen=True)` for `LineItem`, keep lines in a dict by sku, and return `tuple(self._lines.values())`.",
+    "Call a small `_require_open()` first in every command, and validate before you change anything.",
+    "In `remove`, deleting the line when the whole quantity goes keeps the rule `qty >= 1` for every line."
+  ],
+  "solution": "from dataclasses import dataclass\n\n\nclass CartClosed(Exception):\n    pass\n\n\n@dataclass(frozen=True)\nclass LineItem:\n    sku: str\n    qty: int\n    unit_cents: int\n\n    @property\n    def total_cents(self):\n        return self.qty * self.unit_cents\n\n\ndef _whole(value, minimum):\n    return type(value) is int and value >= minimum\n\n\nclass Cart:\n    def __init__(self):\n        self._lines = {}\n        self._events = []\n        self._closed = False\n\n    @property\n    def closed(self):\n        return self._closed\n\n    def _require_open(self):\n        if self._closed:\n            raise CartClosed(\"cart is closed\")\n\n    def add(self, sku, qty, unit_cents):\n        self._require_open()\n        if not isinstance(sku, str) or not sku.strip():\n            raise ValueError(\"sku is required\")\n        sku = sku.strip()\n        if not _whole(qty, 1):\n            raise ValueError(\"qty must be a whole number, 1 or more\")\n        if not _whole(unit_cents, 0):\n            raise ValueError(\"unit_cents must be a whole number, 0 or more\")\n        existing = self._lines.get(sku)\n        if existing is not None and existing.unit_cents != unit_cents:\n            raise ValueError(\"price differs from the existing line\")\n        total = qty + (existing.qty if existing else 0)\n        self._lines[sku] = LineItem(sku, total, unit_cents)\n        self._events.append(f\"add {sku} x{qty}\")\n\n    def remove(self, sku, qty=None):\n        self._require_open()\n        if sku not in self._lines:\n            raise KeyError(sku)\n        line = self._lines[sku]\n        if qty is None or qty == line.qty and _whole(qty, 1):\n            del self._lines[sku]\n            self._events.append(f\"remove {sku}\" if qty is None else f\"remove {sku} x{qty}\")\n            return\n        if not _whole(qty, 1):\n            raise ValueError(\"qty must be a whole number, 1 or more\")\n        if qty > line.qty:\n            raise ValueError(\"cannot remove more than the line holds\")\n        self._lines[sku] = LineItem(sku, line.qty - qty, line.unit_cents)\n        self._events.append(f\"remove {sku} x{qty}\")\n\n    def checkout(self):\n        self._require_open()\n        if not self._lines:\n            raise ValueError(\"cannot check out an empty cart\")\n        self._closed = True\n        self._events.append(\"checkout\")\n        return self.lines()\n\n    @property\n    def total_cents(self):\n        return sum(line.total_cents for line in self._lines.values())\n\n    def lines(self):\n        return tuple(self._lines.values())\n\n    def history(self):\n        return tuple(self._events)\n",
+  "explanation": "Every rule from the lesson's invariant list is in one place. `LineItem` is a frozen dataclass, so the tuples that `lines()` returns hold values nobody can change, and returning `tuple(...)` of them means a caller cannot reach the dict. `total_cents` is **computed** from the lines on every read, so it cannot drift from them (a stored total would need updating in `add`, `remove` and merges). `closed` is read-only and only `checkout()` can set it.\n\nThe order of checks is the other lesson: `_require_open()` comes first, so a closed cart says `CartClosed` even for bad arguments, and then each method validates everything before it changes anything, so a failed call leaves lines and history alone (the tests compare both after a long list of bad calls). In `remove`, a `KeyError` for an unknown sku is checked before the quantity, and removing exactly the whole quantity deletes the line instead of leaving a line with `qty == 0`, which would break the \"every line has `qty >= 1`\" rule."
+}

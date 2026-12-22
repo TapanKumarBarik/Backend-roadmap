@@ -1,0 +1,66 @@
+{
+  "title": "Contracts: A Template Method That Cannot Be Overridden",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/30-oop-pillar-2-abstraction/01-contracts-and-visual-diagrams/README.md",
+  "description": "An abstract Job fixes the order setup, execute, teardown in run(), always tears down, records the outcome, and refuses a subclass that tries to replace run().",
+  "related": [
+    {
+      "slug": "abstract-channel-template",
+      "why": "A template method for sending messages."
+    },
+    {
+      "slug": "lld-report-template",
+      "why": "Template method in a report generator."
+    }
+  ],
+  "statement": "Write the abstract class `Job` (use `ABC`).\n\n- `execute(self, payload)` is **abstract**: subclasses must implement it. `Job()` itself, and a subclass that has not implemented `execute`, cannot be created (`TypeError`).\n- `setup(self)` and `teardown(self)` are **hooks**: ordinary methods that do nothing by default, which a subclass may override.\n- `run(self, payload)` is the **template method**. It does, in this order:\n  1. `setup()`. If it raises, the exception propagates; `execute` and `teardown` are **not** called.\n  2. `execute(payload)`.\n  3. `teardown()`, **always**, whether `execute` returned or raised.\n  Then it returns what `execute` returned. If `execute` raised, that exception propagates after `teardown` ran. If `teardown` itself raises after a successful `execute`, that exception propagates.\n- `runs` (read-only property) counts the runs in which `execute` returned normally. `last_error` (read-only property) is the exception from the most recent `run` that raised (from `setup`, `execute` or `teardown`), or `None` if the most recent run succeeded or there has been no run.\n- **`run` is final**: a subclass that defines its own `run` raises `TypeError` when the class is **defined** (not when it is used). A subclass may still define `execute`, `setup`, `teardown` and anything else.\n\n**Examples**\n\n```python\nclass Upper(Job):\n    def execute(self, payload):\n        return payload.upper()\n\nUpper().run(\"hi\")      # 'HI'\n```",
+  "starter": "from abc import ABC, abstractmethod\n\n\nclass Job(ABC):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Upper(Job):\n    def execute(self, payload):\n        return payload.upper()\nj = Upper()",
+    "assert j.run(\"hi\") == \"HI\" and j.runs == 1 and j.last_error is None",
+    "assert j.run(\"x\") == \"X\" and j.runs == 2",
+    "assert raises(TypeError, Job)",
+    "class NoExecute(Job):\n    pass",
+    "assert raises(TypeError, NoExecute)",
+    "assert raises(AttributeError, setattr, j, \"runs\", 5) and raises(AttributeError, setattr, j, \"last_error\", None) and j.runs == 2",
+    "class Traced(Job):\n    def __init__(self, fail=None):\n        super().__init__()\n        self.log = []\n        self.fail = fail\n    def setup(self):\n        self.log.append(\"setup\")\n        if self.fail == \"setup\":\n            raise KeyError(\"setup failed\")\n    def execute(self, payload):\n        self.log.append(\"execute \" + str(payload))\n        if self.fail == \"execute\":\n            raise ValueError(\"execute failed\")\n        return payload * 2\n    def teardown(self):\n        self.log.append(\"teardown\")\n        if self.fail == \"teardown\":\n            raise RuntimeError(\"teardown failed\")\nt = Traced()",
+    "assert t.run(21) == 42 and t.log == [\"setup\", \"execute 21\", \"teardown\"] and t.runs == 1 and t.last_error is None",
+    "t2 = Traced(\"execute\")",
+    "assert raises(ValueError, t2.run, 1)",
+    "assert t2.log == [\"setup\", \"execute 1\", \"teardown\"] and t2.runs == 0",
+    "assert type(t2.last_error) is ValueError and str(t2.last_error) == \"execute failed\"",
+    "t3 = Traced(\"setup\")",
+    "assert raises(KeyError, t3.run, 1)",
+    "assert t3.log == [\"setup\"] and t3.runs == 0 and type(t3.last_error) is KeyError",
+    "t4 = Traced(\"teardown\")",
+    "assert raises(RuntimeError, t4.run, 1)",
+    "assert t4.log == [\"setup\", \"execute 1\", \"teardown\"] and t4.runs == 0 and type(t4.last_error) is RuntimeError",
+    "t5 = Traced()\nt5.fail = \"execute\"",
+    "assert raises(ValueError, t5.run, 1) and t5.runs == 0 and t5.last_error is not None",
+    "t5.fail = None",
+    "assert t5.run(2) == 4 and t5.runs == 1 and t5.last_error is None",
+    "t5.fail = \"execute\"",
+    "assert raises(ValueError, t5.run, 3) and t5.runs == 1 and t5.last_error is not None",
+    "t5.fail = None\nt5.run(4)",
+    "assert t5.runs == 2 and t5.last_error is None",
+    "t6 = Traced()\nt6.fail = \"execute\"\ntry:\n    t6.run(9)\nexcept ValueError as error:\n    assert error is t6.last_error\nclass Plain(Job):\n    def execute(self, payload):\n        return payload",
+    "assert Plain().run(None) is None and Plain().last_error is None",
+    "p = Plain()\np.run(1)",
+    "assert p.runs == 1",
+    "a, b = Upper(), Upper()\na.run(\"x\")",
+    "assert b.runs == 0 and a.runs == 1",
+    "for body in (\"def run(self, payload):\\n        return 1\", \"run = None\", \"run = staticmethod(lambda p: p)\"):\n    source = \"class Bad(Job):\\n    def execute(self, payload):\\n        return payload\\n    \" + body + \"\\n\"\n    namespace = {\"Job\": Job}\n    try:\n        exec(source, namespace)\n    except TypeError:\n        pass\n    else:\n        raise AssertionError(\"a subclass defined run: \" + body)\nclass Fine(Job):\n    def execute(self, payload):\n        return payload + 1\n    def helper(self):\n        return \"ok\"\n    def setup(self):\n        pass",
+    "assert Fine().run(1) == 2 and Fine().helper() == \"ok\"",
+    "class Deeper(Upper):\n    def teardown(self):\n        pass",
+    "assert Deeper().run(\"a\") == \"A\"",
+    "for body in (\"def run(self, payload):\\n        return 1\",):\n    source = \"class Worse(Upper):\\n    \" + body + \"\\n\"\n    try:\n        exec(source, {\"Upper\": Upper})\n    except TypeError:\n        pass\n    else:\n        raise AssertionError(\"a grandchild defined run\")"
+  ],
+  "hints": [
+    "Put `setup()` before an inner `try/finally` around `execute` and `teardown`, so a failed setup skips both.",
+    "Wrap the whole sequence in `try/except BaseException` to record `last_error`, then re-raise with a bare `raise`.",
+    "Use `__init_subclass__` and check `\"run\" in cls.__dict__` to make `run` final; call `super().__init_subclass__(**kwargs)` first."
+  ],
+  "solution": "from abc import ABC, abstractmethod\n\n\nclass Job(ABC):\n    def __init_subclass__(cls, **kwargs):\n        super().__init_subclass__(**kwargs)\n        if \"run\" in cls.__dict__:\n            raise TypeError(\"run() is final: override execute() instead\")\n\n    def __init__(self):\n        self._runs = 0\n        self._last_error = None\n\n    @property\n    def runs(self):\n        return self._runs\n\n    @property\n    def last_error(self):\n        return self._last_error\n\n    @abstractmethod\n    def execute(self, payload):\n        ...\n\n    def setup(self):\n        pass\n\n    def teardown(self):\n        pass\n\n    def run(self, payload):\n        try:\n            self.setup()\n            try:\n                result = self.execute(payload)\n            finally:\n                self.teardown()\n        except BaseException as error:\n            self._last_error = error\n            raise\n        self._runs += 1\n        self._last_error = None\n        return result\n",
+  "explanation": "The template method is the one place that knows the **order**: `setup`, `execute`, `teardown`. Subclasses fill in the steps but never decide the sequence, so the guarantee \"teardown always runs after a successful setup\" is written once. In `run` it is the inner `try/finally`: `teardown` runs whether `execute` returned or raised, and it sits **inside** the outer `try` so that a failure in `setup` skips both `execute` and `teardown` (nothing was set up, so there is nothing to tear down). If `execute` raised and `teardown` raises too, the `teardown` exception replaces it, which is normal `finally` behaviour.\n\nTwo details turn this into a real contract. `execute` is an `@abstractmethod`, so `Job()` and an incomplete subclass fail with the `TypeError` from the lesson. And `run` is \"final\": Python has no `final` keyword, so `__init_subclass__` (called whenever a class is defined with `Job` anywhere in its bases) rejects any class whose own `__dict__` contains `run`. That check is why the tests build classes with `exec` and expect the error at definition time. The counters are updated only after the whole template succeeded, so `runs` counts complete runs only."
+}

@@ -2,8 +2,8 @@
 
 # 29.2 · Properties, Defensive Copies & Immutability
 
-> [!TIP]
-> **The Golden Rule:** Never return a mutable internal `list` or `dict` directly from a getter—return a **defensive copy** (`tuple` / `IReadOnlyList<T>`) or make value objects **immutable** (`@dataclass(frozen=True)` / C# `record`).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 29.2 · 30 minutes** · Prerequisites: [29.1 · Invariants & Access Control (Python vs. C#)](../01-invariants-and-access-control/README.md).
 
 > [!sixty]
 > 1. Returning an internal list lets callers change it behind your back.
@@ -12,7 +12,21 @@
 > 4. A `frozen=True` dataclass cannot be changed after creation.
 > 5. Immutable values are safe to share and to use as dict keys.
 
----
+## Roadmap
+
+A private field is not enough if a getter hands out the list inside it. This lecture covers the three tools that close those leaks: properties that validate, copies (or read-only views) on the way in and out, and immutable values that cannot change at all.
+
+After this lecture you will be able to:
+
+- write a property with a validating setter and a read-only property
+- derive a value instead of storing a second copy
+- spot a getter that leaks an internal list or dict
+- return a tuple or a defensive copy, and copy mutable arguments too
+- choose a frozen dataclass for a small value object
+
+> [!key] **Never hand out the inside.** Return a copy or a read-only view, copy mutable arguments you keep, and make small values immutable.
+
+> [!tip] **Try it:** Take any class of yours with a getter that returns a list. Append to the result from outside and see whether the object changed.
 
 ## A puzzle: the list that anyone could edit
 
@@ -385,7 +399,13 @@ sequenceDiagram
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Properties: A Thermostat That Validates and Derives](/practice/code/prop-thermostat/):** a validating setter used by the constructor, a read-only value and computed values.
+- **[Defensive Copies: A Roster That Owns Its Members](/practice/code/copy-defensive-roster/):** copy nested dicts and lists on the way in and on the way out.
+- **[Immutability: A Settings Mapping That Changes by Copying](/practice/code/immut-settings-mapping/):** a read-only mapping with equality, a hash, and `with_value` / `without`.
+
+More practice on the same ideas:
 
 - **[Immutable Options Object with Copy-With-Change](/practice/code/immutable-client-options/):** change by copying.
 - **[Order with Lines](/practice/code/order-with-lines/):** expose lines without exposing the list.
@@ -394,6 +414,48 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 1: properties, defensive copies and immutability](/practice/quiz/oop-encapsulation-properties-copies-immutability/) (16 questions).
 
----
+## What you'd say in two minutes
 
-**Next:** [29.3 · Tell, Don't Ask & Hiding Representation](../03-tell-dont-ask-and-hiding-representation/README.md)
+> "A property looks like a field but runs code, so I can validate on every write and later add rules without changing callers. The classic leak is a getter that returns the internal list: the caller can change it behind my back. So I return a tuple or a copy, and I copy mutable arguments when I store them. For small values like money or a date range I use a frozen dataclass, so an instance can never change and is safe to share and to use as a dict key."
+
+## One-page cheat sheet
+
+```text
+@property            reads like a field, runs code; no setter = read-only
+Validating setter    check, then store; the constructor should assign through it too
+Derived value        compute it from the stored fields; never store a second copy
+Getter leak          return self._items  ->  caller can append behind your back
+Fix                  return tuple(self._items) | list(self._items) | a read-only view
+Copy in too          self._items = list(items), not the caller's list
+Nested data          copy.deepcopy when items hold lists or dicts
+Immutable value      @dataclass(frozen=True) | C# record; equal by value, safe as a key
+Change by copying    dataclasses.replace(obj, field=new) returns a new object
+```
+
+## Check yourself
+
+> [!check]
+> - I can write a property with a validating setter and a read-only property
+> - I can derive a value instead of storing a second copy
+> - I can spot a getter that leaks an internal list or dict
+> - I can return a tuple or a defensive copy, and copy mutable arguments too
+> - I can choose a frozen dataclass for a small value object
+
+## Go deeper on the site
+
+- [29.1 · Invariants & Access Control (Python vs. C#)](../01-invariants-and-access-control/README.md): the previous lecture
+- [29.3 · Tell, Don't Ask & Hiding Representation](../03-tell-dont-ask-and-hiding-representation/README.md): the next lecture
+- [Track 29 overview](../README.md)
+
+## Further reading
+
+- [Python docs: `property`](https://docs.python.org/3/library/functions.html#property)
+- [Python docs: `dataclasses` (frozen instances)](https://docs.python.org/3/library/dataclasses.html#frozen-instances)
+- [Python docs: `copy` (shallow and deep copy)](https://docs.python.org/3/library/copy.html)
+- [Real Python: Python property()](https://realpython.com/python-property/)
+- [Microsoft Learn: Records in C#](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record)
+- [Microsoft Learn: ReadOnlyCollection and read-only views](https://learn.microsoft.com/en-us/dotnet/api/system.collections.objectmodel.readonlycollection-1)
+
+## Next
+
+**[29.3 · Tell, Don't Ask & Hiding Representation](../03-tell-dont-ask-and-hiding-representation/README.md)**: tell objects what to do instead of asking for their data, and hide how it is stored.

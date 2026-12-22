@@ -1,0 +1,51 @@
+{
+  "title": "Law of Demeter: An Order That Talks Only to Its Friend",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/03-tell-dont-ask-and-hiding-representation/README.md",
+  "description": "Three classes in a chain must each call only the next one, through one method. The tests hand each class a fake that explodes if anything else is touched.",
+  "related": [
+    {
+      "slug": "lld-shopping-cart",
+      "why": "A cart that guards its own lines."
+    },
+    {
+      "slug": "python-solid-dip-notification-port",
+      "why": "Depending on a small contract instead of internals."
+    }
+  ],
+  "statement": "An order has a customer, and a customer has an address. A caller must be able to write `order.shipping_label()` without knowing that chain.\n\nWrite three classes:\n\n- `Address(city, country)`: both non-blank `str` (stored `strip()`-ed), else `ValueError`. `one_line()` returns `\"Pune, IN\"` (the country is stored upper-case).\n- `Customer(name, address)`: `name` a non-blank `str` (stripped), else `ValueError`. `shipping_label()` returns `\"Ann, Pune, IN\"`: the name, then whatever the address's `one_line()` returns.\n- `Order(order_id, customer)`: `order_id` an `int` `>= 1` (no `bool`), else `ValueError`. `shipping_label()` returns `\"#7: Ann, Pune, IN\"`: `#`, the id, `\": \"`, then whatever the customer's `shipping_label()` returns. `repr(order)` is `Order(7)`.\n\nThe rule being tested: **each class may call only one method of the object it holds**: `Order` only `customer.shipping_label()`, `Customer` only `address.one_line()`. They must not read `customer.name`, `customer.address`, `address.city` and so on, and must not call `isinstance` on what they were given. In the tests, the objects you receive are fakes that raise `AssertionError` for any other attribute.\n\n**Examples**\n\n```python\no = Order(7, Customer(\"Ann\", Address(\"Pune\", \"in\")))\no.shipping_label()       # '#7: Ann, Pune, IN'\n```",
+  "starter": "class Address:\n    ...\n\n\nclass Customer:\n    ...\n\n\nclass Order:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass OnlyOne:\n    \"\"\"A fake that allows exactly one method and fails on any other attribute.\"\"\"\n    def __init__(self, method, result):\n        object.__setattr__(self, \"_method\", method)\n        object.__setattr__(self, \"_result\", result)\n        object.__setattr__(self, \"calls\", [])\n    def __getattr__(self, name):\n        if name == self._method:\n            def call():\n                self.calls.append(name)\n                return self._result\n            return call\n        raise AssertionError(\"reached into \" + name)\na = Address(\"Pune\", \"in\")",
+    "assert a.one_line() == \"Pune, IN\"",
+    "assert Address(\" Oslo \", \" no \").one_line() == \"Oslo, NO\"",
+    "c = Customer(\"Ann\", a)",
+    "assert c.shipping_label() == \"Ann, Pune, IN\"",
+    "assert Customer(\"  Raj \", Address(\"Delhi\", \"in\")).shipping_label() == \"Raj, Delhi, IN\"",
+    "o = Order(7, c)",
+    "assert o.shipping_label() == \"#7: Ann, Pune, IN\"",
+    "assert Order(120, Customer(\"Zed\", Address(\"Rome\", \"it\"))).shipping_label() == \"#120: Zed, Rome, IT\"",
+    "assert repr(o) == \"Order(7)\" and repr(Order(12, c)) == \"Order(12)\"",
+    "fake_address = OnlyOne(\"one_line\", \"Nowhere, XX\")\ncust = Customer(\"Ann\", fake_address)",
+    "assert cust.shipping_label() == \"Ann, Nowhere, XX\" and fake_address.calls == [\"one_line\"]",
+    "fake_customer = OnlyOne(\"shipping_label\", \"Bob, Elsewhere, YY\")\norder = Order(3, fake_customer)",
+    "assert order.shipping_label() == \"#3: Bob, Elsewhere, YY\" and fake_customer.calls == [\"shipping_label\"]",
+    "assert order.shipping_label() == \"#3: Bob, Elsewhere, YY\" and fake_customer.calls == [\"shipping_label\", \"shipping_label\"]",
+    "assert repr(order) == \"Order(3)\" and len(fake_customer.calls) == 2",
+    "class Rich:\n    def one_line(self):\n        return \"Mars\"\n    city = \"SECRET\"",
+    "assert Customer(\"Eve\", Rich()).shipping_label() == \"Eve, Mars\"",
+    "class Fancy:\n    def shipping_label(self):\n        return \"X\"\n    name = \"SECRET\"\n    address = \"SECRET\"",
+    "assert Order(1, Fancy()).shipping_label() == \"#1: X\"",
+    "assert raises(ValueError, Address, \"\", \"in\") and raises(ValueError, Address, \"x\", \" \") and raises(ValueError, Address, 5, \"in\") and raises(ValueError, Address, \"x\", None)",
+    "assert raises(ValueError, Customer, \"\", a) and raises(ValueError, Customer, \"  \", a) and raises(ValueError, Customer, 5, a) and raises(ValueError, Customer, None, a)",
+    "for bad in (0, -1, 1.5, \"7\", None, True):\n    assert raises(ValueError, Order, bad, c), bad"
+  ],
+  "hints": [
+    "Store the address and the customer in private fields and call exactly one method on each.",
+    "`Customer.shipping_label` builds its text from its own name plus `self._address.one_line()` and nothing else.",
+    "Do not use `isinstance` on the address or the customer: the tests pass fakes with only one method."
+  ],
+  "solution": "class Address:\n    def __init__(self, city, country):\n        if not isinstance(city, str) or not city.strip():\n            raise ValueError(\"city must be a non-blank string\")\n        if not isinstance(country, str) or not country.strip():\n            raise ValueError(\"country must be a non-blank string\")\n        self._city = city.strip()\n        self._country = country.strip().upper()\n\n    def one_line(self):\n        return f\"{self._city}, {self._country}\"\n\n\nclass Customer:\n    def __init__(self, name, address):\n        if not isinstance(name, str) or not name.strip():\n            raise ValueError(\"name must be a non-blank string\")\n        self._name = name.strip()\n        self._address = address\n\n    def shipping_label(self):\n        return f\"{self._name}, {self._address.one_line()}\"\n\n\nclass Order:\n    def __init__(self, order_id, customer):\n        if type(order_id) is not int or order_id < 1:\n            raise ValueError(\"order_id must be a whole number, 1 or more\")\n        self._order_id = order_id\n        self._customer = customer\n\n    def shipping_label(self):\n        return f\"#{self._order_id}: {self._customer.shipping_label()}\"\n\n    def __repr__(self):\n        return f\"Order({self._order_id})\"\n",
+  "explanation": "The Law of Demeter says a method should talk only to itself, its own fields, its parameters and things it creates. `Order` holds a customer, so it may call `customer.shipping_label()`, but not `customer.address.city`: that \"train wreck\" would make `Order` depend on three classes and on how they are linked. If the customer later stores a street, a region or a list of addresses, `Order` does not change, because it only ever asked its nearest friend for a finished answer.\n\nThe tests make this checkable. `OnlyOne` is a fake whose `__getattr__` raises for anything but one method, so a class that reaches into `.name`, `.address` or `.city` fails with `reached into ...`. `Rich` and `Fancy` carry attributes named `city`, `name` and `address` with the value `\"SECRET\"`: an implementation that read them would put `SECRET` into the label. Each class also does not check the type of what it holds, so any object with the one method works, which is what lets the fakes stand in."
+}

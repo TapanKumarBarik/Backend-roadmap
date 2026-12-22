@@ -1,17 +1,9 @@
-# Your First Classes and Objects
+> **Track:** [28 · Python Basics, Step by Step](../README.md) · **Part 11 of 11**
 
-> **Prerequisites:** the [Python Refresher](/learn/00-python-refresher/) (functions, dictionaries, errors) and, ideally, its [capstone](/learn/00-python-refresher/08-capstone-expense-tracker/).  
-> **Reading time:** ~35 minutes  
-> **Audience:** a complete beginner who is about to start the object-oriented design course
+# 28.11 · Your First Classes and Objects
 
-> [!NOTE]
-> **In one line:** A class is a blueprint that bundles data and the functions that work on that data, and an object is one thing built from that blueprint.
-
-> [!TIP]
-> **Golden rule:** Keep the data and the rules about that data together. If you keep passing the same three variables to five functions, you probably want a class.
-
-> [!TIP]
-> **Try it:** Type every class in this module yourself instead of pasting. Typing `self` fifty times is how it becomes natural.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 28.11 · 40 minutes** · Prerequisites: the [Python Refresher](/learn/00-python-refresher/) (functions, dictionaries, errors) and [28.8 · Comprehensions and Iteration](../08-comprehensions-and-iteration/README.md).
 
 > [!sixty]
 > 1. A **class** is a blueprint; an **object** is one thing built from it.
@@ -20,7 +12,21 @@
 > 4. Setting a name on an instance **shadows** the class value for that object only.
 > 5. `__repr__` gives a readable form for debugging.
 
----
+## Roadmap
+
+If you keep passing the same three variables to five functions, you probably want a class. This lecture builds your first classes step by step: data and the functions that work on it kept together, what `self` is, what is shared and what belongs to one object, and how several small classes cooperate.
+
+After this lecture you will be able to:
+
+- say the difference between a class and an object
+- write a class with `__init__`, methods and `__str__`/`__repr__`
+- tell a class attribute from an instance attribute
+- explain why two names can point at one object
+- split a small design into classes with one job each
+
+> [!key] **Keep the data and the rules about that data together.** A class is the blueprint, an object is one thing built from it, and `self` is the object a method runs on.
+
+> [!tip] **Try it:** Type every class in this lecture yourself instead of pasting it. Typing `self` fifty times is how it becomes natural.
 
 ## A puzzle: two dogs and one species
 
@@ -66,23 +72,6 @@ Each dog keeps its own `name`, so both speak with their own name. Changing `Dog.
 </details>
 
 ---
-
----
-
-## 1. Roadmap
-
-1. Why classes exist.
-2. Class versus object.
-3. `__init__` and `self`; attributes and methods.
-4. A first full class, step by step.
-5. `__str__` and `__repr__`.
-6. Class attributes versus instance attributes.
-7. Objects are references (two names, one object).
-8. Objects inside lists and dicts.
-9. `@dataclass`, the lazy way.
-10. Methods that return versus methods that print.
-11. Three classes working together (Library, Book, Member).
-12. Common beginner mistakes.
 
 ---
 
@@ -1029,8 +1018,11 @@ Try these real exercises in the browser. They use exactly what you learned in th
 - [Rectangle basics](/practice/code/oop-rectangle-basics/)
 - [Class versus instance attributes](/practice/code/oop-class-vs-instance-attributes/)
 
-## Cheat sheet
+## What you'd say in two minutes
 
+> "A class bundles data and the functions that work on that data; an object is one thing built from it. `__init__` sets up the object and `self` is the object a method runs on. Values on `self` belong to one object, values in the class body are shared, and a mutable class attribute is a classic trap. Objects are references, so two names can point at one object and a copy has to be asked for. I keep each class to one job, and I use a dataclass when a class is mostly data."
+
+## One-page cheat sheet
 ```text
 class Name:  def __init__(self, a): self.a = a    obj = Name(1)   (self = "this object")
 Instance attribute: self.x (per object) | class attribute: shared by all
@@ -1046,7 +1038,13 @@ isinstance(x, Cls)   vars(obj)   obj.__dict__
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Classes: A Pet With Its Own Hunger and a Shared Count](/practice/code/class-pet-with-shared-count/):** per-object data, methods that change it, `__str__`/`__repr__` and one counter on the class.
+- **[Classes: A Playlist That Never Shares Its List](/practice/code/class-playlist-no-shared-list/):** no shared default list, no aliased argument, no leaked inner list.
+- **[Classes: A Seat That Equals Another Seat](/practice/code/class-seat-value-equality/):** `__eq__` and `__hash__` so objects with the same data are equal and work in a set.
+
+More practice on the same ideas:
 
 - **[Rectangle Class](/practice/code/oop-rectangle-basics/):** your first class with methods.
 - **[Class vs Instance Attributes](/practice/code/oop-class-vs-instance-attributes/):** what is shared and what is per object.
@@ -1055,9 +1053,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Python basics: your first classes and objects](/practice/quiz/python-basics-first-classes-objects/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can say the difference between a class and an object
+> - I can write a class with `__init__`, methods and `__str__`/`__repr__`
+> - I can tell a class attribute from an instance attribute
+> - I can explain why two names can point at one object
+> - I can split a small design into classes with one job each
+
+## Go deeper on the site
+
+- [28.8 · Comprehensions and Iteration](../08-comprehensions-and-iteration/README.md): the previous lecture
+- [01 · Classes and objects: OOP building blocks](../../01-classes-objects-and-oop-building-blocks/README.md): the next lecture
+- [Python Refresher](/learn/00-python-refresher/)
+- [Track 28 overview](../README.md)
 
 ## Further reading
 
@@ -1072,4 +1082,4 @@ For more practice, take the full quiz set [Python basics: your first classes and
 
 ## Next
 
-**[01 · Classes and objects: OOP building blocks](../../01-classes-objects-and-oop-building-blocks/README.md)** — encapsulation, invariants and constructors, now with design in mind. Back to the track overview: [Python basics step by step](../README.md).
+**[01 · Classes and objects: OOP building blocks](../../01-classes-objects-and-oop-building-blocks/README.md)**: encapsulation, invariants and constructors, now with design in mind.

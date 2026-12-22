@@ -2,6 +2,9 @@
 
 # 29.4 · Worked Cart, Wallet Mini-Project & Interview Q&A
 
+<!-- hero: lld -->
+**Low-Level Design · Lecture 29.4 · 40 minutes** · Prerequisites: [29.3 · Tell, Don't Ask & Hiding Representation](../03-tell-dont-ask-and-hiding-representation/README.md).
+
 > [!sixty]
 > 1. A cart owns its lines; callers add and remove only through methods.
 > 2. Store money as **integer cents** and compute the total from the lines.
@@ -9,7 +12,21 @@
 > 4. Return copies of internal data so editing the result cannot change the cart.
 > 5. Explain it in order: invariants, the methods that guard them, what is exposed.
 
----
+## Roadmap
+
+This is the lecture where the whole pillar comes together. You build a shopping cart that guards its own rules, meet the edge cases interviewers push on, list the anti-patterns, and finish with a wallet mini-project and the interview answers.
+
+After this lecture you will be able to:
+
+- build a cart whose lines are immutable and whose total is computed
+- make every method validate before it changes anything
+- name the edge cases interviewers push on, such as leaky getters and shallow copies
+- list the common encapsulation anti-patterns and their fixes
+- give a clear two-minute answer to "explain encapsulation"
+
+> [!key] **Write down what must always be true, then give every change exactly one door.** Invariants, validate-then-mutate, copies out, and nothing stored that can be computed.
+
+> [!tip] **Try it:** Build the `Wallet` mini-project below, then run its acceptance tests; try to break it from outside with a bad amount, a leaked list and a direct write.
 
 ## A puzzle: a cart that did not change when you edited its lines
 
@@ -304,8 +321,7 @@ The Python side prints the history tuple and then `all checks passed`.
 
 ---
 
-## 18. What you'd say in two minutes
-
+## What you'd say in two minutes
 > "Encapsulation means bundling data with the methods that operate on it, and restricting direct access so the object can protect its own rules. The rules are the invariants, for example a balance never goes below zero, and the object enforces them in the constructor and in every method that changes state. So I make fields private, expose read-only state through properties, and give callers named actions like `withdraw` or `ship` instead of setters.
 >
 > It is related to information hiding, which is the goal of keeping design decisions secret so I can change them later. For example, I store money as integer cents and no caller knows. And it is different from abstraction, which is about giving callers a simple contract.
@@ -314,8 +330,7 @@ The Python side prints the history tuple and then `all checks passed`.
 
 ---
 
-## 19. One-page cheat sheet
-
+## One-page cheat sheet
 | Topic | Remember |
 | :--- | :--- |
 | **Definition** | Data + guarding methods in one unit, with controlled access |
@@ -660,7 +675,13 @@ No. It protects against *invalid* state, not against *concurrent* access. Two th
 
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Worked Example: A Cart That Closes at Checkout](/practice/code/enc-cart-checkout-closes/):** immutable lines, a computed total, a history nobody can edit and a cart that locks after checkout.
+- **[Mini-Project: A Wallet With a Daily Limit and a Freeze](/practice/code/enc-wallet-daily-limit/):** validated amounts, a limit per day, freeze, immutable history and an invariant that always holds.
+- **[Interview Q&A: A Batch That Applies Fully or Not at All](/practice/code/enc-atomic-batch/):** validate a whole list of operations on the side before changing anything.
+
+More practice on the same ideas:
 
 - **[Shopping Cart](/practice/code/shopping-cart/):** lines, totals and removal.
 - **[Shopping Cart Class](/practice/code/lld-shopping-cart/):** a cart class with rules.
@@ -669,9 +690,21 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [OOP pillar 1: worked cart and interview prep](/practice/quiz/oop-encapsulation-worked-cart/) (16 questions).
 
----
+## Check yourself
 
----
+> [!check]
+> - I can build a cart whose lines are immutable and whose total is computed
+> - I can make every method validate before it changes anything
+> - I can name the edge cases interviewers push on, such as leaky getters and shallow copies
+> - I can list the common encapsulation anti-patterns and their fixes
+> - I can give a clear two-minute answer to "explain encapsulation"
+
+## Go deeper on the site
+
+- [29.3 · Tell, Don't Ask & Hiding Representation](../03-tell-dont-ask-and-hiding-representation/README.md): the previous lecture
+- [30 · OOP Pillar 2: Abstraction](../../30-oop-pillar-2-abstraction/README.md): the next lecture
+- [Class vs Instance Attributes (practice)](/practice/code/oop-class-vs-instance-attributes/)
+- [Track 29 overview](../README.md)
 
 ## Further reading
 
@@ -687,9 +720,4 @@ For more practice, take the full quiz set [OOP pillar 1: worked cart and intervi
 
 ## Next
 
-**[30 · OOP Pillar 2: Abstraction](../../30-oop-pillar-2-abstraction/README.md)** — now that your objects guard themselves, learn how to give callers a simple contract and hide the details.
-
-
----
-
-**Back to track:** [29 · OOP Pillar 1: Encapsulation](../README.md)
+**[30 · OOP Pillar 2: Abstraction](../../30-oop-pillar-2-abstraction/README.md)**: now that your objects guard themselves, learn how to give callers a simple contract and hide the details.

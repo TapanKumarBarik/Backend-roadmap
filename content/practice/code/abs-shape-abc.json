@@ -1,0 +1,57 @@
+{
+  "title": "Contracts: Shapes Behind One Abstract Class",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/30-oop-pillar-2-abstraction/01-contracts-and-visual-diagrams/README.md",
+  "description": "An abstract Shape with an abstract method and an abstract property, a concrete describe() that relies on them, three implementations, and a function that works with any Shape.",
+  "related": [
+    {
+      "slug": "oop-abstract-report",
+      "why": "An abstract report with concrete steps."
+    },
+    {
+      "slug": "python-solid-lsp-shapes",
+      "why": "When a subclass keeps the contract of its parent."
+    }
+  ],
+  "statement": "Write the abstract class `Shape` (with `ABC`), three implementations, and the function `largest(shapes)`.\n\n`Shape`:\n\n- `area()` is an **abstract method**; `name` is an **abstract read-only property**. `Shape()` cannot be created, and neither can a subclass that implements only one of the two (`TypeError`).\n- `describe()` is **concrete**: `\"rectangle: area 6.00\"` (the `name`, then `\": area \"`, then the area with two decimals). It uses `name` and `area()`, so every subclass gets it.\n- Comparing with `<` and `>` compares **areas**, between any two shapes. Comparing a shape with a number (or anything that is not a `Shape`) raises `TypeError`.\n\nImplementations (each checks its numbers: an `int` or `float`, not a `bool`, and greater than `0`; else `ValueError`):\n\n- `Rect(width, height)`: name `\"rectangle\"`, area `width * height`.\n- `Circle(radius)`: name `\"circle\"`, area `math.pi * radius ** 2`.\n- `Triangle(base, height)`: name `\"triangle\"`, area `base * height / 2`.\n\n`largest(shapes)` returns the shape with the biggest area (the first one on a tie). `shapes` is an iterable. An empty one raises `ValueError`; an element that is not a `Shape` raises `TypeError`.\n\n**Examples**\n\n```python\nRect(2, 3).describe()                 # 'rectangle: area 6.00'\nlargest([Rect(1, 1), Circle(1)]).name # 'circle'\n```",
+  "starter": "from abc import ABC, abstractmethod\nimport math\n\n\nclass Shape(ABC):\n    ...\n\n\nclass Rect(Shape):\n    ...\n\n\nclass Circle(Shape):\n    ...\n\n\nclass Triangle(Shape):\n    ...\n\n\ndef largest(shapes):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nimport math",
+    "assert raises(TypeError, Shape)",
+    "class OnlyArea(Shape):\n    def area(self):\n        return 1.0\nclass OnlyName(Shape):\n    @property\n    def name(self):\n        return \"x\"",
+    "assert raises(TypeError, OnlyArea) and raises(TypeError, OnlyName)",
+    "class Square(Shape):\n    def __init__(self, side):\n        self.side = side\n    @property\n    def name(self):\n        return \"square\"\n    def area(self):\n        return self.side * self.side\nsq = Square(3)",
+    "assert sq.describe() == \"square: area 9.00\" and sq.area() == 9 and sq.name == \"square\"",
+    "assert raises(AttributeError, setattr, sq, \"name\", \"other\")",
+    "r = Rect(2, 3)",
+    "assert r.name == \"rectangle\" and r.area() == 6 and r.describe() == \"rectangle: area 6.00\"",
+    "assert Rect(1.5, 2).area() == 3.0 and Rect(1.5, 2).describe() == \"rectangle: area 3.00\"",
+    "c = Circle(1)",
+    "assert c.name == \"circle\" and c.area() == math.pi and c.describe() == \"circle: area 3.14\"",
+    "assert Circle(2).describe() == \"circle: area 12.57\" and Circle(0.5).describe() == \"circle: area 0.79\"",
+    "t = Triangle(5, 3)",
+    "assert t.name == \"triangle\" and t.area() == 7.5 and t.describe() == \"triangle: area 7.50\" and Triangle(3, 4).area() == 6",
+    "assert isinstance(r, Shape) and isinstance(c, Shape) and isinstance(t, Shape)",
+    "assert Rect(1, 1) < Circle(1) and Circle(1) > Rect(1, 1) and not Circle(1) < Rect(1, 1) and not Rect(2, 3) < Triangle(3, 4) and not Rect(2, 3) > Triangle(3, 4)",
+    "assert sq > r and r < sq and Triangle(5, 3) > r",
+    "assert sorted([Circle(2), Rect(1, 1), Triangle(3, 4)])[0].name == \"rectangle\"",
+    "for other in (5, 2.5, \"x\", None, (1, 2)):\n    assert raises(TypeError, lambda o=other: r < o), other\n    assert raises(TypeError, lambda o=other: r > o), other",
+    "assert largest([Rect(1, 1), Circle(1), Triangle(1, 1)]).name == \"circle\"",
+    "assert largest([Rect(2, 3), Triangle(3, 4)]).name == \"rectangle\"",
+    "assert largest([Triangle(3, 4), Rect(2, 3)]).name == \"triangle\"",
+    "assert largest(iter([Rect(1, 1), Rect(3, 3), Rect(2, 2)])).area() == 9",
+    "assert largest(s for s in [Rect(1, 1)]).area() == 1",
+    "assert largest([sq, r, c]) is sq",
+    "assert raises(ValueError, largest, []) and raises(ValueError, largest, ())",
+    "assert raises(TypeError, largest, [Rect(1, 1), 5]) and raises(TypeError, largest, [5]) and raises(TypeError, largest, [\"x\", Rect(1, 1)])",
+    "for ctor, args in ((Rect, (0, 1)), (Rect, (1, 0)), (Rect, (-1, 1)), (Rect, (True, 1)), (Rect, (1, \"2\")), (Rect, (None, 1)),\n                   (Circle, (0,)), (Circle, (-2,)), (Circle, (True,)), (Circle, (\"1\",)), (Triangle, (0, 1)), (Triangle, (1, -1)), (Triangle, (1, True)), (Triangle, (None, 1))):\n    assert raises(ValueError, ctor, *args), (ctor, args)"
+  ],
+  "hints": [
+    "Declare the property as `@property` over `@abstractmethod`, and put `describe()` in the base class using `self.name` and `self.area()`.",
+    "Return `NotImplemented` from `__lt__` and `__gt__` when `other` is not a `Shape`.",
+    "In `largest`, replace the best only when the new shape is strictly greater, so the first one wins a tie."
+  ],
+  "solution": "import math\nfrom abc import ABC, abstractmethod\n\n\nclass Shape(ABC):\n    @property\n    @abstractmethod\n    def name(self):\n        ...\n\n    @abstractmethod\n    def area(self):\n        ...\n\n    def describe(self):\n        return f\"{self.name}: area {self.area():.2f}\"\n\n    def __lt__(self, other):\n        if not isinstance(other, Shape):\n            return NotImplemented\n        return self.area() < other.area()\n\n    def __gt__(self, other):\n        if not isinstance(other, Shape):\n            return NotImplemented\n        return self.area() > other.area()\n\n\ndef _positive(value):\n    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:\n        raise ValueError(\"a size must be a number greater than 0\")\n    return value\n\n\nclass Rect(Shape):\n    def __init__(self, width, height):\n        self._width = _positive(width)\n        self._height = _positive(height)\n\n    @property\n    def name(self):\n        return \"rectangle\"\n\n    def area(self):\n        return self._width * self._height\n\n\nclass Circle(Shape):\n    def __init__(self, radius):\n        self._radius = _positive(radius)\n\n    @property\n    def name(self):\n        return \"circle\"\n\n    def area(self):\n        return math.pi * self._radius ** 2\n\n\nclass Triangle(Shape):\n    def __init__(self, base, height):\n        self._base = _positive(base)\n        self._height = _positive(height)\n\n    @property\n    def name(self):\n        return \"triangle\"\n\n    def area(self):\n        return self._base * self._height / 2\n\n\ndef largest(shapes):\n    best = None\n    for shape in shapes:\n        if not isinstance(shape, Shape):\n            raise TypeError(\"every item must be a Shape\")\n        if best is None or shape > best:\n            best = shape\n    if best is None:\n        raise ValueError(\"no shapes\")\n    return best\n",
+  "explanation": "`Shape` is the contract: two abstract members, and everything else is written in terms of them. `describe()` is concrete, but it only calls `self.name` and `self.area()`, which is why every subclass gets it for free and why a class that forgets either abstract member cannot be created at all (`TypeError`, the `ABC` rule from the lesson). The abstract **property** is declared with `@property` on top of `@abstractmethod`, in that order; the tests check that a subclass with only `area()` or only `name` fails.\n\nComparing areas is also part of the contract, so it lives in the base class and works between *different* implementations, which is what polymorphism buys (`Rect(1, 1) < Circle(1)`). Returning `NotImplemented` for a non-shape makes Python raise `TypeError` for `shape < 5` instead of comparing nonsense. `largest` never asks what kind of shape it holds: it uses only `isinstance(shape, Shape)` and `>`, so a new `Square` that the author never saw (it is defined in the tests) works unchanged. Keeping the **first** one on a tie follows from using a strict `>`."
+}

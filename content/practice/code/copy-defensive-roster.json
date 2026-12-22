@@ -1,0 +1,61 @@
+{
+  "title": "Defensive Copies: A Roster That Owns Its Members",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/02-properties-defensive-copies-immutability/README.md",
+  "description": "Members are dicts with a nested list. Copy them on the way in and on the way out so that nothing outside the roster can reach what is inside.",
+  "related": [
+    {
+      "slug": "order-with-lines",
+      "why": "Exposing a collection without exposing the list."
+    },
+    {
+      "slug": "objects-separate-carts",
+      "why": "Two objects must not share one list."
+    }
+  ],
+  "statement": "Write the class `Roster`. A **member** is a dict with the keys `\"name\"` and `\"role\"` (both non-blank `str`) and an optional `\"tags\"` (a `list` of non-blank `str`).\n\n- `Roster()` starts empty. `add(member)` stores a member and returns `None`:\n  - a non-dict is a `TypeError`;\n  - unknown keys, missing `name` or `role`, a blank or non-string value, a `tags` that is not a list of non-blank strings, or a name already in the roster, are each a `ValueError`;\n  - `name` and `role` are stored after `strip()`; a missing `tags` becomes `[]`; each tag is stored after `strip()`.\n- The roster keeps **its own copy** of what it was given: changing the dict (or its `tags` list) afterwards must not change the roster.\n- `members` is a read-only property returning a **new list of new dicts** (each with its own `tags` list), in the order added. Changing what you get back never changes the roster.\n- `get(name)` returns a copy of one member, or raises `KeyError` for an unknown name. `by_role(role)` returns a new list of copies of the members with that role (compared after `strip()`), in order.\n- `tag(name, tag)` adds a tag (non-blank `str`, stored stripped) to a member **inside** the roster, unless the member already has it. It returns `None`; an unknown name raises `KeyError`; a bad tag raises `ValueError`.\n- `len(roster)` is the number of members.\n\n**Examples**\n\n```python\nr = Roster()\nm = {\"name\": \"Ann\", \"role\": \"dev\", \"tags\": [\"a\"]}\nr.add(m)\nm[\"tags\"].append(\"sneaky\")\nr.get(\"Ann\")        # {'name': 'Ann', 'role': 'dev', 'tags': ['a']}\n```",
+  "starter": "class Roster:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nr = Roster()\nm = {\"name\": \"Ann\", \"role\": \"dev\", \"tags\": [\"a\"]}",
+    "assert r.add(m) is None",
+    "m[\"tags\"].append(\"sneaky\")\nm[\"role\"] = \"ceo\"\nm[\"name\"] = \"Zed\"",
+    "assert r.get(\"Ann\") == {\"name\": \"Ann\", \"role\": \"dev\", \"tags\": [\"a\"]} and len(r) == 1",
+    "out = r.get(\"Ann\")\nout[\"tags\"].append(\"x\")\nout[\"role\"] = \"boss\"",
+    "assert r.get(\"Ann\") == {\"name\": \"Ann\", \"role\": \"dev\", \"tags\": [\"a\"]}",
+    "r.add({\"name\": \" Raj \", \"role\": \" ops \"})",
+    "assert r.get(\"Raj\") == {\"name\": \"Raj\", \"role\": \"ops\", \"tags\": []}",
+    "r.add({\"name\": \"Lu\", \"role\": \"dev\", \"tags\": [\" b \", \"c\"]})",
+    "assert r.get(\"Lu\")[\"tags\"] == [\"b\", \"c\"]",
+    "assert len(r) == 3",
+    "listing = r.members",
+    "assert listing == [{\"name\": \"Ann\", \"role\": \"dev\", \"tags\": [\"a\"]}, {\"name\": \"Raj\", \"role\": \"ops\", \"tags\": []}, {\"name\": \"Lu\", \"role\": \"dev\", \"tags\": [\"b\", \"c\"]}]",
+    "listing.append({\"name\": \"Fake\", \"role\": \"x\", \"tags\": []})\nlisting[0][\"tags\"].append(\"hack\")\nlisting[1][\"name\"] = \"Changed\"\nlisting.pop(2)",
+    "assert len(r) == 3 and r.members[0][\"tags\"] == [\"a\"] and r.members[1][\"name\"] == \"Raj\" and len(r.members) == 3",
+    "assert r.members is not r.members and r.members[0] is not r.members[0] and r.members[0][\"tags\"] is not r.members[0][\"tags\"]",
+    "assert raises(AttributeError, setattr, r, \"members\", [])",
+    "devs = r.by_role(\"dev\")",
+    "assert [d[\"name\"] for d in devs] == [\"Ann\", \"Lu\"] and r.by_role(\" ops \") == [{\"name\": \"Raj\", \"role\": \"ops\", \"tags\": []}]",
+    "assert r.by_role(\"DEV\") == [] and r.by_role(\"de\") == []",
+    "devs[0][\"tags\"].append(\"hack\")\ndevs.clear()",
+    "assert r.get(\"Ann\")[\"tags\"] == [\"a\"] and len(r.by_role(\"dev\")) == 2 and r.by_role(\"nobody\") == []",
+    "assert r.tag(\"Raj\", \"oncall\") is None and r.get(\"Raj\")[\"tags\"] == [\"oncall\"]",
+    "r.tag(\"Raj\", \" oncall \")\nr.tag(\"Raj\", \"lead\")",
+    "assert r.get(\"Raj\")[\"tags\"] == [\"oncall\", \"lead\"] and r.get(\"Ann\")[\"tags\"] == [\"a\"]",
+    "assert raises(KeyError, r.get, \"Nobody\") and raises(KeyError, r.tag, \"Nobody\", \"x\") and raises(KeyError, r.get, \"ann\")",
+    "for bad in (\"\", \"  \", 5, None):\n    assert raises(ValueError, r.tag, \"Raj\", bad), bad",
+    "assert r.get(\"Raj\")[\"tags\"] == [\"oncall\", \"lead\"]",
+    "for bad in ([], \"Ann\", None, (\"name\", \"Ann\"), 5):\n    assert raises(TypeError, Roster().add, bad), bad\nbase = {\"name\": \"Q\", \"role\": \"r\"}\nfor bad in ({\"name\": \"Q\"}, {\"role\": \"r\"}, {}, {**base, \"extra\": 1}, {\"name\": \"\", \"role\": \"r\"}, {\"name\": \"Q\", \"role\": \"  \"},\n            {\"name\": 5, \"role\": \"r\"}, {\"name\": \"Q\", \"role\": None}, {**base, \"tags\": \"abc\"}, {**base, \"tags\": (\"a\",)},\n            {**base, \"tags\": [\"\"]}, {**base, \"tags\": [\"ok\", 5]}, {**base, \"tags\": None}, {**base, \"tags\": [[\"a\"]]}):\n    assert raises(ValueError, Roster().add, bad), bad\ndup = Roster()\ndup.add({\"name\": \"Ann\", \"role\": \"dev\"})",
+    "assert raises(ValueError, dup.add, {\"name\": \" Ann \", \"role\": \"ops\"}) and len(dup) == 1",
+    "dup.add({\"name\": \"ann\", \"role\": \"ops\"})",
+    "assert len(dup) == 2 and Roster().members == [] and len(Roster()) == 0",
+    "assert Roster().add({\"name\": \"Z\", \"role\": \"r\", \"tags\": []}) is None"
+  ],
+  "hints": [
+    "On the way in, build a new dict and a new list from the argument; never store the caller's objects.",
+    "On the way out, use `copy.deepcopy`, because a member holds a list and a shallow copy would share it.",
+    "Keep one private `_find(name)` that returns the stored member; `get` copies it, `tag` changes it."
+  ],
+  "solution": "import copy\n\n\ndef _text(value):\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(\"expected a non-blank string\")\n    return value.strip()\n\n\nclass Roster:\n    def __init__(self):\n        self._members = []\n\n    def add(self, member):\n        if not isinstance(member, dict):\n            raise TypeError(\"a member must be a dict\")\n        if not set(member) <= {\"name\", \"role\", \"tags\"} or \"name\" not in member or \"role\" not in member:\n            raise ValueError(\"a member needs name and role, and may have tags\")\n        name, role = _text(member[\"name\"]), _text(member[\"role\"])\n        tags = member.get(\"tags\", [])\n        if not isinstance(tags, list):\n            raise ValueError(\"tags must be a list\")\n        tags = [_text(tag) for tag in tags]\n        if any(m[\"name\"] == name for m in self._members):\n            raise ValueError(\"that name is already in the roster\")\n        self._members.append({\"name\": name, \"role\": role, \"tags\": tags})\n\n    @property\n    def members(self):\n        return copy.deepcopy(self._members)\n\n    def _find(self, name):\n        for member in self._members:\n            if member[\"name\"] == name:\n                return member\n        raise KeyError(name)\n\n    def get(self, name):\n        return copy.deepcopy(self._find(name))\n\n    def by_role(self, role):\n        role = role.strip()\n        return [copy.deepcopy(m) for m in self._members if m[\"role\"] == role]\n\n    def tag(self, name, tag):\n        member = self._find(name)\n        tag = _text(tag)\n        if tag not in member[\"tags\"]:\n            member[\"tags\"].append(tag)\n\n    def __len__(self):\n        return len(self._members)\n",
+  "explanation": "A \"defensive copy\" has to happen at **both doors**. On the way in, `add` builds a brand-new dict and a brand-new `tags` list from the argument (the comprehension creates the list), so the caller's later `m[\"tags\"].append(\"sneaky\")` reaches nothing. On the way out, `members`, `get` and `by_role` return deep copies, so editing the result reaches nothing either. A shallow `list(self._members)` or `dict(member)` would still share the inner `tags` list, which is exactly the leak the lesson's `Playlist` example warns about: the tests edit `[\"tags\"]` of a returned member to prove it.\n\n`tag()` is the only door that changes a stored member, so rules such as \"no duplicate tag\" live in one place. `_find` returns the stored dict (for `tag`) but `get` copies it before returning it. Validation happens before anything is appended, so a failed `add` leaves the roster as it was."
+}

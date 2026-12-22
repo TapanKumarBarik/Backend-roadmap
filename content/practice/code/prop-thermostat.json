@@ -1,0 +1,67 @@
+{
+  "title": "Properties: A Thermostat That Validates and Derives",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/02-properties-defensive-copies-immutability/README.md",
+  "description": "Use properties for three jobs: a setter that validates (and is used by the constructor), a read-only value, and values computed from others so they cannot go out of sync.",
+  "related": [
+    {
+      "slug": "strict-percentage",
+      "why": "A validating setter in its smallest form."
+    },
+    {
+      "slug": "oop-wallet-encapsulation",
+      "why": "State that only methods may change."
+    }
+  ],
+  "statement": "Write the class `Thermostat` using properties.\n\n- `Thermostat(target=21.0)` sets the target **through the `target` setter**, so the constructor and a later assignment follow the same rules.\n- `target` is readable and writable. A new value must be an `int` or `float` (a `bool` is not allowed), else `TypeError`. It must be from `10` to `30` inclusive and a multiple of `0.5` (`21`, `21.5` are fine; `21.3` is not), else `ValueError`. The stored value is always a `float`. A rejected assignment leaves the old target in place.\n- `current` is **read-only** and is `None` until a reading arrives. `sense(reading)` stores a reading: an `int` or `float` (no `bool`, else `TypeError`) from `-50` to `60` (else `ValueError`), stored as a `float`. It returns `None`.\n- `delta` is **computed**: `target - current`, or `None` while there is no reading.\n- `status` is **computed**: `\"unknown\"` while there is no reading; otherwise `\"heating\"` when `delta > 0.5`, `\"cooling\"` when `delta < -0.5`, else `\"idle\"`.\n- Assigning to `current`, `delta` or `status` raises `AttributeError`.\n- `repr(t)` is `Thermostat(target=21.5)`.\n\n**Examples**\n\n```python\nt = Thermostat(21.5)\nt.sense(20)\nt.delta, t.status        # (1.5, 'heating')\nt.target = 19            # now t.status is 'cooling'\n```",
+  "starter": "class Thermostat:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nt = Thermostat()",
+    "assert t.target == 21.0 and type(t.target) is float",
+    "assert t.current is None and t.delta is None and t.status == \"unknown\"",
+    "t.target = 21",
+    "assert t.target == 21.0 and type(t.target) is float",
+    "t.target = 21.5",
+    "assert t.target == 21.5",
+    "assert t.sense(20) is None and t.current == 20.0 and type(t.current) is float",
+    "assert t.delta == 1.5 and t.status == \"heating\"",
+    "t.sense(21.0)",
+    "assert t.delta == 0.5 and t.status == \"idle\"",
+    "t.sense(22.0)",
+    "assert t.delta == -0.5 and t.status == \"idle\"",
+    "t.sense(22.5)",
+    "assert t.delta == -1.0 and t.status == \"cooling\"",
+    "t.sense(21.5)",
+    "assert t.delta == 0.0 and t.status == \"idle\"",
+    "t.target = 19",
+    "assert t.delta == -2.5 and t.status == \"cooling\"",
+    "t.target = 25.5",
+    "assert t.delta == 4.0 and t.status == \"heating\"",
+    "assert Thermostat(10).target == 10.0 and Thermostat(30).target == 30.0 and Thermostat(10.5).target == 10.5 and Thermostat(29.5).target == 29.5",
+    "assert Thermostat(15).target == 15.0",
+    "for bad in (9.5, 9, 30.5, 31, 21.3, 21.25, 10.1, -5, 100):\n    assert raises(ValueError, Thermostat, bad), bad\nfor bad in (\"21\", None, True, [21], False):\n    assert raises(TypeError, Thermostat, bad), bad\nt2 = Thermostat(22.5)",
+    "assert raises(ValueError, setattr, t2, \"target\", 40) and t2.target == 22.5",
+    "assert raises(TypeError, setattr, t2, \"target\", \"hot\") and t2.target == 22.5",
+    "assert raises(ValueError, setattr, t2, \"target\", 21.3) and t2.target == 22.5",
+    "for name in (\"current\", \"delta\", \"status\"):\n    assert raises(AttributeError, setattr, t2, name, 1), name",
+    "assert t2.current is None",
+    "t3 = Thermostat(20)\nfor bad in (-50.5, 60.5, 100, -100):\n    assert raises(ValueError, t3.sense, bad), bad\nfor bad in (\"20\", None, True, [1]):\n    assert raises(TypeError, t3.sense, bad), bad",
+    "assert t3.current is None and t3.status == \"unknown\"",
+    "t3.sense(-50)",
+    "assert t3.current == -50.0",
+    "t3.sense(60)",
+    "assert t3.current == 60.0 and t3.status == \"cooling\"",
+    "t4 = Thermostat(18.5)\nt4.sense(18.5)",
+    "assert repr(t4) == \"Thermostat(target=18.5)\" and repr(Thermostat()) == \"Thermostat(target=21.0)\"",
+    "a, b = Thermostat(20), Thermostat(25)\na.sense(10)",
+    "assert b.current is None and b.status == \"unknown\" and a.status == \"heating\""
+  ],
+  "hints": [
+    "Assign `self.target = target` in `__init__` so the setter is used, and keep the stored value in `_target`.",
+    "A property without a setter is read-only; give `current`, `delta` and `status` getters only.",
+    "Compute `delta` and `status` from `_target` and `_current` each time they are read; do not store them."
+  ],
+  "solution": "def _number(value, name):\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        raise TypeError(f\"{name} must be a number\")\n    return float(value)\n\n\nclass Thermostat:\n    def __init__(self, target=21.0):\n        self._current = None\n        self.target = target\n\n    @property\n    def target(self):\n        return self._target\n\n    @target.setter\n    def target(self, value):\n        number = _number(value, \"target\")\n        if not 10 <= number <= 30 or number * 2 != int(number * 2):\n            raise ValueError(\"target must be from 10 to 30 in steps of 0.5\")\n        self._target = number\n\n    @property\n    def current(self):\n        return self._current\n\n    def sense(self, reading):\n        number = _number(reading, \"reading\")\n        if not -50 <= number <= 60:\n            raise ValueError(\"reading must be from -50 to 60\")\n        self._current = number\n\n    @property\n    def delta(self):\n        if self._current is None:\n            return None\n        return self._target - self._current\n\n    @property\n    def status(self):\n        delta = self.delta\n        if delta is None:\n            return \"unknown\"\n        if delta > 0.5:\n            return \"heating\"\n        if delta < -0.5:\n            return \"cooling\"\n        return \"idle\"\n\n    def __repr__(self):\n        return f\"Thermostat(target={self._target})\"\n",
+  "explanation": "A property lets callers keep writing `t.target = 19` while the class runs code underneath. Three jobs show up. **Validation**: the setter checks type, range and the half-degree step, and stores the number only when every check passes, so a rejected assignment leaves the old target (the tests check this after each failure). Because `__init__` assigns through `self.target`, the constructor cannot build an invalid thermostat either: one rule, one place.\n\n**Read-only**: `current` has a getter and no setter, so only `sense()` can change it, and it also converts to `float` and checks the range. **Derived**: `delta` and `status` are computed on every read from `target` and `current`, so they can never be out of date; storing a `status` field would invite the two to disagree. Two details: `bool` is a subclass of `int`, so it is rejected explicitly, and the step check `number * 2 == int(number * 2)` is exact because every multiple of 0.5 is exactly representable in binary floating point (21.3 is not, which is why it fails)."
+}
