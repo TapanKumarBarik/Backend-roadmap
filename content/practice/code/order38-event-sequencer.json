@@ -1,0 +1,53 @@
+{
+  "title": "Order Events: Release Webhooks in Sequence Order",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/38-transactional-kv-and-order-state-machine/02-order-payment-state-machine/README.md",
+  "description": "Buffer events that arrive early, ignore ones that arrive twice, and release every event that is ready in order.",
+  "related": [
+    {
+      "slug": "order38-transition-table",
+      "why": "The state machine these events drive."
+    },
+    {
+      "slug": "dedupe-events-in-window",
+      "why": "Another small exercise on repeated events."
+    }
+  ],
+  "statement": "Write `Sequencer`: the guard that sits in front of an order and hands events on **in sequence order**, even when a webhook provider delivers them out of order or twice.\n\nEvents carry a sequence number starting at `1`.\n\n- `accept(seq, payload)` returns a list of payloads that are now ready, in order.\n  - If `seq` is the next one expected, that payload is released, and so is every directly following payload that was already waiting.\n  - If `seq` is ahead of the next one expected, the payload waits and the result is `[]`.\n  - If `seq` was already released, or is already waiting, the call changes nothing and returns `[]` (a duplicate; the **first** payload for a number is kept).\n- `next_seq` is the number of the next event the sequencer expects (starts at `1`).\n- `waiting` is how many payloads are buffered.\n- `seq` must be an `int` of at least `1` (not a `bool`); otherwise `TypeError` for a wrong type and `ValueError` for a number below `1`.\n\n**Example**\n\n```python\ns = Sequencer()\ns.accept(2, \"ship\")     # []\ns.accept(1, \"pay\")      # ['pay', 'ship']\ns.accept(2, \"ship\")     # []  (duplicate)\n```",
+  "starter": "class Sequencer:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Sequencer()",
+    "assert s.next_seq == 1 and s.waiting == 0",
+    "assert s.accept(1, \"a\") == [\"a\"] and s.next_seq == 2",
+    "assert s.accept(2, \"b\") == [\"b\"] and s.next_seq == 3",
+    "assert s.accept(2, \"again\") == [] and s.accept(1, \"again\") == [] and s.next_seq == 3 and s.waiting == 0",
+    "assert s.accept(5, \"e\") == [] and s.next_seq == 3 and s.waiting == 1",
+    "assert s.accept(4, \"d\") == [] and s.waiting == 2",
+    "assert s.accept(5, \"other\") == [] and s.waiting == 2",
+    "assert s.accept(3, \"c\") == [\"c\", \"d\", \"e\"] and s.next_seq == 6 and s.waiting == 0",
+    "assert s.accept(5, \"e\") == [] and s.accept(6, \"f\") == [\"f\"]",
+    "t = Sequencer()",
+    "assert t.accept(3, \"c\") == [] and t.accept(2, \"b\") == [] and t.waiting == 2 and t.next_seq == 1",
+    "assert t.accept(1, \"a\") == [\"a\", \"b\", \"c\"] and t.waiting == 0 and t.next_seq == 4",
+    "u = Sequencer()",
+    "assert u.accept(2, \"first\") == [] and u.accept(2, \"second\") == []",
+    "assert u.accept(1, \"x\") == [\"x\", \"first\"]",
+    "v = Sequencer()",
+    "assert v.accept(1, None) == [None] and v.accept(3, None) == [] and v.waiting == 1",
+    "assert v.accept(2, \"b\") == [\"b\", None] and v.next_seq == 4",
+    "w = Sequencer()",
+    "assert w.accept(10, \"j\") == [] and w.accept(1, \"a\") == [\"a\"] and w.next_seq == 2 and w.waiting == 1",
+    "two = Sequencer()",
+    "assert two.accept(2, \"x\") == [] and Sequencer().waiting == 0",
+    "for bad in (\"1\", 1.0, None, True, False, [1]):\n    assert raises(TypeError, Sequencer().accept, bad, \"p\"), bad\nfor bad in (0, -1, -100):\n    assert raises(ValueError, Sequencer().accept, bad, \"p\"), bad\ne = Sequencer()\nraises(TypeError, e.accept, \"x\", \"p\")\nraises(ValueError, e.accept, 0, \"p\")",
+    "assert e.next_seq == 1 and e.waiting == 0 and e.accept(1, \"ok\") == [\"ok\"]"
+  ],
+  "hints": [
+    "Keep `next_seq` and a dict `{seq: payload}` of early arrivals.",
+    "After storing the new payload, loop while `next_seq` is a key of the dict.",
+    "Test dictionary keys, not values, so a payload of `None` still counts as waiting."
+  ],
+  "solution": "class Sequencer:\n    def __init__(self):\n        self.next_seq = 1\n        self._waiting = {}\n\n    @property\n    def waiting(self):\n        return len(self._waiting)\n\n    def accept(self, seq, payload):\n        if type(seq) is not int:\n            raise TypeError(\"seq must be an int\")\n        if seq < 1:\n            raise ValueError(\"seq must be at least 1\")\n        if seq < self.next_seq or seq in self._waiting:\n            return []\n        self._waiting[seq] = payload\n        ready = []\n        while self.next_seq in self._waiting:\n            ready.append(self._waiting.pop(self.next_seq))\n            self.next_seq += 1\n        return ready\n",
+  "explanation": "Webhooks give you at-least-once delivery with no promise about order, so a state machine behind them needs a small guard in front. The guard has only a counter (`next_seq`) and a dict of early arrivals. Anything below the counter was already released and is a duplicate; anything already waiting is a duplicate too, and keeping the **first** copy makes the result independent of how many times a provider retries.\n\nWhen the awaited number finally arrives the loop drains the buffer for as long as the next number is present, so a late `1` can release `1, 2, 3` in one call. The payload `None` is a legal payload: the code tests the **keys**, never the values."
+}

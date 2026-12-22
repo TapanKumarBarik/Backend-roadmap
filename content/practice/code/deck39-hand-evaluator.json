@@ -1,0 +1,60 @@
+{
+  "title": "Deck of Cards: Swappable Hand Evaluators",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/02-deck-of-cards/README.md",
+  "description": "Score the same hand two ways with two evaluator classes, then pick the winner with a function that does not know which game it is.",
+  "related": [
+    {
+      "slug": "deck39-card-value",
+      "why": "The cards these hands are made of."
+    },
+    {
+      "slug": "lld-deck-of-cards",
+      "why": "The same strategy idea inside a full deck."
+    }
+  ],
+  "statement": "A hand is a list of rank strings such as `[\"A\", \"K\"]` (ranks are `\"2\"` to `\"10\"`, `\"J\"`, `\"Q\"`, `\"K\"`, `\"A\"`). Write two evaluators and a function that uses either.\n\n`BlackjackEvaluator().score(ranks)`:\n\n- Number cards count their number; `J`, `Q` and `K` count `10`; an ace counts `11`, or `1` when counting it as `11` would go over `21`. Choose the best total that does not go over `21`.\n- If every way of counting goes over `21`, the hand is bust and the score is `0`.\n\n`HighCardEvaluator().score(ranks)`: the number of the highest card, with `J`, `Q`, `K`, `A` as `11`, `12`, `13`, `14`.\n\nBoth raise `ValueError` for an empty hand or an unknown rank, and `TypeError` if `ranks` is not a list or a rank is not a string.\n\n`winner(hands, evaluator)`: `hands` is a dict from a player name to a hand. It returns the name of the player with the **single** highest score, or `None` when the best score is shared or is `0` (everyone is bust). `hands` needs at least one player (`ValueError`); `evaluator` is any object with a `score` method.\n\n**Example**\n\n```python\nBlackjackEvaluator().score([\"A\", \"K\"])        # 21\nBlackjackEvaluator().score([\"A\", \"A\", \"9\"])   # 21 (11 + 1 + 9)\nwinner({\"ann\": [\"A\", \"K\"], \"bob\": [\"9\", \"9\"]}, BlackjackEvaluator())   # 'ann'\n```",
+  "starter": "class BlackjackEvaluator:\n    ...\n\n\nclass HighCardEvaluator:\n    ...\n\n\ndef winner(hands, evaluator):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nbj = BlackjackEvaluator()\nhc = HighCardEvaluator()",
+    "assert bj.score([\"A\", \"K\"]) == 21 and bj.score([\"K\", \"A\"]) == 21 and bj.score([\"A\"]) == 11",
+    "assert bj.score([\"A\", \"A\"]) == 12 and bj.score([\"A\", \"A\", \"9\"]) == 21 and bj.score([\"A\", \"A\", \"A\"]) == 13",
+    "assert bj.score([\"A\", \"5\", \"5\"]) == 21 and bj.score([\"A\", \"6\", \"5\"]) == 12 and bj.score([\"A\", \"9\", \"5\"]) == 15",
+    "assert bj.score([\"A\", \"K\", \"5\"]) == 16 and bj.score([\"A\", \"K\", \"K\"]) == 21",
+    "assert bj.score([\"10\", \"J\"]) == 20 and bj.score([\"Q\", \"K\"]) == 20 and bj.score([\"2\", \"3\", \"4\"]) == 9",
+    "assert bj.score([\"K\", \"Q\", \"2\"]) == 0 and bj.score([\"K\", \"Q\", \"A\"]) == 21 and bj.score([\"K\", \"Q\", \"A\", \"2\"]) == 0",
+    "assert bj.score([\"10\", \"5\", \"6\"]) == 21 and bj.score([\"10\", \"5\", \"7\"]) == 0",
+    "assert bj.score([\"9\", \"A\", \"A\", \"A\"]) == 12 and bj.score([\"5\", \"5\", \"A\", \"A\"]) == 12 and bj.score([\"10\", \"A\", \"A\", \"A\", \"A\"]) == 14",
+    "assert bj.score([\"10\"]) == 10 and bj.score([\"2\"]) == 2",
+    "assert hc.score([\"2\", \"7\", \"4\"]) == 7 and hc.score([\"A\", \"2\"]) == 14 and hc.score([\"K\", \"Q\"]) == 13 and hc.score([\"J\"]) == 11",
+    "assert hc.score([\"10\", \"9\"]) == 10 and hc.score([\"Q\", \"J\", \"10\"]) == 12 and hc.score([\"2\"]) == 2",
+    "same = [\"A\", \"K\"]",
+    "assert bj.score(same) == 21 and hc.score(same) == 14 and same == [\"A\", \"K\"]",
+    "for ev in (bj, hc):\n    assert raises(ValueError, ev.score, []) and raises(ValueError, ev.score, [\"1\"]) and raises(ValueError, ev.score, [\"A\", \"X\"]) and raises(ValueError, ev.score, [\"a\"])\n    for bad in (\"AK\", None, (\"A\", \"K\"), 5):\n        assert raises(TypeError, ev.score, bad), bad\n    assert raises(TypeError, ev.score, [10]) and raises(TypeError, ev.score, [\"A\", None])\nhands = {\"ann\": [\"A\", \"K\"], \"bob\": [\"9\", \"9\"], \"cy\": [\"K\", \"Q\", \"5\"]}",
+    "assert winner(hands, bj) == \"ann\" and winner(hands, hc) == \"ann\"",
+    "assert winner({\"ann\": [\"9\", \"9\"], \"bob\": [\"A\", \"K\"]}, bj) == \"bob\"",
+    "assert winner({\"ann\": [\"K\", \"2\"], \"bob\": [\"Q\", \"A\"]}, hc) == \"bob\"",
+    "assert winner({\"ann\": [\"K\", \"2\"], \"bob\": [\"Q\", \"A\"]}, bj) == \"bob\"",
+    "assert winner({\"ann\": [\"K\", \"K\"], \"bob\": [\"A\", \"8\"]}, bj) == \"ann\" and winner({\"ann\": [\"K\", \"K\"], \"bob\": [\"A\", \"8\"]}, hc) == \"bob\"",
+    "assert winner({\"ann\": [\"K\", \"Q\"], \"bob\": [\"10\", \"J\"]}, bj) is None",
+    "assert winner({\"ann\": [\"K\", \"2\"], \"bob\": [\"K\", \"7\"]}, hc) is None",
+    "assert winner({\"ann\": [\"K\", \"Q\", \"5\"], \"bob\": [\"10\", \"9\", \"9\"]}, bj) is None",
+    "assert winner({\"ann\": [\"K\", \"Q\", \"5\"]}, bj) is None",
+    "assert winner({\"ann\": [\"K\", \"Q\"]}, bj) == \"ann\" and winner({\"solo\": [\"2\"]}, hc) == \"solo\"",
+    "assert winner({\"a\": [\"5\"], \"b\": [\"6\"], \"c\": [\"6\"]}, hc) is None and winner({\"a\": [\"5\"], \"b\": [\"6\"], \"c\": [\"7\"]}, hc) == \"c\"",
+    "assert winner({\"a\": [\"K\", \"Q\", \"5\"], \"b\": [\"2\"]}, bj) == \"b\"",
+    "class Lowest:\n    def score(self, ranks):\n        return 100 - HighCardEvaluator().score(ranks)",
+    "assert winner({\"ann\": [\"K\"], \"bob\": [\"2\"]}, Lowest()) == \"bob\"",
+    "assert raises(ValueError, winner, {}, bj)",
+    "assert raises(ValueError, winner, {\"a\": []}, bj)",
+    "assert raises(TypeError, winner, [(\"a\", [\"2\"])], bj)"
+  ],
+  "hints": [
+    "Count every ace as 1 first, then add 10 once if that still fits in 21.",
+    "A bust is easiest to treat as score 0, so one `max` finds the best hand.",
+    "`winner` only calls `evaluator.score(hand)`; it must not mention ranks."
+  ],
+  "solution": "_RANKS = (\"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"J\", \"Q\", \"K\", \"A\")\n\n\ndef _check(ranks):\n    if type(ranks) is not list:\n        raise TypeError(\"a hand must be a list\")\n    if any(type(r) is not str for r in ranks):\n        raise TypeError(\"ranks must be strings\")\n    if not ranks:\n        raise ValueError(\"a hand cannot be empty\")\n    if any(r not in _RANKS for r in ranks):\n        raise ValueError(\"unknown rank\")\n\n\nclass BlackjackEvaluator:\n    def score(self, ranks):\n        _check(ranks)\n        total = 0\n        aces = 0\n        for r in ranks:\n            if r == \"A\":\n                aces += 1\n                total += 1\n            elif r in (\"J\", \"Q\", \"K\"):\n                total += 10\n            else:\n                total += int(r)\n        if aces and total + 10 <= 21:\n            total += 10\n        return total if total <= 21 else 0\n\n\nclass HighCardEvaluator:\n    def score(self, ranks):\n        _check(ranks)\n        points = {\"J\": 11, \"Q\": 12, \"K\": 13, \"A\": 14}\n        return max(points[r] if r in points else int(r) for r in ranks)\n\n\ndef winner(hands, evaluator):\n    if type(hands) is not dict:\n        raise TypeError(\"hands must be a dict\")\n    if not hands:\n        raise ValueError(\"at least one player is needed\")\n    scores = {name: evaluator.score(hand) for name, hand in hands.items()}\n    best = max(scores.values())\n    leaders = [name for name, s in scores.items() if s == best]\n    if best == 0 or len(leaders) != 1:\n        return None\n    return leaders[0]\n",
+  "explanation": "The point of the Strategy pattern here is that the **cards and the table never change**; only the question \"what is this hand worth?\" does. `winner` calls `evaluator.score(hand)` and knows nothing about aces or busts, so a third game is a third small class and no edit to `winner`. The test even proves it with a throwaway `Lowest` evaluator.\n\nThe ace is solved without trying every combination: count every ace as `1`, and if one of them can be raised to `11` (that adds `10`) without going over `21`, raise **one**. Raising two would add `20` and always bust, so one is all that can ever help. A bust scores `0`, which keeps `winner` simple: nobody wins when the best score is `0`, and a tie for the best score has no winner either."
+}

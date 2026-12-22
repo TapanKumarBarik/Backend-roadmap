@@ -2,13 +2,104 @@
 
 # 41.2 · Domain Events & In-Process Mediator
 
-> **Prerequisites:** [41.1 · Designing for Testability](../01-unit-testing-fakes-mocks/README.md)  
-> **Reading time:** ~25 minutes
+<!-- hero: lld -->
+**Low-Level Design · Lecture 41.2 · 25 minutes** · Prerequisites: [41.1 · Designing for Testability](../01-unit-testing-fakes-mocks/README.md).
 
-> [!TIP]
-> **Golden Rule:** Keep your core aggregate (`OrderService.pay()`) focused on **state transitions**, and emit immutable **Domain Events** (`OrderPaid`) through an **In-Process EventBus / Mediator** so side-effects (`Receipt`, `Loyalty`, `Analytics`) stay decoupled and independently testable.
+> [!sixty]
+> 1. A **command** (`PayOrder`) says "do this": one handler, and it can be refused. An **event** (`OrderPaid`) says "this happened": zero or more handlers, and it cannot be vetoed.
+> 2. The aggregate changes its own state and **records** an immutable event; it does not call email or loyalty code.
+> 3. The service **publishes** the recorded events only after the change succeeded, so a failed change announces nothing.
+> 4. The bus runs each handler on its own, so one failing handler cannot stop the others or roll back the payment.
+> 5. For a side effect that must not be lost, store the event in the same transaction (an outbox) instead of relying on an in-process bus.
 
----
+## Roadmap
+
+When `OrderService.pay()` also sends the email, awards points and writes the audit log, one slow or failing side effect can break a payment. This lecture splits the work: the order **changes state and records an event**, a small bus tells whoever is interested, and a mediator sends commands to exactly one handler. **The lecture shows C# and Python; the judged problems run in Python.**
+
+After this lecture you will be able to:
+
+- tell a command from a domain event
+- make an aggregate record immutable events instead of calling other services
+- publish events only after the state change succeeded
+- isolate handlers so one failure does not stop the others
+- explain when an outbox is needed instead of an in-process bus
+
+> [!key] **A command has one handler and can be refused; an event is a fact with zero or more handlers.** The aggregate records the event, the service publishes it after success, and a failing handler never breaks the payment.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Order`, `OrderService`, `EventBus` and three handlers, and mark where a handler error stops.
+
+## A puzzle: a handler that fails, and a second payment
+
+An order is paid and its event goes to three handlers, the second of which fails. Then the same order is paid again. What does each line print?
+
+```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class OrderPaid:
+    order_id: str
+
+
+class Bus:
+    def __init__(self):
+        self.handlers = []
+
+    def subscribe(self, handler):
+        self.handlers.append(handler)
+
+    def publish(self, event):
+        errors = []
+        for handler in self.handlers:
+            try:
+                handler(event)
+            except Exception as error:
+                errors.append(str(error))
+        return errors
+
+
+class Order:
+    def __init__(self, order_id):
+        self.order_id, self.state, self.events = order_id, "NEW", []
+
+    def pay(self):
+        if self.state != "NEW":
+            raise ValueError("already " + self.state)
+        self.state = "PAID"
+        self.events.append(OrderPaid(self.order_id))
+
+
+log = []
+bus = Bus()
+bus.subscribe(lambda e: log.append("receipt " + e.order_id))
+bus.subscribe(lambda e: 1 / 0)
+bus.subscribe(lambda e: log.append("points " + e.order_id))
+
+order = Order("o1")
+order.pay()
+errors = [bus.publish(e) for e in order.events]
+print(log)
+print(errors)
+try:
+    order.pay()
+except ValueError as error:
+    print("second pay:", error)
+print(len(order.events))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['receipt o1', 'points o1']
+[['division by zero']]
+second pay: already PAID
+1
+```
+
+The failing second handler raises `ZeroDivisionError`, but the bus catches it, so the third handler still runs and the log has both `receipt o1` and `points o1`; the error is returned, not raised (`[['division by zero']]`). The second `pay()` is refused because the order is already `PAID`, and **no second event is recorded**, so `order.events` still holds exactly one event and nothing is announced twice.
+
+</details>
 
 ## Why Tightly Coupled Services Break in Production
 
@@ -278,6 +369,61 @@ public sealed class SendReceiptHandler : IEventHandler<OrderPaidEvent>
    An in-process bus loses queued events if the server process crashes and only reaches handlers inside the same monolith. Move to an external broker (Kafka, RabbitMQ, SQS) when you need **cross-service communication**, **durable replay**, or **independent horizontal scaling** of consumers.
    </details>
 
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Domain Events: An In-Process Event Bus With Isolated Handlers](/practice/code/evt41-event-bus/):** handlers subscribe by event type, run in order, cannot break each other, and can be removed.
+- **[Domain Events: An Order That Records Its Own Events](/practice/code/evt41-aggregate-events/):** immutable events, an order that records them, and a service that publishes after success.
+- **[Mediator: One Handler Per Command and a Behaviour Pipeline](/practice/code/evt41-mediator-pipeline/):** commands go to exactly one handler through a chain of wrapping behaviours.
+
+More practice on the same ideas:
+
+- **[Event Bus](/practice/code/event-bus/):** a small publish/subscribe bus.
+- **[Publish-Subscribe Event Bus](/practice/code/observer-event-bus/):** the Observer view of the same idea.
+- **[Chat Room Mediator](/practice/code/lld-chat-mediator/):** another mediator exercise.
+
+For more practice, take the full quiz set [Design patterns: Mediator](/practice/quiz/lld-pattern-mediator/) (16 questions).
+
+## What you'd say in two minutes
+
+> "A command says do this and has one handler, and it can be refused. A domain event says this happened, has any number of handlers and cannot be vetoed. I keep the aggregate focused: pay changes the state and records an immutable OrderPaid, and the service publishes the recorded events only after the change succeeded. The bus runs each handler on its own, so a failing email handler cannot stop loyalty points or roll back the payment. In-process events are lost if the process dies, so for side effects that must happen I store the event in the same transaction, an outbox, and relay it."
+
+## One-page cheat sheet
+
+```text
+Command  PayOrder   imperative, ONE handler, can be rejected
+Event    OrderPaid  past tense, 0..n handlers, immutable fact
+Aggregate: change state -> record event (no email/loyalty calls)
+Service:   order.pay(); then publish(order.pull_events())   (never before)
+Bus:       snapshot of handlers, each in try/except, return the errors
+Mediator:  send(command) -> exactly one handler; behaviours wrap the call (first added = outermost)
+In-process bus loses events on a crash -> outbox in the same DB transaction
+Never: mutate an event in a handler, publish before the change succeeds
+```
+
 ---
 
-**Back to track:** [41 · Unit Testing & Domain Events](../README.md)
+## Check yourself
+
+> [!check]
+> - I can tell a command from a domain event
+> - I can make an aggregate record immutable events instead of calling other services
+> - I can publish events only after the state change succeeded
+> - I can isolate handlers so one failure does not stop the others
+> - I can explain when an outbox is needed instead of an in-process bus
+
+## Go deeper on the site
+
+- [41.1 · Designing for Testability: Fakes, Stubs, Mocks & Clocks](../01-unit-testing-fakes-mocks/README.md): the previous lecture
+- [Track 41 overview](../README.md)
+
+## Further reading
+
+- [Martin Fowler: Domain Event](https://martinfowler.com/eaaDev/DomainEvent.html)
+- [Refactoring.Guru: the Mediator pattern](https://refactoring.guru/design-patterns/mediator)
+- [Python docs: `dataclasses` (`frozen=True` for immutable events)](https://docs.python.org/3/library/dataclasses.html)
+
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

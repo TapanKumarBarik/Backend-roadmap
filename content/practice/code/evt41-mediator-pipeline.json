@@ -1,0 +1,64 @@
+{
+  "title": "Mediator: One Handler Per Command and a Behaviour Pipeline",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/41-unit-testing-and-domain-events-in-lld/02-domain-events-and-mediator/README.md",
+  "description": "Write a mediator that sends each command to exactly one handler through a chain of wrapping behaviours such as logging or validation.",
+  "related": [
+    {
+      "slug": "lld-chat-mediator",
+      "why": "Another mediator exercise."
+    },
+    {
+      "slug": "middleware-pipeline",
+      "why": "Another chain of wrapping steps."
+    }
+  ],
+  "statement": "A **command** says \"do this\" and has exactly one handler; an **event** says \"this happened\" and has many. Write `Mediator`, the command side.\n\n- `register(command_type, handler)`: `command_type` must be a class and `handler` callable (`TypeError`). Each command type has **one** handler: registering a second one for the same type raises `ValueError`.\n- `send(command)` finds the handler by the **exact** class of the command (a subclass does not use its parent's handler) and returns whatever the handler returns. If there is no handler, raise `LookupError` and call no behaviour.\n- `add_behavior(behavior)` adds a wrapper that the command passes through on its way to the handler. A behaviour is `behavior(command, next)`: it can do something before and after calling `next(command)`, change the command it passes on, or skip `next` altogether and return its own result. A non-callable raises `TypeError`.\n- Behaviours run in the order they were added, **the first one added is the outermost**: with behaviours A then B the order is A-before, B-before, handler, B-after, A-after. Every `send` runs through all behaviours that exist when it is called.\n- Exceptions raised by a behaviour or by the handler go through to the caller.\n\n**Example**\n\n```python\nm = Mediator()\nm.register(PayOrder, lambda cmd: \"paid \" + cmd.order_id)\nm.add_behavior(lambda cmd, next: \"[\" + next(cmd) + \"]\")\nm.send(PayOrder(\"o1\"))     # '[paid o1]'\n```",
+  "starter": "class Mediator:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass PayOrder:\n    def __init__(self, order_id):\n        self.order_id = order_id\nclass CancelOrder:\n    def __init__(self, order_id):\n        self.order_id = order_id\nclass RushPay(PayOrder):\n    pass\nm = Mediator()\nm.register(PayOrder, lambda cmd: \"paid \" + cmd.order_id)\nm.register(CancelOrder, lambda cmd: \"cancelled \" + cmd.order_id)",
+    "assert m.send(PayOrder(\"o1\")) == \"paid o1\" and m.send(CancelOrder(\"o2\")) == \"cancelled o2\"",
+    "assert raises(LookupError, m.send, RushPay(\"o3\"))",
+    "assert raises(LookupError, m.send, \"text\") and raises(LookupError, m.send, None) and raises(LookupError, m.send, 5)",
+    "assert raises(ValueError, m.register, PayOrder, lambda cmd: \"again\") and m.send(PayOrder(\"o4\")) == \"paid o4\"",
+    "m.register(RushPay, lambda cmd: \"rush \" + cmd.order_id)",
+    "assert m.send(RushPay(\"o5\")) == \"rush o5\" and m.send(PayOrder(\"o5\")) == \"paid o5\"",
+    "none_handler = Mediator()\nnone_handler.register(PayOrder, lambda cmd: None)",
+    "assert none_handler.send(PayOrder(\"x\")) is None",
+    "log = []\nm2 = Mediator()\nm2.register(PayOrder, lambda cmd: log.append(\"handler\") or \"result\")\ndef make(name):\n    def behavior(cmd, next):\n        log.append(name + \"-before\")\n        result = next(cmd)\n        log.append(name + \"-after\")\n        return result\n    return behavior\nm2.add_behavior(make(\"A\"))\nm2.add_behavior(make(\"B\"))",
+    "assert m2.send(PayOrder(\"o1\")) == \"result\"",
+    "assert log == [\"A-before\", \"B-before\", \"handler\", \"B-after\", \"A-after\"]",
+    "log.clear()\nm2.send(PayOrder(\"o2\"))",
+    "assert log == [\"A-before\", \"B-before\", \"handler\", \"B-after\", \"A-after\"]",
+    "m3 = Mediator()\nm3.register(PayOrder, lambda cmd: \"paid \" + cmd.order_id)",
+    "assert m3.send(PayOrder(\"a\")) == \"paid a\"",
+    "m3.add_behavior(lambda cmd, next: next(cmd).upper())",
+    "assert m3.send(PayOrder(\"a\")) == \"PAID A\"",
+    "m3.add_behavior(lambda cmd, next: \"<\" + next(cmd) + \">\")",
+    "assert m3.send(PayOrder(\"a\")) == \"<PAID A>\"",
+    "m4 = Mediator()\ncalls = []\nm4.register(PayOrder, lambda cmd: calls.append(cmd.order_id) or \"handled\")\nm4.add_behavior(lambda cmd, next: \"blocked\" if cmd.order_id == \"bad\" else next(cmd))",
+    "assert m4.send(PayOrder(\"bad\")) == \"blocked\" and calls == []",
+    "assert m4.send(PayOrder(\"good\")) == \"handled\" and calls == [\"good\"]",
+    "m5 = Mediator()\nm5.register(PayOrder, lambda cmd: cmd.order_id)\nm5.add_behavior(lambda cmd, next: next(PayOrder(cmd.order_id + \"!\")))\nm5.add_behavior(lambda cmd, next: next(PayOrder(cmd.order_id + \"?\")))",
+    "assert m5.send(PayOrder(\"x\")) == \"x!?\"",
+    "m6 = Mediator()\nm6.register(PayOrder, lambda cmd: \"ok\")\nlog6 = []\nm6.add_behavior(lambda cmd, next: log6.append(\"seen\") or next(cmd))",
+    "assert raises(LookupError, m6.send, CancelOrder(\"x\")) and log6 == []",
+    "def failing(cmd):\n    raise ValueError(\"handler failed\")\nm7 = Mediator()\nm7.register(PayOrder, failing)\nlog7 = []\ndef watcher(cmd, next):\n    log7.append(\"start\")\n    try:\n        return next(cmd)\n    finally:\n        log7.append(\"end\")\nm7.add_behavior(watcher)",
+    "assert raises(ValueError, m7.send, PayOrder(\"x\")) and log7 == [\"start\", \"end\"]",
+    "m8 = Mediator()\nm8.register(PayOrder, lambda cmd: \"ok\")\ndef failing_behavior(cmd, next):\n    raise RuntimeError(\"behavior failed\")\nm8.add_behavior(failing_behavior)",
+    "assert raises(RuntimeError, m8.send, PayOrder(\"x\"))",
+    "a, b = Mediator(), Mediator()\na.register(PayOrder, lambda cmd: \"a\")\na.add_behavior(lambda cmd, next: \"wrapped \" + next(cmd))",
+    "assert raises(LookupError, b.send, PayOrder(\"x\")) and a.send(PayOrder(\"x\")) == \"wrapped a\"",
+    "b.register(PayOrder, lambda cmd: \"b\")",
+    "assert b.send(PayOrder(\"x\")) == \"b\"",
+    "for bad in (5, \"PayOrder\", None, PayOrder(\"x\"), [PayOrder]):\n    assert raises(TypeError, Mediator().register, bad, lambda cmd: 1), bad\nfor bad in (None, 5, \"f\"):\n    assert raises(TypeError, Mediator().register, PayOrder, bad) and raises(TypeError, Mediator().add_behavior, bad), bad"
+  ],
+  "hints": [
+    "Keep a dict from `type(command)` to the handler and look up with the exact class.",
+    "Build the chain by wrapping the handler with the behaviours from last to first.",
+    "Bind the loop variables with a helper function so each wrapper keeps its own behaviour."
+  ],
+  "solution": "class Mediator:\n    def __init__(self):\n        self._handlers = {}\n        self._behaviors = []\n\n    def register(self, command_type, handler):\n        if not isinstance(command_type, type):\n            raise TypeError(\"command_type must be a class\")\n        if not callable(handler):\n            raise TypeError(\"handler must be callable\")\n        if command_type in self._handlers:\n            raise ValueError(\"a handler is already registered for \" + command_type.__name__)\n        self._handlers[command_type] = handler\n\n    def add_behavior(self, behavior):\n        if not callable(behavior):\n            raise TypeError(\"behavior must be callable\")\n        self._behaviors.append(behavior)\n\n    def send(self, command):\n        handler = self._handlers.get(type(command))\n        if handler is None:\n            raise LookupError(\"no handler for \" + type(command).__name__)\n        call = handler\n        for behavior in reversed(self._behaviors):\n            call = (lambda b, nxt: lambda cmd: b(cmd, nxt))(behavior, call)\n        return call(command)\n",
+  "explanation": "A command has one owner, so the mediator is a dict from the command's **exact** class to its handler, and the second registration is an error: two handlers for `PayOrder` would mean the order is paid twice, or by whichever registered first. That is the difference from the event bus of the previous problem, which exists to call many.\n\nBehaviours are the pipeline of the lecture (logging, validation, a transaction around the handler). They are built by wrapping from the **inside out**: start with the handler and wrap it with the last behaviour added, then the one before, so the first one added ends up outermost. The helper lambda `(lambda b, nxt: ...)(behavior, call)` is the standard fix for Python's late-binding closures: without it every wrapper would point at the last behaviour of the loop. A missing handler fails with `LookupError` before any behaviour runs, because there is nothing for a behaviour to wrap."
+}

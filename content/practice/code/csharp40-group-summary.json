@@ -1,0 +1,53 @@
+{
+  "title": "LINQ in Python: Group, Sum and Order the Customers",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/40-csharp-basics-step-by-step/02-collections-linq-and-generics/README.md",
+  "description": "The Python version of GroupBy, Sum, Count and OrderByDescending: total each customer's orders and rank the customers, even when their orders are scattered.",
+  "related": [
+    {
+      "slug": "csharp40-lazy-query",
+      "why": "The lazy side of LINQ."
+    },
+    {
+      "slug": "sessionize-events",
+      "why": "Another exercise on grouping events."
+    }
+  ],
+  "statement": "This is the **Python version** of the C# query\n`orders.GroupBy(o => o.Customer).Select(g => new { g.Key, Total = g.Sum(o => o.Cents), Count = g.Count() }).OrderByDescending(x => x.Total).ThenBy(x => x.Key)`.\n\nWrite `summarize(orders, top=None)`.\n\n- `orders` is a list of `(customer, cents)` tuples. `customer` is a non-empty `str`; `cents` is an `int` of at least `0` (not `bool`). A wrong type raises `TypeError`; an empty customer or a negative amount raises `ValueError`. An item that is not a 2-tuple raises `TypeError`.\n- The result is a list of `(customer, total_cents, order_count)` tuples, one per customer: the sum of that customer's amounts and the number of their orders. The orders of one customer may be **anywhere** in the list, not next to each other.\n- Sort by `total_cents` from the largest, and customers with the same total by name in ascending order.\n- `top` is `None` (all customers) or an `int` of at least `1` (not `bool`): keep only the first `top` rows. `TypeError` for a wrong type, `ValueError` for `0` or less.\n- Do not change `orders`.\n\n**Example**\n\n```python\nsummarize([(\"bo\", 500), (\"al\", 300), (\"bo\", 100), (\"al\", 300)])\n# [('al', 600, 2), ('bo', 600, 2)]  <- equal totals: by name\n```",
+  "starter": "def summarize(orders, top=None):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert summarize([]) == [] and summarize([], top=3) == []",
+    "assert summarize([(\"al\", 300)]) == [(\"al\", 300, 1)]",
+    "assert summarize([(\"bo\", 500), (\"al\", 300), (\"bo\", 100), (\"al\", 300)]) == [(\"al\", 600, 2), (\"bo\", 600, 2)]",
+    "assert summarize([(\"bo\", 100), (\"al\", 300), (\"cy\", 700), (\"bo\", 900), (\"al\", 50)]) == [(\"bo\", 1000, 2), (\"cy\", 700, 1), (\"al\", 350, 2)]",
+    "assert summarize([(\"b\", 5), (\"a\", 5), (\"c\", 5)]) == [(\"a\", 5, 1), (\"b\", 5, 1), (\"c\", 5, 1)]",
+    "assert summarize([(\"x\", 0), (\"y\", 0), (\"x\", 0)]) == [(\"x\", 0, 2), (\"y\", 0, 1)]",
+    "scattered = [(\"a\", 1), (\"b\", 2), (\"c\", 3), (\"a\", 4), (\"b\", 5), (\"c\", 6), (\"a\", 7)]",
+    "assert summarize(scattered) == [(\"a\", 12, 3), (\"c\", 9, 2), (\"b\", 7, 2)]",
+    "assert [r[0] for r in summarize([(\"a\", 1), (\"b\", 1), (\"a\", 1), (\"b\", 1), (\"a\", 1)])] == [\"a\", \"b\"]",
+    "assert summarize([(\"a\", 1), (\"b\", 2), (\"a\", 3), (\"b\", 4)]) == [(\"b\", 6, 2), (\"a\", 4, 2)]",
+    "big = [(\"u%d\" % (i % 7), i) for i in range(70)]\nres = summarize(big)",
+    "assert len(res) == 7 and sum(r[1] for r in res) == sum(range(70)) and sum(r[2] for r in res) == 70",
+    "assert [r[1] for r in res] == sorted((r[1] for r in res), reverse=True)",
+    "assert summarize(scattered, top=1) == [(\"a\", 12, 3)] and summarize(scattered, top=2) == [(\"a\", 12, 3), (\"c\", 9, 2)]",
+    "assert summarize(scattered, top=3) == summarize(scattered) and summarize(scattered, top=99) == summarize(scattered)",
+    "assert summarize(scattered, None) == summarize(scattered)",
+    "src = [(\"b\", 2), (\"a\", 1), (\"b\", 3)]\ncopy = list(src)\nsummarize(src)",
+    "assert src == copy",
+    "assert type(summarize(src)[0]) is tuple and type(summarize(src)) is list",
+    "assert summarize([(\"A\", 1), (\"a\", 1)]) == [(\"A\", 1, 1), (\"a\", 1, 1)]",
+    "assert summarize([(\"a b\", 1), (\"a\", 2)]) == [(\"a\", 2, 1), (\"a b\", 1, 1)]",
+    "for bad in (\"al\", None, 5, ((\"a\", 1),), {\"a\": 1}):\n    assert raises(TypeError, summarize, bad), bad\nfor bad in ([(\"a\",)], [(\"a\", 1, 2)], [[\"a\", 1]], [\"ab\"], [None], [5], [(\"a\", 1), \"x\"]):\n    assert raises(TypeError, summarize, bad), bad\nfor bad in ([(1, 5)], [(None, 5)], [(\"a\", \"5\")], [(\"a\", 1.5)], [(\"a\", None)], [(\"a\", True)]):\n    assert raises(TypeError, summarize, bad), bad",
+    "assert raises(ValueError, summarize, [(\"\", 5)]) and raises(ValueError, summarize, [(\"a\", -1)]) and raises(ValueError, summarize, [(\"a\", 1), (\"b\", -5)])",
+    "for bad in (\"1\", 1.5, True):\n    assert raises(TypeError, summarize, scattered, bad), bad\nfor bad in (0, -1):\n    assert raises(ValueError, summarize, scattered, bad), bad"
+  ],
+  "hints": [
+    "`groupby` only joins neighbouring items: sort by the customer first.",
+    "A sort key of `(-total, name)` gives \"largest first, then by name\".",
+    "Validate every row before you start grouping."
+  ],
+  "solution": "from itertools import groupby\n\n\ndef summarize(orders, top=None):\n    if type(orders) is not list:\n        raise TypeError(\"orders must be a list\")\n    for item in orders:\n        if type(item) is not tuple or len(item) != 2:\n            raise TypeError(\"each order must be a (customer, cents) tuple\")\n        customer, cents = item\n        if type(customer) is not str or type(cents) is not int:\n            raise TypeError(\"customer must be a string and cents an int\")\n        if not customer:\n            raise ValueError(\"customer must not be empty\")\n        if cents < 0:\n            raise ValueError(\"cents must not be negative\")\n    if top is not None:\n        if type(top) is not int:\n            raise TypeError(\"top must be an int or None\")\n        if top < 1:\n            raise ValueError(\"top must be at least 1\")\n    rows = []\n    for customer, group in groupby(sorted(orders, key=lambda o: o[0]), key=lambda o: o[0]):\n        amounts = [cents for _name, cents in group]\n        rows.append((customer, sum(amounts), len(amounts)))\n    rows.sort(key=lambda r: (-r[1], r[0]))\n    return rows if top is None else rows[:top]\n",
+  "explanation": "`itertools.groupby` is the Python cousin of `GroupBy`, with one sharp difference: it only groups **neighbours**. C# collects all equal keys, while `groupby` starts a new group whenever the key changes, so unsorted input silently gives two rows for the same customer. Sorting by the key first fixes it, and the scattered list in the tests is there to catch exactly that.\n\nThe order has two keys: the total from the largest (a minus sign on the number does that) and then the name, which is `OrderByDescending(...).ThenBy(...)`. Because Python sorts are stable and compare tuples item by item, one `sort` with the key `(-total, name)` is enough. The checks run on the whole input **before** any work starts, so one bad row fails the call instead of producing a half-right report."
+}

@@ -2,13 +2,88 @@
 
 # 40.2 · Collections, LINQ & Generics
 
-> **Prerequisites:** [40.1 · Syntax, Types & Records](../01-syntax-types-and-records/README.md)  
-> **Reading time:** ~25 minutes
+<!-- hero: lld -->
+**Low-Level Design · Lecture 40.2 · 25 minutes** · Prerequisites: [40.1 · Syntax, Types & Records](../01-syntax-types-and-records/README.md).
 
-> [!TIP]
-> **Golden Rule:** Expose **`IReadOnlyList<T>`** / **`IReadOnlyDictionary<K, V>`** on public domain properties (never raw `List<T>`), and remember that **LINQ queries are lazy** (`IEnumerable<T>`)—materialize once with `.ToList()` before iterating multiple times.
+> [!sixty]
+> 1. A LINQ query (`Where`, `Select`, `OrderBy`) is a **lazy recipe**: nothing runs until you enumerate it with `foreach`, `ToList()` or `Count()`.
+> 2. Each enumeration runs the recipe **again** on the data as it is now; `ToList()` takes one snapshot.
+> 3. `GroupBy` gathers every item with the same key, wherever they are; Python's `itertools.groupby` only joins neighbours, so sort first.
+> 4. Generics are checked by the compiler: a `List<int>` cannot hold a string, and nothing is boxed.
+> 5. Expose `IReadOnlyList<T>` from a class, not `List<T>`, so callers cannot change your list from outside.
 
----
+## Roadmap
+
+LINQ is the part of C# that Python developers misjudge most, because a LINQ query looks like a list but is a **recipe** that runs again every time you enumerate it. This lecture covers deferred execution, `GroupBy`, generic collections and read-only views. **The judged problems run in Python**: each is the Python version of one of these ideas.
+
+After this lecture you will be able to:
+
+- say that a LINQ query is lazy and runs again on every enumeration
+- use `ToList()` once when you need a snapshot
+- write a GroupBy, Sum and OrderByDescending query, and avoid the `itertools.groupby` trap in Python
+- explain why a generic `List<T>` is checked at compile time
+- expose `IReadOnlyList<T>` instead of a mutable list
+
+> [!key] **A LINQ query is a recipe, not a result.** Nothing runs until you enumerate it, every enumeration runs it again, and `ToList()` takes a snapshot.
+
+> [!tip] **Try it:** Run the C# puzzle below with `dotnet run file.cs`, then change the order of the `nums.Add(...)` calls and predict the output before you run it.
+
+## A puzzle: a query that runs three times
+
+A query filters a list, then the list grows and the query is used twice, and the same orders are grouped and ranked. What does the program print, and when does the filter actually run?
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public static class Program
+{
+    public static void Main()
+    {
+        var nums = new List<int> { 1, 2, 3 };
+        var query = nums.Where(n => { Console.WriteLine($"test {n}"); return n > 1; });
+        Console.WriteLine("query built");
+        nums.Add(4);
+        var snapshot = query.ToList();
+        Console.WriteLine(string.Join(",", snapshot));
+        nums.Add(5);
+        Console.WriteLine(snapshot.Count);
+        Console.WriteLine(query.Count());
+
+        var orders = new[] { ("bo", 500), ("al", 300), ("bo", 100), ("al", 300) };
+        var rows = orders.GroupBy(o => o.Item1)
+            .Select(g => (Name: g.Key, Total: g.Sum(o => o.Item2), Count: g.Count()))
+            .OrderByDescending(r => r.Total).ThenBy(r => r.Name);
+        foreach (var r in rows) Console.WriteLine($"{r.Name} {r.Total} {r.Count}");
+    }
+}
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+query built
+test 1
+test 2
+test 3
+test 4
+2,3,4
+3
+test 1
+test 2
+test 3
+test 4
+test 5
+4
+al 600 2
+bo 600 2
+```
+
+Building the query prints only `query built`: the filter has **not** run. `ToList()` runs it, and because `4` was added first the filter sees `1, 2, 3, 4` and the snapshot is `2,3,4`. Adding `5` later does not change the snapshot (`3`), but `query.Count()` runs the whole recipe **again** over `1..5` and prints five `test` lines and `4`. In the second half both customers total `600`, so `ThenBy` puts `al` before `bo`. (Run with .NET 10 using `dotnet run file.cs`.)
+
+</details>
 
 ## Why Naive Collections & LINQ Break in Production
 
@@ -246,6 +321,61 @@ public sealed class Cart
    .NET generics are **reified** by the JIT compiler: `List<int>` allocates a contiguous `int[]` of raw 32-bit integers with zero boxing and zero per-element heap headers. Java erases generics to `Object` (requiring boxed `Integer` objects on the heap), and Python `list[int]` stores an array of pointers to heap-allocated `PyObject` structs.
    </details>
 
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers. The lecture code is C#, but the judged problems run in Python: each statement says it is the Python version of the idea.
+
+- **[LINQ in Python: A Lazy Query Chain](/practice/code/csharp40-lazy-query/):** the Python version of deferred execution with Where, Select, OrderBy and Take.
+- **[LINQ in Python: Group, Sum and Order the Customers](/practice/code/csharp40-group-summary/):** the Python version of GroupBy, Sum, Count and OrderByDescending.
+- **[C# Generics in Python: A Typed List With a Read-Only View](/practice/code/csharp40-typed-list/):** the Python version of `List<T>` inside a class and `IReadOnlyList<T>` outside it.
+
+More practice on the same ideas:
+
+- **[ISP: Hand a Client Only the Methods It Needs](/practice/code/isp-read-only-view/):** a read-only view of a class.
+- **[Sessionize Events](/practice/code/sessionize-events/):** grouping events into runs.
+- **[Middleware Pipeline](/practice/code/middleware-pipeline/):** a chain of small steps around a handler.
+
+For more practice, take the full quiz set [LLD: generics, exceptions and value objects](/practice/quiz/lld-generics-exceptions-and-value-objects/) (16 questions).
+
+## What you'd say in two minutes
+
+> "A LINQ query is a lazy recipe: Where and Select build it, and nothing runs until I enumerate it. Every enumeration runs the recipe again on the data as it is at that moment, so if I need a stable result I call ToList once. GroupBy collects all items with the same key anywhere in the input, unlike Python's itertools.groupby, which only joins neighbours. Generic collections are checked at compile time, so a List of int cannot hold a string, and I return IReadOnlyList from a class so callers cannot edit my list."
+
+## One-page cheat sheet
+
+```text
+Where / Select / OrderBy / Take   build a recipe (nothing runs)
+foreach / ToList() / Count() / First()   run it (again, every time)
+ToList()          snapshot; later changes to the source do not show
+GroupBy(k).Select(g => (g.Key, g.Sum(..), g.Count())).OrderByDescending(..).ThenBy(..)
+Python itertools.groupby: only neighbours, so sorted(..) first
+List<T>  checked at compile time, no boxing for value types
+return IReadOnlyList<T> / IReadOnlyDictionary<K,V>, never the raw List<T>
+```
+
 ---
 
-**Next:** [40.3 · Interfaces, `async/await` & DI](../03-interfaces-async-and-di/README.md)
+## Check yourself
+
+> [!check]
+> - I can say that a LINQ query is lazy and runs again on every enumeration
+> - I can use `ToList()` once when you need a snapshot
+> - I can write a GroupBy, Sum and OrderByDescending query, and avoid the `itertools.groupby` trap in Python
+> - I can explain why a generic `List<T>` is checked at compile time
+> - I can expose `IReadOnlyList<T>` instead of a mutable list
+
+## Go deeper on the site
+
+- [40.1 · Syntax, Types, `record`s & Nullability](../01-syntax-types-and-records/README.md): the previous lecture
+- [40.3 · Interfaces, `async/await` & Dependency Injection](../03-interfaces-async-and-di/README.md): the next lecture
+- [Track 40 overview](../README.md)
+
+## Further reading
+
+- [Microsoft Learn: Language Integrated Query (LINQ)](https://learn.microsoft.com/en-us/dotnet/csharp/linq/)
+- [Microsoft Learn: generics in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/generics)
+- [Python docs: `itertools` (including `groupby`)](https://docs.python.org/3/library/itertools.html)
+
+## Next
+
+**[40.3 · Interfaces, `async/await` & Dependency Injection](../03-interfaces-async-and-di/README.md)**: interfaces, fakes, dependency injection, async and cancellation.

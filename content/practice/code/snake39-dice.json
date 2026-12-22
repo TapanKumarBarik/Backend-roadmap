@@ -1,0 +1,57 @@
+{
+  "title": "Snake and Ladder: Dice You Can Control in a Test",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/01-snake-and-ladder/README.md",
+  "description": "Write a fixed dice for tests and a random dice that takes its random source from outside, so a test can predict every roll.",
+  "related": [
+    {
+      "slug": "snake39-game-turns",
+      "why": "The game that rolls these dice."
+    },
+    {
+      "slug": "static-injected-clock",
+      "why": "Another piece of code made testable by injection."
+    }
+  ],
+  "statement": "Write two dice classes with the same method, `roll()`.\n\n`FixedDice(rolls)`:\n\n- `rolls` is a non-empty list of `int` values from `1` upward (not `bool`). A wrong type raises `TypeError`, an empty list or a value below `1` raises `ValueError`.\n- `roll()` returns the values in order and **starts over** after the last one.\n- It keeps its own copy: changing the list you passed in afterwards does not change the dice.\n\n`StandardDice(count=1, sides=6, rng=None)`:\n\n- `count` is an `int` of at least `1` and `sides` an `int` of at least `2` (`TypeError` for a wrong type, `ValueError` for a small number).\n- `roll()` returns the **sum** of `count` calls to `rng.randint(1, sides)`, one call per die, each with exactly the arguments `(1, sides)`.\n- With no `rng`, it uses its own `random.Random()`, so every roll is between `count` and `count * sides`.\n- An `rng` that has no `randint` method raises `TypeError` at construction.\n\n**Example**\n\n```python\nd = FixedDice([3, 6])\n[d.roll() for _ in range(5)]   # [3, 6, 3, 6, 3]\n```",
+  "starter": "class FixedDice:\n    ...\n\n\nclass StandardDice:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass FakeRng:\n    def __init__(self, values):\n        self.values = list(values)\n        self.calls = []\n\n    def randint(self, a, b):\n        self.calls.append((a, b))\n        return self.values[len(self.calls) - 1]\nd = FixedDice([3, 6])",
+    "assert [d.roll() for _ in range(5)] == [3, 6, 3, 6, 3]",
+    "one = FixedDice([4])",
+    "assert [one.roll() for _ in range(3)] == [4, 4, 4]",
+    "src = [2, 5, 1]\nc = FixedDice(src)\nsrc[0] = 6\nsrc.append(3)",
+    "assert [c.roll() for _ in range(4)] == [2, 5, 1, 2]",
+    "x, y = FixedDice([1, 2]), FixedDice([1, 2])\nx.roll()",
+    "assert y.roll() == 1 and x.roll() == 2",
+    "for bad in ([], [0], [3, 0], [-1]):\n    assert raises(ValueError, FixedDice, bad), bad\nfor bad in (None, \"36\", 5, (1, 2), [1.0], [\"2\"], [True], [None], {1: 2}):\n    assert raises(TypeError, FixedDice, bad), bad\nr = FakeRng([4])\none_die = StandardDice(rng=r)",
+    "assert one_die.roll() == 4 and r.calls == [(1, 6)]",
+    "r2 = FakeRng([3, 5, 2, 6])\ntwo = StandardDice(count=2, sides=8, rng=r2)",
+    "assert two.roll() == 8 and r2.calls == [(1, 8), (1, 8)]",
+    "assert two.roll() == 8 and len(r2.calls) == 4",
+    "r3 = FakeRng([1, 1, 1])",
+    "assert StandardDice(3, 4, r3).roll() == 3 and r3.calls == [(1, 4)] * 3",
+    "r4 = FakeRng([2, 3])",
+    "assert StandardDice(1, 2, r4).roll() == 2 and r4.calls == [(1, 2)]",
+    "rolls = {StandardDice().roll() for _ in range(300)}",
+    "assert rolls <= {1, 2, 3, 4, 5, 6} and len(rolls) >= 5",
+    "pair = StandardDice(2, 6)\nsums = [pair.roll() for _ in range(300)]",
+    "assert min(sums) >= 2 and max(sums) <= 12 and len(set(sums)) >= 6",
+    "coin = StandardDice(1, 2)",
+    "assert {coin.roll() for _ in range(100)} == {1, 2}",
+    "for bad in (0, -1):\n    assert raises(ValueError, StandardDice, bad), bad",
+    "assert raises(ValueError, StandardDice, 1, 1) and raises(ValueError, StandardDice, 1, 0)",
+    "for bad in (\"2\", 2.0, None, True):\n    assert raises(TypeError, StandardDice, bad) and raises(TypeError, StandardDice, 1, bad), bad",
+    "assert raises(TypeError, StandardDice, 1, 6, object()) and raises(TypeError, StandardDice, 1, 6, 5)",
+    "a, b = StandardDice(), StandardDice()",
+    "assert a.roll() in range(1, 7) and b.roll() in range(1, 7)"
+  ],
+  "hints": [
+    "Keep an index into your own copy of the list and wrap it with `%`.",
+    "Take `rng` as a parameter and build `random.Random()` only when it is `None`.",
+    "Sum `count` separate `randint(1, sides)` calls."
+  ],
+  "solution": "import random\n\n\nclass FixedDice:\n    def __init__(self, rolls):\n        if type(rolls) is not list or any(type(r) is not int for r in rolls):\n            raise TypeError(\"rolls must be a list of ints\")\n        if not rolls or any(r < 1 for r in rolls):\n            raise ValueError(\"rolls must be a non-empty list of values from 1 up\")\n        self._rolls = list(rolls)\n        self._next = 0\n\n    def roll(self):\n        value = self._rolls[self._next]\n        self._next = (self._next + 1) % len(self._rolls)\n        return value\n\n\nclass StandardDice:\n    def __init__(self, count=1, sides=6, rng=None):\n        if type(count) is not int or type(sides) is not int:\n            raise TypeError(\"count and sides must be ints\")\n        if count < 1 or sides < 2:\n            raise ValueError(\"count must be at least 1 and sides at least 2\")\n        if rng is None:\n            rng = random.Random()\n        if not callable(getattr(rng, \"randint\", None)):\n            raise TypeError(\"rng needs a randint method\")\n        self._count = count\n        self._sides = sides\n        self._rng = rng\n\n    def roll(self):\n        return sum(self._rng.randint(1, self._sides) for _ in range(self._count))\n",
+  "explanation": "Randomness is a hidden input, and hidden inputs make tests flaky. The cure is the same two moves every time: put the source behind a small interface (`roll()`), and **pass the random source in** (`rng`), so a test can hand over a fake that returns known numbers and records how it was called.\n\n`FixedDice` is the test double for the whole game: it turns \"roll a six\" into a scripted fact. It copies the list it is given, because a test that edits its own list later must not rewrite the dice in the middle of a game. `StandardDice` makes exactly one `randint(1, sides)` call per die, and the fake's call log is what proves that, which a statistical test never could."
+}

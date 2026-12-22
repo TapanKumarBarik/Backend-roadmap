@@ -1,12 +1,9 @@
 > **Track:** [39 · Beginner Warm-Up Games](../README.md) · **Part 2 of 2**
 
-# 39.2 · Deck of Cards
+# 39.2 · Deck of Cards (Blackjack / Poker Foundation)
 
-> **Prerequisites:** [39.1 · Snake & Ladder](../01-snake-and-ladder/README.md)  
-> **Reading time:** ~25 minutes
-
-> [!TIP]
-> **Golden Rule:** Keep `Card` **pure and immutable** (`Suit` + `Rank`), use **Fisher-Yates shuffle** for uniform $O(N)$ randomization, and delegate game-specific scoring (Blackjack vs. Poker) to an injected **`HandEvaluator` Strategy**.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 39.2 · 25 minutes** · Prerequisites: [39.1 · Snake & Ladder](../01-snake-and-ladder/README.md).
 
 > [!sixty]
 > 1. A `Card` is a **value object**: rank and suit, frozen, equal by value, safe in a set.
@@ -15,7 +12,21 @@
 > 4. Shuffle with an injectable random generator so a seed makes it repeatable.
 > 5. Dealing removes cards from the deck, so no card can appear twice.
 
----
+## Roadmap
+
+A deck of cards looks trivial until the follow-ups arrive: "is your shuffle fair?", "how do you make Blackjack and Poker share the deck?", "is an ace high or low?". This lecture makes the card an **immutable value**, shuffles with Fisher-Yates and an injected random source, and moves the scoring rules into a swappable evaluator.
+
+After this lecture you will be able to:
+
+- model a card as an immutable value object that works as a set member
+- shuffle with Fisher-Yates and say why every order is equally likely
+- inject the random source so a shuffle can be tested
+- swap hand-scoring rules with a Strategy (ace high or low, blackjack or high card)
+- pick the winner without the winner code knowing the game
+
+> [!key] **An immutable `Card`, a Fisher-Yates shuffle with an injected random source, and scoring as a strategy.** The data never changes; only the question "what is this hand worth?" does.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Card`, `Deck` and `HandEvaluator` with two evaluators, and mark which class knows about aces.
 
 ## A puzzle: the same ace, high and low
 
@@ -415,10 +426,15 @@ public sealed class BlackjackEvaluator : IHandEvaluator
    Use a cryptographic PRNG (`secrets` / `RandomNumberGenerator.GetInt32`) to generate the shuffle order, serialize the full 52-card sequence + a random salt, publish its **SHA-256 commitment hash** to players *before* dealing, and reveal the sequence + salt after the hand finishes.
    </details>
 
-
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Deck of Cards: A Card That Cannot Change](/practice/code/deck39-card-value/):** an immutable Card with checked fields, equality, hash, text form and parser.
+- **[Deck of Cards: Fisher-Yates Shuffle With an Injected Random Source](/practice/code/deck39-fisher-yates/):** a shuffle into a new list that a test can script.
+- **[Deck of Cards: Swappable Hand Evaluators](/practice/code/deck39-hand-evaluator/):** two evaluators and a winner function that does not know the game.
+
+More practice on the same ideas:
 
 - **[Deck of Cards](/practice/code/lld-deck-of-cards/):** build the deck, shuffle and deal.
 - **[Snake and Ladder](/practice/code/lld-snake-and-ladder/):** the sibling lesson.
@@ -427,6 +443,44 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Deck of cards: value objects, strategies and a seeded shuffle](/practice/quiz/lld-deck-of-cards-strategy/) (16 questions).
 
+## What you'd say in two minutes
+
+> "A card is a value: rank and suit, immutable, equal by value and hashable. The deck shuffles with Fisher-Yates, walking from the end and swapping each position with a random position at or before it, which makes every order equally likely, and the random source is passed in so a test can script it. Scoring is a Strategy: a Blackjack evaluator counts an ace as 11 or 1 and a High-Card evaluator does not, and the code that picks the winner only calls score, so a new game is a new small class."
+
+## One-page cheat sheet
+
+```text
+Card(rank, suit)   frozen, __eq__ + __hash__ from the same fields
+Fisher-Yates:  for i = n-1 down to 1:  j = random in 0..i;  swap(a[i], a[j])
+  every one of the n! orders is reachable by exactly one sequence of choices
+  Wrong: swap with a random position ANYWHERE (n**n paths, biased)
+Inject the random source:  shuffle(items, rand_below)
+Strategy:  evaluator.score(hand);  winner() never mentions ranks
+Blackjack ace: count all aces as 1, add 10 once if it still fits in 21
+```
+
 ---
 
-**Back to track:** [39 · Beginner Warm-Up Games](../README.md)
+## Check yourself
+
+> [!check]
+> - I can model a card as an immutable value object that works as a set member
+> - I can shuffle with Fisher-Yates and say why every order is equally likely
+> - I can inject the random source so a shuffle can be tested
+> - I can swap hand-scoring rules with a Strategy (ace high or low, blackjack or high card)
+> - I can pick the winner without the winner code knowing the game
+
+## Go deeper on the site
+
+- [39.1 · Snake & Ladder](../01-snake-and-ladder/README.md): the previous lecture
+- [Track 39 overview](../README.md)
+
+## Further reading
+
+- [Wikipedia: the Fisher-Yates shuffle](https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle)
+- [Python docs: `random.shuffle` and `random.Random`](https://docs.python.org/3/library/random.html)
+- [Python docs: `enum`, `IntEnum` for ranks](https://docs.python.org/3/library/enum.html)
+
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

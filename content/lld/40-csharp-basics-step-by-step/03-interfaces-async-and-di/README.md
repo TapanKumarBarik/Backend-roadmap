@@ -2,13 +2,101 @@
 
 # 40.3 · Interfaces, `async/await` & Dependency Injection
 
-> **Prerequisites:** [40.2 · Collections, LINQ & Generics](../02-collections-linq-and-generics/README.md)  
-> **Reading time:** ~25 minutes
+<!-- hero: lld -->
+**Low-Level Design · Lecture 40.3 · 25 minutes** · Prerequisites: [40.2 · Collections, LINQ & Generics](../02-collections-linq-and-generics/README.md).
 
-> [!TIP]
-> **Golden Rule:** Program to **`interface` + constructor injection** (`IPaymentGateway`), propagate **`CancellationToken`** through every `async Task` boundary, and **never** call `.Result` or `.Wait()` on a `Task` (sync-over-async deadlocks thread pools).
+> [!sixty]
+> 1. An `interface` is a contract: code depends on `IPaymentGateway`, so a test can pass a fake and production a real gateway.
+> 2. Constructor injection: a class **receives** its dependencies instead of creating them with `new`.
+> 3. DI lifetimes: transient (new each time), scoped (one per request), singleton (one per process); a singleton must not hold a scoped service.
+> 4. An `async` method runs until its first `await`, then gives the thread back; never block on `.Result` or `.Wait()`.
+> 5. Pass a `CancellationToken` through every async call and check it at safe points; cancelling is cooperative.
 
----
+## Roadmap
+
+The last lecture of the C# ramp-up covers what a service class is made of: an **interface** it depends on, a **constructor** that receives it, a **container** that builds the whole graph, and `async` code that can be cancelled. **The judged problems run in Python and need no `async`**: each is the Python version of one of these ideas.
+
+After this lecture you will be able to:
+
+- depend on an interface and receive it through the constructor
+- write a fake that implements the interface for a test
+- name the three DI lifetimes and the captive-dependency bug
+- explain what `await` does to the thread and why `.Result` can deadlock
+- pass and check a `CancellationToken`
+
+> [!key] **Depend on an interface, receive it in the constructor, let the container choose the lifetime, and never block on a `Task`.** A fake in a test and a real class in production are the same to the caller.
+
+> [!tip] **Try it:** Run the C# puzzle below with `dotnet run file.cs`, then move `Console.WriteLine("after call")` below the `await` and predict the order before you run it.
+
+## A puzzle: what prints first after an await, and where a cancel lands
+
+An `async` method is called and not yet awaited, and a batch loop is cancelled in the middle. In which order do the lines print, and which items finish?
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class Program
+{
+    static async Task<int> WorkAsync(string name)
+    {
+        Console.WriteLine($"{name} start");
+        await Task.Delay(20);
+        Console.WriteLine($"{name} end");
+        return name.Length;
+    }
+
+    static List<int> Process(int[] items, CancellationTokenSource cts)
+    {
+        var done = new List<int>();
+        foreach (var item in items)
+        {
+            cts.Token.ThrowIfCancellationRequested();
+            if (item == 2) cts.Cancel();
+            done.Add(item * 10);
+        }
+        return done;
+    }
+
+    public static async Task Main()
+    {
+        var t = WorkAsync("job");
+        Console.WriteLine("after call");
+        var n = await t;
+        Console.WriteLine(n);
+
+        var cts = new CancellationTokenSource();
+        try
+        {
+            Process(new[] { 1, 2, 3 }, cts);
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine("cancelled, token=" + cts.IsCancellationRequested);
+        }
+        var cts2 = new CancellationTokenSource();
+        Console.WriteLine(string.Join(",", Process(new[] { 1, 3 }, cts2)));
+    }
+}
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+job start
+after call
+job end
+3
+cancelled, token=True
+10,30
+```
+
+`WorkAsync("job")` runs **synchronously** up to its first `await`, so `job start` prints first, then the method returns an unfinished `Task` and the caller prints `after call`. `job end` only prints after the delay, when `await t` resumes. In the loop, item `2` calls `Cancel()` but still finishes its own work; the **next** check, before item `3`, throws `OperationCanceledException`, so the catch prints `cancelled, token=True`. With a token that is never cancelled the loop returns `10,30`. (Run with .NET 10 using `dotnet run file.cs`.)
+
+</details>
 
 ## Why Naive Async & Coupling Break in Production
 
@@ -261,6 +349,61 @@ public sealed class CheckoutService
    Use `ValueTask<T>` when a method completes **synchronously 95%+ of the time** (e.g., an in-memory cache hit) to avoid heap-allocating a `Task<T>` object. The strict rule: a `ValueTask<T>` may only be `await`ed **once**—never `await` it twice or call `.Result` before completion.
    </details>
 
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers. The lecture code is C#, but the judged problems run in Python: each statement says it is the Python version of the idea.
+
+- **[C# Interface and Fake in Python: A Payment Service You Can Test](/practice/code/csharp40-fake-gateway/):** a service that receives its gateway, and a fake gateway that records calls.
+- **[C# DI in Python: A Tiny Container With Lifetimes](/practice/code/csharp40-di-container/):** transient, scoped and singleton services, with cycles and captive dependencies rejected.
+- **[C# CancellationToken in Python: Stop a Batch Between Items](/practice/code/csharp40-cancellation-token/):** a source, a token, a linked source and a batch loop that stops between items.
+
+More practice on the same ideas:
+
+- **[Lifetime Container (Singleton)](/practice/code/lifetime-container/):** a small container with lifetimes.
+- **[Static: Replace the Clock You Cannot Control](/practice/code/static-injected-clock/):** a dependency passed in so a test can control it.
+
+For more practice, take the full quiz set [Design patterns: dependency injection and inversion of control](/practice/quiz/lld-pattern-dependency-injection/) (16 questions).
+
+## What you'd say in two minutes
+
+> "I make the service depend on an interface like IPaymentGateway and pass it in through the constructor, so production gets the real gateway and a test gets a fake that records calls. The DI container decides lifetimes: transient is new each time, scoped is one per request and singleton is one per process, and a singleton must never capture a scoped service. An async method runs until its first await and then frees the thread, so I never call .Result or .Wait, which can starve or deadlock the pool. I pass a CancellationToken down and check it between units of work, because cancellation is cooperative."
+
+## One-page cheat sheet
+
+```text
+interface IPaymentGateway { bool Charge(string orderId, long cents); }
+class CheckoutService(IPaymentGateway gateway)      <- constructor injection
+AddTransient<T>  new each time     AddScoped<T>  one per request/scope
+AddSingleton<T>  one per process   singleton -> scoped = captive dependency (bug)
+async Task<T>: runs to the first await, then returns a Task
+await, never .Result / .Wait()      async void only for UI event handlers
+CancellationToken ct: pass it down, ct.ThrowIfCancellationRequested() between items
+Test: FakePaymentGateway records calls and plays scripted answers
+```
+
 ---
 
-**Back to track:** [40 · C# Basics Step-by-Step](../README.md)
+## Check yourself
+
+> [!check]
+> - I can depend on an interface and receive it through the constructor
+> - I can write a fake that implements the interface for a test
+> - I can name the three DI lifetimes and the captive-dependency bug
+> - I can explain what `await` does to the thread and why `.Result` can deadlock
+> - I can pass and check a `CancellationToken`
+
+## Go deeper on the site
+
+- [40.2 · Collections, LINQ & Generics](../02-collections-linq-and-generics/README.md): the previous lecture
+- [Track 40 overview](../README.md)
+
+## Further reading
+
+- [Microsoft Learn: asynchronous programming with async and await](https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/)
+- [Microsoft Learn: dependency injection in .NET](https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection)
+- [Microsoft Learn: interfaces in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
+- [Microsoft Learn: cancellation in managed threads](https://learn.microsoft.com/en-us/dotnet/standard/threading/cancellation-in-managed-threads)
+
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

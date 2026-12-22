@@ -1,0 +1,67 @@
+{
+  "title": "C# Interface and Fake in Python: A Payment Service You Can Test",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/40-csharp-basics-step-by-step/03-interfaces-async-and-di/README.md",
+  "description": "The Python version of IPaymentGateway with a constructor-injected service and a FakeGateway that records calls and plays scripted answers.",
+  "related": [
+    {
+      "slug": "static-injected-clock",
+      "why": "Another dependency passed in so a test can control it."
+    },
+    {
+      "slug": "lld-order-state-machine",
+      "why": "The order lifecycle that a payment service feeds."
+    }
+  ],
+  "statement": "This is the **Python version** of the C# design from the lecture: `interface IPaymentGateway { bool Charge(string orderId, long cents); }`, a `PaymentService` that receives the gateway through its constructor, and a `FakePaymentGateway` used in tests. Python has no `interface` keyword; the contract is simply \"an object with a `charge(order_id, cents)` method that returns a bool\".\n\nWrite two classes.\n\n`FakeGateway(results=())`:\n\n- `charge(order_id, cents)` records the call and returns the next scripted answer from `results` (a list or tuple of bools). When the answers run out it returns `True`.\n- `calls` is a **new list** of the `(order_id, cents)` pairs received so far, in order.\n\n`PaymentService(gateway)`:\n\n- `gateway` must have a callable `charge` attribute (`TypeError` otherwise).\n- `pay(order_id, cents)` returns a receipt dict `{\"order_id\": ..., \"cents\": ..., \"ok\": ...}`. `order_id` is a non-empty `str`, `cents` an `int` greater than `0` (not `bool`); `TypeError` for a wrong type, `ValueError` for an empty id or `cents <= 0`. A bad call must not reach the gateway.\n- `ok` is `True` when the gateway answered `True`, else `False`.\n- **Idempotent on success:** paying an `order_id` that already succeeded returns an equal receipt and does **not** call the gateway again (even with a different amount). A **failed** payment is not remembered, so the same order can be tried again.\n- If the gateway raises, the exception goes through to the caller and nothing is remembered.\n- Each call returns a **new** dict, so changing a receipt does not change what the service remembers.\n\n**Example**\n\n```python\ngw = FakeGateway([False])\nsvc = PaymentService(gw)\nsvc.pay(\"o1\", 500)    # {'order_id': 'o1', 'cents': 500, 'ok': False}\nsvc.pay(\"o1\", 500)    # {'order_id': 'o1', 'cents': 500, 'ok': True}  (second try)\ngw.calls              # [('o1', 500), ('o1', 500)]\n```",
+  "starter": "class FakeGateway:\n    ...\n\n\nclass PaymentService:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfake = FakeGateway()",
+    "assert fake.calls == [] and fake.charge(\"a\", 5) is True and fake.charge(\"b\", 7) is True and fake.calls == [(\"a\", 5), (\"b\", 7)]",
+    "scripted = FakeGateway([False, True, False])",
+    "assert [scripted.charge(\"x\", 1) for _ in range(5)] == [False, True, False, True, True]",
+    "assert scripted.calls == [(\"x\", 1)] * 5",
+    "copy = fake.calls\ncopy.append((\"hack\", 0))",
+    "assert fake.calls == [(\"a\", 5), (\"b\", 7)]",
+    "assert FakeGateway((False,)).charge(\"a\", 1) is False",
+    "gw = FakeGateway()\nsvc = PaymentService(gw)",
+    "assert svc.pay(\"o1\", 500) == {\"order_id\": \"o1\", \"cents\": 500, \"ok\": True}",
+    "assert gw.calls == [(\"o1\", 500)]",
+    "assert svc.pay(\"o1\", 500) == {\"order_id\": \"o1\", \"cents\": 500, \"ok\": True} and gw.calls == [(\"o1\", 500)]",
+    "assert svc.pay(\"o1\", 999) == {\"order_id\": \"o1\", \"cents\": 500, \"ok\": True} and len(gw.calls) == 1",
+    "assert svc.pay(\"o2\", 100)[\"ok\"] is True and gw.calls == [(\"o1\", 500), (\"o2\", 100)]",
+    "brand_new = svc.pay(\"fresh\", 5)\nbrand_new[\"ok\"] = False\nbrand_new[\"cents\"] = 99",
+    "assert svc.pay(\"fresh\", 5) == {\"order_id\": \"fresh\", \"cents\": 5, \"ok\": True}",
+    "mine = svc.pay(\"o1\", 500)\nmine[\"ok\"] = False\nmine[\"cents\"] = 1",
+    "assert svc.pay(\"o1\", 500) == {\"order_id\": \"o1\", \"cents\": 500, \"ok\": True}",
+    "declining = FakeGateway([False, True])\nsvc2 = PaymentService(declining)",
+    "assert svc2.pay(\"o9\", 300) == {\"order_id\": \"o9\", \"cents\": 300, \"ok\": False} and declining.calls == [(\"o9\", 300)]",
+    "assert svc2.pay(\"o9\", 300) == {\"order_id\": \"o9\", \"cents\": 300, \"ok\": True} and declining.calls == [(\"o9\", 300), (\"o9\", 300)]",
+    "assert svc2.pay(\"o9\", 300)[\"ok\"] is True and len(declining.calls) == 2",
+    "retry = FakeGateway([False, False, True])\nsvc3 = PaymentService(retry)",
+    "assert [svc3.pay(\"r\", 5)[\"ok\"] for _ in range(4)] == [False, False, True, True] and len(retry.calls) == 3",
+    "class Exploding:\n    def __init__(self):\n        self.count = 0\n    def charge(self, order_id, cents):\n        self.count += 1\n        if self.count == 1:\n            raise RuntimeError(\"network down\")\n        return True\nboom = Exploding()\nsvc4 = PaymentService(boom)",
+    "assert raises(RuntimeError, svc4.pay, \"z\", 5)",
+    "assert svc4.pay(\"z\", 5) == {\"order_id\": \"z\", \"cents\": 5, \"ok\": True} and boom.count == 2",
+    "class Truthy:\n    def charge(self, order_id, cents):\n        return 1",
+    "assert PaymentService(Truthy()).pay(\"t\", 5)[\"ok\"] is True",
+    "class Falsy:\n    def charge(self, order_id, cents):\n        return None",
+    "assert PaymentService(Falsy()).pay(\"t\", 5)[\"ok\"] is False",
+    "class OtherGateway:\n    def charge(self, order_id, cents):\n        return True",
+    "assert PaymentService(OtherGateway()).pay(\"w\", 1)[\"ok\"] is True",
+    "fresh = FakeGateway()\nguard = PaymentService(fresh)\nfor bad in (0, -5):\n    assert raises(ValueError, guard.pay, \"g\", bad), bad",
+    "assert raises(ValueError, guard.pay, \"\", 5)",
+    "for bad in (\"5\", 5.0, None, True):\n    assert raises(TypeError, guard.pay, \"g\", bad), bad\nfor bad in (5, None, [\"g\"]):\n    assert raises(TypeError, guard.pay, bad, 5), bad",
+    "assert fresh.calls == []",
+    "for bad in (None, 5, \"gateway\", object()):\n    assert raises(TypeError, PaymentService, bad), bad\nclass NotCallable:\n    charge = 5",
+    "assert raises(TypeError, PaymentService, NotCallable())"
+  ],
+  "hints": [
+    "`FakeGateway` only needs a list of answers to pop from and a list of calls.",
+    "Remember a receipt only when the gateway said yes.",
+    "Return `dict(receipt)` so callers get a copy."
+  ],
+  "solution": "class FakeGateway:\n    def __init__(self, results=()):\n        self._results = list(results)\n        self._calls = []\n\n    def charge(self, order_id, cents):\n        self._calls.append((order_id, cents))\n        if self._results:\n            return self._results.pop(0)\n        return True\n\n    @property\n    def calls(self):\n        return list(self._calls)\n\n\nclass PaymentService:\n    def __init__(self, gateway):\n        if not callable(getattr(gateway, \"charge\", None)):\n            raise TypeError(\"gateway needs a charge method\")\n        self._gateway = gateway\n        self._paid = {}\n\n    def pay(self, order_id, cents):\n        if type(order_id) is not str or type(cents) is not int:\n            raise TypeError(\"order_id must be a string and cents an int\")\n        if not order_id or cents <= 0:\n            raise ValueError(\"order_id must not be empty and cents must be positive\")\n        if order_id in self._paid:\n            return dict(self._paid[order_id])\n        ok = bool(self._gateway.charge(order_id, cents))\n        receipt = {\"order_id\": order_id, \"cents\": cents, \"ok\": ok}\n        if ok:\n            self._paid[order_id] = receipt\n        return dict(receipt)\n",
+  "explanation": "The service never says `new StripeGateway()`: it is **handed** something with a `charge` method. That one decision is what makes it testable, because a test hands it `FakeGateway`, scripts the answers (`[False, True]` is \"decline once, then accept\") and afterwards reads `calls` to prove what the service did and did not send.\n\nThe business rule is idempotency, and it has a deliberate asymmetry: a **success** is remembered, so a retried request cannot charge twice; a **failure** is not, or the customer could never pay after a declined card. The check for a bad amount happens before the gateway is touched, so a rejected call leaves `calls` empty, and the receipt is stored and returned as separate dicts so the caller cannot rewrite the service's memory."
+}

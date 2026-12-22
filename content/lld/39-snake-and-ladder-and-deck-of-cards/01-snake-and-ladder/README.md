@@ -2,11 +2,8 @@
 
 # 39.1 · Snake & Ladder
 
-> **Prerequisites:** [01 · Classes & Objects](../../01-classes-objects-and-oop-building-blocks/README.md)  
-> **Reading time:** ~25 minutes
-
-> [!TIP]
-> **Golden Rule:** Model snakes and ladders as a single **validated `jumps: dict[int, int]`** on `Board`—never as two separate classes—and validate at construction time that no jump forms a cycle, exceeds board bounds, or lands on tile `1` or `size`.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 39.1 · 25 minutes** · Prerequisites: [01 · Classes & Objects](../../01-classes-objects-and-oop-building-blocks/README.md).
 
 > [!sixty]
 > 1. The board is just a **dict of jumps**: a square to where it sends you (ladders go up, snakes go down).
@@ -15,7 +12,21 @@
 > 4. Exact finish: a roll that overshoots the last square leaves the player where they are.
 > 5. After a win, further moves return `game over`.
 
----
+## Roadmap
+
+Snake and Ladder is the usual warm-up round, and the board is where interviewers poke: "what if two jumps form a loop?", "what if the roll goes past the last square?", "how do you test a game that rolls dice?". This lecture keeps all jumps in **one validated table**, treats the exact finish as a rule you can state, and passes the dice in.
+
+After this lecture you will be able to:
+
+- model snakes and ladders as one validated jumps table, not two classes
+- reject out-of-range, self-jumping and looping jumps when the board is built
+- apply the exact-finish rule and put the checks of a move in the right order
+- pass the dice in so a test can script every roll
+- run a turn loop with rotating players and a winner
+
+> [!key] **One `jumps` dict, validated once, and dice passed in.** A snake and a ladder differ only in direction, so they are the same kind of thing.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Board`, `Game` and `Dice` and mark which of them each rule from the puzzle belongs to.
 
 ## A puzzle: two players, two jumps and a roll that overshoots
 
@@ -466,10 +477,15 @@ public sealed class SnakeLadderGame
    Validate at `Board` construction using a 3-color DFS (`UNVISITED=0`, `VISITING=1`, `VISITED=2`) over `jumps.keys()`, which detects any cycle in $O(|J|)$ time. If chained jumps are allowed by game rules, you can pre-flatten `jumps[u] = final_target` during construction so `next_pos()` remains strictly $O(1)$ at runtime.
    </details>
 
-
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Snake and Ladder: A Board That Rejects Bad Jumps](/practice/code/snake39-board-jumps/):** validate every jump, reject cycles, resolve chained jumps.
+- **[Snake and Ladder: Turns, Jumps and the Exact Finish](/practice/code/snake39-game-turns/):** rotate players, apply a jump, stay on an overshoot, stop at the exact finish.
+- **[Snake and Ladder: Dice You Can Control in a Test](/practice/code/snake39-dice/):** a fixed dice for tests and a random dice that takes its random source from outside.
+
+More practice on the same ideas:
 
 - **[Snake and Ladder](/practice/code/lld-snake-and-ladder/):** build the board and the turns.
 - **[Snake Game](/practice/code/lld-snake-game/):** another small game with rules.
@@ -478,6 +494,43 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Snake and ladder: turns, jumps and the exact finish](/practice/quiz/lld-snake-and-ladder-turns/) (16 questions).
 
+## What you'd say in two minutes
+
+> "I model the board as a size and one dict of jumps, because a snake and a ladder only differ in direction. I validate it in the constructor: starts and ends inside the board, no jump to itself, no cycle through chained jumps. A game keeps a position per player and a turn counter. On a roll it checks the roll, answers game over if someone has won, and works out the target: if it passes the last square the player stays and the turn still passes, otherwise the jump is applied, and landing exactly on the last square wins. The dice is injected, so a test passes a fixed sequence."
+
+## One-page cheat sheet
+
+```text
+Board(size, jumps)   jumps = {start: end}, one dict for snakes AND ladders
+  start in 1..size-1, end in 1..size, start != end, no cycle
+move(roll):  validate roll -> game over? -> target = pos + roll
+  target > size  -> stay (turn passes)
+  else apply jump; target == size -> winner
+Dice: roll() only; FixedDice for tests, StandardDice(rng) for play
+Never: two classes for snake/ladder, random inside Game, clamping to the last square
+```
+
 ---
 
-**Next:** [39.2 · Deck of Cards](../02-deck-of-cards/README.md)
+## Check yourself
+
+> [!check]
+> - I can model snakes and ladders as one validated jumps table, not two classes
+> - I can reject out-of-range, self-jumping and looping jumps when the board is built
+> - I can apply the exact-finish rule and put the checks of a move in the right order
+> - I can pass the dice in so a test can script every roll
+> - I can run a turn loop with rotating players and a winner
+
+## Go deeper on the site
+
+- [39.2 · Deck of Cards (Blackjack / Poker Foundation)](../02-deck-of-cards/README.md): the next lecture
+- [Track 39 overview](../README.md)
+
+## Further reading
+
+- [Python docs: the `random` module (`Random`, seeding, `randint`)](https://docs.python.org/3/library/random.html)
+- [Refactoring.Guru: the Strategy pattern (swappable dice)](https://refactoring.guru/design-patterns/strategy)
+
+## Next
+
+**[39.2 · Deck of Cards (Blackjack / Poker Foundation)](../02-deck-of-cards/README.md)**: cards as immutable values, a uniform shuffle, and hand-scoring strategies.

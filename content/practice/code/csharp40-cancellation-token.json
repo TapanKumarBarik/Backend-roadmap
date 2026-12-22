@@ -1,0 +1,72 @@
+{
+  "title": "C# CancellationToken in Python: Stop a Batch Between Items",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/40-csharp-basics-step-by-step/03-interfaces-async-and-di/README.md",
+  "description": "The Python version of a CancellationTokenSource, a token, a linked source and a batch loop that checks the token before each item and reports what it finished.",
+  "related": [
+    {
+      "slug": "lld-cooperative-event-loop",
+      "why": "Another small cooperative scheduler."
+    },
+    {
+      "slug": "csharp40-fake-gateway",
+      "why": "Another piece of the same lecture."
+    }
+  ],
+  "statement": "This is the **Python version** of the C# idea that long work takes a `CancellationToken`, checks it at safe points, and throws `OperationCanceledException` when someone asked it to stop. It needs no `async`: the same cooperative idea works in a plain loop.\n\nWrite:\n\n- `OperationCancelled(done=None)`, an `Exception` with an attribute `done`: a **new list** (a copy of the argument, or `[]`).\n- `CancellationSource()` with `token`, `is_cancelled` and `cancel()`. `cancel()` may be called any number of times. Every call to `.token` returns the same token object.\n- `CancellationToken` (you get it from a source) with `is_cancelled` and `throw_if_cancelled()`, which raises `OperationCancelled()` when the token is cancelled and returns `None` otherwise.\n- `CancellationSource.linked(*tokens)` (a class method) returns a new source whose token counts as cancelled when **its own** `cancel()` was called **or** when **any** of the given tokens is cancelled. Cancelling the linked source does not cancel the given tokens. Each argument must be a `CancellationToken` (`TypeError`). With no tokens it behaves like a normal source.\n- `process(items, handler, token=None)`: for each item of the iterable `items`, first check the token, then call `handler(item)` and collect the result. Return the list of results. If the token is cancelled **before** an item, raise `OperationCancelled` whose `done` is the results collected so far; the handler is not called for that item or later ones. A handler that cancels the source during an item still finishes that item. A cancel during the **last** item is not an error: the full list is returned. `token=None` means \"never cancelled\". `handler` must be callable and `token` a `CancellationToken` or `None` (`TypeError`).\n\n**Example**\n\n```python\nsrc = CancellationSource()\ndef work(x):\n    if x == 2:\n        src.cancel()\n    return x * 10\nprocess([1, 2, 3], work, src.token)    # OperationCancelled, done == [10, 20]\n```",
+  "starter": "class OperationCancelled(Exception):\n    ...\n\n\nclass CancellationToken:\n    ...\n\n\nclass CancellationSource:\n    ...\n\n\ndef process(items, handler, token=None):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(OperationCancelled, Exception) and OperationCancelled().done == [] and OperationCancelled([1, 2]).done == [1, 2]",
+    "seed = [1]\noc = OperationCancelled(seed)\nseed.append(2)",
+    "assert oc.done == [1] and OperationCancelled(None).done == []",
+    "oc.done.append(9)",
+    "assert OperationCancelled([1]).done == [1]",
+    "src = CancellationSource()\ntok = src.token",
+    "assert isinstance(tok, CancellationToken) and src.token is tok",
+    "assert src.is_cancelled is False and tok.is_cancelled is False and tok.throw_if_cancelled() is None",
+    "src.cancel()",
+    "assert src.is_cancelled is True and tok.is_cancelled is True",
+    "src.cancel()",
+    "assert tok.is_cancelled is True",
+    "assert raises(OperationCancelled, tok.throw_if_cancelled)",
+    "other = CancellationSource()",
+    "assert other.token.is_cancelled is False and other.token is not tok",
+    "assert process([1, 2, 3], lambda x: x * 10) == [10, 20, 30] and process([], lambda x: x) == [] and process([1, 2], lambda x: x, None) == [1, 2]",
+    "live = CancellationSource()",
+    "assert process([1, 2, 3], lambda x: x + 1, live.token) == [2, 3, 4]",
+    "stopper = CancellationSource()\ndef work(x):\n    if x == 2:\n        stopper.cancel()\n    return x * 10\ntry:\n    process([1, 2, 3, 4], work, stopper.token)\n    raise AssertionError(\"not cancelled\")\nexcept OperationCancelled as error:\n    assert error.done == [10, 20]\nlast = CancellationSource()\ndef work_last(x):\n    if x == 3:\n        last.cancel()\n    return x",
+    "assert process([1, 2, 3], work_last, last.token) == [1, 2, 3] and last.is_cancelled",
+    "already = CancellationSource()\nalready.cancel()\ncalls = []\ntry:\n    process([1, 2, 3], lambda x: calls.append(x), already.token)\n    raise AssertionError(\"not cancelled\")\nexcept OperationCancelled as error:\n    assert error.done == [] and calls == []",
+    "assert process([], lambda x: x, already.token) == []",
+    "seen = []\nonce = CancellationSource()\ndef count_calls(x):\n    seen.append(x)\n    if len(seen) == 1:\n        once.cancel()\n    return len(seen)",
+    "assert raises(OperationCancelled, process, iter([5, 6, 7]), count_calls, once.token) and seen == [5]",
+    "def gen():\n    yield 1\n    yield 2",
+    "assert process(gen(), lambda x: x * 2) == [2, 4]",
+    "parent = CancellationSource()\nchild = CancellationSource.linked(parent.token)",
+    "assert child.token.is_cancelled is False and child.is_cancelled is False",
+    "parent.cancel()",
+    "assert child.is_cancelled is True and child.token.is_cancelled is True and raises(OperationCancelled, child.token.throw_if_cancelled)",
+    "p1, p2 = CancellationSource(), CancellationSource()\nboth = CancellationSource.linked(p1.token, p2.token)",
+    "assert both.token.is_cancelled is False",
+    "p2.cancel()",
+    "assert both.token.is_cancelled is True and p1.token.is_cancelled is False",
+    "p3 = CancellationSource()\nmine = CancellationSource.linked(p3.token)\nmine.cancel()",
+    "assert mine.token.is_cancelled is True and mine.is_cancelled is True and p3.token.is_cancelled is False and p3.is_cancelled is False",
+    "assert CancellationSource.linked().token.is_cancelled is False",
+    "alone = CancellationSource.linked()\nalone.cancel()",
+    "assert alone.token.is_cancelled is True",
+    "chain_a = CancellationSource()\nchain_b = CancellationSource.linked(chain_a.token)\nchain_c = CancellationSource.linked(chain_b.token)\nchain_a.cancel()",
+    "assert chain_c.token.is_cancelled is True",
+    "lk = CancellationSource.linked(parent.token)\ntry:\n    process([1, 2], lambda x: x, lk.token)\n    raise AssertionError(\"not cancelled\")\nexcept OperationCancelled as error:\n    assert error.done == []\nfor bad in (None, 5, \"t\", src, object()):\n    assert raises(TypeError, CancellationSource.linked, bad) and raises(TypeError, CancellationSource.linked, tok, bad), bad\nfor bad in (None, 5, \"f\"):\n    assert raises(TypeError, process, [1], bad) and raises(TypeError, process, [], bad), bad\nfor bad in (5, \"t\", src, object()):\n    assert raises(TypeError, process, [1], lambda x: x, bad), bad",
+    "assert raises(TypeError, process, 5, lambda x: x) and raises(TypeError, process, None, lambda x: x)"
+  ],
+  "hints": [
+    "A token only needs a function that answers \"cancelled?\"; a source supplies it.",
+    "A linked source answers true when its own flag is set or any parent token answers true.",
+    "In `process`, check the token before each item, and pass a copy of the results so far into the exception."
+  ],
+  "solution": "class OperationCancelled(Exception):\n    def __init__(self, done=None):\n        super().__init__(\"operation cancelled\")\n        self.done = list(done) if done is not None else []\n\n\nclass CancellationToken:\n    def __init__(self, check):\n        self._check = check\n\n    @property\n    def is_cancelled(self):\n        return self._check()\n\n    def throw_if_cancelled(self):\n        if self._check():\n            raise OperationCancelled()\n\n\nclass CancellationSource:\n    def __init__(self, parents=()):\n        self._cancelled = False\n        self._parents = tuple(parents)\n        self._token = CancellationToken(self._is_cancelled)\n\n    def _is_cancelled(self):\n        return self._cancelled or any(p.is_cancelled for p in self._parents)\n\n    @property\n    def token(self):\n        return self._token\n\n    @property\n    def is_cancelled(self):\n        return self._is_cancelled()\n\n    def cancel(self):\n        self._cancelled = True\n\n    @classmethod\n    def linked(cls, *tokens):\n        if any(type(t) is not CancellationToken for t in tokens):\n            raise TypeError(\"linked needs CancellationToken arguments\")\n        return cls(tokens)\n\n\ndef process(items, handler, token=None):\n    if not callable(handler):\n        raise TypeError(\"handler must be callable\")\n    if token is not None and type(token) is not CancellationToken:\n        raise TypeError(\"token must be a CancellationToken or None\")\n    results = []\n    for item in items:\n        if token is not None and token.is_cancelled:\n            raise OperationCancelled(results)\n        results.append(handler(item))\n    return results\n",
+  "explanation": "Cancellation in C# is **cooperative**: nothing kills the work from outside; the work looks at the token at points where stopping is safe. Here the safe point is \"between two items\", so an item that has started always finishes, and the exception carries `done` so the caller knows exactly how far the batch got. Cancelling during the last item is not an error because there is no later check point, which is also how `foreach` plus `ThrowIfCancellationRequested()` behaves.\n\nThe linked source is the tidy part: a token is only a question (\"are you cancelled?\"), so a linked token asks its own flag **and** its parents' tokens every time, and a chain of three sources needs no extra code. Cancelling the child never reaches back up to the parents, which is why a request-timeout source can cancel a request without cancelling the whole application."
+}

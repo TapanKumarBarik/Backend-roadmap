@@ -2,11 +2,8 @@
 
 # 38.2 · Order & Payment State Machine
 
-> **Prerequisites:** [08 · Behavioral I (State)](../../08-behavioral-patterns-i/README.md)  
-> **Reading time:** ~25 minutes
-
-> [!TIP]
-> **The Golden Rule:** Enforce legal e-commerce lifecycle transitions (`CREATED -> PAID -> SHIPPED -> DELIVERED`) using an explicit **Transition Table / State Pattern**, **guard predicates**, and **optimistic concurrency (`version` CAS)** so invalid or out-of-order jumps (like `SHIPPED -> CREATED` or double `REFUND`) fail fast and never corrupt financial state.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 38.2 · 25 minutes** · Prerequisites: [38.1 · In-Memory Transactional Key-Value Store (`BEGIN`, `COMMIT`, `ROLLBACK`)](../01-transactional-kv-store/README.md) and [08 · Behavioral Patterns I (State)](../../08-behavioral-patterns-i/README.md).
 
 > [!sixty]
 > 1. Write the legal moves as a **table**: from-state to the set of allowed next states.
@@ -15,7 +12,21 @@
 > 4. An illegal or out-of-order jump is **rejected** with a clear reason, never applied.
 > 5. Keep a history so you can audit how an order got here.
 
----
+## Roadmap
+
+An order that can be paid twice, shipped before it is paid, or refunded twice is a bug that costs money. This lecture puts the legal moves of an order in **one table**, makes a repeated event a harmless no-op, adds a **version number** so two writers cannot both win, and puts early events in order before they reach the machine.
+
+After this lecture you will be able to:
+
+- write the legal moves of an order as a table and reject every other jump
+- treat a repeated event id as a duplicate, not a second transition
+- use a version number so two writers cannot both win
+- put webhooks that arrive early in order before they reach the state machine
+- explain why a refund needs both a state guard and a version check
+
+> [!key] **The legal moves are data, the event id makes it idempotent, the version makes it safe.** Check the duplicate first, then the table, and remember an event only after its move succeeded.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw the order states with their legal arrows, then mark which arrows a late `SHIPPED` webhook would try to use.
 
 ## A puzzle: a webhook that arrived twice and one that arrived early
 
@@ -321,10 +332,15 @@ public sealed class OrderFsm
 **Answer:** Never do dual writes (`db.commit()` then `kafka.send()`). Use the **Transactional Outbox Pattern**: inside the **same** database transaction that updates `orders.state = 'PAID'` and increments `version`, insert an `OrderPaid` row into an `outbox` table. A separate relay worker tails the `outbox` table and publishes to Kafka with at-least-once guarantees.
 </details>
 
-
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Order State Machine: A Table, Duplicate Events and History](/practice/code/order38-transition-table/):** legal moves in one table, repeated events ignored, every move in the history.
+- **[Order Store: Optimistic Version Check on Every Save](/practice/code/order38-optimistic-save/):** a store that accepts a change only from a writer who saw the current version.
+- **[Order Events: Release Webhooks in Sequence Order](/practice/code/order38-event-sequencer/):** buffer early events, ignore repeats, release every event that is ready.
+
+More practice on the same ideas:
 
 - **[Order State Machine](/practice/code/lld-order-state-machine/):** build the transitions.
 - **[Shipment State Machine: Idempotent Events, Rejected Jumps](/practice/code/shipment-state-machine/):** the same ideas for shipments.
@@ -333,6 +349,48 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Order and payment state machine: allowed moves and idempotent events](/practice/quiz/lld-order-state-machine-idempotent/) (16 questions).
 
+## What you'd say in two minutes
+
+> "I write the lifecycle as a table from each state to the set of states it may move to, and terminal states have an empty set. `apply` checks the event id first, so a webhook that arrives twice is answered with duplicate, then checks the table, and only after the move succeeded does it remember the id, so an event that came too early can be retried. To stop two writers both refunding, every save carries the version it read and is rejected with a conflict if the version moved. Events that arrive out of order wait in a small buffer until the missing sequence number shows up."
+
+## One-page cheat sheet
+
+```text
+CREATED -> PAID, CANCELLED
+PAID    -> SHIPPED, REFUNDED
+SHIPPED -> DELIVERED
+DELIVERED, CANCELLED, REFUNDED: terminal (no moves)
+apply(event_id, target):
+  1. event_id seen?        -> "duplicate" (no change)
+  2. target in table?      -> else reject, do NOT remember the id
+  3. move, version += 1, remember the id
+save(order, new_state, expected_version): stale version -> conflict, then retry or give up
+Out of order: buffer by sequence number, release in order
+```
+
 ---
 
-**Back to track:** [38 · Transactional Key-Value Store & Order State Machine](../README.md)
+## Check yourself
+
+> [!check]
+> - I can write the legal moves of an order as a table and reject every other jump
+> - I can treat a repeated event id as a duplicate, not a second transition
+> - I can use a version number so two writers cannot both win
+> - I can put webhooks that arrive early in order before they reach the state machine
+> - I can explain why a refund needs both a state guard and a version check
+
+## Go deeper on the site
+
+- [38.1 · In-Memory Transactional Key-Value Store (`BEGIN`, `COMMIT`, `ROLLBACK`)](../01-transactional-kv-store/README.md): the previous lecture
+- [Track 38 overview](../README.md)
+
+## Further reading
+
+- [Python docs: `enum`, named states instead of strings](https://docs.python.org/3/library/enum.html)
+- [Refactoring.Guru: the State pattern](https://refactoring.guru/design-patterns/state)
+- [Stripe docs: webhooks (duplicate and out-of-order events)](https://docs.stripe.com/webhooks)
+- [Martin Fowler: Optimistic Offline Lock](https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html)
+
+## Next
+
+**[Back to the track overview](../README.md)**: pick the next track.

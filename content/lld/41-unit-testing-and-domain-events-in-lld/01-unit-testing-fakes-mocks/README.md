@@ -2,13 +2,90 @@
 
 # 41.1 · Designing for Testability: Fakes, Stubs, Mocks & Clocks
 
-> **Prerequisites:** [19 · API Library Design & DI](../../19-api-library-design-and-di/README.md)  
-> **Reading time:** ~25 minutes
+<!-- hero: lld -->
+**Low-Level Design · Lecture 41.1 · 25 minutes** · Prerequisites: [19 · API Library Design & DI](../../19-api-library-design-and-di/README.md).
 
-> [!TIP]
-> **Golden Rule:** Never call `time.time()`, `DateTimeOffset.UtcNow`, `random.random()`, or `new HttpClient()` directly inside domain logic—inject a **`Clock`** and use **in-memory Fakes** so your entire test suite runs deterministically in **< 5 milliseconds**.
+> [!sixty]
+> 1. A trustworthy test is fast and repeatable; time, randomness, the network and files are what make a test flaky.
+> 2. Put each of them behind a small seam (a `Clock`, a repository interface, a random function) and pass it in through the constructor.
+> 3. A **fake** is a working in-memory version (`FakeClock`, `FakeRepo`); a **stub** returns canned answers; a **spy** or **mock** records calls so a test can check them.
+> 4. Prefer fakes for things that hold state; use a mock only for an outgoing side effect (an email sent once). Mocking internals breaks on every refactor.
+> 5. Make a fresh double in each test, with no shared global state.
 
----
+## Roadmap
+
+A test that sleeps, rolls a real die or calls the network is a test that fails on a busy build machine. This lecture shows how to find those hidden inputs, put each one behind a **small seam** and pass it in, and which kind of test double to use for which job. **The lecture shows C# and Python; the judged problems run in Python.**
+
+After this lecture you will be able to:
+
+- name the sources of flaky tests: time, randomness, network and files
+- put each of them behind a seam and inject it through the constructor
+- tell a dummy, a stub, a fake, a spy and a mock apart
+- test time-based code with a fake clock, without sleeping
+- say when a fake is better than a mock
+
+> [!key] **Every hidden input goes behind a seam you pass in.** Time becomes a `Clock`, randomness a function, storage a repository; then a test hands over a fake and runs in microseconds.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `RateLimiter(Clock)` with `SystemClock` and `FakeClock` and mark the one line that changed when the clock was injected.
+
+## A puzzle: a rate limiter tested with a clock we move by hand
+
+A token bucket (capacity 2, refilling 1 token per second) asks an injected clock for the time. The test calls `allow()`, moves a fake clock, and calls it again. What does each line print, and how long does the test really take?
+
+```python
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def now(self):
+        return self.t
+
+    def advance(self, seconds):
+        self.t += seconds
+
+
+class Bucket:
+    def __init__(self, clock, capacity, per_second):
+        self.clock, self.capacity, self.rate = clock, capacity, per_second
+        self.tokens = capacity
+        self.last = clock.now()
+
+    def allow(self):
+        now = self.clock.now()
+        self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)
+        self.last = now
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        return False
+
+
+clock = FakeClock()
+b = Bucket(clock, capacity=2, per_second=1)
+print([b.allow() for _ in range(3)])
+clock.advance(0.5)
+print(b.allow())
+clock.advance(0.5)
+print(b.allow())
+clock.advance(100)
+print([b.allow() for _ in range(3)])
+print(clock.now())
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[True, True, False]
+False
+True
+[True, True, False]
+101.0
+```
+
+The bucket starts with `2` tokens: two calls pass and the third is refused (`[True, True, False]`). After `0.5` seconds only half a token has come back, so the next call is refused (`False`); after another `0.5` seconds there is one whole token (`True`). A `100`-second wait does not give `100` tokens: the bucket is capped at its capacity of `2`, so again two pass and the third is refused. The fake clock ended at `101.0` seconds, and the whole run took no real time at all, because nothing slept.
+
+</details>
 
 ## Why Naive Tests Break in Production
 
@@ -299,6 +376,60 @@ public sealed class TokenBucket
    Use synchronization barriers (`threading.Barrier(N)` in Python / `Barrier` in C#) so $N$ worker threads line up and hit `allow()` or `book()` at the exact same instant, and assert that invariants hold (e.g., exactly `capacity` requests succeed and `N - capacity` fail).
    </details>
 
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Testability: A Fake Clock and a TTL Cache That Uses It](/practice/code/test41-fake-clock-ttl/):** a FakeClock tests can move by hand and a cache that asks it for the time.
+- **[Testability: Write a Spy Test Double](/practice/code/test41-spy-double/):** a double that records calls, plays scripted answers and failures, and checks its calls.
+- **[Testability: Retry With Backoff, Tested Without Waiting](/practice/code/test41-retry-injected-sleep/):** a retry helper that gets its sleep function as an argument.
+
+More practice on the same ideas:
+
+- **[Static: Replace the Clock You Cannot Control](/practice/code/static-injected-clock/):** a clock passed in instead of a global one.
+- **[Make the Retry Client Testable](/practice/code/lld-testable-retry-client/):** refactor a client so a test controls sleep, jitter and the network.
+
+For more practice, take the full quiz set [Python interview: testing with pytest, fixtures and mocking](/practice/quiz/python-interview-testing-pytest-mocking/) (16 questions).
+
+## What you'd say in two minutes
+
+> "A flaky test usually has a hidden input: the clock, a random number, the network or a file. I put each behind a small seam and inject it, so production passes SystemClock and a test passes a FakeClock I can advance by hand, which turns a sleep of sixty seconds into one line that takes no time. For things that hold state I prefer a fake, a small working in-memory version, over a mock, and I use a mock or spy only to check an outgoing side effect like an email sent once. Each test builds its own doubles, so there is no shared global state."
+
+## One-page cheat sheet
+
+```text
+Hidden inputs:  time, randomness, network, files, database
+Seam: small interface/function, passed in through the constructor
+Dummy   fills a parameter, never used        Stub  canned answers
+Fake    working in-memory version (stateful) Spy   records calls
+Mock    verifies calls and arguments
+Prefer fakes for state (FakeClock, FakeRepo); mocks for outgoing side effects only
+FakeClock.advance(60) replaces sleep(60);  retry(op, sleep=fake_sleep) checks delays as data
+Never: patch private methods, share doubles between tests, assert on wall-clock time
+```
+
 ---
 
-**Next:** [41.2 · Domain Events & In-Process Mediator](../02-domain-events-and-mediator/README.md)
+## Check yourself
+
+> [!check]
+> - I can name the sources of flaky tests: time, randomness, network and files
+> - I can put each of them behind a seam and inject it through the constructor
+> - I can tell a dummy, a stub, a fake, a spy and a mock apart
+> - I can test time-based code with a fake clock, without sleeping
+> - I can say when a fake is better than a mock
+
+## Go deeper on the site
+
+- [41.2 · Domain Events & In-Process Mediator](../02-domain-events-and-mediator/README.md): the next lecture
+- [Track 41 overview](../README.md)
+
+## Further reading
+
+- [Python docs: `unittest.mock` (Mock, patch, call assertions)](https://docs.python.org/3/library/unittest.mock.html)
+- [Martin Fowler: Mocks Aren't Stubs](https://martinfowler.com/articles/mocksArentStubs.html)
+- [Microsoft Learn: `TimeProvider`, the built-in clock seam in .NET](https://learn.microsoft.com/en-us/dotnet/api/system.timeprovider)
+
+## Next
+
+**[41.2 · Domain Events & In-Process Mediator](../02-domain-events-and-mediator/README.md)**: domain events, an in-process bus, and a mediator for commands.

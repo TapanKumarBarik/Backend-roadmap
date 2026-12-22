@@ -1,0 +1,68 @@
+{
+  "title": "C# Generics in Python: A Typed List With a Read-Only View",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/40-csharp-basics-step-by-step/02-collections-linq-and-generics/README.md",
+  "description": "The Python version of List<T> inside a class and IReadOnlyList<T> outside it: a list that checks its item type and hands out a copy it cannot be changed through.",
+  "related": [
+    {
+      "slug": "isp-read-only-view",
+      "why": "Another collection that protects its inside."
+    },
+    {
+      "slug": "csharp40-record-money",
+      "why": "An immutable value that fits well in a typed list."
+    }
+  ],
+  "statement": "This is the **Python version** of two C# ideas from the lecture: `List<T>` (a list whose item type is fixed, so a wrong item is rejected at once) and exposing it as `IReadOnlyList<T>` (callers can read the items but cannot change the list behind your back).\n\nWrite `TypedList(item_type)`:\n\n- `item_type` must be a class (`TypeError` otherwise).\n- `add(item)` appends the item. An item that is not an instance of `item_type` raises `TypeError`. A `bool` is **not** accepted as an `int` item: `True` is a `bool`, and the list says so (`TypeError` for `TypedList(int).add(True)`); a `TypedList(bool)` accepts bools.\n- `add_all(items)` adds every item of an iterable (`TypeError` if it is not iterable), but is **all or nothing**: if any item is of the wrong type, no item is added.\n- `items` returns a **tuple** with the current items (a read-only view). Changing the list afterwards does not change a tuple that was already returned.\n- `len(lst)` is the number of items; `lst[i]` returns the i-th item (negative indexes work, a bad index raises `IndexError`); `item in lst` and iteration work.\n- `remove(item)` removes the first equal item, or raises `ValueError` if there is none.\n- `item_type` is readable.\n\n**Example**\n\n```python\nnums = TypedList(int)\nnums.add(3)\nnums.add(\"4\")                   # TypeError, nothing was added\nview = nums.items               # (3,)\nnums.add(5)\nview, nums.items                # ((3,), (3, 5))\n```",
+  "starter": "class TypedList:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nnums = TypedList(int)",
+    "assert nums.item_type is int and nums.items == () and len(nums) == 0",
+    "nums.add(3)",
+    "assert raises(TypeError, nums.add, \"4\") and raises(TypeError, nums.add, 4.5) and raises(TypeError, nums.add, None) and raises(TypeError, nums.add, True)",
+    "assert nums.items == (3,) and len(nums) == 1",
+    "view = nums.items\nnums.add(5)",
+    "assert view == (3,) and nums.items == (3, 5) and type(nums.items) is tuple",
+    "assert nums[0] == 3 and nums[1] == 5 and nums[-1] == 5 and nums[-2] == 3",
+    "assert raises(IndexError, lambda: nums[2]) and raises(IndexError, lambda: nums[-3])",
+    "assert 3 in nums and 4 not in nums and \"3\" not in nums",
+    "assert list(nums) == [3, 5] and [x for x in nums] == [3, 5] and sum(nums) == 8",
+    "nums.add_all([7, 8, 9])",
+    "assert nums.items == (3, 5, 7, 8, 9)",
+    "assert raises(TypeError, nums.add_all, [10, \"11\", 12]) and nums.items == (3, 5, 7, 8, 9)",
+    "assert raises(TypeError, nums.add_all, [10, 11, None]) and len(nums) == 5",
+    "assert raises(TypeError, nums.add_all, [True]) and len(nums) == 5",
+    "assert raises(TypeError, nums.add_all, 5) and raises(TypeError, nums.add_all, None) and len(nums) == 5",
+    "nums.add_all([])\nnums.add_all(x for x in (20, 21))\nnums.add_all((22,))",
+    "assert nums.items == (3, 5, 7, 8, 9, 20, 21, 22)",
+    "gen_log = []\ndef gen():\n    for x in (1, 2, \"bad\", 4):\n        gen_log.append(x)\n        yield x",
+    "assert raises(TypeError, nums.add_all, gen()) and len(nums) == 8",
+    "nums.remove(7)",
+    "assert nums.items == (3, 5, 8, 9, 20, 21, 22)",
+    "dup = TypedList(int)\ndup.add_all([1, 2, 1, 3, 1])\ndup.remove(1)",
+    "assert dup.items == (2, 1, 3, 1)",
+    "assert raises(ValueError, dup.remove, 99) and raises(ValueError, dup.remove, \"1\") and dup.items == (2, 1, 3, 1)",
+    "flags = TypedList(bool)\nflags.add(True)\nflags.add(False)",
+    "assert flags.items == (True, False) and raises(TypeError, flags.add, 1) and raises(TypeError, flags.add, 0)",
+    "words = TypedList(str)\nwords.add(\"a\")",
+    "assert raises(TypeError, words.add, 5) and raises(TypeError, words.add, b\"a\") and words.items == (\"a\",)",
+    "class Animal:\n    pass\nclass Dog(Animal):\n    pass\nanimals = TypedList(Animal)\nanimals.add(Dog())\nanimals.add(Animal())",
+    "assert len(animals) == 2 and raises(TypeError, animals.add, object()) and raises(TypeError, animals.add, \"dog\")",
+    "dogs = TypedList(Dog)",
+    "assert raises(TypeError, dogs.add, Animal()) and len(dogs) == 0",
+    "mixed = TypedList(object)\nmixed.add_all([1, \"a\", None, 2.5, True])",
+    "assert len(mixed) == 5",
+    "a, b = TypedList(int), TypedList(int)\na.add(1)",
+    "assert b.items == () and a.items == (1,)",
+    "for bad in (5, \"int\", None, int(), [int], (int, str), 3.5):\n    assert raises(TypeError, TypedList, bad), bad",
+    "assert raises(AttributeError, setattr, nums, \"item_type\", str) and nums.item_type is int"
+  ],
+  "hints": [
+    "Copy the incoming iterable into a list and check every item before adding any.",
+    "`isinstance(True, int)` is true, so test for `bool` separately.",
+    "Return `tuple(self._items)` so nothing outside can change the real list."
+  ],
+  "solution": "class TypedList:\n    def __init__(self, item_type):\n        if not isinstance(item_type, type):\n            raise TypeError(\"item_type must be a class\")\n        self._item_type = item_type\n        self._items = []\n\n    @property\n    def item_type(self):\n        return self._item_type\n\n    def _accepts(self, item):\n        if type(item) is bool and self._item_type is not bool and self._item_type is not object:\n            return False\n        return isinstance(item, self._item_type)\n\n    def add(self, item):\n        if not self._accepts(item):\n            raise TypeError(\"expected \" + self._item_type.__name__)\n        self._items.append(item)\n\n    def add_all(self, items):\n        try:\n            batch = list(items)\n        except TypeError:\n            raise TypeError(\"items must be iterable\") from None\n        if not all(self._accepts(item) for item in batch):\n            raise TypeError(\"expected \" + self._item_type.__name__)\n        self._items.extend(batch)\n\n    @property\n    def items(self):\n        return tuple(self._items)\n\n    def remove(self, item):\n        self._items.remove(item)\n\n    def __len__(self):\n        return len(self._items)\n\n    def __getitem__(self, index):\n        return self._items[index]\n\n    def __iter__(self):\n        return iter(tuple(self._items))\n\n    def __contains__(self, item):\n        return item in self._items\n",
+  "explanation": "C# generics are checked by the compiler, so `List<int>` rejects a string before the program runs. Python has no such pass, so the same promise is kept at the one place items enter: `add` and `add_all` test `isinstance`. The twist is `bool`: it is a subclass of `int`, so a naive `isinstance(True, int)` lets flags into a list of numbers. C# would never allow that, so the check says no unless the list is *of* `bool` (or of `object`).\n\n`add_all` is all-or-nothing because it turns the input into a list and checks **every** item before the first one is stored; checking while appending would leave half the batch in the list when the third item is bad. `items` returns a tuple, which is the Python `IReadOnlyList<T>`: the caller reads a snapshot and cannot reach the real list through it."
+}

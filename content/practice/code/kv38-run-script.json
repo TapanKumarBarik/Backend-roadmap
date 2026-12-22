@@ -1,0 +1,54 @@
+{
+  "title": "Transactional KV: Run a Command Script",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/38-transactional-kv-and-order-state-machine/01-transactional-kv-store/README.md",
+  "description": "Write the interpreter that reads SET, GET, DELETE, BEGIN, COMMIT and ROLLBACK lines and returns what each GET printed.",
+  "related": [
+    {
+      "slug": "kv38-nested-layers",
+      "why": "The store the commands run against."
+    },
+    {
+      "slug": "lld-kv-transactions",
+      "why": "The same idea with a command-style interface."
+    }
+  ],
+  "statement": "Write `run_script(lines)`, which runs a list of text commands against a fresh transactional store and returns a list of output strings.\n\nCommands (the word is case-insensitive; tokens are separated by any amount of whitespace; blank lines are skipped):\n\n- `SET key value`: store a value (no output).\n- `GET key`: output the value, or `NULL` if the key is missing or deleted.\n- `DELETE key`: remove the key (no output).\n- `BEGIN`: open a transaction (no output).\n- `ROLLBACK`: throw away the innermost transaction. With none open, output `NO TRANSACTION`.\n- `COMMIT`: fold the innermost transaction into the one below it (or into the store). With none open, output `NO TRANSACTION`.\n\nA line with an unknown command or the wrong number of tokens raises `ValueError` (the whole run stops). `lines` must be a list of strings (`TypeError` otherwise).\n\nTransactions nest, and a delete inside a transaction must hide the key until it is rolled back.\n\n**Example**\n\n```python\nrun_script([\"SET a 1\", \"BEGIN\", \"DELETE a\", \"GET a\", \"ROLLBACK\", \"GET a\"])   # ['NULL', '1']\n```",
+  "starter": "def run_script(lines):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert run_script([]) == []",
+    "assert run_script([\"GET a\"]) == [\"NULL\"]",
+    "assert run_script([\"SET a 1\", \"BEGIN\", \"DELETE a\", \"GET a\", \"ROLLBACK\", \"GET a\"]) == [\"NULL\", \"1\"]",
+    "assert run_script([\"SET a 1\", \"GET a\", \"DELETE a\", \"GET a\"]) == [\"1\", \"NULL\"]",
+    "assert run_script([\"SET a 1\", \"set a 2\", \"get a\"]) == [\"2\"]",
+    "assert run_script([\"  SET   a    1  \", \"\", \"   \", \"GET\\ta\"]) == [\"1\"]",
+    "assert run_script([\"ROLLBACK\"]) == [\"NO TRANSACTION\"]",
+    "assert run_script([\"COMMIT\"]) == [\"NO TRANSACTION\"]",
+    "assert run_script([\"BEGIN\", \"SET a 1\", \"COMMIT\", \"COMMIT\", \"GET a\"]) == [\"NO TRANSACTION\", \"1\"]",
+    "assert run_script([\"BEGIN\", \"SET a 1\", \"ROLLBACK\", \"ROLLBACK\", \"GET a\"]) == [\"NO TRANSACTION\", \"NULL\"]",
+    "assert run_script([\"SET a 1\", \"BEGIN\", \"SET a 2\", \"BEGIN\", \"DELETE a\", \"GET a\", \"ROLLBACK\", \"GET a\", \"COMMIT\", \"GET a\"]) == [\"NULL\", \"2\", \"2\"]",
+    "assert run_script([\"SET a 1\", \"BEGIN\", \"BEGIN\", \"DELETE a\", \"COMMIT\", \"GET a\", \"COMMIT\", \"GET a\"]) == [\"NULL\", \"NULL\"]",
+    "assert run_script([\"SET a 1\", \"BEGIN\", \"BEGIN\", \"DELETE a\", \"COMMIT\", \"GET a\", \"ROLLBACK\", \"GET a\"]) == [\"NULL\", \"1\"]",
+    "assert run_script([\"BEGIN\", \"SET a 1\", \"BEGIN\", \"SET a 2\", \"COMMIT\", \"ROLLBACK\", \"GET a\"]) == [\"NULL\"]",
+    "assert run_script([\"BEGIN\", \"SET a 1\", \"DELETE a\", \"COMMIT\", \"GET a\"]) == [\"NULL\"]",
+    "assert run_script([\"SET a 1\", \"BEGIN\", \"DELETE a\", \"SET a 5\", \"GET a\", \"COMMIT\", \"GET a\"]) == [\"5\", \"5\"]",
+    "assert run_script([\"SET a 1\", \"SET b 2\", \"BEGIN\", \"SET a 3\", \"GET b\", \"GET a\", \"ROLLBACK\", \"GET a\"]) == [\"2\", \"3\", \"1\"]",
+    "assert run_script([\"SET a 1\", \"BEGIN\", \"SET a 2\"]) == []",
+    "assert run_script([\"SET A 1\", \"GET a\", \"GET A\"]) == [\"NULL\", \"1\"]",
+    "assert run_script([\"SET a NULL\", \"GET a\"]) == [\"NULL\"]",
+    "first = run_script([\"SET a 1\"])",
+    "assert run_script([\"GET a\"]) == [\"NULL\"] and first == []",
+    "for bad in ([\"FLY a\"], [\"SET a\"], [\"SET a 1 2\"], [\"GET\"], [\"GET a b\"], [\"DELETE\"], [\"DELETE a b\"], [\"BEGIN now\"], [\"COMMIT 1\"], [\"ROLLBACK x\"]):\n    assert raises(ValueError, run_script, bad), bad",
+    "assert raises(ValueError, run_script, [\"GET a\", \"oops\"])",
+    "for bad in (\"GET a\", None, 5, [\"GET a\", 7], [None]):\n    assert raises(TypeError, run_script, bad), bad"
+  ],
+  "hints": [
+    "Use `line.split()` to ignore extra whitespace and skip lines with no tokens.",
+    "Fall through to one `raise ValueError` for any command and token count you did not handle.",
+    "A private `object()` marks \"deleted\"; do not use `None` or the text `NULL` for it."
+  ],
+  "solution": "def run_script(lines):\n    if type(lines) is not list or any(type(line) is not str for line in lines):\n        raise TypeError(\"lines must be a list of strings\")\n    gone = object()\n    store = {}\n    layers = []\n    out = []\n\n    def find(key):\n        for layer in reversed(layers):\n            if key in layer:\n                return layer[key]\n        return store.get(key, gone)\n\n    for line in lines:\n        parts = line.split()\n        if not parts:\n            continue\n        cmd, args = parts[0].upper(), parts[1:]\n        if cmd == \"SET\" and len(args) == 2:\n            (layers[-1] if layers else store)[args[0]] = args[1]\n        elif cmd == \"GET\" and len(args) == 1:\n            value = find(args[0])\n            out.append(\"NULL\" if value is gone else value)\n        elif cmd == \"DELETE\" and len(args) == 1:\n            if layers:\n                layers[-1][args[0]] = gone\n            else:\n                store.pop(args[0], None)\n        elif cmd == \"BEGIN\" and not args:\n            layers.append({})\n        elif cmd in (\"ROLLBACK\", \"COMMIT\") and not args:\n            if not layers:\n                out.append(\"NO TRANSACTION\")\n            elif cmd == \"ROLLBACK\":\n                layers.pop()\n            else:\n                top = layers.pop()\n                if layers:\n                    layers[-1].update(top)\n                else:\n                    for key, value in top.items():\n                        if value is gone:\n                            store.pop(key, None)\n                        else:\n                            store[key] = value\n        else:\n            raise ValueError(\"bad line: \" + line)\n    return out\n",
+  "explanation": "The interpreter is the store from the lecture with a thin parser on top. The parser rules are the part that interviews like to probe: normalise the command word (`upper()`), split on any whitespace, skip blank lines, and **reject** a wrong token count instead of guessing, so `SET a` fails loudly rather than storing something odd.\n\nTwo details decide most wrong answers. `GET` must stop at the first layer that mentions the key, even when that mention is a tombstone, and a `COMMIT` of the outermost layer must pop a tombstoned key from the store. A value that is literally the text `NULL` is a normal value; only the search result \"not found\" prints it by coincidence, which is why the interpreter keeps a private marker instead of comparing text."
+}

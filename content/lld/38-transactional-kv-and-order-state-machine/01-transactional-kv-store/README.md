@@ -2,11 +2,8 @@
 
 # 38.1 · In-Memory Transactional Key-Value Store (`BEGIN`, `COMMIT`, `ROLLBACK`)
 
-> **Prerequisites:** [09 · Behavioral II (Memento)](../../09-behavioral-patterns-ii/README.md)  
-> **Reading time:** ~25 minutes
-
-> [!TIP]
-> **The Golden Rule:** Use a **stack of per-transaction delta dictionaries** paired with a unique **`_DELETED` tombstone sentinel** (`object()`), so `BEGIN` and `ROLLBACK` are **$O(1)$ / $O(\text{writes})$** instead of cloning the entire database, and nested `DELETE` operations cleanly shadow outer values without using `None`.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 38.1 · 25 minutes** · Prerequisites: [09 · Behavioral Patterns II (Memento)](../../09-behavioral-patterns-ii/README.md).
 
 > [!sixty]
 > 1. Each `begin` pushes a new **layer** (a dict of changes); reads search from the top layer down.
@@ -15,7 +12,21 @@
 > 4. `commit` merges the top layer into the one below (or into the base).
 > 5. A tombstone that reaches the base must remove the key, or a deleted key can come back.
 
----
+## Roadmap
+
+"Build an in-memory key-value store with `BEGIN`, `COMMIT` and `ROLLBACK`" is a classic Senior LLD question, and the follow-ups are where it is won or lost: nested transactions, a delete inside a transaction, and "how would `COUNT(value)` stay fast?". This lecture builds the store as a **stack of small change layers**, so starting and abandoning a transaction costs almost nothing.
+
+After this lecture you will be able to:
+
+- explain why `BEGIN` must not copy the whole store
+- keep each transaction as a layer of changes and read from the newest layer down
+- use a tombstone so a delete hides a key without using `None`
+- say what `COMMIT` and `ROLLBACK` do to the layers, including a tombstone that reaches the bottom
+- answer the follow-up "count the keys holding a value in O(1)"
+
+> [!key] **A stack of change layers plus a private tombstone object.** `BEGIN` pushes an empty dict, `ROLLBACK` pops it, `COMMIT` folds it into the layer below, and a delete is a tombstone, never `None`.
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a base store and two layers, then mark which layer answers `get("a")` after a delete in the top one.
 
 ## A puzzle: a delete inside a transaction
 
@@ -344,10 +355,15 @@ public sealed class TransactionalKvStore
 **Answer:** Maintain a `value_counts: dict[str, int]` per transaction layer (or a delta of count adjustments `count_delta[val] += 1 / -= 1`). When `set(k, new_val)` or `delete(k)` runs, look up `old_val = self.get(k)` first: if `old_val` existed, decrement its count in the top layer; if `new_val` is set, increment its count. On `rollback()`, discard the layer's count deltas; on `commit()`, merge them upward.
 </details>
 
-
 ## Problems to solve in the code editor
 
-Write the code yourself, press **Run tests**, and fix it until every test passes.
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers.
+
+- **[Transactional KV: Layers and Tombstones](/practice/code/kv38-nested-layers/):** begin, commit and rollback on a stack of layers, with a tombstone for delete.
+- **[Transactional KV: Count Values in O(1) Across Transactions](/practice/code/kv38-count-values/):** a running count that stays right through nested begin, commit and rollback.
+- **[Transactional KV: Run a Command Script](/practice/code/kv38-run-script/):** the interpreter that reads SET, GET, DELETE, BEGIN, COMMIT and ROLLBACK lines.
+
+More practice on the same ideas:
 
 - **[Key-Value Store with Transactions](/practice/code/lld-kv-transactions/):** begin, commit and rollback.
 - **[LRU Cache](/practice/code/lld-lru-cache/):** a key-value store with eviction.
@@ -356,6 +372,45 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 For more practice, take the full quiz set [Transactional key-value store: layers and tombstones](/practice/quiz/lld-transactional-kv-layers/) (16 questions).
 
+## What you'd say in two minutes
+
+> "I keep the store as one base dict plus a stack of dicts, one per open transaction, each holding only what changed. A read walks from the newest layer down and stops at the first layer that mentions the key. Delete writes a private tombstone object, not `None`, so it hides the key in the layers below and a rollback shows it again. Rollback just pops a layer, commit folds the top layer into the one below, and committing into the base removes tombstoned keys. For `COUNT(value)` I keep a running count dict and a per-layer delta so rollback can subtract it."
+
+## One-page cheat sheet
+
+```text
+BEGIN        push {}                         O(1)
+SET/DELETE   write into the top layer        O(1)   (delete = tombstone)
+GET          newest layer down, first hit    O(depth)
+ROLLBACK     pop the top layer               O(1)
+COMMIT       fold top into the layer below   O(writes)
+             into the base: tombstone => remove the key
+COUNT(v)     running counts + one delta dict per layer
+Never: deepcopy on BEGIN, None as "deleted", commit that drops the layer
+```
+
 ---
 
-**Next:** [38.2 · Order & Payment State Machine](../02-order-payment-state-machine/README.md)
+## Check yourself
+
+> [!check]
+> - I can explain why `BEGIN` must not copy the whole store
+> - I can keep each transaction as a layer of changes and read from the newest layer down
+> - I can use a tombstone so a delete hides a key without using `None`
+> - I can say what `COMMIT` and `ROLLBACK` do to the layers, including a tombstone that reaches the bottom
+> - I can answer the follow-up "count the keys holding a value in O(1)"
+
+## Go deeper on the site
+
+- [38.2 · Order & Payment State Machine](../02-order-payment-state-machine/README.md): the next lecture
+- [Track 38 overview](../README.md)
+
+## Further reading
+
+- [Python docs: `collections.ChainMap`, a stack of dicts that reads newest-first](https://docs.python.org/3/library/collections.html#collections.ChainMap)
+- [SQLite: transactions (BEGIN, COMMIT, ROLLBACK and nesting)](https://www.sqlite.org/lang_transaction.html)
+- [Refactoring.Guru: the Memento pattern](https://refactoring.guru/design-patterns/memento)
+
+## Next
+
+**[38.2 · Order & Payment State Machine](../02-order-payment-state-machine/README.md)**: an order that moves only along legal edges, with repeated and early events handled.

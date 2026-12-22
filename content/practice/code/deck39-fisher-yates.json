@@ -1,0 +1,57 @@
+{
+  "title": "Deck of Cards: Fisher-Yates Shuffle With an Injected Random Source",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/02-deck-of-cards/README.md",
+  "description": "Shuffle a sequence into a new list so that every order is possible, using a random function passed in so a test can script it.",
+  "related": [
+    {
+      "slug": "deck39-card-value",
+      "why": "The cards a deck of this kind shuffles."
+    },
+    {
+      "slug": "snake39-dice",
+      "why": "Another random source made testable by injection."
+    }
+  ],
+  "statement": "Write `shuffle(items, rand_below)`.\n\n- `items` is a `list` or a `tuple`; anything else raises `TypeError`. The result is a **new list**: `items` is never changed.\n- `rand_below(n)` is a function you are given. It returns an `int` `j` with `0 <= j < n`. If it is not callable, raise `TypeError`.\n- Use the Fisher-Yates algorithm, going from the end: for `i` from `len(items) - 1` down to `1`, call `rand_below(i + 1)` **once**, and swap the item at position `i` with the item at the returned position `j`.\n- If `rand_below` returns something that is not an `int` (not a `bool`) or is outside `0 .. i`, raise `ValueError`.\n- A list of 0 or 1 items is returned as a copy without calling `rand_below`.\n\n**Example**\n\n```python\nshuffle([\"a\", \"b\", \"c\", \"d\"], lambda n: 0)      # ['b', 'c', 'd', 'a']\nshuffle([\"a\", \"b\", \"c\", \"d\"], lambda n: n - 1)  # ['a', 'b', 'c', 'd'] (every swap is with itself)\n```",
+  "starter": "def shuffle(items, rand_below):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfrom itertools import product",
+    "assert shuffle([\"a\", \"b\", \"c\", \"d\"], lambda n: 0) == [\"b\", \"c\", \"d\", \"a\"]",
+    "assert shuffle([\"a\", \"b\", \"c\", \"d\"], lambda n: n - 1) == [\"a\", \"b\", \"c\", \"d\"]",
+    "asked = []\ndef spy(n):\n    asked.append(n)\n    return n - 1",
+    "assert shuffle(list(\"abcde\"), spy) == list(\"abcde\") and asked == [5, 4, 3, 2]",
+    "asked.clear()",
+    "assert shuffle(list(\"ab\"), spy) == [\"a\", \"b\"] and asked == [2]",
+    "asked.clear()",
+    "assert shuffle([], spy) == [] and shuffle([\"x\"], spy) == [\"x\"] and asked == []",
+    "src = [1, 2, 3, 4]\nout = shuffle(src, lambda n: 0)",
+    "assert src == [1, 2, 3, 4] and out is not src and out == [2, 3, 4, 1]",
+    "tup = (1, 2, 3)\nres = shuffle(tup, lambda n: 0)",
+    "assert type(res) is list and res == [2, 3, 1] and tup == (1, 2, 3)",
+    "same = [5]",
+    "assert shuffle(same, spy) is not same and shuffle(same, spy) == [5]",
+    "seen = set()\nfor choice in product(range(4), range(3), range(2)):\n    picks = iter(choice)\n    seen.add(tuple(shuffle([0, 1, 2, 3], lambda n: next(picks))))",
+    "assert len(seen) == 24",
+    "seen3 = set()\nfor choice in product(range(3), range(2)):\n    picks = iter(choice)\n    seen3.add(tuple(shuffle(list(\"xyz\"), lambda n: next(picks))))",
+    "assert len(seen3) == 6",
+    "picks = iter([1, 0])",
+    "assert shuffle([\"a\", \"b\", \"c\"], lambda n: next(picks)) == [\"c\", \"a\", \"b\"]",
+    "picks = iter([0, 1])",
+    "assert shuffle([\"a\", \"b\", \"c\"], lambda n: next(picks)) == [\"c\", \"b\", \"a\"]",
+    "bounds = []\ndef top(n):\n    bounds.append(n)\n    return 0\nshuffle(list(range(6)), top)",
+    "assert bounds == [6, 5, 4, 3, 2]",
+    "for bad in (3, \"abc\", None, {1, 2}, {\"a\": 1}, range(3)):\n    assert raises(TypeError, shuffle, bad, lambda n: 0), bad\nfor bad in (None, 5, \"f\", [0]):\n    assert raises(TypeError, shuffle, [1, 2, 3], bad) and raises(TypeError, shuffle, [1], bad) and raises(TypeError, shuffle, [], bad), bad\nfor value in (-1, 3, 4, 100):\n    assert raises(ValueError, shuffle, [1, 2, 3], lambda n, v=value: v), value\nfor value in (1.0, \"0\", None, True, False):\n    assert raises(ValueError, shuffle, [1, 2, 3], lambda n, v=value: v), value",
+    "assert raises(ValueError, shuffle, [1, 2, 3], lambda n: n)",
+    "assert raises(ValueError, shuffle, [1, 2], lambda n: 2)",
+    "assert shuffle([1, 2], lambda n: 1) == [1, 2] and shuffle([1, 2], lambda n: 0) == [2, 1]"
+  ],
+  "hints": [
+    "Loop `i` from `len - 1` down to `1` and call `rand_below(i + 1)`.",
+    "Swap with `result[j]` where `j` is in `0 .. i`, not anywhere in the list.",
+    "Work on `list(items)` so the input is never touched."
+  ],
+  "solution": "def shuffle(items, rand_below):\n    if type(items) not in (list, tuple):\n        raise TypeError(\"items must be a list or a tuple\")\n    if not callable(rand_below):\n        raise TypeError(\"rand_below must be callable\")\n    result = list(items)\n    for i in range(len(result) - 1, 0, -1):\n        j = rand_below(i + 1)\n        if type(j) is not int or not 0 <= j <= i:\n            raise ValueError(\"rand_below(\" + str(i + 1) + \") gave \" + repr(j))\n        result[i], result[j] = result[j], result[i]\n    return result\n",
+  "explanation": "Fisher-Yates walks from the end and swaps each position with a random position **at or before it**. That choice, `0 <= j <= i`, is the whole point: each of the `n!` orders then comes out of exactly one sequence of choices, so all orders are equally likely when `rand_below` is uniform. The test above proves that for 4 items by feeding every possible sequence of choices and counting 24 different results.\n\nThe common wrong shuffle swaps each position with a random position **anywhere** in the list. That has `n**n` equally likely paths, which cannot divide evenly into `n!` orders, so some orders are more likely than others. Passing the random source in is what makes any of this testable: a real `random.Random(7).randrange` goes in production, a scripted function in a test."
+}

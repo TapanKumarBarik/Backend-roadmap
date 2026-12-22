@@ -1,0 +1,73 @@
+{
+  "title": "LINQ in Python: A Lazy Query Chain",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/40-csharp-basics-step-by-step/02-collections-linq-and-generics/README.md",
+  "description": "The Python version of LINQ deferred execution: build Where, Select, OrderBy and Take steps that run only when you ask for the result.",
+  "related": [
+    {
+      "slug": "middleware-pipeline",
+      "why": "Another chain of small steps."
+    },
+    {
+      "slug": "csharp40-group-summary",
+      "why": "The group-and-sum side of LINQ."
+    }
+  ],
+  "statement": "This is the **Python version** of the C# idea that a LINQ query such as `source.Where(...).Select(...).Take(2)` is only a *description*: nothing runs until you call `ToList()`, `Count()` or `First()`.\n\nWrite `Query(source)`, where `source` is any iterable (`TypeError` otherwise). Each step returns a **new** `Query` and runs nothing:\n\n- `where(pred)`: keep the items for which `pred(item)` is true.\n- `select(fn)`: replace each item with `fn(item)`.\n- `take(n)`: at most the first `n` items (`n` an `int` of at least `0`, not `bool`; `TypeError` / `ValueError`). It must not ask the source for an item after the last one it needs.\n- `order_by(key=None, descending=False)`: sort by `key(item)` (or by the item itself when `key` is `None`). The sort is **stable**: equal items keep their original order, also when `descending` is true.\n\n`pred`, `fn` and a given `key` must be callable (`TypeError`, raised when the step is **built**).\n\nTerminal operations run the whole chain, from the source again each time:\n\n- `to_list()` returns a list; `count()` returns how many items there are.\n- `first(default=...)` returns the first item; on an empty result it returns `default` when one was given and raises `ValueError` when not.\n\nThe chain works item by item: with `where` then `select`, each item goes through both steps before the next item is read. `order_by` is the exception: it has to read everything first. The source is not iterated, and no function is called, until a terminal operation runs.\n\n**Example**\n\n```python\nq = Query([5, 2, 8, 3]).where(lambda x: x > 2).select(lambda x: x * 10)\nq.to_list()    # [50, 80, 30]\n```",
+  "starter": "class Query:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nq = Query([5, 2, 8, 3]).where(lambda x: x > 2).select(lambda x: x * 10)",
+    "assert q.to_list() == [50, 80, 30] and q.count() == 3 and q.first() == 50",
+    "assert q.to_list() == [50, 80, 30]",
+    "assert Query([]).to_list() == [] and Query([]).count() == 0 and Query([3, 1, 2]).to_list() == [3, 1, 2]",
+    "assert Query(range(5)).select(lambda x: x * x).to_list() == [0, 1, 4, 9, 16] and Query(\"abc\").to_list() == [\"a\", \"b\", \"c\"] and Query({\"k\": 1}).to_list() == [\"k\"]",
+    "assert Query((1, 2, 3)).where(lambda x: x != 2).to_list() == [1, 3]",
+    "base = Query([1, 2, 3, 4, 5, 6])\nevens = base.where(lambda x: x % 2 == 0)",
+    "assert base.to_list() == [1, 2, 3, 4, 5, 6] and evens.to_list() == [2, 4, 6] and evens is not base",
+    "assert evens.select(lambda x: -x).to_list() == [-2, -4, -6] and evens.to_list() == [2, 4, 6]",
+    "log = []\ndef pred(x):\n    log.append((\"w\", x))\n    return x % 2 == 0\ndef fn(x):\n    log.append((\"s\", x))\n    return x * 10\nchain = Query([1, 2, 3, 4]).where(pred).select(fn)",
+    "assert log == []",
+    "assert chain.to_list() == [20, 40]",
+    "assert log == [(\"w\", 1), (\"w\", 2), (\"s\", 2), (\"w\", 3), (\"w\", 4), (\"s\", 4)]",
+    "class Source:\n    def __init__(self, items):\n        self.items = items\n        self.iterations = 0\n        self.pulled = 0\n    def __iter__(self):\n        self.iterations += 1\n        for item in self.items:\n            self.pulled += 1\n            yield item\nsrc = Source([1, 2, 3, 4, 5])\nlazy = Query(src).where(lambda x: x > 1).select(lambda x: x + 1).take(2).order_by(lambda x: -x)",
+    "assert src.iterations == 0 and src.pulled == 0",
+    "assert lazy.to_list() == [4, 3] and src.iterations == 1 and src.pulled == 3",
+    "src2 = Source([1, 2, 3, 4, 5])",
+    "assert Query(src2).take(2).to_list() == [1, 2] and src2.pulled == 2",
+    "src3 = Source([1, 2, 3])",
+    "assert Query(src3).take(0).to_list() == [] and src3.pulled == 0",
+    "src4 = Source([1, 2, 3])",
+    "assert Query(src4).take(10).to_list() == [1, 2, 3]",
+    "src5 = Source([7, 8, 9])",
+    "assert Query(src5).first() == 7 and src5.pulled == 1",
+    "src6 = Source([1, 2, 3])\nqq = Query(src6)",
+    "assert qq.count() == 3 and qq.to_list() == [1, 2, 3] and src6.iterations == 2",
+    "items = [1, 2]\ndeferred = Query(items).select(lambda x: x * 2)\nitems.append(3)",
+    "assert deferred.to_list() == [2, 4, 6]",
+    "gen = Query(x for x in [1, 2, 3])",
+    "assert gen.to_list() == [1, 2, 3] and gen.to_list() == []",
+    "assert Query([3, 1, 2]).order_by().to_list() == [1, 2, 3] and Query([3, 1, 2]).order_by(descending=True).to_list() == [3, 2, 1]",
+    "words = [\"pear\", \"fig\", \"apple\", \"kiwi\", \"plum\", \"date\"]",
+    "assert Query(words).order_by(len).to_list() == [\"fig\", \"pear\", \"kiwi\", \"plum\", \"date\", \"apple\"]",
+    "assert Query(words).order_by(len, descending=True).to_list() == [\"apple\", \"pear\", \"kiwi\", \"plum\", \"date\", \"fig\"]",
+    "assert Query(words).order_by(key=lambda w: w[0]).to_list() == [\"apple\", \"date\", \"fig\", \"kiwi\", \"pear\", \"plum\"]",
+    "assert Query(words).order_by(len).take(2).to_list() == [\"fig\", \"pear\"]",
+    "assert Query(words).take(2).order_by(len).to_list() == [\"fig\", \"pear\"]",
+    "assert Query(words).take(3).order_by(len, descending=True).to_list() == [\"apple\", \"pear\", \"fig\"]",
+    "assert Query(words).where(lambda w: len(w) == 4).order_by(descending=True).first() == \"plum\"",
+    "data = [3, 1, 2]\nQuery(data).order_by().to_list()",
+    "assert data == [3, 1, 2]",
+    "assert Query([]).first(default=0) == 0 and Query([1]).where(lambda x: x > 5).first(None) is None and Query([2]).first(default=9) == 2",
+    "assert raises(ValueError, Query([]).first) and raises(ValueError, Query([1]).where(lambda x: False).first)",
+    "for bad in (5, None, 3.5, object()):\n    assert raises(TypeError, Query, bad), bad\nfor method in (\"where\", \"select\"):\n    for bad in (None, 5, \"f\"):\n        assert raises(TypeError, getattr(Query([1]), method), bad), (method, bad)\nfor bad in (5, \"k\"):\n    assert raises(TypeError, Query([1]).order_by, bad), bad\nfor bad in (\"2\", 1.5, None, True):\n    assert raises(TypeError, Query([1]).take, bad), bad",
+    "assert raises(ValueError, Query([1]).take, -1)"
+  ],
+  "hints": [
+    "Store in each query a function that returns a fresh iterator, and wrap the previous one in a generator expression.",
+    "Use `itertools.islice` for `take` so no extra item is pulled.",
+    "Return a *new* query from every step and leave the old one unchanged."
+  ],
+  "solution": "from collections.abc import Iterable\nfrom itertools import islice\n\n_MISSING = object()\n\n\nclass Query:\n    def __init__(self, source):\n        if not isinstance(source, Iterable):\n            raise TypeError(\"source must be iterable\")\n        self._make = lambda: iter(source)\n\n    @classmethod\n    def _chain(cls, make):\n        query = cls([])\n        query._make = make\n        return query\n\n    def where(self, pred):\n        if not callable(pred):\n            raise TypeError(\"pred must be callable\")\n        make = self._make\n        return Query._chain(lambda: (x for x in make() if pred(x)))\n\n    def select(self, fn):\n        if not callable(fn):\n            raise TypeError(\"fn must be callable\")\n        make = self._make\n        return Query._chain(lambda: (fn(x) for x in make()))\n\n    def take(self, n):\n        if type(n) is not int:\n            raise TypeError(\"n must be an int\")\n        if n < 0:\n            raise ValueError(\"n must not be negative\")\n        make = self._make\n        return Query._chain(lambda: islice(make(), n))\n\n    def order_by(self, key=None, descending=False):\n        if key is not None and not callable(key):\n            raise TypeError(\"key must be callable\")\n        make = self._make\n        return Query._chain(lambda: iter(sorted(make(), key=key, reverse=descending)))\n\n    def to_list(self):\n        return list(self._make())\n\n    def count(self):\n        return sum(1 for _ in self._make())\n\n    def first(self, default=_MISSING):\n        for item in self._make():\n            return item\n        if default is _MISSING:\n            raise ValueError(\"the query is empty\")\n        return default\n",
+  "explanation": "Every step stores a **recipe** (a function that makes a fresh iterator) instead of a result. `where` wraps the previous recipe in a generator, so items flow one at a time through the whole chain, and `take` uses `islice`, which stops after its last item without asking the source for one more. That is why the log in the test alternates between `w` and `s`, and why a source that is expensive to read is read only as far as `first()` needs.\n\nThe two traps in the lecture are both visible. A query is **not** a list: it re-runs from the source every time, so data added after the query was built appears in its next result, and a generator source, which can only be read once, gives an empty second answer. `order_by` is the one step that must read everything before it can answer, and `reverse=True` in Python's `sorted` still keeps equal items in their original order, which matches `OrderByDescending` in C#."
+}

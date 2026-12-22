@@ -1,0 +1,65 @@
+{
+  "title": "Transactional KV: Count Values in O(1) Across Transactions",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/38-transactional-kv-and-order-state-machine/01-transactional-kv-store/README.md",
+  "description": "Add count(value) to a transactional store so it stays correct through nested begin, commit and rollback without scanning the keys.",
+  "related": [
+    {
+      "slug": "kv38-nested-layers",
+      "why": "The store this problem extends."
+    },
+    {
+      "slug": "lld-kv-transactions",
+      "why": "The same store with a command-style interface."
+    }
+  ],
+  "statement": "Write `CountingKV`: a string-to-string store with `set`, `get`, `delete`, `begin`, `commit`, `rollback` and one more method:\n\n- `count(value)` returns how many keys **currently** hold `value` (`0` if none). It must not scan all keys.\n\nRules:\n\n- `get` returns `None` for a missing key. `delete(key)` returns `True` if the key existed, else `False`.\n- `set` on a key that already holds a value moves the key from the old value's count to the new one's; setting the same value again changes nothing.\n- A `rollback` restores every count to what it was at the matching `begin`; a `commit` keeps the counts as they are.\n- Transactions nest. `rollback` or `commit` with no open transaction raises `RuntimeError`.\n- Keys and values are `str` (`TypeError` otherwise); `count` also needs a `str`.\n\n**Example**\n\n```python\nkv = CountingKV()\nkv.set(\"a\", \"x\")\nkv.set(\"b\", \"x\")\nkv.begin()\nkv.set(\"a\", \"y\")\nkv.count(\"x\"), kv.count(\"y\")   # (1, 1)\nkv.rollback()\nkv.count(\"x\")                  # 2\n```",
+  "starter": "class CountingKV:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nkv = CountingKV()",
+    "assert kv.count(\"x\") == 0 and kv.get(\"a\") is None",
+    "kv.set(\"a\", \"x\")\nkv.set(\"b\", \"x\")\nkv.set(\"c\", \"y\")",
+    "assert kv.count(\"x\") == 2 and kv.count(\"y\") == 1 and kv.count(\"z\") == 0",
+    "kv.set(\"a\", \"x\")",
+    "assert kv.count(\"x\") == 2",
+    "kv.set(\"a\", \"y\")",
+    "assert kv.count(\"x\") == 1 and kv.count(\"y\") == 2 and kv.get(\"a\") == \"y\"",
+    "assert kv.delete(\"b\") is True and kv.count(\"x\") == 0 and kv.delete(\"b\") is False and kv.count(\"x\") == 0",
+    "kv.set(\"b\", \"x\")\nkv.begin()\nkv.set(\"a\", \"x\")\nkv.delete(\"c\")",
+    "assert kv.count(\"x\") == 2 and kv.count(\"y\") == 0",
+    "kv.begin()\nkv.set(\"d\", \"x\")\nkv.set(\"b\", \"z\")",
+    "assert kv.count(\"x\") == 2 and kv.count(\"z\") == 1",
+    "assert kv.delete(\"d\") is True and kv.count(\"x\") == 1",
+    "kv.set(\"d\", \"x\")\nkv.rollback()",
+    "assert kv.count(\"x\") == 2 and kv.count(\"z\") == 0 and kv.get(\"d\") is None and kv.get(\"b\") == \"x\"",
+    "kv.begin()\nkv.set(\"e\", \"z\")\nkv.delete(\"a\")\nkv.commit()",
+    "assert kv.count(\"z\") == 1 and kv.count(\"x\") == 1 and kv.get(\"a\") is None",
+    "kv.rollback()",
+    "assert kv.count(\"z\") == 0 and kv.count(\"x\") == 1 and kv.count(\"y\") == 2 and kv.get(\"a\") == \"y\" and kv.get(\"c\") == \"y\"",
+    "kv.begin()\nkv.set(\"a\", \"w\")\nkv.begin()\nkv.set(\"a\", \"v\")\nkv.commit()",
+    "assert kv.count(\"w\") == 0 and kv.count(\"v\") == 1",
+    "kv.rollback()",
+    "assert kv.count(\"v\") == 0 and kv.count(\"w\") == 0 and kv.count(\"y\") == 2 and kv.get(\"a\") == \"y\"",
+    "kv.begin()\nkv.set(\"a\", \"n\")\nkv.commit()",
+    "assert kv.count(\"n\") == 1 and kv.count(\"y\") == 1",
+    "kv.begin()\nkv.delete(\"a\")\nkv.set(\"a\", \"n\")\nkv.rollback()",
+    "assert kv.count(\"n\") == 1",
+    "fresh = CountingKV()",
+    "assert raises(RuntimeError, fresh.rollback) and raises(RuntimeError, fresh.commit)",
+    "fresh.begin()\nfresh.set(\"k\", \"v\")\nfresh.commit()",
+    "assert raises(RuntimeError, fresh.commit) and fresh.count(\"v\") == 1",
+    "nest = CountingKV()\nnest.begin()\nnest.set(\"k\", \"one\")\nnest.begin()\nnest.set(\"k\", \"two\")",
+    "assert nest.get(\"k\") == \"two\" and nest.count(\"one\") == 0 and nest.count(\"two\") == 1",
+    "nest.rollback()",
+    "assert nest.get(\"k\") == \"one\" and nest.count(\"one\") == 1 and nest.count(\"two\") == 0",
+    "for bad in (5, None):\n    assert raises(TypeError, fresh.set, bad, \"v\") and raises(TypeError, fresh.set, \"k\", bad) and raises(TypeError, fresh.count, bad)\n    assert raises(TypeError, fresh.get, bad) and raises(TypeError, fresh.delete, bad)"
+  ],
+  "hints": [
+    "Keep one running `counts` dict that always describes what `get` would show right now.",
+    "Each layer needs a second dict: how much every count moved while that layer was open.",
+    "Rollback subtracts the layer's changes; commit hands them to the layer below."
+  ],
+  "solution": "_GONE = object()\n\n\nclass CountingKV:\n    def __init__(self):\n        self._base = {}\n        self._layers = []\n        self._counts = {}\n\n    def _check(self, *items):\n        for item in items:\n            if type(item) is not str:\n                raise TypeError(\"keys and values must be strings\")\n\n    def _find(self, key):\n        for writes, _delta in reversed(self._layers):\n            if key in writes:\n                return writes[key]\n        return self._base.get(key, _GONE)\n\n    def _bump(self, value, step):\n        self._counts[value] = self._counts.get(value, 0) + step\n        if self._layers:\n            delta = self._layers[-1][1]\n            delta[value] = delta.get(value, 0) + step\n\n    def count(self, value):\n        self._check(value)\n        return self._counts.get(value, 0)\n\n    def get(self, key):\n        self._check(key)\n        value = self._find(key)\n        return None if value is _GONE else value\n\n    def set(self, key, value):\n        self._check(key, value)\n        old = self._find(key)\n        if old is not _GONE:\n            self._bump(old, -1)\n        self._bump(value, 1)\n        (self._layers[-1][0] if self._layers else self._base)[key] = value\n\n    def delete(self, key):\n        self._check(key)\n        old = self._find(key)\n        if old is _GONE:\n            return False\n        self._bump(old, -1)\n        if self._layers:\n            self._layers[-1][0][key] = _GONE\n        else:\n            del self._base[key]\n        return True\n\n    def begin(self):\n        self._layers.append(({}, {}))\n\n    def rollback(self):\n        if not self._layers:\n            raise RuntimeError(\"no transaction\")\n        _writes, delta = self._layers.pop()\n        for value, change in delta.items():\n            self._counts[value] -= change\n\n    def commit(self):\n        if not self._layers:\n            raise RuntimeError(\"no transaction\")\n        writes, delta = self._layers.pop()\n        if self._layers:\n            parent_writes, parent_delta = self._layers[-1]\n            parent_writes.update(writes)\n            for value, change in delta.items():\n                parent_delta[value] = parent_delta.get(value, 0) + change\n            return\n        for key, value in writes.items():\n            if value is _GONE:\n                self._base.pop(key, None)\n            else:\n                self._base[key] = value\n",
+  "explanation": "The expensive way to answer `count(v)` is to scan every key. The cheap way is to keep the answer **up to date** in a running dict: every `set` and `delete` moves one key out of its old value's count and into the new one's.\n\nThe hard part is transactions. A rollback must put the counts back, so each layer records its own **delta** (how much each count changed while that layer was open). Rollback subtracts the layer's delta; commit adds it to the layer below, because the counts are already right and the lower layer must be able to undo them too. The same tombstone rule as in the plain store applies to the values."
+}

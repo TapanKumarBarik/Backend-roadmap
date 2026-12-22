@@ -1,0 +1,59 @@
+{
+  "title": "C# Nullable in Python: ?. and ?? and a Required-Value Guard",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/40-csharp-basics-step-by-step/01-syntax-types-and-records/README.md",
+  "description": "The Python version of null-conditional access, the null-coalescing operator and a required-value check, for data that arrives with missing parts.",
+  "related": [
+    {
+      "slug": "email-value-object",
+      "why": "Another small type that refuses bad input."
+    },
+    {
+      "slug": "lld-money-value-object",
+      "why": "Another value type with strict rules."
+    }
+  ],
+  "statement": "This is the **Python version** of three C# tools for data that may be missing: the null-conditional access `customer?.Address?.City`, the null-coalescing operator `a ?? b`, and a guard that fails loudly when a required value is `null`.\n\nWrite three functions:\n\n- `safe_get(data, path)`: `data` is any value (usually nested dicts and lists); `path` is a string of names joined by `.`, such as `\"customer.address.city\"`. Follow the path: for a `dict` step use the key; for a `list` step the name must be a non-negative integer index. If **any** step is missing, out of range, hits `None`, or hits a value that is not a dict or list, the whole result is `None` (this is `?.`, it never raises for missing data). A value that is present is returned as it is, even `0`, `\"\"`, `False` or `[]`. `path` must be a non-empty `str` made of non-empty names (`TypeError` for a non-string, `ValueError` otherwise).\n- `coalesce(*values)`: the first value that is not `None` (this is `??`). `0`, `\"\"` and `False` are real values and win. With no value, or only `None` values, return `None`.\n- `require(value, name)`: return `value` if it is not `None`, otherwise raise `ValueError(\"<name> is required\")`. `name` must be a non-empty `str` (`TypeError` for a non-string, `ValueError` for an empty one), checked **before** the value.\n\n**Example**\n\n```python\norder = {\"customer\": {\"address\": {\"city\": \"Pune\"}, \"tags\": [\"vip\"]}}\nsafe_get(order, \"customer.address.city\")   # 'Pune'\nsafe_get(order, \"customer.tags.0\")         # 'vip'\nsafe_get(order, \"customer.phone.number\")   # None\ncoalesce(None, 0, 5)                       # 0\n```",
+  "starter": "def safe_get(data, path):\n    ...\n\n\ndef coalesce(*values):\n    ...\n\n\ndef require(value, name):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\norder = {\"customer\": {\"address\": {\"city\": \"Pune\", \"zip\": None, \"floor\": 0}, \"tags\": [\"vip\", \"new\"], \"name\": \"\", \"active\": False, \"notes\": []}, \"total\": 5}",
+    "assert safe_get(order, \"customer.address.city\") == \"Pune\"",
+    "assert safe_get(order, \"total\") == 5",
+    "assert safe_get(order, \"customer.tags.0\") == \"vip\" and safe_get(order, \"customer.tags.1\") == \"new\"",
+    "assert safe_get(order, \"customer.tags.2\") is None and safe_get(order, \"customer.tags.-1\") is None and safe_get(order, \"customer.tags.x\") is None",
+    "assert safe_get(order, \"customer.phone.number\") is None and safe_get(order, \"missing\") is None and safe_get(order, \"customer.address.zip.code\") is None",
+    "assert safe_get(order, \"customer.address.zip\") is None",
+    "assert safe_get(order, \"customer.address.floor\") == 0 and safe_get(order, \"customer.name\") == \"\" and safe_get(order, \"customer.active\") is False and safe_get(order, \"customer.notes\") == []",
+    "assert safe_get(order, \"customer.address.city.length\") is None and safe_get(order, \"total.value\") is None",
+    "assert safe_get(None, \"a\") is None and safe_get(5, \"a\") is None and safe_get(\"text\", \"a\") is None and safe_get({}, \"a.b\") is None",
+    "assert safe_get([1, 2, 3, 4, 5], \"\\u0663\") is None and safe_get((\"a\", \"b\"), \"0\") is None and safe_get({\"s\": \"abc\"}, \"s.0\") is None",
+    "assert safe_get([10, 20], \"1\") == 20 and safe_get([10, 20], \"2\") is None and safe_get([[1, 2], [3]], \"1.0\") == 3",
+    "assert safe_get({\"a\": {\"1\": \"str-key\"}}, \"a.1\") == \"str-key\"",
+    "assert safe_get({\"a\": None}, \"a\") is None and safe_get({\"a\": {\"b\": None}}, \"a.b\") is None",
+    "assert safe_get({\"a\": 1}, \"a.b.c.d\") is None",
+    "assert safe_get({\"\": 1}, \"x\") is None",
+    "assert safe_get(order, \"customer\") is order[\"customer\"]",
+    "for bad in (5, None, [\"a\"], b\"a\"):\n    assert raises(TypeError, safe_get, order, bad), bad\nfor bad in (\"\", \".\", \"a.\", \".a\", \"a..b\", \"customer..address\"):\n    assert raises(ValueError, safe_get, order, bad), bad",
+    "assert coalesce() is None and coalesce(None) is None and coalesce(None, None) is None",
+    "assert coalesce(1) == 1 and coalesce(None, 2) == 2 and coalesce(3, 4) == 3",
+    "assert coalesce(None, 0, 5) == 0 and coalesce(None, \"\", \"x\") == \"\" and coalesce(None, False, True) is False and coalesce(None, [], [1]) == []",
+    "assert coalesce(None, None, \"last\") == \"last\"",
+    "marker = object()",
+    "assert coalesce(None, marker) is marker",
+    "assert require(5, \"age\") == 5 and require(0, \"age\") == 0 and require(\"\", \"name\") == \"\" and require(False, \"flag\") is False",
+    "obj = object()",
+    "assert require(obj, \"thing\") is obj",
+    "try:\n    require(None, \"email\")\n    raise AssertionError(\"no error\")\nexcept ValueError as error:\n    assert str(error) == \"email is required\", str(error)",
+    "assert raises(ValueError, require, None, \"x\")",
+    "assert raises(ValueError, require, 5, \"\") and raises(ValueError, require, None, \"\")",
+    "for bad in (5, None, [\"a\"]):\n    assert raises(TypeError, require, 5, bad) and raises(TypeError, require, None, bad), bad"
+  ],
+  "hints": [
+    "Use `is None` and `is not None`, never truthiness, to decide that a value is missing.",
+    "A list step needs `name.isdigit()` and an index below `len(current)`.",
+    "Validate `name` before looking at `value` in `require`."
+  ],
+  "solution": "def safe_get(data, path):\n    if type(path) is not str:\n        raise TypeError(\"path must be a string\")\n    names = path.split(\".\")\n    if any(not name for name in names):\n        raise ValueError(\"path must be names joined by single dots\")\n    current = data\n    for name in names:\n        if type(current) is dict:\n            if name not in current:\n                return None\n            current = current[name]\n        elif type(current) is list:\n            if not name.isdigit() or not name.isascii() or int(name) >= len(current):\n                return None\n            current = current[int(name)]\n        else:\n            return None\n        if current is None:\n            return None\n    return current\n\n\ndef coalesce(*values):\n    for value in values:\n        if value is not None:\n            return value\n    return None\n\n\ndef require(value, name):\n    if type(name) is not str:\n        raise TypeError(\"name must be a string\")\n    if not name:\n        raise ValueError(\"name must not be empty\")\n    if value is None:\n        raise ValueError(name + \" is required\")\n    return value\n",
+  "explanation": "The C# compiler tracks which references may be `null` and warns about a dereference that could fail. Python has no such pass, so the same discipline is written as small functions. `safe_get` is `?.`: one step that can fail, repeated along a path, and the answer is `None` the moment anything is missing. The important line is that a **present falsy value** is returned as it is: `0`, `\"\"`, `False` and `[]` are data, and a version that tests `if not current` would turn them into \"missing\".\n\n`coalesce` has the same shape, which is the second half of the bug: `value or default` replaces `0` and `\"\"` too, while `??` only replaces `null`. `require` is the guard for the boundary of your program: validate the name first, then fail with a message that says which input was missing, so a webhook with a missing field fails on the line that read it and not three calls later."
+}

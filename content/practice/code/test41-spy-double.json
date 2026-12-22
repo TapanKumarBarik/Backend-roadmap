@@ -1,0 +1,64 @@
+{
+  "title": "Testability: Write a Spy Test Double",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/41-unit-testing-and-domain-events-in-lld/01-unit-testing-fakes-mocks/README.md",
+  "description": "Build a small test double that records every call, plays scripted answers and failures, and can check what it was called with.",
+  "related": [
+    {
+      "slug": "csharp40-fake-gateway",
+      "why": "A fake gateway built for one service."
+    },
+    {
+      "slug": "test41-fake-clock-ttl",
+      "why": "A different test double, for time."
+    }
+  ],
+  "statement": "A test double lets a test see what the code under test did. Write `Spy`, a callable object that works as a stand-in for any function.\n\n`Spy(returns=(), raises=None)`:\n\n- `returns` is a list or tuple of values. The first call returns the first value, the second call the second, and so on. When the values run out (or none were given) a call returns `None`.\n- `raises` is `None` or a dict from a **call number** (starting at `1`) to an exception instance. If the call number is in the dict, that call raises that exception **instead of** returning a value; the call is still recorded, and the value for that number in `returns` is still used up (the answers are by position).\n- A wrong type for `returns` or `raises` raises `TypeError`; a key that is not an `int` of at least `1`, or a value that is not an exception instance, raises `ValueError`.\n\nMethods and attributes:\n\n- `spy(*args, **kwargs)` records and answers as above.\n- `calls` is a **new list** of `(args, kwargs)` pairs, `args` a tuple and `kwargs` a dict, one per call.\n- `call_count` is the number of calls.\n- `assert_called_with(*args, **kwargs)` checks the **last** call and raises `AssertionError` if there was no call or if the arguments differ.\n- `assert_called_once()` raises `AssertionError` unless the spy was called exactly once.\n\n**Example**\n\n```python\nspy = Spy(returns=[10, 20], raises={2: ValueError(\"boom\")})\nspy(\"a\")           # 10\nspy(\"b\")           # raises ValueError (and the 20 is used up)\nspy(\"c\")           # None\nspy.call_count     # 3\n```",
+  "starter": "class Spy:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ns = Spy()",
+    "assert s.call_count == 0 and s.calls == []",
+    "assert s() is None and s(1, 2) is None and s(x=3) is None",
+    "assert s.call_count == 3 and s.calls == [((), {}), ((1, 2), {}), ((), {\"x\": 3})]",
+    "t = Spy(returns=[10, 20])",
+    "assert t(\"a\") == 10 and t(\"b\") == 20 and t(\"c\") is None and t(\"d\") is None and t.call_count == 4",
+    "u = Spy(returns=(1,))",
+    "assert u() == 1 and u() is None",
+    "boom = ValueError(\"boom\")\nv = Spy(returns=[10, 20, 30], raises={2: boom})",
+    "assert v(\"a\") == 10",
+    "try:\n    v(\"b\")\n    raise AssertionError(\"did not raise\")\nexcept ValueError as error:\n    assert error is boom",
+    "assert v(\"c\") == 30 and v(\"d\") is None and v.call_count == 4",
+    "assert v.calls == [((\"a\",), {}), ((\"b\",), {}), ((\"c\",), {}), ((\"d\",), {})]",
+    "w = Spy(raises={1: RuntimeError(\"first\"), 3: KeyError(\"third\")})",
+    "assert raises(RuntimeError, w) and w() is None and raises(KeyError, w) and w() is None and w.call_count == 4",
+    "x = Spy(returns=[1, 2], raises={1: OSError(\"down\")})",
+    "assert raises(OSError, x) and x() == 2 and x() is None",
+    "given = [5, 6]\nplan = {2: KeyError(\"k\")}\nplanned = Spy(returns=given, raises=plan)\ngiven[0] = 99\ngiven.append(77)\nplan[1] = ValueError(\"late\")\nplan.pop(2)",
+    "assert planned() == 5 and raises(KeyError, planned) and planned() is None",
+    "s2 = Spy()\ns2(\"k\", n=1)\nsnap = s2.calls\nsnap.append(\"junk\")",
+    "assert s2.calls == [((\"k\",), {\"n\": 1})] and s2.call_count == 1",
+    "args_spy = Spy()\nargs_spy([1, 2], key=\"v\")",
+    "assert args_spy.calls[0][0] == ([1, 2],) and args_spy.calls[0][1] == {\"key\": \"v\"} and type(args_spy.calls[0][0]) is tuple and type(args_spy.calls[0][1]) is dict",
+    "args_spy.calls[0][1][\"key\"] = \"changed\"",
+    "assert args_spy.calls[0][1] == {\"key\": \"v\"}",
+    "y = Spy()",
+    "assert raises(AssertionError, y.assert_called_with, 1) and raises(AssertionError, y.assert_called_once)",
+    "y(\"a\", 1, k=2)\ny.assert_called_with(\"a\", 1, k=2)\ny.assert_called_once()",
+    "assert raises(AssertionError, y.assert_called_with, \"a\", 1) and raises(AssertionError, lambda: y.assert_called_with(\"a\", 1, k=3)) and raises(AssertionError, lambda: y.assert_called_with(\"b\", 1, k=2)) and raises(AssertionError, y.assert_called_with)",
+    "y(\"z\")\ny.assert_called_with(\"z\")",
+    "assert raises(AssertionError, lambda: y.assert_called_with(\"a\", 1, k=2)) and raises(AssertionError, y.assert_called_once)",
+    "z = Spy()\nz()\nz.assert_called_with()\nz.assert_called_once()\nerrors = Spy(raises={1: ValueError(\"x\")})",
+    "assert raises(ValueError, errors, \"arg\")",
+    "errors.assert_called_with(\"arg\")\nerrors.assert_called_once()\na, b = Spy(returns=[1]), Spy(returns=[1])\na()",
+    "assert b.call_count == 0 and b() == 1",
+    "for bad in (\"ab\", 5, None, {\"a\": 1}, {1, 2}):\n    assert raises(TypeError, Spy, bad), bad\nfor bad in ([1], 5, \"x\", ValueError(\"x\")):\n    assert raises(TypeError, Spy, (), bad), bad\nfor bad_key in (0, -1, \"1\", 1.5, None, True):\n    assert raises(ValueError, Spy, (), {bad_key: ValueError(\"x\")}), bad_key\nfor bad_value in (ValueError, \"boom\", None, 5):\n    assert raises(ValueError, Spy, (), {1: bad_value}), bad_value"
+  ],
+  "hints": [
+    "Record the call first, then decide whether to raise or return.",
+    "Look up the return value by the call's position, and use `None` when you run past the list.",
+    "Return copies from `calls`, including a copy of each kwargs dict."
+  ],
+  "solution": "class Spy:\n    def __init__(self, returns=(), raises=None):\n        if type(returns) not in (list, tuple):\n            raise TypeError(\"returns must be a list or tuple\")\n        if raises is not None and type(raises) is not dict:\n            raise TypeError(\"raises must be a dict or None\")\n        for number, error in (raises or {}).items():\n            if type(number) is not int or number < 1:\n                raise ValueError(\"call numbers start at 1\")\n            if not isinstance(error, BaseException):\n                raise ValueError(\"raises needs exception instances\")\n        self._returns = list(returns)\n        self._raises = dict(raises or {})\n        self._calls = []\n\n    def __call__(self, *args, **kwargs):\n        self._calls.append((args, dict(kwargs)))\n        number = len(self._calls)\n        value = self._returns[number - 1] if number <= len(self._returns) else None\n        if number in self._raises:\n            raise self._raises[number]\n        return value\n\n    @property\n    def calls(self):\n        return [(args, dict(kwargs)) for args, kwargs in self._calls]\n\n    @property\n    def call_count(self):\n        return len(self._calls)\n\n    def assert_called_with(self, *args, **kwargs):\n        if not self._calls:\n            raise AssertionError(\"the spy was never called\")\n        if self._calls[-1] != (args, kwargs):\n            raise AssertionError(\"last call was \" + repr(self._calls[-1]) + \", not \" + repr((args, kwargs)))\n\n    def assert_called_once(self):\n        if len(self._calls) != 1:\n            raise AssertionError(\"expected one call, got \" + str(len(self._calls)))\n",
+  "explanation": "The table in the lecture lists four kinds of test double. A **stub** returns canned answers, a **mock** checks calls, and a **spy** records what happened so the test can look afterwards; this class is all three in one, which is why it is small enough to write yourself and why `unittest.mock.Mock` exists.\n\nThree details are easy to get wrong. The scripted answers go **by call number**, so a call that raises still uses up its slot in `returns`. The call is recorded **before** it raises, otherwise a test of \"the code retried after an error\" would see too few calls. And `calls` hands back copies of the keyword dicts: a double that lets the test edit its own record can hide the very bug it is meant to reveal."
+}

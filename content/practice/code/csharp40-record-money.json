@@ -1,0 +1,52 @@
+{
+  "title": "C# Record in Python: An Immutable Money Value Object",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/40-csharp-basics-step-by-step/01-syntax-types-and-records/README.md",
+  "description": "The Python version of a C# sealed record: a frozen value object with equality by value, a hash, a with-style copy and checked fields.",
+  "related": [
+    {
+      "slug": "lld-money-value-object",
+      "why": "Another Money value object with its own rules."
+    },
+    {
+      "slug": "equality-immutable-coordinate",
+      "why": "Equality and immutability on a small value."
+    }
+  ],
+  "statement": "This is the **Python version** of the C# idea `public sealed record Money(long Cents, string Currency)`: a small immutable value that is compared by what it holds, not by where it lives in memory.\n\nWrite `Money(cents, currency)`:\n\n- `cents` is an `int` (not `bool`); a negative amount is allowed (a refund). `currency` is a `str` of exactly three upper-case ASCII letters, such as `\"USD\"`. A wrong type raises `TypeError`; a bad currency raises `ValueError`.\n- `cents` and `currency` are readable. Setting or deleting any attribute raises `AttributeError`, so a `Money` can never change after it was made.\n- Two `Money` values with the same cents and currency are equal and have the same hash (so they work as dict keys and set members). Comparing with a non-`Money` gives `False`.\n- `with_cents(n)` is the C# `with` expression: it returns a **new** `Money` with the same currency and the new amount; the original is untouched.\n- `a + b` returns a new `Money`; the currencies must match (`ValueError` otherwise); adding something that is not a `Money` raises `TypeError`.\n- `str(m)` is the amount with two decimals, a space and the currency: `Money(1250, \"USD\")` gives `\"12.50 USD\"`, `Money(-5, \"USD\")` gives `\"-0.05 USD\"`.\n\n**Example**\n\n```python\na = Money(1250, \"USD\")\na.with_cents(99)                  # Money(99, \"USD\"), and a is still 1250\na == Money(1250, \"USD\")           # True (a class would compare memory addresses)\n```",
+  "starter": "class Money:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\na = Money(1250, \"USD\")",
+    "assert a.cents == 1250 and a.currency == \"USD\" and str(a) == \"12.50 USD\"",
+    "assert str(Money(-5, \"USD\")) == \"-0.05 USD\" and str(Money(0, \"EUR\")) == \"0.00 EUR\" and str(Money(7, \"EUR\")) == \"0.07 EUR\" and str(Money(-1250, \"USD\")) == \"-12.50 USD\"",
+    "assert str(Money(100000, \"INR\")) == \"1000.00 INR\" and str(Money(5, \"JPY\")) == \"0.05 JPY\"",
+    "assert a == Money(1250, \"USD\") and a != Money(1251, \"USD\") and a != Money(1250, \"EUR\")",
+    "assert (a == 1250) is False and (a == \"12.50 USD\") is False and (a == None) is False and (a != (1250, \"USD\")) is True",
+    "assert hash(a) == hash(Money(1250, \"USD\"))",
+    "assert len({Money(1, \"USD\"), Money(1, \"USD\"), Money(1, \"EUR\"), Money(2, \"USD\")}) == 3",
+    "assert {Money(5, \"USD\"): \"five\"}[Money(5, \"USD\")] == \"five\"",
+    "for name, value in ((\"cents\", 5), (\"currency\", \"EUR\"), (\"extra\", 1), (\"_x\", 1)):\n    assert raises(AttributeError, setattr, a, name, value), name",
+    "assert raises(AttributeError, delattr, a, \"cents\") and raises(AttributeError, setattr, a, \"_cents\", 1) and raises(AttributeError, setattr, a, \"_currency\", \"EUR\") and raises(AttributeError, delattr, a, \"_cents\")",
+    "assert a.cents == 1250 and a.currency == \"USD\"",
+    "b = a.with_cents(99)",
+    "assert b == Money(99, \"USD\") and a.cents == 1250 and b is not a and b.currency == \"USD\"",
+    "assert Money(5, \"EUR\").with_cents(-7) == Money(-7, \"EUR\")",
+    "assert raises(TypeError, a.with_cents, \"9\") and raises(TypeError, a.with_cents, 1.5) and raises(TypeError, a.with_cents, True) and raises(TypeError, a.with_cents, None)",
+    "total = Money(100, \"USD\") + Money(250, \"USD\")",
+    "assert total == Money(350, \"USD\") and type(total) is Money",
+    "assert Money(100, \"USD\") + Money(-100, \"USD\") == Money(0, \"USD\")",
+    "first = Money(1, \"USD\")\nsecond = Money(2, \"USD\")\n_ = first + second",
+    "assert first.cents == 1 and second.cents == 2",
+    "assert raises(ValueError, lambda: Money(1, \"USD\") + Money(1, \"EUR\"))",
+    "assert raises(TypeError, lambda: Money(1, \"USD\") + 5) and raises(TypeError, lambda: Money(1, \"USD\") + None) and raises(TypeError, lambda: Money(1, \"USD\") + \"1\")",
+    "for bad in (5.0, \"5\", None, True, [1]):\n    assert raises(TypeError, Money, bad, \"USD\"), bad\nfor bad in (5, None, b\"USD\", [\"USD\"]):\n    assert raises(TypeError, Money, 1, bad), bad\nfor bad in (\"usd\", \"US\", \"USDX\", \"\", \"U$D\", \"Usd\", \"US1\", \" US\", \"\\u00c9UR\"):\n    assert raises(ValueError, Money, 1, bad), bad"
+  ],
+  "hints": [
+    "Set the fields with `object.__setattr__` in the constructor and make `__setattr__` and `__delattr__` raise.",
+    "Build `__eq__` and `__hash__` from the same tuple.",
+    "Format with `divmod(abs(cents), 100)` and put the sign in front yourself."
+  ],
+  "solution": "class Money:\n    __slots__ = (\"_cents\", \"_currency\")\n\n    def __init__(self, cents, currency):\n        if type(cents) is not int or type(currency) is not str:\n            raise TypeError(\"cents must be an int and currency a string\")\n        if len(currency) != 3 or not all(\"A\" <= ch <= \"Z\" for ch in currency):\n            raise ValueError(\"currency must be three capital letters\")\n        object.__setattr__(self, \"_cents\", cents)\n        object.__setattr__(self, \"_currency\", currency)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"a Money cannot be changed\")\n\n    def __delattr__(self, name):\n        raise AttributeError(\"a Money cannot be changed\")\n\n    @property\n    def cents(self):\n        return self._cents\n\n    @property\n    def currency(self):\n        return self._currency\n\n    def __eq__(self, other):\n        if type(other) is not Money:\n            return NotImplemented\n        return (self._cents, self._currency) == (other._cents, other._currency)\n\n    def __hash__(self):\n        return hash((self._cents, self._currency))\n\n    def with_cents(self, cents):\n        return Money(cents, self._currency)\n\n    def __add__(self, other):\n        if type(other) is not Money:\n            return NotImplemented\n        if other._currency != self._currency:\n            raise ValueError(\"currencies differ\")\n        return Money(self._cents + other._cents, self._currency)\n\n    def __str__(self):\n        sign = \"-\" if self._cents < 0 else \"\"\n        whole, part = divmod(abs(self._cents), 100)\n        return sign + str(whole) + \".\" + str(part).zfill(2) + \" \" + self._currency\n",
+  "explanation": "In C#, a plain `class` compares by reference, so two `Money` objects holding the same amount are \"different\" and a `Dictionary<Money, int>` misses its keys. A `record` gives value equality, a matching hash and non-destructive copies (`with`) for free. Python has no keyword for that, so the same behaviour is written out by hand: `__eq__` and `__hash__` built from the **same fields**, no setters, and a `with_cents` that returns a new object.\n\nTwo details are worth saying aloud. `__eq__` returns `NotImplemented` for a different type, which lets Python answer `False` instead of raising. And the amount is stored as integer **cents**, never as a float, for the reason the lecture gives with `decimal`: `0.1 + 0.2` is not `0.3` in binary floating point. `divmod` on the absolute value keeps the sign of `-0.05` from being lost."
+}

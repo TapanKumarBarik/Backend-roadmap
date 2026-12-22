@@ -2,13 +2,99 @@
 
 # 40.1 · Syntax, Types, `record`s & Nullability
 
-> **Prerequisites:** the [Python Refresher](/learn/00-python-refresher/)  
-> **Reading time:** ~25 minutes
+<!-- hero: lld -->
+**Low-Level Design · Lecture 40.1 · 25 minutes** · Prerequisites: the [Python Refresher](/learn/00-python-refresher/).
 
-> [!TIP]
-> **Golden Rule:** Use **`sealed record`** for immutable domain Value Objects (just like Python `@dataclass(frozen=True)`), and enable **`<Nullable>enable</Nullable>`** so the C# compiler catches `NullReferenceException` risks at build time.
+> [!sixty]
+> 1. A C# `record` compares by **value**: two `Money(500, "USD")` are `==`, while two plain-class objects with the same fields are not.
+> 2. A `with` expression copies a record and changes some fields, so records stay immutable.
+> 3. `decimal` keeps `0.1m + 0.2m` exactly `0.3m`; `double` does not, so money uses `decimal` or integer cents.
+> 4. With nullable reference types on, `string?` may be `null` and `string` may not; the compiler warns before a dereference can fail.
+> 5. `?.` means "only if not null" and `??` means "otherwise this"; they are the C# counterparts of `T | None` checks.
 
----
+## Roadmap
+
+This lecture is for readers who know Python and need to read the C# in the rest of the LLD curriculum. It covers the four ideas that cause most first-week bugs: a `record` is compared by value, a copy is made with `with`, money belongs in `decimal`, and nullable reference types make the compiler check for `null`. **The judged problems run in Python**: each is the Python version of one of these ideas.
+
+After this lecture you will be able to:
+
+- write a `sealed record` and say how it differs from a plain class
+- copy a record with `with` without changing the original
+- choose `decimal` or integer cents for money, never `double`
+- read and write nullable types (`string?`) with the `?.` and `??` operators
+- map each idea to its Python counterpart (`dataclass(frozen=True)`, `Decimal`, `T | None`)
+
+> [!key] **`sealed record` for value objects, `decimal` for money, `<Nullable>enable</Nullable>` for null safety.** Each has a Python counterpart: a frozen dataclass, `Decimal`, and `T | None`.
+
+> [!tip] **Try it:** Run the C# puzzle below with `dotnet run file.cs`, then write the same checks in Python with a frozen dataclass and `Decimal`.
+
+## A puzzle: a record, a class and two kinds of number
+
+A `record` and a plain class hold the same two fields. Two of each are compared and put in a set, then `double` and `decimal` add `0.1 + 0.2`, a midpoint is rounded two ways, and a `null` string is measured. What does each line print?
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+public sealed record Money(long Cents, string Currency);
+
+public sealed class MoneyClass
+{
+    public long Cents { get; }
+    public string Currency { get; }
+    public MoneyClass(long cents, string currency) { Cents = cents; Currency = currency; }
+}
+
+public static class Program
+{
+    public static void Main()
+    {
+        var a = new Money(500, "USD");
+        var b = new Money(500, "USD");
+        Console.WriteLine(a == b);
+        Console.WriteLine(ReferenceEquals(a, b));
+        var c = a with { Cents = 999 };
+        Console.WriteLine(c);
+        Console.WriteLine(a);
+        Console.WriteLine(new HashSet<Money> { a, b }.Count);
+
+        var x = new MoneyClass(500, "USD");
+        var y = new MoneyClass(500, "USD");
+        Console.WriteLine(x == y);
+        Console.WriteLine(new HashSet<MoneyClass> { x, y }.Count);
+
+        Console.WriteLine(0.1 + 0.2 == 0.3);
+        Console.WriteLine(0.1m + 0.2m == 0.3m);
+        Console.WriteLine(Math.Round(2.5m));
+        Console.WriteLine(Math.Round(2.5m, MidpointRounding.AwayFromZero));
+
+        string? email = null;
+        Console.WriteLine(email?.Length ?? -1);
+    }
+}
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+True
+False
+Money { Cents = 999, Currency = USD }
+Money { Cents = 500, Currency = USD }
+1
+False
+2
+False
+True
+2
+3
+-1
+```
+
+The two records are `==` (`True`) even though they are two objects (`ReferenceEquals` is `False`), so a `HashSet` keeps one of them (`1`). `a with { Cents = 999 }` makes a **new** record `c` and leaves `a` as it was. The two plain-class objects are not `==` and a set keeps both (`False`, `2`). `double` gives `False` for `0.1 + 0.2 == 0.3` and `decimal` gives `True`. `Math.Round(2.5m)` rounds a midpoint to the nearest **even** number (`2`), and `MidpointRounding.AwayFromZero` gives `3`. A `null` string measured with `?.` gives `null`, and `?? -1` turns that into `-1`. (Run with .NET 10 using `dotnet run file.cs`.)
+
+</details>
 
 ## Why Naive C# Code Breaks in Production
 
@@ -245,6 +331,62 @@ public static class ReceiptFormatter
    Without `TreatWarningsAsErrors`, `CS8602` (possible null dereference) is only a compiler warning that developers ignore in CI. Promoting NRT warnings to build errors turns null-safety into a hard compile-time contract across every service boundary.
    </details>
 
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. These three are written for this lecture; every one has tests that catch the usual wrong answers. The lecture code is C#, but the judged problems run in Python: each statement says it is the Python version of the idea.
+
+- **[C# Record in Python: An Immutable Money Value Object](/practice/code/csharp40-record-money/):** the Python version of a sealed record: frozen, equal by value, with a `with`-style copy.
+- **[C# Nullable in Python: ?. and ?? and a Required-Value Guard](/practice/code/csharp40-null-safe-access/):** the Python version of null-conditional access, null-coalescing and a required check.
+- **[C# decimal in Python: Exact Prices and Midpoint Rounding](/practice/code/csharp40-decimal-money/):** the Python version of decimal arithmetic and the two midpoint rounding rules.
+
+More practice on the same ideas:
+
+- **[Money as a Value Object](/practice/code/lld-money-value-object/):** a Money class with its own rules.
+- **[Equality: An Immutable Coordinate](/practice/code/equality-immutable-coordinate/):** equality and immutability on a small value.
+- **[Email Value Object](/practice/code/email-value-object/):** a value object that is valid from the moment it exists.
+
+For more practice, take the full quiz set [OOP interview: value vs reference equality and immutability](/practice/quiz/lld-oop-equality-immutability/) (16 questions).
+
+## What you'd say in two minutes
+
+> "A record is a class with value equality, a matching hash and a copy-with-changes expression, so I use a sealed record for value objects like Money. A plain class compares by reference, which breaks dictionary keys and idempotency checks. For money I use decimal or integer cents, never double, and I know Math.Round rounds a midpoint to even by default. I turn on nullable reference types so a possible null dereference is a compiler warning, and I use ?. and ?? for the null cases. In Python the same ideas are a frozen dataclass, Decimal and T | None."
+
+## One-page cheat sheet
+
+```text
+record            value equality, hash, with, ToString; reference type
+readonly record struct   same, but a value type (tiny values only)
+a with { X = 1 }  copy + change (the constructor does NOT run, so its checks are skipped)
+decimal / long cents     money;  double 0.1+0.2 != 0.3
+Math.Round(2.5m)  = 2 (to even)   AwayFromZero = 3
+<Nullable>enable</Nullable>   string = never null, string? = maybe null
+?.  null-conditional     ??  null-coalescing     is not null  test
+Python:  @dataclass(frozen=True)   Decimal   T | None
+```
+
 ---
 
-**Next:** [40.2 · Collections, LINQ & Generics](../02-collections-linq-and-generics/README.md)
+## Check yourself
+
+> [!check]
+> - I can write a `sealed record` and say how it differs from a plain class
+> - I can copy a record with `with` without changing the original
+> - I can choose `decimal` or integer cents for money, never `double`
+> - I can read and write nullable types (`string?`) with the `?.` and `??` operators
+> - I can map each idea to its Python counterpart (`dataclass(frozen=True)`, `Decimal`, `T | None`)
+
+## Go deeper on the site
+
+- [40.2 · Collections, LINQ & Generics](../02-collections-linq-and-generics/README.md): the next lecture
+- [Track 40 overview](../README.md)
+
+## Further reading
+
+- [Microsoft Learn: records (C# reference)](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record)
+- [Microsoft Learn: nullable reference types](https://learn.microsoft.com/en-us/dotnet/csharp/nullable-references)
+- [Microsoft Learn: floating-point types and `decimal`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/floating-point-numeric-types)
+- [Python docs: the `decimal` module](https://docs.python.org/3/library/decimal.html)
+
+## Next
+
+**[40.2 · Collections, LINQ & Generics](../02-collections-linq-and-generics/README.md)**: lazy LINQ queries, grouping, and generic collections.

@@ -1,0 +1,72 @@
+{
+  "title": "Domain Events: An Order That Records Its Own Events",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/41-unit-testing-and-domain-events-in-lld/02-domain-events-and-mediator/README.md",
+  "description": "Write immutable event classes, an order that records an event for each legal change, and a service that publishes them only after the change succeeded.",
+  "related": [
+    {
+      "slug": "evt41-event-bus",
+      "why": "The bus that carries these events."
+    },
+    {
+      "slug": "transactional-outbox",
+      "why": "How events leave a transaction safely."
+    }
+  ],
+  "statement": "Write the events, the aggregate and the service of a small order domain.\n\nEvents `OrderPaid(order_id, amount_cents)` and `OrderCancelled(order_id)`:\n\n- Fields are readable and the event cannot be changed afterwards (setting or deleting any attribute raises `AttributeError`).\n- Two events of the same class with the same field values are equal and have the same hash; events of different classes are never equal; comparing with a non-event gives `False`.\n- `order_id` is a non-empty `str` and `amount_cents` an `int` greater than `0` (not `bool`): `TypeError` for a wrong type, `ValueError` for an empty id or an amount of `0` or less.\n\n`Order(order_id, amount_cents)` (same checks as `OrderPaid`) has `state`, starting at `\"NEW\"`:\n\n- `pay()` moves `NEW` to `PAID` and records an `OrderPaid(order_id, amount_cents)`.\n- `cancel()` moves `NEW` to `CANCELLED` and records an `OrderCancelled(order_id)`.\n- Any other move (paying a paid order, cancelling a paid order, anything after `CANCELLED`) raises `ValueError`, changes nothing and records nothing.\n- `pull_events()` returns the recorded events as a list, **oldest first**, and empties the record, so the same event is never delivered twice.\n\n`OrderService(bus)` (`bus` needs a callable `publish`; `TypeError` otherwise):\n\n- `pay(order)` calls `order.pay()` and then publishes every event from `order.pull_events()` to the bus, in order, and returns that list. If `order.pay()` raises, nothing is published. `order` must be an `Order` (`TypeError`).\n\n**Example**\n\n```python\norder = Order(\"o1\", 500)\nOrderService(bus).pay(order)    # [OrderPaid('o1', 500)] published once\n```",
+  "starter": "class OrderPaid:\n    ...\n\n\nclass OrderCancelled:\n    ...\n\n\nclass Order:\n    ...\n\n\nclass OrderService:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\np = OrderPaid(\"o1\", 500)",
+    "assert p.order_id == \"o1\" and p.amount_cents == 500",
+    "assert p == OrderPaid(\"o1\", 500) and p != OrderPaid(\"o1\", 501) and p != OrderPaid(\"o2\", 500)",
+    "assert hash(p) == hash(OrderPaid(\"o1\", 500)) and len({p, OrderPaid(\"o1\", 500), OrderPaid(\"o2\", 500)}) == 2",
+    "assert (p == (\"o1\", 500)) is False and (p == None) is False and (p == \"o1\") is False",
+    "c = OrderCancelled(\"o1\")",
+    "assert c.order_id == \"o1\" and c == OrderCancelled(\"o1\") and c != OrderCancelled(\"o2\") and hash(c) == hash(OrderCancelled(\"o1\"))",
+    "assert (c == p) is False and (p == c) is False and (c == \"o1\") is False",
+    "class Special(OrderCancelled):\n    pass",
+    "assert (Special(\"o1\") == OrderCancelled(\"o1\")) is False and (OrderCancelled(\"o1\") == Special(\"o1\")) is False",
+    "for event, name, value in ((p, \"order_id\", \"x\"), (p, \"amount_cents\", 1), (p, \"extra\", 1), (c, \"order_id\", \"x\"), (c, \"extra\", 1), (p, \"_x\", 1), (p, \"_order_id\", \"x\"), (c, \"_order_id\", \"x\")):\n    assert raises(AttributeError, setattr, event, name, value), name",
+    "assert raises(AttributeError, delattr, p, \"order_id\") and raises(AttributeError, delattr, c, \"order_id\") and raises(AttributeError, delattr, p, \"_order_id\") and raises(AttributeError, delattr, c, \"_order_id\")",
+    "assert p.order_id == \"o1\" and c.order_id == \"o1\"",
+    "for bad in (5, None, [\"o\"], b\"o\"):\n    assert raises(TypeError, OrderPaid, bad, 5) and raises(TypeError, OrderCancelled, bad) and raises(TypeError, Order, bad, 5), bad",
+    "assert raises(ValueError, OrderPaid, \"\", 5) and raises(ValueError, OrderCancelled, \"\") and raises(ValueError, Order, \"\", 5)",
+    "for bad in (\"5\", 5.0, None, True):\n    assert raises(TypeError, OrderPaid, \"o\", bad) and raises(TypeError, Order, \"o\", bad), bad\nfor bad in (0, -5):\n    assert raises(ValueError, OrderPaid, \"o\", bad) and raises(ValueError, Order, \"o\", bad), bad\no = Order(\"o1\", 500)",
+    "assert o.state == \"NEW\" and o.pull_events() == []",
+    "o.pay()",
+    "assert o.state == \"PAID\"",
+    "assert o.pull_events() == [OrderPaid(\"o1\", 500)] and o.pull_events() == []",
+    "assert raises(ValueError, o.pay) and raises(ValueError, o.cancel) and o.state == \"PAID\" and o.pull_events() == []",
+    "k = Order(\"o2\", 300)\nk.cancel()",
+    "assert k.state == \"CANCELLED\" and k.pull_events() == [OrderCancelled(\"o2\")]",
+    "assert raises(ValueError, k.pay) and raises(ValueError, k.cancel) and k.state == \"CANCELLED\" and k.pull_events() == []",
+    "m = Order(\"o3\", 100)\nm.pay()\nfirst = m.pull_events()\nfirst.append(\"junk\")",
+    "assert m.pull_events() == []",
+    "n = Order(\"o4\", 100)\nn.pay()",
+    "assert n.pull_events()[0].amount_cents == 100",
+    "q = Order(\"o5\", 700)\nq.pay()\nq.pull_events()",
+    "assert raises(ValueError, q.pay) and q.pull_events() == []",
+    "class FakeBus:\n    def __init__(self):\n        self.published = []\n    def publish(self, event):\n        self.published.append(event)\nbus = FakeBus()\nsvc = OrderService(bus)\norder = Order(\"o6\", 900)\nresult = svc.pay(order)",
+    "assert result == [OrderPaid(\"o6\", 900)] and bus.published == [OrderPaid(\"o6\", 900)] and order.state == \"PAID\"",
+    "assert order.pull_events() == []",
+    "assert raises(ValueError, svc.pay, order) and bus.published == [OrderPaid(\"o6\", 900)]",
+    "cancelled = Order(\"o7\", 50)\ncancelled.cancel()\nbefore = bus.published[:]",
+    "assert raises(ValueError, svc.pay, cancelled) and bus.published == before",
+    "assert cancelled.pull_events() == [OrderCancelled(\"o7\")]",
+    "class RecordingBus:\n    def __init__(self):\n        self.order = []\n    def publish(self, event):\n        self.order.append(type(event).__name__)\nrb = RecordingBus()\nOrderService(rb).pay(Order(\"o9\", 5))",
+    "assert rb.order == [\"OrderPaid\"]",
+    "class Exploding:\n    def publish(self, event):\n        raise RuntimeError(\"bus down\")",
+    "assert raises(RuntimeError, OrderService(Exploding()).pay, Order(\"o10\", 5))",
+    "for bad in (None, 5, \"bus\", object()):\n    assert raises(TypeError, OrderService, bad), bad\nclass NotCallable:\n    publish = 5",
+    "assert raises(TypeError, OrderService, NotCallable())",
+    "for bad in (None, \"o1\", 5, object()):\n    assert raises(TypeError, OrderService(FakeBus()).pay, bad), bad"
+  ],
+  "hints": [
+    "Make the events immutable with no setters and build `__eq__` and `__hash__` from the same fields.",
+    "Record the event inside `pay()` and `cancel()`, only after the state check passed.",
+    "In the service, publish the pulled events only after `order.pay()` returned."
+  ],
+  "solution": "def _check_id(value):\n    if type(value) is not str:\n        raise TypeError(\"order_id must be a string\")\n    if not value:\n        raise ValueError(\"order_id must not be empty\")\n\n\ndef _check_amount(value):\n    if type(value) is not int:\n        raise TypeError(\"amount_cents must be an int\")\n    if value <= 0:\n        raise ValueError(\"amount_cents must be positive\")\n\n\nclass _Event:\n    __slots__ = ()\n    _fields = ()\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"an event cannot be changed\")\n\n    def __delattr__(self, name):\n        raise AttributeError(\"an event cannot be changed\")\n\n    def _key(self):\n        return tuple(object.__getattribute__(self, \"_\" + f) for f in self._fields)\n\n    def __eq__(self, other):\n        if type(other) is not type(self):\n            return NotImplemented\n        return self._key() == other._key()\n\n    def __hash__(self):\n        return hash((type(self).__name__, self._key()))\n\n    def __repr__(self):\n        return type(self).__name__ + repr(self._key())\n\n\nclass OrderPaid(_Event):\n    __slots__ = (\"_order_id\", \"_amount_cents\")\n    _fields = (\"order_id\", \"amount_cents\")\n\n    def __init__(self, order_id, amount_cents):\n        _check_id(order_id)\n        _check_amount(amount_cents)\n        object.__setattr__(self, \"_order_id\", order_id)\n        object.__setattr__(self, \"_amount_cents\", amount_cents)\n\n    @property\n    def order_id(self):\n        return self._order_id\n\n    @property\n    def amount_cents(self):\n        return self._amount_cents\n\n\nclass OrderCancelled(_Event):\n    __slots__ = (\"_order_id\",)\n    _fields = (\"order_id\",)\n\n    def __init__(self, order_id):\n        _check_id(order_id)\n        object.__setattr__(self, \"_order_id\", order_id)\n\n    @property\n    def order_id(self):\n        return self._order_id\n\n\nclass Order:\n    def __init__(self, order_id, amount_cents):\n        _check_id(order_id)\n        _check_amount(amount_cents)\n        self._order_id = order_id\n        self._amount_cents = amount_cents\n        self.state = \"NEW\"\n        self._events = []\n\n    def pay(self):\n        if self.state != \"NEW\":\n            raise ValueError(\"cannot pay an order that is \" + self.state)\n        self.state = \"PAID\"\n        self._events.append(OrderPaid(self._order_id, self._amount_cents))\n\n    def cancel(self):\n        if self.state != \"NEW\":\n            raise ValueError(\"cannot cancel an order that is \" + self.state)\n        self.state = \"CANCELLED\"\n        self._events.append(OrderCancelled(self._order_id))\n\n    def pull_events(self):\n        events, self._events = self._events, []\n        return events\n\n\nclass OrderService:\n    def __init__(self, bus):\n        if not callable(getattr(bus, \"publish\", None)):\n            raise TypeError(\"bus needs a publish method\")\n        self._bus = bus\n\n    def pay(self, order):\n        if type(order) is not Order:\n            raise TypeError(\"order must be an Order\")\n        order.pay()\n        events = order.pull_events()\n        for event in events:\n            self._bus.publish(event)\n        return events\n",
+  "explanation": "The aggregate does the **business** and only remembers what happened: `pay()` changes the state and appends an `OrderPaid` to a private list; it does not know a bus exists. The service pulls those events **after** the state change succeeded and hands them to the bus, so an illegal `pay()` raises before anything is announced, and a published event always describes something that really happened.\n\n`pull_events` swaps in a new empty list, so the same event cannot be delivered twice even if `pay` is called by a retry. Events are immutable value objects for the reason in the lecture's \"mutation side effects\" incident: when one listener could edit the event in place, the next listener saw an amount the customer never paid. With no setters and equality by value, a test can simply assert `bus.published == [OrderPaid(\"o6\", 900)]`."
+}

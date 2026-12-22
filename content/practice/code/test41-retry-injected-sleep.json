@@ -1,0 +1,62 @@
+{
+  "title": "Testability: Retry With Backoff, Tested Without Waiting",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/41-unit-testing-and-domain-events-in-lld/01-unit-testing-fakes-mocks/README.md",
+  "description": "Write a retry helper that gets its sleep function as an argument, so a test can check the delays without waiting for them.",
+  "related": [
+    {
+      "slug": "test41-spy-double",
+      "why": "The test double you would use to watch the sleeps."
+    },
+    {
+      "slug": "lld-testable-retry-client",
+      "why": "Another exercise on retrying with rules."
+    }
+  ],
+  "statement": "Write `retry(op, attempts, base_delay, sleep, retry_on=(Exception,))`.\n\n- `op()` takes no arguments. `retry` calls it up to `attempts` times and returns the first value it returns.\n- When `op` raises an exception that is an instance of one of the classes in `retry_on` (a tuple of exception classes), `retry` waits and tries again. The wait after the **n**-th failure (n starting at 1) is `base_delay * 2 ** (n - 1)` seconds, and it waits by calling `sleep(delay)`; it never calls any real sleep itself.\n- It does **not** sleep after the last failed attempt: it re-raises that last exception instead.\n- An exception that is not in `retry_on` goes straight to the caller, with no sleep and no further attempt.\n- Validation, before `op` is ever called: `op` and `sleep` must be callable (`TypeError`); `attempts` an `int` of at least `1` (not `bool`; `TypeError` / `ValueError`); `base_delay` an `int` or `float` of at least `0` (not `bool`; `TypeError` / `ValueError`); `retry_on` a non-empty tuple of exception classes (`TypeError` for a wrong type, `ValueError` if empty).\n\n**Example**\n\n```python\nsleeps = []\n# op fails twice, then returns \"ok\"\nretry(op, attempts=5, base_delay=1, sleep=sleeps.append)   # 'ok'\nsleeps                                                    # [1, 2]\n```",
+  "starter": "def retry(op, attempts, base_delay, sleep, retry_on=(Exception,)):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef flaky(failures, error=ConnectionError):\n    state = {\"calls\": 0}\n    def op():\n        state[\"calls\"] += 1\n        if state[\"calls\"] <= failures:\n            raise error(\"fail \" + str(state[\"calls\"]))\n        return \"ok\"\n    return op, state\nsleeps = []\nop, state = flaky(0)",
+    "assert retry(op, 3, 1, sleeps.append) == \"ok\" and state[\"calls\"] == 1 and sleeps == []",
+    "sleeps = []\nop, state = flaky(2)",
+    "assert retry(op, 5, 1, sleeps.append) == \"ok\" and state[\"calls\"] == 3 and sleeps == [1, 2]",
+    "sleeps = []\nop, state = flaky(4)",
+    "assert retry(op, 5, 0.5, sleeps.append) == \"ok\" and state[\"calls\"] == 5 and sleeps == [0.5, 1.0, 2.0, 4.0]",
+    "sleeps = []\nop, state = flaky(1)",
+    "assert retry(op, 2, 3, sleeps.append) == \"ok\" and sleeps == [3]",
+    "sleeps = []\nop, state = flaky(10)\ntry:\n    retry(op, 3, 1, sleeps.append)\n    raise AssertionError(\"no error\")\nexcept ConnectionError as error:\n    assert str(error) == \"fail 3\"",
+    "assert state[\"calls\"] == 3 and sleeps == [1, 2]",
+    "sleeps = []\nop, state = flaky(10)",
+    "assert raises(ConnectionError, retry, op, 1, 1, sleeps.append) and state[\"calls\"] == 1 and sleeps == []",
+    "sleeps = []\nop, state = flaky(3)",
+    "assert raises(ConnectionError, retry, op, 3, 0, sleeps.append) and sleeps == [0, 0]",
+    "sleeps = []\nop, state = flaky(2, error=ValueError)",
+    "assert raises(ValueError, retry, op, 5, 1, sleeps.append, (ConnectionError,)) and state[\"calls\"] == 1 and sleeps == []",
+    "sleeps = []\nop, state = flaky(2, error=TimeoutError)",
+    "assert retry(op, 5, 1, sleeps.append, (ConnectionError, TimeoutError)) == \"ok\" and sleeps == [1, 2]",
+    "sleeps = []\nop, state = flaky(1, error=ConnectionResetError)",
+    "assert retry(op, 3, 1, sleeps.append, (ConnectionError,)) == \"ok\" and sleeps == [1]",
+    "sleeps = []\nop, state = flaky(1, error=KeyboardInterrupt)",
+    "assert raises(KeyboardInterrupt, retry, op, 3, 1, sleeps.append) and sleeps == [] and state[\"calls\"] == 1",
+    "sleeps = []",
+    "assert retry(lambda: None, 3, 1, sleeps.append) is None and retry(lambda: 0, 3, 1, sleeps.append) == 0 and sleeps == []",
+    "seq = iter([ValueError(\"a\"), \"value\"])\ndef op_seq():\n    item = next(seq)\n    if isinstance(item, Exception):\n        raise item\n    return item",
+    "assert retry(op_seq, 2, 7, lambda s: None, (ValueError,)) == \"value\"",
+    "ints = []\nop, state = flaky(3)",
+    "assert retry(op, 4, 2, ints.append) == \"ok\" and ints == [2, 4, 8] and all(type(x) is int for x in ints)",
+    "calls = []\ndef order_op():\n    calls.append(\"op\")\n    if calls.count(\"op\") < 3:\n        raise OSError(\"x\")\n    return \"done\"\ndef order_sleep(seconds):\n    calls.append(\"sleep\")",
+    "assert retry(order_op, 3, 1, order_sleep, (OSError,)) == \"done\" and calls == [\"op\", \"sleep\", \"op\", \"sleep\", \"op\"]",
+    "touched = []\nfor args in ((None, 3, 1, touched.append), (lambda: 1, 3, 1, None), (lambda: 1, 3, 1, 5), (\"op\", 3, 1, touched.append), (lambda: 1, \"3\", 1, touched.append), (lambda: 1, 3.0, 1, touched.append), (lambda: 1, True, 1, touched.append), (lambda: 1, None, 1, touched.append)):\n    assert raises(TypeError, retry, *args), args\nfor args in ((lambda: 1, 0, 1, touched.append), (lambda: 1, -2, 1, touched.append), (lambda: 1, 3, -1, touched.append), (lambda: 1, 3, -0.5, touched.append)):\n    assert raises(ValueError, retry, *args), args\nfor bad in (\"1\", None, True, [1]):\n    assert raises(TypeError, retry, lambda: 1, 3, bad, touched.append), bad\nfor bad in (ValueError, [ValueError], \"ValueError\", None, (ValueError, \"x\"), (5,), (int,), (len,)):\n    assert raises(TypeError, retry, lambda: 1, 3, 1, touched.append, bad), bad",
+    "assert raises(ValueError, retry, lambda: 1, 3, 1, touched.append, ())",
+    "ran = []",
+    "assert raises(TypeError, retry, lambda: ran.append(1), \"3\", 1, touched.append) and ran == [] and touched == []"
+  ],
+  "hints": [
+    "Loop over the attempt numbers; on a retryable error, re-raise if it was the last attempt, otherwise sleep and go on.",
+    "The delay after failure n is `base_delay * 2 ** (n - 1)`.",
+    "`except retry_on:` accepts a tuple of classes directly."
+  ],
+  "solution": "def retry(op, attempts, base_delay, sleep, retry_on=(Exception,)):\n    if not callable(op) or not callable(sleep):\n        raise TypeError(\"op and sleep must be callable\")\n    if type(attempts) is not int:\n        raise TypeError(\"attempts must be an int\")\n    if attempts < 1:\n        raise ValueError(\"attempts must be at least 1\")\n    if type(base_delay) not in (int, float):\n        raise TypeError(\"base_delay must be a number\")\n    if base_delay < 0:\n        raise ValueError(\"base_delay must not be negative\")\n    if type(retry_on) is not tuple or not all(isinstance(c, type) and issubclass(c, BaseException) for c in retry_on):\n        raise TypeError(\"retry_on must be a tuple of exception classes\")\n    if not retry_on:\n        raise ValueError(\"retry_on must not be empty\")\n    for attempt in range(1, attempts + 1):\n        try:\n            return op()\n        except retry_on:\n            if attempt == attempts:\n                raise\n            sleep(base_delay * 2 ** (attempt - 1))\n",
+  "explanation": "A retry with a real `time.sleep` is untestable: three retries with a 1 s base would make the test take 7 seconds, and the test could not even see **which** delays were used. Passing `sleep` in makes the delays plain data (`sleeps == [1, 2]`), and a test of five attempts runs in microseconds. In production you pass `time.sleep`; in a test you pass `list.append`.\n\nThe loop has two subtle rules. The exception on the last attempt is re-raised with a bare `raise` (so the traceback is the original one) **before** any sleep, because waiting after the final failure only delays the error. And the `except` clause catches only `retry_on`, so a `KeyboardInterrupt` or a `ValueError` from a bug is never retried: retrying is for faults that may go away, not for mistakes that will not."
+}

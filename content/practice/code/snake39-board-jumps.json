@@ -1,0 +1,52 @@
+{
+  "title": "Snake and Ladder: A Board That Rejects Bad Jumps",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/01-snake-and-ladder/README.md",
+  "description": "Validate every jump when the board is built, reject cycles, and resolve a square to the square where a piece finally rests.",
+  "related": [
+    {
+      "slug": "lld-snake-and-ladder",
+      "why": "The whole game around a board like this one."
+    },
+    {
+      "slug": "lld-snake-game",
+      "why": "Another small board game with strict rules."
+    }
+  ],
+  "statement": "Write `Board(size, jumps)`, where `jumps` is a dict from a start square to an end square. A jump up is a ladder; a jump down is a snake.\n\nValidate when the board is built:\n\n- `size` is an `int` (not `bool`) of at least `2` (`TypeError` for a wrong type, `ValueError` for a small number).\n- `jumps` is a `dict` whose keys and values are `int` (not `bool`); otherwise `TypeError`.\n- Every start is in `1 .. size-1` and every end is in `1 .. size`; otherwise `ValueError`.\n- A jump must not end where it starts (`ValueError`).\n- Jumps may **chain** (a ladder that ends on the start of a snake), but a chain that comes back to a square it already visited is a cycle: `ValueError`.\n\nMethods:\n\n- `resolve(square)` returns the square where a piece that lands on `square` finally rests, following chained jumps. `square` is in `0 .. size`, else `ValueError` (`TypeError` for a non-int). `0` means \"not on the board yet\".\n- `kind(square)` returns `\"ladder\"` if a jump from `square` goes up, `\"snake\"` if it goes down and `None` if there is no jump.\n- `jumps` returns a **copy** of the jumps dict. Changing the dict you passed in afterwards must not change the board.\n\n**Example**\n\n```python\nb = Board(20, {4: 14, 14: 9, 17: 7})\nb.resolve(4)     # 9 (ladder to 14, then a snake to 9)\nb.kind(17)       # 'snake'\n```",
+  "starter": "class Board:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nb = Board(20, {4: 14, 17: 7})",
+    "assert b.size == 20 and b.jumps == {4: 14, 17: 7}",
+    "assert b.resolve(4) == 14 and b.resolve(17) == 7 and b.resolve(5) == 5 and b.resolve(0) == 0 and b.resolve(20) == 20 and b.resolve(14) == 14",
+    "assert b.kind(4) == \"ladder\" and b.kind(17) == \"snake\" and b.kind(5) is None and b.kind(20) is None",
+    "chain = Board(20, {4: 14, 14: 9, 9: 12})",
+    "assert chain.resolve(4) == 12 and chain.resolve(14) == 12 and chain.resolve(9) == 12 and chain.resolve(12) == 12",
+    "back = Board(10, {2: 9, 9: 3})",
+    "assert back.resolve(2) == 3 and back.kind(2) == \"ladder\" and back.kind(9) == \"snake\"",
+    "j = {3: 8}\nmine = Board(10, j)\nj[3] = 9\nj[5] = 6",
+    "assert mine.jumps == {3: 8} and mine.resolve(3) == 8",
+    "copy = mine.jumps\ncopy[7] = 2",
+    "assert mine.jumps == {3: 8} and mine.resolve(7) == 7",
+    "top = Board(10, {9: 10, 1: 5})",
+    "assert top.resolve(9) == 10 and top.resolve(1) == 5",
+    "low = Board(10, {5: 1})",
+    "assert low.resolve(5) == 1",
+    "assert Board(2, {}).resolve(1) == 1 and Board(2, {1: 2}).resolve(1) == 2",
+    "assert Board(10, {}).jumps == {}",
+    "for bad_size in (1, 0, -5):\n    assert raises(ValueError, Board, bad_size, {}), bad_size\nfor bad_size in (\"10\", 10.0, None, True):\n    assert raises(TypeError, Board, bad_size, {}), bad_size\nfor bad in ({0: 5}, {10: 5}, {11: 5}, {-1: 5}, {3: 0}, {3: 11}, {3: -2}, {3: 3}):\n    assert raises(ValueError, Board, 10, bad), bad\nfor bad in ([(3, 5)], None, {\"3\": 5}, {3: \"5\"}, {3.0: 5}, {3: 5.0}, {True: 5}, {3: True}):\n    assert raises(TypeError, Board, 10, bad), bad\nfor cyc in ({3: 8, 8: 3}, {2: 5, 5: 7, 7: 2}, {2: 5, 5: 2}, {1: 4, 4: 6, 6: 4}):\n    assert raises(ValueError, Board, 10, cyc), cyc",
+    "assert raises(ValueError, Board(10, {}).resolve, 11) and raises(ValueError, Board(10, {}).resolve, -1)",
+    "for bad in (\"3\", 3.0, None, True):\n    assert raises(TypeError, Board(10, {}).resolve, bad), bad",
+    "assert raises(ValueError, Board(10, {}).kind, 11) and raises(TypeError, Board(10, {}).kind, \"1\")",
+    "d = Board(10, {3: 8, 6: 2})",
+    "assert d.resolve(3) == 8 and d.resolve(6) == 2 and d.kind(6) == \"snake\" and d.kind(3) == \"ladder\""
+  ],
+  "hints": [
+    "Use `type(x) is int` so that `True` is not accepted as a square.",
+    "To find a cycle, walk from each start and remember the squares you have already seen.",
+    "Store `dict(jumps)` and return `dict(self._jumps)`."
+  ],
+  "solution": "def _is_int(value):\n    return type(value) is int\n\n\nclass Board:\n    def __init__(self, size, jumps):\n        if not _is_int(size):\n            raise TypeError(\"size must be an int\")\n        if size < 2:\n            raise ValueError(\"size must be at least 2\")\n        if type(jumps) is not dict:\n            raise TypeError(\"jumps must be a dict\")\n        for start, end in jumps.items():\n            if not _is_int(start) or not _is_int(end):\n                raise TypeError(\"jump squares must be ints\")\n            if not 1 <= start <= size - 1:\n                raise ValueError(\"a jump starts in 1 .. size-1\")\n            if not 1 <= end <= size:\n                raise ValueError(\"a jump ends in 1 .. size\")\n            if start == end:\n                raise ValueError(\"a jump cannot end where it starts\")\n        for first in jumps:\n            seen = {first}\n            square = jumps[first]\n            while square in jumps:\n                if square in seen:\n                    raise ValueError(\"jumps form a cycle\")\n                seen.add(square)\n                square = jumps[square]\n        self.size = size\n        self._jumps = dict(jumps)\n\n    @property\n    def jumps(self):\n        return dict(self._jumps)\n\n    def _check_square(self, square):\n        if not _is_int(square):\n            raise TypeError(\"square must be an int\")\n        if not 0 <= square <= self.size:\n            raise ValueError(\"square is off the board\")\n\n    def resolve(self, square):\n        self._check_square(square)\n        while square in self._jumps:\n            square = self._jumps[square]\n        return square\n\n    def kind(self, square):\n        self._check_square(square)\n        if square not in self._jumps:\n            return None\n        return \"ladder\" if self._jumps[square] > square else \"snake\"\n",
+  "explanation": "A board is a set of rules about where jumps may start and end, and every rule is checked in the **constructor**, so a bad board can never exist. The starts must be inside `1 .. size-1` (you cannot jump from the last square, you have already won) and the ends inside `1 .. size`.\n\nChains are legal, so a cycle has to be found rather than assumed away. From each start, follow the jumps while remembering the squares seen; meeting one again means a piece landing there would loop for ever. `resolve` can then use a plain `while` loop because validation proved it ends. Copying the dict on the way in and out keeps the board's rules from being edited from outside after validation."
+}

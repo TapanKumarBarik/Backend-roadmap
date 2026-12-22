@@ -1,0 +1,65 @@
+{
+  "title": "Domain Events: An In-Process Event Bus With Isolated Handlers",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/41-unit-testing-and-domain-events-in-lld/02-domain-events-and-mediator/README.md",
+  "description": "Write a bus where handlers subscribe by event type, run in order, cannot break each other, and can be removed again.",
+  "related": [
+    {
+      "slug": "event-bus",
+      "why": "A smaller event bus exercise."
+    },
+    {
+      "slug": "observer-event-bus",
+      "why": "The Observer view of the same idea."
+    }
+  ],
+  "statement": "Write `EventBus`.\n\n- `subscribe(event_type, handler)` registers `handler` for events that are an instance of `event_type` (so a handler for a base class also receives events of its subclasses). `event_type` must be a class and `handler` callable (`TypeError`). Subscribing the same handler to the same type twice raises `ValueError`. It returns a function `unsubscribe()`: calling it removes that subscription, and calling it again does nothing.\n- `publish(event)` calls `handler(event)` for every matching subscription, in the order the subscriptions were made, and returns a list of the exceptions the handlers raised (in order; an empty list if none did). **One failing handler must not stop the others.** `publish(None)` raises `TypeError`.\n- The handlers are taken as a **snapshot** when `publish` starts: a handler that subscribes or unsubscribes during a publish does not change who is called in this publish (it affects later ones).\n- Only `Exception` subclasses are collected; a `BaseException` such as `KeyboardInterrupt` goes through to the caller.\n- A publish that matches no handler returns `[]`.\n\n**Example**\n\n```python\nbus = EventBus()\nbus.subscribe(OrderPaid, send_receipt)\nbus.subscribe(OrderPaid, award_points)\nbus.publish(OrderPaid(\"o1\"))     # both run; [] if neither failed\n```",
+  "starter": "class EventBus:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nclass Base:\n    pass\nclass Child(Base):\n    pass\nclass Other:\n    pass\nlog = []\nbus = EventBus()",
+    "assert bus.publish(Base()) == []",
+    "unsub_a = bus.subscribe(Base, lambda e: log.append((\"a\", type(e).__name__)))\nbus.subscribe(Child, lambda e: log.append((\"b\", type(e).__name__)))\nbus.subscribe(Base, lambda e: log.append((\"c\", type(e).__name__)))",
+    "assert bus.publish(Base()) == [] and log == [(\"a\", \"Base\"), (\"c\", \"Base\")]",
+    "log.clear()",
+    "assert bus.publish(Child()) == [] and log == [(\"a\", \"Child\"), (\"b\", \"Child\"), (\"c\", \"Child\")]",
+    "log.clear()",
+    "assert bus.publish(Other()) == [] and log == []",
+    "assert callable(unsub_a)",
+    "unsub_a()\nunsub_a()",
+    "assert bus.publish(Base()) == [] and log == [(\"c\", \"Base\")]",
+    "log.clear()\ndef bad(event):\n    raise ValueError(\"bad handler\")\ndef worse(event):\n    raise KeyError(\"worse\")\nbus2 = EventBus()\nseen = []\nbus2.subscribe(Base, lambda e: seen.append(1))\nbus2.subscribe(Base, bad)\nbus2.subscribe(Base, lambda e: seen.append(2))\nbus2.subscribe(Base, worse)\nbus2.subscribe(Base, lambda e: seen.append(3))\nerrors = bus2.publish(Base())",
+    "assert seen == [1, 2, 3] and [type(e) for e in errors] == [ValueError, KeyError] and str(errors[0]) == \"bad handler\"",
+    "bus3 = EventBus()\norder = []\ndef late_adder(event):\n    order.append(\"first\")\n    bus3.subscribe(Base, lambda e: order.append(\"added\"))\nbus3.subscribe(Base, late_adder)\nbus3.subscribe(Base, lambda e: order.append(\"second\"))\nbus3.publish(Base())",
+    "assert order == [\"first\", \"second\"]",
+    "order.clear()\nbus3.publish(Base())",
+    "assert order == [\"first\", \"second\", \"added\"]",
+    "bus4 = EventBus()\ncalls = []\nholder = {}\ndef self_removing(event):\n    calls.append(\"self\")\n    holder[\"off\"]()\nholder[\"off\"] = bus4.subscribe(Base, self_removing)\nbus4.subscribe(Base, lambda e: calls.append(\"other\"))\nbus4.publish(Base())\nbus4.publish(Base())",
+    "assert calls == [\"self\", \"other\", \"other\"]",
+    "bus5 = EventBus()\ncalls = []\ndef remove_next(event):\n    calls.append(\"remover\")\n    holder[\"next_off\"]()\nbus5.subscribe(Base, remove_next)\nholder[\"next_off\"] = bus5.subscribe(Base, lambda e: calls.append(\"removed-but-still-runs\"))\nbus5.publish(Base())\nbus5.publish(Base())",
+    "assert calls == [\"remover\", \"removed-but-still-runs\", \"remover\"]",
+    "handler = lambda e: None\nbus6 = EventBus()\noff = bus6.subscribe(Base, handler)",
+    "assert raises(ValueError, bus6.subscribe, Base, handler)",
+    "bus6.subscribe(Child, handler)\noff()",
+    "assert bus6.subscribe(Base, handler) is not None",
+    "bus9 = EventBus()\nmany = []\nshared_h = many.append\nbus9.subscribe(Base, shared_h)\noff_child = bus9.subscribe(Child, shared_h)\noff_child()\nbus9.publish(Base())",
+    "assert len(many) == 1",
+    "bus7 = EventBus()\nhits = []\ndef h(e):\n    hits.append(e)\noff1 = bus7.subscribe(Base, h)\noff1()\nbus7.subscribe(Base, h)\nbus7.publish(Base())",
+    "assert len(hits) == 1",
+    "ev = Child()\ngot = []\nwide = EventBus()\nwide.subscribe(object, got.append)\nwide.publish(ev)\nwide.publish(\"text\")\nwide.publish(5)",
+    "assert got == [ev, \"text\", 5]",
+    "a, b = EventBus(), EventBus()\nshared = []\na.subscribe(Base, shared.append)\nb.publish(Base())",
+    "assert shared == []",
+    "def interrupt(event):\n    raise KeyboardInterrupt()\nbus8 = EventBus()\nbus8.subscribe(Base, interrupt)",
+    "assert raises(KeyboardInterrupt, bus8.publish, Base())",
+    "for bad_type in (5, \"Base\", None, Base(), [Base]):\n    assert raises(TypeError, EventBus().subscribe, bad_type, lambda e: None), bad_type\nfor bad_handler in (None, 5, \"f\"):\n    assert raises(TypeError, EventBus().subscribe, Base, bad_handler), bad_handler",
+    "assert raises(TypeError, EventBus().publish, None)"
+  ],
+  "hints": [
+    "Keep a list of `(event_type, handler)` pairs and loop over `list(self._subs)`.",
+    "Use `isinstance(event, event_type)` to match subclasses.",
+    "Wrap each handler call in `try / except Exception` and collect the errors."
+  ],
+  "solution": "class EventBus:\n    def __init__(self):\n        self._subs = []\n\n    def subscribe(self, event_type, handler):\n        if not isinstance(event_type, type):\n            raise TypeError(\"event_type must be a class\")\n        if not callable(handler):\n            raise TypeError(\"handler must be callable\")\n        if any(t is event_type and h is handler for t, h in self._subs):\n            raise ValueError(\"already subscribed\")\n        entry = (event_type, handler)\n        self._subs.append(entry)\n\n        def unsubscribe():\n            for index, existing in enumerate(self._subs):\n                if existing is entry:\n                    del self._subs[index]\n                    return\n\n        return unsubscribe\n\n    def publish(self, event):\n        if event is None:\n            raise TypeError(\"event must not be None\")\n        errors = []\n        for event_type, handler in list(self._subs):\n            if isinstance(event, event_type):\n                try:\n                    handler(event)\n                except Exception as error:\n                    errors.append(error)\n        return errors\n",
+  "explanation": "A bus separates **who announces** from **who reacts**: `OrderService` publishes `OrderPaid` and neither knows nor cares whether a receipt handler exists. The two promises that make it safe to use are isolation and a stable snapshot. Isolation: each handler runs in its own `try`, so a broken receipt email cannot stop loyalty points (the lecture's SMTP incident). Snapshot: `publish` loops over a **copy** of the subscription list, so a handler that adds or removes subscriptions cannot make the loop skip or repeat someone.\n\n`isinstance` is what lets a handler for a base event class see every subclass, and the unsubscribe function compares the exact subscription entry (not the handler), which is why unsubscribing twice, or after the same handler was subscribed again, removes only the right one. Only `Exception` is collected: swallowing `KeyboardInterrupt` would make the program impossible to stop."
+}

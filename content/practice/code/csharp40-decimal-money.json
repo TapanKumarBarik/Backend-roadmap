@@ -1,0 +1,60 @@
+{
+  "title": "C# decimal in Python: Exact Prices and Midpoint Rounding",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/40-csharp-basics-step-by-step/01-syntax-types-and-records/README.md",
+  "description": "The Python version of decimal arithmetic: add price strings exactly and round a midpoint with the banker or away-from-zero rule.",
+  "related": [
+    {
+      "slug": "lld-money-value-object",
+      "why": "Money kept in exact units."
+    },
+    {
+      "slug": "csharp40-record-money",
+      "why": "The record this arithmetic would sit inside."
+    }
+  ],
+  "statement": "This is the **Python version** of C# `decimal` arithmetic and `Math.Round(x, 2, MidpointRounding.ToEven)` / `MidpointRounding.AwayFromZero`. Use the standard `decimal` module, never `float`.\n\nWrite two functions:\n\n- `add_prices(prices)` takes a list of price strings such as `[\"0.10\", \"0.2\"]` and returns their exact sum as a string with exactly **two** decimals. Each price must be a `str` that is a plain decimal number with at most two digits after the point (an optional leading `-` is allowed; no spaces, no exponent, no `nan` or `inf`); otherwise `ValueError`. A non-list or a non-string item raises `TypeError`. An empty list returns `\"0.00\"`.\n- `round_money(text, mode=\"even\")` takes a decimal string with any number of digits and rounds it to two decimals, returning a string with exactly two decimals (a result of zero is always printed `0.00`, never `-0.00`). `mode=\"even\"` rounds a midpoint to the nearest **even** last digit (the default of C# `Math.Round`); `mode=\"away\"` rounds a midpoint away from zero. Anything that is not exactly half is rounded to the nearest value in both modes. A bad `text` (same rules as above but any number of digits) or a `mode` other than `\"even\"` or `\"away\"` raises `ValueError`; a non-string `text` or `mode` raises `TypeError`.\n\n**Example**\n\n```python\nadd_prices([\"0.1\", \"0.2\"])      # '0.30'   (floats give 0.30000000000000004)\nround_money(\"0.125\")            # '0.12'\nround_money(\"0.125\", \"away\")    # '0.13'\n```",
+  "starter": "def add_prices(prices):\n    ...\n\n\ndef round_money(text, mode=\"even\"):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert add_prices([\"0.1\", \"0.2\"]) == \"0.30\"",
+    "assert add_prices([]) == \"0.00\" and add_prices([\"5\"]) == \"5.00\" and add_prices([\"19.99\"]) == \"19.99\"",
+    "assert add_prices([\"19.99\", \"0.01\"]) == \"20.00\" and add_prices([\"0.10\", \"0.20\", \"0.30\"]) == \"0.60\"",
+    "assert add_prices([\"-5\", \"2.50\"]) == \"-2.50\" and add_prices([\"-0.05\", \"0.05\"]) == \"0.00\" and add_prices([\"-1.25\", \"-1.25\"]) == \"-2.50\"",
+    "assert add_prices([\"1000000.00\", \"0.01\"]) == \"1000000.01\" and add_prices([\"0.01\"] * 100) == \"1.00\"",
+    "assert add_prices([\"0.1\"] * 10) == \"1.00\"",
+    "assert add_prices([\"7.5\", \"7.50\", \"7\"]) == \"22.00\" and add_prices([\"0\", \"0.0\", \"0.00\"]) == \"0.00\"",
+    "assert add_prices([\"33.33\", \"33.33\", \"33.34\"]) == \"100.00\"",
+    "for bad in (\"0.001\", \"1.234\", \"abc\", \"\", \" 1\", \"1 \", \"1e2\", \"nan\", \"inf\", \"-inf\", \"1,5\", \"--1\", \"+1\", \".\", \"1.\", \"\\u0663\", \"1.\\u0663\"):\n    assert raises(ValueError, add_prices, [bad]), bad",
+    "assert raises(ValueError, add_prices, [\"1\", \"0.005\"])",
+    "for bad in (\"5\", None, (\"1\",), {\"1\": 1}):\n    assert raises(TypeError, add_prices, bad), bad\nfor bad in ([1], [1.5], [\"1\", None], [b\"1\"]):\n    assert raises(TypeError, add_prices, bad), bad",
+    "assert round_money(\"0.125\") == \"0.12\" and round_money(\"0.125\", \"away\") == \"0.13\"",
+    "assert round_money(\"0.135\") == \"0.14\" and round_money(\"0.135\", \"away\") == \"0.14\"",
+    "assert round_money(\"2.665\") == \"2.66\" and round_money(\"2.665\", \"away\") == \"2.67\"",
+    "assert round_money(\"2.675\") == \"2.68\" and round_money(\"2.675\", \"away\") == \"2.68\"",
+    "assert round_money(\"1.005\") == \"1.00\" and round_money(\"1.005\", \"away\") == \"1.01\"",
+    "assert round_money(\"-0.125\") == \"-0.12\" and round_money(\"-0.125\", \"away\") == \"-0.13\"",
+    "assert round_money(\"-2.675\") == \"-2.68\" and round_money(\"-2.665\", \"away\") == \"-2.67\" and round_money(\"-2.665\") == \"-2.66\"",
+    "assert round_money(\"0.1249\") == \"0.12\" and round_money(\"0.1251\") == \"0.13\" and round_money(\"0.1251\", \"away\") == \"0.13\" and round_money(\"0.1249\", \"away\") == \"0.12\"",
+    "assert round_money(\"0.12500001\") == \"0.13\" and round_money(\"0.12499999\", \"away\") == \"0.12\"",
+    "assert round_money(\"3\") == \"3.00\" and round_money(\"3.1\") == \"3.10\" and round_money(\"3.14\") == \"3.14\" and round_money(\"0\") == \"0.00\"",
+    "assert round_money(\"0.005\") == \"0.00\" and round_money(\"0.005\", \"away\") == \"0.01\" and round_money(\"0.015\") == \"0.02\" and round_money(\"0.025\") == \"0.02\"",
+    "assert round_money(\"-0.005\") == \"0.00\" and round_money(\"-0.004\") == \"0.00\" and round_money(\"-0.004\", \"away\") == \"0.00\"",
+    "assert round_money(\"-0.005\", \"away\") == \"-0.01\"",
+    "assert round_money(\"0.995\") == \"1.00\" and round_money(\"0.995\", \"away\") == \"1.00\" and round_money(\"9.999\") == \"10.00\"",
+    "assert round_money(\"123456789.125\") == \"123456789.12\" and round_money(\"123456789.125\", \"away\") == \"123456789.13\"",
+    "assert round_money(\"0.125\", mode=\"even\") == \"0.12\" and round_money(\"0.125\", mode=\"away\") == \"0.13\"",
+    "for bad in (\"abc\", \"\", \" 1\", \"1e2\", \"nan\", \"inf\", \"1,5\", \"--1\", \"+1\", \".\"):\n    assert raises(ValueError, round_money, bad), bad\nfor bad in (\"EVEN\", \"up\", \"\", \"half\"):\n    assert raises(ValueError, round_money, \"1.5\", bad), bad",
+    "assert raises(TypeError, round_money, \"1.5\", None)",
+    "for bad in (5, 1.5, None, b\"1\"):\n    assert raises(TypeError, round_money, bad), bad",
+    "assert raises(TypeError, round_money, \"1.5\", 3)"
+  ],
+  "hints": [
+    "Validate the text with a regular expression before building a `Decimal`.",
+    "Python's `ROUND_HALF_UP` rounds a midpoint away from zero; `ROUND_HALF_EVEN` is the banker's rule.",
+    "`format(value, \"f\")` prints a `Decimal` without an exponent."
+  ],
+  "solution": "import re\nfrom decimal import Decimal, ROUND_HALF_EVEN, ROUND_HALF_UP\n\n_NUMBER = re.compile(r\"-?[0-9]+(\\.[0-9]+)?\\Z\")\n\n\ndef _parse(text, max_places):\n    if type(text) is not str:\n        raise TypeError(\"a price must be a string\")\n    if not _NUMBER.match(text):\n        raise ValueError(\"not a plain decimal number: \" + repr(text))\n    value = Decimal(text)\n    if max_places is not None and -value.as_tuple().exponent > max_places:\n        raise ValueError(\"too many decimals: \" + repr(text))\n    return value\n\n\ndef add_prices(prices):\n    if type(prices) is not list:\n        raise TypeError(\"prices must be a list\")\n    total = Decimal(\"0\")\n    for text in prices:\n        total += _parse(text, 2)\n    return format(total.quantize(Decimal(\"0.01\")), \"f\")\n\n\ndef round_money(text, mode=\"even\"):\n    if type(mode) is not str:\n        raise TypeError(\"mode must be a string\")\n    value = _parse(text, None)\n    if mode == \"even\":\n        rule = ROUND_HALF_EVEN\n    elif mode == \"away\":\n        rule = ROUND_HALF_UP\n    else:\n        raise ValueError(\"mode must be 'even' or 'away'\")\n    result = value.quantize(Decimal(\"0.01\"), rounding=rule)\n    if result == 0:\n        result = abs(result)\n    return format(result, \"f\")\n",
+  "explanation": "`decimal.Decimal` keeps numbers in base 10, so `0.1 + 0.2` is exactly `0.3`, as in C# `decimal`. The two things that go wrong are the **input** and the **rounding rule**. Parsing goes through a strict pattern before `Decimal` sees the text, because `Decimal` happily accepts `\"nan\"`, `\"inf\"`, `\"1e2\"` and surrounding spaces, and a price that came from a webhook must not.\n\nRounding a midpoint is a business rule, not a detail. Banker's rounding (`ROUND_HALF_EVEN`, the C# default) sends `0.125` to `0.12` and `0.135` to `0.14`, so errors cancel over many rows. Away-from-zero is `ROUND_HALF_UP` in Python's naming (the decimal module's \"up\" means away from zero), which sends `0.125` to `0.13`. The values in the tests are exact in `Decimal`; in `float`, `1.005` is stored as slightly less than `1.005` and rounds the wrong way, which is the bug the exercise guards against."
+}

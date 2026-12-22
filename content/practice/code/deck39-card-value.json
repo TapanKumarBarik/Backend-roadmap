@@ -1,0 +1,49 @@
+{
+  "title": "Deck of Cards: A Card That Cannot Change",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/02-deck-of-cards/README.md",
+  "description": "Write an immutable Card value object with checked rank and suit, equality by value, a hash, a text form and a parser.",
+  "related": [
+    {
+      "slug": "lld-deck-of-cards",
+      "why": "The whole deck built from cards like this one."
+    },
+    {
+      "slug": "lld-money-value-object",
+      "why": "Another value object with strict equality rules."
+    }
+  ],
+  "statement": "Write `Card(rank, suit)`, an immutable value object.\n\n- `rank` is one of `\"2\"` to `\"10\"`, `\"J\"`, `\"Q\"`, `\"K\"`, `\"A\"`; `suit` is one of `\"S\"`, `\"H\"`, `\"D\"`, `\"C\"`. A non-string raises `TypeError`; any other string raises `ValueError`.\n- `rank` and `suit` are readable attributes. Setting any attribute (existing or new) raises `AttributeError`.\n- Two cards with the same rank and suit are equal and have the same hash, so a `set` holds each card once. A card is never equal to a non-card (comparing returns `False`, it does not raise).\n- `str(card)` is the rank followed by the suit: `\"10H\"`, `\"AS\"`. `repr(card)` is `Card('10', 'H')`.\n- `Card.parse(text)` builds a card from that text (`\"10H\"` gives rank `\"10\"`, suit `\"H\"`; a non-string is a `TypeError`; text that is not a card, including `\"\"`, is a `ValueError`).\n- `value(ace_high=True)` returns the number of the rank: `2` to `10` for the number cards, `11`, `12`, `13` for `J`, `Q`, `K`, and for an ace `14` (or `1` when `ace_high` is `False`).\n\n**Example**\n\n```python\nc = Card.parse(\"AS\")\nc.value(), c.value(ace_high=False)   # (14, 1)\nCard(\"A\", \"S\") == c                  # True\n```",
+  "starter": "class Card:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nc = Card(\"A\", \"S\")",
+    "assert c.rank == \"A\" and c.suit == \"S\" and str(c) == \"AS\" and repr(c) == \"Card('A', 'S')\"",
+    "t = Card(\"10\", \"H\")",
+    "assert str(t) == \"10H\" and repr(t) == \"Card('10', 'H')\" and t.rank == \"10\"",
+    "assert Card(\"A\", \"S\") == c and not (Card(\"A\", \"H\") == c) and not (Card(\"K\", \"S\") == c)",
+    "assert Card(\"A\", \"S\") != Card(\"A\", \"H\") and Card(\"A\", \"S\") != Card(\"2\", \"S\")",
+    "assert (c == \"AS\") is False and (c == None) is False and (c != 5) is True and c != (\"A\", \"S\")",
+    "assert hash(Card(\"A\", \"S\")) == hash(c)",
+    "assert len({Card(\"A\", \"S\"), Card(\"A\", \"S\"), Card(\"A\", \"H\")}) == 2",
+    "assert {Card(\"2\", \"C\"): 1}[Card(\"2\", \"C\")] == 1",
+    "assert len({Card(r, s) for r in (\"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"J\", \"Q\", \"K\", \"A\") for s in \"SHDC\"}) == 52",
+    "assert raises(AttributeError, setattr, c, \"rank\", \"K\") and raises(AttributeError, setattr, c, \"suit\", \"H\") and raises(AttributeError, setattr, c, \"extra\", 1)",
+    "assert raises(AttributeError, delattr, c, \"rank\") and raises(AttributeError, setattr, c, \"_rank\", \"K\") and raises(AttributeError, setattr, c, \"_suit\", \"H\") and raises(AttributeError, delattr, c, \"_rank\")",
+    "assert c.rank == \"A\" and c.suit == \"S\"",
+    "for r in (\"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\"):\n    assert Card(r, \"D\").value() == int(r) and Card(r, \"D\").value(ace_high=False) == int(r), r",
+    "assert Card(\"J\", \"D\").value() == 11 and Card(\"Q\", \"D\").value() == 12 and Card(\"K\", \"D\").value() == 13",
+    "assert Card(\"J\", \"D\").value(ace_high=False) == 11 and Card(\"K\", \"D\").value(ace_high=False) == 13",
+    "assert c.value() == 14 and c.value(ace_high=True) == 14 and c.value(ace_high=False) == 1",
+    "assert Card.parse(\"AS\") == c and Card.parse(\"10H\") == t and Card.parse(\"2C\") == Card(\"2\", \"C\") and Card.parse(\"KD\").rank == \"K\"",
+    "assert str(Card.parse(\"10S\")) == \"10S\" and type(Card.parse(\"QH\")) is Card",
+    "for bad in (\"\", \"A\", \"S\", \"1S\", \"11S\", \"ASS\", \"as\", \"AX\", \"A S\", \"0H\", \"10\", \"H10\", \" AS\", \"AS \"):\n    assert raises(ValueError, Card.parse, bad), bad\nfor bad in (None, 5, (\"A\", \"S\"), b\"AS\"):\n    assert raises(TypeError, Card.parse, bad), bad\nfor bad in (\"1\", \"11\", \"a\", \"X\", \"\", \"ace\", \"0\", \" 2\", \"02\"):\n    assert raises(ValueError, Card, bad, \"S\"), bad\nfor bad in (\"s\", \"X\", \"\", \"SS\", \"spades\", \"1\"):\n    assert raises(ValueError, Card, \"A\", bad), bad\nfor bad in (2, None, 10.0, [\"A\"], True):\n    assert raises(TypeError, Card, bad, \"S\") and raises(TypeError, Card, \"A\", bad), bad"
+  ],
+  "hints": [
+    "Store the fields with `object.__setattr__` in the constructor and make `__setattr__` and `__delattr__` raise.",
+    "Use the same tuple in `__eq__` and `__hash__`.",
+    "Parse by splitting off the last character as the suit; the rest is the rank."
+  ],
+  "solution": "RANKS = (\"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"J\", \"Q\", \"K\", \"A\")\nSUITS = (\"S\", \"H\", \"D\", \"C\")\n_FACE = {\"J\": 11, \"Q\": 12, \"K\": 13}\n\n\nclass Card:\n    __slots__ = (\"_rank\", \"_suit\")\n\n    def __init__(self, rank, suit):\n        if type(rank) is not str or type(suit) is not str:\n            raise TypeError(\"rank and suit must be strings\")\n        if rank not in RANKS:\n            raise ValueError(\"unknown rank \" + repr(rank))\n        if suit not in SUITS:\n            raise ValueError(\"unknown suit \" + repr(suit))\n        object.__setattr__(self, \"_rank\", rank)\n        object.__setattr__(self, \"_suit\", suit)\n\n    def __setattr__(self, name, value):\n        raise AttributeError(\"a Card cannot be changed\")\n\n    def __delattr__(self, name):\n        raise AttributeError(\"a Card cannot be changed\")\n\n    @property\n    def rank(self):\n        return self._rank\n\n    @property\n    def suit(self):\n        return self._suit\n\n    def __eq__(self, other):\n        if type(other) is not Card:\n            return NotImplemented\n        return (self._rank, self._suit) == (other._rank, other._suit)\n\n    def __hash__(self):\n        return hash((self._rank, self._suit))\n\n    def __str__(self):\n        return self._rank + self._suit\n\n    def __repr__(self):\n        return \"Card(\" + repr(self._rank) + \", \" + repr(self._suit) + \")\"\n\n    @classmethod\n    def parse(cls, text):\n        if type(text) is not str:\n            raise TypeError(\"text must be a string\")\n        if len(text) < 2:\n            raise ValueError(\"not a card: \" + repr(text))\n        return cls(text[:-1], text[-1])\n\n    def value(self, ace_high=True):\n        if self._rank == \"A\":\n            return 14 if ace_high else 1\n        if self._rank in _FACE:\n            return _FACE[self._rank]\n        return int(self._rank)\n",
+  "explanation": "A card has no identity beyond its rank and suit, so it is a **value object**: immutable, compared by value, and hashable. Immutability is what makes the hash safe. If a card in a `set` could change its rank, it would sit in the wrong bucket and the set could no longer find it.\n\n`__eq__` returns `NotImplemented` for a non-card, which makes `==` give `False` instead of raising, and `__hash__` uses the same fields as `__eq__`, because two equal objects must hash alike. The ace is the one rank with two values, so `value` takes the choice as an argument instead of storing it in the card: the card stays the same fact, and the **game** decides how to read it, which is where the Strategy in the lecture comes from."
+}
