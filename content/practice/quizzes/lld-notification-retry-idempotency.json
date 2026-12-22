@@ -1,0 +1,441 @@
+{
+  "title": "Notification service: retries with backoff and idempotency keys",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/36-logging-framework-and-notification-service/02-notification-service/README.md",
+  "description": "Why one OTP must be sent once even when the client and the service both retry.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an idempotency key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A password"
+        },
+        {
+          "id": "b",
+          "text": "A retry count"
+        },
+        {
+          "id": "c",
+          "text": "A unique id that makes repeats safe"
+        },
+        {
+          "id": "d",
+          "text": "A channel name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Same key, same effect."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens with a repeated key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The second request is ignored"
+        },
+        {
+          "id": "b",
+          "text": "It sends twice"
+        },
+        {
+          "id": "c",
+          "text": "It fails"
+        },
+        {
+          "id": "d",
+          "text": "It resets"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Duplicate ignored."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When should the key be recorded?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Before trying"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Only on failure"
+        },
+        {
+          "id": "d",
+          "text": "After a successful send"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Else a failure would block the retry."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What waits did the first service use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 and 0"
+        },
+        {
+          "id": "b",
+          "text": "5 and 10"
+        },
+        {
+          "id": "c",
+          "text": "1 then 2"
+        },
+        {
+          "id": "d",
+          "text": "2 and 4"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "2 to the power of the attempt."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is exponential backoff?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Waiting a fixed time"
+        },
+        {
+          "id": "b",
+          "text": "Never waiting"
+        },
+        {
+          "id": "c",
+          "text": "Sending faster"
+        },
+        {
+          "id": "d",
+          "text": "Waiting longer after each failure"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "1, 2, 4."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why add jitter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To save memory"
+        },
+        {
+          "id": "b",
+          "text": "So many clients do not retry at the same moment"
+        },
+        {
+          "id": "c",
+          "text": "To sort messages"
+        },
+        {
+          "id": "d",
+          "text": "To encrypt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Avoid a retry storm."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many tries did the failing provider get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "Unlimited"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The retry limit."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did the service return when it gave up?",
+      "options": [
+        {
+          "id": "a",
+          "text": "gave up"
+        },
+        {
+          "id": "b",
+          "text": "sent"
+        },
+        {
+          "id": "c",
+          "text": "duplicate ignored"
+        },
+        {
+          "id": "d",
+          "text": "an exception always"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Report failure."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why never retry forever?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It is private"
+        },
+        {
+          "id": "c",
+          "text": "It hides outages and wastes resources"
+        },
+        {
+          "id": "d",
+          "text": "It is long"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Set a limit."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does a duplicate OTP matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Disk space"
+        },
+        {
+          "id": "b",
+          "text": "Users get confused and codes become invalid"
+        },
+        {
+          "id": "c",
+          "text": "Colour"
+        },
+        {
+          "id": "d",
+          "text": "Speed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The duplicate OTP storm."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which pattern picks a channel by name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Observer only"
+        },
+        {
+          "id": "c",
+          "text": "Factory"
+        },
+        {
+          "id": "d",
+          "text": "Prototype"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Email, SMS, push."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should a failed channel do to the others?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, they are independent"
+        },
+        {
+          "id": "b",
+          "text": "Stop them"
+        },
+        {
+          "id": "c",
+          "text": "Retry them"
+        },
+        {
+          "id": "d",
+          "text": "Delete them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Isolation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where do retries belong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Around the provider call"
+        },
+        {
+          "id": "b",
+          "text": "Inside the formatter"
+        },
+        {
+          "id": "c",
+          "text": "In the UI"
+        },
+        {
+          "id": "d",
+          "text": "In the key"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Near the unreliable part."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What can a dead-letter queue hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Passwords"
+        },
+        {
+          "id": "b",
+          "text": "Messages that could not be delivered"
+        },
+        {
+          "id": "c",
+          "text": "Logs"
+        },
+        {
+          "id": "d",
+          "text": "Keys"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For later inspection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should be stored with the key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The password"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "The provider"
+        },
+        {
+          "id": "d",
+          "text": "The result, so a repeat can return it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Return the same answer."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retry forever"
+        },
+        {
+          "id": "b",
+          "text": "Send twice to be safe"
+        },
+        {
+          "id": "c",
+          "text": "Ignore failures"
+        },
+        {
+          "id": "d",
+          "text": "Retry with backoff for provider errors; use an idempotency key so repeats do not resend"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the OTP."
+    }
+  ]
+}

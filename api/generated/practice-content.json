@@ -179432,6 +179432,447 @@
     }
    ]
   },
+  "lld-deck-of-cards-strategy": {
+   "title": "Deck of cards: value objects, strategies and a seeded shuffle",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/39-snake-and-ladder-and-deck-of-cards/02-deck-of-cards/README.md",
+   "description": "A frozen Card, ordering as a swappable strategy and a shuffle you can test.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is a value object?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A database row"
+      },
+      {
+       "id": "b",
+       "text": "A singleton"
+      },
+      {
+       "id": "c",
+       "text": "An object equal by its values and not changed"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Card('A','S')."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why freeze the Card?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "It is shorter"
+      },
+      {
+       "id": "c",
+       "text": "So it is hashable and safe to share"
+      },
+      {
+       "id": "d",
+       "text": "It is required"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Set membership."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many cards in the deck?",
+     "options": [
+      {
+       "id": "a",
+       "text": "48"
+      },
+      {
+       "id": "b",
+       "text": "54"
+      },
+      {
+       "id": "c",
+       "text": "52"
+      },
+      {
+       "id": "d",
+       "text": "13"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "4 x 13."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How many distinct cards?",
+     "options": [
+      {
+       "id": "a",
+       "text": "13"
+      },
+      {
+       "id": "b",
+       "text": "52"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "26"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "No duplicates."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What sorts the hand differently?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A different key strategy"
+      },
+      {
+       "id": "b",
+       "text": "A different deck"
+      },
+      {
+       "id": "c",
+       "text": "A different Python"
+      },
+      {
+       "id": "d",
+       "text": "A different suit"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Ace high or low."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Ace-high order of the hand?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A, 2, K"
+      },
+      {
+       "id": "b",
+       "text": "2, K, A"
+      },
+      {
+       "id": "c",
+       "text": "K, A, 2"
+      },
+      {
+       "id": "d",
+       "text": "A, K, 2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Ace is the top."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Ace-low order of the hand?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2, K, A"
+      },
+      {
+       "id": "b",
+       "text": "K, A, 2"
+      },
+      {
+       "id": "c",
+       "text": "2, A, K"
+      },
+      {
+       "id": "d",
+       "text": "A, 2, K"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Ace is the bottom."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why not put the order inside `Card`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slower"
+      },
+      {
+       "id": "b",
+       "text": "Games disagree on it"
+      },
+      {
+       "id": "c",
+       "text": "It is longer"
+      },
+      {
+       "id": "d",
+       "text": "It is private"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keep Card simple."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why inject the random generator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "It sorts"
+      },
+      {
+       "id": "c",
+       "text": "It hides cards"
+      },
+      {
+       "id": "d",
+       "text": "A seed makes the shuffle repeatable in tests"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Deterministic."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What did two same-seed shuffles do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Different orders"
+      },
+      {
+       "id": "b",
+       "text": "Gave the same order"
+      },
+      {
+       "id": "c",
+       "text": "Sorted decks"
+      },
+      {
+       "id": "d",
+       "text": "Errors"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "True."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Is the shuffled deck equal to the original order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Yes always"
+      },
+      {
+       "id": "c",
+       "text": "Only sometimes"
+      },
+      {
+       "id": "d",
+       "text": "Never shuffled"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "False in the puzzle."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Does shuffling change which cards exist?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Yes"
+      },
+      {
+       "id": "c",
+       "text": "Some vanish"
+      },
+      {
+       "id": "d",
+       "text": "Duplicates appear"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Same set."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does dealing do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies cards"
+      },
+      {
+       "id": "b",
+       "text": "Sorts cards"
+      },
+      {
+       "id": "c",
+       "text": "Hides cards"
+      },
+      {
+       "id": "d",
+       "text": "Takes cards out of the deck"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "No card twice."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How many remain after dealing 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "47"
+      },
+      {
+       "id": "b",
+       "text": "52"
+      },
+      {
+       "id": "c",
+       "text": "48"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "52 - 5."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What should dealing from an empty deck do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Return None silently"
+      },
+      {
+       "id": "b",
+       "text": "Reshuffle"
+      },
+      {
+       "id": "c",
+       "text": "Raise a clear error"
+      },
+      {
+       "id": "d",
+       "text": "Crash"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Fail loudly."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mutable Card with compare inside"
+      },
+      {
+       "id": "b",
+       "text": "A list of strings"
+      },
+      {
+       "id": "c",
+       "text": "Random without a seed"
+      },
+      {
+       "id": "d",
+       "text": "Frozen Card, deck by product, ordering as a strategy, seeded shuffle"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show ace high and low."
+    }
+   ]
+  },
   "lld-elevator-state-and-strategy": {
    "title": "LLD: elevator state and strategy",
    "topic": "object-oriented-design",
@@ -179870,6 +180311,447 @@
       "d"
      ],
      "explanation": "State pays off at four or more states with distinct behaviour."
+    }
+   ]
+  },
+  "lld-file-system-composite": {
+   "title": "In-memory file system: composite and path resolution",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/35-in-memory-file-system/README.md",
+   "description": "File and Directory under one Node, and how a path like ../b.txt is resolved.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does the Composite pattern let you do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Treat a single item and a group of items the same way"
+      },
+      {
+       "id": "b",
+       "text": "Share one object globally"
+      },
+      {
+       "id": "c",
+       "text": "Copy objects cheaply"
+      },
+      {
+       "id": "d",
+       "text": "Hide a class"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "File and Directory both are Nodes."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the size of a directory here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always 0"
+      },
+      {
+       "id": "b",
+       "text": "The number of children"
+      },
+      {
+       "id": "c",
+       "text": "The name length"
+      },
+      {
+       "id": "d",
+       "text": "The sum of its children's sizes"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "5 + 2 = 7."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `..` mean in a path?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The root"
+      },
+      {
+       "id": "b",
+       "text": "The current directory"
+      },
+      {
+       "id": "c",
+       "text": "A hidden file"
+      },
+      {
+       "id": "d",
+       "text": "The parent directory"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Move up one level."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `.` mean in a path?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The parent"
+      },
+      {
+       "id": "b",
+       "text": "The root"
+      },
+      {
+       "id": "c",
+       "text": "The current directory"
+      },
+      {
+       "id": "d",
+       "text": "Any file"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Stay where you are."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is an absolute path?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One that starts at the root with `/`"
+      },
+      {
+       "id": "b",
+       "text": "One with dots"
+      },
+      {
+       "id": "c",
+       "text": "One with a file"
+      },
+      {
+       "id": "d",
+       "text": "One with spaces"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Resolution starts at root."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Where does a relative path start?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At the root"
+      },
+      {
+       "id": "b",
+       "text": "At the parent only"
+      },
+      {
+       "id": "c",
+       "text": "At home"
+      },
+      {
+       "id": "d",
+       "text": "At the current working directory"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`cwd`."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What happens for `/app/b.txt/x`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It creates x"
+      },
+      {
+       "id": "b",
+       "text": "Not found, because a file has no children"
+      },
+      {
+       "id": "c",
+       "text": "It returns b.txt"
+      },
+      {
+       "id": "d",
+       "text": "It returns the root"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Only directories hold children."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What should `cd` do on a file?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Change into it"
+      },
+      {
+       "id": "b",
+       "text": "Do nothing silently"
+      },
+      {
+       "id": "c",
+       "text": "Raise NotADirectoryError"
+      },
+      {
+       "id": "d",
+       "text": "Delete it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Refuse clearly."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which structure holds a directory's children?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A single string"
+      },
+      {
+       "id": "b",
+       "text": "A dict from name to node"
+      },
+      {
+       "id": "c",
+       "text": "A set of sizes"
+      },
+      {
+       "id": "d",
+       "text": "A list of paths"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Fast lookup by name."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why does `ls` sort names?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dicts cannot list"
+      },
+      {
+       "id": "b",
+       "text": "To give a stable, predictable order"
+      },
+      {
+       "id": "c",
+       "text": "It is required by Python"
+      },
+      {
+       "id": "d",
+       "text": "To save memory"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Tests and users expect it."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `mkdir -p` style creation use here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`setdefault` for each part"
+      },
+      {
+       "id": "b",
+       "text": "Recursion only"
+      },
+      {
+       "id": "c",
+       "text": "Deleting first"
+      },
+      {
+       "id": "d",
+       "text": "A global"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Create if missing."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the root's parent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "None, so `..` at root stays at root"
+      },
+      {
+       "id": "b",
+       "text": "The root itself as a copy"
+      },
+      {
+       "id": "c",
+       "text": "An error always"
+      },
+      {
+       "id": "d",
+       "text": "A file"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use `node.parent or node`."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which pattern fits undo of file operations?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Factory"
+      },
+      {
+       "id": "c",
+       "text": "Flyweight"
+      },
+      {
+       "id": "d",
+       "text": "Command"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each operation becomes an object."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What would a `find` over the tree use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting"
+      },
+      {
+       "id": "b",
+       "text": "A hash only"
+      },
+      {
+       "id": "c",
+       "text": "Recursive traversal (Visitor or DFS)"
+      },
+      {
+       "id": "d",
+       "text": "A decorator"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Walk children."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What should path resolution do for an empty part (`//`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Raise an error"
+      },
+      {
+       "id": "b",
+       "text": "Skip it"
+      },
+      {
+       "id": "c",
+       "text": "Go to root"
+      },
+      {
+       "id": "d",
+       "text": "Create a directory"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Same as `.`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A dict of full path strings only"
+      },
+      {
+       "id": "b",
+       "text": "One class for everything"
+      },
+      {
+       "id": "c",
+       "text": "One Node abstraction, Directory holds children, resolve a path part by part"
+      },
+      {
+       "id": "d",
+       "text": "Regex on the whole path"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Show ../b.txt."
     }
    ]
   },
@@ -181196,6 +182078,447 @@
     }
    ]
   },
+  "lld-logging-framework-lazy-queue": {
+   "title": "Logging framework: level gate, lazy messages and a bounded queue",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/36-logging-framework-and-notification-service/01-logging-framework/README.md",
+   "description": "Why a logger drops cheap, builds messages lazily and never blocks the caller.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What should a logger check first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The file size"
+      },
+      {
+       "id": "b",
+       "text": "The thread name"
+      },
+      {
+       "id": "c",
+       "text": "Whether the level is high enough"
+      },
+      {
+       "id": "d",
+       "text": "The disk"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Before any work."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does a lazy message mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A function that builds the text only when needed"
+      },
+      {
+       "id": "b",
+       "text": "A slow logger"
+      },
+      {
+       "id": "c",
+       "text": "A cached string"
+      },
+      {
+       "id": "d",
+       "text": "A thread"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pass a callable."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How often did the builder run for the DEBUG line at INFO?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Once"
+      },
+      {
+       "id": "b",
+       "text": "Twice"
+      },
+      {
+       "id": "c",
+       "text": "Zero times"
+      },
+      {
+       "id": "d",
+       "text": "Always"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The gate came first."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the benefit of lazy messages?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Shorter files"
+      },
+      {
+       "id": "b",
+       "text": "Faster disks"
+      },
+      {
+       "id": "c",
+       "text": "No cost for lines that get dropped"
+      },
+      {
+       "id": "d",
+       "text": "Colour output"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Saves CPU."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why a bounded queue?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To cap memory and protect the caller"
+      },
+      {
+       "id": "b",
+       "text": "To sort lines"
+      },
+      {
+       "id": "c",
+       "text": "To encrypt"
+      },
+      {
+       "id": "d",
+       "text": "To format"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Unbounded queues eat memory."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What happens when the queue is full?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Block the caller"
+      },
+      {
+       "id": "b",
+       "text": "Delete the queue"
+      },
+      {
+       "id": "c",
+       "text": "Crash"
+      },
+      {
+       "id": "d",
+       "text": "Drop the line and count it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Backpressure."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why not block the caller?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is shorter"
+      },
+      {
+       "id": "b",
+       "text": "It is required"
+      },
+      {
+       "id": "c",
+       "text": "A slow disk would stall every request"
+      },
+      {
+       "id": "d",
+       "text": "It is cheaper"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The file-lock stampede."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does the `dropped` counter give you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Visibility into lost lines"
+      },
+      {
+       "id": "b",
+       "text": "Speed"
+      },
+      {
+       "id": "c",
+       "text": "Colours"
+      },
+      {
+       "id": "d",
+       "text": "Order"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "No silent loss."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which pattern fits formatters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Strategy"
+      },
+      {
+       "id": "c",
+       "text": "Flyweight"
+      },
+      {
+       "id": "d",
+       "text": "Prototype"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Text or JSON."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which pattern fits several sinks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decorator only"
+      },
+      {
+       "id": "b",
+       "text": "Observer or appenders list"
+      },
+      {
+       "id": "c",
+       "text": "Builder"
+      },
+      {
+       "id": "d",
+       "text": "Proxy"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Fan out."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is a rotating file appender for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Encrypting lines"
+      },
+      {
+       "id": "b",
+       "text": "Sorting lines"
+      },
+      {
+       "id": "c",
+       "text": "Deleting levels"
+      },
+      {
+       "id": "d",
+       "text": "Starting a new file when one gets large"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Keeps files bounded."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which level is highest here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ERROR"
+      },
+      {
+       "id": "b",
+       "text": "DEBUG"
+      },
+      {
+       "id": "c",
+       "text": "INFO"
+      },
+      {
+       "id": "d",
+       "text": "TRACE"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "40 > 20 > 10."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is a risk of a global lock around file writes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster writes"
+      },
+      {
+       "id": "b",
+       "text": "Smaller files"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      },
+      {
+       "id": "d",
+       "text": "All threads wait when the disk is slow"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Stampede."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Where should the real write happen?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On the caller thread"
+      },
+      {
+       "id": "b",
+       "text": "On a background worker that drains the queue"
+      },
+      {
+       "id": "c",
+       "text": "In the formatter"
+      },
+      {
+       "id": "d",
+       "text": "In the level check"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Async."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What should a `with_context` style logger carry?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Passwords"
+      },
+      {
+       "id": "b",
+       "text": "Fields like request id on every line"
+      },
+      {
+       "id": "c",
+       "text": "The whole cart"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Structured logging."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Write every line to a file at once"
+      },
+      {
+       "id": "b",
+       "text": "Lock around the write"
+      },
+      {
+       "id": "c",
+       "text": "Log everything"
+      },
+      {
+       "id": "d",
+       "text": "Gate by level, build lazily, enqueue to a bounded queue, deliver in the background"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show the dropped count."
+    }
+   ]
+  },
   "lld-movie-ticket-booking-holds": {
    "title": "LLD: movie ticket booking holds",
    "topic": "object-oriented-design",
@@ -181634,6 +182957,447 @@
       "c"
      ],
      "explanation": "Storage stops what application code missed."
+    }
+   ]
+  },
+  "lld-notification-retry-idempotency": {
+   "title": "Notification service: retries with backoff and idempotency keys",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/36-logging-framework-and-notification-service/02-notification-service/README.md",
+   "description": "Why one OTP must be sent once even when the client and the service both retry.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is an idempotency key?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A password"
+      },
+      {
+       "id": "b",
+       "text": "A retry count"
+      },
+      {
+       "id": "c",
+       "text": "A unique id that makes repeats safe"
+      },
+      {
+       "id": "d",
+       "text": "A channel name"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Same key, same effect."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What happens with a repeated key?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The second request is ignored"
+      },
+      {
+       "id": "b",
+       "text": "It sends twice"
+      },
+      {
+       "id": "c",
+       "text": "It fails"
+      },
+      {
+       "id": "d",
+       "text": "It resets"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Duplicate ignored."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "When should the key be recorded?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Before trying"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Only on failure"
+      },
+      {
+       "id": "d",
+       "text": "After a successful send"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Else a failure would block the retry."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What waits did the first service use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0 and 0"
+      },
+      {
+       "id": "b",
+       "text": "5 and 10"
+      },
+      {
+       "id": "c",
+       "text": "1 then 2"
+      },
+      {
+       "id": "d",
+       "text": "2 and 4"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "2 to the power of the attempt."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is exponential backoff?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Waiting a fixed time"
+      },
+      {
+       "id": "b",
+       "text": "Never waiting"
+      },
+      {
+       "id": "c",
+       "text": "Sending faster"
+      },
+      {
+       "id": "d",
+       "text": "Waiting longer after each failure"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "1, 2, 4."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why add jitter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To save memory"
+      },
+      {
+       "id": "b",
+       "text": "So many clients do not retry at the same moment"
+      },
+      {
+       "id": "c",
+       "text": "To sort messages"
+      },
+      {
+       "id": "d",
+       "text": "To encrypt"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Avoid a retry storm."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How many tries did the failing provider get?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "Unlimited"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The retry limit."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What did the service return when it gave up?",
+     "options": [
+      {
+       "id": "a",
+       "text": "gave up"
+      },
+      {
+       "id": "b",
+       "text": "sent"
+      },
+      {
+       "id": "c",
+       "text": "duplicate ignored"
+      },
+      {
+       "id": "d",
+       "text": "an exception always"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Report failure."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why never retry forever?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "It is private"
+      },
+      {
+       "id": "c",
+       "text": "It hides outages and wastes resources"
+      },
+      {
+       "id": "d",
+       "text": "It is long"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Set a limit."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why does a duplicate OTP matter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Disk space"
+      },
+      {
+       "id": "b",
+       "text": "Users get confused and codes become invalid"
+      },
+      {
+       "id": "c",
+       "text": "Colour"
+      },
+      {
+       "id": "d",
+       "text": "Speed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The duplicate OTP storm."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which pattern picks a channel by name?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Observer only"
+      },
+      {
+       "id": "c",
+       "text": "Factory"
+      },
+      {
+       "id": "d",
+       "text": "Prototype"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Email, SMS, push."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What should a failed channel do to the others?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing, they are independent"
+      },
+      {
+       "id": "b",
+       "text": "Stop them"
+      },
+      {
+       "id": "c",
+       "text": "Retry them"
+      },
+      {
+       "id": "d",
+       "text": "Delete them"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Isolation."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Where do retries belong?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Around the provider call"
+      },
+      {
+       "id": "b",
+       "text": "Inside the formatter"
+      },
+      {
+       "id": "c",
+       "text": "In the UI"
+      },
+      {
+       "id": "d",
+       "text": "In the key"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Near the unreliable part."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What can a dead-letter queue hold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Passwords"
+      },
+      {
+       "id": "b",
+       "text": "Messages that could not be delivered"
+      },
+      {
+       "id": "c",
+       "text": "Logs"
+      },
+      {
+       "id": "d",
+       "text": "Keys"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "For later inspection."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What should be stored with the key?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The password"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "The provider"
+      },
+      {
+       "id": "d",
+       "text": "The result, so a repeat can return it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Return the same answer."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Retry forever"
+      },
+      {
+       "id": "b",
+       "text": "Send twice to be safe"
+      },
+      {
+       "id": "c",
+       "text": "Ignore failures"
+      },
+      {
+       "id": "d",
+       "text": "Retry with backoff for provider errors; use an idempotency key so repeats do not resend"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show the OTP."
     }
    ]
   },
@@ -186926,6 +188690,447 @@
       "a"
      ],
      "explanation": "That is the shape interviewers want."
+    }
+   ]
+  },
+  "lld-order-state-machine-idempotent": {
+   "title": "Order and payment state machine: allowed moves and idempotent events",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/38-transactional-kv-and-order-state-machine/02-order-payment-state-machine/README.md",
+   "description": "A table of allowed transitions and safe handling of repeated or out-of-order events.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is a state machine?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A queue"
+      },
+      {
+       "id": "b",
+       "text": "A thread"
+      },
+      {
+       "id": "c",
+       "text": "States plus the allowed moves between them"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A table of transitions."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Where do you keep the allowed moves?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In if statements everywhere"
+      },
+      {
+       "id": "b",
+       "text": "In a table from state to allowed next states"
+      },
+      {
+       "id": "c",
+       "text": "In comments"
+      },
+      {
+       "id": "d",
+       "text": "In the UI"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One place."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is a terminal state?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The first state"
+      },
+      {
+       "id": "b",
+       "text": "One with no further moves"
+      },
+      {
+       "id": "c",
+       "text": "A loop"
+      },
+      {
+       "id": "d",
+       "text": "A lock"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Delivered, cancelled, refunded."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does a repeated event id return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ok"
+      },
+      {
+       "id": "b",
+       "text": "rejected"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "duplicate"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "No second transition."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why is idempotency needed for webhooks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are slow"
+      },
+      {
+       "id": "b",
+       "text": "They are secret"
+      },
+      {
+       "id": "c",
+       "text": "Providers deliver the same event more than once"
+      },
+      {
+       "id": "d",
+       "text": "They are large"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "At-least-once delivery."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What happened to DELIVERED sent while PAID?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It was applied"
+      },
+      {
+       "id": "b",
+       "text": "It was rejected"
+      },
+      {
+       "id": "c",
+       "text": "It was queued"
+      },
+      {
+       "id": "d",
+       "text": "It was ignored silently"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "SHIPPED was skipped."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why not apply it anyway?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It would corrupt the order's real history"
+      },
+      {
+       "id": "b",
+       "text": "It is faster"
+      },
+      {
+       "id": "c",
+       "text": "It is shorter"
+      },
+      {
+       "id": "d",
+       "text": "It is private"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Illegal jump."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does a refund after delivery do here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Succeeds"
+      },
+      {
+       "id": "b",
+       "text": "Cancels delivery"
+      },
+      {
+       "id": "c",
+       "text": "Is queued"
+      },
+      {
+       "id": "d",
+       "text": "Is rejected, because DELIVERED is terminal"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A policy choice in the table."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the history for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Auditing how the order got here"
+      },
+      {
+       "id": "b",
+       "text": "Speed"
+      },
+      {
+       "id": "c",
+       "text": "Sorting"
+      },
+      {
+       "id": "d",
+       "text": "Printing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A trail."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "When is the event id remembered?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Only after a successful transition"
+      },
+      {
+       "id": "d",
+       "text": "Before checking"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A rejected event may be retried."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What if the same event arrives while another is running?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Serialize per order with a lock"
+      },
+      {
+       "id": "b",
+       "text": "Ignore it"
+      },
+      {
+       "id": "c",
+       "text": "Run both"
+      },
+      {
+       "id": "d",
+       "text": "Restart"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The concurrent refund bug."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does a concurrent double refund risk?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "Paying twice"
+      },
+      {
+       "id": "c",
+       "text": "Colour"
+      },
+      {
+       "id": "d",
+       "text": "Speed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use a check inside the lock."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which pattern is the classic alternative to a table?",
+     "options": [
+      {
+       "id": "a",
+       "text": "State pattern (a class per state)"
+      },
+      {
+       "id": "b",
+       "text": "Singleton"
+      },
+      {
+       "id": "c",
+       "text": "Builder"
+      },
+      {
+       "id": "d",
+       "text": "Proxy"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use when states carry behaviour."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What should a rejected move return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "A clear reason with from and to states"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Easy to debug."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does the order's current state tell you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its price"
+      },
+      {
+       "id": "b",
+       "text": "Its owner"
+      },
+      {
+       "id": "c",
+       "text": "Its age"
+      },
+      {
+       "id": "d",
+       "text": "What moves are legal next"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Look up the table."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Free-form status string"
+      },
+      {
+       "id": "b",
+       "text": "Set status directly"
+      },
+      {
+       "id": "c",
+       "text": "Retry on failure only"
+      },
+      {
+       "id": "d",
+       "text": "Transition table, terminal states, idempotent events, reject illegal jumps"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show the rejected jump."
     }
    ]
   },
@@ -200159,6 +202364,447 @@
     }
    ]
   },
+  "lld-pubsub-isolation": {
+   "title": "In-memory pub/sub: topics and subscriber isolation",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/37-pub-sub-and-task-scheduler/01-in-memory-pub-sub/README.md",
+   "description": "Why one broken subscriber must not stop the others.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does a bus map?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A user to a file"
+      },
+      {
+       "id": "b",
+       "text": "A class to a table"
+      },
+      {
+       "id": "c",
+       "text": "A thread to a lock"
+      },
+      {
+       "id": "d",
+       "text": "A topic to its subscribers"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Topic to handlers."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `publish` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stores forever"
+      },
+      {
+       "id": "b",
+       "text": "Calls every subscriber of the topic"
+      },
+      {
+       "id": "c",
+       "text": "Deletes the topic"
+      },
+      {
+       "id": "d",
+       "text": "Sorts"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Fan-out."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why loop over a copy of the list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "Handlers may change the list while it runs"
+      },
+      {
+       "id": "c",
+       "text": "It sorts"
+      },
+      {
+       "id": "d",
+       "text": "Python requires it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Safe iteration."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What happens when one handler raises?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All stop"
+      },
+      {
+       "id": "b",
+       "text": "The bus crashes"
+      },
+      {
+       "id": "c",
+       "text": "It is recorded and the others still run"
+      },
+      {
+       "id": "d",
+       "text": "Nothing is recorded"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Isolation."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many were delivered in the puzzle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The broken one failed."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What was recorded?",
+     "options": [
+      {
+       "id": "a",
+       "text": "audit: boom"
+      },
+      {
+       "id": "b",
+       "text": "broken: boom"
+      },
+      {
+       "id": "c",
+       "text": "mail: boom"
+      },
+      {
+       "id": "d",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Name and error."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does publishing to an empty topic return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An error"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Nobody listens."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Is an empty topic an error?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Yes"
+      },
+      {
+       "id": "c",
+       "text": "Only for strings"
+      },
+      {
+       "id": "d",
+       "text": "Only in C#"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Publishers should not care."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which pattern is this?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Builder"
+      },
+      {
+       "id": "c",
+       "text": "Adapter"
+      },
+      {
+       "id": "d",
+       "text": "Observer"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Publish/subscribe."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What coupling does pub/sub remove?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Type safety"
+      },
+      {
+       "id": "b",
+       "text": "The publisher need not know the subscribers"
+      },
+      {
+       "id": "c",
+       "text": "Imports"
+      },
+      {
+       "id": "d",
+       "text": "Tests"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Loose coupling."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is head-of-line blocking?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A fast handler"
+      },
+      {
+       "id": "b",
+       "text": "A full disk"
+      },
+      {
+       "id": "c",
+       "text": "A dead topic"
+      },
+      {
+       "id": "d",
+       "text": "A slow handler delays all the ones after it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The slow-subscriber outage."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you avoid it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Give each subscriber its own queue and worker"
+      },
+      {
+       "id": "b",
+       "text": "Use a bigger lock"
+      },
+      {
+       "id": "c",
+       "text": "Sort handlers"
+      },
+      {
+       "id": "d",
+       "text": "Ignore it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Decouple speeds."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `unsubscribe` need to be safe?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A global"
+      },
+      {
+       "id": "b",
+       "text": "A sleep"
+      },
+      {
+       "id": "c",
+       "text": "Removal that tolerates a running publish"
+      },
+      {
+       "id": "d",
+       "text": "A class"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Use the copy."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What are wildcard topics?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Random names"
+      },
+      {
+       "id": "b",
+       "text": "Private topics"
+      },
+      {
+       "id": "c",
+       "text": "Patterns such as `order.*`"
+      },
+      {
+       "id": "d",
+       "text": "Numbers"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Subscribe to a family."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What can ordering guarantees cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Parallelism"
+      },
+      {
+       "id": "b",
+       "text": "Memory only"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "Colour"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Per-topic or per-key order."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stop on the first error"
+      },
+      {
+       "id": "b",
+       "text": "One global handler"
+      },
+      {
+       "id": "c",
+       "text": "Publishers call subscribers by name"
+      },
+      {
+       "id": "d",
+       "text": "Topic to subscribers; publish isolates each handler's failure"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show 2 delivered."
+    }
+   ]
+  },
   "lld-requirements-to-class-diagrams": {
    "title": "LLD: requirements to class diagrams",
    "topic": "object-oriented-design",
@@ -201038,6 +203684,447 @@
       "d"
      ],
      "explanation": "An in-memory lock cannot see other nodes."
+    }
+   ]
+  },
+  "lld-snake-and-ladder-turns": {
+   "title": "Snake and ladder: turns, jumps and the exact finish",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/39-snake-and-ladder-and-deck-of-cards/01-snake-and-ladder/README.md",
+   "description": "A board as a map of jumps and a game that owns turn order and the win rule.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How is the board best represented?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A 2D grid of objects"
+      },
+      {
+       "id": "b",
+       "text": "A string"
+      },
+      {
+       "id": "c",
+       "text": "A dict of jump squares"
+      },
+      {
+       "id": "d",
+       "text": "A file"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Square to target."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does a ladder do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Moves down"
+      },
+      {
+       "id": "b",
+       "text": "Skips a turn"
+      },
+      {
+       "id": "c",
+       "text": "Moves the player up"
+      },
+      {
+       "id": "d",
+       "text": "Ends the game"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "To a higher square."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does a snake do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Moves up"
+      },
+      {
+       "id": "b",
+       "text": "Ends the game"
+      },
+      {
+       "id": "c",
+       "text": "Moves the player down"
+      },
+      {
+       "id": "d",
+       "text": "Adds a turn"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "To a lower square."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Where did Ann go after rolling 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "14"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The ladder."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where did Ann go from 14 with a 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "17"
+      },
+      {
+       "id": "c",
+       "text": "14"
+      },
+      {
+       "id": "d",
+       "text": "20"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "17 is a snake to 7."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What are the final positions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ann 20, bob 10"
+      },
+      {
+       "id": "b",
+       "text": "ann 18, bob 8"
+      },
+      {
+       "id": "c",
+       "text": "ann 7, bob 7"
+      },
+      {
+       "id": "d",
+       "text": "ann 14, bob 6"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "From the run."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does an overshooting roll do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Wins anyway"
+      },
+      {
+       "id": "b",
+       "text": "Goes back to 0"
+      },
+      {
+       "id": "c",
+       "text": "Skips forever"
+      },
+      {
+       "id": "d",
+       "text": "The player stays where they are"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Exact finish rule."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What happens when the final square is reached exactly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The game restarts"
+      },
+      {
+       "id": "b",
+       "text": "That player wins"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "They go back"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Winner set."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What do moves after a win return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ok"
+      },
+      {
+       "id": "b",
+       "text": "An error always"
+      },
+      {
+       "id": "c",
+       "text": "Another turn"
+      },
+      {
+       "id": "d",
+       "text": "game over"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Guard it."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Who owns the turn order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The player"
+      },
+      {
+       "id": "b",
+       "text": "The game"
+      },
+      {
+       "id": "c",
+       "text": "The board"
+      },
+      {
+       "id": "d",
+       "text": "The dice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Single place."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why should the dice be injectable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So tests can use fixed rolls"
+      },
+      {
+       "id": "b",
+       "text": "Speed"
+      },
+      {
+       "id": "c",
+       "text": "Colours"
+      },
+      {
+       "id": "d",
+       "text": "Memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deterministic tests."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What if a ladder ends on a snake?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decide a rule: chain or stop; document it"
+      },
+      {
+       "id": "b",
+       "text": "Crash"
+      },
+      {
+       "id": "c",
+       "text": "Ignore"
+      },
+      {
+       "id": "d",
+       "text": "Delete the snake"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Edge case."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What validation does the board need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No validation"
+      },
+      {
+       "id": "b",
+       "text": "Only sorting"
+      },
+      {
+       "id": "c",
+       "text": "Only names"
+      },
+      {
+       "id": "d",
+       "text": "No jump from or to the last square, no loops"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Avoid impossible boards."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What pattern fits different dice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Strategy"
+      },
+      {
+       "id": "b",
+       "text": "Singleton"
+      },
+      {
+       "id": "c",
+       "text": "Flyweight"
+      },
+      {
+       "id": "d",
+       "text": "Builder"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Normal, loaded, two dice."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does a bigger game add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A database"
+      },
+      {
+       "id": "b",
+       "text": "A web server"
+      },
+      {
+       "id": "c",
+       "text": "More players, more dice, extra-turn on 6"
+      },
+      {
+       "id": "d",
+       "text": "A cache"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Rules in one place."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Board is a grid of cells"
+      },
+      {
+       "id": "b",
+       "text": "Players move themselves"
+      },
+      {
+       "id": "c",
+       "text": "Hard-code the dice"
+      },
+      {
+       "id": "d",
+       "text": "Board is a jump map, game owns turns and the win rule, dice is injectable"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Show the overshoot."
     }
    ]
   },
@@ -202364,6 +205451,447 @@
     }
    ]
   },
+  "lld-task-scheduler-heap-ties": {
+   "title": "Task scheduler: the min-heap and the tie-breaker",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/37-pub-sub-and-task-scheduler/02-task-scheduler/README.md",
+   "description": "Why a counter next to the time keeps equal times in order.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which structure gives the next task fastest?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list scan"
+      },
+      {
+       "id": "b",
+       "text": "A set"
+      },
+      {
+       "id": "c",
+       "text": "A min-heap"
+      },
+      {
+       "id": "d",
+       "text": "A stack"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "O(log n) push and pop."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the heap keyed by?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Run time"
+      },
+      {
+       "id": "b",
+       "text": "Name"
+      },
+      {
+       "id": "c",
+       "text": "Length"
+      },
+      {
+       "id": "d",
+       "text": "Hash"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Earliest first."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why add a counter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To order tasks with equal times"
+      },
+      {
+       "id": "b",
+       "text": "To save memory"
+      },
+      {
+       "id": "c",
+       "text": "To count tasks"
+      },
+      {
+       "id": "d",
+       "text": "To log them"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "FIFO tie-break."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What breaks without it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "Equal times make Python compare the payloads"
+      },
+      {
+       "id": "c",
+       "text": "The heap is slower"
+      },
+      {
+       "id": "d",
+       "text": "Times are lost"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "TypeError."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which ran first, report or backup?",
+     "options": [
+      {
+       "id": "a",
+       "text": "report"
+      },
+      {
+       "id": "b",
+       "text": "backup"
+      },
+      {
+       "id": "c",
+       "text": "Random"
+      },
+      {
+       "id": "d",
+       "text": "Both at once"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Added first."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What happens to a task scheduled in the past?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is lost"
+      },
+      {
+       "id": "b",
+       "text": "It raises"
+      },
+      {
+       "id": "c",
+       "text": "It runs on the next pass"
+      },
+      {
+       "id": "d",
+       "text": "It waits a day"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Already due."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What was left in the heap after running to 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "email"
+      },
+      {
+       "id": "b",
+       "text": "report"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "cleanup"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Due at 9."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which clock should a scheduler use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A monotonic clock"
+      },
+      {
+       "id": "b",
+       "text": "The wall clock"
+      },
+      {
+       "id": "c",
+       "text": "The date"
+      },
+      {
+       "id": "d",
+       "text": "The user's timezone"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Wall time can jump."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does an NTP jump do to wall-clock timers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "Sorts them"
+      },
+      {
+       "id": "c",
+       "text": "Deletes them"
+      },
+      {
+       "id": "d",
+       "text": "Fires or delays many at once"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The clock-jump crash."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is a worker pool for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting"
+      },
+      {
+       "id": "b",
+       "text": "Logging"
+      },
+      {
+       "id": "c",
+       "text": "Hashing"
+      },
+      {
+       "id": "d",
+       "text": "Run due tasks without blocking the scheduler"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Concurrency."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How should the scheduler wait for the next task?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A busy loop"
+      },
+      {
+       "id": "b",
+       "text": "With a condition variable and a timeout"
+      },
+      {
+       "id": "c",
+       "text": "sleep(0) forever"
+      },
+      {
+       "id": "d",
+       "text": "Polling the disk"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "No CPU burn."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What if a new earlier task arrives while waiting?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ignore it"
+      },
+      {
+       "id": "b",
+       "text": "Restart Python"
+      },
+      {
+       "id": "c",
+       "text": "Wake the waiter to recompute"
+      },
+      {
+       "id": "d",
+       "text": "Drop it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Notify."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How do you cancel a task cheaply?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rebuild the heap"
+      },
+      {
+       "id": "b",
+       "text": "Mark it cancelled and skip it when popped"
+      },
+      {
+       "id": "c",
+       "text": "Delete from the middle"
+      },
+      {
+       "id": "d",
+       "text": "Restart"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Lazy deletion."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a recurring task?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A task that never runs"
+      },
+      {
+       "id": "b",
+       "text": "A heap"
+      },
+      {
+       "id": "c",
+       "text": "A lock"
+      },
+      {
+       "id": "d",
+       "text": "One that re-adds itself after it runs"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Reschedule."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What should one failing task do to the others?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stop all"
+      },
+      {
+       "id": "b",
+       "text": "Nothing, catch and record"
+      },
+      {
+       "id": "c",
+       "text": "Retry all"
+      },
+      {
+       "id": "d",
+       "text": "Delete all"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Isolation."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A sorted list scanned each second"
+      },
+      {
+       "id": "b",
+       "text": "Sleep in a loop"
+      },
+      {
+       "id": "c",
+       "text": "Min-heap by time with a counter tie-break, a monotonic clock and a worker pool"
+      },
+      {
+       "id": "d",
+       "text": "A thread per task"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Show equal times."
+    }
+   ]
+  },
   "lld-thread-safe-parking-lot": {
    "title": "LLD: thread-safe parking lot",
    "topic": "object-oriented-design",
@@ -203243,6 +206771,447 @@
       "d"
      ],
      "explanation": "Printing is not validation."
+    }
+   ]
+  },
+  "lld-transactional-kv-layers": {
+   "title": "Transactional key-value store: layers and tombstones",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/38-transactional-kv-and-order-state-machine/01-transactional-kv-store/README.md",
+   "description": "Nested begin, rollback and commit with a stack of changes.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does `begin` do in the layered design?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies the whole store"
+      },
+      {
+       "id": "b",
+       "text": "Locks the disk"
+      },
+      {
+       "id": "c",
+       "text": "Pushes a new layer of changes"
+      },
+      {
+       "id": "d",
+       "text": "Deletes the base"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Cheap."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Where does `get` look first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In the top layer"
+      },
+      {
+       "id": "b",
+       "text": "In the base"
+      },
+      {
+       "id": "c",
+       "text": "In the oldest layer"
+      },
+      {
+       "id": "d",
+       "text": "On disk"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Newest wins."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `rollback` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies the base"
+      },
+      {
+       "id": "b",
+       "text": "Pops the top layer"
+      },
+      {
+       "id": "c",
+       "text": "Commits it"
+      },
+      {
+       "id": "d",
+       "text": "Clears everything"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Nothing else to undo."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `commit` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deletes it"
+      },
+      {
+       "id": "b",
+       "text": "Merges the top layer into the one below"
+      },
+      {
+       "id": "c",
+       "text": "Copies the base"
+      },
+      {
+       "id": "d",
+       "text": "Saves to disk"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Or into the base."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is a tombstone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A marker that a key was deleted in this layer"
+      },
+      {
+       "id": "b",
+       "text": "A backup"
+      },
+      {
+       "id": "c",
+       "text": "A log"
+      },
+      {
+       "id": "d",
+       "text": "A lock"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It hides lower layers."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why not just remove the key from the top layer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slower"
+      },
+      {
+       "id": "b",
+       "text": "It is private"
+      },
+      {
+       "id": "c",
+       "text": "A lower layer would still show it"
+      },
+      {
+       "id": "d",
+       "text": "It is shorter"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Resurrected key."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What did `get` return after the first delete?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Tombstone."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What did it return after the rollback?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "None"
+      },
+      {
+       "id": "c",
+       "text": "An error"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The outer layer's value."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the base at the end?",
+     "options": [
+      {
+       "id": "a",
+       "text": "{'a': 1}"
+      },
+      {
+       "id": "b",
+       "text": "{'a': 2}"
+      },
+      {
+       "id": "c",
+       "text": "{}"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The tombstone removed the key."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does a tombstone do at the base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Is stored forever"
+      },
+      {
+       "id": "b",
+       "text": "Is ignored"
+      },
+      {
+       "id": "c",
+       "text": "Raises"
+      },
+      {
+       "id": "d",
+       "text": "Removes the key for real"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "No layer is below."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why is the layered design cheaper than copying?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Begin costs nothing and only changes are stored"
+      },
+      {
+       "id": "b",
+       "text": "It uses disks"
+      },
+      {
+       "id": "c",
+       "text": "It sorts"
+      },
+      {
+       "id": "d",
+       "text": "It hashes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Snapshot OOM avoided."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What if `commit` is called with no transaction?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ignore"
+      },
+      {
+       "id": "b",
+       "text": "Commit the base"
+      },
+      {
+       "id": "c",
+       "text": "Crash"
+      },
+      {
+       "id": "d",
+       "text": "Raise a clear error"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Guard it."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How should `set` behave outside a transaction?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Raise"
+      },
+      {
+       "id": "b",
+       "text": "Write directly to the base"
+      },
+      {
+       "id": "c",
+       "text": "Queue it"
+      },
+      {
+       "id": "d",
+       "text": "Ignore it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "No layers."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does isolation mean here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All changes are visible"
+      },
+      {
+       "id": "b",
+       "text": "Changes are saved"
+      },
+      {
+       "id": "c",
+       "text": "Uncommitted changes are not visible outside the transaction"
+      },
+      {
+       "id": "d",
+       "text": "Changes are sorted"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Single-threaded view."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is needed for concurrent transactions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Locks or versions"
+      },
+      {
+       "id": "b",
+       "text": "Nothing"
+      },
+      {
+       "id": "c",
+       "text": "A bigger dict"
+      },
+      {
+       "id": "d",
+       "text": "A log"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Beyond this lesson."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the interview one-liner?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copy the whole dict on begin"
+      },
+      {
+       "id": "b",
+       "text": "A stack of delta layers with tombstones: rollback pops, commit merges"
+      },
+      {
+       "id": "c",
+       "text": "One global dict"
+      },
+      {
+       "id": "d",
+       "text": "Undo each write one by one"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Show the None and {}."
     }
    ]
   },

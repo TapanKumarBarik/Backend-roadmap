@@ -8,6 +8,77 @@
 > [!TIP]
 > **The Golden Rule:** Store pending jobs in a **Min-Heap (`PriorityQueue`) ordered by monotonic `run_at`**, wake the dispatcher thread with a **`Condition` variable** (`wait(timeout)`), and execute due jobs on a **bounded `ThreadPoolExecutor`**—never on the dispatcher thread itself and never by spawning unbounded OS threads.
 
+> [!sixty]
+> 1. Keep tasks in a **min-heap** keyed by run time; the next task is always the first.
+> 2. Add an **increasing counter** to the key so two tasks at the same time run first come, first served.
+> 3. Without the counter, equal times make Python compare the payloads, which can raise `TypeError`.
+> 4. A task scheduled in the past runs on the next pass.
+> 5. Use a monotonic clock, not wall time, so a clock jump does not fire everything.
+
+---
+
+## A puzzle: two tasks at the same time
+
+A scheduler gets `report` and `backup` both at time 5, `email` at 2 and `cleanup` at 9. It runs everything due by 5, then adds a task at time 1 and runs by 6. What happens? What would break without the counter?
+
+```python
+import heapq
+import itertools
+
+
+class Scheduler:
+    def __init__(self):
+        self.heap = []
+        self.counter = itertools.count()
+        self.now = 0
+
+    def at(self, time, name):
+        heapq.heappush(self.heap, (time, next(self.counter), name))   # counter breaks ties: FIFO
+
+    def run_until(self, t):
+        done = []
+        while self.heap and self.heap[0][0] <= t:
+            time, _, name = heapq.heappop(self.heap)
+            self.now = time
+            done.append((time, name))
+        self.now = max(self.now, t)
+        return done
+
+
+s = Scheduler()
+s.at(5, "report")
+s.at(2, "email")
+s.at(5, "backup")
+s.at(9, "cleanup")
+print(s.run_until(5))
+print(s.now, len(s.heap))
+s.at(1, "late")                                          # scheduled in the past: runs next
+print(s.run_until(6))
+
+try:
+    heapq.heappush([], (1, {"a": 1}))
+    h = [(1, {"a": 1})]
+    heapq.heappush(h, (1, {"b": 2}))
+except TypeError:
+    print("without a counter, equal times cannot be compared")
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[(2, 'email'), (5, 'report'), (5, 'backup')]
+5 1
+[(1, 'late')]
+without a counter, equal times cannot be compared
+```
+
+Running up to 5 gives `email` at 2, then `report` and `backup` at 5 in the order they were added (`[(2, 'email'), (5, 'report'), (5, 'backup')]`). The clock reads `5` and `1` task (`cleanup`) is left. A task added for time 1 is already late, so it runs on the next pass (`[(1, 'late')]`) and `cleanup` still waits. Without the counter two equal times make the heap compare the payload dicts, and Python cannot, so it raises `TypeError`.
+
+</details>
+
+---
+
 ---
 
 ## 1. Visual Mental Model: Min-Heap + Condition Variable + Worker Pool
@@ -286,6 +357,18 @@ public sealed class SimpleTaskScheduler
 
 **Answer:** Use **lazy tombstone deletion**: set `job.cancelled = True` in $O(1)$. When the dispatcher peeks or pops `job` from the top of the heap, it checks `if job.cancelled:` and discards it in $O(\log n)$ without scanning the heap. (If cancelled jobs accumulate heavily, track `cancelled_count` and compact/rebuild the heap when it exceeds 50% of heap size.)
 </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Task Scheduler](/practice/code/lld-task-scheduler/):** build the heap and workers.
+- **[Job Scheduler](/practice/code/lld-cron-scheduler/):** recurring jobs.
+- **[Task Scheduling](/practice/code/task-scheduling/):** order tasks by time.
+- **[Exponential Backoff with Full Jitter](/practice/code/backoff-schedule/):** compute when to run next.
+
+For more practice, take the full quiz set [Task scheduler: the min-heap and the tie-breaker](/practice/quiz/lld-task-scheduler-heap-ties/) (16 questions).
 
 ---
 

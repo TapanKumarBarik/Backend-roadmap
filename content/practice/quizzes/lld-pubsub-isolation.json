@@ -1,0 +1,441 @@
+{
+  "title": "In-memory pub/sub: topics and subscriber isolation",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/37-pub-sub-and-task-scheduler/01-in-memory-pub-sub/README.md",
+  "description": "Why one broken subscriber must not stop the others.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a bus map?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A user to a file"
+        },
+        {
+          "id": "b",
+          "text": "A class to a table"
+        },
+        {
+          "id": "c",
+          "text": "A thread to a lock"
+        },
+        {
+          "id": "d",
+          "text": "A topic to its subscribers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Topic to handlers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `publish` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stores forever"
+        },
+        {
+          "id": "b",
+          "text": "Calls every subscriber of the topic"
+        },
+        {
+          "id": "c",
+          "text": "Deletes the topic"
+        },
+        {
+          "id": "d",
+          "text": "Sorts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fan-out."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why loop over a copy of the list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Handlers may change the list while it runs"
+        },
+        {
+          "id": "c",
+          "text": "It sorts"
+        },
+        {
+          "id": "d",
+          "text": "Python requires it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Safe iteration."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when one handler raises?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All stop"
+        },
+        {
+          "id": "b",
+          "text": "The bus crashes"
+        },
+        {
+          "id": "c",
+          "text": "It is recorded and the others still run"
+        },
+        {
+          "id": "d",
+          "text": "Nothing is recorded"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Isolation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many were delivered in the puzzle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The broken one failed."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What was recorded?",
+      "options": [
+        {
+          "id": "a",
+          "text": "audit: boom"
+        },
+        {
+          "id": "b",
+          "text": "broken: boom"
+        },
+        {
+          "id": "c",
+          "text": "mail: boom"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Name and error."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does publishing to an empty topic return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Nobody listens."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Is an empty topic an error?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        },
+        {
+          "id": "c",
+          "text": "Only for strings"
+        },
+        {
+          "id": "d",
+          "text": "Only in C#"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Publishers should not care."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which pattern is this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Builder"
+        },
+        {
+          "id": "c",
+          "text": "Adapter"
+        },
+        {
+          "id": "d",
+          "text": "Observer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Publish/subscribe."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What coupling does pub/sub remove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Type safety"
+        },
+        {
+          "id": "b",
+          "text": "The publisher need not know the subscribers"
+        },
+        {
+          "id": "c",
+          "text": "Imports"
+        },
+        {
+          "id": "d",
+          "text": "Tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Loose coupling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is head-of-line blocking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A fast handler"
+        },
+        {
+          "id": "b",
+          "text": "A full disk"
+        },
+        {
+          "id": "c",
+          "text": "A dead topic"
+        },
+        {
+          "id": "d",
+          "text": "A slow handler delays all the ones after it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The slow-subscriber outage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you avoid it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Give each subscriber its own queue and worker"
+        },
+        {
+          "id": "b",
+          "text": "Use a bigger lock"
+        },
+        {
+          "id": "c",
+          "text": "Sort handlers"
+        },
+        {
+          "id": "d",
+          "text": "Ignore it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Decouple speeds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `unsubscribe` need to be safe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global"
+        },
+        {
+          "id": "b",
+          "text": "A sleep"
+        },
+        {
+          "id": "c",
+          "text": "Removal that tolerates a running publish"
+        },
+        {
+          "id": "d",
+          "text": "A class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use the copy."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What are wildcard topics?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Random names"
+        },
+        {
+          "id": "b",
+          "text": "Private topics"
+        },
+        {
+          "id": "c",
+          "text": "Patterns such as `order.*`"
+        },
+        {
+          "id": "d",
+          "text": "Numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Subscribe to a family."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What can ordering guarantees cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parallelism"
+        },
+        {
+          "id": "b",
+          "text": "Memory only"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "Colour"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Per-topic or per-key order."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stop on the first error"
+        },
+        {
+          "id": "b",
+          "text": "One global handler"
+        },
+        {
+          "id": "c",
+          "text": "Publishers call subscribers by name"
+        },
+        {
+          "id": "d",
+          "text": "Topic to subscribers; publish isolates each handler's failure"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show 2 delivered."
+    }
+  ]
+}

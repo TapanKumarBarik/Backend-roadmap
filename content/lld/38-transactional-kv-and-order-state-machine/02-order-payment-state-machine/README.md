@@ -8,6 +8,74 @@
 > [!TIP]
 > **The Golden Rule:** Enforce legal e-commerce lifecycle transitions (`CREATED -> PAID -> SHIPPED -> DELIVERED`) using an explicit **Transition Table / State Pattern**, **guard predicates**, and **optimistic concurrency (`version` CAS)** so invalid or out-of-order jumps (like `SHIPPED -> CREATED` or double `REFUND`) fail fast and never corrupt financial state.
 
+> [!sixty]
+> 1. Write the legal moves as a **table**: from-state to the set of allowed next states.
+> 2. Terminal states (`DELIVERED`, `CANCELLED`, `REFUNDED`) allow no moves.
+> 3. A repeated event id must be a **no-op** (`duplicate`), not a second transition.
+> 4. An illegal or out-of-order jump is **rejected** with a clear reason, never applied.
+> 5. Keep a history so you can audit how an order got here.
+
+---
+
+## A puzzle: a webhook that arrived twice and one that arrived early
+
+An order is paid, the same event arrives again, a delivery event arrives before shipping, then shipping and delivery arrive in order, and finally a refund arrives. What does each call say?
+
+```python
+ALLOWED = {
+    "CREATED": {"PAID", "CANCELLED"},
+    "PAID": {"SHIPPED", "REFUNDED"},
+    "SHIPPED": {"DELIVERED"},
+    "DELIVERED": set(),
+    "CANCELLED": set(),
+    "REFUNDED": set(),
+}
+
+
+class Order:
+    def __init__(self):
+        self.state = "CREATED"
+        self.seen = set()
+        self.history = ["CREATED"]
+
+    def apply(self, event_id, target):
+        if event_id in self.seen:
+            return "duplicate"                           # idempotent: same webhook twice
+        if target not in ALLOWED[self.state]:
+            return f"rejected {self.state}->{target}"
+        self.seen.add(event_id)
+        self.state = target
+        self.history.append(target)
+        return "ok"
+
+
+o = Order()
+print(o.apply("e1", "PAID"))
+print(o.apply("e1", "PAID"))
+print(o.apply("e2", "DELIVERED"))                         # out of order: skips SHIPPED
+print(o.apply("e3", "SHIPPED"), o.apply("e4", "DELIVERED"))
+print(o.apply("e5", "REFUNDED"))                          # terminal state
+print(o.history)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+ok
+duplicate
+rejected PAID->DELIVERED
+ok ok
+rejected DELIVERED->REFUNDED
+['CREATED', 'PAID', 'SHIPPED', 'DELIVERED']
+```
+
+The first `PAID` event works (`ok`). The same event id again is `duplicate` and changes nothing. A `DELIVERED` event that skips `SHIPPED` is `rejected PAID->DELIVERED`. Then `SHIPPED` and `DELIVERED` both work (`ok ok`). A refund after delivery is `rejected DELIVERED->REFUNDED` because `DELIVERED` is terminal. The history is `['CREATED', 'PAID', 'SHIPPED', 'DELIVERED']`.
+
+</details>
+
+---
+
 ---
 
 ## 1. Visual Mental Model: Order Lifecycle & Terminal States
@@ -252,6 +320,18 @@ public sealed class OrderFsm
 
 **Answer:** Never do dual writes (`db.commit()` then `kafka.send()`). Use the **Transactional Outbox Pattern**: inside the **same** database transaction that updates `orders.state = 'PAID'` and increments `version`, insert an `OrderPaid` row into an `outbox` table. A separate relay worker tails the `outbox` table and publishes to Kafka with at-least-once guarantees.
 </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Order State Machine](/practice/code/lld-order-state-machine/):** build the transitions.
+- **[Shipment State Machine: Idempotent Events, Rejected Jumps](/practice/code/shipment-state-machine/):** the same ideas for shipments.
+- **[Resilient Circuit Breaker State Machine](/practice/code/circuit-breaker-state-machine/):** a state machine in resilience.
+- **[Order Status Door](/practice/code/order-status-door/):** status changes through one door.
+
+For more practice, take the full quiz set [Order and payment state machine: allowed moves and idempotent events](/practice/quiz/lld-order-state-machine-idempotent/) (16 questions).
 
 ---
 

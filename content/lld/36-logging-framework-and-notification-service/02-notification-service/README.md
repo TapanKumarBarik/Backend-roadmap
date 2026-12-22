@@ -8,6 +8,75 @@
 > [!TIP]
 > **The Golden Rule:** Route `Notification` requests through **Preference Filters** (never block `TRANSACTIONAL` OTPs for `MARKETING` opt-outs), render via a **Template Engine**, deduplicate via an **`idempotency_key`**, and dispatch to **Channel Strategies** (`Email`, `SMS`, `Push`) with **exponential-backoff + jitter** and a Dead-Letter Queue (DLQ).
 
+> [!sixty]
+> 1. A provider can fail briefly, so **retry** a few times with a growing wait (1, 2, 4 ...).
+> 2. A client may also send the same request twice; an **idempotency key** makes the second one a no-op.
+> 3. Record the key only **after** a successful send.
+> 4. Give up after a limit and report it; never loop forever.
+> 5. Channels (email, SMS, push) sit behind one `send` contract.
+
+---
+
+## A puzzle: an OTP that must go out once
+
+A provider fails twice, then works. The same OTP request arrives twice. A second provider always fails. What happens?
+
+```python
+class Provider:
+    def __init__(self, fail_first):
+        self.fail_first, self.delivered = fail_first, []
+
+    def send(self, user, text):
+        if self.fail_first > 0:
+            self.fail_first -= 1
+            raise ConnectionError("timeout")
+        self.delivered.append((user, text))
+
+
+class Notifier:
+    def __init__(self, provider, retries=3):
+        self.provider, self.retries = provider, retries
+        self.seen = set()
+        self.waits = []
+
+    def send(self, key, user, text):
+        if key in self.seen:
+            return "duplicate ignored"
+        for attempt in range(self.retries):
+            try:
+                self.provider.send(user, text)
+                self.seen.add(key)
+                return f"sent after {attempt + 1} tries"
+            except ConnectionError:
+                self.waits.append(2 ** attempt)           # backoff schedule (no real sleep)
+        return "gave up"
+
+
+n = Notifier(Provider(fail_first=2))
+print(n.send("otp-42", "ann", "1234"))
+print(n.send("otp-42", "ann", "1234"))                   # the client retried the same request
+print(n.provider.delivered, n.waits)
+
+m = Notifier(Provider(fail_first=5))
+print(m.send("otp-7", "bob", "9999"), m.waits)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+sent after 3 tries
+duplicate ignored
+[('ann', '1234')] [1, 2]
+gave up [1, 2, 4]
+```
+
+The first request succeeds on the third try (`sent after 3 tries`) after waiting `1` and `2` (`[1, 2]`). The repeated request has the same key, so it returns `duplicate ignored` and the provider received only one message (`[('ann', '1234')]`). The always-failing provider is tried three times with waits `[1, 2, 4]`, then the service gives up and says `gave up`.
+
+</details>
+
+---
+
 ---
 
 ## 1. Visual Mental Model: The Notification Dispatch Pipeline
@@ -288,6 +357,18 @@ public sealed class NotificationDispatcher
 
 **Answer:** Use **priority-separated queues** (or separate Kafka topics / Celery queues): `notifications.high` (OTP, fraud alerts) and `notifications.bulk` (marketing digests). Dedicate isolated worker pools to `notifications.high` so bulk campaigns can never starve transactional SLAs.
 </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** choose a channel by key.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** send through several channels.
+- **[Exponential Backoff with Full Jitter](/practice/code/backoff-schedule/):** the waits between retries.
+- **[Retry and Logging Decorators](/practice/code/retry-logging-decorators/):** retry as a wrapper.
+
+For more practice, take the full quiz set [Notification service: retries with backoff and idempotency keys](/practice/quiz/lld-notification-retry-idempotency/) (16 questions).
 
 ---
 

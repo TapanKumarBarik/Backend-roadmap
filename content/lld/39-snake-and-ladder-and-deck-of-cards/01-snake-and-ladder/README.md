@@ -8,6 +8,75 @@
 > [!TIP]
 > **Golden Rule:** Model snakes and ladders as a single **validated `jumps: dict[int, int]`** on `Board`—never as two separate classes—and validate at construction time that no jump forms a cycle, exceeds board bounds, or lands on tile `1` or `size`.
 
+> [!sixty]
+> 1. The board is just a **dict of jumps**: a square to where it sends you (ladders go up, snakes go down).
+> 2. The game owns whose turn it is; it moves the current player and then advances the turn.
+> 3. Apply the jump **after** the move, and only once (no chain of jumps unless you decide so).
+> 4. Exact finish: a roll that overshoots the last square leaves the player where they are.
+> 5. After a win, further moves return `game over`.
+
+---
+
+## A puzzle: two players, two jumps and a roll that overshoots
+
+A 20-square board has a ladder `4 to 14` and a snake `17 to 7`. Ann and Bob take eight turns with fixed rolls. A separate 10-square game needs an exact finish. What happens?
+
+```python
+class Game:
+    def __init__(self, size, jumps, players):
+        self.size, self.jumps = size, jumps
+        self.pos = {p: 0 for p in players}
+        self.order = list(players)
+        self.turn = 0
+        self.winner = None
+
+    def move(self, roll):
+        if self.winner:
+            return "game over"
+        p = self.order[self.turn % len(self.order)]
+        target = self.pos[p] + roll
+        if target > self.size:
+            result = f"{p} stays at {self.pos[p]}"        # exact finish required
+        else:
+            target = self.jumps.get(target, target)
+            self.pos[p] = target
+            result = f"{p} -> {target}"
+            if target == self.size:
+                self.winner = p
+        self.turn += 1
+        return result
+
+
+g = Game(20, {4: 14, 17: 7}, ["ann", "bob"])
+for roll in (4, 6, 3, 5, 6, 6, 5, 1):
+    print(g.move(roll))
+print(g.pos)
+g2 = Game(10, {}, ["ann"])
+print(g2.move(6), g2.move(6), g2.move(4), g2.move(1), g2.winner)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+ann -> 14
+bob -> 6
+ann -> 7
+bob -> 11
+ann -> 13
+bob -> 7
+ann -> 18
+bob -> 8
+{'ann': 18, 'bob': 8}
+ann -> 6 ann stays at 6 ann -> 10 game over ann
+```
+
+Ann rolls 4 and the ladder lifts her to 14. Bob rolls 6 and lands on 6. Ann rolls 3 to 17 and the snake drops her to 7. Bob rolls 5 and goes to 11, Ann 6 to 13, Bob 6 to 17 and down to 7, Ann 5 to 18, Bob 1 to 8. The final positions are `{'ann': 18, 'bob': 8}`. In the small game Ann reaches 6, then a 6 would pass 10 so she **stays at 6**, then a 4 lands exactly on 10 and wins; a further move says `game over`.
+
+</details>
+
+---
+
 ---
 
 ## Why Naive Implementations Break in Production
@@ -396,6 +465,18 @@ public sealed class SnakeLadderGame
    <details><summary>Show Solution</summary>
    Validate at `Board` construction using a 3-color DFS (`UNVISITED=0`, `VISITING=1`, `VISITED=2`) over `jumps.keys()`, which detects any cycle in $O(|J|)$ time. If chained jumps are allowed by game rules, you can pre-flatten `jumps[u] = final_target` during construction so `next_pos()` remains strictly $O(1)$ at runtime.
    </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Snake and Ladder](/practice/code/lld-snake-and-ladder/):** build the board and the turns.
+- **[Snake Game](/practice/code/lld-snake-game/):** another small game with rules.
+- **[Deck of Cards](/practice/code/lld-deck-of-cards/):** the sibling lesson.
+- **[Order State Machine](/practice/code/lld-order-state-machine/):** turns and states.
+
+For more practice, take the full quiz set [Snake and ladder: turns, jumps and the exact finish](/practice/quiz/lld-snake-and-ladder-turns/) (16 questions).
 
 ---
 

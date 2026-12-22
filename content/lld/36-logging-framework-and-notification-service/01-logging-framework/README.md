@@ -8,6 +8,75 @@
 > [!TIP]
 > **The Golden Rule:** Separate **Level Filtering**, **Formatting (`Strategy`)**, and **Delivery (`Appender` / `Observer`)** so adding a JSON file sink or Kafka sink never touches application code. In high-QPS services, **never perform blocking disk or network I/O on the caller thread**—buffer formatted records in a bounded async queue with explicit backpressure, and guard expensive `DEBUG` payloads with lazy evaluation.
 
+> [!sixty]
+> 1. **Gate first**: compare the level before building anything; a dropped line should cost almost nothing.
+> 2. Pass a **function** for expensive messages so it only runs if the line will be kept.
+> 3. Put formatted lines in a **bounded queue**; when it is full, drop and count, never block the request.
+> 4. Formatters (text, JSON) and appenders (console, file) are separate strategies.
+> 5. Keep a `dropped` counter so loss is visible, not silent.
+
+---
+
+## A puzzle: a debug line that cost nothing, and a queue that said no
+
+A logger at `INFO` with a queue of size 2 gets a `DEBUG` line that builds a big JSON string, then an `INFO` line with the same builder, then two more lines. How often is the builder called and what is kept?
+
+```python
+import json
+from collections import deque
+
+LEVELS = {"DEBUG": 10, "INFO": 20, "ERROR": 40}
+
+
+class Logger:
+    def __init__(self, min_level, capacity):
+        self.min = LEVELS[min_level]
+        self.queue = deque()
+        self.capacity = capacity
+        self.dropped = 0
+
+    def log(self, level, msg):
+        if LEVELS[level] < self.min:
+            return False
+        text = msg() if callable(msg) else msg          # lazy: built only if it will be used
+        if len(self.queue) >= self.capacity:
+            self.dropped += 1                            # backpressure: drop, never block the caller
+            return False
+        self.queue.append(f"{level} {text}")
+        return True
+
+
+calls = []
+
+
+def costly():
+    calls.append(1)
+    return json.dumps({"cart": list(range(5))})
+
+
+log = Logger("INFO", capacity=2)
+print(log.log("DEBUG", costly), len(calls))
+print(log.log("INFO", costly), len(calls))
+print(log.log("INFO", "second"), log.log("ERROR", "third"), log.dropped)
+print(list(log.queue))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+False 0
+True 1
+True False 1
+['INFO {"cart": [0, 1, 2, 3, 4]}', 'INFO second']
+```
+
+The `DEBUG` call returns `False` and the builder ran `0` times: the gate stopped it before any work. The `INFO` call runs the builder once (`True 1`). A second `INFO` is accepted, but the `ERROR` line finds the queue full, so it returns `False` and `dropped` becomes `1` (`True False 1`). The queue holds the two kept lines. The caller never waited.
+
+</details>
+
+---
+
 ---
 
 ## 1. Visual Mental Model: The Logging Pipeline
@@ -293,6 +362,18 @@ public sealed class AppLogger
 
 **Answer:** Python and C# evaluate method arguments **eagerly** before `logger.debug()` is entered. Fix it by accepting a lazy lambda (`logger.log(LogLevel.DEBUG, lambda: serialize_state())` / `Func<string>`), or checking `if logger.is_enabled(LogLevel.DEBUG):` before building the string.
 </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Logger Framework](/practice/code/lld-logger-framework/):** build levels, formatters and appenders.
+- **[Retry and Logging Decorators](/practice/code/retry-logging-decorators/):** logging around calls.
+- **[Publish-Subscribe Event Bus](/practice/code/observer-event-bus/):** fan out to several sinks.
+- **[Notification Channel Factory](/practice/code/lld-notification-factory/):** pick an implementation by key.
+
+For more practice, take the full quiz set [Logging framework: level gate, lazy messages and a bounded queue](/practice/quiz/lld-logging-framework-lazy-queue/) (16 questions).
 
 ---
 

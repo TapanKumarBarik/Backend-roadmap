@@ -1,0 +1,441 @@
+{
+  "title": "Order and payment state machine: allowed moves and idempotent events",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/38-transactional-kv-and-order-state-machine/02-order-payment-state-machine/README.md",
+  "description": "A table of allowed transitions and safe handling of repeated or out-of-order events.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a state machine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A queue"
+        },
+        {
+          "id": "b",
+          "text": "A thread"
+        },
+        {
+          "id": "c",
+          "text": "States plus the allowed moves between them"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A table of transitions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where do you keep the allowed moves?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In if statements everywhere"
+        },
+        {
+          "id": "b",
+          "text": "In a table from state to allowed next states"
+        },
+        {
+          "id": "c",
+          "text": "In comments"
+        },
+        {
+          "id": "d",
+          "text": "In the UI"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One place."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a terminal state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first state"
+        },
+        {
+          "id": "b",
+          "text": "One with no further moves"
+        },
+        {
+          "id": "c",
+          "text": "A loop"
+        },
+        {
+          "id": "d",
+          "text": "A lock"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Delivered, cancelled, refunded."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a repeated event id return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ok"
+        },
+        {
+          "id": "b",
+          "text": "rejected"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "duplicate"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No second transition."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is idempotency needed for webhooks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are slow"
+        },
+        {
+          "id": "b",
+          "text": "They are secret"
+        },
+        {
+          "id": "c",
+          "text": "Providers deliver the same event more than once"
+        },
+        {
+          "id": "d",
+          "text": "They are large"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At-least-once delivery."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happened to DELIVERED sent while PAID?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was applied"
+        },
+        {
+          "id": "b",
+          "text": "It was rejected"
+        },
+        {
+          "id": "c",
+          "text": "It was queued"
+        },
+        {
+          "id": "d",
+          "text": "It was ignored silently"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "SHIPPED was skipped."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why not apply it anyway?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It would corrupt the order's real history"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "It is shorter"
+        },
+        {
+          "id": "d",
+          "text": "It is private"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Illegal jump."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a refund after delivery do here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Succeeds"
+        },
+        {
+          "id": "b",
+          "text": "Cancels delivery"
+        },
+        {
+          "id": "c",
+          "text": "Is queued"
+        },
+        {
+          "id": "d",
+          "text": "Is rejected, because DELIVERED is terminal"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A policy choice in the table."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the history for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Auditing how the order got here"
+        },
+        {
+          "id": "b",
+          "text": "Speed"
+        },
+        {
+          "id": "c",
+          "text": "Sorting"
+        },
+        {
+          "id": "d",
+          "text": "Printing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A trail."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is the event id remembered?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Only after a successful transition"
+        },
+        {
+          "id": "d",
+          "text": "Before checking"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A rejected event may be retried."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What if the same event arrives while another is running?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Serialize per order with a lock"
+        },
+        {
+          "id": "b",
+          "text": "Ignore it"
+        },
+        {
+          "id": "c",
+          "text": "Run both"
+        },
+        {
+          "id": "d",
+          "text": "Restart"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The concurrent refund bug."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a concurrent double refund risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "Paying twice"
+        },
+        {
+          "id": "c",
+          "text": "Colour"
+        },
+        {
+          "id": "d",
+          "text": "Speed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use a check inside the lock."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which pattern is the classic alternative to a table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State pattern (a class per state)"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "Builder"
+        },
+        {
+          "id": "d",
+          "text": "Proxy"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use when states carry behaviour."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should a rejected move return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "A clear reason with from and to states"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Easy to debug."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the order's current state tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its price"
+        },
+        {
+          "id": "b",
+          "text": "Its owner"
+        },
+        {
+          "id": "c",
+          "text": "Its age"
+        },
+        {
+          "id": "d",
+          "text": "What moves are legal next"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Look up the table."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Free-form status string"
+        },
+        {
+          "id": "b",
+          "text": "Set status directly"
+        },
+        {
+          "id": "c",
+          "text": "Retry on failure only"
+        },
+        {
+          "id": "d",
+          "text": "Transition table, terminal states, idempotent events, reject illegal jumps"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the rejected jump."
+    }
+  ]
+}

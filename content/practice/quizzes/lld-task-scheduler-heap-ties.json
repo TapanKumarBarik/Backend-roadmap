@@ -1,0 +1,441 @@
+{
+  "title": "Task scheduler: the min-heap and the tie-breaker",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/37-pub-sub-and-task-scheduler/02-task-scheduler/README.md",
+  "description": "Why a counter next to the time keeps equal times in order.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which structure gives the next task fastest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list scan"
+        },
+        {
+          "id": "b",
+          "text": "A set"
+        },
+        {
+          "id": "c",
+          "text": "A min-heap"
+        },
+        {
+          "id": "d",
+          "text": "A stack"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "O(log n) push and pop."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the heap keyed by?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run time"
+        },
+        {
+          "id": "b",
+          "text": "Name"
+        },
+        {
+          "id": "c",
+          "text": "Length"
+        },
+        {
+          "id": "d",
+          "text": "Hash"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Earliest first."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why add a counter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To order tasks with equal times"
+        },
+        {
+          "id": "b",
+          "text": "To save memory"
+        },
+        {
+          "id": "c",
+          "text": "To count tasks"
+        },
+        {
+          "id": "d",
+          "text": "To log them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FIFO tie-break."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What breaks without it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "Equal times make Python compare the payloads"
+        },
+        {
+          "id": "c",
+          "text": "The heap is slower"
+        },
+        {
+          "id": "d",
+          "text": "Times are lost"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "TypeError."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which ran first, report or backup?",
+      "options": [
+        {
+          "id": "a",
+          "text": "report"
+        },
+        {
+          "id": "b",
+          "text": "backup"
+        },
+        {
+          "id": "c",
+          "text": "Random"
+        },
+        {
+          "id": "d",
+          "text": "Both at once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Added first."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens to a task scheduled in the past?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is lost"
+        },
+        {
+          "id": "b",
+          "text": "It raises"
+        },
+        {
+          "id": "c",
+          "text": "It runs on the next pass"
+        },
+        {
+          "id": "d",
+          "text": "It waits a day"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Already due."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What was left in the heap after running to 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "email"
+        },
+        {
+          "id": "b",
+          "text": "report"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "cleanup"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Due at 9."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which clock should a scheduler use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A monotonic clock"
+        },
+        {
+          "id": "b",
+          "text": "The wall clock"
+        },
+        {
+          "id": "c",
+          "text": "The date"
+        },
+        {
+          "id": "d",
+          "text": "The user's timezone"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Wall time can jump."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does an NTP jump do to wall-clock timers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "Sorts them"
+        },
+        {
+          "id": "c",
+          "text": "Deletes them"
+        },
+        {
+          "id": "d",
+          "text": "Fires or delays many at once"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The clock-jump crash."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a worker pool for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "Logging"
+        },
+        {
+          "id": "c",
+          "text": "Hashing"
+        },
+        {
+          "id": "d",
+          "text": "Run due tasks without blocking the scheduler"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Concurrency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should the scheduler wait for the next task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A busy loop"
+        },
+        {
+          "id": "b",
+          "text": "With a condition variable and a timeout"
+        },
+        {
+          "id": "c",
+          "text": "sleep(0) forever"
+        },
+        {
+          "id": "d",
+          "text": "Polling the disk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No CPU burn."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What if a new earlier task arrives while waiting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ignore it"
+        },
+        {
+          "id": "b",
+          "text": "Restart Python"
+        },
+        {
+          "id": "c",
+          "text": "Wake the waiter to recompute"
+        },
+        {
+          "id": "d",
+          "text": "Drop it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Notify."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you cancel a task cheaply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rebuild the heap"
+        },
+        {
+          "id": "b",
+          "text": "Mark it cancelled and skip it when popped"
+        },
+        {
+          "id": "c",
+          "text": "Delete from the middle"
+        },
+        {
+          "id": "d",
+          "text": "Restart"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Lazy deletion."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a recurring task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A task that never runs"
+        },
+        {
+          "id": "b",
+          "text": "A heap"
+        },
+        {
+          "id": "c",
+          "text": "A lock"
+        },
+        {
+          "id": "d",
+          "text": "One that re-adds itself after it runs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Reschedule."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should one failing task do to the others?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stop all"
+        },
+        {
+          "id": "b",
+          "text": "Nothing, catch and record"
+        },
+        {
+          "id": "c",
+          "text": "Retry all"
+        },
+        {
+          "id": "d",
+          "text": "Delete all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Isolation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sorted list scanned each second"
+        },
+        {
+          "id": "b",
+          "text": "Sleep in a loop"
+        },
+        {
+          "id": "c",
+          "text": "Min-heap by time with a counter tie-break, a monotonic clock and a worker pool"
+        },
+        {
+          "id": "d",
+          "text": "A thread per task"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show equal times."
+    }
+  ]
+}

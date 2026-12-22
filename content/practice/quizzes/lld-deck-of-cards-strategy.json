@@ -1,0 +1,441 @@
+{
+  "title": "Deck of cards: value objects, strategies and a seeded shuffle",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/02-deck-of-cards/README.md",
+  "description": "A frozen Card, ordering as a swappable strategy and a shuffle you can test.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a value object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database row"
+        },
+        {
+          "id": "b",
+          "text": "A singleton"
+        },
+        {
+          "id": "c",
+          "text": "An object equal by its values and not changed"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Card('A','S')."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why freeze the Card?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It is shorter"
+        },
+        {
+          "id": "c",
+          "text": "So it is hashable and safe to share"
+        },
+        {
+          "id": "d",
+          "text": "It is required"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Set membership."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many cards in the deck?",
+      "options": [
+        {
+          "id": "a",
+          "text": "48"
+        },
+        {
+          "id": "b",
+          "text": "54"
+        },
+        {
+          "id": "c",
+          "text": "52"
+        },
+        {
+          "id": "d",
+          "text": "13"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "4 x 13."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many distinct cards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13"
+        },
+        {
+          "id": "b",
+          "text": "52"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "26"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No duplicates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What sorts the hand differently?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A different key strategy"
+        },
+        {
+          "id": "b",
+          "text": "A different deck"
+        },
+        {
+          "id": "c",
+          "text": "A different Python"
+        },
+        {
+          "id": "d",
+          "text": "A different suit"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Ace high or low."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Ace-high order of the hand?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A, 2, K"
+        },
+        {
+          "id": "b",
+          "text": "2, K, A"
+        },
+        {
+          "id": "c",
+          "text": "K, A, 2"
+        },
+        {
+          "id": "d",
+          "text": "A, K, 2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Ace is the top."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Ace-low order of the hand?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2, K, A"
+        },
+        {
+          "id": "b",
+          "text": "K, A, 2"
+        },
+        {
+          "id": "c",
+          "text": "2, A, K"
+        },
+        {
+          "id": "d",
+          "text": "A, 2, K"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Ace is the bottom."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why not put the order inside `Card`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slower"
+        },
+        {
+          "id": "b",
+          "text": "Games disagree on it"
+        },
+        {
+          "id": "c",
+          "text": "It is longer"
+        },
+        {
+          "id": "d",
+          "text": "It is private"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keep Card simple."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why inject the random generator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "It sorts"
+        },
+        {
+          "id": "c",
+          "text": "It hides cards"
+        },
+        {
+          "id": "d",
+          "text": "A seed makes the shuffle repeatable in tests"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Deterministic."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did two same-seed shuffles do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different orders"
+        },
+        {
+          "id": "b",
+          "text": "Gave the same order"
+        },
+        {
+          "id": "c",
+          "text": "Sorted decks"
+        },
+        {
+          "id": "d",
+          "text": "Errors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "True."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Is the shuffled deck equal to the original order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes always"
+        },
+        {
+          "id": "c",
+          "text": "Only sometimes"
+        },
+        {
+          "id": "d",
+          "text": "Never shuffled"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "False in the puzzle."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Does shuffling change which cards exist?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        },
+        {
+          "id": "c",
+          "text": "Some vanish"
+        },
+        {
+          "id": "d",
+          "text": "Duplicates appear"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same set."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does dealing do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies cards"
+        },
+        {
+          "id": "b",
+          "text": "Sorts cards"
+        },
+        {
+          "id": "c",
+          "text": "Hides cards"
+        },
+        {
+          "id": "d",
+          "text": "Takes cards out of the deck"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No card twice."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many remain after dealing 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "47"
+        },
+        {
+          "id": "b",
+          "text": "52"
+        },
+        {
+          "id": "c",
+          "text": "48"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "52 - 5."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should dealing from an empty deck do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return None silently"
+        },
+        {
+          "id": "b",
+          "text": "Reshuffle"
+        },
+        {
+          "id": "c",
+          "text": "Raise a clear error"
+        },
+        {
+          "id": "d",
+          "text": "Crash"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fail loudly."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mutable Card with compare inside"
+        },
+        {
+          "id": "b",
+          "text": "A list of strings"
+        },
+        {
+          "id": "c",
+          "text": "Random without a seed"
+        },
+        {
+          "id": "d",
+          "text": "Frozen Card, deck by product, ordering as a strategy, seeded shuffle"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show ace high and low."
+    }
+  ]
+}

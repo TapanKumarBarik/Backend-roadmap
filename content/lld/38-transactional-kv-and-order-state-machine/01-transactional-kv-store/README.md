@@ -8,6 +8,96 @@
 > [!TIP]
 > **The Golden Rule:** Use a **stack of per-transaction delta dictionaries** paired with a unique **`_DELETED` tombstone sentinel** (`object()`), so `BEGIN` and `ROLLBACK` are **$O(1)$ / $O(\text{writes})$** instead of cloning the entire database, and nested `DELETE` operations cleanly shadow outer values without using `None`.
 
+> [!sixty]
+> 1. Each `begin` pushes a new **layer** (a dict of changes); reads search from the top layer down.
+> 2. A delete inside a transaction writes a **tombstone** so it hides the key in lower layers.
+> 3. `rollback` just pops the top layer; nothing else needs undoing.
+> 4. `commit` merges the top layer into the one below (or into the base).
+> 5. A tombstone that reaches the base must remove the key, or a deleted key can come back.
+
+---
+
+## A puzzle: a delete inside a transaction
+
+A key `a` is `1`. Two nested transactions set it to `2`, then delete it, then roll back, then delete and commit, then commit again. What does `get("a")` show at each point?
+
+```python
+TOMB = object()
+
+
+class KV:
+    def __init__(self):
+        self.base = {}
+        self.layers = []
+
+    def _find(self, key):
+        for layer in reversed(self.layers):
+            if key in layer:
+                return layer[key]
+        return self.base.get(key, TOMB)
+
+    def get(self, key):
+        v = self._find(key)
+        return None if v is TOMB else v
+
+    def set(self, key, value):
+        (self.layers[-1] if self.layers else self.base)[key] = value
+
+    def delete(self, key):
+        if self.layers:
+            self.layers[-1][key] = TOMB                   # a tombstone hides a key in lower layers
+        else:
+            self.base.pop(key, None)
+
+    def begin(self):
+        self.layers.append({})
+
+    def rollback(self):
+        self.layers.pop()
+
+    def commit(self):
+        top = self.layers.pop()
+        target = self.layers[-1] if self.layers else self.base
+        for k, v in top.items():
+            if self.layers or v is not TOMB:
+                target[k] = v
+            else:
+                target.pop(k, None)
+
+
+kv = KV()
+kv.set("a", 1)
+kv.begin()
+kv.set("a", 2)
+kv.begin()
+kv.delete("a")
+print(kv.get("a"))
+kv.rollback()
+print(kv.get("a"))
+kv.begin()
+kv.delete("a")
+kv.commit()
+print(kv.get("a"))
+kv.commit()
+print(kv.get("a"), kv.base)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+None
+2
+None
+None {}
+```
+
+Inside the inner transaction the delete hides the key (`None`). Rolling back that layer reveals the outer value (`2`). The next inner transaction deletes `a` and commits into the outer layer, so a tombstone is now in the outer layer and `get` returns `None`. The final commit moves the tombstone into the base, where it removes the key: `get` is `None` and the base is `{}`. Without the tombstone rule the old `1` could return.
+
+</details>
+
+---
+
 ---
 
 ## 1. Visual Mental Model: Layered Delta Stack & Tombstones
@@ -253,6 +343,18 @@ public sealed class TransactionalKvStore
 
 **Answer:** Maintain a `value_counts: dict[str, int]` per transaction layer (or a delta of count adjustments `count_delta[val] += 1 / -= 1`). When `set(k, new_val)` or `delete(k)` runs, look up `old_val = self.get(k)` first: if `old_val` existed, decrement its count in the top layer; if `new_val` is set, increment its count. On `rollback()`, discard the layer's count deltas; on `commit()`, merge them upward.
 </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Key-Value Store with Transactions](/practice/code/lld-kv-transactions/):** begin, commit and rollback.
+- **[LRU Cache](/practice/code/lld-lru-cache/):** a key-value store with eviction.
+- **[KV Cache Memory Math](/practice/code/kv-cache-memory/):** think about memory per entry.
+- **[Transactional Outbox](/practice/code/transactional-outbox/):** transactions and what leaves them.
+
+For more practice, take the full quiz set [Transactional key-value store: layers and tombstones](/practice/quiz/lld-transactional-kv-layers/) (16 questions).
 
 ---
 

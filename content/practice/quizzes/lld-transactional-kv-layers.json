@@ -1,0 +1,441 @@
+{
+  "title": "Transactional key-value store: layers and tombstones",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/38-transactional-kv-and-order-state-machine/01-transactional-kv-store/README.md",
+  "description": "Nested begin, rollback and commit with a stack of changes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `begin` do in the layered design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies the whole store"
+        },
+        {
+          "id": "b",
+          "text": "Locks the disk"
+        },
+        {
+          "id": "c",
+          "text": "Pushes a new layer of changes"
+        },
+        {
+          "id": "d",
+          "text": "Deletes the base"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Cheap."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does `get` look first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the top layer"
+        },
+        {
+          "id": "b",
+          "text": "In the base"
+        },
+        {
+          "id": "c",
+          "text": "In the oldest layer"
+        },
+        {
+          "id": "d",
+          "text": "On disk"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Newest wins."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `rollback` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies the base"
+        },
+        {
+          "id": "b",
+          "text": "Pops the top layer"
+        },
+        {
+          "id": "c",
+          "text": "Commits it"
+        },
+        {
+          "id": "d",
+          "text": "Clears everything"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Nothing else to undo."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `commit` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes it"
+        },
+        {
+          "id": "b",
+          "text": "Merges the top layer into the one below"
+        },
+        {
+          "id": "c",
+          "text": "Copies the base"
+        },
+        {
+          "id": "d",
+          "text": "Saves to disk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Or into the base."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a tombstone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A marker that a key was deleted in this layer"
+        },
+        {
+          "id": "b",
+          "text": "A backup"
+        },
+        {
+          "id": "c",
+          "text": "A log"
+        },
+        {
+          "id": "d",
+          "text": "A lock"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It hides lower layers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why not just remove the key from the top layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slower"
+        },
+        {
+          "id": "b",
+          "text": "It is private"
+        },
+        {
+          "id": "c",
+          "text": "A lower layer would still show it"
+        },
+        {
+          "id": "d",
+          "text": "It is shorter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Resurrected key."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did `get` return after the first delete?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Tombstone."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did it return after the rollback?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "An error"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The outer layer's value."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the base at the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "{'a': 1}"
+        },
+        {
+          "id": "b",
+          "text": "{'a': 2}"
+        },
+        {
+          "id": "c",
+          "text": "{}"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tombstone removed the key."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a tombstone do at the base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Is stored forever"
+        },
+        {
+          "id": "b",
+          "text": "Is ignored"
+        },
+        {
+          "id": "c",
+          "text": "Raises"
+        },
+        {
+          "id": "d",
+          "text": "Removes the key for real"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No layer is below."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is the layered design cheaper than copying?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Begin costs nothing and only changes are stored"
+        },
+        {
+          "id": "b",
+          "text": "It uses disks"
+        },
+        {
+          "id": "c",
+          "text": "It sorts"
+        },
+        {
+          "id": "d",
+          "text": "It hashes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Snapshot OOM avoided."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What if `commit` is called with no transaction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ignore"
+        },
+        {
+          "id": "b",
+          "text": "Commit the base"
+        },
+        {
+          "id": "c",
+          "text": "Crash"
+        },
+        {
+          "id": "d",
+          "text": "Raise a clear error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Guard it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should `set` behave outside a transaction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise"
+        },
+        {
+          "id": "b",
+          "text": "Write directly to the base"
+        },
+        {
+          "id": "c",
+          "text": "Queue it"
+        },
+        {
+          "id": "d",
+          "text": "Ignore it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No layers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does isolation mean here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All changes are visible"
+        },
+        {
+          "id": "b",
+          "text": "Changes are saved"
+        },
+        {
+          "id": "c",
+          "text": "Uncommitted changes are not visible outside the transaction"
+        },
+        {
+          "id": "d",
+          "text": "Changes are sorted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Single-threaded view."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is needed for concurrent transactions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Locks or versions"
+        },
+        {
+          "id": "b",
+          "text": "Nothing"
+        },
+        {
+          "id": "c",
+          "text": "A bigger dict"
+        },
+        {
+          "id": "d",
+          "text": "A log"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Beyond this lesson."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copy the whole dict on begin"
+        },
+        {
+          "id": "b",
+          "text": "A stack of delta layers with tombstones: rollback pops, commit merges"
+        },
+        {
+          "id": "c",
+          "text": "One global dict"
+        },
+        {
+          "id": "d",
+          "text": "Undo each write one by one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Show the None and {}."
+    }
+  ]
+}

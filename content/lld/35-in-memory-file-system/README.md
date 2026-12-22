@@ -7,6 +7,120 @@
 > [!NOTE]
 > **In one line:** Model `File` and `Directory` under one **`Node`** abstraction (**Composite pattern**), resolve `/a/b/c` paths cleanly, and isolate operations as **Commands** if undo or permissions are requested.
 
+> [!sixty]
+> 1. `File` and `Directory` share one `Node` idea (the **Composite** pattern), so a directory's size is just the sum of its children.
+> 2. Resolve a path one part at a time: `""` and `.` stay, `..` goes to the parent, a name goes to a child.
+> 3. Absolute paths start at the root; relative paths start at the current directory.
+> 4. A missing name raises `FileNotFoundError`; walking into a file raises too.
+> 5. `cd` must refuse a file; `ls` should return names in a stable order.
+
+---
+
+## A puzzle: a path with dots and a file in the middle
+
+A small file system has `/app/logs/a.txt` and `/app/b.txt`. After `cd /app/logs` the code resolves `../b.txt`, `./a.txt`, the size of `/app`, a missing path, a path that goes through a file, and `cd` on a file. What happens?
+
+```python
+class Node:
+    def __init__(self, name, parent=None):
+        self.name, self.parent = name, parent
+
+
+class File(Node):
+    def __init__(self, name, content="", parent=None):
+        super().__init__(name, parent)
+        self.content = content
+
+    def size(self):
+        return len(self.content)
+
+
+class Directory(Node):
+    def __init__(self, name, parent=None):
+        super().__init__(name, parent)
+        self.children = {}
+
+    def size(self):
+        return sum(c.size() for c in self.children.values())
+
+
+class FS:
+    def __init__(self):
+        self.root = Directory("")
+        self.cwd = self.root
+
+    def _resolve(self, path):
+        node = self.root if path.startswith("/") else self.cwd
+        for part in path.split("/"):
+            if part in ("", "."):
+                continue
+            if part == "..":
+                node = node.parent or node
+                continue
+            if not isinstance(node, Directory) or part not in node.children:
+                raise FileNotFoundError(path)
+            node = node.children[part]
+        return node
+
+    def mkdir(self, path):
+        node = self.root if path.startswith("/") else self.cwd
+        for part in [p for p in path.split("/") if p]:
+            node = node.children.setdefault(part, Directory(part, node))
+
+    def write(self, path, content):
+        head, _, name = path.rpartition("/")
+        d = self._resolve(head or "/")
+        d.children[name] = File(name, content, d)
+
+    def cd(self, path):
+        node = self._resolve(path)
+        if not isinstance(node, Directory):
+            raise NotADirectoryError(path)
+        self.cwd = node
+
+    def ls(self, path="."):
+        return sorted(self._resolve(path).children)
+
+
+fs = FS()
+fs.mkdir("/app/logs")
+fs.write("/app/logs/a.txt", "hello")
+fs.write("/app/b.txt", "xy")
+print(fs.ls("/app"))
+fs.cd("/app/logs")
+print(fs._resolve("../b.txt").content, fs._resolve("./a.txt").size())
+print(fs._resolve("/app").size())
+for bad in ("/app/nope", "/app/b.txt/x"):
+    try:
+        fs._resolve(bad)
+    except FileNotFoundError:
+        print("not found:", bad)
+try:
+    fs.cd("/app/b.txt")
+except NotADirectoryError:
+    print("not a directory")
+print(fs.cwd.name)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+['b.txt', 'logs']
+xy 5
+7
+not found: /app/nope
+not found: /app/b.txt/x
+not a directory
+logs
+```
+
+`ls /app` shows `['b.txt', 'logs']`. From `/app/logs`, `../b.txt` reaches the file with content `xy` and `./a.txt` has size `5`. The directory `/app` has size `7` because a directory's size is the sum of its children (`5 + 2`). `/app/nope` and `/app/b.txt/x` both raise not found, because a file has no children. `cd` onto a file raises `NotADirectoryError`, and the current directory stays `logs`.
+
+</details>
+
+---
+
 ---
 
 ## 1. UML Architecture
@@ -224,3 +338,14 @@ public sealed class InMemoryFileSystem
    <details><summary>Show Answer</summary>Maintain a balanced tree (`SortedDictionary` in C# / `bisect` or `SortedDict` in Python) for `children` keys if `ls` dominates writes.</details>
 3. **How would you add `find / -name "*.log"`?**
    <details><summary>Show Answer</summary>Implement a **Visitor** or recursive DFS over `Directory.children` using a `Specification` predicate (`NameGlobSpec`, `MinSizeSpec`).</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[In-Memory File System](/practice/code/lld-in-memory-file-system/):** build mkdir, ls, cd and cat.
+- **[Address Book](/practice/code/lld-address-book/):** a container of records.
+- **[LRU Cache](/practice/code/lld-lru-cache/):** another structure with strict rules.
+- **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** a shared base for different node types.
+
+For more practice, take the full quiz set [In-memory file system: composite and path resolution](/practice/quiz/lld-file-system-composite/) (16 questions).

@@ -1,0 +1,441 @@
+{
+  "title": "Snake and ladder: turns, jumps and the exact finish",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/01-snake-and-ladder/README.md",
+  "description": "A board as a map of jumps and a game that owns turn order and the win rule.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How is the board best represented?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 2D grid of objects"
+        },
+        {
+          "id": "b",
+          "text": "A string"
+        },
+        {
+          "id": "c",
+          "text": "A dict of jump squares"
+        },
+        {
+          "id": "d",
+          "text": "A file"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Square to target."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a ladder do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Moves down"
+        },
+        {
+          "id": "b",
+          "text": "Skips a turn"
+        },
+        {
+          "id": "c",
+          "text": "Moves the player up"
+        },
+        {
+          "id": "d",
+          "text": "Ends the game"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To a higher square."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a snake do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Moves up"
+        },
+        {
+          "id": "b",
+          "text": "Ends the game"
+        },
+        {
+          "id": "c",
+          "text": "Moves the player down"
+        },
+        {
+          "id": "d",
+          "text": "Adds a turn"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To a lower square."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where did Ann go after rolling 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "14"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The ladder."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where did Ann go from 14 with a 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "17"
+        },
+        {
+          "id": "c",
+          "text": "14"
+        },
+        {
+          "id": "d",
+          "text": "20"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "17 is a snake to 7."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What are the final positions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ann 20, bob 10"
+        },
+        {
+          "id": "b",
+          "text": "ann 18, bob 8"
+        },
+        {
+          "id": "c",
+          "text": "ann 7, bob 7"
+        },
+        {
+          "id": "d",
+          "text": "ann 14, bob 6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "From the run."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does an overshooting roll do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wins anyway"
+        },
+        {
+          "id": "b",
+          "text": "Goes back to 0"
+        },
+        {
+          "id": "c",
+          "text": "Skips forever"
+        },
+        {
+          "id": "d",
+          "text": "The player stays where they are"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Exact finish rule."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when the final square is reached exactly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The game restarts"
+        },
+        {
+          "id": "b",
+          "text": "That player wins"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "They go back"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Winner set."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What do moves after a win return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ok"
+        },
+        {
+          "id": "b",
+          "text": "An error always"
+        },
+        {
+          "id": "c",
+          "text": "Another turn"
+        },
+        {
+          "id": "d",
+          "text": "game over"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Guard it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Who owns the turn order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The player"
+        },
+        {
+          "id": "b",
+          "text": "The game"
+        },
+        {
+          "id": "c",
+          "text": "The board"
+        },
+        {
+          "id": "d",
+          "text": "The dice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Single place."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should the dice be injectable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So tests can use fixed rolls"
+        },
+        {
+          "id": "b",
+          "text": "Speed"
+        },
+        {
+          "id": "c",
+          "text": "Colours"
+        },
+        {
+          "id": "d",
+          "text": "Memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Deterministic tests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What if a ladder ends on a snake?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decide a rule: chain or stop; document it"
+        },
+        {
+          "id": "b",
+          "text": "Crash"
+        },
+        {
+          "id": "c",
+          "text": "Ignore"
+        },
+        {
+          "id": "d",
+          "text": "Delete the snake"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Edge case."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What validation does the board need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No validation"
+        },
+        {
+          "id": "b",
+          "text": "Only sorting"
+        },
+        {
+          "id": "c",
+          "text": "Only names"
+        },
+        {
+          "id": "d",
+          "text": "No jump from or to the last square, no loops"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Avoid impossible boards."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What pattern fits different dice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Strategy"
+        },
+        {
+          "id": "b",
+          "text": "Singleton"
+        },
+        {
+          "id": "c",
+          "text": "Flyweight"
+        },
+        {
+          "id": "d",
+          "text": "Builder"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Normal, loaded, two dice."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a bigger game add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database"
+        },
+        {
+          "id": "b",
+          "text": "A web server"
+        },
+        {
+          "id": "c",
+          "text": "More players, more dice, extra-turn on 6"
+        },
+        {
+          "id": "d",
+          "text": "A cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rules in one place."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Board is a grid of cells"
+        },
+        {
+          "id": "b",
+          "text": "Players move themselves"
+        },
+        {
+          "id": "c",
+          "text": "Hard-code the dice"
+        },
+        {
+          "id": "d",
+          "text": "Board is a jump map, game owns turns and the win rule, dice is injectable"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the overshoot."
+    }
+  ]
+}

@@ -1,0 +1,441 @@
+{
+  "title": "In-memory file system: composite and path resolution",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/35-in-memory-file-system/README.md",
+  "description": "File and Directory under one Node, and how a path like ../b.txt is resolved.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Composite pattern let you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Treat a single item and a group of items the same way"
+        },
+        {
+          "id": "b",
+          "text": "Share one object globally"
+        },
+        {
+          "id": "c",
+          "text": "Copy objects cheaply"
+        },
+        {
+          "id": "d",
+          "text": "Hide a class"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "File and Directory both are Nodes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the size of a directory here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always 0"
+        },
+        {
+          "id": "b",
+          "text": "The number of children"
+        },
+        {
+          "id": "c",
+          "text": "The name length"
+        },
+        {
+          "id": "d",
+          "text": "The sum of its children's sizes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "5 + 2 = 7."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `..` mean in a path?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The root"
+        },
+        {
+          "id": "b",
+          "text": "The current directory"
+        },
+        {
+          "id": "c",
+          "text": "A hidden file"
+        },
+        {
+          "id": "d",
+          "text": "The parent directory"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Move up one level."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `.` mean in a path?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The parent"
+        },
+        {
+          "id": "b",
+          "text": "The root"
+        },
+        {
+          "id": "c",
+          "text": "The current directory"
+        },
+        {
+          "id": "d",
+          "text": "Any file"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Stay where you are."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is an absolute path?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One that starts at the root with `/`"
+        },
+        {
+          "id": "b",
+          "text": "One with dots"
+        },
+        {
+          "id": "c",
+          "text": "One with a file"
+        },
+        {
+          "id": "d",
+          "text": "One with spaces"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Resolution starts at root."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Where does a relative path start?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At the root"
+        },
+        {
+          "id": "b",
+          "text": "At the parent only"
+        },
+        {
+          "id": "c",
+          "text": "At home"
+        },
+        {
+          "id": "d",
+          "text": "At the current working directory"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`cwd`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens for `/app/b.txt/x`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It creates x"
+        },
+        {
+          "id": "b",
+          "text": "Not found, because a file has no children"
+        },
+        {
+          "id": "c",
+          "text": "It returns b.txt"
+        },
+        {
+          "id": "d",
+          "text": "It returns the root"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only directories hold children."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should `cd` do on a file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Change into it"
+        },
+        {
+          "id": "b",
+          "text": "Do nothing silently"
+        },
+        {
+          "id": "c",
+          "text": "Raise NotADirectoryError"
+        },
+        {
+          "id": "d",
+          "text": "Delete it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Refuse clearly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which structure holds a directory's children?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single string"
+        },
+        {
+          "id": "b",
+          "text": "A dict from name to node"
+        },
+        {
+          "id": "c",
+          "text": "A set of sizes"
+        },
+        {
+          "id": "d",
+          "text": "A list of paths"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fast lookup by name."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does `ls` sort names?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dicts cannot list"
+        },
+        {
+          "id": "b",
+          "text": "To give a stable, predictable order"
+        },
+        {
+          "id": "c",
+          "text": "It is required by Python"
+        },
+        {
+          "id": "d",
+          "text": "To save memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Tests and users expect it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `mkdir -p` style creation use here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`setdefault` for each part"
+        },
+        {
+          "id": "b",
+          "text": "Recursion only"
+        },
+        {
+          "id": "c",
+          "text": "Deleting first"
+        },
+        {
+          "id": "d",
+          "text": "A global"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Create if missing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the root's parent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None, so `..` at root stays at root"
+        },
+        {
+          "id": "b",
+          "text": "The root itself as a copy"
+        },
+        {
+          "id": "c",
+          "text": "An error always"
+        },
+        {
+          "id": "d",
+          "text": "A file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use `node.parent or node`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which pattern fits undo of file operations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Factory"
+        },
+        {
+          "id": "c",
+          "text": "Flyweight"
+        },
+        {
+          "id": "d",
+          "text": "Command"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each operation becomes an object."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What would a `find` over the tree use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "A hash only"
+        },
+        {
+          "id": "c",
+          "text": "Recursive traversal (Visitor or DFS)"
+        },
+        {
+          "id": "d",
+          "text": "A decorator"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Walk children."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should path resolution do for an empty part (`//`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise an error"
+        },
+        {
+          "id": "b",
+          "text": "Skip it"
+        },
+        {
+          "id": "c",
+          "text": "Go to root"
+        },
+        {
+          "id": "d",
+          "text": "Create a directory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same as `.`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A dict of full path strings only"
+        },
+        {
+          "id": "b",
+          "text": "One class for everything"
+        },
+        {
+          "id": "c",
+          "text": "One Node abstraction, Directory holds children, resolve a path part by part"
+        },
+        {
+          "id": "d",
+          "text": "Regex on the whole path"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Show ../b.txt."
+    }
+  ]
+}

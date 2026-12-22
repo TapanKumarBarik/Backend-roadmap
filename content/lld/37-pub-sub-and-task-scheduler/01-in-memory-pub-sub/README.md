@@ -8,6 +8,82 @@
 > [!TIP]
 > **The Golden Rule:** Decouple **Publishers** from **Subscribers** using **per-subscriber bounded queues** and isolated worker loops so a slow or crashing consumer never blocks `publish()` or starves healthy subscribers. Snapshot subscriber lists under a short lock, deliver *outside* the lock, and track integer **offsets** against an append-only topic log if replay is required.
 
+> [!sixty]
+> 1. A bus maps a **topic** to a list of subscribers; `publish` calls each one.
+> 2. Loop over a **copy** of the list, because handlers may subscribe or unsubscribe while it runs.
+> 3. Catch errors per subscriber, record them and keep going.
+> 4. Publishing to a topic with no subscribers is not an error.
+> 5. For slow handlers, give each subscriber its own queue so one cannot hold up the rest.
+
+---
+
+## A puzzle: a subscriber that raised
+
+Three subscribers listen to `order.created`: an audit one, a broken one and a mail one. One message is published, then one to a topic nobody listens to. What happens?
+
+```python
+from collections import defaultdict
+
+
+class Bus:
+    def __init__(self):
+        self.subs = defaultdict(list)
+        self.errors = []
+
+    def subscribe(self, topic, fn):
+        self.subs[topic].append(fn)
+
+    def publish(self, topic, msg):
+        delivered = 0
+        for fn in list(self.subs[topic]):                # copy: handlers may unsubscribe or subscribe
+            try:
+                fn(msg)
+                delivered += 1
+            except Exception as e:
+                self.errors.append(f"{fn.__name__}: {e}")  # isolate the failing subscriber
+        return delivered
+
+
+got = []
+
+
+def audit(m):
+    got.append(("audit", m))
+
+
+def broken(m):
+    raise RuntimeError("boom")
+
+
+def mail(m):
+    got.append(("mail", m))
+
+
+bus = Bus()
+for f in (audit, broken, mail):
+    bus.subscribe("order.created", f)
+print(bus.publish("order.created", "o1"))
+print(got)
+print(bus.errors)
+print(bus.publish("order.cancelled", "o1"))              # nobody listens: not an error
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+2
+[('audit', 'o1'), ('mail', 'o1')]
+['broken: boom']
+0
+```
+
+The audit and mail subscribers both receive the message, so `publish` reports `2` delivered. The broken one raised `boom`, which the bus caught and recorded as `broken: boom` instead of letting it stop the loop. Publishing `order.cancelled` with no subscribers returns `0` and does not fail.
+
+</details>
+
+---
+
 ---
 
 ## 1. Visual Mental Model: Topic Fan-Out & Consumer Isolation
@@ -283,6 +359,18 @@ public sealed class InMemoryBroker
 
 **Answer:** Implement explicit lifecycle cleanup (`unsubscribe()` + `close()` on disconnect), track last-heartbeat or queue-full streaks to auto-evict dead subscribers, and consider an `asyncio` / `Channel` multiplexed dispatcher instead of spawning one OS thread per transient client.
 </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Publish-Subscribe Broker](/practice/code/lld-pubsub-broker/):** topics, subscribe and publish.
+- **[Publish-Subscribe Event Bus](/practice/code/observer-event-bus/):** the Observer pattern.
+- **[Event Bus](/practice/code/event-bus/):** a small bus with handlers.
+- **[Notification Dispatcher](/practice/code/notification-dispatcher/):** fan out one message.
+
+For more practice, take the full quiz set [In-memory pub/sub: topics and subscriber isolation](/practice/quiz/lld-pubsub-isolation/) (16 questions).
 
 ---
 

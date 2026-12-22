@@ -1,0 +1,441 @@
+{
+  "title": "Logging framework: level gate, lazy messages and a bounded queue",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/36-logging-framework-and-notification-service/01-logging-framework/README.md",
+  "description": "Why a logger drops cheap, builds messages lazily and never blocks the caller.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should a logger check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The file size"
+        },
+        {
+          "id": "b",
+          "text": "The thread name"
+        },
+        {
+          "id": "c",
+          "text": "Whether the level is high enough"
+        },
+        {
+          "id": "d",
+          "text": "The disk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Before any work."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a lazy message mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A function that builds the text only when needed"
+        },
+        {
+          "id": "b",
+          "text": "A slow logger"
+        },
+        {
+          "id": "c",
+          "text": "A cached string"
+        },
+        {
+          "id": "d",
+          "text": "A thread"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pass a callable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How often did the builder run for the DEBUG line at INFO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Once"
+        },
+        {
+          "id": "b",
+          "text": "Twice"
+        },
+        {
+          "id": "c",
+          "text": "Zero times"
+        },
+        {
+          "id": "d",
+          "text": "Always"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The gate came first."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the benefit of lazy messages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Shorter files"
+        },
+        {
+          "id": "b",
+          "text": "Faster disks"
+        },
+        {
+          "id": "c",
+          "text": "No cost for lines that get dropped"
+        },
+        {
+          "id": "d",
+          "text": "Colour output"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Saves CPU."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why a bounded queue?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To cap memory and protect the caller"
+        },
+        {
+          "id": "b",
+          "text": "To sort lines"
+        },
+        {
+          "id": "c",
+          "text": "To encrypt"
+        },
+        {
+          "id": "d",
+          "text": "To format"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Unbounded queues eat memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when the queue is full?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Block the caller"
+        },
+        {
+          "id": "b",
+          "text": "Delete the queue"
+        },
+        {
+          "id": "c",
+          "text": "Crash"
+        },
+        {
+          "id": "d",
+          "text": "Drop the line and count it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Backpressure."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why not block the caller?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is shorter"
+        },
+        {
+          "id": "b",
+          "text": "It is required"
+        },
+        {
+          "id": "c",
+          "text": "A slow disk would stall every request"
+        },
+        {
+          "id": "d",
+          "text": "It is cheaper"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The file-lock stampede."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the `dropped` counter give you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Visibility into lost lines"
+        },
+        {
+          "id": "b",
+          "text": "Speed"
+        },
+        {
+          "id": "c",
+          "text": "Colours"
+        },
+        {
+          "id": "d",
+          "text": "Order"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No silent loss."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which pattern fits formatters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Strategy"
+        },
+        {
+          "id": "c",
+          "text": "Flyweight"
+        },
+        {
+          "id": "d",
+          "text": "Prototype"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Text or JSON."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which pattern fits several sinks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decorator only"
+        },
+        {
+          "id": "b",
+          "text": "Observer or appenders list"
+        },
+        {
+          "id": "c",
+          "text": "Builder"
+        },
+        {
+          "id": "d",
+          "text": "Proxy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fan out."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a rotating file appender for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Encrypting lines"
+        },
+        {
+          "id": "b",
+          "text": "Sorting lines"
+        },
+        {
+          "id": "c",
+          "text": "Deleting levels"
+        },
+        {
+          "id": "d",
+          "text": "Starting a new file when one gets large"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keeps files bounded."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which level is highest here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ERROR"
+        },
+        {
+          "id": "b",
+          "text": "DEBUG"
+        },
+        {
+          "id": "c",
+          "text": "INFO"
+        },
+        {
+          "id": "d",
+          "text": "TRACE"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "40 > 20 > 10."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a risk of a global lock around file writes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster writes"
+        },
+        {
+          "id": "b",
+          "text": "Smaller files"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "All threads wait when the disk is slow"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Stampede."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where should the real write happen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On the caller thread"
+        },
+        {
+          "id": "b",
+          "text": "On a background worker that drains the queue"
+        },
+        {
+          "id": "c",
+          "text": "In the formatter"
+        },
+        {
+          "id": "d",
+          "text": "In the level check"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Async."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should a `with_context` style logger carry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Passwords"
+        },
+        {
+          "id": "b",
+          "text": "Fields like request id on every line"
+        },
+        {
+          "id": "c",
+          "text": "The whole cart"
+        },
+        {
+          "id": "d",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Structured logging."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the interview one-liner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Write every line to a file at once"
+        },
+        {
+          "id": "b",
+          "text": "Lock around the write"
+        },
+        {
+          "id": "c",
+          "text": "Log everything"
+        },
+        {
+          "id": "d",
+          "text": "Gate by level, build lazily, enqueue to a bounded queue, deliver in the background"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Show the dropped count."
+    }
+  ]
+}

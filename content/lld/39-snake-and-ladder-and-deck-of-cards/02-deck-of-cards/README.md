@@ -8,6 +8,75 @@
 > [!TIP]
 > **Golden Rule:** Keep `Card` **pure and immutable** (`Suit` + `Rank`), use **Fisher-Yates shuffle** for uniform $O(N)$ randomization, and delegate game-specific scoring (Blackjack vs. Poker) to an injected **`HandEvaluator` Strategy**.
 
+> [!sixty]
+> 1. A `Card` is a **value object**: rank and suit, frozen, equal by value, safe in a set.
+> 2. A deck is the product of ranks and suits: 4 x 13 = 52 unique cards.
+> 3. **How cards compare** (ace high or ace low) is a strategy passed to `sorted`, not baked into `Card`.
+> 4. Shuffle with an injectable random generator so a seed makes it repeatable.
+> 5. Dealing removes cards from the deck, so no card can appear twice.
+
+---
+
+## A puzzle: the same ace, high and low
+
+A 52-card deck is built. A three-card hand is sorted with an ace-high key and an ace-low key. Two shuffles use the same seed. Five cards are dealt. What happens?
+
+```python
+import random
+from dataclasses import dataclass
+
+RANKS = "23456789TJQKA"
+SUITS = "SHDC"
+
+
+@dataclass(frozen=True)
+class Card:
+    rank: str
+    suit: str
+
+
+def ace_high(c):
+    return RANKS.index(c.rank)
+
+
+def ace_low(c):
+    return (RANKS.index(c.rank) + 1) % 13
+
+
+deck = [Card(r, s) for s in SUITS for r in RANKS]
+print(len(deck), len(set(deck)))
+hand = [Card("A", "S"), Card("2", "H"), Card("K", "D")]
+print([c.rank for c in sorted(hand, key=ace_high)])
+print([c.rank for c in sorted(hand, key=ace_low)])       # same cards, a different strategy
+
+rng = random.Random(7)
+a, b = deck[:], deck[:]
+rng.shuffle(a)
+random.Random(7).shuffle(b)
+print(a == b, a == deck, sorted(a, key=lambda c: (c.suit, ace_high(c))) == sorted(deck, key=lambda c: (c.suit, ace_high(c))))
+
+dealt = a[:5]
+rest = a[5:]
+print(len(dealt), len(rest), len(set(dealt) & set(rest)))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+52 52
+['2', 'K', 'A']
+['A', '2', 'K']
+True False True
+5 47 0
+```
+
+The deck has `52` cards and `52` distinct ones. The same hand sorts as `['2', 'K', 'A']` with the ace-high key and `['A', '2', 'K']` with the ace-low key: the data is the same and only the **strategy** changed. Two shuffles with the same seed give the same order (`True`), but that order differs from the sorted deck (`False`), and it still holds the same cards (`True`). Dealing five leaves `47` and the two groups share no card (`0`).
+
+</details>
+
+---
+
 ---
 
 ## Why Naive Implementations Break in Production
@@ -345,6 +414,18 @@ public sealed class BlackjackEvaluator : IHandEvaluator
    <details><summary>Show Solution</summary>
    Use a cryptographic PRNG (`secrets` / `RandomNumberGenerator.GetInt32`) to generate the shuffle order, serialize the full 52-card sequence + a random salt, publish its **SHA-256 commitment hash** to players *before* dealing, and reveal the sequence + salt after the hand finishes.
    </details>
+
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Deck of Cards](/practice/code/lld-deck-of-cards/):** build the deck, shuffle and deal.
+- **[Snake and Ladder](/practice/code/lld-snake-and-ladder/):** the sibling lesson.
+- **[Mask a Card Number](/practice/code/mask-card-number/):** a different kind of card.
+- **[Discount Strategies via Polymorphism](/practice/code/oop-discount-polymorphism/):** swap a rule by strategy.
+
+For more practice, take the full quiz set [Deck of cards: value objects, strategies and a seeded shuffle](/practice/quiz/lld-deck-of-cards-strategy/) (16 questions).
 
 ---
 
