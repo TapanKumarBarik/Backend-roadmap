@@ -1,0 +1,29 @@
+{
+  "title": "Distance between Nodes of BST",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/04-binary-search-trees-2/README.md",
+  "description": "Count edges between keys in a strict binary search tree.",
+  "statement": "Write `distance(root, a, b)`. Return the edge distance between integer keys a and b in a strict BST. Return -1 if either is absent. Equal keys have distance zero only if present. The root may be empty.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\nt = TreeNode(5, TreeNode(1), TreeNode(9))\ndistance(t, 9, 1)  # 2\ndistance(t, 5, 7)  # -1\n```",
+  "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef distance(root, a, b):\n    ...\n",
+  "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))\na=N(5,N(1),N(9))",
+    "assert distance(a,9,1)==2",
+    "assert distance(a,5,7)==-1",
+    "assert distance(t,1,6)==2",
+    "assert distance(t,6,14)==4",
+    "assert distance(t,3,6)==1",
+    "assert distance(t,14,14)==0",
+    "assert distance(t,7,7)==-1",
+    "assert distance(None,1,2)==-1",
+    "assert distance(t,2,14)==-1",
+    "assert distance(N(-1,N(-3),N(0)),0,-3)==2"
+  ],
+  "hints": [
+    "Common edges above the fork do not count.",
+    "Stop at the first key between the two targets, inclusive.",
+    "Search for both keys starting there and detect missing links."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef distance(root, a, b):\n    lo, hi = sorted((a, b))\n    p = root\n    while p and not lo <= p.val <= hi:\n        p = p.left if p.val > hi else p.right\n    steps = 0\n    for x in (lo, hi):\n        q = p\n        while q and q.val != x:\n            q = q.left if x < q.val else q.right\n            steps += 1\n        if q is None:\n            return -1\n    return steps\n",
+  "explanation": "The first split is the lowest common ancestor when both keys exist. Each edge below it belongs to exactly one of the two walks. Confirm both endpoints. Three bounded walks take O(h) time and O(1) extra space."
+}

@@ -1,0 +1,377 @@
+{
+  "title": "Problems on Trees 2",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/06-problems-on-trees-2/README.md",
+  "description": "Can you restore a tree from a log?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many tokens encode 5 real nodes in the full format?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The root uses one token and each parent produces two."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which stream represents an empty tree here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[0]"
+        },
+        {
+          "id": "b",
+          "text": "[]"
+        },
+        {
+          "id": "c",
+          "text": "[−1]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An empty tree has no root token."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which keys make a numeric −1 marker unsafe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repeated positive keys"
+        },
+        {
+          "id": "b",
+          "text": "Keys including zero"
+        },
+        {
+          "id": "c",
+          "text": "Keys including −1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A marker must be distinct from every valid key."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many absent child slots occur for n positive nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2n"
+        },
+        {
+          "id": "b",
+          "text": "n − 1"
+        },
+        {
+          "id": "c",
+          "text": "n + 1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Subtract the n−1 real links from 2n slots."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does [2,−1,5,−1,−1] describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A right child 5"
+        },
+        {
+          "id": "b",
+          "text": "Two roots"
+        },
+        {
+          "id": "c",
+          "text": "A left child 5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first child slot is left and missing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Who consumes a child pair during decoding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only internal nodes"
+        },
+        {
+          "id": "b",
+          "text": "Every token"
+        },
+        {
+          "id": "c",
+          "text": "Each real parent"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Even leaves receive two empty markers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The parent queue is empty but unread slots remain. What should a strict decoder do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create a second root"
+        },
+        {
+          "id": "b",
+          "text": "Ignore extra slots"
+        },
+        {
+          "id": "c",
+          "text": "Reject the stream"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No parent owns the remaining slots."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Root 3 has children 5 and 6. What is the odd minus even total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14"
+        },
+        {
+          "id": "b",
+          "text": "−8"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Root level one contributes positively."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What operation preserves level parity for every node?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Swap two child subtrees of one node"
+        },
+        {
+          "id": "b",
+          "text": "Promote a child to root"
+        },
+        {
+          "id": "c",
+          "text": "Add a new root"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sibling subtrees keep their depths."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Can an odd total split into equal integer sums?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only with negatives"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Always"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Twice any integer is even."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why exclude the root in an equal cut?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has no incoming edge"
+        },
+        {
+          "id": "b",
+          "text": "Its sum is odd"
+        },
+        {
+          "id": "c",
+          "text": "Its value is too large"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A real edge must separate two nonempty parts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Can a tree of one zero node be cut equally?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "No"
+        },
+        {
+          "id": "c",
+          "text": "Only after serialization"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "There is no edge to remove."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should the final node on a level point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "First node below"
+        },
+        {
+          "id": "b",
+          "text": "Null"
+        },
+        {
+          "id": "c",
+          "text": "Its parent"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The chain must terminate even if an older link exists."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which information must survive across different parents on one level when linking their children?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Last child appended"
+        },
+        {
+          "id": "b",
+          "text": "First leaf depth"
+        },
+        {
+          "id": "c",
+          "text": "Last child value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The next child can belong to a later parent."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A target is reached at an internal node. What must path sum do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep exploring to a leaf"
+        },
+        {
+          "id": "b",
+          "text": "Always reject"
+        },
+        {
+          "id": "c",
+          "text": "Accept immediately"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A remaining suffix could contribute zero."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why can a partial sum larger than the target still succeed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tree is wide"
+        },
+        {
+          "id": "b",
+          "text": "Later values may be negative"
+        },
+        {
+          "id": "c",
+          "text": "Node values repeat"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Negative suffixes can lower the sum."
+    }
+  ]
+}

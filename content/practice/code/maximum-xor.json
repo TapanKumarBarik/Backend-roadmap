@@ -1,0 +1,25 @@
+{
+  "title": "Maximum XOR",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+  "description": "Choose two distinct positions whose bitwise XOR is largest.",
+  "statement": "Write `maximum_xor(nums)`. Return the maximum pair XOR. The list contains 2 to 20,000 integers between 0 and 65,535 inclusive. Equal values at different positions are allowed.\n\n**Examples**\n\n```python\nmaximum_xor([3,10,5,25,2,8]) # 28\nmaximum_xor([7,7])           # 0\n```",
+  "starter": "def maximum_xor(nums):\n    ...\n",
+  "tests": [
+    "assert maximum_xor([3,10,5,25,2,8])==28",
+    "assert maximum_xor([7,7])==0",
+    "assert maximum_xor([0,65535])==65535",
+    "assert maximum_xor([8,9,10])==3",
+    "assert maximum_xor([1,2,4,8])==12",
+    "assert maximum_xor([32768,1,5])==32773",
+    "assert maximum_xor(list(range(16384)))==16383"
+  ],
+  "hints": [
+    "Write values using 16 bits, including leading zeros.",
+    "At the highest undecided bit, prefer the opposite branch.",
+    "Query the earlier values before inserting the new one."
+  ],
+  "solution": "def maximum_xor(nums):\n    root = {}\n    def put(x, idx):\n        p = root\n        for shift in range(15, -1, -1):\n            b = (x >> shift) & 1\n            p = p.setdefault(b, {})\n        p['index'] = idx\n    def query(x):\n        p, score = root, 0\n        for shift in range(15, -1, -1):\n            b = (x >> shift) & 1\n            if 1-b in p:\n                p = p[1-b]\n                score |= 1 << shift\n            else:\n                p = p[b]\n        return score, p['index']\n    put(nums[0], 0)\n    best = 0\n    for i in range(1, len(nums)):\n        best = max(best, query(nums[i])[0])\n        put(nums[i], i)\n    return best\n",
+  "explanation": "At bit b, a one contributes 2^b, more than the sum of every lower bit. Choose it whenever possible, then continue in that subtree. Query before insertion to guarantee different positions. For width W the trie takes O(nW) time and at most O(nW) nodes."
+}

@@ -1,0 +1,25 @@
+{
+  "title": "Shortest Unique Prefix",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+  "description": "Find the first distinguishing prefix for each dictionary word.",
+  "statement": "Write `unique_prefixes(words)`. Words are distinct and nonempty. Return one result per word in input order. Choose the shortest nonempty prefix belonging to exactly one input word. Use None if even the complete word prefixes another word. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\nunique_prefixes(['car','cat']) # ['car','cat']\nunique_prefixes(['a','ab'])    # [None,'ab']\n```",
+  "starter": "def unique_prefixes(words):\n    ...\n",
+  "tests": [
+    "assert unique_prefixes(['car','cat'])==['car','cat']",
+    "assert unique_prefixes(['a','ab'])==[None,'ab']",
+    "assert unique_prefixes([])==[]",
+    "assert unique_prefixes(['hello'])==['h']",
+    "assert unique_prefixes(['dog','dove','duck','zebra'])==['dog','dov','du','z']",
+    "assert unique_prefixes(['ape','a','ap'])==['ape',None,None]",
+    "assert unique_prefixes(['z','cat','cap','b'])==['z','cat','cap','b']"
+  ],
+  "hints": [
+    "Count how many words pass through each node.",
+    "Walk each word again after all inserts.",
+    "Stop at the first count of one. Reaching the word end may still leave a tie."
+  ],
+  "solution": "def unique_prefixes(words):\n    root = {}\n    for word in words:\n        p = root\n        for ch in word:\n            p = p.setdefault(ch, {})\n            p['#'] = p.get('#', 0) + 1\n    out = []\n    for word in words:\n        p = root\n        for i, ch in enumerate(word, 1):\n            p = p[ch]\n            if p['#'] == 1:\n                out.append(word[:i])\n                break\n        else:\n            out.append(None)\n    return out\n",
+  "explanation": "Prefix counts never increase as you descend. Every earlier prefix still matches multiple words, which proves minimality. Two passes take expected O(S) time and O(S) space for S letters."
+}

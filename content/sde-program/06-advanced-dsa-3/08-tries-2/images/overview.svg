@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="186" viewBox="0 0 428 186" role="img">
+<title>A two-bit index. ∅ connects to 0. ∅ connects to 1. 0 connects to 00. 0 connects to 01. 1 connects to 10. 1 connects to 11.</title>
+<rect x=".5" y=".5" width="427" height="185" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<path d="M137 31 L75 92" stroke="#9aa6b4" stroke-width="2.5"/>
+<path d="M137 31 L199 92" stroke="#087766" stroke-width="2.5"/>
+<path d="M75 92 L39 153" stroke="#9aa6b4" stroke-width="2.5"/>
+<path d="M75 92 L111 153" stroke="#9aa6b4" stroke-width="2.5"/>
+<path d="M199 92 L175 153" stroke="#087766" stroke-width="2.5"/>
+<path d="M199 92 L247 153" stroke="#9aa6b4" stroke-width="2.5"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold">
+<rect x="117" y="12" width="40" height="38" rx="19" fill="#096959"/><text x="137" y="36" text-anchor="middle" fill="white">∅</text>
+<rect x="55" y="73" width="40" height="38" rx="19" fill="#e5eefc"/><text x="75" y="97" text-anchor="middle" fill="#233c65">0</text>
+<rect x="179" y="73" width="40" height="38" rx="19" fill="#096959"/><text x="199" y="97" text-anchor="middle" fill="white">1</text>
+<rect x="19" y="134" width="40" height="38" rx="19" fill="#e5eefc"/><text x="39" y="158" text-anchor="middle" fill="#233c65">00</text>
+<rect x="91" y="134" width="40" height="38" rx="19" fill="#e5eefc"/><text x="111" y="158" text-anchor="middle" fill="#233c65">01</text>
+<rect x="155" y="134" width="40" height="38" rx="19" fill="#096959"/><text x="175" y="158" text-anchor="middle" fill="white">10</text>
+<rect x="227" y="134" width="40" height="38" rx="19" fill="#e5eefc"/><text x="247" y="158" text-anchor="middle" fill="#233c65">11</text>
+<path d="M285 22V164" stroke="#d5d6ce"/>
+<text x="298" y="72" fill="#096959" font-size="12" font-weight="700">A two-bit index</text>
+<text x="298" y="96" fill="#233c65" font-size="12" font-weight="400">Query 01 chooses 10</text>
+<text x="298" y="120" fill="#526174" font-size="12" font-weight="400">01 XOR 10 = 11</text>
+</g>
+</svg>

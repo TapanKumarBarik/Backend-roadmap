@@ -1,0 +1,27 @@
+{
+  "title": "Auto Complete",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "advanced",
+  "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+  "description": "Rank matching words by popularity with a predictable tie rule.",
+  "statement": "Write `suggest(entries, prefixes, k)`. Each entry is a (distinct nonempty word, positive integer weight) pair. Return a list of suggestions for each prefix, including the empty prefix. Each result holds up to k matching words ordered by decreasing weight, then alphabetically. Use [] for no matches. 1 ≤ k ≤ 10. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\na = [('cat', 2), ('car', 2), ('cap', 1)]\nsuggest(a, ['ca'], 2) # [['car', 'cat']]\nsuggest(a, ['z'], 1)  # [[]]\n```",
+  "starter": "def suggest(entries, prefixes, k):\n    ...\n",
+  "tests": [
+    "a=[('cat',2),('car',2),('cap',1)]",
+    "assert suggest(a,['ca'],2)==[['car','cat']]",
+    "assert suggest(a,['z'],1)==[[]]",
+    "assert suggest([],['x',''],2)==[[],[]]",
+    "assert suggest(a,['','cap','ca'],1)==[['car'],['cap'],['car']]",
+    "assert suggest([('a',1),('ab',8)],['a','ab','abc'],3)==[['ab','a'],['ab'],[]]",
+    "assert suggest([('go',10),('gone',2)],['g','g'],1)==[['go'],['go']]",
+    "assert suggest(a,[],2)==[]",
+    "assert suggest([('ab',5),('az',10),('a',8)],['a'],2)==[['az','a']]"
+  ],
+  "hints": [
+    "Rank entries once before inserting.",
+    "Keep at most k suggestions on each visited prefix.",
+    "Include a shared starting node for the empty prefix."
+  ],
+  "solution": "def suggest(entries, prefixes, k):\n    root = {}\n    for word, weight in sorted(entries, key=lambda e: (-e[1], e[0])):\n        p = root\n        for ch in '^' + word:\n            p = p.setdefault(ch, {})\n            best = p.setdefault('#', [])\n            if len(best) < k:\n                best.append(word)\n    answers = []\n    for prefix in prefixes:\n        p = root\n        for ch in '^' + prefix:\n            p = p.get(ch, {})\n        answers.append(list(p.get('#', [])))\n    return answers\n",
+  "explanation": "Sorted insertion delivers words in final ranking order, so each prefix can keep its first k matches. With n words and S input characters, building takes O(n log n) comparisons plus O(S+n) expected dictionary work. Queries cost their length plus output size. The cache uses up to k references per prefix."
+}

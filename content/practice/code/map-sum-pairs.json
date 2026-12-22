@@ -1,0 +1,25 @@
+{
+  "title": "Map Sum Pairs!",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+  "description": "Overwrite word values and query the sum under a prefix.",
+  "statement": "Write `map_sums(operations)`. Process (\"put\", key, value) and (\"sum\", prefix) tuples in order. Each put replaces any previous signed integer for that key. Return one result per sum. Missing prefixes contribute zero. Keys are nonempty and the empty prefix includes all keys. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\nops = [('put','app',4), ('sum','ap')]\nmap_sums(ops) # [4]\nmap_sums([('sum','')]) # [0]\n```",
+  "starter": "def map_sums(operations):\n    ...\n",
+  "tests": [
+    "assert map_sums([('put','app',4),('sum','ap')])==[4]",
+    "assert map_sums([('sum','')])==[0]",
+    "assert map_sums([])==[]",
+    "assert map_sums([('put','a',8),('put','a',2),('sum','a')])==[2]",
+    "assert map_sums([('put','a',3),('put','ab',-4),('sum','a'),('sum','ab'),('sum','')])==[-1,-4,-1]",
+    "assert map_sums([('put','a',1),('put','b',2),('sum','c'),('sum','')])==[0,3]",
+    "assert map_sums([('put','car',4),('sum','c'),('put','car',0),('sum','c')])==[4,0]"
+  ],
+  "hints": [
+    "What should happen to an ancestor when 8 becomes 2?",
+    "Keep the previous exact value separately.",
+    "Add only the difference to every prefix, including the empty one."
+  ],
+  "solution": "def map_sums(operations):\n    root, old, result = {}, {}, []\n    for op, key, *args in operations:\n        p = root\n        if op == 'put':\n            delta = args[0] - old.get(key, 0)\n            old[key] = args[0]\n            for ch in '^' + key:\n                p = p.setdefault(ch, {})\n                p['#'] = p.get('#', 0) + delta\n        else:\n            for ch in '^' + key:\n                p = p.get(ch, {})\n            result.append(p.get('#', 0))\n    return result\n",
+  "explanation": "All ancestors of a changed key gain new value minus old value. Other paths keep their totals. With hash maps, processing q operations and S letters takes expected O(S+q) time and linear storage."
+}

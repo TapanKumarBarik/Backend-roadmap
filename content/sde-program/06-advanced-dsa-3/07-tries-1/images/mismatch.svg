@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="116" viewBox="0 0 428 116" role="img">
+<title>The only substitution is at the third character. Both strings end together.</title>
+<rect x=".5" y=".5" width="427" height="115" rx="12" stroke="#deded9" fill="#fbfbf9"/>
+<g font-family="Arial, sans-serif" font-size="14" font-weight="bold">
+<text x="15" y="37" fill="#253656">Stored</text>
+<text x="15" y="89" fill="#253656">Query</text>
+<path d="M141 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#8596a9" stroke-width="1.6"/>
+<rect x="121" y="17" width="40" height="30" rx="7" fill="#e7edf6"/><text x="141" y="37" fill="#253656" text-anchor="middle">c</text>
+<rect x="121" y="69" width="40" height="30" rx="7" fill="#e7edf6"/><text x="141" y="89" fill="#253656" text-anchor="middle">c</text>
+<path d="M219 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#8596a9" stroke-width="1.6"/>
+<rect x="199" y="17" width="40" height="30" rx="7" fill="#e7edf6"/><text x="219" y="37" fill="#253656" text-anchor="middle">a</text>
+<rect x="199" y="69" width="40" height="30" rx="7" fill="#e7edf6"/><text x="219" y="89" fill="#253656" text-anchor="middle">a</text>
+<path d="M299 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#096959" stroke-width="1.6"/>
+<rect x="279" y="17" width="40" height="30" rx="7" fill="#096959"/><text x="299" y="37" fill="#ffffff" text-anchor="middle">r</text>
+<rect x="279" y="69" width="40" height="30" rx="7" fill="#096959"/><text x="299" y="89" fill="#ffffff" text-anchor="middle">s</text>
+<path d="M377 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#8596a9" stroke-width="1.6"/>
+<rect x="357" y="17" width="40" height="30" rx="7" fill="#e7edf6"/><text x="377" y="37" fill="#253656" text-anchor="middle">t</text>
+<rect x="357" y="69" width="40" height="30" rx="7" fill="#e7edf6"/><text x="377" y="89" fill="#253656" text-anchor="middle">t</text>
+</g>
+</svg>

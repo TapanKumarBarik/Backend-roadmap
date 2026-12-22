@@ -1,0 +1,26 @@
+{
+  "title": "Deserialize Binary Tree",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/06-problems-on-trees-2/README.md",
+  "description": "Rebuild every left and right link from a complete level-order record.",
+  "statement": "Write `decode(values)`. Return the root of the reconstructed tree. Input is always well formed. Use a level-order list with -1 for a missing link. Real keys are nonnegative. An empty tree is []. Write the root, then exactly two child slots, left before right, for each real node in queue order. Keep all trailing -1 slots. Missing links never receive children.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\ndecode([])  # None\ndecode([5,-1,2,-1,-1]).right.val  # 2\n```",
+  "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef decode(values):\n    ...\n",
+  "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))\ndef shape(p):\n    return (p.val,shape(p.left),shape(p.right)) if p else None",
+    "assert decode([]) is None",
+    "assert shape(decode([5,-1,2,-1,-1]))==shape(N(5,None,N(2)))",
+    "assert shape(decode([0,-1,-1]))==shape(N(0))",
+    "assert shape(decode([1,2,-1,-1,-1]))==shape(N(1,N(2)))",
+    "assert shape(decode([1,2,3,-1,4,5,-1,-1,-1,-1,-1]))==shape(N(1,N(2,None,N(4)),N(3,N(5))))",
+    "assert shape(decode([3,3,3,-1,-1,-1,-1]))==shape(N(3,N(3),N(3)))",
+    "assert shape(decode([8,3,10,1,6,-1,14,-1,-1,-1,-1,-1,-1]))==shape(t)"
+  ],
+  "hints": [
+    "Each real parent consumes two slots.",
+    "Queue only the children you create.",
+    "A zero is a real value."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef decode(values):\n    from collections import deque\n    if not values:\n        return None\n    root = TreeNode(values[0])\n    q = deque([root])\n    it = iter(values[1:])\n    while q:\n        p = q.popleft()\n        for side in ('left', 'right'):\n            x = next(it)\n            if x != -1:\n                child = TreeNode(x)\n                setattr(p, side, child)\n                q.append(child)\n    return root\n",
+  "explanation": "The queue and input cursor stay synchronized because only real nodes supply pairs. Read the next two tokens in order and attach children before enqueuing them. O(n) time and O(n) auxiliary space including the list slice."
+}

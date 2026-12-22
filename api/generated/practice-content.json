@@ -65842,6 +65842,383 @@
     }
    ]
   },
+  "binary-search-trees-2": {
+   "title": "Binary Search Trees 2",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/04-binary-search-trees-2/README.md",
+   "description": "A cancellation that preserves the index",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which node can replace a key with two children?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Maximum of the right subtree"
+      },
+      {
+       "id": "b",
+       "text": "Any leaf"
+      },
+      {
+       "id": "c",
+       "text": "Minimum of the right subtree"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The minimum leaves every remaining right key larger."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "The successor has a right child. What happens to it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is discarded"
+      },
+      {
+       "id": "b",
+       "text": "It takes the successor’s old link"
+      },
+      {
+       "id": "c",
+       "text": "It becomes the new root"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The successor cannot have a left child but its right child must survive."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Delete the root 4 with only child 7. What is the new root?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Empty"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The caller saves the surviving child returned by deletion."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How many nodes can deleting the maximum from an n-node right chain visit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "log n"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "n"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The maximum sits at the deepest link."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which order yields increasing keys in a strict BST?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Preorder"
+      },
+      {
+       "id": "b",
+       "text": "Inorder"
+      },
+      {
+       "id": "c",
+       "text": "Level order"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The left region precedes the root and the right follows."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A left subtree has 6 nodes. What is the root’s rank?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Six keys come before it in one-based order."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "With 3 keys on the left, which local rank on the right gives overall rank 9?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Skip the three smaller keys and the pivot itself."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What must a size-augmented tree repair after deletion?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sizes on changed ancestor paths"
+      },
+      {
+       "id": "b",
+       "text": "Every leaf key"
+      },
+      {
+       "id": "c",
+       "text": "Only the deleted key"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Changed child sizes affect all ancestors of the edited links."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which pair is misplaced in 1, 7, 5, 3, 9?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 and 7"
+      },
+      {
+       "id": "b",
+       "text": "3 and 5"
+      },
+      {
+       "id": "c",
+       "text": "3 and 7"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The first high and last low restore increasing order."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many descents follow one adjacent swap in sorted distinct keys?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Zero"
+      },
+      {
+       "id": "b",
+       "text": "One"
+      },
+      {
+       "id": "c",
+       "text": "Two"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Only the exchanged neighbors reverse their ordering."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does increasing inorder imply about shape?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing about balance"
+      },
+      {
+       "id": "b",
+       "text": "A complete tree"
+      },
+      {
+       "id": "c",
+       "text": "Minimum possible height"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Chains can have the same inorder as balanced trees."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Depths are 4 and 6. Their LCA is at depth 2. How far apart?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Subtract the shared two edges from each path."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How far is a stored key from itself?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "−1"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The path traverses no edge."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A split exists, but one requested key is absent. Return what for the distance exercise?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Depth of the split"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "−1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A split identifies a potential fork but does not prove membership."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How many occupied levels suffice for 31 sorted keys?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Five full levels hold 1 + 2 + 4 + 8 + 16 keys."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What range follows midpoint m on the right of [lo, hi)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[m, hi)"
+      },
+      {
+       "id": "b",
+       "text": "[m+1, hi)"
+      },
+      {
+       "id": "c",
+       "text": "[lo, m)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The midpoint already belongs to the parent."
+    }
+   ]
+  },
   "bit-tricks-and-xor-problems": {
    "title": "Bit tricks and XOR problems",
    "topic": "algorithms",
@@ -170984,6 +171361,383 @@
     }
    ]
   },
+  "lca-and-problems-on-trees": {
+   "title": "LCA and Problems on Trees",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/05-lca-and-problems-on-trees/README.md",
+   "description": "When two routes meet",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Two nodes have the same label. How do you test whether one is the target?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Compare depths"
+      },
+      {
+       "id": "b",
+       "text": "Compare labels"
+      },
+      {
+       "id": "c",
+       "text": "Compare references"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Labels and depths need not identify nodes."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A is an ancestor of B. What is their LCA?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Parent of A"
+      },
+      {
+       "id": "b",
+       "text": "A"
+      },
+      {
+       "id": "c",
+       "text": "B"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A is in its own subtree and contains B."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Only one target is present. What can the short LCA recursion return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The surviving target"
+      },
+      {
+       "id": "b",
+       "text": "Always the root"
+      },
+      {
+       "id": "c",
+       "text": "Always null"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "One nonempty reply bubbles up unless presence is verified."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does a two-target presence mask of binary 11 mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both found"
+      },
+      {
+       "id": "b",
+       "text": "One found"
+      },
+      {
+       "id": "c",
+       "text": "No target"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each target owns a different bit."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which nodes are distance zero from a present target?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Just the target"
+      },
+      {
+       "id": "b",
+       "text": "All siblings"
+      },
+      {
+       "id": "c",
+       "text": "Its children"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The starting frontier is the target alone."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why record parent links?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To reach nodes outside the target subtree"
+      },
+      {
+       "id": "b",
+       "text": "To balance the tree"
+      },
+      {
+       "id": "c",
+       "text": "To sort values"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The first edge toward a sibling leads upward."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "When should BFS mark a new node seen?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At enqueue time"
+      },
+      {
+       "id": "b",
+       "text": "After the search"
+      },
+      {
+       "id": "c",
+       "text": "After sorting"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An enqueued node already has its shortest distance."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What extra time may sorting r returned numbers take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(log r)"
+      },
+      {
+       "id": "b",
+       "text": "O(1)"
+      },
+      {
+       "id": "c",
+       "text": "O(r log r)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The traversal itself does not guarantee numeric order."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a singleton’s edge diameter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One vertex has no edges."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Child heights in occupied levels are 4 and 2. What diameter candidate crosses the node?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each child height counts the reach from the current pivot in edges."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How many child arms may a path returning upward use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All children"
+      },
+      {
+       "id": "b",
+       "text": "Exactly two"
+      },
+      {
+       "id": "c",
+       "text": "At most one"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The edge to the parent already consumes one of two possible path links."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Where can the diameter turn?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only at the root"
+      },
+      {
+       "id": "b",
+       "text": "Only at depth one"
+      },
+      {
+       "id": "c",
+       "text": "At any node"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A subtree can have two longer arms than the route via the root."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A root −6 has leaves −3 and −9. What is the best nonempty sum?",
+     "options": [
+      {
+       "id": "a",
+       "text": "−3"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "−18"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The least negative singleton wins."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A pivot 4 has child gains −8 and 3. What is the best score through it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "−1"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Drop the negative arm and include the pivot."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which pass owns the bottom corners of a boundary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both rim passes"
+      },
+      {
+       "id": "b",
+       "text": "Leaf pass"
+      },
+      {
+       "id": "c",
+       "text": "Root pass"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Excluding leaves from each rim avoids duplication."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the boundary on a right-only chain A to B to C?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A B C"
+      },
+      {
+       "id": "b",
+       "text": "A C B"
+      },
+      {
+       "id": "c",
+       "text": "A C B A"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Emit the root, the leaf, then the right rim upwards."
+    }
+   ]
+  },
   "linear-models-and-regularization": {
    "title": "Linear models, regularization and SVMs",
    "topic": "ml",
@@ -226996,6 +227750,383 @@
       "c"
      ],
      "explanation": "8 factorial: 8 × 7 × 6 × 5 × 4 × 3 × 2 × 1 = 40,320."
+    }
+   ]
+  },
+  "problems-on-trees-2": {
+   "title": "Problems on Trees 2",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/06-problems-on-trees-2/README.md",
+   "description": "Can you restore a tree from a log?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many tokens encode 5 real nodes in the full format?",
+     "options": [
+      {
+       "id": "a",
+       "text": "11"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The root uses one token and each parent produces two."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which stream represents an empty tree here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[0]"
+      },
+      {
+       "id": "b",
+       "text": "[]"
+      },
+      {
+       "id": "c",
+       "text": "[−1]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An empty tree has no root token."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which keys make a numeric −1 marker unsafe?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Repeated positive keys"
+      },
+      {
+       "id": "b",
+       "text": "Keys including zero"
+      },
+      {
+       "id": "c",
+       "text": "Keys including −1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A marker must be distinct from every valid key."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How many absent child slots occur for n positive nodes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2n"
+      },
+      {
+       "id": "b",
+       "text": "n − 1"
+      },
+      {
+       "id": "c",
+       "text": "n + 1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Subtract the n−1 real links from 2n slots."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does [2,−1,5,−1,−1] describe?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A right child 5"
+      },
+      {
+       "id": "b",
+       "text": "Two roots"
+      },
+      {
+       "id": "c",
+       "text": "A left child 5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The first child slot is left and missing."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Who consumes a child pair during decoding?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only internal nodes"
+      },
+      {
+       "id": "b",
+       "text": "Every token"
+      },
+      {
+       "id": "c",
+       "text": "Each real parent"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Even leaves receive two empty markers."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "The parent queue is empty but unread slots remain. What should a strict decoder do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Create a second root"
+      },
+      {
+       "id": "b",
+       "text": "Ignore extra slots"
+      },
+      {
+       "id": "c",
+       "text": "Reject the stream"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "No parent owns the remaining slots."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Root 3 has children 5 and 6. What is the odd minus even total?",
+     "options": [
+      {
+       "id": "a",
+       "text": "14"
+      },
+      {
+       "id": "b",
+       "text": "−8"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Root level one contributes positively."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What operation preserves level parity for every node?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Swap two child subtrees of one node"
+      },
+      {
+       "id": "b",
+       "text": "Promote a child to root"
+      },
+      {
+       "id": "c",
+       "text": "Add a new root"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sibling subtrees keep their depths."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Can an odd total split into equal integer sums?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only with negatives"
+      },
+      {
+       "id": "b",
+       "text": "Never"
+      },
+      {
+       "id": "c",
+       "text": "Always"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Twice any integer is even."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why exclude the root in an equal cut?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It has no incoming edge"
+      },
+      {
+       "id": "b",
+       "text": "Its sum is odd"
+      },
+      {
+       "id": "c",
+       "text": "Its value is too large"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A real edge must separate two nonempty parts."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Can a tree of one zero node be cut equally?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes"
+      },
+      {
+       "id": "b",
+       "text": "No"
+      },
+      {
+       "id": "c",
+       "text": "Only after serialization"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "There is no edge to remove."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Where should the final node on a level point?",
+     "options": [
+      {
+       "id": "a",
+       "text": "First node below"
+      },
+      {
+       "id": "b",
+       "text": "Null"
+      },
+      {
+       "id": "c",
+       "text": "Its parent"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The chain must terminate even if an older link exists."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which information must survive across different parents on one level when linking their children?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Last child appended"
+      },
+      {
+       "id": "b",
+       "text": "First leaf depth"
+      },
+      {
+       "id": "c",
+       "text": "Last child value"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The next child can belong to a later parent."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A target is reached at an internal node. What must path sum do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Keep exploring to a leaf"
+      },
+      {
+       "id": "b",
+       "text": "Always reject"
+      },
+      {
+       "id": "c",
+       "text": "Accept immediately"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A remaining suffix could contribute zero."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why can a partial sum larger than the target still succeed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The tree is wide"
+      },
+      {
+       "id": "b",
+       "text": "Later values may be negative"
+      },
+      {
+       "id": "c",
+       "text": "Node values repeat"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Negative suffixes can lower the sum."
     }
    ]
   },
@@ -307043,6 +308174,760 @@
     }
    ]
   },
+  "tries-1": {
+   "title": "Tries 1",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+   "description": "What happens after the second keystroke?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does the trie root represent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The first letter"
+      },
+      {
+       "id": "b",
+       "text": "The longest word"
+      },
+      {
+       "id": "c",
+       "text": "The empty prefix"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "No edge has been consumed yet."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Only song is stored. Which flag should be set at son?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Missing node"
+      },
+      {
+       "id": "b",
+       "text": "Nonterminal"
+      },
+      {
+       "id": "c",
+       "text": "Terminal"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The path exists because song extends it."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Where is the empty word marked?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A missing edge"
+      },
+      {
+       "id": "b",
+       "text": "Every leaf"
+      },
+      {
+       "id": "c",
+       "text": "Root"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The empty word consumes no characters."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What should a failed lookup allocate in the trie?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One missing child"
+      },
+      {
+       "id": "b",
+       "text": "No nodes"
+      },
+      {
+       "id": "c",
+       "text": "An entire suffix"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A read should leave the index unchanged."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "After adding tea twice and teal once, how many contacts match tea?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each addition counts and teal extends tea."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which counter answers the empty prefix query?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Number of children"
+      },
+      {
+       "id": "b",
+       "text": "Root ending count"
+      },
+      {
+       "id": "c",
+       "text": "Root pass count"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every inserted record passes the root."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which relation holds at a node with duplicates?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pass equals child count"
+      },
+      {
+       "id": "b",
+       "text": "Pass equals endings plus child passes"
+      },
+      {
+       "id": "c",
+       "text": "Pass equals endings alone"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each entry stops here or takes exactly one next edge."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Equal weights for cap and car. Which ranks first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "car"
+      },
+      {
+       "id": "b",
+       "text": "cap"
+      },
+      {
+       "id": "c",
+       "text": "Most recently inserted"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Alphabetical order breaks ties and p precedes r."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A top-k list is full. Should insertion continue into deeper nodes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never"
+      },
+      {
+       "id": "b",
+       "text": "Only for ties"
+      },
+      {
+       "id": "c",
+       "text": "Yes"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A longer prefix may still need this candidate."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which order permits appending just the first k suggestions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Descending weight then ascending spelling"
+      },
+      {
+       "id": "b",
+       "text": "Increasing length"
+      },
+      {
+       "id": "c",
+       "text": "Insertion time"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Filtering a globally ranked sequence preserves the ordering."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "For dog and dove, which prefix first identifies dove?",
+     "options": [
+      {
+       "id": "a",
+       "text": "dov"
+      },
+      {
+       "id": "b",
+       "text": "do"
+      },
+      {
+       "id": "c",
+       "text": "dove"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both share do and only dove continues through v."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "For be and bear, what identifies be uniquely by ordinary prefix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "None"
+      },
+      {
+       "id": "b",
+       "text": "b"
+      },
+      {
+       "id": "c",
+       "text": "be"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Every prefix of be also starts bear."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "When should you compute final unique prefixes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "As each first letter arrives"
+      },
+      {
+       "id": "b",
+       "text": "After all insertions"
+      },
+      {
+       "id": "c",
+       "text": "Before insertion"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A later word can extend an earlier path."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Only book is stored. Which query is one substitution away?",
+     "options": [
+      {
+       "id": "a",
+       "text": "book"
+      },
+      {
+       "id": "b",
+       "text": "boot"
+      },
+      {
+       "id": "c",
+       "text": "books"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The final character differs and lengths match."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Only bat and cat are stored. Does bat have a one-change match?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No, lengths differ"
+      },
+      {
+       "id": "b",
+       "text": "Yes, cat"
+      },
+      {
+       "id": "c",
+       "text": "No, bat is exact"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The exact branch does not rule out a different word."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What must be true at the end of a one-change search?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Terminal and one change used"
+      },
+      {
+       "id": "b",
+       "text": "Zero changes used"
+      },
+      {
+       "id": "c",
+       "text": "Any existing prefix"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both equal length and the exact mismatch budget matter."
+    }
+   ]
+  },
+  "tries-2": {
+   "title": "Tries 2",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+   "description": "Find the most different bit pattern",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many bits represent every unsigned value through 65,535?",
+     "options": [
+      {
+       "id": "a",
+       "text": "17"
+      },
+      {
+       "id": "b",
+       "text": "16"
+      },
+      {
+       "id": "c",
+       "text": "15"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Sixteen bits give 65,536 different patterns."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why pad short values on the left?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Change numeric value"
+      },
+      {
+       "id": "b",
+       "text": "Align bit weights"
+      },
+      {
+       "id": "c",
+       "text": "Reverse bit order"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The same depth must examine the same power of two."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which prefix isolates 100 among 000, 001 and 100?",
+     "options": [
+      {
+       "id": "a",
+       "text": "100"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Only the last key begins with one."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the sum of weights strictly below bit 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "31"
+      },
+      {
+       "id": "b",
+       "text": "63"
+      },
+      {
+       "id": "c",
+       "text": "32"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The lower five bits can contribute at most 2^5 minus one."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which partner maximizes XOR with 6 among 1, 2 and 7?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The scores are 7, 4 and 1 respectively."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Two distinct positions both hold 9. What is their XOR?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "18"
+      },
+      {
+       "id": "c",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Equal bits cancel at every position."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why query earlier entries before inserting the current one?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Remove duplicate values"
+      },
+      {
+       "id": "b",
+       "text": "Sort the input"
+      },
+      {
+       "id": "c",
+       "text": "Ensure distinct indices"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every returned partner is strictly earlier."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "For P[i] covering i values, which expression gives XOR of indices 2 through 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "P[6] XOR P[1]"
+      },
+      {
+       "id": "b",
+       "text": "P[5] XOR P[2]"
+      },
+      {
+       "id": "c",
+       "text": "P[6] XOR P[2]"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Cancel the first two values from the first six."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why store zero at prefix index zero?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Allow intervals starting at zero"
+      },
+      {
+       "id": "b",
+       "text": "Permit empty winners"
+      },
+      {
+       "id": "c",
+       "text": "Exclude the first item"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "XOR of the empty prefix is zero."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which duplicate prefix gives the shortest interval for a fixed end?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Earliest occurrence"
+      },
+      {
+       "id": "b",
+       "text": "Any occurrence"
+      },
+      {
+       "id": "c",
+       "text": "Latest earlier occurrence"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Moving the start forward shortens the interval."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which interval wins on [0,0] using inclusive indices?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0..1"
+      },
+      {
+       "id": "b",
+       "text": "1..1"
+      },
+      {
+       "id": "c",
+       "text": "0..0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "All scores tie. Choose a singleton then the earliest start."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A key changes from 7 to −2. What delta should be applied?",
+     "options": [
+      {
+       "id": "a",
+       "text": "−2"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "−9"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Subtract the old value from the new one."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A prefix total equals zero. Can it still have entries?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only when every key is empty"
+      },
+      {
+       "id": "b",
+       "text": "No, it is empty"
+      },
+      {
+       "id": "c",
+       "text": "Yes, signed values can cancel"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Positive and negative values can coexist."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Inserting 41 after 412 fails which check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Children at the endpoint"
+      },
+      {
+       "id": "b",
+       "text": "Earlier terminal"
+      },
+      {
+       "id": "c",
+       "text": "Duplicate endpoint"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The new number would be a prefix of the old one."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Inserting 412 after 41 fails which check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Missing first digit"
+      },
+      {
+       "id": "b",
+       "text": "Duplicate endpoint"
+      },
+      {
+       "id": "c",
+       "text": "Terminal before the next digit"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The old number already ends before the new one."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why keep telephone numbers as strings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Preserve leading zeros"
+      },
+      {
+       "id": "b",
+       "text": "Speed up addition"
+      },
+      {
+       "id": "c",
+       "text": "Sort by numeric value"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Converting 01 to 1 would merge distinct digit paths."
+    }
+   ]
+  },
   "two-pointers-the-two-ends-windows-fix-one-and-move-two-and-several-sorted-lists": {
    "title": "Two Pointers: the two ends, windows, fix one and move two, and several sorted lists",
    "topic": "algorithms",
@@ -312743,6 +314628,33 @@
    "solution": "from math import gcd\n\n\ndef ath_magical_number(a, b, c):\n    lcm = b * c // gcd(b, c)\n    lo, hi = 1, a * min(b, c)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if mid // b + mid // c - mid // lcm >= a:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo % (10**9 + 7)\n",
    "explanation": "**The idea.** The answer is a number, so search the candidates. How many magical numbers are there up to `x`? The multiples of `b`, plus the multiples of `c`, minus the numbers counted twice, the multiples of **both**, which are the multiples of `lcm(b, c)`: `x // b + x // c - x // lcm`. That count never falls as `x` grows, so \"are there **at least `a`** magical numbers up to `x`?\" answers no, ..., no, yes, ..., yes, and the first yes **is** the `a`-th magical number: the count reaches `a` exactly at a magical number.\n\n**The loop.** The candidates run from 1 to `a * min(b, c)`: the `a`-th multiple of the smaller number is always magical and has at least `a` magical numbers up to it, so it is a yes. `lo = 1`, `hi = a * min(b, c)`, `while lo < hi`, `hi = mid` on a yes and `lo = mid + 1` on a no.\n\n**The modulus.** The search needs the true value, up to about `4 * 10**13`; only the answer is taken modulo `10**9 + 7`. A modulus inside the search would break the order of the candidates.\n\n**Equal numbers.** When `b == c` the `lcm` is `b` and the count is `x // b + x // b - x // b = x // b`: no special case.\n\n**Checking it.** The tests compare with counting up for 300 random `(a, b, c)` with `b` and `c` up to 12, and use big cases whose answers are worked out another way: `a = 10**9` with `b = 40000` and `c = 39999` gives `2 * 10**13`, with `b = c` gives `a * b`, and with 2 and 3 gives `1.5 * 10**9`. Three more big cases are checked against their own count at the answer and one place before it.\n\n**Complexity.** O(log(a * min(b, c))): 45 looks for the biggest case, where counting up takes 20 trillion steps. Mistakes to avoid: forgetting the `- x // lcm` (the multiples of both are counted twice), `lcm = b * c` for numbers that share a factor, a modulus inside the search, and a `hi` smaller than the answer."
   },
+  "auto-complete": {
+   "title": "Auto Complete",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "advanced",
+   "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+   "description": "Rank matching words by popularity with a predictable tie rule.",
+   "statement": "Write `suggest(entries, prefixes, k)`. Each entry is a (distinct nonempty word, positive integer weight) pair. Return a list of suggestions for each prefix, including the empty prefix. Each result holds up to k matching words ordered by decreasing weight, then alphabetically. Use [] for no matches. 1 ≤ k ≤ 10. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\na = [('cat', 2), ('car', 2), ('cap', 1)]\nsuggest(a, ['ca'], 2) # [['car', 'cat']]\nsuggest(a, ['z'], 1)  # [[]]\n```",
+   "starter": "def suggest(entries, prefixes, k):\n    ...\n",
+   "tests": [
+    "a=[('cat',2),('car',2),('cap',1)]",
+    "assert suggest(a,['ca'],2)==[['car','cat']]",
+    "assert suggest(a,['z'],1)==[[]]",
+    "assert suggest([],['x',''],2)==[[],[]]",
+    "assert suggest(a,['','cap','ca'],1)==[['car'],['cap'],['car']]",
+    "assert suggest([('a',1),('ab',8)],['a','ab','abc'],3)==[['ab','a'],['ab'],[]]",
+    "assert suggest([('go',10),('gone',2)],['g','g'],1)==[['go'],['go']]",
+    "assert suggest(a,[],2)==[]",
+    "assert suggest([('ab',5),('az',10),('a',8)],['a'],2)==[['az','a']]"
+   ],
+   "hints": [
+    "Rank entries once before inserting.",
+    "Keep at most k suggestions on each visited prefix.",
+    "Include a shared starting node for the empty prefix."
+   ],
+   "solution": "def suggest(entries, prefixes, k):\n    root = {}\n    for word, weight in sorted(entries, key=lambda e: (-e[1], e[0])):\n        p = root\n        for ch in '^' + word:\n            p = p.setdefault(ch, {})\n            best = p.setdefault('#', [])\n            if len(best) < k:\n                best.append(word)\n    answers = []\n    for prefix in prefixes:\n        p = root\n        for ch in '^' + prefix:\n            p = p.get(ch, {})\n        answers.append(list(p.get('#', [])))\n    return answers\n",
+   "explanation": "Sorted insertion delivers words in final ranking order, so each prefix can keep its first k matches. With n words and S input characters, building takes O(n log n) comparisons plus O(S+n) expected dictionary work. Queries cost their length plus output size. The cache uses up to k references per prefix."
+  },
   "average-order-value-by-country": {
    "title": "Average Order Value by Country",
    "topic": "sql-joins-aggregates",
@@ -313609,6 +315521,33 @@
    ],
    "solution": "def can_rearrange(s):\n    even = {c for c in s if (ord(c) - 97) % 2 == 0}\n    odd = {c for c in s if (ord(c) - 97) % 2 == 1}\n    if not even or not odd:\n        return True\n    for x in even:\n        for y in odd:\n            if abs(ord(x) - ord(y)) != 1:\n                return True\n    return False\n",
    "explanation": "**The idea.** Number the letters `a = 0, b = 1, ...`. Two letters whose numbers are **both even** or **both odd** differ by an even number, so they are the same letter or at least two apart: never neighbours in the alphabet. So write all the even letters together and all the odd letters together, and only the **join** between the two groups can go wrong.\n\n**The join.** Inside a group the letters can be written in any order. The group of even letters can end with any of its letters `x`, and the group of odd letters can start with any of its letters `y`. So the join can be made safe exactly when some even letter `x` and some odd letter `y` are **not** next to each other in the alphabet (`|x - y| != 1`). If one group is empty there is no join, and the answer is `True`.\n\n**Why nothing else can work.** Suppose every even letter is next to every odd letter in the alphabet. In any arrangement with both kinds of letters, some even letter is the neighbour of some odd letter (go along the string from an even letter to an odd one), and that pair is next to each other in the alphabet. So no arrangement works: `False`.\n\n**Checking it.** The tests compare with writing every arrangement (300 random strings of up to 7 letters over `a` to `g`), and use strings of 100,000 letters: `\"ab\"` repeated is `False` (every even letter `a` is next to every odd letter `b`), and adding one `d` gives `True` (`a` and `d` are three apart).\n\n**Complexity.** O(n) to find the different letters, then at most 13 × 13 pairs. Mistakes to avoid: counting `\"aa\"` as a clash, forgetting that one group can be empty, and checking every pair of letters of the string instead of the different letters."
+  },
+  "boundary-traversal-of-binary-tree": {
+   "title": "Boundary Traversal Of Binary Tree",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/05-lca-and-problems-on-trees/README.md",
+   "description": "Walk the outer boundary anticlockwise without repeating corner nodes.",
+   "statement": "Write `boundary(root)`. Return a list starting with the root, then non-leaves on the left boundary starting at root.left (prefer left, otherwise right), all leaves from left to right, then non-leaves on the right boundary starting at root.right in reverse (prefer right, otherwise left). Include each node once even if values repeat. An empty tree gives [].\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\nt = TreeNode(2, TreeNode(5), TreeNode(7))\nboundary(t)  # [2, 5, 7]\nboundary(TreeNode(2))  # [2]\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef boundary(root):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))",
+    "assert boundary(N(2,N(5),N(7)))==[2,5,7]",
+    "assert boundary(N(2))==[2]",
+    "assert boundary(None)==[]",
+    "assert boundary(t)==[8,3,1,6,14,10]",
+    "assert boundary(N(1,None,N(2,None,N(3))))==[1,3,2]",
+    "assert boundary(N(1,N(2,None,N(3))))==[1,2,3]",
+    "assert boundary(N(1,N(1),N(1)))==[1,1,1]",
+    "assert boundary(N(1,N(2,None,N(3,N(4))),N(5,N(6,None,N(7)))))==[1,2,3,4,7,6,5]"
+   ],
+   "hints": [
+    "Give each corner one owner.",
+    "Exclude leaves from both side walks.",
+    "Reverse only the right boundary and take the root once."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef boundary(root):\n    def leaf(p):\n        return not p.left and not p.right\n    if not root:\n        return []\n    out = [root.val]\n    p = root.left\n    while p and not leaf(p):\n        out.append(p.val)\n        p = p.left or p.right\n    def leaves(p):\n        if not p:\n            return\n        if leaf(p):\n            out.append(p.val)\n        else:\n            leaves(p.left)\n            leaves(p.right)\n    leaves(root.left)\n    leaves(root.right)\n    p, right = root.right, []\n    while p and not leaf(p):\n        right.append(p.val)\n        p = p.right or p.left\n    return out + right[::-1]\n",
+   "explanation": "The root, the two non-leaf sides and the leaves are disjoint by construction. A left-first walk orders leaves correctly. Time O(n), extra space O(h) beyond the result. A set of values would incorrectly merge distinct nodes."
   },
   "bounded-queue": {
    "title": "Bounded Queue",
@@ -315325,6 +317264,31 @@
    ],
    "solution": "class TransientError(Exception):\n    pass\n\n\nclass BillingService:\n    def __init__(self, gateway, metrics, options=None):\n        if gateway is None:\n            raise ValueError(\"gateway required\")\n        if metrics is None:\n            raise ValueError(\"metrics required\")\n        self._gateway = gateway\n        self._metrics = metrics\n        self._retries = 3 if options is None else options.retries\n        self._prefix = \"\" if options is None else options.idempotency_prefix\n\n    def process_invoice(self, invoice_id, cents):\n        if type(invoice_id) is not str or invoice_id == \"\":\n            raise ValueError(\"invoice_id must be a non-empty string\")\n        if type(cents) is not int or cents <= 0:\n            raise ValueError(\"cents must be a whole number > 0\")\n        key = self._prefix + invoice_id\n        attempts = 1 + self._retries\n        for attempt in range(1, attempts + 1):\n            try:\n                charge_id = self._gateway.charge(key, cents)\n            except TransientError:\n                if attempt == attempts:\n                    self._metrics.increment(\"charge.failed\")\n                    raise\n                self._metrics.increment(\"charge.retry\")\n            except Exception:\n                self._metrics.increment(\"charge.failed\")\n                raise\n            else:\n                self._metrics.increment(\"charge.ok\")\n                return charge_id\n",
    "explanation": "`BillingService` creates nothing. The gateway and metrics arrive through the **constructor**, typed by what the service needs (`charge`, `increment`) and not by a vendor, so production wires Stripe and Datadog while the tests wire two tiny fakes with no mocking library. A missing collaborator fails **at construction**, not on the first charge three hours into a deploy: an object is valid from the first instant.\n\nTwo behaviours are the interview points. The **idempotency key is computed once and reused for every retry**, so the gateway can recognise a repeated charge and a retry after a timeout cannot bill the customer twice. And only a `TransientError` is retried: a declined card or a programming error is final, so retrying it would waste time or make a bad situation worse. Metrics are emitted for each outcome so the retry behaviour is observable. Settings come from an options object with just two attributes, so any compatible object (including the frozen one from the previous problem) works."
+  },
+  "contact-finder": {
+   "title": "Contact Finder",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+   "description": "Maintain prefix counts as contacts arrive.",
+   "statement": "Write `contacts(operations)`. Each operation is an (\"add\", name) or (\"find\", prefix) pair. Names are nonempty. Each add counts, including duplicates. Return the count at each find in chronological order. An empty prefix matches all entries so far. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\nops = [('add','amy'), ('find','am')]\ncontacts(ops) # [1]\ncontacts([('find','')]) # [0]\n```",
+   "starter": "def contacts(operations):\n    ...\n",
+   "tests": [
+    "assert contacts([('add','amy'),('find','am')])==[1]",
+    "assert contacts([('find','')])==[0]",
+    "assert contacts([])==[]",
+    "assert contacts([('add','x')])==[]",
+    "assert contacts([('find','a'),('add','a'),('find','a'),('add','a'),('find','')])==[0,1,2]",
+    "assert contacts([('add','an'),('add','ant'),('find','an'),('find','ant'),('find','ants')])==[2,1,0]",
+    "assert contacts([('add','aa')]*1000+[('find','a')])==[1000]"
+   ],
+   "hints": [
+    "Process in order. Later adds cannot affect earlier queries.",
+    "Increment each prefix once per addition.",
+    "Include an entry for the empty prefix."
+   ],
+   "solution": "def contacts(operations):\n    root, out = {}, []\n    for op, text in operations:\n        p = root\n        if op == 'add':\n            for ch in '^' + text:\n                p = p.setdefault(ch, {})\n                p['#'] = p.get('#', 0) + 1\n        else:\n            for ch in '^' + text:\n                p = p.get(ch, {})\n            out.append(p.get('#', 0))\n    return out\n",
+   "explanation": "The count on a prefix equals the number of additions that visited it. Missing paths have count zero. A shared starting character accounts for empty queries. Expected O(S + q) time for S letters and q operations, with linear space."
   },
   "container-with-most-water": {
    "title": "Container With Most Water",
@@ -318486,6 +320450,32 @@
    "solution": "SELECT d.name AS department, ROUND(AVG(e.salary)) AS avg_salary\nFROM departments AS d\nJOIN employees AS e ON e.dept_id = d.id\nGROUP BY d.id, d.name\nHAVING AVG(e.salary) > (SELECT AVG(salary) FROM employees)\nORDER BY avg_salary DESC, department;\n",
    "explanation": "**The idea.** Two different averages: one per group (the `AVG` in `HAVING`), one for the whole table (a scalar subquery `(SELECT AVG(salary) FROM employees)`, which runs once and returns a single number). `HAVING` compares them, keeping the groups above the company figure.\n\n**Why the subquery looks at `employees` and not at the joined rows.** The company average must include employees with no department; the joined rows (inner join with departments) would leave them out and change the number.\n\n**Usual mistakes.** Comparing to the average of the department averages (a different number when departments differ in size); writing the subquery condition in `WHERE`; rounding before comparing."
   },
+  "deserialize-binary-tree": {
+   "title": "Deserialize Binary Tree",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/06-problems-on-trees-2/README.md",
+   "description": "Rebuild every left and right link from a complete level-order record.",
+   "statement": "Write `decode(values)`. Return the root of the reconstructed tree. Input is always well formed. Use a level-order list with -1 for a missing link. Real keys are nonnegative. An empty tree is []. Write the root, then exactly two child slots, left before right, for each real node in queue order. Keep all trailing -1 slots. Missing links never receive children.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\ndecode([])  # None\ndecode([5,-1,2,-1,-1]).right.val  # 2\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef decode(values):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))\ndef shape(p):\n    return (p.val,shape(p.left),shape(p.right)) if p else None",
+    "assert decode([]) is None",
+    "assert shape(decode([5,-1,2,-1,-1]))==shape(N(5,None,N(2)))",
+    "assert shape(decode([0,-1,-1]))==shape(N(0))",
+    "assert shape(decode([1,2,-1,-1,-1]))==shape(N(1,N(2)))",
+    "assert shape(decode([1,2,3,-1,4,5,-1,-1,-1,-1,-1]))==shape(N(1,N(2,None,N(4)),N(3,N(5))))",
+    "assert shape(decode([3,3,3,-1,-1,-1,-1]))==shape(N(3,N(3),N(3)))",
+    "assert shape(decode([8,3,10,1,6,-1,14,-1,-1,-1,-1,-1,-1]))==shape(t)"
+   ],
+   "hints": [
+    "Each real parent consumes two slots.",
+    "Queue only the children you create.",
+    "A zero is a real value."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef decode(values):\n    from collections import deque\n    if not values:\n        return None\n    root = TreeNode(values[0])\n    q = deque([root])\n    it = iter(values[1:])\n    while q:\n        p = q.popleft()\n        for side in ('left', 'right'):\n            x = next(it)\n            if x != -1:\n                child = TreeNode(x)\n                setattr(p, side, child)\n                q.append(child)\n    return root\n",
+   "explanation": "The queue and input cursor stay synchronized because only real nodes supply pairs. Read the next two tokens in order and attach children before enqueuing them. O(n) time and O(n) auxiliary space including the list slice."
+  },
   "different-bits-sum-pairwise": {
    "title": "Different Bits Sum Pairwise",
    "topic": "math-and-bits",
@@ -318623,6 +320613,35 @@
    ],
    "solution": "import heapq\n\n\ndef dijkstra(graph, start):\n    best = {start: 0}                          # the cheapest cost found so far for each node reached\n    heap = [(0, start)]\n    while heap:\n        cost, node = heapq.heappop(heap)\n        if cost > best[node]:\n            continue                           # a stale entry: this node was reached more cheaply since\n        for neighbour, weight in graph.get(node, ()):\n            new_cost = cost + weight\n            if neighbour not in best or new_cost < best[neighbour]:\n                best[neighbour] = new_cost\n                heapq.heappush(heap, (new_cost, neighbour))\n    return best\n",
    "explanation": "**The idea.** Breadth-first search finds the fewest *edges*, not the lowest *cost*. Dijkstra's algorithm always expands the cheapest node that has been reached but not yet expanded, using a priority queue (a heap) of `(cost so far, node)`. When a node comes off the heap its cost is final: any other route to it would have to pass through a node that costs at least as much, and an edge never makes a path cheaper. That is exactly why negative weights are not allowed.\n\n**Relaxing an edge.** For each edge out of the node, `cost + weight` is a candidate cost for the neighbour. If it beats the best cost known, record it and push the neighbour.\n\n**Stale entries.** A node can be pushed more than once as cheaper routes turn up. Instead of removing the old entry from the heap, leave it there and skip it when it comes off with a cost above `best[node]`.\n\n**Details.** A node may appear only as a neighbour, so read its edges with `graph.get(node, ())`. Unreachable nodes are never added to `best`, so they are missing from the result.\n\n**Complexity.** O((V + E) log V) with a binary heap. Choosing the cheapest node by scanning all of them is O(V²), which the 20,000-node test rejects.\n\n**Follow-up.** Negative edges break it; Bellman-Ford handles them in O(V·E). With a good estimate of the distance still to go, A* is Dijkstra with a smarter queue order."
+  },
+  "distance-between-nodes-of-bst": {
+   "title": "Distance between Nodes of BST",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/04-binary-search-trees-2/README.md",
+   "description": "Count edges between keys in a strict binary search tree.",
+   "statement": "Write `distance(root, a, b)`. Return the edge distance between integer keys a and b in a strict BST. Return -1 if either is absent. Equal keys have distance zero only if present. The root may be empty.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\nt = TreeNode(5, TreeNode(1), TreeNode(9))\ndistance(t, 9, 1)  # 2\ndistance(t, 5, 7)  # -1\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef distance(root, a, b):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))\na=N(5,N(1),N(9))",
+    "assert distance(a,9,1)==2",
+    "assert distance(a,5,7)==-1",
+    "assert distance(t,1,6)==2",
+    "assert distance(t,6,14)==4",
+    "assert distance(t,3,6)==1",
+    "assert distance(t,14,14)==0",
+    "assert distance(t,7,7)==-1",
+    "assert distance(None,1,2)==-1",
+    "assert distance(t,2,14)==-1",
+    "assert distance(N(-1,N(-3),N(0)),0,-3)==2"
+   ],
+   "hints": [
+    "Common edges above the fork do not count.",
+    "Stop at the first key between the two targets, inclusive.",
+    "Search for both keys starting there and detect missing links."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef distance(root, a, b):\n    lo, hi = sorted((a, b))\n    p = root\n    while p and not lo <= p.val <= hi:\n        p = p.left if p.val > hi else p.right\n    steps = 0\n    for x in (lo, hi):\n        q = p\n        while q and q.val != x:\n            q = q.left if x < q.val else q.right\n            steps += 1\n        if q is None:\n            return -1\n    return steps\n",
+   "explanation": "The first split is the lowest common ancestor when both keys exist. Each edge below it belongs to exactly one of the two walks. Confirm both endpoints. Three bounded walks take O(h) time and O(1) extra space."
   },
   "distinct-numbers-in-window": {
    "title": "Distinct Numbers in Window",
@@ -319854,6 +321873,35 @@
    ],
    "solution": "def fewest_moves(heights):\n    b = sorted(heights)\n    target = b[len(b) // 2]          # the median\n    return sum(abs(x - target) for x in b)\n",
    "explanation": "**The idea.** The slow way tries every target from the smallest height to the largest and adds up the distances: O(n × range), hopeless for heights up to 10⁹. But the total has a simple shape, and its lowest point is the **median**.\n\n**Why the median.** Sort the heights and pair the smallest with the largest, the second smallest with the second largest, and so on (with an odd count the middle one is left alone). For any target `t` and any pair `a <= b`, the two heights together cost `|a - t| + |b - t|`, which is at least `b - a`, with equality exactly when `t` is between `a` and `b`. So every target costs at least the sum of the pair gaps. The median lies between the heights of every pair, so it costs exactly that sum. That is the minimum. With an even count, every target from the lower middle value to the upper one costs the same, so either middle value is fine.\n\n**Why not the average.** The average minimises the sum of the *squares* of the distances, not the sum of the distances, and one very large height drags it away from the rest. For `[1, 1, 1, 1000]` the average, rounded, is 251 and costs 1,499 moves; the median, 1, costs 999.\n\n**Complexity.** O(n log n) for the sort, then one pass: O(n log n) time and O(n) extra memory for the sorted copy. (The middle value can also be found without a full sort, as you will see with quick select.) The answer can reach about 5 × 10¹³, which needs more than 32 bits.\n\n**Where it is used.** The median is the best single value to represent a set when the cost is the distance: the best place for one warehouse on a straight road is the median of the customers. Reporting the median instead of the average for response times is the same idea.\n\n**Mistakes to avoid.** Aiming at the average. Taking the middle of the unsorted list. Forgetting the absolute value. Sorting `heights` in place when the statement says not to. Using a 32-bit integer for the total."
+  },
+  "equal-tree-partition": {
+   "title": "Equal Tree Partition",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/06-problems-on-trees-2/README.md",
+   "description": "Find whether one edge can separate two equal sums.",
+   "statement": "Write `can_split(root)`. Return a boolean. Remove exactly one existing edge. Both resulting components must be nonempty and have the same sum of integer keys. Negative values are allowed. Empty trees and singletons return False.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\ncan_split(TreeNode(0))              # False\ncan_split(TreeNode(3, TreeNode(3))) # True\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef can_split(root):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))",
+    "assert can_split(N(0)) is False",
+    "assert can_split(N(3,N(3))) is True",
+    "assert can_split(None) is False",
+    "assert can_split(N(0,N(0))) is True",
+    "assert can_split(N(0,N(1),N(-1))) is False",
+    "assert can_split(N(-2,None,N(-2))) is True",
+    "assert can_split(N(1,N(2))) is False",
+    "assert can_split(N(2,N(1))) is False",
+    "assert can_split(N(5,N(10),N(10,N(2),N(3)))) is True",
+    "assert can_split(N(1,N(-1,N(3)),N(1))) is True"
+   ],
+   "hints": [
+    "Every edge has one child endpoint.",
+    "The child subtree becomes one complete component.",
+    "Exclude the root and missing children even when the total is zero."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef can_split(root):\n    parts = []\n    def total(p):\n        if not p:\n            return 0\n        value = p.val + total(p.left) + total(p.right)\n        if p is not root:\n            parts.append(value)\n        return value\n    whole = total(root)\n    return any(2 * value == whole for value in parts)\n",
+   "explanation": "Cutting above a child with sum s leaves total − s on the other side. Compare 2s with the total using integers. Each proper subtree gives one legal cut. Time and storage are O(n)."
   },
   "equilibrium-index": {
    "title": "Equilibrium Index of an Array",
@@ -332519,6 +334567,31 @@
    "solution": "def letters_to_add(s):\n    t = s + \"#\" + s[::-1]\n    lps = [0] * len(t)\n    k = 0\n    for i in range(1, len(t)):\n        while k > 0 and t[i] != t[k]:\n            k = lps[k - 1]\n        if t[i] == t[k]:\n            k += 1\n        lps[i] = k\n    return len(s) - lps[-1]\n",
    "explanation": "**The idea.** The letters added at the front are the reverse of the part of `s` that is **not** in the longest palindromic **prefix**. So the answer is `len(s)` minus the length of the longest prefix of `s` that is a palindrome.\n\n**Finding that prefix.** A prefix of `s` is a palindrome when it equals its own reverse. Write `t = s + \"#\" + reverse(s)`. The reverse of a prefix of `s` is a **suffix** of `reverse(s)`, and so a suffix of `t`. So the longest prefix of `s` that is also a suffix of `t`, which is what the last value of the **lps array** of `t` says, is the longest palindromic prefix. The `#` (a letter that is not in `s`) stops the border from being longer than `s`.\n\n**The lps array.** `lps[i]` is the length of the longest proper prefix of `t[:i + 1]` that is also its suffix. It is built in O(n): when the next letter does not extend the border of length `k`, fall back to the next shorter border, `lps[k - 1]`.\n\n**Checking it.** The tests compare with trying every prefix (300 random words of up to 12 letters), and use words of 100,000 letters with known answers: `\"ab\" * 49999 + \"c\"` has the palindromic prefix `\"ab\" * 49999 + \"a\"` minus its last letter, so 2.\n\n**Complexity.** O(n) time and memory. Mistakes to avoid: no separator (the border can run over the join), falling back only once instead of in a loop, and returning the border length instead of `len(s)` minus it."
   },
+  "map-sum-pairs": {
+   "title": "Map Sum Pairs!",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+   "description": "Overwrite word values and query the sum under a prefix.",
+   "statement": "Write `map_sums(operations)`. Process (\"put\", key, value) and (\"sum\", prefix) tuples in order. Each put replaces any previous signed integer for that key. Return one result per sum. Missing prefixes contribute zero. Keys are nonempty and the empty prefix includes all keys. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\nops = [('put','app',4), ('sum','ap')]\nmap_sums(ops) # [4]\nmap_sums([('sum','')]) # [0]\n```",
+   "starter": "def map_sums(operations):\n    ...\n",
+   "tests": [
+    "assert map_sums([('put','app',4),('sum','ap')])==[4]",
+    "assert map_sums([('sum','')])==[0]",
+    "assert map_sums([])==[]",
+    "assert map_sums([('put','a',8),('put','a',2),('sum','a')])==[2]",
+    "assert map_sums([('put','a',3),('put','ab',-4),('sum','a'),('sum','ab'),('sum','')])==[-1,-4,-1]",
+    "assert map_sums([('put','a',1),('put','b',2),('sum','c'),('sum','')])==[0,3]",
+    "assert map_sums([('put','car',4),('sum','c'),('put','car',0),('sum','c')])==[4,0]"
+   ],
+   "hints": [
+    "What should happen to an ancestor when 8 becomes 2?",
+    "Keep the previous exact value separately.",
+    "Add only the difference to every prefix, including the empty one."
+   ],
+   "solution": "def map_sums(operations):\n    root, old, result = {}, {}, []\n    for op, key, *args in operations:\n        p = root\n        if op == 'put':\n            delta = args[0] - old.get(key, 0)\n            old[key] = args[0]\n            for ch in '^' + key:\n                p = p.setdefault(ch, {})\n                p['#'] = p.get('#', 0) + delta\n        else:\n            for ch in '^' + key:\n                p = p.get(ch, {})\n            result.append(p.get('#', 0))\n    return result\n",
+   "explanation": "All ancestors of a changed key gain new value minus old value. Other paths keep their totals. With hash maps, processing q operations and S letters takes expected O(S+q) time and linear storage."
+  },
   "mask-card-number": {
    "title": "Mask a Card Number",
    "topic": "strings-and-parsing",
@@ -333111,6 +335184,33 @@
    "solution": "def max_subarray_sum(nums):\n    here = best = nums[0]            # non-empty: start from a real value\n    for x in nums[1:]:\n        here = x if here < 0 else here + x\n        best = max(best, here)\n    return best\n",
    "explanation": "**The idea.** This is **Kadane's algorithm**. Let `here` be the best sum of a subarray ending exactly at the current index. A subarray ending at i is either `nums[i]` alone or extends a subarray ending at i - 1, and the best way to extend is from the best one ending at i - 1. So `here` becomes `nums[i]` if the previous `here` is negative (a negative past only lowers the sum), and `here + nums[i]` otherwise. Every subarray ends somewhere, so the best of all `here` values is the answer.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Trying every subarray with a running sum is O(n²), 5 × 10⁹ steps for the large tests; adding each one up from scratch is O(n³).\n\n**Where it is used.** The best (or, with the comparisons flipped, the worst) stretch of a time series: price changes, profit and loss, scores along a DNA sequence. Run on the column sums of every pair of rows, it finds the best rectangle in a grid in O(n³).\n\n**Mistakes to avoid.** Starting `here` or `best` at 0: for an all-negative list that returns 0, the sum of the empty subarray, which is not allowed here. Writing `here = max(0, here + x)`: the same mistake in another form. Updating `best` before `here`, which is always one step behind."
   },
+  "max-sum-path-in-binary-tree": {
+   "title": "Max Sum Path in Binary Tree",
+   "topic": "dynamic-programming",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/05-lca-and-problems-on-trees/README.md",
+   "description": "Find the largest sum on a nonempty simple path with arbitrary endpoints.",
+   "statement": "Write `max_path(root)`. The tree is nonempty. Return the largest sum of node values along a path that never revisits a node. Both endpoints may be anywhere. A single node is legal. Values may be negative.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\nt = TreeNode(-4, TreeNode(2), TreeNode(6))\nmax_path(t)           # 6\nmax_path(TreeNode(-9)) # -9\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef max_path(root):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))",
+    "assert max_path(N(-4,N(2),N(6)))==6",
+    "assert max_path(N(-9))==-9",
+    "assert max_path(N(-9,N(-2),N(-6)))==-2",
+    "assert max_path(N(-10,N(9),N(20,N(15),N(7))))==42",
+    "assert max_path(t)==41",
+    "assert max_path(N(0,N(-2)))==0",
+    "assert max_path(N(9,N(4,N(8),N(7)),N(1)))==22",
+    "assert max_path(N(-5,N(10),N(10)))==15"
+   ],
+   "hints": [
+    "Every path has a highest node.",
+    "Two arms may meet there, but only one arm can extend upward.",
+    "Initialize the best with a real key for all-negative trees."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef max_path(root):\n    best = root.val\n    def gain(p):\n        nonlocal best\n        if not p:\n            return 0\n        left = max(0, gain(p.left))\n        right = max(0, gain(p.right))\n        best = max(best, p.val + left + right)\n        return p.val + max(left, right)\n    gain(root)\n    return best\n",
+   "explanation": "At each highest node combine both positive gains to score a complete path. Return only the stronger arm, since a parent would otherwise create a fork. Postorder takes O(n) time and O(h) stack space."
+  },
   "maximum-absolute-difference": {
    "title": "Maximum Absolute Difference",
    "topic": "arrays-and-hashing",
@@ -333546,6 +335646,58 @@
    ],
    "solution": "def maximum_unsorted_subarray(nums):\n    n = len(nums)\n    end = -1\n    biggest = nums[0]\n    for i in range(1, n):\n        if nums[i] < biggest:\n            end = i\n        else:\n            biggest = nums[i]\n    if end == -1:\n        return [-1]\n    start = 0\n    smallest = nums[n - 1]\n    for i in range(n - 2, -1, -1):\n        if nums[i] > smallest:\n            start = i\n        else:\n            smallest = nums[i]\n    return [start, end]\n",
    "explanation": "**The idea.** An item is out of place when a **bigger** item stands before it, or a **smaller** one after it. Walk from the left, keeping the **biggest value so far**: an item smaller than that has something bigger before it, so it must be inside the stretch, and the **last** such item is the end of the stretch. Walk from the right, keeping the **smallest value so far**: an item bigger than that has something smaller after it, and the last such item, counting from the right (the one with the smallest place), is the start. The items before the start and after the end are already where they belong in the sorted list. If the walk from the left finds no item smaller than the biggest so far, the list is in order and the answer is `[-1]`.\n\n**The slow way.** Try every stretch, shortest first: sort a copy of it into the list and look at whether the whole list is in order. That is up to `n * (n - 1) / 2` stretches, each sorted, hopeless for 100,000 values. A cheaper way sorts a copy of the whole list and takes the first and the last place where the two differ, in `n * log2(n)`; the two passes do it in `2n`, with no sort.\n\n**Checking it.** The tests compare with trying every stretch for 400 random lists with many repeated values (equal values are in order, so the comparisons are strict), and use big lists whose stretch is known without running anything: sorted and all equal (`[-1]`), reversed (the whole list), two far-apart values swapped (`[100, 99900]`), the smallest value at the end, and one huge value in the middle that has to pass everything after it.\n\n**Complexity.** O(n) time and O(1) extra memory. Mistakes to avoid: `<=` instead of `<` (an equal value is not out of place), looking only at neighbours (`[1, 3, 2, 2, 2]` has only one descent, but the stretch ends at the last place), and returning the stretch between the first and last descent, which can be too short."
+  },
+  "maximum-xor": {
+   "title": "Maximum XOR",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+   "description": "Choose two distinct positions whose bitwise XOR is largest.",
+   "statement": "Write `maximum_xor(nums)`. Return the maximum pair XOR. The list contains 2 to 20,000 integers between 0 and 65,535 inclusive. Equal values at different positions are allowed.\n\n**Examples**\n\n```python\nmaximum_xor([3,10,5,25,2,8]) # 28\nmaximum_xor([7,7])           # 0\n```",
+   "starter": "def maximum_xor(nums):\n    ...\n",
+   "tests": [
+    "assert maximum_xor([3,10,5,25,2,8])==28",
+    "assert maximum_xor([7,7])==0",
+    "assert maximum_xor([0,65535])==65535",
+    "assert maximum_xor([8,9,10])==3",
+    "assert maximum_xor([1,2,4,8])==12",
+    "assert maximum_xor([32768,1,5])==32773",
+    "assert maximum_xor(list(range(16384)))==16383"
+   ],
+   "hints": [
+    "Write values using 16 bits, including leading zeros.",
+    "At the highest undecided bit, prefer the opposite branch.",
+    "Query the earlier values before inserting the new one."
+   ],
+   "solution": "def maximum_xor(nums):\n    root = {}\n    def put(x, idx):\n        p = root\n        for shift in range(15, -1, -1):\n            b = (x >> shift) & 1\n            p = p.setdefault(b, {})\n        p['index'] = idx\n    def query(x):\n        p, score = root, 0\n        for shift in range(15, -1, -1):\n            b = (x >> shift) & 1\n            if 1-b in p:\n                p = p[1-b]\n                score |= 1 << shift\n            else:\n                p = p[b]\n        return score, p['index']\n    put(nums[0], 0)\n    best = 0\n    for i in range(1, len(nums)):\n        best = max(best, query(nums[i])[0])\n        put(nums[i], i)\n    return best\n",
+   "explanation": "At bit b, a one contributes 2^b, more than the sum of every lower bit. Choose it whenever possible, then continue in that subtree. Query before insertion to guarantee different positions. For width W the trie takes O(nW) time and at most O(nW) nodes."
+  },
+  "maximum-xor-subarray": {
+   "title": "Maximum XOR Subarray",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+   "description": "Return the inclusive endpoints of the strongest nonempty XOR segment.",
+   "statement": "Write `best_segment(nums)`. Return a tuple (start, end) of zero-based inclusive indices maximizing the XOR of a nonempty contiguous subarray. Break ties by shortest length, then earliest start. The list contains 1 to 20,000 integers in [0, 65535].\n\n**Examples**\n\n```python\nbest_segment([1,2,3]) # (2, 2)\nbest_segment([4,1,2]) # (0, 2)\n```",
+   "starter": "def best_segment(nums):\n    ...\n",
+   "tests": [
+    "assert best_segment([1,2,3])==(2,2)",
+    "assert best_segment([4,1,2])==(0,2)",
+    "assert best_segment([0])==(0,0)",
+    "assert best_segment([0,0,0])==(0,0)",
+    "assert best_segment([0,7,7])==(1,1)",
+    "assert best_segment([1,2,1])==(0,1)",
+    "assert best_segment([32768,32767])==(0,1)",
+    "assert best_segment([4,6,1,2])==(1,2)",
+    "assert best_segment([0]*10000+[65535])==(10000,10000)"
+   ],
+   "hints": [
+    "XOR of two prefix values cancels their shared part.",
+    "Store prefix zero before reading an element.",
+    "For a repeated prefix keep its latest position to minimize length."
+   ],
+   "solution": "def best_segment(nums):\n    root = {}\n    def put(x, idx):\n        p = root\n        for shift in range(15, -1, -1):\n            b = (x >> shift) & 1\n            p = p.setdefault(b, {})\n        p['index'] = idx\n    def query(x):\n        p, score = root, 0\n        for shift in range(15, -1, -1):\n            b = (x >> shift) & 1\n            if 1-b in p:\n                p = p[1-b]\n                score |= 1 << shift\n            else:\n                p = p[b]\n        return score, p['index']\n    put(0, 0)\n    prefix = 0\n    best = None\n    for end, value in enumerate(nums):\n        prefix ^= value\n        score, start = query(prefix)\n        rank = (score, -(end-start+1), -start)\n        if best is None or rank > best:\n            best, answer = rank, (start, end)\n        put(prefix, end+1)\n    return answer\n",
+   "explanation": "The prefix after end XOR the prefix before start equals the segment XOR. The trie stores only earlier prefixes, ensuring a nonempty segment. Later copies of a prefix give shorter spans at the same end. Compare scores, then negative lengths, then negative starts. O(nW) time and space."
   },
   "maxmod": {
    "title": "MaxMod",
@@ -334423,6 +336575,32 @@
    "solution": "def mod_string(s, b):\n    r = 0\n    for ch in s:\n        r = (r * 10 + int(ch)) % b    # (N * 10 + d) mod b, from N mod b\n    return r\n",
    "explanation": "**The idea.** Reading a decimal number left to right, each digit turns the value so far into value × 10 + digit (Horner's rule). Remainders can be taken at any point of a sum or a product without changing the final remainder: (x × 10 + d) mod b = ((x mod b) × 10 + d) mod b. So keep only the remainder `r`, which never exceeds b - 1, and update it with every digit.\n\n**Complexity.** O(n) time for n digits and O(1) extra space. Converting the whole string to a big integer is also possible in Python if you raise the limit with `sys.set_int_max_str_digits`, but the conversion itself costs much more than O(n) for 100,000 digits, and the running remainder works in every language.\n\n**Where it is used.** Check digits of long identifiers: an IBAN bank account number is valid when the number made from it, often 20 to 40 digits long and usually too long for a 64-bit integer, leaves remainder 1 when divided by 97, and that is checked exactly this way, piece by piece. Hashing strings (a polynomial rolling hash is this loop with base 31 or 131 instead of 10). Arithmetic on numbers far beyond machine words, as in cryptography.\n\n**Mistakes to avoid.** `int(s) % b` on a 100,000-digit string (a `ValueError` in recent Python, an overflow elsewhere). Taking the remainder only at the end, which keeps the full number in memory. Starting `r` at 1. Forgetting that `b` can be 1, where every answer is 0."
   },
+  "modified-search": {
+   "title": "Modified Search",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+   "description": "Match a dictionary word after exactly one character substitution.",
+   "statement": "Write `one_change(words, queries)`. Return a boolean per query. A match must have equal length and differ at exactly one position. An exact match alone fails. Insertions and deletions are forbidden. Empty strings are allowed. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\none_change(['cat'], ['bat','cat']) # [True, False]\none_change(['car','cat'], ['cat']) # [True]\n```",
+   "starter": "def one_change(words, queries):\n    ...\n",
+   "tests": [
+    "assert one_change(['cat'],['bat','cat'])==[True,False]",
+    "assert one_change(['car','cat'],['cat'])==[True]",
+    "assert one_change([],['a'])==[False]",
+    "assert one_change(['cars'],['bar'])==[False]",
+    "assert one_change([''],['','a'])==[False,False]",
+    "assert one_change(['a','abc'],['b','ab','acc','zzz'])==[True,False,True,False]",
+    "assert one_change(['ab','ab'],['ab','ba'])==[False,False]",
+    "assert one_change(['tree'],['free','tre','trees','true'])==[True,False,False,True]"
+   ],
+   "hints": [
+    "Carry a flag for the remaining edit.",
+    "After spending it, follow only the requested letter.",
+    "Require both a complete word and one used substitution at the end."
+   ],
+   "solution": "def one_change(words, queries):\n    root = {}\n    for word in words:\n        p = root\n        for ch in word:\n            p = p.setdefault(ch, {})\n        p['#'] = True\n    def match(p, i, used, q):\n        if i == len(q):\n            return used and '#' in p\n        if used:\n            return q[i] in p and match(p[q[i]], i+1, True, q)\n        return any(match(child, i+1, ch != q[i], q)\n                   for ch, child in p.items() if ch != '#')\n    return [match(root, 0, False, q) for q in queries]\n",
+   "explanation": "Each candidate path either matches exactly so far or spent its single edit at an earlier position. For alphabet size A and length L, at most A alternatives per position each scan at most L characters. Worst case O(A L²) per query with O(L) recursion beyond the trie."
+  },
   "money-value-object": {
    "title": "Money Value Object",
    "topic": "python-fundamentals",
@@ -334960,6 +337138,35 @@
    "solution": "def next_greater(a):\n    out = [-1] * len(a)\n    stack = []\n    for i, v in enumerate(a):\n        while stack and a[stack[-1]] < v:\n            out[stack.pop()] = v\n        stack.append(i)\n    return out\n",
    "explanation": "**The slow way.** For every element, look to the right until a greater one turns up. For a descending list every element looks at everything after it and finds nothing: the lecture's program makes 4,498,500 looks for 3,000 elements, `n² / 2`.\n\n**The observation.** Read the elements from left to right and keep the positions that are **still waiting** for their answer on a stack. When the next value `v` arrives, it is the answer for **every waiting element that is smaller than `v`**, and those are exactly the ones on top: the waiting values never go up from the bottom to the top (if one waiting value were smaller than the one above it, the one above it would have answered it already). So pop while the top is smaller than `v` and give each of them `v`; then `v` itself starts to wait. What is left in the stack at the end has no greater value to its right: `-1`.\n\n**Why it is O(n).** Every position is pushed once and popped at most once, however many `while` rounds there are: at most 2n steps (3,000 steps for a descending list of 3,000, about 5,994 for random values in the lecture).\n\n**Checking it.** The tests compare with looking to the right for 300 random lists (with negative numbers and equal values), with a second method that reads from the right on 200,000 random values, and use a descending and an ascending list of 200,000.\n\n**Complexity.** O(n) time and O(n) memory. Mistakes to avoid: `<=` instead of `<` (equal values would answer each other), pushing the value instead of the position (you cannot give the answer to a value), and forgetting `-1` for what is left."
   },
+  "next-pointer-binary-tree": {
+   "title": "Next Pointer Binary Tree",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/06-problems-on-trees-2/README.md",
+   "description": "Link each node to the next real node on the same level.",
+   "statement": "Write `connect(root)`. Set each node’s `next` field to the next node on its level in left-to-right order or None at the end. Overwrite stale links. Keep the original nodes and child links. Return the original root or None.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\nt = TreeNode(1, TreeNode(2), TreeNode(3))\nconnect(t).left.next.val  # 3\nconnect(None)             # None\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n        self.next = None\n\n\ndef connect(root):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))\na=N(1,N(2),N(3))",
+    "assert connect(a).left.next is a.right",
+    "assert connect(None) is None",
+    "t.next=t.left\nt.right.next=t",
+    "assert connect(t) is t",
+    "assert t.next is None and t.right.next is None",
+    "assert t.left.left.next is t.left.right",
+    "assert t.left.right.next is t.right.right",
+    "assert t.right.right.next is None",
+    "b=N(1,N(2,None,N(4)),N(2,N(4)))",
+    "assert connect(b).left.right.next is b.right.left"
+   ],
+   "hints": [
+    "Adjacent nodes may have different parents.",
+    "Keep the last visited node of the current level.",
+    "Clear the tail on every level."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n        self.next = None\n\n\ndef connect(root):\n    from collections import deque\n    q = deque([root] if root else [])\n    while q:\n        prev = None\n        for _ in range(len(q)):\n            p = q.popleft()\n            if prev:\n                prev.next = p\n            prev = p\n            if p.left:\n                q.append(p.left)\n            if p.right:\n                q.append(p.right)\n        prev.next = None\n    return root\n",
+   "explanation": "BFS visits a level in horizontal order, even across gaps. Set the previous neighbor when the next node arrives and terminate the last link explicitly. O(n) time and O(width) queue space."
+  },
   "noble-integer": {
    "title": "Noble Integer",
    "topic": "arrays-and-hashing",
@@ -335021,6 +337228,34 @@
    ],
    "solution": "def has_noble(nums):\n    a = sorted(nums)                     # a copy; nums is unchanged\n    n = len(a)\n    for i in range(n):\n        if i + 1 < n and a[i + 1] == a[i]:\n            continue                     # not the last copy of a[i]\n        if a[i] == n - 1 - i:            # values after the last copy\n            return True\n    return False\n",
    "explanation": "**The idea.** After sorting, the values greater than `a[i]` sit to its right, but only those after the **last** copy of `a[i]`: equal values are not greater. So at each index that is the last copy of its value, the count of greater values is simply `n - 1 - i`, the number of positions after it. If that count equals the value itself, it is noble.\n\n**Complexity.** Sorting is O(n log n) time and O(n) space for the sorted copy; the walk is O(n). A counting method is O(n): only values from 0 to n can be noble (a count is never negative and never above n - 1), so count how often each of them appears, then add the counts up from the top to know how many values are greater than each p.\n\n**Where it is used.** The same reasoning is the **h-index** of a researcher: the largest h such that h papers have at least h citations each, computed by sorting citation counts or by counting them into buckets 0 to n.\n\n**Mistakes to avoid.** Using `n - 1 - i` at every index, which counts equal values as greater: `[2, 2, 2]` would wrongly return `True`. Counting \"greater or equal\" instead of \"greater\". Forgetting that negative values can never be noble, and that 0 is noble when it is the largest value."
+  },
+  "node-distance-c-in-binary-tree": {
+   "title": "Node distance C in binary tree",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "advanced",
+   "module": "sde-program/06-advanced-dsa-3/05-lca-and-problems-on-trees/README.md",
+   "description": "Find every key exactly c edges from a target in an unordered binary tree.",
+   "statement": "Write `at_distance(root, target, c)`. Values are distinct integers. Return a sorted list of all keys exactly c edges from the target value. You may walk up or down. Return [] for a missing target or an empty result. The integer c is nonnegative.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\nt = TreeNode(5, TreeNode(1), TreeNode(9))\nat_distance(t, 1, 2)  # [9]\nat_distance(t, 5, 0)  # [5]\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef at_distance(root, target, c):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))\na=N(5,N(1),N(9))",
+    "assert at_distance(a,1,2)==[9]",
+    "assert at_distance(a,5,0)==[5]",
+    "assert at_distance(t,3,1)==[1,6,8]",
+    "assert at_distance(t,6,2)==[1,8]",
+    "assert at_distance(t,1,4)==[14]",
+    "assert at_distance(t,4,0)==[]",
+    "assert at_distance(None,2,1)==[]",
+    "assert at_distance(t,8,5)==[]",
+    "assert at_distance(N(1,N(8),N(-4)),1,1)==[-4,8]"
+   ],
+   "hints": [
+    "A downward traversal misses cousins.",
+    "Record each parent before starting at the target.",
+    "Expand one whole layer at a time and mark nodes when adding them."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef at_distance(root, target, c):\n    if not root:\n        return []\n    parent = {root: None}\n    todo = [root]\n    start = None\n    while todo:\n        p = todo.pop()\n        if p.val == target:\n            start = p\n        for q in (p.left, p.right):\n            if q:\n                parent[q] = p\n                todo.append(q)\n    if start is None:\n        return []\n    seen = {start}\n    layer = [start]\n    for _ in range(c):\n        if not layer:\n            break\n        following = []\n        for p in layer:\n            for q in (p.left, p.right, parent[p]):\n                if q and q not in seen:\n                    seen.add(q)\n                    following.append(q)\n        layer = following\n    return sorted(p.val for p in layer)\n",
+   "explanation": "Parent links turn the tree into an undirected graph. A breadth-first layer represents one exact distance. Marking on discovery prevents backtracking. For k returned keys the cost is O(n + k log k) time and O(n) space including the parent map."
   },
   "nodes-count": {
    "title": "Nodes Count",
@@ -335419,6 +337654,32 @@
    ],
    "solution": "from collections import defaultdict\nfrom typing import Callable, Any, Dict, List\n\n\nclass EventBus:\n    def __init__(self):\n        self._handlers: Dict[str, List[Callable[..., Any]]] = defaultdict(list)\n\n    def subscribe(self, event_name: str, handler: Callable[..., Any]) -> Callable[[], None]:\n        self._handlers[event_name].append(handler)\n\n        def _unsub():\n            self.unsubscribe(event_name, handler)\n        return _unsub\n\n    def unsubscribe(self, event_name: str, handler: Callable[..., Any]) -> None:\n        if event_name in self._handlers:\n            handlers = self._handlers[event_name]\n            if handler in handlers:\n                handlers.remove(handler)\n                if not handlers:\n                    del self._handlers[event_name]\n\n    def publish(self, event_name: str, *args, **kwargs) -> int:\n        handlers = list(self._handlers.get(event_name, []))\n        for handler in handlers:\n            handler(*args, **kwargs)\n        return len(handlers)\n",
    "explanation": "**Shallow copy during dispatch.** If a subscriber unsubscribes itself or registers a new listener during the execution of `publish()`, mutating the underlying list while iterating over it causes skipped callbacks or runtime modification errors. Iterating over `list(handlers)` avoids this hazard.\n\n**Return unsubscription tokens.** Returning a simple parameterless cancellation callback (`unsub()`) gives callers ergonomic lifecycle management without forcing them to retain the original event name and handler reference."
+  },
+  "odd-and-even-levels": {
+   "title": "Odd and Even Levels",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/06-problems-on-trees-2/README.md",
+   "description": "Subtract even-level values from odd-level values with the root on level one.",
+   "statement": "Write `level_difference(root)`. Return the signed sum of odd levels minus the sum of even levels. Number the root 1. Include negative values and return 0 for an empty tree.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\nlevel_difference(TreeNode(7)) # 7\nlevel_difference(None)        # 0\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef level_difference(root):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))",
+    "assert level_difference(N(7))==7",
+    "assert level_difference(None)==0",
+    "assert level_difference(t)==16",
+    "assert level_difference(N(0,N(-4),N(1)))==3",
+    "assert level_difference(N(1,N(9)))==-8",
+    "assert level_difference(N(3,N(4,None,N(5,N(6)))))==-2",
+    "assert level_difference(N(-1,N(-1),N(-1)))==1"
+   ],
+   "hints": [
+    "What sign should the root receive?",
+    "Freeze the queue length before starting a level.",
+    "Flip the sign only after the entire level."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef level_difference(root):\n    from collections import deque\n    q = deque([root] if root else [])\n    total, sign = 0, 1\n    while q:\n        for _ in range(len(q)):\n            p = q.popleft()\n            total += sign * p.val\n            if p.left:\n                q.append(p.left)\n            if p.right:\n                q.append(p.right)\n        sign = -sign\n    return total\n",
+   "explanation": "The queue begins each round with exactly one depth. Its original length prevents children from joining the same round. Each node is processed once, taking O(n) time and O(width) storage."
   },
   "odd-even-subsequences": {
    "title": "Odd Even Subsequences",
@@ -340593,6 +342854,35 @@
    "solution": "def rrf(rankings, k=60):\n    scores = {}\n    appeared = {}                                  # when each id was first seen, for breaking ties\n    for ranking in rankings:\n        seen_here = set()\n        for position, item in enumerate(ranking, start=1):\n            if item in seen_here:\n                continue\n            seen_here.add(item)\n            scores[item] = scores.get(item, 0.0) + 1 / (k + position)\n            appeared.setdefault(item, len(appeared))\n    return sorted(scores.items(), key=lambda pair: (-pair[1], appeared[pair[0]]))\n",
    "explanation": "**The idea.** Keyword scores (BM25) and vector scores (cosine) live on different scales, so adding them or averaging them is meaningless. Ranks are comparable: first is first, whatever the scale. Each ranking \"votes\" `1 / (k + position)` for each result, so a result near the top of several lists wins, and one that only a single retriever liked still gets a place.\n\n**What `k` does.** It softens the difference between the top positions. With `k = 60` (the value from the original paper) the first place is worth `1/61` and the tenth `1/70`: the top matters, but a result at rank 10 in three lists beats one at rank 1 in a single list. A small `k` makes the top positions dominate.\n\n**Why it is popular.** No tuning, no score normalisation, and it works with any number of retrievers. Vector databases and search engines offer it as the default way to do hybrid search.\n\n**Complexity.** O(total results log distinct results).\n\n**Usual mistakes.** Counting positions from 0 (a result at the top would divide by `k`, fine, but the numbers no longer match the standard formula); letting a repeated id count twice; unstable tie-breaking, so the order changes between runs."
   },
+  "recover-binary-search-tree": {
+   "title": "Recover Binary Search Tree",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "advanced",
+   "module": "sde-program/06-advanced-dsa-3/04-binary-search-trees-2/README.md",
+   "description": "Identify the two keys exchanged in an otherwise ordered tree.",
+   "statement": "Write `swapped(root)`. Exactly two different nodes of a strict BST exchanged values. Return the two misplaced values in ascending order as a list. Leave the tree unchanged. The input always has at least two keys.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\na = TreeNode(2, TreeNode(3), TreeNode(1))\nswapped(a)  # [1, 3]\nswapped(TreeNode(3, None, TreeNode(1))) # [1, 3]\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef swapped(root):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))\na = N(2,N(3),N(1))",
+    "assert swapped(a) == [1,3]",
+    "assert (a.left.val,a.right.val) == (3,1)",
+    "assert swapped(N(3,None,N(1))) == [1,3]",
+    "assert swapped(N(0,N(1))) == [0,1]",
+    "assert swapped(N(6,N(3,N(1),N(8)),N(10))) == [6,8]",
+    "assert swapped(N(8,N(3,N(14),N(6)),N(10,None,N(1)))) == [1,14]",
+    "assert swapped(N(-4,N(-1),N(-9))) == [-9,-1]",
+    "assert swapped(N(4,N(6,N(1),N(3)),N(2,N(5),N(7)))) == [2,6]",
+    "def all_pairs():\n    for i in range(10):\n        for j in range(i+1,10):\n            keys=list(range(10))\n            keys[i],keys[j]=keys[j],keys[i]\n            p=None\n            for v in reversed(keys):\n                p=N(v,None,p)\n            if swapped(p)!=[i,j]: return False\n    return True",
+    "assert all_pairs()"
+   ],
+   "hints": [
+    "Read the tree in sorted order using inorder.",
+    "Mark every adjacent descent.",
+    "Keep the left value of the first descent and the right value of the last."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef swapped(root):\n    stack = []\n    prev = first = last = None\n    while root or stack:\n        while root:\n            stack.append(root)\n            root = root.left\n        root = stack.pop()\n        if prev is not None and prev > root.val:\n            if first is None:\n                first = prev\n            last = root.val\n        prev = root.val\n        root = root.right\n    return [last, first]\n",
+   "explanation": "Swapping adjacent ranks creates one drop. Separated ranks create two drops. The first large and last small endpoints give the original pair, even with a zero key. A stack streams the sequence in O(n) time and O(h) space."
+  },
   "recurring-room-booking": {
    "title": "Recurring Booking, All or Nothing",
    "topic": "python-fundamentals",
@@ -343227,6 +345517,33 @@
    "solution": "from collections import deque\n\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\nMISSING = \"#\"\n\n\ndef serialize(root):\n    \"\"\"Level by level, with a marker for every missing child: 1,2,3,#,#,4,5,#,#,#,#\"\"\"\n    tokens = []\n    queue = deque([root])\n    while queue:\n        node = queue.popleft()\n        if node is None:\n            tokens.append(MISSING)\n        else:\n            tokens.append(str(node.val))\n            queue.append(node.left)\n            queue.append(node.right)\n    return \",\".join(tokens)\n\n\ndef deserialize(text):\n    tokens = text.split(\",\")\n    if tokens[0] == MISSING:\n        return None\n    root = TreeNode(int(tokens[0]))\n    queue = deque([root])\n    position = 1\n    while queue:\n        node = queue.popleft()               # the next two tokens are this node's children\n        if tokens[position] != MISSING:\n            node.left = TreeNode(int(tokens[position]))\n            queue.append(node.left)\n        if tokens[position + 1] != MISSING:\n            node.right = TreeNode(int(tokens[position + 1]))\n            queue.append(node.right)\n        position += 2\n    return root\n",
    "explanation": "**The idea.** A list of the values alone is not enough: a `1` with a left child `2` and a `1` with a right child `2` have the same values in the same order. The fix is to also write down where children are *missing*. This solution walks the tree level by level and writes a `#` for every missing child, with commas between the tokens, for example `1,2,3,#,#,4,5,#,#,#,#`. Reading it back in the same order, each real node takes the next two tokens as its left and right child, so the markers say exactly where every subtree ends. A pre-order walk with the same markers works as well, and is shorter to write recursively.\n\n**Details that break solutions.** Use a separator and split on it: values can be negative or have several digits, so reading single characters fails. Keep no state between calls: a leftover iterator or index at module level makes the second `deserialize` of the same text fail. And do not keep the tree somewhere and return a key to it: the text must stand on its own, which is why the tests wipe the original before rebuilding.\n\n**Complexity.** O(n) time and O(n) space for each function: every node and every marker is handled once. Follow-up: how would you make the text smaller? For a binary *search* tree you can drop the markers, because the pre-order values alone are enough: the ordering rule tells you where each value goes."
   },
+  "serialize-level-order-tree": {
+   "title": "Serialize Binary Tree",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/06-problems-on-trees-2/README.md",
+   "description": "Save the shape of a sparse tree as well as its values.",
+   "statement": "Write `encode(root)`. Return a new list without modifying the input. Use a level-order list with -1 for a missing link. Real keys are nonnegative. An empty tree is []. Write the root, then exactly two child slots, left before right, for each real node in queue order. Keep all trailing -1 slots. Missing links never receive children.\n\nA `TreeNode` holds an integer `val` and links `left` and `right`. Missing links are `None`. Trees have at most 10,000 nodes and depth at most 250.\n\n**Examples**\n\n```python\nencode(None)  # []\nencode(TreeNode(0))  # [0, -1, -1]\n```",
+   "starter": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef encode(root):\n    ...\n",
+   "tests": [
+    "N = TreeNode\nt = N(8, N(3, N(1), N(6)), N(10, None, N(14)))",
+    "assert encode(None)==[]",
+    "assert encode(N(0))==[0,-1,-1]",
+    "assert encode(N(5,None,N(2)))==[5,-1,2,-1,-1]",
+    "assert encode(N(5,N(2)))==[5,2,-1,-1,-1]",
+    "assert encode(N(7,N(7),N(7)))==[7,7,7,-1,-1,-1,-1]",
+    "assert encode(t)==[8,3,10,1,6,-1,14,-1,-1,-1,-1,-1,-1]",
+    "assert encode(N(1,N(2,None,N(4)),N(3,N(5))))==[1,2,3,-1,4,5,-1,-1,-1,-1,-1]",
+    "assert t.right.right.val==14"
+   ],
+   "hints": [
+    "Two trees can share the same real values in BFS order.",
+    "Emit both child slots even for a leaf.",
+    "Enqueue only real children."
+   ],
+   "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef encode(root):\n    from collections import deque\n    if root is None:\n        return []\n    q = deque([root])\n    out = [root.val]\n    while q:\n        p = q.popleft()\n        for child in (p.left, p.right):\n            out.append(child.val if child else -1)\n            if child:\n                q.append(child)\n    return out\n",
+   "explanation": "Each real node emits two slots. Together with the root that is 2n + 1 integers for a nonempty tree. Preserving holes keeps right children on the right. O(n) time and O(width) queue space beyond the output."
+  },
   "sessionize-events": {
    "title": "Sessionize Events",
    "topic": "data-processing",
@@ -344846,6 +347163,31 @@
    "solution": "from collections import deque\n\n\ndef shortest_path(grid):\n    rows, cols = len(grid), len(grid[0])\n    if grid[0][0] == 1 or grid[rows - 1][cols - 1] == 1:\n        return -1\n    queue = deque([(0, 0, 0)])                 # row, column, steps taken to get here\n    seen = {(0, 0)}\n    while queue:\n        row, col, steps = queue.popleft()\n        if (row, col) == (rows - 1, cols - 1):\n            return steps                       # breadth-first: the first arrival is the shortest\n        for r, c in ((row + 1, col), (row - 1, col), (row, col + 1), (row, col - 1)):\n            if 0 <= r < rows and 0 <= c < cols and grid[r][c] == 0 and (r, c) not in seen:\n                seen.add((r, c))               # mark it now, so it is never queued twice\n                queue.append((r, c, steps + 1))\n    return -1\n",
    "explanation": "**The idea.** Breadth-first search explores cells in order of their distance from the start: everything one step away, then everything two steps away, and so on. So the first time it reaches a cell, it got there by a shortest route, and the first time it reaches the bottom-right cell, the step count is the answer. Depth-first search gives no such promise: it returns whatever route it finds first.\n\n**How.** Keep a queue of `(row, column, steps)`. Take a cell from the front, return `steps` if it is the goal, and otherwise add every open, unvisited neighbour with `steps + 1`.\n\n**Mark cells when you add them,** not when you take them out. Otherwise one cell is added many times before its turn comes, and on a big open grid the queue explodes.\n\n**Checks that bite.** The start or the end can be a wall, a 1x1 grid needs 0 steps, and a neighbour's bounds must be checked before it is read, because index `-1` silently wraps around in Python.\n\n**Complexity.** O(rows × cols) time and space. When steps cost different amounts, BFS is wrong and you need Dijkstra's algorithm (a later problem).\n\n**Follow-up.** Allow diagonal moves, or return the route itself instead of its length."
   },
+  "shortest-unique-prefix": {
+   "title": "Shortest Unique Prefix",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+   "description": "Find the first distinguishing prefix for each dictionary word.",
+   "statement": "Write `unique_prefixes(words)`. Words are distinct and nonempty. Return one result per word in input order. Choose the shortest nonempty prefix belonging to exactly one input word. Use None if even the complete word prefixes another word. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\nunique_prefixes(['car','cat']) # ['car','cat']\nunique_prefixes(['a','ab'])    # [None,'ab']\n```",
+   "starter": "def unique_prefixes(words):\n    ...\n",
+   "tests": [
+    "assert unique_prefixes(['car','cat'])==['car','cat']",
+    "assert unique_prefixes(['a','ab'])==[None,'ab']",
+    "assert unique_prefixes([])==[]",
+    "assert unique_prefixes(['hello'])==['h']",
+    "assert unique_prefixes(['dog','dove','duck','zebra'])==['dog','dov','du','z']",
+    "assert unique_prefixes(['ape','a','ap'])==['ape',None,None]",
+    "assert unique_prefixes(['z','cat','cap','b'])==['z','cat','cap','b']"
+   ],
+   "hints": [
+    "Count how many words pass through each node.",
+    "Walk each word again after all inserts.",
+    "Stop at the first count of one. Reaching the word end may still leave a tie."
+   ],
+   "solution": "def unique_prefixes(words):\n    root = {}\n    for word in words:\n        p = root\n        for ch in word:\n            p = p.setdefault(ch, {})\n            p['#'] = p.get('#', 0) + 1\n    out = []\n    for word in words:\n        p = root\n        for i, ch in enumerate(word, 1):\n            p = p[ch]\n            if p['#'] == 1:\n                out.append(word[:i])\n                break\n        else:\n            out.append(None)\n    return out\n",
+   "explanation": "Prefix counts never increase as you descend. Every earlier prefix still matches multiple words, which proves minimality. Two passes take expected O(S) time and O(S) space for S letters."
+  },
   "signup-funnel": {
    "title": "Signup Funnel",
    "topic": "sql-subqueries-windows",
@@ -346280,6 +348622,31 @@
    ],
    "solution": "def count_ag(s):\n    a_seen = 0                       # A's before the current position\n    pairs = 0\n    for ch in s:\n        if ch == \"A\":\n            a_seen += 1\n        elif ch == \"G\":\n            pairs += a_seen          # this G pairs with every earlier A\n    return pairs\n",
    "explanation": "**The idea.** Count the pairs by their second letter. A G at position j ends one pair for every A before it, so the answer is the sum, over all G's, of the number of A's to their left. Carrying that number forward as you walk makes each step O(1). (Equivalently, walk from the right carrying the number of G's still to come, and add it at every A.)\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Two loops over all pairs are O(n²), about 5 × 10⁹ steps for 100,000 letters.\n\n**Where it is used.** Counting ordered pairs: how many times a \"view\" event comes before a \"buy\" event, how many inversions of one kind a sequence has, how many (earlier, later) pairs satisfy a condition. With more letters (\"ABC\" as a subsequence) you carry one count per prefix of the pattern.\n\n**Mistakes to avoid.** Counting the G's before each A instead (the wrong order). Adding 1 at each G instead of the number of A's. In Java or C++, an `int` counter overflows for the largest input, and many versions of this problem ask for the count modulo 10⁹ + 7 for that reason."
+  },
+  "spelling-checker": {
+   "title": "Spelling Checker",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+   "description": "Distinguish complete words from paths that only spell a prefix.",
+   "statement": "Write `spell(words, queries)`. Return a list of booleans for exact dictionary membership in query order. Ignore duplicate dictionary entries. Empty strings are allowed. Implement the index as a trie. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\nspell(['car'], ['ca', 'car']) # [False, True]\nspell([], ['a']) # [False]\n```",
+   "starter": "def spell(words, queries):\n    ...\n",
+   "tests": [
+    "assert spell(['car'],['ca','car'])==[False,True]",
+    "assert spell([],['a'])==[False]",
+    "assert spell(['a','a','ab'],['ab','a','aa'])==[True,True,False]",
+    "assert spell([''],['','a'])==[True,False]",
+    "assert spell(['bat'],[])==[]",
+    "assert spell(['bat'],['','bats','bat','bat'])==[False,False,True,True]",
+    "assert spell(['abc','abcd'],['bc','c','ab'])==[False]*3"
+   ],
+   "hints": [
+    "Which node represents the empty string?",
+    "Reserve a marker outside the alphabet.",
+    "Check the marker only after matching the entire query."
+   ],
+   "solution": "def spell(words, queries):\n    root = {}\n    for word in words:\n        p = root\n        for ch in word:\n            p = p.setdefault(ch, {})\n        p['#'] = True\n    out = []\n    for query in queries:\n        p = root\n        for ch in query:\n            if ch not in p:\n                break\n            p = p[ch]\n        else:\n            out.append('#' in p)\n            continue\n        out.append(False)\n    return out\n",
+   "explanation": "Each character moves down one edge. A terminal marker distinguishes a word from a prefix and survives longer inserts. Expected time is linear in all characters plus the number of strings. Storage is proportional to distinct prefixes and the output."
   },
   "spending-by-month": {
    "title": "Spending by Month",
@@ -349933,6 +352300,33 @@
    ],
    "solution": "def is_valid(s):\n    opener_for = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\n    open_brackets = []                              # a stack: the most recent unclosed opener is on top\n    for ch in s:\n        if ch in opener_for:                        # a closing bracket must match the top of the stack\n            if not open_brackets or open_brackets.pop() != opener_for[ch]:\n                return False\n        else:\n            open_brackets.append(ch)\n    return not open_brackets                        # anything left over was never closed\n",
    "explanation": "**The idea.** \"The most recently opened bracket must be closed first\" is last-in, first-out, which is exactly a stack. Push every opening bracket. On a closing bracket, the top of the stack must be its matching opener: pop it, otherwise the string is invalid. At the end the stack must be empty, or some bracket was never closed.\n\n**Edge cases to name.** The empty string (valid), a lone closer such as `\"]\"` (there is nothing to pop), leftover openers such as `\"((\"`, and `\")(\"` (the right counts in the wrong order).\n\n**Complexity.** O(n) time and O(n) space. Repeatedly deleting `\"()\"`, `\"[]\"` and `\"{}\"` from the string also gives the right answer, but each deletion pass is O(n) and a deeply nested string needs n/2 passes: O(n²), which the large tests expose.\n\n**Follow-up.** Return the index of the first bracket that breaks the rule (store indexes on the stack), the way an editor underlines the error."
+  },
+  "valid-phone-directory": {
+   "title": "Valid Phone Directory!",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+   "description": "Reject duplicate numbers and prefix conflicts in either insertion order.",
+   "statement": "Write `valid_directory(numbers)`. Return True exactly when no number is a prefix of another entry. Identical entries conflict. Each number is a nonempty string of digits. Keep leading zeros. Empty input is valid. Total length is at most 100,000 digits.\n\n**Examples**\n\n```python\nvalid_directory(['12','123']) # False\nvalid_directory(['01','10'])  # True\n```",
+   "starter": "def valid_directory(numbers):\n    ...\n",
+   "tests": [
+    "assert valid_directory(['12','123']) is False",
+    "assert valid_directory(['01','10']) is True",
+    "assert valid_directory(['123','12']) is False",
+    "assert valid_directory([]) is True",
+    "assert valid_directory(['0']) is True",
+    "assert valid_directory(['001','1','01']) is True",
+    "assert valid_directory(['91','91']) is False",
+    "assert valid_directory(['911','97625999','91125426']) is False",
+    "assert valid_directory(['123','124','129']) is True"
+   ],
+   "hints": [
+    "Use digits as characters to preserve zeros.",
+    "An end marker before the final digit means an earlier number is shorter.",
+    "At the end an existing marker or any child is a conflict."
+   ],
+   "solution": "def valid_directory(numbers):\n    root = {}\n    for number in numbers:\n        p = root\n        for digit in number:\n            if '#' in p:\n                return False\n            p = p.setdefault(digit, {})\n        if p:\n            return False\n        p['#'] = True\n    return True\n",
+   "explanation": "Reject a previously completed prefix on the way down. A nonempty final node holds either a prior terminal or a continuation, detecting equality and the reverse insertion order. O(S) expected time and O(S) space for S digits."
   },
   "valid-sudoku": {
    "title": "Valid Sudoku",

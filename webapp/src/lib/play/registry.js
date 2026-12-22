@@ -243,6 +243,8 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The next greater value with a stack'
   },
+  'trie-words': { kind: 'Step through', title: 'Is this prefix a complete word?' },
+  'trie-bits': { kind: 'Step through', title: 'Maximize XOR one bit at a time' },
   'bst-neighbors': { kind: 'Step through', title: 'Find the floor and ceil in a search tree' },
   'traversal-stack': {
     kind: 'Step through',

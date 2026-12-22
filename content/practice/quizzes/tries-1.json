@@ -1,0 +1,377 @@
+{
+  "title": "Tries 1",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+  "description": "What happens after the second keystroke?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the trie root represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first letter"
+        },
+        {
+          "id": "b",
+          "text": "The longest word"
+        },
+        {
+          "id": "c",
+          "text": "The empty prefix"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No edge has been consumed yet."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Only song is stored. Which flag should be set at son?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Missing node"
+        },
+        {
+          "id": "b",
+          "text": "Nonterminal"
+        },
+        {
+          "id": "c",
+          "text": "Terminal"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The path exists because song extends it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where is the empty word marked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A missing edge"
+        },
+        {
+          "id": "b",
+          "text": "Every leaf"
+        },
+        {
+          "id": "c",
+          "text": "Root"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The empty word consumes no characters."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should a failed lookup allocate in the trie?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One missing child"
+        },
+        {
+          "id": "b",
+          "text": "No nodes"
+        },
+        {
+          "id": "c",
+          "text": "An entire suffix"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A read should leave the index unchanged."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "After adding tea twice and teal once, how many contacts match tea?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each addition counts and teal extends tea."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which counter answers the empty prefix query?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Number of children"
+        },
+        {
+          "id": "b",
+          "text": "Root ending count"
+        },
+        {
+          "id": "c",
+          "text": "Root pass count"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every inserted record passes the root."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which relation holds at a node with duplicates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pass equals child count"
+        },
+        {
+          "id": "b",
+          "text": "Pass equals endings plus child passes"
+        },
+        {
+          "id": "c",
+          "text": "Pass equals endings alone"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each entry stops here or takes exactly one next edge."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Equal weights for cap and car. Which ranks first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "car"
+        },
+        {
+          "id": "b",
+          "text": "cap"
+        },
+        {
+          "id": "c",
+          "text": "Most recently inserted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Alphabetical order breaks ties and p precedes r."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A top-k list is full. Should insertion continue into deeper nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "Only for ties"
+        },
+        {
+          "id": "c",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A longer prefix may still need this candidate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which order permits appending just the first k suggestions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Descending weight then ascending spelling"
+        },
+        {
+          "id": "b",
+          "text": "Increasing length"
+        },
+        {
+          "id": "c",
+          "text": "Insertion time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Filtering a globally ranked sequence preserves the ordering."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For dog and dove, which prefix first identifies dove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "dov"
+        },
+        {
+          "id": "b",
+          "text": "do"
+        },
+        {
+          "id": "c",
+          "text": "dove"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both share do and only dove continues through v."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For be and bear, what identifies be uniquely by ordinary prefix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "b"
+        },
+        {
+          "id": "c",
+          "text": "be"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every prefix of be also starts bear."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When should you compute final unique prefixes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As each first letter arrives"
+        },
+        {
+          "id": "b",
+          "text": "After all insertions"
+        },
+        {
+          "id": "c",
+          "text": "Before insertion"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A later word can extend an earlier path."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Only book is stored. Which query is one substitution away?",
+      "options": [
+        {
+          "id": "a",
+          "text": "book"
+        },
+        {
+          "id": "b",
+          "text": "boot"
+        },
+        {
+          "id": "c",
+          "text": "books"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The final character differs and lengths match."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Only bat and cat are stored. Does bat have a one-change match?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, lengths differ"
+        },
+        {
+          "id": "b",
+          "text": "Yes, cat"
+        },
+        {
+          "id": "c",
+          "text": "No, bat is exact"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The exact branch does not rule out a different word."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What must be true at the end of a one-change search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Terminal and one change used"
+        },
+        {
+          "id": "b",
+          "text": "Zero changes used"
+        },
+        {
+          "id": "c",
+          "text": "Any existing prefix"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both equal length and the exact mismatch budget matter."
+    }
+  ]
+}

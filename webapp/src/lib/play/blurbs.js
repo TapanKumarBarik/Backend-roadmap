@@ -64,6 +64,8 @@ export const BLURBS = {
   'lru-order': "Run gets and puts on a cache that drops the entry used least recently, and watch each key move to the most recent end.",
   'bracket-stack': "Check a string of brackets with a stack: push each opening bracket, make each closing bracket close the one on top, and see the three ways a string can fail.",
   'monotone-stack': "Find the next greater value to the right of every value with one pass and a stack: a value greater than the top answers the top, and then waits itself, so every value is pushed once and popped at most once.",
+  'trie-words': 'Walk the dictionary for car, cart and cat. Compare a prefix, a stored word and a missing path.',
+  'trie-bits': 'Search four-bit paths for the partner giving the largest numeric XOR with a query.',
   'bst-neighbors': 'For seat 5, follow 8, 3, 6 and 4. Each turn tightens the candidates until the floor is 4 and the ceil is 6.',
   'traversal-stack': "Walk a binary tree in preorder, inorder or postorder with one stack instead of recursion: see which nodes wait, which are finished, and the order they come out in.",
   'level-queue': "Walk a binary tree level by level with a queue: take off exactly the nodes that are in the queue when a level starts, and write each level as it is, zigzag, or only its last node.",

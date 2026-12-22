@@ -1,0 +1,377 @@
+{
+  "title": "Tries 2",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+  "description": "Find the most different bit pattern",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many bits represent every unsigned value through 65,535?",
+      "options": [
+        {
+          "id": "a",
+          "text": "17"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "15"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Sixteen bits give 65,536 different patterns."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why pad short values on the left?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Change numeric value"
+        },
+        {
+          "id": "b",
+          "text": "Align bit weights"
+        },
+        {
+          "id": "c",
+          "text": "Reverse bit order"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The same depth must examine the same power of two."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which prefix isolates 100 among 000, 001 and 100?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only the last key begins with one."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the sum of weights strictly below bit 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "31"
+        },
+        {
+          "id": "b",
+          "text": "63"
+        },
+        {
+          "id": "c",
+          "text": "32"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lower five bits can contribute at most 2^5 minus one."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which partner maximizes XOR with 6 among 1, 2 and 7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The scores are 7, 4 and 1 respectively."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Two distinct positions both hold 9. What is their XOR?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "18"
+        },
+        {
+          "id": "c",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Equal bits cancel at every position."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why query earlier entries before inserting the current one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Remove duplicate values"
+        },
+        {
+          "id": "b",
+          "text": "Sort the input"
+        },
+        {
+          "id": "c",
+          "text": "Ensure distinct indices"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every returned partner is strictly earlier."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "For P[i] covering i values, which expression gives XOR of indices 2 through 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "P[6] XOR P[1]"
+        },
+        {
+          "id": "b",
+          "text": "P[5] XOR P[2]"
+        },
+        {
+          "id": "c",
+          "text": "P[6] XOR P[2]"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Cancel the first two values from the first six."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why store zero at prefix index zero?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Allow intervals starting at zero"
+        },
+        {
+          "id": "b",
+          "text": "Permit empty winners"
+        },
+        {
+          "id": "c",
+          "text": "Exclude the first item"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "XOR of the empty prefix is zero."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which duplicate prefix gives the shortest interval for a fixed end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Earliest occurrence"
+        },
+        {
+          "id": "b",
+          "text": "Any occurrence"
+        },
+        {
+          "id": "c",
+          "text": "Latest earlier occurrence"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Moving the start forward shortens the interval."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which interval wins on [0,0] using inclusive indices?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0..1"
+        },
+        {
+          "id": "b",
+          "text": "1..1"
+        },
+        {
+          "id": "c",
+          "text": "0..0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "All scores tie. Choose a singleton then the earliest start."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A key changes from 7 to −2. What delta should be applied?",
+      "options": [
+        {
+          "id": "a",
+          "text": "−2"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "−9"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Subtract the old value from the new one."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A prefix total equals zero. Can it still have entries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only when every key is empty"
+        },
+        {
+          "id": "b",
+          "text": "No, it is empty"
+        },
+        {
+          "id": "c",
+          "text": "Yes, signed values can cancel"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Positive and negative values can coexist."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Inserting 41 after 412 fails which check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Children at the endpoint"
+        },
+        {
+          "id": "b",
+          "text": "Earlier terminal"
+        },
+        {
+          "id": "c",
+          "text": "Duplicate endpoint"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The new number would be a prefix of the old one."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Inserting 412 after 41 fails which check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Missing first digit"
+        },
+        {
+          "id": "b",
+          "text": "Duplicate endpoint"
+        },
+        {
+          "id": "c",
+          "text": "Terminal before the next digit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The old number already ends before the new one."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why keep telephone numbers as strings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Preserve leading zeros"
+        },
+        {
+          "id": "b",
+          "text": "Speed up addition"
+        },
+        {
+          "id": "c",
+          "text": "Sort by numeric value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Converting 01 to 1 would merge distinct digit paths."
+    }
+  ]
+}

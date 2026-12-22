@@ -1,0 +1,27 @@
+{
+  "title": "Valid Phone Directory!",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/08-tries-2/README.md",
+  "description": "Reject duplicate numbers and prefix conflicts in either insertion order.",
+  "statement": "Write `valid_directory(numbers)`. Return True exactly when no number is a prefix of another entry. Identical entries conflict. Each number is a nonempty string of digits. Keep leading zeros. Empty input is valid. Total length is at most 100,000 digits.\n\n**Examples**\n\n```python\nvalid_directory(['12','123']) # False\nvalid_directory(['01','10'])  # True\n```",
+  "starter": "def valid_directory(numbers):\n    ...\n",
+  "tests": [
+    "assert valid_directory(['12','123']) is False",
+    "assert valid_directory(['01','10']) is True",
+    "assert valid_directory(['123','12']) is False",
+    "assert valid_directory([]) is True",
+    "assert valid_directory(['0']) is True",
+    "assert valid_directory(['001','1','01']) is True",
+    "assert valid_directory(['91','91']) is False",
+    "assert valid_directory(['911','97625999','91125426']) is False",
+    "assert valid_directory(['123','124','129']) is True"
+  ],
+  "hints": [
+    "Use digits as characters to preserve zeros.",
+    "An end marker before the final digit means an earlier number is shorter.",
+    "At the end an existing marker or any child is a conflict."
+  ],
+  "solution": "def valid_directory(numbers):\n    root = {}\n    for number in numbers:\n        p = root\n        for digit in number:\n            if '#' in p:\n                return False\n            p = p.setdefault(digit, {})\n        if p:\n            return False\n        p['#'] = True\n    return True\n",
+  "explanation": "Reject a previously completed prefix on the way down. A nonempty final node holds either a prior terminal or a continuation, detecting equality and the reverse insertion order. O(S) expected time and O(S) space for S digits."
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="116" viewBox="0 0 428 116" role="img">
+<title>Gains 13 and 9 reach the root. The score of 15 through node 4 stays local.</title>
+<rect x=".5" y=".5" width="427" height="115" rx="12" stroke="#deded9" fill="#fbfbf9"/>
+<g font-family="Arial, sans-serif" font-size="14" font-weight="bold">
+<text x="15" y="37" fill="#253656">Pivot</text>
+<text x="15" y="89" fill="#253656">Gain</text>
+<path d="M124 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#8596a9" stroke-width="1.6"/>
+<rect x="104" y="17" width="40" height="30" rx="7" fill="#e7edf6"/><text x="124" y="37" fill="#253656" text-anchor="middle">2</text>
+<rect x="104" y="69" width="40" height="30" rx="7" fill="#e7edf6"/><text x="124" y="89" fill="#253656" text-anchor="middle">2</text>
+<path d="M169 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#8596a9" stroke-width="1.6"/>
+<rect x="149" y="17" width="40" height="30" rx="7" fill="#e7edf6"/><text x="169" y="37" fill="#253656" text-anchor="middle">9</text>
+<rect x="149" y="69" width="40" height="30" rx="7" fill="#e7edf6"/><text x="169" y="89" fill="#253656" text-anchor="middle">9</text>
+<path d="M214 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#096959" stroke-width="1.6"/>
+<rect x="194" y="17" width="40" height="30" rx="7" fill="#096959"/><text x="214" y="37" fill="#ffffff" text-anchor="middle">4</text>
+<rect x="194" y="69" width="40" height="30" rx="7" fill="#096959"/><text x="214" y="89" fill="#ffffff" text-anchor="middle">13</text>
+<path d="M259 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#8596a9" stroke-width="1.6"/>
+<rect x="239" y="17" width="40" height="30" rx="7" fill="#e7edf6"/><text x="259" y="37" fill="#253656" text-anchor="middle">8</text>
+<rect x="239" y="69" width="40" height="30" rx="7" fill="#e7edf6"/><text x="259" y="89" fill="#253656" text-anchor="middle">8</text>
+<path d="M304 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#8596a9" stroke-width="1.6"/>
+<rect x="284" y="17" width="40" height="30" rx="7" fill="#e7edf6"/><text x="304" y="37" fill="#253656" text-anchor="middle">3</text>
+<rect x="284" y="69" width="40" height="30" rx="7" fill="#e7edf6"/><text x="304" y="89" fill="#253656" text-anchor="middle">3</text>
+<path d="M349 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#096959" stroke-width="1.6"/>
+<rect x="329" y="17" width="40" height="30" rx="7" fill="#096959"/><text x="349" y="37" fill="#ffffff" text-anchor="middle">1</text>
+<rect x="329" y="69" width="40" height="30" rx="7" fill="#096959"/><text x="349" y="89" fill="#ffffff" text-anchor="middle">9</text>
+<path d="M394 47v19m-4 -4 4 4 4 -4" fill="none" stroke="#8596a9" stroke-width="1.6"/>
+<rect x="374" y="17" width="40" height="30" rx="7" fill="#e7edf6"/><text x="394" y="37" fill="#253656" text-anchor="middle">−20</text>
+<rect x="374" y="69" width="40" height="30" rx="7" fill="#e7edf6"/><text x="394" y="89" fill="#253656" text-anchor="middle">−7</text>
+</g>
+</svg>

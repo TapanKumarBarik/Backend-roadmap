@@ -366,6 +366,36 @@
       "source": "4c0d6f439de7bfbc",
       "pages": 14,
       "bytes": 708060
+    },
+    "06-advanced-dsa-3/04-binary-search-trees-2": {
+      "file": "notes/sde-program/06-advanced-dsa-3/04-binary-search-trees-2.pdf",
+      "source": "1dd0b048efd8e2b6",
+      "pages": 9,
+      "bytes": 574592
+    },
+    "06-advanced-dsa-3/05-lca-and-problems-on-trees": {
+      "file": "notes/sde-program/06-advanced-dsa-3/05-lca-and-problems-on-trees.pdf",
+      "source": "032704048b0de113",
+      "pages": 10,
+      "bytes": 588870
+    },
+    "06-advanced-dsa-3/06-problems-on-trees-2": {
+      "file": "notes/sde-program/06-advanced-dsa-3/06-problems-on-trees-2.pdf",
+      "source": "a9d0917c361d2732",
+      "pages": 10,
+      "bytes": 604493
+    },
+    "06-advanced-dsa-3/07-tries-1": {
+      "file": "notes/sde-program/06-advanced-dsa-3/07-tries-1.pdf",
+      "source": "c9cd8cdfc0e7f460",
+      "pages": 9,
+      "bytes": 552405
+    },
+    "06-advanced-dsa-3/08-tries-2": {
+      "file": "notes/sde-program/06-advanced-dsa-3/08-tries-2.pdf",
+      "source": "70d4593db4f2abad",
+      "pages": 9,
+      "bytes": 594751
     }
   }
 }

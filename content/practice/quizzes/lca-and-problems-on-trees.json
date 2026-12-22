@@ -1,0 +1,377 @@
+{
+  "title": "LCA and Problems on Trees",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/05-lca-and-problems-on-trees/README.md",
+  "description": "When two routes meet",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Two nodes have the same label. How do you test whether one is the target?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compare depths"
+        },
+        {
+          "id": "b",
+          "text": "Compare labels"
+        },
+        {
+          "id": "c",
+          "text": "Compare references"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Labels and depths need not identify nodes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A is an ancestor of B. What is their LCA?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parent of A"
+        },
+        {
+          "id": "b",
+          "text": "A"
+        },
+        {
+          "id": "c",
+          "text": "B"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A is in its own subtree and contains B."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Only one target is present. What can the short LCA recursion return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The surviving target"
+        },
+        {
+          "id": "b",
+          "text": "Always the root"
+        },
+        {
+          "id": "c",
+          "text": "Always null"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One nonempty reply bubbles up unless presence is verified."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a two-target presence mask of binary 11 mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both found"
+        },
+        {
+          "id": "b",
+          "text": "One found"
+        },
+        {
+          "id": "c",
+          "text": "No target"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each target owns a different bit."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which nodes are distance zero from a present target?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Just the target"
+        },
+        {
+          "id": "b",
+          "text": "All siblings"
+        },
+        {
+          "id": "c",
+          "text": "Its children"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The starting frontier is the target alone."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why record parent links?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To reach nodes outside the target subtree"
+        },
+        {
+          "id": "b",
+          "text": "To balance the tree"
+        },
+        {
+          "id": "c",
+          "text": "To sort values"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first edge toward a sibling leads upward."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When should BFS mark a new node seen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At enqueue time"
+        },
+        {
+          "id": "b",
+          "text": "After the search"
+        },
+        {
+          "id": "c",
+          "text": "After sorting"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An enqueued node already has its shortest distance."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What extra time may sorting r returned numbers take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(log r)"
+        },
+        {
+          "id": "b",
+          "text": "O(1)"
+        },
+        {
+          "id": "c",
+          "text": "O(r log r)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The traversal itself does not guarantee numeric order."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a singleton’s edge diameter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One vertex has no edges."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Child heights in occupied levels are 4 and 2. What diameter candidate crosses the node?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each child height counts the reach from the current pivot in edges."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many child arms may a path returning upward use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All children"
+        },
+        {
+          "id": "b",
+          "text": "Exactly two"
+        },
+        {
+          "id": "c",
+          "text": "At most one"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The edge to the parent already consumes one of two possible path links."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where can the diameter turn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only at the root"
+        },
+        {
+          "id": "b",
+          "text": "Only at depth one"
+        },
+        {
+          "id": "c",
+          "text": "At any node"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A subtree can have two longer arms than the route via the root."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A root −6 has leaves −3 and −9. What is the best nonempty sum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "−3"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "−18"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The least negative singleton wins."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A pivot 4 has child gains −8 and 3. What is the best score through it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "−1"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Drop the negative arm and include the pivot."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which pass owns the bottom corners of a boundary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both rim passes"
+        },
+        {
+          "id": "b",
+          "text": "Leaf pass"
+        },
+        {
+          "id": "c",
+          "text": "Root pass"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Excluding leaves from each rim avoids duplication."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the boundary on a right-only chain A to B to C?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A B C"
+        },
+        {
+          "id": "b",
+          "text": "A C B"
+        },
+        {
+          "id": "c",
+          "text": "A C B A"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Emit the root, the leaf, then the right rim upwards."
+    }
+  ]
+}

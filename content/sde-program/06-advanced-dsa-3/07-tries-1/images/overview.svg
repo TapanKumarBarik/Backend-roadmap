@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="151" viewBox="0 0 428 151" role="img">
+<title>Shared dictionary paths. ∅ connects to c. c connects to ca. ca connects to car. ca connects to cat. car connects to cart.</title>
+<rect x=".5" y=".5" width="427" height="150" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<path d="M44 32 L122 32" stroke="#087766" stroke-width="2.5"/>
+<path d="M122 32 L200 32" stroke="#087766" stroke-width="2.5"/>
+<path d="M200 32 L274 32" stroke="#9aa6b4" stroke-width="2.5"/>
+<path d="M200 32 L274 107" stroke="#9aa6b4" stroke-width="2.5"/>
+<path d="M274 32 L363 32" stroke="#9aa6b4" stroke-width="2.5"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold">
+<rect x="24" y="13" width="40" height="38" rx="19" fill="#096959"/><text x="44" y="37" text-anchor="middle" fill="white">∅</text>
+<rect x="102" y="13" width="40" height="38" rx="19" fill="#096959"/><text x="122" y="37" text-anchor="middle" fill="white">c</text>
+<rect x="180" y="13" width="40" height="38" rx="19" fill="#096959"/><text x="200" y="37" text-anchor="middle" fill="white">ca</text>
+<rect x="247" y="13" width="54" height="38" rx="19" fill="#e5eefc"/><text x="274" y="37" text-anchor="middle" fill="#233c65">car</text>
+<rect x="247" y="88" width="54" height="38" rx="19" fill="#e5eefc"/><text x="274" y="112" text-anchor="middle" fill="#233c65">cat</text>
+<rect x="336" y="13" width="54" height="38" rx="19" fill="#e5eefc"/><text x="363" y="37" text-anchor="middle" fill="#233c65">cart</text>
+<path d="M22 65H203" stroke="#d5d6ce"/>
+<text x="22" y="89" fill="#096959" font-size="14" font-weight="700">Shared dictionary paths</text>
+<text x="22" y="111" fill="#233c65" font-size="14" font-weight="400">ca has three completions</text>
+<text x="22" y="133" fill="#526174" font-size="14" font-weight="400">car is also a word</text>
+</g>
+</svg>

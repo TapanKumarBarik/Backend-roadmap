@@ -1,0 +1,25 @@
+{
+  "title": "Spelling Checker",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+  "description": "Distinguish complete words from paths that only spell a prefix.",
+  "statement": "Write `spell(words, queries)`. Return a list of booleans for exact dictionary membership in query order. Ignore duplicate dictionary entries. Empty strings are allowed. Implement the index as a trie. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\nspell(['car'], ['ca', 'car']) # [False, True]\nspell([], ['a']) # [False]\n```",
+  "starter": "def spell(words, queries):\n    ...\n",
+  "tests": [
+    "assert spell(['car'],['ca','car'])==[False,True]",
+    "assert spell([],['a'])==[False]",
+    "assert spell(['a','a','ab'],['ab','a','aa'])==[True,True,False]",
+    "assert spell([''],['','a'])==[True,False]",
+    "assert spell(['bat'],[])==[]",
+    "assert spell(['bat'],['','bats','bat','bat'])==[False,False,True,True]",
+    "assert spell(['abc','abcd'],['bc','c','ab'])==[False]*3"
+  ],
+  "hints": [
+    "Which node represents the empty string?",
+    "Reserve a marker outside the alphabet.",
+    "Check the marker only after matching the entire query."
+  ],
+  "solution": "def spell(words, queries):\n    root = {}\n    for word in words:\n        p = root\n        for ch in word:\n            p = p.setdefault(ch, {})\n        p['#'] = True\n    out = []\n    for query in queries:\n        p = root\n        for ch in query:\n            if ch not in p:\n                break\n            p = p[ch]\n        else:\n            out.append('#' in p)\n            continue\n        out.append(False)\n    return out\n",
+  "explanation": "Each character moves down one edge. A terminal marker distinguishes a word from a prefix and survives longer inserts. Expected time is linear in all characters plus the number of strings. Storage is proportional to distinct prefixes and the output."
+}

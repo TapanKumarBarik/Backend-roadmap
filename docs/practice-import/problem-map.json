@@ -4664,8 +4664,8 @@
       "companies": [],
       "description": "Find the maximum path sum between any two nodes of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-sum-path-in-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "max-sum-without-adjacent-elements",
@@ -5717,8 +5717,8 @@
       "companies": [],
       "description": "Return the top suggestions for each typed prefix using a trie with frequency weights.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "auto-complete",
+      "status": "exists"
     },
     {
       "slug": "balanced-binary-tree",
@@ -5795,8 +5795,8 @@
       "companies": [],
       "description": "Return the boundary of a binary tree anticlockwise: left boundary, leaves, then right boundary reversed.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "boundary-traversal-of-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "bst-nodes-in-a-range",
@@ -5860,8 +5860,8 @@
       "companies": [],
       "description": "Support adding contacts and querying how many contacts start with a given prefix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "contact-finder",
+      "status": "exists"
     },
     {
       "slug": "cost-queries",
@@ -5912,8 +5912,8 @@
       "companies": [],
       "description": "Build a binary tree from its level-order serialization with -1 for null.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "deserialize-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "diameter-of-binary-tree",
@@ -5938,8 +5938,8 @@
       "companies": [],
       "description": "Find the distance between two nodes of a BST.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "distance-between-nodes-of-bst",
+      "status": "exists"
     },
     {
       "slug": "equal-tree-partition",
@@ -5951,8 +5951,8 @@
       "companies": [],
       "description": "Check whether removing one edge splits the tree into two parts with equal sums.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "equal-tree-partition",
+      "status": "exists"
     },
     {
       "slug": "flatten-a-linked-list",
@@ -6172,8 +6172,8 @@
       "companies": [],
       "description": "Support inserting key-value pairs and querying the sum of values whose keys start with a prefix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "map-sum-pairs",
+      "status": "exists"
     },
     {
       "slug": "max-sum-queries",
@@ -6198,8 +6198,8 @@
       "companies": [],
       "description": "Find the maximum XOR of any two elements (binary trie).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-xor",
+      "status": "exists"
     },
     {
       "slug": "maximum-xor-subarray",
@@ -6211,8 +6211,8 @@
       "companies": [],
       "description": "Find the subarray with the maximum XOR (prefix XOR + binary trie).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-xor-subarray",
+      "status": "exists"
     },
     {
       "slug": "merge-two-sorted-lists",
@@ -6250,8 +6250,8 @@
       "companies": [],
       "description": "For each query word, check whether it differs from some dictionary word in exactly one character.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "modified-search",
+      "status": "exists"
     },
     {
       "slug": "next-pointer-binary-tree",
@@ -6263,8 +6263,8 @@
       "companies": [],
       "description": "Populate each node's next pointer to point to its right neighbour on the same level.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "next-pointer-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "node-distance-c-in-binary-tree",
@@ -6276,8 +6276,8 @@
       "companies": [],
       "description": "Find nodes at distance C from a target node (or the distance between nodes) in a binary tree.",
       "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "node-distance-c-in-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "nodes-count",
@@ -6328,8 +6328,8 @@
       "companies": [],
       "description": "Return the difference between the sum of nodes at odd levels and at even levels.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "odd-and-even-levels",
+      "status": "exists"
     },
     {
       "slug": "palindrome-list",
@@ -6471,8 +6471,8 @@
       "companies": [],
       "description": "Two nodes of a BST were swapped by mistake; find them.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "recover-binary-search-tree",
+      "status": "exists"
     },
     {
       "slug": "remove-duplicates-from-sorted-list",
@@ -6614,8 +6614,8 @@
       "companies": [],
       "description": "Serialize a binary tree into a level-order array with -1 for null.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "serialize-level-order-tree",
+      "status": "exists"
     },
     {
       "slug": "shortest-unique-prefix",
@@ -6627,8 +6627,8 @@
       "companies": [],
       "description": "Find the shortest unique prefix for every word in a list.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "shortest-unique-prefix",
+      "status": "exists"
     },
     {
       "slug": "sort-list",
@@ -6692,8 +6692,8 @@
       "companies": [],
       "description": "Given a dictionary, check for each query word whether it exists (trie).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "spelling-checker",
+      "status": "exists"
     },
     {
       "slug": "spongebob-s-interview",
@@ -6835,8 +6835,8 @@
       "companies": [],
       "description": "Validate a phone directory, likely checking that no number is a prefix of another (trie).",
       "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "valid-phone-directory",
+      "status": "exists"
     },
     {
       "slug": "vertical-order-traversal",

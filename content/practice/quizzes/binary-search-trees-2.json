@@ -1,0 +1,377 @@
+{
+  "title": "Binary Search Trees 2",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/04-binary-search-trees-2/README.md",
+  "description": "A cancellation that preserves the index",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which node can replace a key with two children?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Maximum of the right subtree"
+        },
+        {
+          "id": "b",
+          "text": "Any leaf"
+        },
+        {
+          "id": "c",
+          "text": "Minimum of the right subtree"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The minimum leaves every remaining right key larger."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The successor has a right child. What happens to it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is discarded"
+        },
+        {
+          "id": "b",
+          "text": "It takes the successor’s old link"
+        },
+        {
+          "id": "c",
+          "text": "It becomes the new root"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The successor cannot have a left child but its right child must survive."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Delete the root 4 with only child 7. What is the new root?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Empty"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The caller saves the surviving child returned by deletion."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many nodes can deleting the maximum from an n-node right chain visit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "log n"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "n"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The maximum sits at the deepest link."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which order yields increasing keys in a strict BST?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Preorder"
+        },
+        {
+          "id": "b",
+          "text": "Inorder"
+        },
+        {
+          "id": "c",
+          "text": "Level order"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The left region precedes the root and the right follows."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A left subtree has 6 nodes. What is the root’s rank?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Six keys come before it in one-based order."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With 3 keys on the left, which local rank on the right gives overall rank 9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Skip the three smaller keys and the pivot itself."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What must a size-augmented tree repair after deletion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sizes on changed ancestor paths"
+        },
+        {
+          "id": "b",
+          "text": "Every leaf key"
+        },
+        {
+          "id": "c",
+          "text": "Only the deleted key"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Changed child sizes affect all ancestors of the edited links."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which pair is misplaced in 1, 7, 5, 3, 9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 and 7"
+        },
+        {
+          "id": "b",
+          "text": "3 and 5"
+        },
+        {
+          "id": "c",
+          "text": "3 and 7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first high and last low restore increasing order."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many descents follow one adjacent swap in sorted distinct keys?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Zero"
+        },
+        {
+          "id": "b",
+          "text": "One"
+        },
+        {
+          "id": "c",
+          "text": "Two"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only the exchanged neighbors reverse their ordering."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does increasing inorder imply about shape?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing about balance"
+        },
+        {
+          "id": "b",
+          "text": "A complete tree"
+        },
+        {
+          "id": "c",
+          "text": "Minimum possible height"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Chains can have the same inorder as balanced trees."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Depths are 4 and 6. Their LCA is at depth 2. How far apart?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Subtract the shared two edges from each path."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How far is a stored key from itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "−1"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The path traverses no edge."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A split exists, but one requested key is absent. Return what for the distance exercise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Depth of the split"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "−1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A split identifies a potential fork but does not prove membership."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many occupied levels suffice for 31 sorted keys?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Five full levels hold 1 + 2 + 4 + 8 + 16 keys."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What range follows midpoint m on the right of [lo, hi)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[m, hi)"
+        },
+        {
+          "id": "b",
+          "text": "[m+1, hi)"
+        },
+        {
+          "id": "c",
+          "text": "[lo, m)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The midpoint already belongs to the parent."
+    }
+  ]
+}

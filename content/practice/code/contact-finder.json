@@ -1,0 +1,25 @@
+{
+  "title": "Contact Finder",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+  "description": "Maintain prefix counts as contacts arrive.",
+  "statement": "Write `contacts(operations)`. Each operation is an (\"add\", name) or (\"find\", prefix) pair. Names are nonempty. Each add counts, including duplicates. Return the count at each find in chronological order. An empty prefix matches all entries so far. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\nops = [('add','amy'), ('find','am')]\ncontacts(ops) # [1]\ncontacts([('find','')]) # [0]\n```",
+  "starter": "def contacts(operations):\n    ...\n",
+  "tests": [
+    "assert contacts([('add','amy'),('find','am')])==[1]",
+    "assert contacts([('find','')])==[0]",
+    "assert contacts([])==[]",
+    "assert contacts([('add','x')])==[]",
+    "assert contacts([('find','a'),('add','a'),('find','a'),('add','a'),('find','')])==[0,1,2]",
+    "assert contacts([('add','an'),('add','ant'),('find','an'),('find','ant'),('find','ants')])==[2,1,0]",
+    "assert contacts([('add','aa')]*1000+[('find','a')])==[1000]"
+  ],
+  "hints": [
+    "Process in order. Later adds cannot affect earlier queries.",
+    "Increment each prefix once per addition.",
+    "Include an entry for the empty prefix."
+  ],
+  "solution": "def contacts(operations):\n    root, out = {}, []\n    for op, text in operations:\n        p = root\n        if op == 'add':\n            for ch in '^' + text:\n                p = p.setdefault(ch, {})\n                p['#'] = p.get('#', 0) + 1\n        else:\n            for ch in '^' + text:\n                p = p.get(ch, {})\n            out.append(p.get('#', 0))\n    return out\n",
+  "explanation": "The count on a prefix equals the number of additions that visited it. Missing paths have count zero. A shared starting character accounts for empty queries. Expected O(S + q) time for S letters and q operations, with linear space."
+}

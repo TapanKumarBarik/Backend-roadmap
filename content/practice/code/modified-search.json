@@ -1,0 +1,26 @@
+{
+  "title": "Modified Search",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/07-tries-1/README.md",
+  "description": "Match a dictionary word after exactly one character substitution.",
+  "statement": "Write `one_change(words, queries)`. Return a boolean per query. A match must have equal length and differ at exactly one position. An exact match alone fails. Insertions and deletions are forbidden. Empty strings are allowed. Words and queries contain only lowercase English letters. A word may be up to 60 letters long. Total input length is at most 50,000 characters.\n\n**Examples**\n\n```python\none_change(['cat'], ['bat','cat']) # [True, False]\none_change(['car','cat'], ['cat']) # [True]\n```",
+  "starter": "def one_change(words, queries):\n    ...\n",
+  "tests": [
+    "assert one_change(['cat'],['bat','cat'])==[True,False]",
+    "assert one_change(['car','cat'],['cat'])==[True]",
+    "assert one_change([],['a'])==[False]",
+    "assert one_change(['cars'],['bar'])==[False]",
+    "assert one_change([''],['','a'])==[False,False]",
+    "assert one_change(['a','abc'],['b','ab','acc','zzz'])==[True,False,True,False]",
+    "assert one_change(['ab','ab'],['ab','ba'])==[False,False]",
+    "assert one_change(['tree'],['free','tre','trees','true'])==[True,False,False,True]"
+  ],
+  "hints": [
+    "Carry a flag for the remaining edit.",
+    "After spending it, follow only the requested letter.",
+    "Require both a complete word and one used substitution at the end."
+  ],
+  "solution": "def one_change(words, queries):\n    root = {}\n    for word in words:\n        p = root\n        for ch in word:\n            p = p.setdefault(ch, {})\n        p['#'] = True\n    def match(p, i, used, q):\n        if i == len(q):\n            return used and '#' in p\n        if used:\n            return q[i] in p and match(p[q[i]], i+1, True, q)\n        return any(match(child, i+1, ch != q[i], q)\n                   for ch, child in p.items() if ch != '#')\n    return [match(root, 0, False, q) for q in queries]\n",
+  "explanation": "Each candidate path either matches exactly so far or spent its single edit at an earlier position. For alphabet size A and length L, at most A alternatives per position each scan at most L characters. Worst case O(A L²) per query with O(L) recursion beyond the trie."
+}
