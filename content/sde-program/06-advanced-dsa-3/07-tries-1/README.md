@@ -81,10 +81,12 @@ def spell(words, queries):
         out.append(False)
     return out
 print(spell(["car","cart","cat"], ["ca","car","cap"]))
+print(spell([""], [""]), spell([], ["a"]), spell(["car"], ["", "c", "cars"]))
 ```
 
 ```text
 [False, True, False]
+[True] [False] [False, False, False]
 ```
 
 <!-- slide -->
@@ -107,10 +109,12 @@ function spell(words, queries) {
   });
 }
 console.log(JSON.stringify(spell(["car","cart","cat"], ["ca","car","cap"])));
+console.log(JSON.stringify([spell([""], [""]), spell([], ["a"]), spell(["car"], ["", "c", "cars"])]));
 ```
 
 ```text
 [false,true,false]
+[[true],[false],[false,false,false]]
 ```
 
 ````
@@ -169,10 +173,12 @@ def contacts(operations):
             out.append(p.get('#', 0))
     return out
 print(contacts([["add","car"],["add","cart"],["find","ca"]]))
+print(contacts([["add","car"],["add","car"],["find","car"],["find","c"],["find","dog"],["find",""]]))
 ```
 
 ```text
 [2]
+[2, 2, 0, 2]
 ```
 
 <!-- slide -->
@@ -196,10 +202,12 @@ function contacts(operations) {
   return out;
 }
 console.log(JSON.stringify(contacts([["add","car"],["add","cart"],["find","ca"]])));
+console.log(JSON.stringify(contacts([["add","car"],["add","car"],["find","car"],["find","c"],["find","dog"],["find",""]])));
 ```
 
 ```text
 [2]
+[2,2,0,2]
 ```
 
 ````
@@ -256,10 +264,12 @@ def suggest(entries, prefixes, k):
         answers.append(list(p.get('#', [])))
     return answers
 print(suggest([["car",6],["cart",9],["cat",9]], ["ca","car"], 2))
+print(suggest([["car",6],["cart",9],["cat",9]], ["x","c","cat"], 5))
 ```
 
 ```text
 [['cart', 'cat'], ['cart', 'car']]
+[[], ['cart', 'cat', 'car'], ['cat']]
 ```
 
 <!-- slide -->
@@ -284,10 +294,12 @@ function suggest(entries, prefixes, k) {
   });
 }
 console.log(JSON.stringify(suggest([["car",6],["cart",9],["cat",9]], ["ca","car"], 2)));
+console.log(JSON.stringify(suggest([["car",6],["cart",9],["cat",9]], ["x","c","cat"], 5)));
 ```
 
 ```text
 [["cart","cat"],["cart","car"]]
+[[],["cart","cat","car"],["cat"]]
 ```
 
 ````
@@ -346,10 +358,12 @@ def unique_prefixes(words):
             out.append(None)
     return out
 print(unique_prefixes(["car","cart","cat"]))
+print(unique_prefixes(["dog","dove","duck"]))
 ```
 
 ```text
 [None, 'cart', 'cat']
+['dog', 'dov', 'du']
 ```
 
 <!-- slide -->
@@ -374,10 +388,12 @@ function unique_prefixes(words) {
   });
 }
 console.log(JSON.stringify(unique_prefixes(["car","cart","cat"])));
+console.log(JSON.stringify(unique_prefixes(["dog","dove","duck"])));
 ```
 
 ```text
 [null,"cart","cat"]
+["dog","dov","du"]
 ```
 
 ````
@@ -438,10 +454,12 @@ def one_change(words, queries):
                    for ch, child in p.items() if ch != '#')
     return [match(root, 0, False, q) for q in queries]
 print(one_change(["cart"], ["cart","cast","car","coat"]))
+print(one_change(["book","cart"], ["boot","cook","bock","book","boo","bookk"]))
 ```
 
 ```text
 [False, True, False, False]
+[True, True, True, False, False, False]
 ```
 
 <!-- slide -->
@@ -468,15 +486,208 @@ function one_change(words, queries) {
   });
 }
 console.log(JSON.stringify(one_change(["cart"], ["cart","cast","car","coat"])));
+console.log(JSON.stringify(one_change(["book","cart"], ["boot","cook","bock","book","boo","bookk"])));
 ```
 
 ```text
 [false,true,false,false]
+[true,true,true,false,false,false]
 ```
 
 ````
 
 [Solve Modified Search in the Practice Center](/practice/code/modified-search/)
+
+## The classic Trie class
+
+Interviews usually ask for the same small interface: `insert`, `search` (a complete word), `starts_with` (any prefix) and sometimes `remove`. A node holds its children and an `end` flag, so no special key can clash with a real character. `remove` clears the flag and then **prunes**: it walks back up and deletes every node that is neither the end of another word nor the parent of another branch. The check at the end performs 3000 random inserts, removals and queries against a plain set and confirms that the node count always equals the number of distinct prefixes.
+
+````carousel
+
+```python
+class Node:
+    def __init__(self):
+        self.kids = {}
+        self.end = False
+
+
+class Trie:
+    def __init__(self):
+        self.root = Node()
+        self.nodes = 1
+
+    def insert(self, word):
+        p = self.root
+        for ch in word:
+            if ch not in p.kids:
+                p.kids[ch] = Node()
+                self.nodes += 1
+            p = p.kids[ch]
+        p.end = True
+
+    def _walk(self, text):
+        p = self.root
+        for ch in text:
+            p = p.kids.get(ch)
+            if p is None:
+                return None
+        return p
+
+    def search(self, word):
+        p = self._walk(word)
+        return p is not None and p.end
+
+    def starts_with(self, prefix):
+        return self._walk(prefix) is not None
+
+    def remove(self, word):
+        path = [self.root]
+        for ch in word:
+            nxt = path[-1].kids.get(ch)
+            if nxt is None:
+                return False
+            path.append(nxt)
+        if not path[-1].end:
+            return False
+        path[-1].end = False
+        for i in range(len(word), 0, -1):          # prune nodes that no longer lead anywhere
+            if path[i].end or path[i].kids:
+                break
+            del path[i - 1].kids[word[i - 1]]
+            self.nodes -= 1
+        return True
+
+
+t = Trie()
+words = ["car", "cart", "cat", "dog"]
+for w in words:
+    t.insert(w)
+print(sum(map(len, words)), t.nodes - 1)
+print(t.search("car"), t.search("ca"), t.starts_with("ca"), t.starts_with("cb"))
+print(t.remove("cart"), t.remove("cart"), t.remove("ca"), t.search("car"), t.nodes - 1)
+
+seed = 7
+def rnd(n):
+    global seed
+    seed = seed * 48271 % 2147483647
+    return seed % n
+
+fresh, ref = Trie(), set()
+for _ in range(3000):
+    w = "".join("ab"[rnd(2)] for _ in range(rnd(4) + 1))
+    op = rnd(3)
+    if op == 0:
+        fresh.insert(w)
+        ref.add(w)
+    elif op == 1:
+        assert fresh.remove(w) == (w in ref)
+        ref.discard(w)
+    else:
+        assert fresh.search(w) == (w in ref)
+        assert fresh.starts_with(w) == any(x.startswith(w) for x in ref)
+    prefixes = {x[:i] for x in ref for i in range(len(x) + 1)} | {""}
+    assert fresh.nodes == len(prefixes)
+print("checked 3000 operations")
+```
+
+```text
+13 8
+True False True False
+True False False True 7
+checked 3000 operations
+```
+
+<!-- slide -->
+
+```javascript
+class Node {
+  constructor() { this.kids = new Map(); this.end = false; }
+}
+class Trie {
+  constructor() { this.root = new Node(); this.nodes = 1; }
+  insert(word) {
+    let p = this.root;
+    for (const ch of word) {
+      if (!p.kids.has(ch)) { p.kids.set(ch, new Node()); this.nodes++; }
+      p = p.kids.get(ch);
+    }
+    p.end = true;
+  }
+  walk(text) {
+    let p = this.root;
+    for (const ch of text) {
+      p = p.kids.get(ch);
+      if (!p) return null;
+    }
+    return p;
+  }
+  search(word) { const p = this.walk(word); return p !== null && p.end; }
+  startsWith(prefix) { return this.walk(prefix) !== null; }
+  remove(word) {
+    const path = [this.root];
+    for (const ch of word) {
+      const next = path[path.length - 1].kids.get(ch);
+      if (!next) return false;
+      path.push(next);
+    }
+    if (!path[path.length - 1].end) return false;
+    path[path.length - 1].end = false;
+    for (let i = word.length; i > 0; i--) {
+      if (path[i].end || path[i].kids.size) break;
+      path[i - 1].kids.delete(word[i - 1]);
+      this.nodes--;
+    }
+    return true;
+  }
+}
+const t = new Trie();
+const words = ["car", "cart", "cat", "dog"];
+for (const w of words) t.insert(w);
+console.log(words.join("").length, t.nodes - 1);
+console.log(t.search("car"), t.search("ca"), t.startsWith("ca"), t.startsWith("cb"));
+console.log(t.remove("cart"), t.remove("cart"), t.remove("ca"), t.search("car"), t.nodes - 1);
+
+let seed = 7;
+const rnd = n => (seed = seed * 48271 % 2147483647) % n;
+const fresh = new Trie(), ref = new Set();
+for (let i = 0; i < 3000; i++) {
+  let w = "";
+  for (let j = rnd(4) + 1; j > 0; j--) w += "ab"[rnd(2)];
+  const op = rnd(3);
+  if (op === 0) { fresh.insert(w); ref.add(w); }
+  else if (op === 1) {
+    if (fresh.remove(w) !== ref.has(w)) throw Error("remove");
+    ref.delete(w);
+  } else {
+    if (fresh.search(w) !== ref.has(w)) throw Error("search");
+    if (fresh.startsWith(w) !== [...ref].some(x => x.startsWith(w))) throw Error("prefix");
+  }
+  const prefixes = new Set([""]);
+  for (const x of ref) for (let k = 0; k <= x.length; k++) prefixes.add(x.slice(0, k));
+  if (fresh.nodes !== prefixes.size) throw Error("nodes");
+}
+console.log("checked 3000 operations");
+```
+
+```text
+13 8
+true false true false
+true false false true 7
+checked 3000 operations
+```
+
+````
+
+Compared with the alternatives:
+
+| Structure | Exact lookup | All words with a prefix | Memory |
+|---|---|---|---|
+| Hash set of words | O(L) average | Scan every word | One copy of every word |
+| Sorted array | O(L log m) by binary search | Binary search, then read the run | One copy of every word |
+| Trie with a map per node | O(L) | Walk to the prefix, then enumerate | One node per distinct prefix, plus a map each |
+| Trie with 26 slots per node | O(L) | The same | Fast, but 26 slots per node even if only one is used |
+
+A trie wins when many words share prefixes and prefix questions dominate. When only exact lookups matter, a hash set is simpler and smaller.
 
 ## Tricks and traps
 
