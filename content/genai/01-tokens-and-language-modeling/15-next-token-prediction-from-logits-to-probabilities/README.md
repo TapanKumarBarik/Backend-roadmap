@@ -136,7 +136,7 @@ sequenceDiagram
 
 ## 5. Runnable Python Example
 
-The program below uses only the standard library, so the Run button on it runs it in your browser. It emulates 16-bit and 32-bit overflow with `struct` (format `'e'` is IEEE half precision). The output shown was produced by running it.
+The program below uses only the standard library, so the Run button on it runs it in your browser. It emulates 16-bit and 32-bit overflow by comparing each exponential with the largest finite number of the format (65,504 for float16, about 3.4e38 for float32). The output shown was produced by running it.
 
 ### Python (`softmax_engine.py`)
 
@@ -144,21 +144,18 @@ The program below uses only the standard library, so the Run button on it runs i
 """
 softmax_engine.py
 Naive vs stable softmax, including an emulation of 16-bit overflow, and entropy / perplexity of a few
-distributions. Standard library only (struct's 'e' format is IEEE half precision).
+distributions. Standard library only.
 """
 import math
-import struct
 
 INF = float("inf")
+# The largest finite number of each IEEE format: 'e' = float16, 'f' = float32, 'd' = float64 (Python's own float).
+LARGEST = {"e": 65504.0, "f": 3.4028234663852886e38, "d": 1.7976931348623157e308}
 
 
 def fits(fmt: str, x: float) -> bool:
-    """True if x can be stored in the IEEE format: 'e' = float16 (max 65,504), 'f' = float32 (max about 3.4e38)."""
-    try:
-        struct.pack(fmt, x)
-        return True
-    except OverflowError:
-        return False
+    """True if x is representable in the format (anything larger would overflow to inf)."""
+    return x <= LARGEST[fmt]
 
 
 def exp_in(fmt: str, x: float) -> float:
@@ -335,7 +332,6 @@ For speculative decoding:
 ## Further Reading & Sources
 
 - [IEEE 754 half precision on Wikipedia](https://en.wikipedia.org/wiki/Half-precision_floating-point_format) - the 65,504 maximum.
-- [Python `struct` module: format characters](https://docs.python.org/3/library/struct.html#format-characters) - `'e'` (half precision) and `'f'` (single), used by the program.
 - [NumPy `exp` documentation](https://numpy.org/doc/stable/reference/generated/numpy.exp.html) - overflow behaviour.
 
 ---

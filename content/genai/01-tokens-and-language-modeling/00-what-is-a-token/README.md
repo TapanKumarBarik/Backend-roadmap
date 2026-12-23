@@ -62,7 +62,7 @@ Why did modern AI converge on **Subword Tokenization** rather than whole words o
 | **Character-Level** | Tiny ($256$ bytes) | **Much longer** (about 4 characters per English token, so roughly $4\times$ more positions) | **Zero**: Can represent any byte sequence without `<UNK>`. | **Poor**: Self-attention compares every pair of positions ($O(N^2)$); $4\times$ more positions means about $16\times$ more pair comparisons. |
 | **Subword-Level (BPE)** | **Practical ($32,000 - 200,000$)** | **Balanced** (about 1.3 tokens per English word) | **Zero** (byte-level BPE): frequent words are 1 token; rare words split into smaller pieces, down to single bytes. | **Good**: sequence length stays manageable while the vocabulary stays a few hundred thousand rows at most. |
 
-The "about 4 characters" and "about three-quarters of a word" figures are OpenAI's own rules of thumb for English text ([What are tokens and how to count them](https://help.openai.com/en/articles/4936856-what-are-tokens-and-how-to-count-them)); they are estimates, and the lessons that follow measure the real ratio for specific text.
+The "about 4 characters" and "about three-quarters of a word" figures are OpenAI's own rules of thumb for English text ([Understanding and counting tokens](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens)); they are estimates, and the lessons that follow measure the real ratio for specific text.
 
 ---
 
@@ -255,7 +255,7 @@ In **byte-level BPE** tokenizers such as `cl100k_base` (GPT-4) there is no unkno
 
 ## Further Reading & Sources
 
-- [What are tokens and how to count them (OpenAI Help Center)](https://help.openai.com/en/articles/4936856-what-are-tokens-and-how-to-count-them) - the "about 4 characters / three-quarters of a word" rules of thumb for English.
+- [Understanding and counting tokens (OpenAI Help Center)](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens) - the "about 4 characters / three-quarters of a word" rules of thumb for English.
 - [Neural Machine Translation of Rare Words with Subword Units (Sennrich, Haddow, Birch, 2015)](https://arxiv.org/abs/1508.07909) - the paper that brought byte-pair encoding to neural language models.
 - [Prompt caching (OpenAI)](https://developers.openai.com/api/docs/guides/prompt-caching) and [Prompt caching (Anthropic)](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) - both match an exact prompt prefix; used in the worked example.
 - [tiktoken (OpenAI, GitHub)](https://github.com/openai/tiktoken) - the library every example here uses.
