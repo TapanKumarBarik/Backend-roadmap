@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Modernize an old-format GenAI track (content/genai/NN-track/), mechanically where that is safe and by list where it is not.
 
-The old lessons carry three things the site no longer wants (decided 2026-12-23, see docs/GENAI_MODERNIZE.md):
+The old lessons carry three things the site no longer wants (decided 2026-12-23):
   1. a "Multi-Language Production Implementations" section with Python, TypeScript and Go copies of one program (keep Python only),
   2. a "Production War Story" / "Post-Mortem" section that is an INVENTED incident (relabel as a constructed worked example, strip invented specifics),
   3. no checked external sources.
