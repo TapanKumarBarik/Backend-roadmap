@@ -256,6 +256,102 @@ Alone, both prompts give the top-1 token ` the`. Right padding gives `The` for t
 
 ---
 
+## 5. Practical CLI Workflows
+
+Two inspections that take a minute each and answer, from the real artifacts, "what is this model and where is its causal mask?". Both need only `curl` and Python.
+
+### Workflow 1: read the config that defines the model
+
+```bash
+# 1. The numbers that define the model: read config.json, keep five keys
+curl -s https://huggingface.co/gpt2/resolve/main/config.json | python -c "
+import json, sys
+c = json.load(sys.stdin)
+for k in ('n_layer', 'n_head', 'n_embd', 'n_positions', 'vocab_size'):
+    print(f'{k:12} {c[k]}')
+print('tie_word_embeddings in the file:', 'tie_word_embeddings' in c)"
+```
+
+**Output:**
+
+```text
+n_layer      12
+n_head       12
+n_embd       768
+n_positions  1024
+vocab_size   50257
+tie_word_embeddings in the file: False
+```
+
+Five numbers define GPT-2 small: 12 layers, 12 heads, width 768, 1,024 positions and a 50,257-entry vocabulary. The file does not contain a `tie_word_embeddings` key. That is not evidence that the output layer is untied: the libraries default to tying for this model, and the next workflow shows what the weight file itself says.
+
+### Workflow 2: list the tensors of the weight file, then fetch one
+
+A `.safetensors` file starts with 8 bytes that give the size of a JSON header, and the header lists each tensor's name, dtype, shape and byte range. Two small range requests are enough to list the whole model without downloading 548 MB, and a third can fetch a single tensor. The tensor fetched below is the mask.
+
+```bash
+# 2. Read the tensor list of the weight file without downloading it, then download ONE tensor: the stored causal mask
+python - <<'PY'
+import json, struct, subprocess
+
+URL = "https://huggingface.co/gpt2/resolve/main/model.safetensors"
+
+
+def get(a, b):
+    return subprocess.run(["curl", "-sL", "-r", f"{a}-{b}", URL], capture_output=True).stdout
+
+
+(n,) = struct.unpack("<Q", get(0, 7))
+header = json.loads(get(8, 7 + n))
+print("tensors in the file:", len(header) - 1)
+for name in sorted(k for k in header if k.startswith("h.0.")):
+    print(f"  {name:<24}{str(header[name]["shape"]):<17}{header[name]['dtype']}")
+print("outside the blocks:", sorted((k, header[k]["shape"]) for k in header if not k.startswith("h.") and k != "__metadata__"))
+print("a separate output matrix (lm_head) in the file:", any("lm_head" in k for k in header))
+
+mask = header["h.0.attn.bias"]
+lo, hi = mask["data_offsets"]
+raw = get(8 + n + lo, 8 + n + hi - 1)
+values = struct.unpack(f"<{len(raw) // 4}f", raw)
+size = mask["shape"][-1]
+rows = [values[i * size:(i + 1) * size] for i in range(size)]
+ones = sum(1 for v in values if v == 1.0)
+lower = all(rows[i][j] == (1.0 if j <= i else 0.0) for i in range(size) for j in range(size))
+print(f"\nh.0.attn.bias: {size} x {size}, {ones:,} ones (a lower triangle has {size * (size + 1) // 2:,}), exactly lower-triangular: {lower}")
+PY
+```
+
+**Output:**
+
+```text
+tensors in the file: 160
+  h.0.attn.bias           [1, 1, 1024, 1024]F32
+  h.0.attn.c_attn.bias    [2304]           F32
+  h.0.attn.c_attn.weight  [768, 2304]      F32
+  h.0.attn.c_proj.bias    [768]            F32
+  h.0.attn.c_proj.weight  [768, 768]       F32
+  h.0.ln_1.bias           [768]            F32
+  h.0.ln_1.weight         [768]            F32
+  h.0.ln_2.bias           [768]            F32
+  h.0.ln_2.weight         [768]            F32
+  h.0.mlp.c_fc.bias       [3072]           F32
+  h.0.mlp.c_fc.weight     [768, 3072]      F32
+  h.0.mlp.c_proj.bias     [768]            F32
+  h.0.mlp.c_proj.weight   [3072, 768]      F32
+outside the blocks: [('ln_f.bias', [768]), ('ln_f.weight', [768]), ('wpe.weight', [1024, 768]), ('wte.weight', [50257, 768])]
+a separate output matrix (lm_head) in the file: False
+
+h.0.attn.bias: 1024 x 1024, 524,800 ones (a lower triangle has 524,800), exactly lower-triangular: True
+```
+
+What the output shows:
+
+- **160 tensors.** Twelve identical blocks, each with the 13 tensors listed (LayerNorm scale and shift twice, the fused attention projection, its output projection and the three MLP tensors with their biases), plus the token table `wte`, the position table `wpe` and the final LayerNorm `ln_f`.
+- **No output matrix.** There is no `lm_head` tensor in the file. The output layer is the transposed `wte`, so the weights counted in the Going deeper section are all the weights there are.
+- **The mask is stored.** Every block carries `attn.bias`, a 1,024 x 1,024 tensor. Downloaded and checked, it has 524,800 ones, exactly the 1,024 x 1,025 / 2 of a lower triangle, and every entry above the diagonal is 0. Row $i$ of the mask has ones in columns $0..i$: the "causal" in causal language model is, in this implementation, a stored 0/1 matrix. It is not a learned weight, which is why the counts in the next section leave it out, and it is why the context length is a property of the file: 1,024 is baked into the mask and the position table.
+
+---
+
 ## Going deeper: counting GPT-2's parameters, and why the output layer is free
 
 GPT-2 small has $d = 768$, 12 layers, a vocabulary of 50,257 and 1,024 positions (its `config.json`). One block has two LayerNorms ($2d$ numbers each), the fused query/key/value projection ($3d^2 + 3d$), the attention output projection ($d^2 + d$), and the MLP with a hidden width of $4d$ ($4d^2 + 4d$ up, $4d^2 + d$ down). That sums to $12d^2 + 13d$ per block. The program uses only the standard library, so it runs in the browser.
@@ -305,15 +401,56 @@ The count, 124,439,808, is exactly the number PyTorch reports when the real mode
 - **The output layer costs nothing extra.** GPT-2 reuses the token-embedding matrix, transposed, to turn the last hidden state into 50,257 scores. GPT-1 wrote this down as $P(u) = \text{softmax}(h_n W_e^T)$. A separate output matrix would add 38,597,376 parameters, which is what the last line prints (163,037,184).
 - **The embedding is a big share of a small model.** 38.6 million of 124.4 million parameters (31%) are the token table. That share shrinks as models grow, because the blocks scale with $d^2$ and the embedding only with $d$. Lesson 07 compares the four GPT-2 sizes.
 
-What this lesson did not cover: how the next token is **chosen** from the 50,257 scores (greedy, temperature, top-p; see Lesson 16 of the tokens track), and how the key-value cache avoids recomputing the earlier rows during generation (Lesson 10 of this track).
+### The price of the loop
+
+Training reads a text once. Generation, done naively, re-reads the whole text so far at every step. The program counts the positions the network must process in each case. "With reuse" means the keys and values of earlier positions are kept and only the new token is processed at each step (the key-value cache; Lesson 10 measures it on a real model).
+
+### Python (`generation_cost.py`)
+
+```python
+# Positions the network has to process to generate g tokens after a prompt of p tokens
+def without_reuse(p, g):
+    """Every step re-reads the whole text so far: p, p+1, ..., p+g-1 positions."""
+    return sum(p + t for t in range(g))
+
+
+def with_reuse(p, g):
+    """Read the prompt once, then one new position per step (keys and values of earlier positions are kept)."""
+    return p + (g - 1)
+
+
+def scoring(n):
+    """Training or scoring a text that already exists: one pass over n positions."""
+    return n
+
+
+print(f"{'prompt':>7}{'new':>6}{'no reuse':>10}{'with reuse':>12}{'ratio':>8}   scoring the same text")
+for p, g in [(20, 10), (20, 100), (20, 500), (1000, 500)]:
+    a, b = without_reuse(p, g), with_reuse(p, g)
+    print(f"{p:>7}{g:>6}{a:>10,}{b:>12,}{a / b:>8.1f}   {scoring(p + g):,} positions in one pass")
+```
+
+**Output:**
+
+```text
+ prompt   new  no reuse  with reuse   ratio   scoring the same text
+     20    10       245          29     8.4   30 positions in one pass
+     20   100     6,950         119    58.4   120 positions in one pass
+     20   500   134,750         519   259.6   520 positions in one pass
+   1000   500   624,750       1,499   416.8   1,500 positions in one pass
+```
+
+Generating 100 tokens after a 20-token prompt processes 6,950 positions if each step starts from scratch and 119 if earlier work is kept, a ratio of 58. The ratio grows with length, because the naive total is quadratic in the number of generated tokens and the other is linear. The last column is the training side of the same coin: a text of 120 positions is scored in one pass over 120 positions. This is why the training objective can afford every position of every text, and why serving a decoder is organised around reusing earlier work.
+
+What this lesson did not cover: how the next token is **chosen** from the 50,257 scores (greedy, temperature, top-p; see Lesson 16 of the tokens track), and how the real speed difference looks in seconds (Lesson 10 of this track).
 
 ---
 
 ## Hands-on lab: loss, perplexity and the causal contract
 
-**Goal.** By the end you will have computed a loss and a perplexity by hand, shown that editing the last word of a sentence changes only the last row, confirmed the same on GPT-2, and rebuilt GPT-2's parameter count from its config.
+**Goal.** By the end you will have computed a loss and a perplexity by hand, shown that editing the last word of a sentence changes only the last row, confirmed the same on GPT-2, and rebuilt GPT-2's parameter count from its config, and read the causal mask out of the real weight file.
 
-**Setup.** Steps 1 and 2 are standard-library Python (Run button). Step 3 needs `torch` and `transformers` (`pip install torch transformers`; GPT-2 small is a 548 MB download).
+**Setup.** Steps 1 and 2 are standard-library Python (Run button). Step 3 needs `torch` and `transformers` (`pip install torch transformers`; GPT-2 small is a 548 MB download). Step 4 needs `curl` and network access.
 
 ### Step 1: The six rows
 
@@ -372,6 +509,10 @@ output layer shares the embedding matrix: True
 ```
 
 The formula of the previous section and the library agree to the last parameter, and the second line shows that the output matrix and the embedding are the same tensor.
+
+### Step 4: Read the mask out of the weight file
+
+Run the second CLI workflow of Section 5. Find the line that says how many ones the stored mask has, and compute from the context length of 1,024 how many it should have if row $i$ has ones in columns $0..i$. Then predict how the number would change for a model with 2,048 positions.
 
 ### Stretch
 

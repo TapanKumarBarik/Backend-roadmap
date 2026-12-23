@@ -495,22 +495,57 @@
     },
     {
       "id": "q19",
-      "type": "truefalse",
-      "text": "True or false: the GPT-1 paper's training objective also gives a loss for the last token of each text window.",
+      "type": "single",
+      "text": "Downloading the stored tensor h.0.attn.bias from GPT-2's weight file and checking it showed what?",
       "options": [
         {
-          "id": "true",
-          "text": "True"
+          "id": "a",
+          "text": "A 768 x 768 matrix of attention scores learned in training"
         },
         {
-          "id": "false",
-          "text": "False"
+          "id": "b",
+          "text": "A 1,024 x 1,024 matrix with 524,800 ones, exactly lower-triangular"
+        },
+        {
+          "id": "c",
+          "text": "A 1,024 x 1,024 matrix in which every entry is one"
+        },
+        {
+          "id": "d",
+          "text": "A matrix whose values change after every training step"
         }
       ],
       "answer": [
-        "false"
+        "b"
       ],
-      "explanation": "Each prediction needs a target token after the prefix, and the last token has none within the window. In the run, an 11-token input gave ten scored rows."
+      "explanation": "1,024 x 1,025 / 2 = 524,800, and every entry above the diagonal was 0. The causal mask is a stored 0/1 buffer, not a learned weight, so the parameter count leaves it out."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Generating 100 tokens after a 20-token prompt: how many positions are processed without reusing earlier work, and with it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100 without reuse and 100 with reuse, since both make 100 steps"
+        },
+        {
+          "id": "b",
+          "text": "119 without reuse and 6,950 with reuse, a ratio of about 58"
+        },
+        {
+          "id": "c",
+          "text": "6,950 without reuse and 119 with reuse, a ratio of about 58"
+        },
+        {
+          "id": "d",
+          "text": "2,000 without reuse and 120 with reuse, a ratio of about 17"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Without reuse the steps read 20, 21, ..., 119 positions, which sums to 6,950. With the keys and values of earlier positions kept it is 20 + 99 = 119. The ratio grows with the generated length."
     }
   ]
 }
