@@ -151,15 +151,15 @@
         },
         {
           "id": "b",
-          "text": "Nothing, 50,000 tickets are enough to learn 'urgent' alone"
+          "text": "Nothing, because 50,000 tickets are enough to learn 'urgent' alone"
         },
         {
           "id": "c",
-          "text": "50,000 tickets are too few for any kind of pretraining"
+          "text": "50,000 tickets are far too few for any kind of pretraining at all"
         },
         {
           "id": "d",
-          "text": "Labels are only needed to compute the loss, not to learn"
+          "text": "Labels are only needed to compute the loss and never help learning"
         }
       ],
       "answer": [
@@ -201,7 +201,7 @@
       "options": [
         {
           "id": "a",
-          "text": "It memorised the training text word for word exactly"
+          "text": "It memorised the training text word for word, so held-out text matched"
         },
         {
           "id": "b",
@@ -209,11 +209,11 @@
         },
         {
           "id": "c",
-          "text": "The held-out sentence happened to be an easy one to guess"
+          "text": "The held-out sentence happened to be an unusually easy one to guess"
         },
         {
           "id": "d",
-          "text": "Smoothing removed all of the held-out error in the model"
+          "text": "Smoothing removed all of the held-out error in the counting model"
         }
       ],
       "answer": [
@@ -228,15 +228,15 @@
       "options": [
         {
           "id": "a",
-          "text": "Both of the held-out losses improve about equally"
+          "text": "Both of the held-out losses improve by about the same amount"
         },
         {
           "id": "b",
-          "text": "Both of the held-out losses get worse about equally"
+          "text": "Both of the held-out losses get worse by about the same amount"
         },
         {
           "id": "c",
-          "text": "The leaky model's gets worse and the honest one's improves"
+          "text": "The leaky model's gets worse and the honest model's improves"
         },
         {
           "id": "d",
@@ -259,15 +259,15 @@
         },
         {
           "id": "b",
-          "text": "The learning rate schedule"
+          "text": "The learning rate schedule and the warmup length of the run"
         },
         {
           "id": "c",
-          "text": "The size of the validation set"
+          "text": "The size of the validation set used to report the loss value"
         },
         {
           "id": "d",
-          "text": "Whether the tokenizer is lower-casing the text"
+          "text": "Whether the tokenizer is lower-casing the text before training"
         }
       ],
       "answer": [
@@ -363,11 +363,11 @@
       "options": [
         {
           "id": "a",
-          "text": "All of the chosen tokens were replaced with [MASK]"
+          "text": "All of the chosen tokens were replaced with [MASK] in the input"
         },
         {
           "id": "b",
-          "text": "Half became [MASK] and half became random tokens"
+          "text": "Half became [MASK] and the other half became random tokens"
         },
         {
           "id": "c",
@@ -375,7 +375,7 @@
         },
         {
           "id": "d",
-          "text": "Only the tokens replaced with [MASK] were predicted"
+          "text": "Only the tokens replaced with [MASK] were used as targets"
         }
       ],
       "answer": [
@@ -394,15 +394,15 @@
         },
         {
           "id": "b",
-          "text": "Fine-tuning needs more compute than pretraining does"
+          "text": "Fine-tuning needs more compute than pretraining does in total"
         },
         {
           "id": "c",
-          "text": "The two phases cost about the same amount of compute"
+          "text": "The two phases cost about the same amount of compute overall"
         },
         {
           "id": "d",
-          "text": "Pretraining can simply be skipped for small tasks"
+          "text": "Pretraining can simply be skipped for small tasks and datasets"
         }
       ],
       "answer": [
