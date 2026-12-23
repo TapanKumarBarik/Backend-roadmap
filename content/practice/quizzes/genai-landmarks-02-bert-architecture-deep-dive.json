@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Landmarks 02: BERT architecture deep dive",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/02-bert-architecture-deep-dive/README.md",
+  "description": "The three input embeddings, the two outputs, the parameter count rebuilt from the config, segment ids and the next-sentence head, and the hard 512-token limit.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three tables are summed to form BERT's input before layer 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Word, sentence and document embeddings"
+        },
+        {
+          "id": "b",
+          "text": "Word, rotary position and attention embeddings"
+        },
+        {
+          "id": "c",
+          "text": "Word, position and segment embeddings"
+        },
+        {
+          "id": "d",
+          "text": "Character, word and segment embeddings"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "BERT adds a 30,522 x 768 word table, a learned 512 x 768 position table and a 2 x 768 segment table, then applies LayerNorm and dropout."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many layers, heads and what hidden size does bert-base-uncased have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 layers, 12 heads, hidden size 768"
+        },
+        {
+          "id": "b",
+          "text": "24 layers, 16 heads, hidden size 1024"
+        },
+        {
+          "id": "c",
+          "text": "12 layers, 8 heads, hidden size 512"
+        },
+        {
+          "id": "d",
+          "text": "6 layers, 12 heads, hidden size 768"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The config says 12, 12 and 768, with an inner feed-forward width of 3072. 24, 16 and 1024 are the BERT-large numbers in the paper."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using the lesson's formula, how many parameters does one BERT-base encoder layer have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,362,368"
+        },
+        {
+          "id": "b",
+          "text": "7,087,872"
+        },
+        {
+          "id": "c",
+          "text": "4,722,432"
+        },
+        {
+          "id": "d",
+          "text": "85,054,464"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Attention 2,362,368 + feed-forward 4,722,432 + two LayerNorms 3,072 = 7,087,872. Twelve layers give 85,054,464."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the exact total parameter count of bert-base-uncased (encoder with pooler)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "110,000,000"
+        },
+        {
+          "id": "b",
+          "text": "109,514,298"
+        },
+        {
+          "id": "c",
+          "text": "23,837,184"
+        },
+        {
+          "id": "d",
+          "text": "109,482,240"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The count from the config matches the checkpoint to the last parameter: 109,482,240. The 109,514,298 figure belongs to the masked-language-model version, which has no pooler but adds the prediction head."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What share of BERT-base's parameters is the word-embedding table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2%"
+        },
+        {
+          "id": "b",
+          "text": "About 21%"
+        },
+        {
+          "id": "c",
+          "text": "About 8%"
+        },
+        {
+          "id": "d",
+          "text": "About 52%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "30,522 x 768 = 23,440,896 of 109,482,240, which is 21.4%. The feed-forward layers hold 51.8% and attention 25.9%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does pooler_output contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mean of all token vectors in the last layer"
+        },
+        {
+          "id": "b",
+          "text": "The vector of the final [SEP] token in the input"
+        },
+        {
+          "id": "c",
+          "text": "The sum of every token vector in the last layer"
+        },
+        {
+          "id": "d",
+          "text": "tanh of a dense layer applied to the [CLS] vector"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lab reproduced it exactly as tanh(dense(h_cls)), a function of position 0 only. Its 590,592 parameters were trained by the next-sentence task."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You attach a 9-tag NER layer (768 to 9) to pooler_output and the loss shape fails. What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use last_hidden_state, which has one vector per token"
+        },
+        {
+          "id": "b",
+          "text": "Raise the number of tags to equal the sequence length"
+        },
+        {
+          "id": "c",
+          "text": "Pad every input to the full 512 tokens before the layer"
+        },
+        {
+          "id": "d",
+          "text": "Feed token_type_ids to the layer in place of the pooled vector"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "NER needs one prediction per token, so the layer must see (batch, length, 768). pooler_output is (batch, 768) and has no token dimension."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the pair 'the weather is nice' and 'i agree with you', which token_type_ids does BERT's tokenizer produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All zeros, because the model ignores segments"
+        },
+        {
+          "id": "b",
+          "text": "1 for [CLS] and 0 for everything else"
+        },
+        {
+          "id": "c",
+          "text": "0 for the first sentence with its [SEP], 1 for the second sentence and last [SEP]"
+        },
+        {
+          "id": "d",
+          "text": "0 for ordinary words and 1 for special tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lab printed [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1] for the 11 tokens, with the first [SEP] still in segment 0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A team joins two strings as A + ' [SEP] ' + B before tokenizing. What happens to the segment ids?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They become 0 for A and 1 for B automatically"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer raises an error about the stray [SEP]"
+        },
+        {
+          "id": "c",
+          "text": "They become 1 for every token in the sequence"
+        },
+        {
+          "id": "d",
+          "text": "All 0, because only a paired tokenizer call assigns segment 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lab showed the joined string gave the same 0.9999 'continuation' probability as all-zero ids, since the second sentence was labelled segment 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lab, what did the next-sentence head give for the unrelated pair 'The weather is nice today.' and 'Quarterly revenue grew by four percent.' with correct pair encoding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.0 for 'B follows A'"
+        },
+        {
+          "id": "b",
+          "text": "About 0.0 for 'B follows A'"
+        },
+        {
+          "id": "c",
+          "text": "Exactly 0.5"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Correct encoding gave 0.0000. With all-zero segment ids the same pair scored 0.9998, so the head could no longer separate it from a true continuation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the lesson call the all-zero-segment-ids mistake 'quiet'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It prints a warning that is easy to overlook in logs"
+        },
+        {
+          "id": "b",
+          "text": "It only occurs when the model runs on a GPU device"
+        },
+        {
+          "id": "c",
+          "text": "Nothing raises an error: the model returns confident but uninformative outputs"
+        },
+        {
+          "id": "d",
+          "text": "It always crashes after a few batches of inputs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The head returned at least 0.999 for every pair without any exception. Only a test with a known pair would show it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens when you feed bert-base-uncased 513 token ids?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A shape error, because the position table has only 512 rows"
+        },
+        {
+          "id": "b",
+          "text": "The model silently drops the last token"
+        },
+        {
+          "id": "c",
+          "text": "It extrapolates the position embedding to row 513"
+        },
+        {
+          "id": "d",
+          "text": "It splits the input into two windows by itself"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lab got a RuntimeError about the expanded size 513 versus 512. BERT's positions are a learned lookup, not a formula that can extrapolate."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A 600-word ticket is tokenized without arguments. How many pieces does the lab's 600-word test string give, and what should you set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "512, and no setting is needed at all"
+        },
+        {
+          "id": "b",
+          "text": "600, and set padding=True on the tokenizer"
+        },
+        {
+          "id": "c",
+          "text": "602, and set truncation=True with max_length=512"
+        },
+        {
+          "id": "d",
+          "text": "1,200, and set add_special_tokens=False"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tokenizer printed a warning and returned 602 pieces (600 words plus [CLS] and [SEP]). With truncation=True, max_length=512 it returned 512."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many attention scores does one 512-token sequence produce across all 12 layers and 12 heads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 37.7 million"
+        },
+        {
+          "id": "b",
+          "text": "About 3.1 million"
+        },
+        {
+          "id": "c",
+          "text": "About 2.4 million"
+        },
+        {
+          "id": "d",
+          "text": "About 512 million"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "12 layers x 12 heads x 512 x 512 = 37,748,736. At length 128 it is 2,359,296, so quadrupling the length multiplies the scores by 16."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "According to the BERT paper, for what share of pretraining steps was the sequence length 128?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10%"
+        },
+        {
+          "id": "b",
+          "text": "90%"
+        },
+        {
+          "id": "c",
+          "text": "50%"
+        },
+        {
+          "id": "d",
+          "text": "100%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper trained 90% of the steps at length 128 and only the last 10% at 512 to learn the positional embeddings, because attention cost grows with the square of the length."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the 'uncased' in bert-base-uncased do to the text 'Café Résumé NAÏVE'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keeps it unchanged, with capitals and accents"
+        },
+        {
+          "id": "b",
+          "text": "Splits it into single characters before tokenizing"
+        },
+        {
+          "id": "c",
+          "text": "Removes the capitalised words from the text"
+        },
+        {
+          "id": "d",
+          "text": "Lower-cases and strips accents: cafe, resume, naive"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lab printed ['cafe', 'resume', 'naive']. If your task depends on case or accents use a cased checkpoint."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Expanding the vocabulary to 120,000 while keeping everything else, what is the new total parameter count according to the lesson's program?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 178 million"
+        },
+        {
+          "id": "b",
+          "text": "About 92 million"
+        },
+        {
+          "id": "c",
+          "text": "About 109 million"
+        },
+        {
+          "id": "d",
+          "text": "About 233 million"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The word table becomes 120,000 x 768 = 92,160,000 and the total 178,201,344, a table larger than the whole 12-layer encoder (85,054,464)."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: BERT's pooler_output is the average of the last layer's token vectors.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. It is tanh(dense(h_cls)) applied to the [CLS] vector only, which is why it depends on how [CLS] was trained and is not a good general sentence embedding without further training."
+    }
+  ]
+}
