@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Transformers 08: Multi-head attention",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/02-transformer-architecture/08-multi-head-attention/README.md",
+  "description": "Why attention is split into heads, what heads cost in parameters and arithmetic, the head ablation in the Transformer paper, multi-query and grouped-query sharing with the key-value cache sizes of Llama 3 8B, and the split and merge layout bug.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What head width did the original Transformer base model use, and with how many heads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64, with 8 heads, from d_model = 512"
+        },
+        {
+          "id": "b",
+          "text": "128, with 4 heads, from d_model = 512"
+        },
+        {
+          "id": "c",
+          "text": "512, with 1 head, so that no width is lost"
+        },
+        {
+          "id": "d",
+          "text": "32, with 16 heads, from d_model = 512"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper sets h = 8 and d_k = d_v = d_model / h = 64 for the base model. The other settings appear in its Table 3 ablation, not as the base model."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many numbers do W_Q, W_K, W_V and W_O hold together for d_model = 12, and how does that change with the head count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "576 with 1 head but 6,912 with 12 heads, one full set per head"
+        },
+        {
+          "id": "b",
+          "text": "144 in total, since each matrix is shared by all heads"
+        },
+        {
+          "id": "c",
+          "text": "576 = 4 x 12 x 12, whatever the head count from 1 to 12"
+        },
+        {
+          "id": "d",
+          "text": "288 with 2 heads and 576 with 12 heads, growing with the head count"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Part 2 of the program printed 576 for every head count, because h matrices of d x (d / h) together are one d x d matrix. The projections do not multiply with the head count."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many multiplications did the score computation need for n = 6 tokens and d_model = 12, and what did it depend on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "72, since each head needs only 6 x 12"
+        },
+        {
+          "id": "b",
+          "text": "432 with 1 head, but 5,184 with 12 heads"
+        },
+        {
+          "id": "c",
+          "text": "36, the number of scores, one multiplication each"
+        },
+        {
+          "id": "d",
+          "text": "432 = n squared x d_model, whatever the head count"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each head does n squared x d_head multiplications and there are h heads, so the total is n squared x d_model = 36 x 12 = 432 for every head count."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the constructed example, one head reads tokens 0 and 2 with equal weight. What does the result show when the two tokens' values are exchanged?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The output swaps to [0.0, 1.0], so exchanging the two tokens is detected by the layer"
+        },
+        {
+          "id": "b",
+          "text": "The output is the same [0.5, 0.5], so a later layer cannot tell which token said what"
+        },
+        {
+          "id": "c",
+          "text": "The output becomes [1.0, 1.0], since the two values are simply added together"
+        },
+        {
+          "id": "d",
+          "text": "The output is undefined, because two keys with equal scores break the softmax"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The blend 0.5 x [1,0] + 0.5 x [0,1] equals 0.5 x [0,1] + 0.5 x [1,0]. With two heads the concatenation changes from [0.999, 0, 0, 0.999] to [0, 0.999, 0.999, 0]."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the constructed example prove about trained models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing about what trained heads learn; it shows what the structure allows, since the scores were set by hand"
+        },
+        {
+          "id": "b",
+          "text": "That every trained head reads exactly one token, as the hand-set scores of the example do"
+        },
+        {
+          "id": "c",
+          "text": "That trained models need exactly two heads whenever a query has two sources to read"
+        },
+        {
+          "id": "d",
+          "text": "That the heads in the Transformer paper's figures had their scores set by hand"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The scores were chosen to show the contrast. Whether trained heads divide the work this way is an empirical question, and the paper says only that some heads are 'apparently' involved in anaphora resolution."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Table 3 rows A of the Transformer paper, which head counts scored 24.9, 25.8 and 25.4 BLEU?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 head scored 25.8, 8 heads 24.9 and 32 heads 25.4"
+        },
+        {
+          "id": "b",
+          "text": "1 head scored 25.4, 8 heads 25.8 and 32 heads 24.9"
+        },
+        {
+          "id": "c",
+          "text": "1 head scored 24.9, 8 (and 16) heads 25.8, and 32 heads 25.4"
+        },
+        {
+          "id": "d",
+          "text": "All head counts scored 25.8 because computation was held constant"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Computation was held constant while d_k = d_v shrank as h grew. The paper summarises it as: single-head attention is 0.9 BLEU worse than the best setting, and quality also drops off with too many heads."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the right conclusion from the head ablation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More heads always help, with the best count equal to the model width of the network"
+        },
+        {
+          "id": "b",
+          "text": "On that development set a middle count worked best; it does not make 8 a law"
+        },
+        {
+          "id": "c",
+          "text": "One head is enough, because the BLEU difference between settings is small"
+        },
+        {
+          "id": "d",
+          "text": "The number of heads has no effect on translation quality, only on the cost"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The ablation covers one translation model on newstest2013. The paper itself reports that both a single head and too many heads were worse."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did Michel, Levy and Neubig find about the heads of trained models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All heads are essential, since removing any single one halves the accuracy of the model"
+        },
+        {
+          "id": "b",
+          "text": "Only the first head of each layer carries information, the rest can always be dropped"
+        },
+        {
+          "id": "c",
+          "text": "Heads can be removed only by retraining the model from scratch without them"
+        },
+        {
+          "id": "d",
+          "text": "A large percentage can be removed at test time without significantly impacting performance"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Their abstract says a large percentage of heads can be removed at test time without significantly impacting performance, and that some layers can be reduced to a single head."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In multi-query attention (MQA), what is shared?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One key head and one value head are shared by all the query heads"
+        },
+        {
+          "id": "b",
+          "text": "One query head is shared by all the keys of the layer, which is the same as one key"
+        },
+        {
+          "id": "c",
+          "text": "The output projection is shared by all the layers of the network"
+        },
+        {
+          "id": "d",
+          "text": "Every head shares the same softmax weights, with different values"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "MQA keeps many query heads but a single key head and value head, which shrinks the key-value cache. GQA is the intermediate case with more than one key/value head."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the Llama 3 paper say about its attention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses multi-query attention with a single key-value head"
+        },
+        {
+          "id": "b",
+          "text": "It uses full multi-head attention with 32 key-value heads"
+        },
+        {
+          "id": "c",
+          "text": "It uses grouped-query attention with 8 key-value heads"
+        },
+        {
+          "id": "d",
+          "text": "It does not use grouped-query attention at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper says it uses GQA with 8 key-value heads to improve inference speed and reduce the size of key-value caches during decoding."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For the Llama 3 8B shape (32 query heads of width 128, 32 layers), how many bytes of key-value cache does one token need with 8 key/value heads, in 16-bit numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "524,288"
+        },
+        {
+          "id": "b",
+          "text": "16,384"
+        },
+        {
+          "id": "c",
+          "text": "65,536"
+        },
+        {
+          "id": "d",
+          "text": "131,072"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 (keys and values) x 32 layers x 8 heads x 128 x 2 bytes = 131,072. 524,288 is the 32-head multi-head figure, 65,536 the 4-head one and 16,384 the single-head one."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How much attention parameter count does moving from 32 to 8 key/value heads remove per block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12,582,912 of 67,108,864, which is 18.75%"
+        },
+        {
+          "id": "b",
+          "text": "25,165,824 of 67,108,864, which is 37.5%"
+        },
+        {
+          "id": "c",
+          "text": "50,331,648 of 67,108,864, which is 75%"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, since the query heads are unchanged"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "W_K and W_V each shrink from 4096 x 4096 to 4096 x 1024, a saving of 12,582,912 each, so 25,165,824 together. Per block that goes from 67,108,864 to 41,943,040."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the lesson say a 4x smaller cache is not a 4x faster decode?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decoding time also depends on weights read per step, batch size and hardware, which the cache size does not capture"
+        },
+        {
+          "id": "b",
+          "text": "Because the cache is stored in a different number format from the weights, which halves it"
+        },
+        {
+          "id": "c",
+          "text": "Because grouped-query attention changes the number of query heads in the model"
+        },
+        {
+          "id": "d",
+          "text": "Because a smaller cache always makes the model less accurate, by the same factor"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The cache is exact arithmetic. Speed has other terms. The MQA and GQA papers measure speed in their own setups, and the lesson's table claims sizes only."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab step 2 re-cuts a (head, token, channel) buffer into rows without permuting. What happens to the first merged row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises a shape error at once, since the buffer no longer fits the rows of the input"
+        },
+        {
+          "id": "b",
+          "text": "It holds the correct token 0, with channels t0c0, t0c1, t0c2 and t0c3 in order"
+        },
+        {
+          "id": "c",
+          "text": "It holds channels of two different tokens, t0c0, t0c1, t1c0 and t1c1, with the right shape and no error"
+        },
+        {
+          "id": "d",
+          "text": "It holds only zeros, because the buffer is cleared before the merge begins"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The wrong merge printed [t0c0, t0c1, t1c0, t1c1] for row 0. A shape check passes. A round-trip test (split a labelled input, merge, compare) fails."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is a round-trip test a better check than a shape check for the merge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A shape check cannot be run on integer inputs, whereas a round-trip test can"
+        },
+        {
+          "id": "b",
+          "text": "The wrong merge has the right shape, so only comparing with the original input exposes it"
+        },
+        {
+          "id": "c",
+          "text": "The round-trip test measures speed, which a shape check does not"
+        },
+        {
+          "id": "d",
+          "text": "Shape checks fail on every correct merge, so they cannot be trusted at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The correct merge restored the input exactly (True); the wrong one did not. Both have 3 rows of 4 entries."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Change one thing: both heads of the two-head example use the scores [8, 0, 8, 0]. What is the concatenated output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[0.999, 0.0, 0.0, 0.999] as before, since two heads always split the work"
+        },
+        {
+          "id": "b",
+          "text": "[1.0, 1.0, 1.0, 1.0], since each head reads both tokens fully"
+        },
+        {
+          "id": "c",
+          "text": "[0.0, 0.0, 0.0, 0.0], since equal scores cancel in the softmax"
+        },
+        {
+          "id": "d",
+          "text": "[0.5, 0.5, 0.5, 0.5], the one-head answer written twice"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each head blends tokens 0 and 2 equally. A second head helps only when its softmax looks somewhere different."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A model has d_model = 768 and is configured with 10 heads. What is the problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "768 / 10 = 76.8 is not a whole number, so the columns cannot split into equal heads"
+        },
+        {
+          "id": "b",
+          "text": "10 heads are always too many for a model of that size, so any smaller count works"
+        },
+        {
+          "id": "c",
+          "text": "Head counts must be powers of two for the softmax to work at all"
+        },
+        {
+          "id": "d",
+          "text": "768 is not a power of two, so no head count at all can be used with it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The head width must be an integer, so the head count must divide the model width. 12 heads give 64, 8 heads give 96."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which statement about 'GPT-4 uses multi-head attention' would be safe to put in a lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is safe, since all large models use multi-head attention"
+        },
+        {
+          "id": "b",
+          "text": "It is safe, since the GPT-4 report gives the head count"
+        },
+        {
+          "id": "c",
+          "text": "None: GPT-4's architecture is not published in enough detail to state it"
+        },
+        {
+          "id": "d",
+          "text": "It is safe if the model is described as decoder-only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson names only models whose papers state the attention type, such as Llama 3 (GQA with 8 key-value heads). An unpublished design is not described as fact."
+    }
+  ]
+}
