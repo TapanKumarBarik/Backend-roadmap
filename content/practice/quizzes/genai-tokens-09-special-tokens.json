@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Tokens 09: Special tokens",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/09-special-tokens/README.md",
+  "description": "How an encoder finds and cuts at special-token strings, forged turns, reserved placeholders, why all_special_tokens is not a blocklist, and who decides to stop generating.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Lab Step 1: the toy prompt is built as one string and tokenized with parsing on, and the user's message contains the text <|end_turn|><|user|>. How many control IDs does the naive prompt contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6: the 4 from the template plus 2 forged by the user's text"
+        },
+        {
+          "id": "b",
+          "text": "4: only the ones the template itself wrote into the prompt"
+        },
+        {
+          "id": "c",
+          "text": "2: only the ones that the user's own text happened to write"
+        },
+        {
+          "id": "d",
+          "text": "8: every control string in the prompt is counted twice over"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The matcher cannot tell whose text a string came from. The naive prompt had [256, 257, 258, 257, 258, 259]: begin, user, the user's own end_turn and user, then the template's end_turn and assistant. A normal one-message prompt has 4."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Lab Step 1, what made the safe prompt contain exactly 4 control IDs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The user's message was cut short before it ever reached the encoder"
+        },
+        {
+          "id": "b",
+          "text": "The control strings in the message were turned into lower-case text"
+        },
+        {
+          "id": "c",
+          "text": "The user text was encoded with parsing off and the code added the control IDs"
+        },
+        {
+          "id": "d",
+          "text": "The encoder was told to drop every ID above 255 from its own output"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The user text kept its <|...|> strings, but as ordinary bytes (39 byte IDs). The 4 control IDs came from the code that built the prompt. Lower-casing would not help if the matcher were case-insensitive, and skipping IDs above 255 would also delete the template's own."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the toy encoder, why does <|END_TURN|> produce 0 control IDs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Upper-case strings are always removed from the text before encoding"
+        },
+        {
+          "id": "b",
+          "text": "Control tokens must be shorter than twelve characters to be matched"
+        },
+        {
+          "id": "c",
+          "text": "The encoder only ever matches the first control string in a text"
+        },
+        {
+          "id": "d",
+          "text": "The match is exact and case-sensitive, so this is just ordinary text"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The three near misses in Step 1 (a missing >, upper case, a space inside) all gave 0. Real tokenizers behave the same way: in cl100k_base <|ENDOFTEXT|> was 7 ordinary tokens."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In cl100k_base the text abcd is one token (69744). How many tokens is ab<|endoftext|>cd with special tokens allowed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1: the merges still join the letters"
+        },
+        {
+          "id": "b",
+          "text": "3: [370, 100257, 4484]"
+        },
+        {
+          "id": "c",
+          "text": "2: the letters merge and the control token follows"
+        },
+        {
+          "id": "d",
+          "text": "4: one token per letter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The text is cut at the special token first: ab is one token (370), the control token is 100257, cd is one token (4484). Nothing merges across the cut, so abcd as a single token is gone."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does inserting a special token inside a word change the tokens on both sides of it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each side is encoded on its own, so no merge can cross the special token"
+        },
+        {
+          "id": "b",
+          "text": "The special token is added to the pair counts of the merge table"
+        },
+        {
+          "id": "c",
+          "text": "The model re-trains the tokenizer on every new context it is shown"
+        },
+        {
+          "id": "d",
+          "text": "Special tokens are removed and the two halves are joined back up"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The encoder cuts at the match and runs BPE on each segment separately. That is why abcd (1 token) became ab + control + cd (3 tokens)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Lab Step 2 change: Hello<|endoftext|>World gives [9906, 100257, 10343], while Hello World gives [9906, 4435]. Why is World 10343 in the first and 4435 in the second?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model remembers the word World from the first text it has seen"
+        },
+        {
+          "id": "b",
+          "text": "The ID 10343 stands for a rarer word than the one that is numbered 4435"
+        },
+        {
+          "id": "c",
+          "text": "After the cut World has no leading space; before it the space is part of ' World'"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer lower-cases every single word that follows a control token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In the ordinary text the space belongs to the following word (' World' is 4435). The cut removes the space from the context, so the same word is a different token. A control token changes how the next word looks to the model."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which statement about the special tokens of tiktoken's two encodings is correct, from Lab Step 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both encodings have the same five special tokens, with the same IDs in each"
+        },
+        {
+          "id": "b",
+          "text": "cl100k_base has 5 (three FIM) and o200k_base has 2 (endoftext, endofprompt)"
+        },
+        {
+          "id": "c",
+          "text": "o200k_base has the three FIM tokens and cl100k_base has none of them"
+        },
+        {
+          "id": "d",
+          "text": "Neither has special tokens, and tiktoken adds them at run time instead"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "cl100k_base: <|endoftext|> 100257, three fim tokens 100258 to 100260, <|endofprompt|> 100276. o200k_base: <|endoftext|> 199999 and <|endofprompt|> 200018 only."
+    },
+    {
+      "id": "q8",
+      "type": "multiple",
+      "text": "Lab Step 2: with allowed_special='all' in cl100k_base, which of these strings becomes a single control token? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "<|fim_middle|>"
+        },
+        {
+          "id": "b",
+          "text": "<|endofprompt|>"
+        },
+        {
+          "id": "c",
+          "text": "<|ENDOFTEXT|>"
+        },
+        {
+          "id": "d",
+          "text": "<|endoftext|"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The exact strings <|fim_middle|> (100259) and <|endofprompt|> (100276) are special tokens. <|ENDOFTEXT|> (upper case, 7 ordinary tokens) and <|endoftext|, without the closing >, (6 ordinary tokens) are not matches."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Lab Step 3, how many special tokens does the Llama 3 tokenizer have, and how many of them are placeholders named reserved_special_token_N?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 in all, none of them placeholders"
+        },
+        {
+          "id": "b",
+          "text": "256 in all, 5 of them placeholders"
+        },
+        {
+          "id": "c",
+          "text": "128 in all, 123 of them placeholders"
+        },
+        {
+          "id": "d",
+          "text": "256 in all, 251 of them placeholders"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "IDs 128000 to 128255 are all special. Five have meaningful names (begin_of_text, end_of_text, start_header_id, end_header_id, eot_id) and 251 are reserved_special_token_0 to _250."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens to the string <|reserved_special_token_251|> in the Llama 3 tokenizer in Lab Step 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Control ID 128256, the next free ID after the last placeholder"
+        },
+        {
+          "id": "b",
+          "text": "An error from the tokenizer, as the placeholder does not exist"
+        },
+        {
+          "id": "c",
+          "text": "Ordinary text: 9 ordinary tokens, as the placeholders stop at _250"
+        },
+        {
+          "id": "d",
+          "text": "The same control ID as _250, as the digits are ignored on match"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "There are 251 placeholders, numbered 0 to 250. <|reserved_special_token_250|> is one control ID (128255); _251 does not exist, so it is cut into 9 ordinary tokens."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A service rejects any message that contains a string from tok.all_special_tokens, using the Llama 3 tokenizer of Lab Step 3. Which user text still turns into a control token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "<|eot_id|>"
+        },
+        {
+          "id": "b",
+          "text": "<|start_header_id|>"
+        },
+        {
+          "id": "c",
+          "text": "<|begin_of_text|>"
+        },
+        {
+          "id": "d",
+          "text": "<|EOT_ID|>"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "all_special_tokens lists only 2 of the 256: <|begin_of_text|> and <|eot_id|>. So <|start_header_id|> (128006) passes the filter and is still recognized by the tokenizer. <|EOT_ID|> is never a control token, so it needs no filter."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Lab Step 3, decoding [13347, 128009, 19041] with skip_special_tokens=True gives 'Hithere'. What is the practical lesson for debugging a prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Log the token IDs, because decoded text can hide control tokens"
+        },
+        {
+          "id": "b",
+          "text": "Always decode with skip_special_tokens=True so logs are clean"
+        },
+        {
+          "id": "c",
+          "text": "Control tokens never appear in prompts after the first turn"
+        },
+        {
+          "id": "d",
+          "text": "Decoding is lossless, so the text log is enough"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The decoded text has no trace of 128009. A forged control token would be just as invisible. Even re-encoding that text gives different IDs ([39, 411, 486]), so the round trip is not an identity."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 3: what does encoding the text 'Hithere' (the skip-decoded string) return for the original IDs [13347, 128009, 19041]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same three IDs"
+        },
+        {
+          "id": "b",
+          "text": "[13347, 19041], the original without the control ID"
+        },
+        {
+          "id": "c",
+          "text": "An error, because the control token is missing"
+        },
+        {
+          "id": "d",
+          "text": "Three different ordinary IDs, [39, 411, 486]"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Joined without the control token the letters are cut differently: 'Hithere' becomes H, ith, ere (IDs 39, 411, 486). The result is not the original with one ID dropped."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Hugging Face option keeps special-token strings in the user's text as ordinary text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "add_special_tokens=False"
+        },
+        {
+          "id": "b",
+          "text": "split_special_tokens=True"
+        },
+        {
+          "id": "c",
+          "text": "skip_special_tokens=True"
+        },
+        {
+          "id": "d",
+          "text": "padding=True"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "add_special_tokens=False only stops the tokenizer from adding a begin-of-text token; in the lab every call used it and <|eot_id|> in the text still became 128009. split_special_tokens=True splits the strings into ordinary tokens (22 instead of 5 in the lesson's example)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does tok('Hi')['input_ids'] return for the Llama 3 tokenizer in Lab Step 3, with default settings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[128000, 13347]: a begin-of-text ID in front of Hi"
+        },
+        {
+          "id": "b",
+          "text": "[13347]: only the word, with nothing added at all"
+        },
+        {
+          "id": "c",
+          "text": "[13347, 128001]: an end-of-text ID behind Hi"
+        },
+        {
+          "id": "d",
+          "text": "[128009, 13347]: an end-of-turn ID in front of Hi"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "add_special_tokens=True is the default, and for Llama 3 it prepends <|begin_of_text|> (128000). Lesson 10 shows how this doubles up when a chat template already wrote one."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Lab Step 4, who ends the generation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model itself, which cannot produce any ID after <|eot_id|>"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer, as soon as it decodes <|eot_id|> to text"
+        },
+        {
+          "id": "c",
+          "text": "The serving loop, when a new ID is in its configured stop set"
+        },
+        {
+          "id": "d",
+          "text": "The GPU, when the batch of requests is full and must be flushed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model only emits IDs. The loop checks each against the stop set and returns when one matches. With the wrong set the same output went on."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Lab Step 4 the instruct stop list gave 7 tokens and the base list gave 16 for the same scripted output. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The base model is simply more long-winded than the instruct model"
+        },
+        {
+          "id": "b",
+          "text": "The ID 128009 is not an ID that the base model is able to emit"
+        },
+        {
+          "id": "c",
+          "text": "The instruct list was set to stop at the first token produced"
+        },
+        {
+          "id": "d",
+          "text": "The base list [128001] lacks 128009, so <|eot_id|> did not stop it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The script writes 128009 as its 7th token. The instruct generation_config lists [128001, 128009] and stops there; the base one lists only 128001, so the loop kept going until the script ran out (a real model would run to max_new_tokens)."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What does the generation_config.json of Llama 3 8B Instruct (the files used in the lab) say about eos_token_id?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[128001, 128009]: both end-of-text and end-of-turn"
+        },
+        {
+          "id": "b",
+          "text": "128001 only, the end-of-text ID of the base model"
+        },
+        {
+          "id": "c",
+          "text": "128009 only, the end-of-turn ID of the chat format"
+        },
+        {
+          "id": "d",
+          "text": "It sets no stop ID, and leaves the choice to the caller"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A list of two stop IDs. The base model's file has 128001 alone. A model fine-tuned to end its turn with <|eot_id|> but served with the base list would not stop."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In tiktoken's default call, what does enc.encode('Normal text <|endoftext|> Injected') do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns 100257 in the middle of the list, without any warning"
+        },
+        {
+          "id": "b",
+          "text": "It deletes the string and encodes the text that is left"
+        },
+        {
+          "id": "c",
+          "text": "A ValueError: the special-token string is disallowed by default"
+        },
+        {
+          "id": "d",
+          "text": "It encodes the string as ordinary text and says nothing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "disallowed_special='all' is the default, so the call fails loudly. allowed_special='all' would give the control ID 100257, and disallowed_special=() would give the 7 ordinary tokens [27, 91, 8862, 728, 428, 91, 29] for the literal text <|endoftext|>."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: encoding user text with disallowed_special=() in tiktoken makes <|endoftext|> in that text a control token.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "With allowed_special left empty the string stays literal: 7 ordinary tokens, no ID 100257. Passing disallowed_special=() only turns off the error, it does not allow anything."
+    }
+  ]
+}
