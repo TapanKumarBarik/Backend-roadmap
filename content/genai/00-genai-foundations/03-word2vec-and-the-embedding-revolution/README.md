@@ -4,349 +4,337 @@
 
 > [!TIP]
 > **The Golden Rule of Vector Embeddings:**
-> **Distance in embedding space equals semantic dissimilarity.** One-hot representations treat every word as completely orthogonal and equidistant ($\text{cosine\_similarity} = 0$). Word2Vec and dense embeddings map vocabulary into a continuous geometric manifold where spatial proximity, direction, and arithmetic vector translations encode human conceptual relationships ($\vec{v}_{\text{King}} - \vec{v}_{\text{Man}} + \vec{v}_{\text{Woman}} \approx \vec{v}_{\text{Queen}}$).
+> **Words used in similar contexts get similar vectors, and "similar" is measured by the angle between vectors, not by their length.** One-hot vectors make every pair of different words equally far apart, so a model reading them knows nothing about meaning. Word2Vec learns a short dense vector per word from nothing but which words occur near which, and the result is a space where neighbours tend to be related words. It is a strong statistical regularity, not a dictionary of meaning: the relations it shows depend on the training text, the size of the data and the way you query it.
 
 ---
 
-## 1. Visual Mental Models: From Sparse Orthogonality to Continuous Manifolds
+## 1. Visual Mental Models: From Sparse Orthogonality to Dense Vectors
 
-Before 2013, natural language processing represented words as discrete **one-hot vectors**. In a vocabulary of $100,000$ words, every word was a sparse vector containing $99,999$ zeros and a single $1$:
+Before learned embeddings, a common way to feed words to a model was a **one-hot vector**: one position per vocabulary word, a 1 at the word's own position and 0 everywhere else. With a vocabulary of $|\mathcal{V}|$ words each vector has $|\mathcal{V}|$ entries and exactly one 1. Any two different words have dot product zero:
 
-$$\mathbf{v}_{\text{cat}} = [1, 0, 0, \dots, 0], \quad \mathbf{v}_{\text{dog}} = [0, 1, 0, \dots, 0], \quad \mathbf{v}_{\text{airplane}} = [0, 0, 1, \dots, 0]$$
+$$\mathbf{v}_{\text{cat}} \cdot \mathbf{v}_{\text{dog}} = 0, \qquad \mathbf{v}_{\text{cat}} \cdot \mathbf{v}_{\text{car}} = 0$$
 
-Because one-hot vectors are completely orthogonal, their dot product is always zero:
-$$\mathbf{v}_{\text{cat}} \cdot \mathbf{v}_{\text{dog}} = 0$$
+So a model that reads one-hot vectors cannot tell, from the vectors alone, that "cat" and "dog" are more alike than "cat" and "car". Section 5 prints this: the one-hot cosine between *any* two different words is 0.0.
 
-An algorithm reading one-hot vectors has no mathematical way to know that a "cat" and a "dog" are both four-legged household pets, while an "airplane" is a mechanical vehicle.
-
-**Step 1: Sparse One-Hot Encoding (100k Dimensions)**
+**Step 1: One-hot encoding (one dimension per word)**
 
 ```mermaid
 flowchart TD
-    OH["cat: [1,0,0,...] | dog: [0,1,0,...] | car: [0,0,1,...]"] --> OH_Dot["Dot Product = 0<br/>Equidistant & orthogonal — zero semantic link"]
+    OH["cat = 1,0,0,0 ... | dog = 0,1,0,0 ... | car = 0,0,1,0 ..."] --> OH_Dot["Every pair of different words has dot product 0: equally far apart"]
 ```
 
-**Step 2: Dense Continuous Embeddings (300 Dimensions)**
+**Step 2: Dense learned vectors (a few hundred dimensions)**
 
 ```mermaid
 flowchart TD
-    DV["cat: [0.82,-0.41,...] | dog: [0.79,-0.45,...] | car: [-0.12,0.88,...]"] --> D_Dot["Cosine(cat, dog) = 0.94 (Close)<br/>Cosine(cat, car) = 0.11 (Distant)"]
+    DV["cat, dog and car each get a short vector of real numbers, learned from text"] --> D_Dot["cosine(cat, dog) can differ from cosine(cat, car): Section 5 measures it"]
 ```
 
 ### The Distributional Hypothesis
-Word2Vec rests on linguist J.R. Firth's 1957 insight:
+
+Word2Vec rests on an old idea in linguistics: words that occur in similar contexts have similar meanings. [Levy and Goldberg](https://papers.nips.cc/paper_files/paper/2014/file/b78666971ceae55a8e87efb7cbfd9ad4-Paper.pdf) trace it to Zellig Harris ("Distributional structure", *Word*, 1954), and it is often summed up in J. R. Firth's line:
+
 > *"You shall know a word by the company it keeps."*
 
-Words that appear in similar linguistic contexts (e.g., surrounding words like *"vet"*, *"leash"*, *"fur"*, *"barks"*) have similar semantic meanings and should therefore have similar geometric coordinates.
+(Firth, *Studies in Linguistic Analysis*, 1957; the quote and citation are as given on [Firth's Wikipedia page](https://en.wikipedia.org/wiki/John_Rupert_Firth): I did not open the 1957 book.) Words that appear among *"vet"*, *"leash"* and *"fur"* are likely to be animals; a model that learns from those co-occurrences can place them near each other without ever being told what an animal is.
 
 ---
 
-## 2. Word2Vec Architectures: CBOW vs. Skip-Gram
+## 2. Word2Vec's Two Architectures: CBOW and Skip-Gram
 
-In 2013, Tomas Mikolov et al. at Google published Word2Vec, introducing two complementary neural architectures for learning dense word representations efficiently:
+Mikolov, Chen, Corrado and Dean described both in "[Efficient Estimation of Word Representations in Vector Space](https://arxiv.org/abs/1301.3781)" (arXiv, January 2013), and a second paper, "[Distributed Representations of Words and Phrases and their Compositionality](https://arxiv.org/abs/1310.4546)" (Mikolov, Sutskever, Chen, Corrado, Dean; October 2013), added subsampling of frequent words and negative sampling.
 
-**Step 1: Continuous Bag of Words (CBOW)**
-
-```mermaid
-flowchart TD
-    C_In["Context: ['the', 'cat', 'on', 'the']"] --> C_Hidden["Projection Layer (Average Vectors)"]
-    C_Hidden --> C_Out["Predict Target: 'sat'"]
-```
-
-**Step 2: Skip-Gram Architecture**
+**Step 1: Continuous bag of words (CBOW)**
 
 ```mermaid
 flowchart TD
-    S_In["Target Word: 'sat'"] --> S_Hidden["Projection Layer"]
-    S_Hidden --> S_Out["Predict Context: ['the', 'cat', 'on', 'the']"]
+    C_In["Context words around the position"] --> C_Hidden["Average the context vectors (word order is ignored)"]
+    C_Hidden --> C_Out["Predict the word in the middle"]
 ```
 
-| Dimension | Continuous Bag-of-Words (CBOW) | Continuous Skip-Gram |
+**Step 2: Skip-gram**
+
+```mermaid
+flowchart TD
+    S_In["The word in the middle"] --> S_Hidden["Look up its vector"]
+    S_Hidden --> S_Out["Predict words within a window around it"]
+```
+
+| Dimension | CBOW | Skip-gram |
 | :--- | :--- | :--- |
-| **Prediction Task** | Predicts the **target word** given surrounding context words: $P(w_t \mid w_{t-c}, \dots, w_{t+c})$ | Predicts the **surrounding context words** given the target word: $P(w_{t+j} \mid w_t)$ |
-| **Training Speed** | Fast; averages context vectors into a single step ($O(\text{context})$) | Slower; creates an independent prediction step for every context word |
-| **Rare Words Handling** | Poor; frequent words dominate the context vector averages | **Superior**; treats each context-target pair independently, preserving nuances of rare words |
-| **Dataset Scale Fit** | Best for very large text corpora with frequent vocabulary | Best for smaller datasets and specialized technical/medical terminology |
+| **Task** | Predict the current word from the context: in the paper, four words before and four after, their vectors averaged, so order does not matter | Predict the context words from the current word, within a window (the paper samples nearby words more often than distant ones) |
+| **Training cost** | Lower: one prediction per position. The paper trained its CBOW model in about one day and its skip-gram model in about three, on the same 783M-word data (Table 5) | Higher: one prediction per context word. The project page calls it "slower, better for infrequent words" |
+| **Accuracy in the paper** (300 dimensions, 783M words, [Table 4](https://arxiv.org/abs/1301.3781)) | Semantic 15.5%, syntactic 53.1% | Semantic 50.0%, syntactic 55.9% |
+(The paper's Table 3, with identical data and 640 dimensions, had CBOW ahead on syntactic questions, 64% against 59%, so "CBOW wins on syntax" is not a general rule.) The word2vec project page adds that "the hyper-parameter choice is crucial for performance".
 
 ---
 
-## 3. Vector Arithmetic & Linear Semantic Composition
+## 3. Vector Arithmetic: What It Shows and What It Does Not
 
-The most startling discovery of continuous embeddings is that linear vector offsets capture abstract relational concepts like gender, capital cities, and grammatical tense:
-
-$$\vec{v}_{\text{King}} - \vec{v}_{\text{Man}} + \vec{v}_{\text{Woman}} \approx \vec{v}_{\text{Queen}}$$
+Mikolov and colleagues found that offsets between word vectors often line up with relations between words. The first paper reports that `vector("King") - vector("Man") + vector("Woman")` results in a vector closest to `Queen` (the result was first shown in [Mikolov, Yih and Zweig, NAACL 2013](https://aclanthology.org/N13-1090/)), and the second shows `vec("Madrid") - vec("Spain") + vec("France")` closer to `vec("Paris")` than to any other word.
 
 ```
-                       2D Manifold Projection
-                       
-           Vector ("Female" translation)
-          ┌──────────────────────────►
-     King ●                           ● Queen
-          │                           │
-          │                           │
-          │ Vector ("Royalty")        │ Vector ("Royalty")
-          │                           │
-          ▼                           ▼
-      Man ●                           ● Woman
-          └──────────────────────────►
-           Vector ("Female" translation)
+          King  ●────────────────►  ?  (the answer is the vector nearest to King - Man + Woman)
+                │
+      - Man     │
+                ▼
+          Man   ●────────────────►  Woman
 ```
 
-The vector $\vec{v}_{\text{King}} - \vec{v}_{\text{Man}}$ isolates the concept of **"Royalty"**. Adding $\vec{v}_{\text{Woman}}$ shifts the coordinates directly to the cluster containing **"Queen"**!
+Three cautions:
 
+1. **The query words are left out of the answer.** word2vec's and gensim's analogy search do not allow the three input words as answers, and [Nissim, van Noord and van der Goot (2020)](https://arxiv.org/abs/1905.09866) show that without that rule the answer is often one of the inputs (`man is to king as woman is to king`).2. **It needs enough data.** The project page says the regularities need "large data set, with sufficient vector dimensionality".3. **It fails on some relations.** Even a good model gets some relation types wrong; the relations in the original test set include verb tenses and plurals as well as capitals.
 ---
 
-## 4. Production War Story: The Unnormalized Dot Product Disaster
+## 4. Worked Example: The Dot Product That Rewarded Length
 
-```
-INCIDENT SUMMARY: INC-4091
-SEVERITY: P1 - Enterprise Legal Discovery Failure
-IMPACT: $1.8M legal compliance fine; critical subpoena discovery missed 95% of relevant evidence.
-ROOT CAUSE: Search engine used raw dot product instead of cosine similarity on unnormalized vectors; massive 500-page contracts dominated all searches.
-```
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup is invented to show a mechanism. It names no company, case, date or money amount, and the vectors are made-up two-dimensional numbers chosen for the arithmetic. 
+**Setup.** A search system scores each document by the dot product of the query vector and the document vector, and returns the top scores. One document is short and exactly on topic; two are long. The vectors:
 
-### Incident Timeline
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant L as Investigator
-    participant S as Search API
-    participant V as Vector DB
-
-    L->>S: Query: "secret offshore payments"
-    S->>V: Query using Raw Dot Product (A · B)
-    Note over V: A · B = ||A|| * ||B|| * cos(θ)<br/>500-page Doc A norm = 48.2<br/>1-page Email B norm = 1.1
-    V-->>S: Top match: Doc A (score = 28.5)
-    Note over V: Email B had cos(θ) = 0.99<br/>but raw dot product was only 1.08
-    S-->>L: Returns 500 irrelevant mega-contracts
-```
-
-### The Post-Mortem
-
-- **The Mathematical Error**:
-  $$\text{Dot Product: } \mathbf{u} \cdot \mathbf{v} = \|\mathbf{u}\| \|\mathbf{v}\| \cos(\theta)$$
-  $$\text{Cosine Similarity: } \cos(\theta) = \frac{\mathbf{u} \cdot \mathbf{v}}{\|\mathbf{u}\| \|\mathbf{v}\|}$$
-  By omitting vector magnitude normalization ($\|\mathbf{u}\| \|\mathbf{v}\|$), long documents with hundreds of embedded concepts artificially overwhelmed shorter, exact-match documents purely due to their high geometric vector length!
-- **The Remediation**:
-  1. Mandated $L_2$-normalization of all vectors at ingestion time: $\hat{\mathbf{v}} = \frac{\mathbf{v}}{\|\mathbf{v}\|_2}$.
-  2. For unit vectors, the dot product equals the cosine similarity ($\hat{\mathbf{u}} \cdot \hat{\mathbf{v}} = \cos(\theta)$), guaranteeing scale-invariant semantic relevance.
-
----
-
-## 5. Multi-Language Production Implementations: Embedding Arithmetic & Search
-
-Study these production-grade implementations of vector normalization, cosine distance, and analogical arithmetic.
-
-### Python (`vector_arithmetic.py`)
-
-````carousel
 ```python
-import numpy as np
-from typing import Dict, List, Tuple
+import math
 
-class VectorSpace:
-    def __init__(self):
-        self.embeddings: Dict[str, np.ndarray] = {}
+query = (1.0, 0.0)                 # what the user asked about, length 1
 
-    def add(self, word: str, vector: List[float]):
-        """Stores L2-normalized vector."""
-        vec = np.array(vector, dtype=np.float32)
-        norm = np.linalg.norm(vec)
-        self.embeddings[word] = vec / (norm if norm > 0 else 1.0)
 
-    def cosine_similarity(self, word1: str, word2: str) -> float:
-        """Computes cosine similarity between two stored words."""
-        v1 = self.embeddings[word1]
-        v2 = self.embeddings[word2]
-        return float(np.dot(v1, v2))
+def polar(length, degrees):
+    a = math.radians(degrees)
+    return (length * math.cos(a), length * math.sin(a))
 
-    def solve_analogy(self, a: str, b: str, c: str, top_k: int = 1) -> List[Tuple[str, float]]:
-        """
-        Solves analogy: a is to b as c is to ?
-        Target vector = b - a + c
-        """
-        target = self.embeddings[b] - self.embeddings[a] + self.embeddings[c]
-        target = target / np.linalg.norm(target)
 
-        candidates = []
-        for word, vec in self.embeddings.items():
-            if word in (a, b, c):
-                continue
-            sim = float(np.dot(target, vec))
-            candidates.append((word, sim))
+docs = {
+    "short, on topic (angle 8 degrees, length 1.0)": polar(1.0, 8),
+    "long, mostly off topic (angle 60 degrees, length 20.0)": polar(20.0, 60),
+    "long, on topic (angle 5 degrees, length 20.0)": polar(20.0, 5),
+}
 
-        candidates.sort(key=lambda x: x[1], reverse=True)
-        return candidates[:top_k]
 
-if __name__ == "__main__":
-    space = VectorSpace()
-    # Simulated 4-dimensional embeddings: [Gender, Royalty, Age, Animal]
-    space.add("man",    [0.9,  0.0, 0.7, 0.0])
-    space.add("woman",  [-0.9, 0.0, 0.7, 0.0])
-    space.add("king",   [0.9,  0.9, 0.8, 0.0])
-    space.add("queen",  [-0.9, 0.9, 0.8, 0.0])
-    space.add("apple",  [0.0,  0.0, 0.0, 0.0])
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
 
-    print("=== VECTOR EMBEDDING ARITHMETIC ===")
-    sim_king_queen = space.cosine_similarity("king", "queen")
-    print(f"Cosine Similarity (king, queen): {sim_king_queen:.4f}")
 
-    analogy = space.solve_analogy("man", "king", "woman")
-    print(f"Analogy: 'man' is to 'king' as 'woman' is to: '{analogy[0][0]}' (Score: {analogy[0][1]:.4f})")
+def norm(a):
+    return math.sqrt(dot(a, a))
+
+
+print(f"{'document':56} {'length':>6} {'dot':>7} {'cosine':>7}")
+for name, d in docs.items():
+    print(f"{name:56} {norm(d):6.1f} {dot(query, d):7.2f} {dot(query, d) / (norm(query) * norm(d)):7.3f}")
+
+print()
+print("ranked by raw dot product :", [n.split(' (')[0] for n, d in sorted(docs.items(), key=lambda kv: -dot(query, kv[1]))])
+print("ranked by cosine          :", [n.split(' (')[0] for n, d in sorted(docs.items(), key=lambda kv: -dot(query, kv[1]) / norm(kv[1]))])
+
+unit = lambda v: tuple(x / norm(v) for x in v)
+print()
+print("after scaling every vector to length 1, dot product equals cosine:",
+      all(abs(dot(unit(query), unit(d)) - dot(query, d) / (norm(query) * norm(d))) < 1e-12 for d in docs.values()))
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript / Node.js (`vector_math.ts`)
-```typescript
-export function normalize(vector: number[]): number[] {
-  const norm = Math.sqrt(vector.reduce((sum, val) => sum + val * val, 0));
-  if (norm === 0) return vector;
-  return vector.map((val) => val / norm);
-}
+```text
+document                                                 length     dot  cosine
+short, on topic (angle 8 degrees, length 1.0)               1.0    0.99   0.990
+long, mostly off topic (angle 60 degrees, length 20.0)     20.0   10.00   0.500
+long, on topic (angle 5 degrees, length 20.0)              20.0   19.92   0.996
 
-export function cosineSimilarity(vecA: number[], vecB: number[]): number {
-  if (vecA.length !== vecB.length) {
-    throw new Error('Vector dimensions must match');
-  }
+ranked by raw dot product : ['long, on topic', 'long, mostly off topic', 'short, on topic']
+ranked by cosine          : ['long, on topic', 'short, on topic', 'long, mostly off topic']
 
-  const normA = normalize(vecA);
-  const normB = normalize(vecB);
-
-  return normA.reduce((sum, val, idx) => sum + val * normB[idx], 0);
-}
-
-// Verification:
-const vCat = [0.85, 0.1, 0.2];
-const vDog = [0.82, 0.15, 0.18];
-const vCar = [-0.1, 0.9, 0.4];
-
-console.log('Similarity (Cat, Dog):', cosineSimilarity(vCat, vDog).toFixed(4));
-console.log('Similarity (Cat, Car):', cosineSimilarity(vCat, vCar).toFixed(4));
+after scaling every vector to length 1, dot product equals cosine: True
 ```
 
-<!-- slide -->
+**Why it happens.** The dot product is $\mathbf{u} \cdot \mathbf{v} = \lVert\mathbf{u}\rVert \, \lVert\mathbf{v}\rVert \cos\theta$, so it rewards length as much as direction. The long document that is mostly off topic (cosine 0.5) scores 10.00 and beats the short document that is on topic (cosine 0.990, dot 0.99) by a factor of ten; the long on-topic document scores highest of all. Ranking by cosine, $\cos\theta = \dfrac{\mathbf{u} \cdot \mathbf{v}}{\lVert\mathbf{u}\rVert \lVert\mathbf{v}\rVert}$, ranks the two on-topic documents first and the off-topic one last. The last line of the output shows the fix at ingestion: scale every vector to length 1 and the dot product *is* the cosine.
 
-### Go (`vector_math.go`)
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-type Vector []float64
-
-func (v Vector) Normalize() Vector {
-	var sumSquares float64
-	for _, val := range v {
-		sumSquares += val * val
-	}
-	norm := math.Sqrt(sumSquares)
-	if norm == 0 {
-		return v
-	}
-	res := make(Vector, len(v))
-	for i, val := range v {
-		res[i] = val / norm
-	}
-	return res
-}
-
-func CosineSimilarity(a, b Vector) float64 {
-	normA := a.Normalize()
-	normB := b.Normalize()
-	var dot float64
-	for i := range normA {
-		dot += normA[i] * normB[i]
-	}
-	return dot
-}
-
-func main() {
-	vCheckout := Vector{0.91, -0.12, 0.44}
-	vPayment := Vector{0.89, -0.10, 0.48}
-	vProfile := Vector{0.12, 0.88, -0.32}
-
-	fmt.Printf("Sim(Checkout, Payment): %.4f\n", CosineSimilarity(vCheckout, vPayment))
-	fmt.Printf("Sim(Checkout, Profile): %.4f\n", CosineSimilarity(vCheckout, vProfile))
-}
-```
-````
+**When it matters in practice.** Whether lengths differ this much depends on how the vectors are made: a document vector built as the *sum* of its word vectors grows with the document, a *mean* does not , and some embedding models return vectors already scaled to length 1, in which case dot product and cosine agree. Check your model's documentation before choosing the metric.
 
 ---
 
-## 6. Practical CLI Workflows: Generating Live Production Embeddings
+## 5. Runnable Python Example: Skip-Gram With Negative Sampling, From Scratch
 
-Modern OpenAI and Gemini embedding APIs generate 1536-dimensional or 768-dimensional dense vectors representing arbitrary sentences.
+The program below is a complete, tiny word2vec in the standard library, so it has a Run button. It trains skip-gram with negative sampling on 240 made-up sentences about animals on a farm and vehicles on a road, and then measures whether words of the same group ended up closer than words of different groups.
 
-### Generating an Embedding via cURL
+For every pair (centre word, real context word) it does three things, the recipe of the second Mikolov paper: draw $k$ noise words from the unigram distribution raised to the 3/4 power, push the centre vector toward the real context vector, and push it away from the noise vectors, using a logistic (sigmoid) score instead of a softmax over the whole vocabulary.
 
-```bash
-curl https://api.openai.com/v1/embeddings \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $OPENAI_API_KEY" \
-  -d '{
-    "input": "Database transaction deadlock occurred on order checkout",
-    "model": "text-embedding-3-small"
-  }' | jq '{
-    model: .model,
-    dimensions: (.data[0].embedding | length),
-    first_three_floats: .data[0].embedding[0:3]
-  }'
+### Python (`tiny_word2vec.py`)
+
+```python
+import math
+import random
+
+ANIMALS = ["cat", "dog", "horse", "cow"]
+VEHICLES = ["car", "bus", "truck", "train"]
+TEMPLATES = [
+    ("the {} slept on the farm", ANIMALS),
+    ("the {} ate the grass near the barn", ANIMALS),
+    ("a {} ran across the field", ANIMALS),
+    ("the {} drove down the road", VEHICLES),
+    ("the {} stopped at the station", VEHICLES),
+    ("a {} was parked near the road", VEHICLES),
+]
+
+rng = random.Random(0)
+sentences = []
+for _ in range(240):
+    template, group = rng.choice(TEMPLATES)
+    sentences.append(template.format(rng.choice(group)).split())
+vocab = sorted({w for s in sentences for w in s})
+index = {w: i for i, w in enumerate(vocab)}
+freq = {w: sum(s.count(w) for s in sentences) for w in vocab}
+noise_weights = [freq[w] ** 0.75 for w in vocab]          # unigram distribution to the power 3/4
+
+DIM, WINDOW, NEG, LR, EPOCHS = 6, 2, 3, 0.05, 5
+U = [[rng.uniform(-0.5, 0.5) / DIM for _ in range(DIM)] for _ in vocab]   # word vectors (the ones we keep)
+V = [[0.0] * DIM for _ in vocab]                                           # context vectors
+
+
+def sigmoid(x):
+    return 1 / (1 + math.exp(-x))
+
+
+def cosine(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    return dot / math.sqrt(sum(x * x for x in a) * sum(y * y for y in b))
+
+
+def report(title):
+    within_a = [cosine(U[index[a]], U[index[b]]) for i, a in enumerate(ANIMALS) for b in ANIMALS[i + 1:]]
+    within_v = [cosine(U[index[a]], U[index[b]]) for i, a in enumerate(VEHICLES) for b in VEHICLES[i + 1:]]
+    across = [cosine(U[index[a]], U[index[v]]) for a in ANIMALS for v in VEHICLES]
+    mean = lambda xs: sum(xs) / len(xs)
+    print(f"{title:15} animal-animal {mean(within_a):+.2f}   vehicle-vehicle {mean(within_v):+.2f}   animal-vehicle {mean(across):+.2f}")
+
+
+report("before training")
+for _ in range(EPOCHS):
+    for s in sentences:
+        for i, word in enumerate(s):
+            c = index[word]
+            for j in range(max(0, i - WINDOW), min(len(s), i + WINDOW + 1)):
+                if j == i:
+                    continue
+                targets = [(index[s[j]], 1)] + [(n, 0) for n in rng.choices(range(len(vocab)), weights=noise_weights, k=NEG)]
+                grad = [0.0] * DIM
+                for t, label in targets:
+                    g = LR * (label - sigmoid(sum(U[c][d] * V[t][d] for d in range(DIM))))
+                    for d in range(DIM):
+                        grad[d] += g * V[t][d]
+                        V[t][d] += g * U[c][d]
+                for d in range(DIM):
+                    U[c][d] += grad[d]
+report("after training")
+
+print()
+one_hot = lambda w: [1.0 if i == index[w] else 0.0 for i in range(len(vocab))]
+print(f"one-hot cosine(cat, dog) = {cosine(one_hot('cat'), one_hot('dog')):.1f}, cosine(cat, car) = {cosine(one_hot('cat'), one_hot('car')):.1f}: every pair of different words is the same distance apart")
+for w in ("cat", "car"):
+    near = sorted((cosine(U[index[w]], U[index[o]]), o) for o in vocab if o != w)[-3:][::-1]
+    print(f"nearest to {w!r}:", ", ".join(f"{o} {c:.2f}" for c, o in near))
 ```
 
-**Expected Output:**
-```json
-{
-  "model": "text-embedding-3-small",
-  "dimensions": 1536,
-  "first_three_floats": [
-    -0.02184912,
-    0.00841291,
-    -0.03921840
-  ]
-}
+**Output:**
+
+```text
+before training animal-animal -0.02   vehicle-vehicle -0.31   animal-vehicle +0.00
+after training  animal-animal +0.98   vehicle-vehicle +0.98   animal-vehicle +0.11
+
+one-hot cosine(cat, dog) = 0.0, cosine(cat, car) = 0.0: every pair of different words is the same distance apart
+nearest to 'cat': dog 0.99, cow 0.99, horse 0.98
+nearest to 'car': truck 0.99, train 0.98, bus 0.96
 ```
 
-The sentence is mapped into a **1,536-dimensional geometric space**, ready for vector search in PgVector or Qdrant!
+Before training, the six-dimensional vectors are random: the average cosine between two animals is $-0.02$ and between two vehicles $-0.31$. After five passes the animals are at $+0.98$ with each other and the vehicles at $+0.98$, while an animal and a vehicle are at only $+0.11$. The nearest neighbours of `cat` are `dog`, `cow` and `horse`, and those of `car` are `truck`, `train` and `bus`. The program was never told which words are animals: the sentences about animals share contexts (`slept on the farm`, `ran across the field`), and so do the sentences about vehicles. The corpus is a toy, built so the effect is easy to see.
 
 ---
+
+## 6. Practical Workflows: Train and Query Word2Vec With gensim
+
+The standard way to try Word2Vec is the open-source `gensim` library (this lesson used gensim 4.4.0). The program trains skip-gram and CBOW on `text8`, the first 100 million bytes of a cleaned English Wikipedia dump from March 2006 (17,005,207 words by my count; [description](https://mattmahoney.net/dc/textdata.html), [download](https://mattmahoney.net/dc/text8.zip)). It needs `pip install gensim` and has no Run button.
+
+```python
+from gensim.models import Word2Vec
+
+words = open("text8").read().split()
+sentences = [words[i:i + 1000] for i in range(0, len(words), 1000)]    # text8 has no sentence breaks
+for name, sg in [("skipgram", 1), ("cbow", 0)]:
+    model = Word2Vec(sentences, vector_size=100, window=5, min_count=5, sg=sg,
+                     negative=5, epochs=5, workers=1, seed=1)
+    model.save(f"{name}.model")
+    print(name, "vocabulary", len(model.wv))
+```
+
+On the machine used for this lesson (one worker thread) skip-gram took 329 seconds and CBOW 116 seconds, with 71,290 words kept (`min_count=5`) out of 253,854 distinct ones. Your times will differ, and with several threads the vectors will differ slightly from run to run. Then look at neighbours:
+
+```python
+from gensim.models import Word2Vec
+
+for name in ("skipgram", "cbow"):
+    wv = Word2Vec.load(f"{name}.model").wv
+    print(f"== {name}: {len(wv)} words, {wv.vector_size} dimensions")
+    for word in ("cat", "paris", "january", "python"):
+        near = ", ".join(f"{w} {s:.2f}" for w, s in wv.most_similar(word, topn=5))
+        print(f"  {word:8} -> {near}")
+```
+
+**Output:**
+
+```text
+== skipgram: 71290 words, 100 dimensions
+  cat      -> albino 0.70, felis 0.70, squirrel 0.69, bee 0.69, eared 0.69
+  paris    -> universelle 0.76, conservatoire 0.75, brussels 0.74, rodin 0.72, montparnasse 0.72
+  january  -> december 0.97, february 0.96, october 0.95, april 0.95, march 0.95
+  python   -> monty 0.86, pythons 0.70, grail 0.67, gilliam 0.65, skit 0.64
+== cbow: 71290 words, 100 dimensions
+  cat      -> dog 0.82, panda 0.80, pig 0.79, goat 0.78, ass 0.77
+  paris    -> vienna 0.73, venice 0.72, munich 0.71, leipzig 0.70, bologna 0.68
+  january  -> february 0.97, december 0.97, november 0.96, october 0.96, june 0.95
+  python   -> monty 0.89, animaniacs 0.71, doraemon 0.68, parodied 0.66, cartoon 0.66
+```
+
+Read the output critically. `january` has the months as neighbours in both models, and CBOW's `cat` list (dog, panda, pig, goat) is what you would hope for. Skip-gram's `cat` list (albino, felis, squirrel, bee) is stranger: `felis` is the cat genus, and these are rarer words from articles about animals. The `python` neighbours (`monty`, `grail`, `gilliam`) show that in this Wikipedia extract the word is mostly the comedy group, and that the model has **one vector per word**: it cannot separate the snake, the programming language and the comedy group.
+
 
 ## 7. Operational Validation Checkpoints
 
 Confirm your understanding of vector representations and geometry.
 
 <details>
-<summary><b>Checkpoint 1: Why does Negative Sampling exist in Word2Vec, and what computational problem did it solve?</b></summary>
+<summary><b>Checkpoint 1: Why does negative sampling exist in Word2Vec, and what problem does it solve?</b></summary>
 
 **Analysis:**
-- **The Problem:** In standard softmax training, the denominator requires summing exponentiated dot products over the **entire vocabulary**:
-  $$P(w_{\text{target}} \mid w_{\text{context}}) = \frac{\exp(\mathbf{v}'^\top \mathbf{v})}{\sum_{w_i \in \mathcal{V}} \exp(\mathbf{v}'^\top_i \mathbf{v})}$$
-  For a vocabulary of $|\mathcal{V}| = 100,000$ words, computing and backpropagating through 100,000 dot products for every single training word is computationally prohibitive ($O(|\mathcal{V}|)$).
-- **The Negative Sampling Solution:** Reformulates the multi-class classification problem into **binary logistic regression**. For every real (positive) context word, the model samples $k$ random false (negative) words (typically $k=5$ to $15$). The denominator drops from 100,000 terms to 6 to 16 terms, delivering a $10,000\times$ speedup!
+- **The problem:** training with a full softmax needs the denominator $\sum_{w \in \mathcal{V}} \exp(\mathbf{v}'^\top_w \mathbf{v})$ over the whole vocabulary: for each training pair, one dot product per vocabulary word, about 100,000 for a 100,000-word vocabulary.
+- **The solution:** turn each training pair into a few binary classification problems: one real context word against $k$ noise words drawn from the unigram distribution raised to the 3/4 power. With $k = 5$ that is 6 dot products instead of 100,000, about 16,667 times fewer dot products per pair. The paper reports good values of $k$ of 5-20 for small data and 2-5 for large.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: What is the primary operational difference between static Word2Vec embeddings and modern Transformer embeddings?</b></summary>
+<summary><b>Checkpoint 2: What is the main practical difference between static Word2Vec vectors and the vectors inside a transformer?</b></summary>
 
 **Distinction:**
-- **Word2Vec (Static Embeddings):** Each word has exactly **one fixed vector representation** in a lookup dictionary. The word *"bank"* in *"river bank"* has the exact same coordinate vector as *"bank"* in *"commercial investment bank"*. Polysemy (multiple meanings) is collapsed and entangled.
-- **Transformers (Contextual Embeddings):** The vector for a token is dynamically computed by running self-attention over the surrounding words. The token *"bank"* next to *"water"* is projected into a completely different vector space location than *"bank"* next to *"interest rates"*.
+- **Word2Vec (static):** one vector per word, whatever the sentence. The lesson's `python` neighbours were all about the comedy group, because one vector has to serve every sense.
+- **Transformers (contextual):** the representation of a token is computed from its whole context, so "bank" beside "river" and "bank" beside "interest" can get different vectors. The attention lessons later in this track show how.
 </details>
 
 <details>
-<summary><b>Checkpoint 3: If vector $A$ and vector $B$ are both $L_2$-normalized, what is the maximum and minimum possible dot product?</b></summary>
+<summary><b>Checkpoint 3: If $A$ and $B$ both have length 1, what are the largest and smallest possible values of $A \cdot B$?</b></summary>
 
-**Mathematical Range:**
-For $L_2$-normalized unit vectors ($\|\mathbf{A}\| = 1, \|\mathbf{B}\| = 1$):
-$$\mathbf{A} \cdot \mathbf{B} = \cos(\theta)$$
-- **Maximum:** $+1.0$ (When angle $\theta = 0^\circ$, vectors point in the exact same direction; identical semantic meaning).
-- **Minimum:** $-1.0$ (When angle $\theta = 180^\circ$, vectors point in opposite diametric directions; diametrical semantic opposites).
-- **Orthogonal:** $0.0$ (When angle $\theta = 90^\circ$, vectors share zero semantic correlation).
+**Mathematical range:**
+For unit vectors, $\mathbf{A} \cdot \mathbf{B} = \cos\theta$, so the maximum is $+1$ (same direction), the minimum is $-1$ (opposite directions), and 0 means perpendicular. That is why scaling vectors to length 1 makes the dot product equal to the cosine, as the last line of Section 4's output shows. (Word2Vec vectors themselves are not unit length, and nothing guarantees that unrelated words have a cosine of exactly 0.)
 </details>
+
+---
+
+
+## Further Reading & Sources
+
+- [Efficient Estimation of Word Representations in Vector Space (Mikolov, Chen, Corrado, Dean, 2013)](https://arxiv.org/abs/1301.3781) - CBOW, skip-gram, the semantic-syntactic test set and the tables quoted above.
+- [Distributed Representations of Words and Phrases and their Compositionality (Mikolov, Sutskever, Chen, Corrado, Dean, 2013)](https://arxiv.org/abs/1310.4546) - negative sampling, subsampling and the range of $k$.
+- [Linguistic Regularities in Continuous Space Word Representations (Mikolov, Yih, Zweig, NAACL 2013)](https://aclanthology.org/N13-1090/) - the source of the king-queen example (listing page opened; I read the claim as quoted in the first paper).
+- [Neural Word Embedding as Implicit Matrix Factorization (Levy and Goldberg, NIPS 2014)](https://papers.nips.cc/paper_files/paper/2014/file/b78666971ceae55a8e87efb7cbfd9ad4-Paper.pdf) - skip-gram with negative sampling as a shifted PMI factorisation.
+- [Fair is Better than Sensational: Man is to Doctor as Woman is to Doctor (Nissim, van Noord, van der Goot)](https://arxiv.org/abs/1905.09866) - why analogy results depend on excluding the query words.
+- [word2vec project page (Google Code Archive)](https://code.google.com/archive/p/word2vec/) - the practical advice quoted above on architecture, sampling and data size.
+- [gensim `Word2Vec`](https://radimrehurek.com/gensim/models/word2vec.html) and [text8](https://mattmahoney.net/dc/textdata.html) - the library and the corpus used in Section 6.
 
 ---
 
