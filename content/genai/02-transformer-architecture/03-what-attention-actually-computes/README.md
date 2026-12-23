@@ -25,6 +25,19 @@ flowchart TD
 
 In **self-attention** the queries, keys and values all come from the same sequence, so every position asks the question "which of the positions in this sequence matter for me?" and gets back a blend of them. This lesson uses the simplest version, where the query, key and value of a position are all the position's own vector. Lesson 04 separates the three roles with learned matrices.
 
+**Why "soft" matters.** A hard lookup is not differentiable in the key: either the key matches or it does not, and a small change to the key changes nothing until it suddenly changes everything. A soft lookup returns a smooth function of the query and the keys, so a training signal can say "move this key a little closer to the query" and be heard. That is what lets the keys and queries be learned (Lesson 04) instead of being fixed by hand. The price is that the output is always a blend: even a well-matched query returns a little of every value, a fact the numbers of the next section make concrete.
+
+A second picture shows the two ways order can get into the computation, which the lab of this lesson measures. Order is not in the dot products, so it has to be added to what goes in, or to which positions are allowed to see which:
+
+```mermaid
+flowchart TD
+    A["Bare self-attention: contents only"] --> B["Shuffle the rows: outputs shuffle, nothing else"]
+    A --> C["Add a position vector to each input row"]
+    A --> D["Mask out some positions for each query"]
+    C --> E["Outputs now depend on the order"]
+    D --> E
+```
+
 ---
 
 ## 2. Worked Example: A Soft Lookup, Then a Small Self-Attention
@@ -155,6 +168,167 @@ with positions added, largest gap after shuffling: 0.6283
 causal mask, no positions, largest gap after shuffling: 0.5
 ```
 
+**A second program: random weights, words, and sharpness.** The first program used a hand-made table and identity projections. The second repeats the checks the way a practitioner would test a real layer, with random learned-size matrices ($d_{model} = 8$, $d_k = 4$, 6 tokens), and adds three things: a property test of the "weighted average" claim over 200 random layers, the "Alice paid Bob" example with named words, and the entropy of a row of weights as the scores are scaled. Standard library only (Run button).
+
+```python
+import math
+import random
+
+rng = random.Random(5)
+
+
+def softmax(row):
+    top = max(row)
+    e = [math.exp(v - top) for v in row]
+    s = sum(e)
+    return [v / s for v in e]
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def attention(X, Wq, Wk, Wv, mask=False):
+    Q, K, V = matmul(X, Wq), matmul(X, Wk), matmul(X, Wv)
+    d = len(Q[0])
+    out = []
+    for i, q in enumerate(Q):
+        s = [sum(a * b for a, b in zip(q, k)) / math.sqrt(d) for k in K]
+        if mask:
+            s = [v if j <= i else -math.inf for j, v in enumerate(s)]
+        w = softmax(s)
+        out.append([sum(w[j] * V[j][c] for j in range(len(V))) for c in range(len(V[0]))])
+    return out
+
+
+rand = lambda r, c: [[rng.gauss(0, 1) for _ in range(c)] for _ in range(r)]
+n, dm, dk = 6, 8, 4
+X, Wq, Wk, Wv = rand(n, dm), rand(dm, dk), rand(dm, dk), rand(dm, dk)
+
+# 1. The shuffle test with random learned-size matrices, not hand-made ones
+perm = [3, 0, 5, 1, 4, 2]
+Y = attention(X, Wq, Wk, Wv)
+Yp = attention([X[p] for p in perm], Wq, Wk, Wv)
+gap = max(abs(Yp[r][c] - Y[perm[r]][c]) for r in range(n) for c in range(dk))
+print("random weights, shuffled input gives shuffled output (gap below 1e-12):", gap < 1e-12)
+Ym = attention(X, Wq, Wk, Wv, mask=True)
+Ymp = attention([X[p] for p in perm], Wq, Wk, Wv, mask=True)
+print(f"random weights, causal mask, shuffle gap: {max(abs(Ymp[r][c] - Ym[perm[r]][c]) for r in range(n) for c in range(dk)):.3f}")
+
+# 2. Averaging the outputs over positions is invariant: the order of the rows disappears
+mean = lambda Y: [sum(row[c] for row in Y) / len(Y) for c in range(len(Y[0]))]
+print("mean of outputs, original vs shuffled:", max(abs(a - b) for a, b in zip(mean(Y), mean(Yp))) < 1e-12)
+
+# 3. Every output is a weighted average, so each coordinate stays between the smallest and largest value
+inside = True
+for _ in range(200):
+    Xr, a, b, c = rand(5, dm), rand(dm, dk), rand(dm, dk), rand(dm, dk)
+    V = matmul(Xr, c)
+    for row in attention(Xr, a, b, c):
+        for col in range(dk):
+            lo, hi = min(v[col] for v in V), max(v[col] for v in V)
+            inside &= lo - 1e-9 <= row[col] <= hi + 1e-9
+print("200 random layers: every output coordinate lies between the smallest and largest value:", inside)
+
+# 4. Alice paid Bob / Bob paid Alice, with made-up 3-number word vectors and the identity as W
+vec = {"alice": [1.0, 0.0, 0.5], "paid": [0.0, 1.0, 0.5], "bob": [0.2, 0.3, 1.0]}
+I3 = [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]
+s1, s2 = ["alice", "paid", "bob"], ["bob", "paid", "alice"]
+o1 = dict(zip(s1, attention([vec[w] for w in s1], I3, I3, I3)))
+o2 = dict(zip(s2, attention([vec[w] for w in s2], I3, I3, I3)))
+print("\nper-word outputs identical in the two sentences:", all(max(abs(a - b) for a, b in zip(o1[w], o2[w])) < 1e-12 for w in vec))
+pos = [[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0]]
+add = lambda ws: [[a + b for a, b in zip(vec[w], p)] for w, p in zip(ws, pos)]
+p1 = dict(zip(s1, attention(add(s1), I3, I3, I3)))
+p2 = dict(zip(s2, attention(add(s2), I3, I3, I3)))
+print("alice, positions added, sentence 1:", [round(v, 3) for v in p1["alice"]])
+print("alice, positions added, sentence 2:", [round(v, 3) for v in p2["alice"]])
+
+# 5. Sharpness: entropy of the weights of one row as the scores are scaled (3 keys; the maximum is ln 3)
+scores = [4.0, 0.0, 2.0]
+print(f"\n{'scale':>6} {'weights':>26} {'entropy':>9}   (uniform = {math.log(3):.4f})")
+for scale in (0.0, 0.25, 1, 4):
+    w = softmax([scale * v for v in scores])
+    ent = -sum(v * math.log(v) for v in w if v > 0)
+    print(f"{scale:>6} {str([round(v, 3) for v in w]):>26} {ent:9.4f}")
+```
+
+**Output:**
+
+```text
+random weights, shuffled input gives shuffled output (gap below 1e-12): True
+random weights, causal mask, shuffle gap: 6.957
+mean of outputs, original vs shuffled: True
+200 random layers: every output coordinate lies between the smallest and largest value: True
+
+per-word outputs identical in the two sentences: True
+alice, positions added, sentence 1: [0.962, 0.374, 0.713]
+alice, positions added, sentence 2: [1.602, 0.167, 0.555]
+
+ scale                    weights   entropy   (uniform = 1.0986)
+   0.0      [0.333, 0.333, 0.333]    1.0986
+  0.25      [0.506, 0.186, 0.307]    1.0202
+     1      [0.867, 0.016, 0.117]    0.4411
+     4            [1.0, 0.0, 0.0]    0.0030
+```
+
+Four things to read off. With random weights the shuffle test still holds (the gap is below $10^{-12}$), so the equivariance is not an accident of the hand-made matrices, and a causal mask alone gives a gap of 6.957 for these random weights. Averaging the output rows is invariant to the shuffle (`True`), which is the difference between equivariant and invariant. In 200 random layers every output coordinate stayed between the smallest and largest value being blended, which is what "weighted average" means. And in the word example each word's output is the same vector in "alice paid bob" and "bob paid alice" (`True`), while adding position vectors makes the output for "alice" differ: $[0.962, 0.374, 0.713]$ in the first sentence and $[1.602, 0.167, 0.555]$ in the second. The entropy rows say the same thing as the weights: scale 0 gives the uniform 1.0986 (the natural log of 3), scale 1 gives 0.4411, and scale 4 gives 0.0030, nearly a hard lookup.
+
+---
+
+## 5. Practical CLI Workflows
+
+Both ways of putting order back, position vectors and masks, can be seen in the files of a real model. GPT-2 small stores a position table (`wpe.weight`, 1,024 rows of 768 numbers) and a causal mask for every layer (`h.0.attn.bias`, a $1024 \times 1024$ table). A `.safetensors` file starts with 8 bytes giving the length of a JSON header that says where each tensor starts, so one range request per tensor is enough to read just those two (about 4 MB and 3 MB), without downloading the model. It needs network access, so it is a plain code block.
+
+```python
+import json
+import math
+import struct
+import urllib.request
+
+url = "https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors"
+def get(a, b):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"})).read()
+
+n = struct.unpack("<Q", get(0, 7))[0]
+header = json.loads(get(8, 7 + n))
+base = 8 + n                                              # tensor offsets are counted from the end of the header
+
+def tensor(name):
+    info = header[name]
+    lo, hi = info["data_offsets"]
+    return struct.unpack(f"<{(hi - lo) // 4}f", get(base + lo, base + hi - 1))   # all F32
+
+mask = tensor("h.0.attn.bias")                             # shape [1, 1, 1024, 1024]
+size = 1024
+lower = all(mask[i * size + j] == (1.0 if j <= i else 0.0) for i in range(size) for j in range(size))
+print("h.0.attn.bias is exactly the lower-triangular 1/0 table:", lower)
+
+wpe = tensor("wpe.weight")                                 # shape [1024, 768]
+row = lambda i: wpe[i * 768:(i + 1) * 768]
+cos = lambda a, b: sum(x * y for x, y in zip(a, b)) / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
+print("position vectors: cosine of position 0 with")
+for j in (1, 2, 10, 100, 1000):
+    print(f"  position {j:>4}: {cos(row(0), row(j)):7.3f}")
+print("every row is different from every other row at positions 0..4:",
+      len({tuple(row(i)) for i in range(5)}) == 5)
+```
+
+```text
+h.0.attn.bias is exactly the lower-triangular 1/0 table: True
+position vectors: cosine of position 0 with
+  position    1:   0.524
+  position    2:   0.502
+  position   10:   0.444
+  position  100:   0.299
+  position 1000:  -0.218
+every row is different from every other row at positions 0..4: True
+```
+
+The first line shows that the mask stored in GPT-2's first layer is exactly the lower-triangular table of ones and zeros: position $i$ may look at position $j$ only when $j \le i$ (Lesson 07 is about masks). The rest shows learned position vectors: nothing in the table is hand-made, and the vector of position 0 has a cosine of 0.524 with position 1, falling to 0.299 at position 100 and -0.218 at position 1,000. Nearby positions are more alike than distant ones, and every row is different, which is exactly the symmetry-breaking the lesson argues a Transformer needs. (A cosine is only a summary of two vectors; this does not show how attention uses them.)
+
+---
+
 ---
 
 ## 4. Why Shuffling Only Shuffles: the Proof
@@ -188,18 +362,67 @@ What it means for text: with embeddings alone, "Alice paid Bob" and "Bob paid Al
 
 ## Hands-on lab: shuffle, shift, and mask
 
-**Goal.** By the end you will have confirmed the shuffle test on vectors of your own, measured how much a position vector and a causal mask each break it, and found what makes the soft lookup sharp.
+**Goal.** By the end you will have confirmed the shuffle test on vectors of your own, measured how much a position vector and a causal mask each break it, found what makes the soft lookup sharp, and read a real model's mask and position vectors from its file.
 
-**Setup.** Python 3, standard library only (Run button). Start from the program of Section 3.
+**Setup.** Python 3, standard library only for steps 1 to 3 (Run button); step 4 needs network access. Programs: the two of Section 3 and `gpt2_tensors.py` of Section 5.
 
-1. **Run it.** The output should match the one printed above exactly.
-2. **Your own vectors.** Replace `X` with four vectors of your own (three numbers each; change the position list to four rows of three numbers). Pick a permutation of four rows and check that the shuffle test still prints `True`.
-3. **Remove the scaling.** Delete the division by `math.sqrt(d)` in `self_attention` and compare the attention weights with the table in Section 2. The test still prints `True`.
-4. **Sharpen.** Scale all three vectors of `X` by 3 and look at the weights. Which way did they move?
+### Step 1: Run it, then use your own vectors
+
+Run the first program: the output should match the one printed above exactly. Then replace `X` with four vectors of your own (three numbers each; change the position list to four rows of three numbers), pick a permutation of four rows and check that the shuffle test still prints `True`. Here is a quick way to check one made-up case (a different 3-token input, not the lesson's):
+
+```python
+import math
+def attend(x):
+    d = len(x[0])
+    out = []
+    for q in x:
+        s = [sum(a * b for a, b in zip(q, k)) / math.sqrt(d) for k in x]
+        m = max(s); e = [math.exp(v - m) for v in s]; t = sum(e)
+        out.append([round(sum(e[j] / t * x[j][c] for j in range(len(x))), 4) for c in range(d)])
+    return out
+print(attend([[2.0, 0.0], [0.0, 1.0], [1.0, 1.0]]))
+print(attend([[1.0, 1.0], [2.0, 0.0], [0.0, 1.0]]))
+```
+
+```text
+[[1.7225, 0.2321], [0.7967, 0.8022], [1.2033, 0.5989]]
+[[1.2033, 0.5989], [1.7225, 0.2321], [0.7967, 0.8022]]
+```
+
+The second call has the same three tokens in a different order, and its three output rows are the same three vectors as the first call's, in the same new order.
+
+### Step 2: Remove the scaling
+
+Delete the division by `math.sqrt(d)` in `self_attention` and compare the attention weights with the table of Section 2. The test still prints `True`: scaling is a property of the scores, not of the order. The weights become sharper, because the scores are larger.
+
+### Step 3: Sharpen
+
+Scale all three vectors of `X` by 3 and look at the weights. They move towards a hard lookup: in the second program the entropy at scale 4 was 0.0030 against 1.0986 for uniform weights. Find, by trying scales between 1 and 4, the one at which the weight on the best key first exceeds 0.95 (for the scores $[4, 0, 2]$ of the soft-lookup example).
+
+```python
+import math
+scores = [4.0, 0.0, 2.0]
+for scale in (1.0, 1.5, 2.0, 2.5):
+    e = [math.exp(scale * v) for v in scores]
+    print(scale, round(e[0] / sum(e), 4))
+```
+
+```text
+1.0 0.8668
+1.5 0.9503
+2.0 0.9817
+2.5 0.9933
+```
+
+The weight on the best key passes 0.95 between 1.0 and 1.5: at scale 1.5 it is 0.9503, just above.
+
+### Step 4: Read a real model
+
+Run `gpt2_tensors.py` of Section 5 and check that the mask is lower-triangular and that the cosines of position 0 with positions 1, 2, 10, 100 and 1,000 fall from 0.524 to -0.218. Change the `0` in `row(0)` to `5` and predict whether the cosine with position 6 is larger or smaller than the cosine with position 105. (Larger: 0.996 for position 6 against 0.315 for position 105. Position 0 itself is less like its neighbour, at 0.524, than position 5 is like position 6.)
 
 ### Change one thing and predict
 
-Replace the position vectors with all zeros. **Before you run it**, predict the "largest gap" printed after shuffling in step 4 of the program.
+Replace the position vectors with all zeros. **Before you run it**, predict the "largest gap" printed after shuffling in step 4 of the first program.
 
 <details>
 <summary>Answer</summary>
@@ -213,7 +436,31 @@ Take the sequence $[1, 0]$, $[0, 1]$, $[1, 0]$, in which the first and last toke
 
 ### What you should have noticed
 
-The output of attention is a blend, and the blend depends on contents only. Anything that is sensitive to order has to be put into the inputs (position vectors) or into the structure of the layer (a mask). Neither of these changes the fact that the layer reaches every allowed position in one hop.
+The output of attention is a blend, and the blend depends on contents only. Anything that is sensitive to order has to be put into the inputs (position vectors) or into the structure of the layer (a mask), and a real model's file shows both: a learned table of position vectors and a lower-triangular mask. Neither of these changes the fact that the layer reaches every allowed position in one hop.
+
+---
+
+## 6. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run for each. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: "We changed the order of the five few-shot examples in the prompt and accuracy moved. Attention sees every token, so why does order matter?"</b></summary>
+
+**What to check.** That the model is not bare attention. A complete language model has position information and, for decoders, a causal mask, so its output depends on order, as the lab's position and mask runs show. Lu et al. ([arXiv:2104.08786](https://arxiv.org/abs/2104.08786)) report that example order can separate near state-of-the-art from random-guess performance, that this persists across model sizes, and that a good order for one model does not transfer to another. **The check:** with 5 examples there are $5! = 120$ orderings; evaluate a sample of them (say 20) on a validation set, report the spread of accuracy, and do not pick an order on the test set. If the spread is small for your task and model, order is not your problem; if it is large, choose and evaluate the order like any other hyperparameter.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: "Our custom attention layer gives the same answer for a sentence and its reversal. Is that a bug?"</b></summary>
+
+**What to check.** Whether the layer is meant to be bare. If it is the only order-aware thing in the model, yes; the second program shows that a random bare layer passes the shuffle test with a gap below $10^{-12}$, so a layer without positions or a mask will behave this way. If it is inside a model that adds positions before it, the layer is fine and the question is whether the positions reach it. **The check:** write the shuffle test as a unit test on the whole model: feed a sentence and a permutation of it, and assert that the outputs are *not* a permutation of each other (the program's `gap < 1e-12` flipped). A model that fails this test has lost its position information somewhere, for instance a position addition that was removed in a refactor.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: "An attention head looks almost uniform on our data. Is it doing anything?"</b></summary>
+
+**What to check.** The entropy of its weights against the uniform value $\ln n$. In the second program, scale 0 gives the uniform 1.0986 for 3 keys, and an entropy near that means the output is close to the plain average of the values. Entropy near 0 means a near-hard lookup. Neither is wrong by itself: a head that averages is a legitimate operation, and a head that points at one position is another. **The check:** compute the mean entropy per head on a batch of your real inputs and compare it to $\ln n$; a head whose weights stay at $\ln n$ for every input, and whose output barely changes when its input changes, is a candidate for removal or for a closer look at its scores. This lesson does not claim that heads of trained models fall into these classes, only that the two quantities are cheap to measure.
+</details>
 
 ---
 

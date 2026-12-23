@@ -482,6 +482,60 @@
         "true"
       ],
       "explanation": "True. Adding zeros changes nothing, so the layer is bare self-attention again and shuffling only shuffles the outputs (the printed gap is 0). The 0.6283 gap came entirely from the position vectors."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In GPT-2 small's first layer, what does the stored table h.0.attn.bias (1,024 x 1,024) turn out to be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A table of random numbers"
+        },
+        {
+          "id": "b",
+          "text": "The identity matrix"
+        },
+        {
+          "id": "c",
+          "text": "A table of position vectors"
+        },
+        {
+          "id": "d",
+          "text": "Exactly the lower-triangular table of ones and zeros, the causal mask"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson's script checked every entry: the table is 1.0 where j <= i and 0.0 elsewhere, so position i may look only at positions up to i."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "For a row of three attention scores [4, 0, 2], the entropy of the weights was 1.0986 at scale 0, 0.4411 at scale 1 and 0.0030 at scale 4. What does falling entropy mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The scores became negative"
+        },
+        {
+          "id": "b",
+          "text": "The weights concentrate on fewer keys, towards a hard lookup"
+        },
+        {
+          "id": "c",
+          "text": "The sequence got shorter"
+        },
+        {
+          "id": "d",
+          "text": "The weights spread out more"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Entropy is highest (ln 3 = 1.0986) for equal weights and 0 for all weight on one key. Larger scores sharpen the softmax, so the entropy falls."
     }
   ]
 }
