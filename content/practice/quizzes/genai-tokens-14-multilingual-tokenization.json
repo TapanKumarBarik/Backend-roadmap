@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Tokens 14: Multilingual tokenization",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/14-multilingual-tokenization/README.md",
+  "description": "Why a token can cut a UTF-8 character, how an incremental decoder buffers, which encodings cut tokens, and what the lab's streaming test shows.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A UTF-8 stream decoder has received the bytes e0 a5 so far. What does it do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Emits U+FFFD at once, because 2 bytes are invalid"
+        },
+        {
+          "id": "b",
+          "text": "Waits: the first byte e0 announces 3 bytes"
+        },
+        {
+          "id": "c",
+          "text": "Emits the two bytes as a 2-byte character"
+        },
+        {
+          "id": "d",
+          "text": "Discards the bytes and starts again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first byte in the range 0xE0 to 0xEF says the character is 3 bytes long, so after 2 bytes the buffer is 2 of 3 and nothing is emitted until the third byte (8c in the lab) arrives. Emitting U+FFFD early is what a decoder does when it decodes each token alone."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many UTF-8 bytes does the Hindi letter म take, and a Cyrillic letter such as я?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 bytes, and 1 byte"
+        },
+        {
+          "id": "b",
+          "text": "3 bytes, and 3 bytes"
+        },
+        {
+          "id": "c",
+          "text": "4 bytes, and 2 bytes"
+        },
+        {
+          "id": "d",
+          "text": "3 bytes, and 2 bytes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Step 1 printed e0 a4 ae for म (3 bytes) and d1 8f for я (2 bytes). ASCII letters are 1 byte and the rocket emoji is 4. The longer the encoding, the more ways a token boundary can fall inside a character."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What has to be kept between one token and the next for a stream decoder to work?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Just the bytes of an unfinished character"
+        },
+        {
+          "id": "b",
+          "text": "The whole text that has been decoded so far in the stream"
+        },
+        {
+          "id": "c",
+          "text": "The ID of the previous token and the one before it"
+        },
+        {
+          "id": "d",
+          "text": "A copy of the tokenizer's whole vocabulary table"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The buffer is at most 3 bytes (the first 3 of a 4-byte character). The decoder does not need the text so far or the vocabulary: it works on bytes, which is why the same few lines work for every tokenizer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lab's Hindi stream for मौसम (cl100k_base), which token's arrival makes the incremental decoder emit the vowel sign ौ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Token 12906 (the two bytes e0 and a5)"
+        },
+        {
+          "id": "b",
+          "text": "Token 88344, the first one in the stream"
+        },
+        {
+          "id": "c",
+          "text": "Token 234 (the single byte 8c)"
+        },
+        {
+          "id": "d",
+          "text": "Token 79468, the one after the break"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Token 12906 carries e0 a5, two of the three bytes, so the decoder emits nothing for it (the lab's output shows an empty string). The third byte arrives with token 234 and completes the character."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many tokens is the rocket emoji in cl100k_base, and how are its 4 bytes (f0 9f 9a 80) split?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 token holding all four bytes at once"
+        },
+        {
+          "id": "b",
+          "text": "3 tokens: f0 9f, then 9a, then 80"
+        },
+        {
+          "id": "c",
+          "text": "2 tokens: f0 9f in one, 9a 80 in the other"
+        },
+        {
+          "id": "d",
+          "text": "4 tokens, one for each of the four bytes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lab shows cl100k_base cutting it as f0 9f, 9a and 80. In o200k_base it is 2 tokens (f0 9f 9a and 80), and one token for all four is not what either vocabulary has. In both vocabularies the rocket is cut inside the character."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Change-and-predict: what does \"\".join(enc.decode([t]) for t in enc.encode(\"🚀\")) return in o200k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two replacement characters, '��'"
+        },
+        {
+          "id": "b",
+          "text": "The rocket emoji, unchanged and complete"
+        },
+        {
+          "id": "c",
+          "text": "An empty string, because nothing is decodable"
+        },
+        {
+          "id": "d",
+          "text": "One replacement character, '�', for the emoji"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The emoji is 2 tokens, f0 9f 9a and 80. Each decodes alone to U+FFFD (an incomplete sequence, then an orphan byte), so the result is two replacement characters for one emoji. The incremental decoder returns the rocket."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: if the stream stops while the decoder still holds an incomplete character, errors=\"strict\" raises an error in the final flush.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Step 2 ran it on 5 of the 18 bytes of the family emoji: strict raised UnicodeDecodeError (unexpected end of data). The decoder has been promised bytes that never came, and strict mode refuses to guess."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Same situation, with errors=\"replace\": what does the final flush produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "Two U+FFFD, one per missing byte"
+        },
+        {
+          "id": "c",
+          "text": "One U+FFFD"
+        },
+        {
+          "id": "d",
+          "text": "The held bytes written as hexadecimal"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Step 2 printed '�' once for the unfinished character. An incomplete character is replaced as a whole, not byte by byte, and nothing is silently dropped."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many code points, and how many bytes, is the family emoji in Step 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 code point and 4 bytes"
+        },
+        {
+          "id": "b",
+          "text": "3 code points and 12 bytes"
+        },
+        {
+          "id": "c",
+          "text": "5 code points and 5 bytes"
+        },
+        {
+          "id": "d",
+          "text": "5 code points and 18 bytes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Three people (4 bytes each) and two zero-width joiners (3 bytes each): 12 + 6 = 18 bytes and 5 code points. It is one picture on screen, which is why code points are not what the reader sees."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The incremental decoder emitted the family emoji in five steps. What does this show about its limit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot handle any character longer than 3 bytes"
+        },
+        {
+          "id": "b",
+          "text": "It completes code points, not what a reader sees"
+        },
+        {
+          "id": "c",
+          "text": "It emits U+FFFD for each zero-width joiner it meets"
+        },
+        {
+          "id": "d",
+          "text": "It needs the tokenizer's vocabulary to finish an emoji"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each emission was a correct, complete code point (bytes 4, 7, 11, 14 and 18). A client that draws text as it arrives can show a man before the whole family. Handling this needs a grapheme-aware step on top of the decoder."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Lab Step 3: how many of the 21 Hindi tokens in cl100k_base cut a character (cannot be decoded alone)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "21"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        },
+        {
+          "id": "d",
+          "text": "26"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "16 of 21. 26 is the r50k_base count (of 27 Hindi tokens), and 0 is the o200k_base count. Each cut token decodes alone to U+FFFD."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Lab Step 3: how many bytes per token does the Hindi sentence get in o200k_base, against cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9.00 against 2.14"
+        },
+        {
+          "id": "b",
+          "text": "2.14 against 9.00"
+        },
+        {
+          "id": "c",
+          "text": "5.00 against 5.00"
+        },
+        {
+          "id": "d",
+          "text": "4.43 against 2.38"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "45 bytes in 5 tokens is 9.00; in cl100k_base it is 45 bytes in 21 tokens, 2.14. The numbers in the last option are the Arabic row, and 5.00 is English."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lab's eight sentences, which encoding cut no tokens at all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "r50k_base and cl100k_base"
+        },
+        {
+          "id": "b",
+          "text": "Only o200k_base"
+        },
+        {
+          "id": "c",
+          "text": "All three"
+        },
+        {
+          "id": "d",
+          "text": "Only r50k_base"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "r50k_base cut tokens in Russian, Arabic, Hindi, Mandarin and Japanese, and cl100k_base in Hindi and Mandarin. o200k_base cut none in these eight sentences, which is a statement about these sentences and not about all text."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab Step 4: how many of the 8 sentences break (contain U+FFFD) when cl100k_base decodes token by token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Hindi and Mandarin sentences, the two with cut tokens in cl100k_base. 5 is the r50k_base count and 0 is o200k_base. The incremental decoder gave 0 of 8 for all three."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On the six harder strings (emoji, Korean, Kannada, Telugu, Tamil) o200k_base still broke 2 per-token decodes. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "o200k_base is worse than r50k_base for emoji strings"
+        },
+        {
+          "id": "b",
+          "text": "The incremental decoder fails when emoji are involved"
+        },
+        {
+          "id": "c",
+          "text": "Only the rocket and the family emoji are multi-byte ones"
+        },
+        {
+          "id": "d",
+          "text": "A bigger vocabulary makes cuts rarer, not extinct"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The two that broke were the rocket and the family emoji; the Korean and Indian-language strings were whole tokens. The older encodings broke all six, and the incremental decoder broke none. So a test with today's languages can still miss the first emoji."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which two statements are true about Step 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The incremental decoder reproduced every one of the 14 strings exactly in all three encodings"
+        },
+        {
+          "id": "b",
+          "text": "Per-token decoding broke all 8 sentences in r50k_base"
+        },
+        {
+          "id": "c",
+          "text": "Per-token decoding is safe for any text in o200k_base"
+        },
+        {
+          "id": "d",
+          "text": "Per-token decoding broke none of the 8 sentences in o200k_base"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "The assert in the code passed for every string and encoding, and o200k_base showed 0 of 8. r50k_base broke 5 of the 8 sentences, not all, and the 2 of 6 failures show per-token decoding is not safe for any text."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why can per-token decoding never cut the English sentence in any of the three encodings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "English words are always whole single tokens in all of these encodings"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizers decode English text with a separate, simpler method"
+        },
+        {
+          "id": "c",
+          "text": "Each ASCII character is one byte, so no cut can fall inside one"
+        },
+        {
+          "id": "d",
+          "text": "English text is never streamed token by token to a client application"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "English has 5.00 bytes per token in all three encodings, and 0 cut tokens, because 1 byte is 1 character: a boundary between bytes is a boundary between characters. The words need not be whole tokens for this to hold."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the lesson's one-sentence sample under cl100k_base, how many times as many tokens does the Hindi sentence need as the English one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.5 times (21 against 6)"
+        },
+        {
+          "id": "b",
+          "text": "0.8 times (5 against 6)"
+        },
+        {
+          "id": "c",
+          "text": "7 times (42 against 6)"
+        },
+        {
+          "id": "d",
+          "text": "1.7 times (10 against 6)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "21 / 6 = 3.5. The 0.8 figure is the same comparison in o200k_base (5 against 6). It is one sentence per language, so treat the ratio as a demonstration, not a benchmark."
+    }
+  ]
+}
