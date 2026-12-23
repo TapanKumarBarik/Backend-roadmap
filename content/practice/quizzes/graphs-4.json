@@ -1,0 +1,369 @@
+{
+  "title": "Graphs 4",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+  "description": "Count jumps with a queue, choose a queue, deque or heap by the cost of a step, merge groups with union-find and build the cheapest network with Kruskal's algorithm.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many jumps does a knight need to go from (1, 1) to (3, 3) on a 3 by 3 board?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three"
+        },
+        {
+          "id": "b",
+          "text": "Four"
+        },
+        {
+          "id": "c",
+          "text": "Five"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The route (1,1), (2,3), (3,1), (1,2), (3,3) has four jumps, and the layers of the search show nothing shorter."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can a knight starting in a corner of a 3 by 3 board never land on the middle square?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The middle square is too far away"
+        },
+        {
+          "id": "b",
+          "text": "Every jump from the middle leaves the board, and a jump works the same in both directions"
+        },
+        {
+          "id": "c",
+          "text": "A knight may not land on a square it could jump from"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A jump is symmetric. If no jump from the middle stays on the board, no square on the board can jump onto it, so the answer for that target is -1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A queue-based knight search on an 8 by 8 board tries eight jumps from each square once. How many looks is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64"
+        },
+        {
+          "id": "b",
+          "text": "512"
+        },
+        {
+          "id": "c",
+          "text": "3,423"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "64 squares times 8 jumps is 512. The 3,423 is the number of calls the try-every-sequence program makes for one corner-to-corner answer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In 0-1 BFS, where does a cell reached with no wall to break go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To the front of the double-ended queue"
+        },
+        {
+          "id": "b",
+          "text": "To the back of the double-ended queue"
+        },
+        {
+          "id": "c",
+          "text": "To a heap"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It has the same distance as the cell it came from, so it joins the smallest distance at the front. A wall cell has one more and goes to the back."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which container should serve a grid where entering a cell costs 0, 2 or 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A plain queue"
+        },
+        {
+          "id": "b",
+          "text": "A double-ended queue"
+        },
+        {
+          "id": "c",
+          "text": "A heap"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A queue needs every step to cost 1 and a double-ended queue needs 0 or 1. Costs of 0, 2 and 5 need the cheapest-first order of a heap, which is Dijkstra's algorithm."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Sending the cell with no wall to the back instead of the front still gives correct distances, but some cells are taken more than once.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "A smaller distance is accepted whenever it appears, so the answer is right. The front-first order is what takes each cell once: 29 pops instead of 20 on the lecture's small grid."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "The route with the fewest steps always breaks the fewest walls.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "On the lecture's grid the shortest route has 7 steps and breaks 2 walls, while a route of 9 steps breaks 1. A search that counts steps answers a different question."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What must union-find check before joining two groups?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the groups have the same size"
+        },
+        {
+          "id": "b",
+          "text": "That the two leaders are different"
+        },
+        {
+          "id": "c",
+          "text": "That the two groups have equal totals"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Equal leaders mean the two students are already in one group. Joining anyway adds the group's total to itself, which was wrong on 57 of 300 random classes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does path halving do while a search walks up to the leader?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It points each visited member at its grandparent"
+        },
+        {
+          "id": "b",
+          "text": "It points every member at the leader of the other group"
+        },
+        {
+          "id": "c",
+          "text": "It deletes the members it passes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each step makes the member you stand on point two levels up, so the chain you walked becomes about half as long for the next search."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A batch has strengths 5, 3 and 8 and the need is 16. Does it count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, because 16 is at least 16"
+        },
+        {
+          "id": "b",
+          "text": "No, because 16 is not more than 16"
+        },
+        {
+          "id": "c",
+          "text": "Only if the batch has more than three students"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The problem says at least, so a total equal to the need counts. Using more-than loses it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many bridges does a network over 6 islands have if it joins them all with no loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Five"
+        },
+        {
+          "id": "b",
+          "text": "Six"
+        },
+        {
+          "id": "c",
+          "text": "Seven"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A spanning tree over n vertices has n - 1 edges: 5 here. Fewer cannot join everything and more must contain a loop."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is the cheapest bridge that leaves a group safe to build?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is always the shortest"
+        },
+        {
+          "id": "b",
+          "text": "A network without it must cross the same gap with a bridge that costs at least as much, and swapping them is no worse"
+        },
+        {
+          "id": "c",
+          "text": "It joins the two largest groups"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "This swap argument is why taking the cheapest useful bridge each round, and so the sorted walk of Kruskal's algorithm, never has to be undone."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Construction Cost the answer is asked modulo 1,000,000,007. When do you take the remainder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Of every cost, before sorting"
+        },
+        {
+          "id": "b",
+          "text": "Of the running total only, after comparing real costs"
+        },
+        {
+          "id": "c",
+          "text": "Never, because Python integers are big"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reducing costs first turns 1,000,000,008 into 1 and reorders the roads. The remainder belongs to the total. The problem asks for it, so it must be taken, in Python too."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Three edges of weight 1 form a triangle and nothing is lighter. In how many minimum spanning trees of the triangle can each edge appear?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is in all of them"
+        },
+        {
+          "id": "b",
+          "text": "It is in some of them but not all"
+        },
+        {
+          "id": "c",
+          "text": "It is in none of them"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Any two of the three edges make a tree of the same weight, so each edge is in some minimum spanning tree and none is in all of them."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why must Edge in MST decide every edge of an equal-weight group before merging any of them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sort is not stable"
+        },
+        {
+          "id": "b",
+          "text": "The edges of one weight are alternatives of each other, and merging early makes a later one look like a loop"
+        },
+        {
+          "id": "c",
+          "text": "Union-find cannot merge twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With three equal edges in a triangle the first two merge the ends, and the third would be rejected although some cheapest tree uses it. Deciding the group first gives the right answer 1 1 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A region has 5 rows and 4 columns of cities. A set of roads that joins all of them with no loop, counting roads that are already fine, has how many roads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "19"
+        },
+        {
+          "id": "b",
+          "text": "20"
+        },
+        {
+          "id": "c",
+          "text": "31"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 20 cities need exactly 19 roads for a tree, whether they are built or already fine. Fewer cannot join everything and more would close a loop."
+    }
+  ]
+}

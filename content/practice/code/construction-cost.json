@@ -1,0 +1,37 @@
+{
+  "title": "Construction Cost",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+  "description": "Find the minimum cost to connect all nodes of a weighted graph (MST), modulo 1e9+7.",
+  "related": [
+    "commutable-islands",
+    "batches"
+  ],
+  "statement": "Write `build_cost(n, roads)`. There are n towns labelled 1 to n. Each entry `[u, v, w]` says a two-way road between towns u and v can be built for `w`. A pair of towns may appear several times, and a road may join a town to itself.\n\nChoose roads so that every town can reach every other, as cheaply as possible. Return the total cost of the cheapest choice modulo 1000000007, or -1 if no choice connects all the towns. Compare the real costs when choosing roads and take the remainder only of the final total. 1 ≤ n ≤ 100000, at most 100000 roads, and 1 ≤ w ≤ 10^12.\n\n**Examples**\n\n```python\nbuild_cost(3, [[1,2,5],[2,3,7],[1,3,9]])  # 12\nbuild_cost(3, [[1,2,5]])  # -1\n```",
+  "starter": "def build_cost(n, roads):\n    ...\n",
+  "tests": [
+    "assert build_cost(3, [[1,2,5],[2,3,7],[1,3,9]]) == 12",
+    "assert build_cost(3, [[1,2,5]]) == -1",
+    "assert build_cost(1, []) == 0",
+    "assert build_cost(1, [[1,1,4]]) == 0",
+    "assert build_cost(2, [[1,2,9],[1,2,5],[2,2,1]]) == 5",
+    "assert build_cost(3, [[1,2,500000003],[2,3,500000004]]) == 0",
+    "assert build_cost(2, [[1,2,1000000008],[1,2,5]]) == 5",
+    "assert build_cost(2, [[1,2,1000000008]]) == 1",
+    "assert build_cost(3, [[1,2,10**12],[2,3,10**12],[1,3,10**12 - 1]]) == (2 * 10**12 - 1) % 1000000007",
+    "assert build_cost(4, [[1,2,3],[3,4,3]]) == -1",
+    "assert build_cost(4, [[1,2,1],[2,3,1],[3,1,1],[3,4,6]]) == 8",
+    "assert build_cost(5, [[5,4,2],[4,3,2],[3,2,2],[2,1,2],[1,5,1]]) == 7",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nn = 2000\nroads = [[i, i + 1, 10**11 + rnd(10**6) * 1000 + rnd(1000)] for i in range(1, n)]\nroads += [[1 + rnd(n), 1 + rnd(n), 10**11 + rnd(10**9)] for _ in range(6000)]",
+    "assert build_cost(n, roads) == 828117004",
+    "assert build_cost(n + 1, roads) == -1"
+  ],
+  "hints": [
+    "The cheapest way to connect everything is a minimum spanning tree. How many roads does it have?",
+    "The remainder belongs to the final answer only. If you shrink every cost before comparing, a dear road can look cheap.",
+    "Count the roads you accept. Fewer than n - 1 means some towns were never joined, and the answer is -1."
+  ],
+  "solution": "def build_cost(n, roads):\n    parent = list(range(n + 1))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    cost = joined = 0\n    for u, v, w in sorted(roads, key=lambda e: e[2]):\n        ru, rv = find(u), find(v)\n        if ru != rv:\n            parent[ru] = rv\n            cost += w\n            joined += 1\n    return cost % 1000000007 if joined == n - 1 else -1\n",
+  "explanation": "Sort the roads by their real cost and walk them from cheapest to dearest, building a road only when its two towns have different leaders in union-find (skip a loop, a self-road and a repeated pair automatically). A tree over n towns has exactly n - 1 roads, so counting the accepted roads tells whether everything was joined. Reducing the costs modulo 10^9+7 before sorting would reorder them, because a cost of 10^9+8 would look like 1; so add the real costs and reduce once at the end (Python integers do not overflow, in a language with fixed-width integers use a 64-bit sum and reduce at the end, or reduce after each addition). O(m log m) time."
+}

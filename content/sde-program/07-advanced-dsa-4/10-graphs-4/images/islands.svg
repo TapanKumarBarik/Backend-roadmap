@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="204" viewBox="0 0 428 204" role="img">
+<title>Five islands and seven offered bridges. The four cheapest bridges that join all islands are drawn thick.</title>
+<rect x=".5" y=".5" width="427" height="203" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle">
+<line x1="50" y1="110" x2="130" y2="40" stroke="#61718b" stroke-width="2" stroke-dasharray="6 5" stroke-linecap="round"/>
+<line x1="50" y1="110" x2="170" y2="150" stroke="#087766" stroke-width="5" stroke-linecap="round"/>
+<line x1="130" y1="40" x2="170" y2="150" stroke="#087766" stroke-width="5" stroke-linecap="round"/>
+<line x1="130" y1="40" x2="290" y2="52" stroke="#61718b" stroke-width="2" stroke-dasharray="6 5" stroke-linecap="round"/>
+<line x1="170" y1="150" x2="290" y2="52" stroke="#087766" stroke-width="5" stroke-linecap="round"/>
+<line x1="170" y1="150" x2="372" y2="140" stroke="#61718b" stroke-width="2" stroke-dasharray="6 5" stroke-linecap="round"/>
+<line x1="290" y1="52" x2="372" y2="140" stroke="#087766" stroke-width="5" stroke-linecap="round"/>
+<rect x="79" y="65" width="22" height="20" rx="5" fill="#fbfbf9" stroke="#deded9"/><text x="90" y="80" fill="#253656">4</text>
+<rect x="99" y="120" width="22" height="20" rx="5" fill="#fbfbf9" stroke="#deded9"/><text x="110" y="135" fill="#253656">1</text>
+<rect x="139" y="85" width="22" height="20" rx="5" fill="#fbfbf9" stroke="#deded9"/><text x="150" y="100" fill="#253656">2</text>
+<rect x="199" y="36" width="22" height="20" rx="5" fill="#fbfbf9" stroke="#deded9"/><text x="210" y="51" fill="#253656">7</text>
+<rect x="219" y="91" width="22" height="20" rx="5" fill="#fbfbf9" stroke="#deded9"/><text x="230" y="106" fill="#253656">3</text>
+<rect x="260" y="135" width="22" height="20" rx="5" fill="#fbfbf9" stroke="#deded9"/><text x="271" y="150" fill="#253656">8</text>
+<rect x="320" y="86" width="22" height="20" rx="5" fill="#fbfbf9" stroke="#deded9"/><text x="331" y="101" fill="#253656">5</text>
+<circle cx="50" cy="110" r="17" fill="#087766" stroke="#64718b"/><text x="50" y="115" fill="white">1</text>
+<circle cx="130" cy="40" r="17" fill="#087766" stroke="#64718b"/><text x="130" y="45" fill="white">2</text>
+<circle cx="170" cy="150" r="17" fill="#087766" stroke="#64718b"/><text x="170" y="155" fill="white">3</text>
+<circle cx="290" cy="52" r="17" fill="#087766" stroke="#64718b"/><text x="290" y="57" fill="white">4</text>
+<circle cx="372" cy="140" r="17" fill="#087766" stroke="#64718b"/><text x="372" y="145" fill="white">5</text>
+</g>
+<text x="14" y="194" font-family="Arial, sans-serif" font-size="13" fill="#253656">Thick: built, total 1 + 2 + 3 + 5 = 11. Dashed: skipped.</text>
+</svg>

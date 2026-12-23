@@ -1,0 +1,41 @@
+{
+  "title": "Damaged Roads",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "advanced",
+  "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+  "description": "Repair roads in a grid of cities at minimum total cost so that all cities are connected (MST).",
+  "related": [
+    "commutable-islands",
+    "construction-cost"
+  ],
+  "statement": "Write `repair_cost(across, down)`. Cities stand on a grid of R rows and C columns, and the city in row r and column c (both counted from 0) has a road to each neighbour. `across[r][c]` is the cost of repairing the road between city (r, c) and city (r, c + 1). `down[r][c]` is the cost of the road between (r, c) and (r + 1, c). A cost of 0 means the road is already fine, and -1 means no road can be built there.\n\nReturn the smallest total repair cost after which every city can reach every other, or -1 if that cannot be done. `across` has R rows of C - 1 numbers and `down` has R - 1 rows of C numbers, and an empty row is `[]`. 1 ≤ R, C ≤ 200 and every cost is -1 or between 0 and 10^6.\n\n**Examples**\n\n```python\nrepair_cost([[3, 0]], [])  # 3\nrepair_cost([[1], [2]], [[5, -1]])  # 8\n```",
+  "starter": "def repair_cost(across, down):\n    ...\n",
+  "tests": [
+    "assert repair_cost([[3, 0]], []) == 3",
+    "assert repair_cost([[1], [2]], [[5, -1]]) == 8",
+    "assert repair_cost([[]], []) == 0",
+    "assert repair_cost([[2, 3]], []) == 5",
+    "assert repair_cost([[], [], []], [[2], [7]]) == 9",
+    "assert repair_cost([[0, 0], [0, 0]], [[0, 0, 0]]) == 0",
+    "assert repair_cost([[1, 1], [1, 1]], [[1, 1, 1]]) == 5",
+    "assert repair_cost([[-1], [-1]], [[1, 1]]) == -1",
+    "assert repair_cost([[-1], [4]], [[3, 3]]) == 10",
+    "assert repair_cost([[2, -1], [5, 5]], [[1, 1, 7]]) == 16",
+    "assert repair_cost([[-1, -1], [4, 4]], [[3, 3, 3]]) == 17",
+    "assert repair_cost([[4, 4], [4, 4], [4, 4]], [[1, 9, 9], [9, 9, 1]]) == 26",
+    "assert repair_cost([[5], [5], [5]], [[1, -1], [-1, 1]]) == 17",
+    "assert repair_cost([[7, 7], [7, 7]], [[0, 0, 0]]) == 14",
+    "assert repair_cost([[0, 4], [9, 9]], [[9, 0, 9]]) == 22",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nacross = [[rnd(9) - 1 if rnd(3) else 0 for c in range(59)] for r in range(60)]\ndown = [[rnd(9) - 1 for c in range(60)] for r in range(59)]",
+    "assert repair_cost(across, down) == 3952",
+    "assert repair_cost([[0] * 199 for _ in range(200)], [[0] * 200 for _ in range(199)]) == 0",
+    "assert repair_cost([[1] * 199 for _ in range(200)], [[2] * 200 for _ in range(199)]) == 40198"
+  ],
+  "hints": [
+    "Number the cities 0 to R x C - 1 by position. Each road is then an edge between two numbers.",
+    "Count only the right and the down road of each city, so no road appears twice, and leave out the roads marked -1.",
+    "This is a minimum spanning tree. Roads that cost 0 sort first and join cities for free. If fewer than R x C - 1 roads join, the answer is -1."
+  ],
+  "solution": "def repair_cost(across, down):\n    rows = len(across)\n    cols = len(across[0]) + 1\n    edges = []\n    for r in range(rows):\n        for c in range(cols - 1):\n            if across[r][c] >= 0:\n                edges.append((across[r][c], r * cols + c, r * cols + c + 1))\n    for r in range(rows - 1):\n        for c in range(cols):\n            if down[r][c] >= 0:\n                edges.append((down[r][c], r * cols + c, (r + 1) * cols + c))\n    edges.sort()\n    parent = list(range(rows * cols))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    cost = joined = 0\n    for w, a, b in edges:\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n            cost += w\n            joined += 1\n    return cost if joined == rows * cols - 1 else -1\n",
+  "explanation": "Number each city r x C + c and turn every buildable road into an edge (cost, city, city). Listing only the road to the right and the road below each city gives each road exactly once. The task is then a minimum spanning tree: sort the edges, and accept an edge whose two cities have different leaders in union-find. A road that is already fine costs 0 and sorts first, so those cities are merged before anything is paid for. Count the accepted edges: a connected set of R x C cities needs R x C - 1 of them, and fewer means the answer is -1. O(R x C log(R x C)) time."
+}

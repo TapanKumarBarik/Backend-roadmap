@@ -1,0 +1,38 @@
+{
+  "title": "Edge in MST",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "advanced",
+  "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+  "description": "For each edge, decide whether it can be part of some minimum spanning tree.",
+  "related": [
+    "commutable-islands",
+    "construction-cost"
+  ],
+  "statement": "Write `in_some_mst(n, edges)`. A connected, undirected graph has vertices 1 to n and edges `[u, v, w]` of weight w. A minimum spanning tree (MST) is a set of n - 1 edges that joins every vertex and has the smallest possible total weight. A graph can have several of them.\n\nReturn a list with one entry for each edge, in the order given: 1 if that edge is in at least one MST, otherwise 0. An edge from a vertex to itself is never in a tree. Parallel edges are allowed. 1 ≤ n ≤ 100000, at most 200000 edges, and 1 ≤ w ≤ 10^9.\n\n**Examples**\n\n```python\nedges = [[1, 2, 1], [2, 3, 1], [1, 3, 1]]\nin_some_mst(3, edges)  # [1, 1, 1]\nedges = [[1, 2, 1], [2, 3, 1], [1, 3, 2]]\nin_some_mst(3, edges)  # [1, 1, 0]\n```",
+  "starter": "def in_some_mst(n, edges):\n    ...\n",
+  "tests": [
+    "assert in_some_mst(3, [[1,2,1],[2,3,1],[1,3,1]]) == [1, 1, 1]",
+    "assert in_some_mst(3, [[1,2,1],[2,3,1],[1,3,2]]) == [1, 1, 0]",
+    "assert in_some_mst(1, []) == []",
+    "assert in_some_mst(2, [[1,2,4],[1,2,4]]) == [1, 1]",
+    "assert in_some_mst(2, [[1,2,4],[1,2,5]]) == [1, 0]",
+    "assert in_some_mst(2, [[1,2,3],[1,1,1]]) == [1, 0]",
+    "assert in_some_mst(4, [[1,2,1],[2,3,1],[3,4,1],[4,1,1]]) == [1, 1, 1, 1]",
+    "assert in_some_mst(4, [[1,2,1],[2,3,2],[3,4,3],[4,1,3]]) == [1, 1, 1, 1]",
+    "assert in_some_mst(4, [[1,2,1],[2,3,2],[3,4,3],[4,1,4]]) == [1, 1, 1, 0]",
+    "assert in_some_mst(4, [[1,2,2],[2,3,2],[1,3,2],[3,4,1]]) == [1, 1, 1, 1]",
+    "assert in_some_mst(4, [[1,2,1],[3,4,1],[2,3,5],[1,4,5],[1,3,6]]) == [1, 1, 1, 1, 0]",
+    "assert in_some_mst(5, [[1,2,1],[1,2,2],[2,3,2],[3,4,2],[2,4,2],[4,5,3],[3,5,3],[1,5,9]]) == [1, 0, 1, 1, 1, 1, 1, 0]",
+    "assert in_some_mst(3, [[1,2,5],[1,2,5],[2,3,1]]) == [1, 1, 1]",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nn = 2000\nedges = [[1 + rnd(i - 1) if i > 1 else 1, i, 1 + rnd(30)] for i in range(2, n + 1)]\nedges += [[1 + rnd(n), 1 + rnd(n), 1 + rnd(30)] for _ in range(4000)]\nanswer = in_some_mst(n, edges)",
+    "assert len(answer) == 5999 and sum(answer) == 2093",
+    "assert sum((i + 1) * a for i, a in enumerate(answer)) == 6217202"
+  ],
+  "hints": [
+    "An edge of weight w can be in an MST only if its two ends cannot already be joined by edges lighter than w.",
+    "Handle the edges in groups of equal weight. Decide every edge of a group first, using the components made by lighter groups.",
+    "Only after all edges of the group have been decided, merge their ends. If you merge while deciding, a triangle of three equal edges loses its third edge."
+  ],
+  "solution": "def in_some_mst(n, edges):\n    order = sorted(range(len(edges)), key=lambda i: edges[i][2])\n    parent = list(range(n + 1))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    answer = [0] * len(edges)\n    i = 0\n    while i < len(order):\n        j = i\n        while j < len(order) and edges[order[j]][2] == edges[order[i]][2]:\n            j += 1\n        group = order[i:j]\n        for k in group:\n            answer[k] = 1 if find(edges[k][0]) != find(edges[k][1]) else 0\n        for k in group:\n            ra, rb = find(edges[k][0]), find(edges[k][1])\n            if ra != rb:\n                parent[ra] = rb\n        i = j\n    return answer\n",
+  "explanation": "Process the edges in increasing weight, one group of equal weights at a time. When a group starts, the union-find holds exactly the components that edges lighter than this weight can make. An edge of the group whose ends lie in different components is in some MST: the lighter edges cannot join its ends, so some tree must use an edge of this weight to cross, and this edge can be that one. An edge whose ends are already joined is in none, because a lighter path connects them and swapping would make a cheaper tree. Decide the whole group before merging any of it, since the edges of one group are alternatives of each other. Then merge the group. O(m log m) for the sort and near-linear for the rest."
+}

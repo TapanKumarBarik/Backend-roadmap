@@ -1,0 +1,40 @@
+{
+  "title": "Knight On Chess Board",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+  "description": "Find the minimum knight moves between two squares on an A x B board.",
+  "related": [
+    "shortest-path-in-a-grid",
+    "number-of-islands"
+  ],
+  "statement": "Write `knight_moves(rows, cols, start, target)`. A chess knight stands on a board with `rows` rows and `cols` columns. A square is written `[row, col]` and both numbers count from 1. One move goes two squares along a row or a column and one square across, and the knight must stay on the board.\n\nReturn the fewest moves from `start` to `target`. Return 0 if they are the same square and -1 if no sequence of moves arrives. Both squares are on the board and 1 ≤ rows, cols ≤ 300.\n\n**Examples**\n\n```python\nknight_moves(8, 8, [1, 1], [1, 2])  # 3\nknight_moves(3, 3, [1, 1], [2, 2])  # -1\n```",
+  "starter": "def knight_moves(rows, cols, start, target):\n    ...\n",
+  "tests": [
+    "assert knight_moves(8, 8, [1, 1], [1, 2]) == 3",
+    "assert knight_moves(3, 3, [1, 1], [2, 2]) == -1",
+    "assert knight_moves(1, 1, [1, 1], [1, 1]) == 0",
+    "assert knight_moves(8, 8, [4, 5], [4, 5]) == 0",
+    "assert knight_moves(8, 8, [1, 1], [8, 8]) == 6",
+    "assert knight_moves(3, 3, [1, 1], [3, 3]) == 4",
+    "assert knight_moves(3, 3, [2, 2], [1, 1]) == -1",
+    "assert knight_moves(2, 2, [1, 1], [2, 2]) == -1",
+    "assert knight_moves(1, 5, [1, 1], [1, 2]) == -1",
+    "assert knight_moves(2, 3, [1, 1], [2, 3]) == 1",
+    "assert knight_moves(2, 3, [1, 1], [1, 3]) == -1",
+    "assert knight_moves(5, 7, [2, 3], [5, 6]) == 2",
+    "assert knight_moves(10, 10, [5, 5], [1, 10]) == 3",
+    "assert all(knight_moves(5, 5, [3, 3], [3 + a, 3 + b]) == 1 for a, b in [(1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1)])",
+    "assert knight_moves(3, 300, [1, 1], [3, 300]) == 151",
+    "assert knight_moves(2, 300, [1, 1], [2, 300]) == -1",
+    "assert knight_moves(200, 200, [1, 1], [200, 200]) == 134",
+    "assert knight_moves(300, 300, [1, 1], [300, 300]) == 200"
+  ],
+  "hints": [
+    "The squares of the board are the vertices and a knight move is an edge. What does a search by layers give you on a graph whose edges all cost one move?",
+    "Keep a table of distances, one cell for each square, and mark a square the moment you put it in the queue.",
+    "Stop and answer -1 when the queue runs dry. Small boards such as 3 by 3 have squares no sequence of jumps can reach."
+  ],
+  "solution": "from collections import deque\n\n\ndef knight_moves(rows, cols, start, target):\n    sr, sc = start\n    tr, tc = target\n    dist = [[-1] * (cols + 1) for _ in range(rows + 1)]\n    dist[sr][sc] = 0\n    queue = deque([(sr, sc)])\n    jumps = ((1, 2), (2, 1), (-1, 2), (-2, 1),\n             (1, -2), (2, -1), (-1, -2), (-2, -1))\n    while queue:\n        r, c = queue.popleft()\n        if (r, c) == (tr, tc):\n            return dist[r][c]\n        for dr, dc in jumps:\n            nr, nc = r + dr, c + dc\n            if 1 <= nr <= rows and 1 <= nc <= cols and dist[nr][nc] == -1:\n                dist[nr][nc] = dist[r][c] + 1\n                queue.append((nr, nc))\n    return -1\n",
+  "explanation": "The squares are the vertices and each of the up to eight jumps is an edge, so every edge costs one move. A first-in, first-out queue serves squares in layers of equal distance. Mark a square when it enters the queue, which keeps it from being queued twice, and its first mark is its shortest distance: a shorter route would pass through an earlier layer, whose square would already have queued it. Each square enters once and tries eight jumps, so the time is O(rows x cols) and so is the table. Trying every sequence of k jumps instead costs up to 8^k, and the cost only drops once visited squares are remembered."
+}

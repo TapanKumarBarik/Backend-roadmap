@@ -1,0 +1,33 @@
+{
+  "title": "Commutable Islands",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+  "description": "Find the minimum cost to connect all islands with bridges (minimum spanning tree).",
+  "related": [
+    "batches"
+  ],
+  "statement": "Write `min_bridge_cost(n, bridges)`. There are n islands labelled 1 to n. Each entry `[a, b, cost]` says a two-way bridge between islands a and b can be built for `cost`. Return the smallest total cost of a set of bridges that lets you travel from any island to any other, possibly crossing several bridges on the way.\n\nIt is guaranteed that such a set exists. The same pair of islands may be offered several times at different costs, and no bridge joins an island to itself. 1 ≤ n ≤ 10000, at most 100000 bridges, and 1 ≤ cost ≤ 10^6.\n\n**Examples**\n\n```python\nmin_bridge_cost(3, [[1,2,4],[2,3,1],[1,3,2]])  # 3\nmin_bridge_cost(2, [[1,2,9],[1,2,5]])  # 5\n```",
+  "starter": "def min_bridge_cost(n, bridges):\n    ...\n",
+  "tests": [
+    "assert min_bridge_cost(3, [[1,2,4],[2,3,1],[1,3,2]]) == 3",
+    "assert min_bridge_cost(2, [[1,2,9],[1,2,5]]) == 5",
+    "assert min_bridge_cost(1, []) == 0",
+    "assert min_bridge_cost(4, [[1,2,1],[2,3,4],[1,4,3],[4,3,2],[1,3,10]]) == 6",
+    "assert min_bridge_cost(3, [[1,2,5],[2,3,5],[1,3,5]]) == 10",
+    "assert min_bridge_cost(4, [[1,2,7],[2,3,7],[3,4,7]]) == 21",
+    "assert min_bridge_cost(4, [[1,2,1],[3,4,1],[2,3,100]]) == 102",
+    "assert min_bridge_cost(5, [[1,2,2],[1,3,3],[1,4,6],[1,5,9],[2,3,1],[4,5,1]]) == 10",
+    "assert min_bridge_cost(4, [[1,2,3],[2,3,3],[3,4,3],[4,1,1],[1,3,1]]) == 5",
+    "assert min_bridge_cost(6, [[1,2,8],[2,3,5],[3,4,1],[4,5,2],[5,6,9],[1,6,3],[2,5,4]]) == 18",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nn = 3000\nbridges = [[i, i + 1, 1 + rnd(50)] for i in range(1, n)]\nbridges += [[1 + rnd(n), 1 + rnd(n), 1 + rnd(60)] for _ in range(9000)]\nbridges = [b for b in bridges if b[0] != b[1]]",
+    "assert min_bridge_cost(n, bridges) == 26771"
+  ],
+  "hints": [
+    "You need n - 1 bridges. Which bridge would you certainly build?",
+    "The cheapest bridge that joins two islands not yet connected is always safe to build. Walk the bridges from cheapest to dearest.",
+    "Keep a leader for each connected group of islands, and skip a bridge whose two ends already have the same leader: it would only close a loop."
+  ],
+  "solution": "def min_bridge_cost(n, bridges):\n    parent = list(range(n + 1))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    cost = 0\n    for a, b, w in sorted(bridges, key=lambda e: e[2]):\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n            cost += w\n    return cost\n",
+  "explanation": "This is the minimum spanning tree problem. Sort the bridges by cost and look at them in that order. A bridge between two islands that are already connected can only close a loop, so skip it; otherwise build it. The cheapest bridge that leaves a group is safe, because any tree that does without it can swap it in for a dearer bridge crossing the same gap and get no worse. Union-find answers \"already connected?\" in near-constant time, so the cost is the sort: O(m log m). That is Kruskal's algorithm."
+}

@@ -1,0 +1,40 @@
+{
+  "title": "Fewest Walls to Break",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+  "description": "Walk from the top-left to the bottom-right of a grid where entering a wall costs 1: find the cheapest route (0-1 BFS).",
+  "related": [
+    "shortest-path-in-a-grid",
+    "knight-on-chess-board"
+  ],
+  "statement": "Write `fewest_walls(grid)`. The grid is a list of rows and each cell is 0 (open) or 1 (a wall). You stand on the top-left cell and want to reach the bottom-right one. A step goes up, down, left or right onto a neighbouring cell. You may step onto a wall by breaking it, and that costs 1 each time you enter a wall cell. Open cells are free.\n\nThe route's cost is the number of wall cells on it, and the start and end count if they are walls. Return the smallest cost. Every cell can be entered, so an answer always exists. 1 ≤ rows, cols ≤ 300.\n\n**Examples**\n\n```python\nfewest_walls([[0, 1], [1, 0]])  # 1\nfewest_walls([[0, 1, 0], [0, 0, 0]])  # 0\n```",
+  "starter": "def fewest_walls(grid):\n    ...\n",
+  "tests": [
+    "assert fewest_walls([[0, 1], [1, 0]]) == 1",
+    "assert fewest_walls([[0, 1, 0], [0, 0, 0]]) == 0",
+    "assert fewest_walls([[0]]) == 0",
+    "assert fewest_walls([[1]]) == 1",
+    "assert fewest_walls([[1, 0], [0, 1]]) == 2",
+    "assert fewest_walls([[1, 1, 1], [1, 1, 1], [1, 1, 1]]) == 5",
+    "assert fewest_walls([[0, 1, 1, 0, 1, 0, 1]]) == 4",
+    "assert fewest_walls([[0, 1, 0, 0], [0, 1, 0, 1], [0, 0, 0, 0]]) == 0",
+    "assert fewest_walls([[0, 1, 1], [1, 1, 1], [1, 1, 0]]) == 3",
+    "assert fewest_walls([[0, 0, 0, 0], [1, 1, 1, 0], [0, 0, 0, 0], [0, 1, 1, 1], [0, 0, 0, 0]]) == 0",
+    "tall = [[0] for _ in range(300)]\ntall[150][0] = 1",
+    "assert fewest_walls(tall) == 1",
+    "maze = [[1 if (i * 7 + j * 13 + i * j) % 5 in (0, 1) else 0 for j in range(200)] for i in range(200)]",
+    "assert fewest_walls(maze) == 2",
+    "stripes = [[1 if (i * 3 + j * 5) % 4 else 0 for j in range(150)] for i in range(150)]",
+    "assert fewest_walls(stripes) == 149",
+    "snake = [[0] * 60 for _ in range(60)]\nfor i in range(1, 60, 2):\n    for j in range(60):\n        snake[i][j] = 1\n    snake[i][59 if (i // 2) % 2 == 0 else 0] = 0",
+    "assert fewest_walls(snake) == 1"
+  ],
+  "hints": [
+    "A plain search by layers counts steps, not walls. A detour with no walls can beat the short way through two of them.",
+    "Every move costs 0 (onto an open cell) or 1 (onto a wall). The distances in the queue never differ by more than 1.",
+    "Put a cell reached at no extra cost at the front of a double-ended queue and a cell reached at cost 1 at the back. Accept a new distance only when it is smaller."
+  ],
+  "solution": "from collections import deque\n\n\ndef fewest_walls(grid):\n    rows, cols = len(grid), len(grid[0])\n    dist = [[rows * cols + 1] * cols for _ in range(rows)]\n    dist[0][0] = grid[0][0]\n    todo = deque([(0, 0)])\n    while todo:\n        r, c = todo.popleft()\n        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n            if 0 <= nr < rows and 0 <= nc < cols:\n                w = grid[nr][nc]\n                if dist[r][c] + w < dist[nr][nc]:\n                    dist[nr][nc] = dist[r][c] + w\n                    if w:\n                        todo.append((nr, nc))\n                    else:\n                        todo.appendleft((nr, nc))\n    return dist[rows - 1][cols - 1]\n",
+  "explanation": "This is a shortest-path problem where each move costs 0 or 1. Dijkstra with a heap works in O(cells log cells). Because the costs are only 0 and 1, the cheapest unfinished distance is always d or d+1, so a double-ended queue does the heap's job: a free move goes to the front, a costly move to the back, and the front is always the smallest distance known. A cell may be queued twice with different distances; the strict `<` test lets only an improvement through, so every cell is improved at most a few times and the whole run is O(rows x cols). A plain BFS on steps would answer a different question."
+}
