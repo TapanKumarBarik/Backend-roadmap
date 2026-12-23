@@ -1,399 +1,351 @@
-# Module 10: Sinusoidal Positional Encoding
+# Sinusoidal Positional Encoding
 
-> **Prerequisites:** [Module 01: The Math You Actually Need](../01-the-math-you-actually-need-vectors-matrices-dot-products/README.md), [Module 09: Why Positional Information Is Needed](../09-why-positional-information-is-needed/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Systems Architects, LLM Kernel Engineers, Infrastructure Practitioners.
+> **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
----
+**The question this lesson answers.** How does the original Transformer turn a position number into a vector, why sines and cosines at geometrically spaced frequencies, and what property does that buy? After this lesson you can compute the table by hand, verify the rotation property, and say exactly where the property holds and where it does not.
 
 > [!TIP]
-> **The Golden Rule of Sinusoidal Positional Encoding:**  
-> Sinusoidal positional encoding is not arbitrary smooth math; it maps token positions into geometric rotation spaces where relative offset $k$ is expressible as a linear transformation $PE_{pos+k} = R_k \cdot PE_{pos}$ independent of absolute position $pos$.
+> **The Golden Rule of Sinusoidal Positional Encoding:**
+> **Each pair of dimensions is a clock hand, and the pairs turn at geometrically spaced speeds.** For a fixed offset $k$, the pair for position $pos + k$ is the pair for $pos$ rotated by an angle that depends only on $k$. That is why the paper chose it: it hypothesised that the model could learn to attend by relative position because $PE_{pos+k}$ is a linear function of $PE_{pos}$. It is a hypothesis about what is easy to learn, not a guarantee of what is learned.
 
 ---
 
-## Visual Mental Models: Harmonic Decomposition & Linear Offset
+## 1. Visual Mental Models: Clock Hands at Many Speeds
 
-Attention computes dot products invariant to sequence ordering. To distinguish order without unbounded integer drift, Vaswani et al. (2017) project position indices across continuous harmonic waves with geometrically decaying frequencies:
+The formula, from Section 3.5 of [Attention Is All You Need](https://arxiv.org/abs/1706.03762), for position $pos$ and pair index $i$:
 
-```
-PE(pos, 2i)   = sin(pos / 10000^(2i / d_model))
-PE(pos, 2i+1) = cos(pos / 10000^(2i / d_model))
-```
+$$PE_{(pos,\,2i)} = \sin\left(\frac{pos}{10000^{2i/d_{model}}}\right) \qquad PE_{(pos,\,2i+1)} = \cos\left(\frac{pos}{10000^{2i/d_{model}}}\right)$$
 
-**Step 1: Harmonic Frequency Bands & 2D Pairs**
+Pair 0 turns fastest (one full turn every $2\pi \approx 6.28$ positions); later pairs turn more slowly. The paper says the wavelengths "form a geometric progression from $2\pi$ to $10000 \cdot 2\pi$".
 
 ```mermaid
 flowchart TD
-    pos["Position Index pos in [0, max_seq_len]"] --> Freqs["Harmonic Bands ω_i = 10000^(-2i/d)<br/>i=0 (λ=6.28) .. i=128 (λ=628) .. i=255 (λ=62,831)"]
-    Freqs --> Pairs["2D Pairs: [sin(pos·ω_i), cos(pos·ω_i)] -> Dims (2i, 2i+1)"]
+    Pos["Position number pos"] --> Angles["One angle per pair: pos divided by 10000 to the power 2i over d_model"]
+    Angles --> Pairs["Each pair holds sin and cos of its angle"]
+    Pairs --> Vec["Position vector of width d_model, values between -1 and 1"]
 ```
 
-**Step 2: Concatenation & Input Injection**
+The vector is added to the token embedding at the bottom of the encoder and decoder stacks (the paper gives the two the same width so they can be summed):
 
 ```mermaid
 flowchart TD
-    Pairs["2D Sinusoidal Pairs"] --> comb["Concatenate: PE(pos) in R^(d_model)"]
-    emb["Token Embedding X_tok in R^(d_model)"] --> final["Transformer Input: X = X_tok + PE(pos)"]
-    comb --> final
+    Tok["Token embedding, scaled by sqrt of d_model"] --> Sum["Add"]
+    PE["Position vector from the formula"] --> Sum
+    Sum --> In["Input to the first layer"]
 ```
 
-### The Linear Shift Invariance Theorem
-
-For each 2D dimension pair $2i$ and $2i+1$ with frequency $\omega_i = 10000^{-2i/d}$, the encoding at position $pos + k$ is an exact 2D rotation of the encoding at position $pos$:
+**The rotation property.** For one pair with angular speed $\omega_i = 10000^{-2i/d_{model}}$:
 
 $$\begin{bmatrix} PE(pos+k, 2i) \\ PE(pos+k, 2i+1) \end{bmatrix} = \begin{bmatrix} \cos(k\omega_i) & \sin(k\omega_i) \\ -\sin(k\omega_i) & \cos(k\omega_i) \end{bmatrix} \begin{bmatrix} PE(pos, 2i) \\ PE(pos, 2i+1) \end{bmatrix}$$
 
-Because the rotation matrix depends exclusively on the relative delta $k$ and frequency $\omega_i$, self-attention projection weights ($W_Q, W_K$) can synthesize relative position queries through standard matrix multiplication.
+This is the angle-addition formula for sine and cosine. The matrix depends on $k$ and $\omega_i$, not on $pos$.
 
 ---
 
-## Architectural Comparison: Positional Encoding Strategies
+## 2. A Table You Can Check by Hand
 
-| Positional Strategy | Injection Site | Mathematical Invariance | Parameter Overhead | Context Extrapolation Limit | Adopted By |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Sinusoidal Absolute** | Input embeddings ($X + PE$) | Linear relative rotation $R_k$ | 0 (deterministic function) | Poor past training window ($> \lambda_{\max}$) | Original Transformer, Attention Is All You Need |
-| **Learned Absolute** | Input embeddings ($X + E_{pos}$) | None (memorized per position) | $N_{\max} \times d_{model}$ | Hard failure at $pos \ge N_{\max}$ | BERT, GPT-2, OPT |
-| **Rotary (RoPE)** | Direct Q & K multiplication | Exact dot-product shift $\langle R_m q, R_n k \rangle = g(m-n)$ | 0 (functional transformation) | High (with YaRN / NTK scaling) | Llama 2/3, Mistral, Qwen, DeepSeek |
-| **ALiBi** | Attention logit bias ($q_i k_j^\top - m \cdot \vert i-j \vert$) | Linear distance penalty | 0 | Excellent (extrapolates out-of-box) | BLOOM, MPT-7B, Falcon |
-| **Relative (T5)** | Attention logit bias ($q_i k_j^\top + b_{i-j}$) | Bucket-based relative offset | Learned relative bias table | Moderate (log-bucketed bounds) | T5, ByT5 |
+For $d_{model} = 8$ the vector has four pairs. The program in Section 4 prints positions 0 to 7:
 
----
+| pos | pair 0 (sin, cos) | pair 1 | pair 2 | pair 3 |
+| :--- | :--- | :--- | :--- | :--- |
+| 0 | 0.000, 1.000 | 0.000, 1.000 | 0.000, 1.000 | 0.000, 1.000 |
+| 1 | 0.841, 0.540 | 0.100, 0.995 | 0.010, 1.000 | 0.001, 1.000 |
+| 2 | 0.909, -0.416 | 0.199, 0.980 | 0.020, 1.000 | 0.002, 1.000 |
+| 3 | 0.141, -0.990 | 0.296, 0.955 | 0.030, 1.000 | 0.003, 1.000 |
 
-## Production War Story: The Silent Attention Degradation from Inverted Geometric Scales
-
-### Incident Post-Mortem
-
-- **System:** Enterprise Neural Translation API serving 45 languages.
-- **Incident Severity:** SEV-2 (Gradual translation degradation and hallucination on inputs $> 128$ tokens).
-- **Detection Time:** 96 hours post-deployment.
-- **Root Cause:** A refactored positional encoding kernel inverted the frequency division term: `div_term = 10000 ** (2 * i / d_model)` was replaced with `10000 ** (i / (2 * d_model))`, causing wavelength compression where highest dimensions failed to span sequence lengths, yielding aliased positions.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant GW as Inference Engine
-    participant Kernel as PE Kernel
-    participant Model as Transformer
-
-    GW->>Kernel: GenerateSinusoidalPE(len=512, d=1024)
-    Note over Kernel: Inverted exponent — high dims cycle every 4 tokens!
-    Kernel-->>GW: Aliased PE [512, 1024]
-    GW->>Model: Forward(Tokens + Aliased_PE)
-    Note over Model: Pos 4 collides with Pos 0 in dims 200–1024
-    Model-->>GW: Corrupted output ("the the the...")
-```
-
-### The Architectural Hardening & Fix
-
-1. **Analytical Unit Testing:** Assert that all rows in $PE \in \mathbb{R}^{N \times d}$ have zero pair-wise cosine similarity collisions across the context window:
-   $$\max_{i \ne j} \frac{PE_i \cdot PE_j}{\|PE_i\| \|PE_j\|} < 0.99$$
-2. **Harmonic Range Invariant:** Verify that the minimum wavelength $\lambda_{\min} = 2\pi$ tokens and the maximum wavelength $\lambda_{\max} = 2\pi \times 10000 \approx 62,831$ tokens.
+Check the first row of pair 0 by hand: $\sin(1) = 0.841$, $\cos(1) = 0.540$. Pair 1 has angle $pos / 10000^{2/8} = pos / 10$, so position 1 gives $\sin(0.1) = 0.100$. The wavelengths of the four pairs are 6.3, 62.8, 628.3 and 6,283.2, each ten times the one before.
 
 ---
 
-## Production Implementations: Sinusoidal Positional Encoding
+## 3. Worked Example: Two Pairs of Positions the Same Distance Apart
 
-### Python (PyTorch & NumPy Vectorized Implementation)
+> [!NOTE]
+> **A constructed example, not a real incident.** The older version of this lesson told of a translation service degraded by an inverted exponent, with hours-to-detect and a quoted output; none of it could be checked and it has been removed. The numbers below come from the program and the lab, using the formula and random word vectors.
 
-````carousel
+**What the rotation property gives.** Take two pairs of positions 5 apart: (3, 8) and (500, 505), with $d_{model} = 64$. The dot product of the two *position vectors* is the same for both:
+
+$$PE(3) \cdot PE(8) = PE(500) \cdot PE(505) = 23.503971$$
+
+because the dot product of two rotated pairs depends only on the angle between them, which is $k\omega_i$ for each pair, so $PE(p) \cdot PE(q) = \sum_i \cos((q-p)\omega_i)$.
+
+**What it does not give.** Attention does not see the position vectors alone; it sees the sum with a token embedding. Lab step 2 adds the same word vector $x$ to both positions of each pair:
+
+| positions | $(x + PE_p) \cdot (x + PE_q)$ | $x \cdot x$ | cross terms | $PE_p \cdot PE_q$ |
+| :--- | :--- | :--- | :--- | :--- |
+| (3, 8) | 74.9510 | 50.8979 | 0.5492 | 23.5040 |
+| (40, 45) | 76.4498 | 50.8979 | 2.0479 | 23.5040 |
+| (500, 505) | 79.5230 | 50.8979 | 5.1211 | 23.5040 |
+
+The position-position term is identical, but the cross terms ($x \cdot PE$) change with the absolute position, so the whole score is not a function of the offset alone, in this simplified case with no projections. The paper's claim is that a learned $W_Q$ and $W_K$ *can* make use of the relative structure; the example shows why that takes learning rather than being automatic. Rotary embeddings (Lesson 11) rotate the queries and keys themselves, so that the score depends on the offset by construction.
+
+---
+
+## 4. Runnable Python Example: The Table, the Wavelengths and the Rotation
+
+The program uses only the standard library, so the Run button on it runs it in your browser. It prints the table of Section 2, the wavelengths at $d_{model} = 512$, checks the rotation property on 2,000 combinations, shows that the dot product of two position vectors depends on the offset, and measures how close two position vectors can get. The output shown was pasted from a run.
+
+### Python (`sinusoidal_encoding.py`)
+
 ```python
-"""
-Production Sinusoidal Positional Encoding in PyTorch.
-Computes deterministic harmonic embeddings with linear relative shift guarantees.
-"""
-import torch
-import torch.nn as nn
 import math
 
-class SinusoidalPositionalEncoding(nn.Module):
-    def __init__(self, d_model: int, max_len: int = 5000):
-        super().__init__()
-        self.d_model = d_model
-        
-        # pe tensor buffer: [max_len, d_model]
-        pe = torch.zeros(max_len, d_model)
-        position = torch.arange(0, max_len, dtype=torch.float32).unsqueeze(1)
-        
-        # Geometric decay: exp(-log(10000) * 2i / d_model) = 1 / (10000^(2i/d_model))
-        div_term = torch.exp(
-            torch.arange(0, d_model, 2, dtype=torch.float32) * (-math.log(10000.0) / d_model)
-        )
-        
-        pe[:, 0::2] = torch.sin(position * div_term)
-        pe[:, 1::2] = torch.cos(position * div_term)
-        
-        # Register as non-persistent buffer (not a trainable parameter, part of state dict)
-        self.register_buffer("pe", pe.unsqueeze(0), persistent=False)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            x: Tensor of shape [batch_size, seq_len, d_model]
-        Returns:
-            Tensor of shape [batch_size, seq_len, d_model]
-        """
-        seq_len = x.size(1)
-        if seq_len > self.pe.size(1):
-            raise ValueError(f"Sequence length {seq_len} exceeds max_len {self.pe.size(1)}")
-        return x + self.pe[:, :seq_len, :]
+def pe_row(pos, d_model):
+    """The paper's formula: PE(pos, 2i) = sin(pos / 10000^(2i/d_model)), PE(pos, 2i+1) = cos(same angle)."""
+    row = []
+    for i in range(d_model // 2):
+        angle = pos / 10000 ** (2 * i / d_model)
+        row += [math.sin(angle), math.cos(angle)]
+    return row
 
-if __name__ == "__main__":
-    d_model = 64
-    seq_len = 10
-    encoder = SinusoidalPositionalEncoding(d_model=d_model, max_len=100)
-    
-    dummy_input = torch.zeros(1, seq_len, d_model)
-    encoded = encoder(dummy_input)
-    
-    print(f"Encoded shape: {encoded.shape}")
-    print(f"Bounded values: min={encoded.min().item():.4f}, max={encoded.max().item():.4f}")
-    assert encoded.min().item() >= -1.0 and encoded.max().item() <= 1.0
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+# 1. The table itself: 8 positions, d_model = 8 (four sine-cosine pairs).
+print("1. PE for positions 0-7, d_model = 8   (columns: sin, cos of pair 0, then pair 1, 2, 3)")
+for pos in range(8):
+    print(f"   pos {pos}: " + " ".join(f"{v:7.3f}" for v in pe_row(pos, 8)))
+print("   wavelength of each pair (2 pi x 10000^(2i/d)):", [round(2 * math.pi * 10000 ** (2 * i / 8), 1) for i in range(4)])
+
+# 2. Wavelengths at a real width.
+d = 512
+waves = [2 * math.pi * 10000 ** (2 * i / d) for i in range(d // 2)]
+print(f"\n2. d_model = {d}: {len(waves)} pairs, wavelength of pair 0 = {waves[0]:.2f}, pair 128 = {waves[128]:.1f}, pair 255 = {waves[255]:.0f}")
+
+# 3. The paper's reason: PE(pos + k) is a rotation of PE(pos), pair by pair, with an angle that depends only on k.
+d = 64
+worst = 0.0
+for pos in range(100):
+    for k in range(1, 21):
+        a, b = pe_row(pos, d), pe_row(pos + k, d)
+        for i in range(d // 2):
+            w = 1 / 10000 ** (2 * i / d)
+            s, c = a[2 * i], a[2 * i + 1]
+            rot_s = s * math.cos(k * w) + c * math.sin(k * w)
+            rot_c = c * math.cos(k * w) - s * math.sin(k * w)
+            worst = max(worst, abs(rot_s - b[2 * i]), abs(rot_c - b[2 * i + 1]))
+print(f"\n3. rotation check, d_model = 64, 100 positions x 20 offsets: largest gap {worst:.1e}")
+
+# 4. A consequence: the dot product of two position vectors depends only on how far apart they are.
+print("\n4. dot(PE(p), PE(q)) for pairs with the same offset q - p = 5 (d_model = 64)")
+for p in (0, 3, 40, 500):
+    print(f"   PE({p}) . PE({p + 5}) = {dot(pe_row(p, 64), pe_row(p + 5, 64)):.6f}")
+print("   dot(PE(0), PE(k)) / (d_model / 2) for growing offsets k (d_model = 128):")
+base = pe_row(0, 128)
+print("   " + "  ".join(f"k={k}: {dot(base, pe_row(k, 128)) / 64:6.3f}" for k in (0, 1, 2, 4, 8, 16, 32, 64, 128, 256)))
+
+# 5. Are the rows distinct? Closest pair of position vectors among positions 0..999.
+print("\n5. smallest distance between two of the first 1000 position vectors")
+for d in (4, 8, 16, 64):
+    rows = [pe_row(p, d) for p in range(1000)]
+    best = min(math.dist(rows[p], rows[q]) for p in range(1000) for q in range(p + 1, 1000))
+    print(f"   d_model = {d:>2}: {best:.4f}")
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript (Node.js High-Performance Float32Array Implementation)
-```typescript
-/**
- * Production Sinusoidal Positional Encoding in TypeScript.
- * Uses contiguous Float32Array buffers for low-latency inference pipelines.
- */
-export class SinusoidalPositionalEncoding {
-  private readonly pe: Float32Array;
-  private readonly dModel: number;
-  private readonly maxLen: number;
+```text
+1. PE for positions 0-7, d_model = 8   (columns: sin, cos of pair 0, then pair 1, 2, 3)
+   pos 0:   0.000   1.000   0.000   1.000   0.000   1.000   0.000   1.000
+   pos 1:   0.841   0.540   0.100   0.995   0.010   1.000   0.001   1.000
+   pos 2:   0.909  -0.416   0.199   0.980   0.020   1.000   0.002   1.000
+   pos 3:   0.141  -0.990   0.296   0.955   0.030   1.000   0.003   1.000
+   pos 4:  -0.757  -0.654   0.389   0.921   0.040   0.999   0.004   1.000
+   pos 5:  -0.959   0.284   0.479   0.878   0.050   0.999   0.005   1.000
+   pos 6:  -0.279   0.960   0.565   0.825   0.060   0.998   0.006   1.000
+   pos 7:   0.657   0.754   0.644   0.765   0.070   0.998   0.007   1.000
+   wavelength of each pair (2 pi x 10000^(2i/d)): [6.3, 62.8, 628.3, 6283.2]
 
-  constructor(dModel: number, maxLen: number = 4096) {
-    if (dModel % 2 !== 0) {
-      throw new Error(`dModel must be even, received ${dModel}`);
-    }
-    this.dModel = dModel;
-    this.maxLen = maxLen;
-    this.pe = new Float32Array(maxLen * dModel);
-    this.computeTable();
-  }
+2. d_model = 512: 256 pairs, wavelength of pair 0 = 6.28, pair 128 = 628.3, pair 255 = 60611
 
-  private computeTable(): void {
-    const logBase = Math.log(10000.0);
-    const halfDim = this.dModel / 2;
-    const divTerm = new Float32Array(halfDim);
+3. rotation check, d_model = 64, 100 positions x 20 offsets: largest gap 1.2e-14
 
-    for (let i = 0; i < halfDim; i++) {
-      divTerm[i] = Math.exp(-logBase * ((2 * i) / this.dModel));
-    }
+4. dot(PE(p), PE(q)) for pairs with the same offset q - p = 5 (d_model = 64)
+   PE(0) . PE(5) = 23.503971
+   PE(3) . PE(8) = 23.503971
+   PE(40) . PE(45) = 23.503971
+   PE(500) . PE(505) = 23.503971
+   dot(PE(0), PE(k)) / (d_model / 2) for growing offsets k (d_model = 128):
+   k=0:  1.000  k=1:  0.970  k=2:  0.897  k=4:  0.759  k=8:  0.714  k=16:  0.620  k=32:  0.557  k=64:  0.477  k=128:  0.333  k=256:  0.321
 
-    for (let pos = 0; pos < this.maxLen; pos++) {
-      const rowOffset = pos * this.dModel;
-      for (let i = 0; i < halfDim; i++) {
-        const angle = pos * divTerm[i];
-        this.pe[rowOffset + 2 * i] = Math.sin(angle);
-        this.pe[rowOffset + 2 * i + 1] = Math.cos(angle);
-      }
-    }
-  }
-
-  /**
-   * Adds positional encoding in-place to the input activation matrix.
-   * Input layout: [seqLen, dModel] flattened in a Float32Array.
-   */
-  public addPositionalEncoding(x: Float32Array, seqLen: number): void {
-    if (seqLen > this.maxLen) {
-      throw new Error(`Requested seqLen ${seqLen} exceeds maxLen ${this.maxLen}`);
-    }
-    const totalElements = seqLen * this.dModel;
-    for (let i = 0; i < totalElements; i++) {
-      x[i] += this.pe[i];
-    }
-  }
-
-  public getEncoding(pos: number): Float32Array {
-    if (pos >= this.maxLen) {
-      throw new Error(`Position ${pos} exceeds maxLen ${this.maxLen}`);
-    }
-    const start = pos * this.dModel;
-    return this.pe.subarray(start, start + this.dModel);
-  }
-}
-
-// Verification benchmark
-const pe = new SinusoidalPositionalEncoding(8, 50);
-const pos0 = pe.getEncoding(0);
-console.log("PE(0):", Array.from(pos0.slice(0, 4)).map(v => v.toFixed(3)));
-const pos1 = pe.getEncoding(1);
-console.log("PE(1):", Array.from(pos1.slice(0, 4)).map(v => v.toFixed(3)));
+5. smallest distance between two of the first 1000 position vectors
+   d_model =  4: 0.0724
+   d_model =  8: 0.6453
+   d_model = 16: 1.0147
+   d_model = 64: 1.4718
 ```
 
-<!-- slide -->
+Reading it:
 
-### Go (High-Throughput SIMD-Ready Positional Precomputation Engine)
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-// PositionalEncoder precomputes sinusoidal positional embeddings.
-type PositionalEncoder struct {
-	dModel int
-	maxLen int
-	table  []float64 // Flattened [maxLen * dModel]
-}
-
-// NewPositionalEncoder initializes the positional encoding table.
-func NewPositionalEncoder(dModel, maxLen int) (*PositionalEncoder, error) {
-	if dModel%2 != 0 {
-		return nil, fmt.Errorf("dModel must be even, got %d", dModel)
-	}
-
-	table := make([]float64, maxLen*dModel)
-	logBase := math.Log(10000.0)
-	halfDim := dModel / 2
-
-	divTerm := make([]float64, halfDim)
-	for i := 0; i < halfDim; i++ {
-		divTerm[i] = math.Exp(-logBase * (float64(2*i) / float64(dModel)))
-	}
-
-	for pos := 0; pos < maxLen; pos++ {
-		rowOffset := pos * dModel
-		for i := 0; i < halfDim; i++ {
-			angle := float64(pos) * divTerm[i]
-			table[rowOffset+2*i] = math.Sin(angle)
-			table[rowOffset+2*i+1] = math.Cos(angle)
-		}
-	}
-
-	return &PositionalEncoder{
-		dModel: dModel,
-		maxLen: maxLen,
-		table:  table,
-	}, nil
-}
-
-// Apply adds positional embeddings in-place to input batch [seqLen x dModel].
-func (pe *PositionalEncoder) Apply(input []float64, seqLen int) error {
-	if seqLen > pe.maxLen {
-		return fmt.Errorf("seqLen %d exceeds maxLen %d", seqLen, pe.maxLen)
-	}
-	total := seqLen * pe.dModel
-	for i := 0; i < total; i++ {
-		input[i] += pe.table[i]
-	}
-	return nil
-}
-
-func main() {
-	pe, err := NewPositionalEncoder(8, 100)
-	if err != nil {
-		panic(err)
-	}
-
-	fmt.Printf("PE(0, 0..3): [%.3f, %.3f, %.3f, %.3f]\n",
-		pe.table[0], pe.table[1], pe.table[2], pe.table[3])
-	fmt.Printf("PE(1, 0..3): [%.3f, %.3f, %.3f, %.3f]\n",
-		pe.table[8], pe.table[9], pe.table[10], pe.table[11])
-}
-```
-````
+- **Part 2.** At $d_{model} = 512$ there are 256 pairs, with wavelengths from 6.28 through 628.3 (pair 128) to 60,611 (pair 255). The last pair does not quite reach the $2\pi \cdot 10000 = 62{,}832$ limit.
+- **Part 3.** The rotation check agrees to $10^{-14}$ over 100 positions and 20 offsets, so the property holds to rounding error.
+- **Part 4.** The dot product is 23.503971 for all four pairs of positions 5 apart. Normalised by $d_{model}/2$ it falls from 1.000 at offset 0 to 0.970 at 1, 0.714 at 8 and 0.321 at 256, so near positions look more alike than far ones (0.557 at 32 and 0.477 at 64 on the way).
+- **Part 5.** In the first 1000 positions, the closest pair of vectors is 0.0724 apart at $d_{model} = 4$ and 1.4718 at 64. A narrow width leaves some positions nearly indistinguishable.
 
 ---
 
-## Practical Verification Workflows: CLI & Mathematical Invariance
+## Going deeper: why these frequencies, and what the paper does not claim
 
-Verify the mathematical linear shift property of sinusoidal encoding using terminal Python execution:
+**Geometric spacing.** The angular speeds form a geometric sequence, so neighbouring pairs differ by a constant factor (1.0366 between wavelengths at $d_{model} = 512$, lab step 1). Fast pairs separate neighbouring positions; slow pairs separate positions hundreds or thousands apart, a bit like the digits of a counter that change at different rates. The bounded values (every entry between $-1$ and 1) mean position vectors never grow with the position.
 
-```bash
-# 1. Execute verification script testing the 2D rotation matrix property
-python -c '
-import numpy as np
+**No parameters.** The encoding is a formula: no table is stored, and a vector can be computed for any position number. A learned table of 512 positions and 512 dimensions would hold 262,144 numbers, and a token past its last row has no vector (Lesson 09).
 
-def sinusoidal_pe(max_len, d_model):
-    pe = np.zeros((max_len, d_model))
-    position = np.arange(max_len)[:, None]
-    div_term = 10000 ** (np.arange(0, d_model, 2) / d_model)
-    pe[:, 0::2] = np.sin(position / div_term)
-    pe[:, 1::2] = np.cos(position / div_term)
-    return pe
+**What the paper says about extrapolation.** The authors "chose the sinusoidal version because it may allow the model to extrapolate to sequence lengths longer than the ones encountered during training", and found that learned embeddings gave "nearly identical results" on their development set (Table 3, row E: 25.7 against 25.8 BLEU). The word is "may". The ALiBi paper tested the question: it reports that "extrapolation can be enabled by simply changing the position representation method, though we find that current methods do not allow for efficient extrapolation", and uses a sinusoidal model trained on 2048 tokens as its baseline for a 1.3 billion parameter comparison. So evaluating at a longer length is possible with the formula, but whether the model behaves well there is an empirical matter and the evidence is mixed.
 
-pe = sinusoidal_pe(50, 8)
-k = 5
-freq = 1 / (10000 ** (0 / 8))
-theta = k * freq
-rot = np.array([[np.cos(theta), np.sin(theta)],
-                [-np.sin(theta), np.cos(theta)]])
+**Sum, not concatenation.** The paper does not argue the choice. The arithmetic: concatenating 64 position dimensions to a 512-wide embedding would make the input 576 wide and the first projection matrices 12.5% larger, so every later layer would pay for it; adding keeps the width at $d_{model}$. Whether the token and position signals interfere inside the sum is a separate question this lesson did not measure.
 
-print("--- Testing Linear Rotation Property: PE(pos+k) = R_k * PE(pos) ---")
-for pos in [0, 3, 7, 12, 20]:
-    actual = pe[pos + k, 0:2]
-    predicted = rot @ pe[pos, 0:2]
-    match = np.allclose(actual, predicted, atol=1e-5)
-    print(f"pos={pos:2d} -> match={match} (diff={np.linalg.norm(actual - predicted):.2e})")
-'
-```
-
-### Expected Wire Output
-
-```
---- Testing Linear Rotation Property: PE(pos+k) = R_k * PE(pos) ---
-pos= 0 -> match=True (diff=0.00e+00)
-pos= 3 -> match=True (diff=0.00e+00)
-pos= 7 -> match=True (diff=0.00e+00)
-pos=12 -> match=True (diff=0.00e+00)
-pos=20 -> match=True (diff=0.00e+00)
-```
+**One honest limit.** The property in Section 3 holds for the position vectors alone. In the real sum, cross terms with the token embedding depend on the absolute position, and what the trained projections make of it is learned.
 
 ---
 
-## Operational Validation Checkpoints
+## Hands-on lab: Wavelengths, Cross Terms and a Changed Base
 
-### Scenario 1: Long Context Extrapolation Failure
-An engineer attempts to evaluate an LLM trained with sinusoidal positional encodings ($d_{model} = 512, \text{max\_len} = 2048$) on a 8,192-token document. The model generates completely incoherent text starting exactly at token index 2049. What is the fundamental mathematical cause?
+**Goal.** By the end you will have checked that the wavelengths are a geometric progression, seen the cross terms that break the relative property in a raw dot product, and changed the base 10000 to see what it controls.
+
+**Setup.** All programs are standard-library Python (Run button). Outputs were pasted from runs.
+
+### Step 1: The geometric progression
+
+```python
+import math
+
+D = 512
+base = 10000
+waves = [2 * math.pi * base ** (2 * i / D) for i in range(D // 2)]
+print(f"first wavelength {waves[0]:.4f} (2 pi = {2 * math.pi:.4f}), last {waves[-1]:,.1f}, limit 2 pi x 10000 = {2 * math.pi * 10000:,.1f}")
+ratios = {round(waves[i + 1] / waves[i], 9) for i in range(len(waves) - 1)}
+print("ratio between neighbouring wavelengths takes", len(ratios), "value(s):", sorted(ratios))
+```
+
+**Output:**
+
+```text
+first wavelength 6.2832 (2 pi = 6.2832), last 60,611.5, limit 2 pi x 10000 = 62,831.9
+ratio between neighbouring wavelengths takes 1 value(s): [1.036632928]
+```
+
+The first wavelength is exactly $2\pi$, the last is 60,611.5 and the ratio between neighbours takes one value, 1.0366, so the progression is geometric as the paper says. The upper limit is approached but not reached.
+
+### Step 2: The cross terms
+
+```python
+import math
+import random
+
+random.seed(1)
+D = 64
+
+
+def pe_row(pos):
+    row = []
+    for i in range(D // 2):
+        angle = pos / 10000 ** (2 * i / D)
+        row += [math.sin(angle), math.cos(angle)]
+    return row
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+# The same word (a random vector) at three pairs of positions, each pair 5 apart.
+x = [random.gauss(0, 1) for _ in range(D)]
+print(f"{'positions':>10} {'(x+PE_p).(x+PE_q)':>19} {'x.x':>8} {'x.PE_q + x.PE_p':>16} {'PE_p.PE_q':>10}")
+for p, q in ((3, 8), (40, 45), (500, 505)):
+    a = [u + v for u, v in zip(x, pe_row(p))]
+    b = [u + v for u, v in zip(x, pe_row(q))]
+    cross = dot(x, pe_row(q)) + dot(x, pe_row(p))
+    print(f"{str((p, q)):>10} {dot(a, b):>19.4f} {dot(x, x):>8.4f} {cross:>16.4f} {dot(pe_row(p), pe_row(q)):>10.4f}")
+```
+
+**Output:**
+
+```text
+ positions   (x+PE_p).(x+PE_q)      x.x  x.PE_q + x.PE_p  PE_p.PE_q
+    (3, 8)             74.9510  50.8979           0.5492    23.5040
+  (40, 45)             76.4498  50.8979           2.0479    23.5040
+(500, 505)             79.5230  50.8979           5.1211    23.5040
+```
+
+The last column is the same for every pair 5 apart (23.5040), while the whole score drifts from 74.95 to 79.52 because the cross terms $x \cdot PE_p + x \cdot PE_q$ grow from 0.55 to 5.12.
+
+### Change one thing and predict
+
+In step 1, change `base = 10000` to `base = 100`. **Before you run it**, predict the last wavelength and whether the progression is still geometric.
 
 <details>
-<summary>View Diagnostic Solution</summary>
+<summary>Answer</summary>
 
-**Answer:**  
-While sinusoidal positional encodings can be evaluated at $pos = 8192$ without raising an out-of-bounds index error (unlike learned absolute tables), the feed-forward layers and multi-head attention projection matrices ($W_Q, W_K, W_V$) have never observed positional vectors generated with phase angles $\theta > 2048 \cdot \omega_i$ during training. High-frequency dimensions experience phase wrap-around, and attention query-key dot product distributions shift out of the activation manifold, causing immediate attention collapse.
+```text
+first wavelength 6.2832 (2 pi = 6.2832), last 617.1, limit 2 pi x 100 = 628.3
+ratio between neighbouring wavelengths takes 1 value(s): [1.018151722]
+```
 
+The last wavelength drops from 60,611.5 to 617.1 (limit $2\pi \cdot 100 = 628.3$) and the progression is still geometric, with a ratio of 1.0182 instead of 1.0366. The base sets how far apart the slowest clock hand is from the fastest, that is, over how many positions the pairs together can tell positions apart. A base of 100 spans about 100 times less range than 10000.
 </details>
 
-### Scenario 2: Learned Positional Embedding vs. Sinusoidal Memory Footprint
-A team is deploying a small mobile-edge encoder ($N = 1024, d = 256, \text{vocab} = 30000$). The product manager asks whether switching from learned positional embeddings to sinusoidal positional encodings will reduce model size on disk and parameter memory during inference.
+### Stretch
+
+Compute the position vector for position 100,000 at $d_{model} = 64$ and check that every entry is still between $-1$ and 1. Then find the offset $k \le 1000$ at which $\text{dot}(PE(0), PE(k)) / (d_{model}/2)$ first drops below 0.5 for $d_{model} = 128$ (part 4 gives a hint). No solution is given.
+
+### What you should have noticed
+
+The encoding is a short formula with a clean property for the position vectors alone, checked here to $10^{-14}$. The property is a reason the choice is natural, and the paper presents it as a hypothesis; in the summed input the cross terms depend on absolute position. Everything about extrapolation is beyond what the formula proves.
+
+---
+
+## 5. Operational Validation Checkpoints
 
 <details>
-<summary>View Diagnostic Solution</summary>
+<summary><b>Checkpoint 1: A model trained with sinusoidal encodings at 2,048 tokens is run at 8,192. Why is the result uncertain?</b></summary>
 
-**Answer:**  
-Yes. Learned positional embeddings require an explicit parameter matrix $W_{pos} \in \mathbb{R}^{N \times d}$ stored in model weights (for $1024 \times 256$ in float32: $262,144 \text{ parameters} \approx 1.05 \text{ MB}$). Sinusoidal positional encodings are computed purely via a deterministic mathematical closed-form equation, requiring 0 stored parameters. At inference time, they can either be computed on-the-fly in SRAM kernels or precomputed once into an ephemeral activation cache.
-
+**Analysis:** The formula gives a valid vector for position 8,192, with no index error, unlike a learned table. But the model's weights have only been fitted to angles and offsets seen up to 2,048, and the ALiBi paper reports that current position methods, including its sinusoidal baseline, do not extrapolate efficiently. The lesson does not claim a specific failure position or mechanism, because that depends on the model.
 </details>
-
-### Scenario 3: Summing vs. Concatenating Positional Vectors
-A researcher asks: "Why does the Transformer add positional encodings directly to token embeddings ($X + PE$) rather than concatenating them ($[X; PE]$), which would avoid corrupting the clean semantic dimensions?"
 
 <details>
-<summary>View Diagnostic Solution</summary>
+<summary><b>Checkpoint 2: Does sinusoidal encoding reduce model size compared with a learned table?</b></summary>
 
-**Answer:**  
-Concatenating positional encodings $[X; PE]$ would increase the input dimension from $d_{model}$ to $d_{model} + d_{pe}$, inflating every subsequent weight matrix ($W_Q, W_K, W_V, W_O, W_1, W_2$) and increasing GEMM computational complexity and parameter count. Adding them preserves vector dimension $d_{model}$. Because high-dimensional linear spaces are vast, token semantics and harmonic positional signals occupy nearly orthogonal subspaces; projection matrices $W_Q$ and $W_K$ linearly isolate positional vs. semantic components without dimensional overhead.
-
+**Analysis:** Yes, by the table's size. For $N = 1024$ and $d = 256$ a learned table holds $1024 \times 256 = 262{,}144$ numbers; the formula stores none. In 32-bit floats that is 1,048,576 bytes, about 1 MiB, which is small next to the rest of the model, so the saving is real but modest.
 </details>
+
+<details>
+<summary><b>Checkpoint 3: Why are the cross terms a problem for the relative-position claim?</b></summary>
+
+**Analysis:** The dot product of the two position vectors depends only on the offset, but attention scores the sum $x + PE$. Expanding $(x + PE_p) \cdot (x + PE_q)$ gives four terms, and the two cross terms change with the absolute positions (0.55, 2.05 and 5.12 in lab step 2). Learned projections can in principle pick out the useful part, but nothing forces them to; RoPE rotates the queries and keys so that the relative form is built in.
+</details>
+
+---
+
+## Key takeaways
+
+- **What is a sinusoidal position vector?** Pairs of sine and cosine of $pos / 10000^{2i/d_{model}}$, with wavelengths in a geometric progression from $2\pi$ to $10000 \cdot 2\pi$ (6.28 to 60,611 at $d_{model} = 512$).
+- **What property did the paper choose it for?** For a fixed offset $k$, $PE_{pos+k}$ is a linear function of $PE_{pos}$, a rotation per pair; the check agreed to $10^{-14}$.
+- **Does the dot product of two position vectors depend only on the offset?** Yes: 23.503971 for all four pairs 5 apart at $d_{model} = 64$.
+- **Does attention see only that?** No: it sees the token plus the position, and the cross terms moved the score from 74.95 to 79.52 for pairs at the same offset.
+- **Does it extrapolate to longer inputs?** The formula can be evaluated anywhere, but the paper says only that it "may" allow extrapolation, and the ALiBi paper reports that current methods do not extrapolate efficiently.
+- **Are the position vectors distinct?** Mostly: among the first 1000 positions the closest pair was 0.0724 apart at $d_{model} = 4$ and 1.4718 at 64, so a narrow width crowds positions together.
+- **What does the base 10000 control?** The range of wavelengths: changing it to 100 shrank the longest from 60,611.5 to 617.1.
+
+## Glossary: terms in one line
+
+- **sinusoidal positional encoding**: a fixed vector per position built from sines and cosines of geometrically spaced frequencies.
+- **wavelength**: how many positions one pair needs to complete a full turn, $2\pi \cdot 10000^{2i/d_{model}}$.
+- **rotation property**: $PE_{pos+k}$ equals $PE_{pos}$ rotated pair by pair by an angle that depends only on $k$.
+- **cross term**: the product of a token embedding with a position vector in the expansion of a dot product of sums.
+- **extrapolation**: using a model on sequences longer than any it was trained on.
+- **learned absolute embedding**: a trained table with one row per position.
 
 ---
 
 ## Further Reading & Sources
 
-- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.5 outlines the foundational sinusoidal positional encoding formula and geometric frequency decay.
-- [The Annotated Transformer (Harvard NLP)](https://nlp.seas.harvard.edu/annotated-transformer/) - The classic reference implementation of sinusoidal positional encoding in PyTorch.
-- [Transformer Architecture: Positional Encoding (Kazemnejad)](https://kazemnejad.com/blog/transformer_architecture_positional_encoding/) - Comprehensive mathematical derivation of the 2D linear rotation property.
-- [Track 02, Module 09: Why Positional Information Is Needed](../09-why-positional-information-is-needed/README.md) - The permutation equivariance theorem necessitating positional signals.
-- [Track 02, Module 11: Rotary Position Embeddings (RoPE)](../11-rotary-position-embeddings/README.md) - The modern evolution applying rotation directly to Q and K.
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.5 (the formula, the wavelength range, the relative-offset hypothesis and the extrapolation remark) and Table 3 row E.
+- [Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation (Press et al., 2021)](https://arxiv.org/abs/2108.12409) - tests extrapolation of several position methods.
 
 ---
 
 ## Next
 
-[Module 11: Rotary Position Embeddings (RoPE)](../11-rotary-position-embeddings/README.md)
+Continue to **[11-rotary-position-embeddings](../11-rotary-position-embeddings/README.md)** to see how rotating the queries and keys builds the relative form into the score itself.
