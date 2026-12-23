@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Transformers 02: Embeddings as lookup tables",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/02-embeddings-as-lookup-tables/README.md",
+  "description": "An embedding as a table read and as a one-hot product, weight tying and how to tell from the files, the size and share of the embedding table in GPT-2 small, Llama 2 and 3 and Gemma 2, and the paper's sqrt(d_model) scaling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does an embedding layer do with a token id?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It hashes the id into a vector"
+        },
+        {
+          "id": "b",
+          "text": "It reads the row of the embedding matrix with that index"
+        },
+        {
+          "id": "c",
+          "text": "It looks the id up in the tokenizer's merge list"
+        },
+        {
+          "id": "d",
+          "text": "It computes the id's cosine against every other token"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The embedding matrix has one row per vocabulary entry, and embedding a token means reading its row (d_model numbers). The merge list belongs to the tokenizer, before this layer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is reading row k of E the same as multiplying a one-hot vector by E?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The product averages all the rows"
+        },
+        {
+          "id": "b",
+          "text": "The one-hot vector rotates E so that row k comes first"
+        },
+        {
+          "id": "c",
+          "text": "Every row is multiplied by zero except row k, which is multiplied by one"
+        },
+        {
+          "id": "d",
+          "text": "The one-hot vector is the learned part of the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The product is a sum over rows weighted by the one-hot entries: 0 * row 0 + ... + 1 * row k + ... + 0 * row last = row k."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For Llama 3 8B (vocabulary 128,256, width 4,096), how many multiply-adds per token would the one-hot product do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,050,673,152"
+        },
+        {
+          "id": "b",
+          "text": "525,336,576"
+        },
+        {
+          "id": "c",
+          "text": "128,256"
+        },
+        {
+          "id": "d",
+          "text": "4,096"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "128,256 * 4,096 = 525,336,576, nearly all of them multiplications by zero. A lookup reads only 4,096 numbers. 1,050,673,152 is the size of the two vocabulary matrices together, not a per-token count."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the six-token example table, the ids [3, 1, 3] are looked up. What does the program show about the two occurrences of id 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They get the same vector, because the table knows nothing about position"
+        },
+        {
+          "id": "b",
+          "text": "They get different vectors, because their positions differ"
+        },
+        {
+          "id": "c",
+          "text": "The second one is zeroed out as a repeat"
+        },
+        {
+          "id": "d",
+          "text": "The lookup fails on a repeated id"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A table read depends only on the id. Position and context are added by later layers, so both occurrences of id 3 get [0.2, 0.2, 0.2, -0.5]."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the embedding table size of Llama 3 8B in numbers, with a vocabulary of 128,256 and width 4,096?",
+      "options": [
+        {
+          "id": "a",
+          "text": "917,504,000"
+        },
+        {
+          "id": "b",
+          "text": "525,336,576"
+        },
+        {
+          "id": "c",
+          "text": "131,072,000"
+        },
+        {
+          "id": "d",
+          "text": "38,597,376"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "128,256 * 4,096 = 525,336,576. 131,072,000 is Llama 2 7B, 917,504,000 is Gemma 2 9B and 38,597,376 is GPT-2 small."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What share of its parameters does GPT-2 small spend on its single embedding table (38,597,376 of 124,439,808)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 6.5%"
+        },
+        {
+          "id": "b",
+          "text": "About 31.0%"
+        },
+        {
+          "id": "c",
+          "text": "About 9.9%"
+        },
+        {
+          "id": "d",
+          "text": "About 1.9%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "38,597,376 / 124,439,808 = 31.0%. The other three values are the shares for Llama 2 7B, Llama 3 8B and Gemma 2 9B."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which pair of models ties its output head to the embedding table, judged from their files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Llama 2 7B and Llama 3 8B"
+        },
+        {
+          "id": "b",
+          "text": "GPT-2 small and Gemma 2 9B"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2 small and Llama 2 7B"
+        },
+        {
+          "id": "d",
+          "text": "Llama 3 8B and Gemma 2 9B"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "GPT-2's file has a tensor wte and no separate output matrix, and Gemma 2 9B's weight index has embed_tokens and no lm_head. The Llama 2 7B index lists both embed_tokens and lm_head, and Llama 3 8B's config has tie_word_embeddings false."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What in a model's published files tells you that its head is tied to its embedding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The file contains only one vocabulary-sized matrix, and no separate lm_head tensor"
+        },
+        {
+          "id": "b",
+          "text": "The file name contains the word 'tied'"
+        },
+        {
+          "id": "c",
+          "text": "The model has more than 8 billion parameters"
+        },
+        {
+          "id": "d",
+          "text": "The vocabulary is larger than 100,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson checked tying by the tensors present (GPT-2 and Gemma 2) or by the config flag tie_word_embeddings (false for Llama 2 and 3). Size and vocabulary do not decide it."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the lesson's tied-head example with h = [0.4, -0.1, 0.5, 0.2], which token has the highest logit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Token 0 (0.21)"
+        },
+        {
+          "id": "b",
+          "text": "Token 5 (-0.21)"
+        },
+        {
+          "id": "c",
+          "text": "Token 4 (0.42)"
+        },
+        {
+          "id": "d",
+          "text": "Token 3 (0.06)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Token 4's row [0.0, -0.1, 0.7, 0.3] gives 0 + 0.01 + 0.35 + 0.06 = 0.42, the largest of the six logits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the Transformer paper say about how it handles embedding weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It freezes pre-trained word2vec vectors"
+        },
+        {
+          "id": "b",
+          "text": "It adds a random vector to each token"
+        },
+        {
+          "id": "c",
+          "text": "It shares one matrix between the two embedding layers and the pre-softmax transformation, and multiplies the embedding weights by sqrt(d_model)"
+        },
+        {
+          "id": "d",
+          "text": "It uses a different, separate matrix for the input and the output of the decoder"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 3.4: 'we share the same weight matrix between the two embedding layers and the pre-softmax linear transformation' and 'we multiply those weights by sqrt(d_model)'. The embeddings are learned."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is sqrt(d_model) for the paper's base model with d_model = 512?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 22.63"
+        },
+        {
+          "id": "b",
+          "text": "About 64"
+        },
+        {
+          "id": "c",
+          "text": "About 16"
+        },
+        {
+          "id": "d",
+          "text": "About 512"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "sqrt(512) = 22.627. sqrt(4,096) is 64, and 16 is the square root of 256."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Does the lesson claim to know why the paper multiplies the embeddings by sqrt(d_model)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, to keep variance at 1"
+        },
+        {
+          "id": "b",
+          "text": "No, the paper does not say, so the lesson does not guess"
+        },
+        {
+          "id": "c",
+          "text": "Yes, to speed up the lookup"
+        },
+        {
+          "id": "d",
+          "text": "Yes, to compensate for weight tying"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper states the scaling but not the reason, and the lesson says so instead of inventing one."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If Gemma 2 9B were untied, it would carry two tables of 917,504,000 numbers. About what share of its new total (10,159,209,984) is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "18.1%"
+        },
+        {
+          "id": "b",
+          "text": "9.9%"
+        },
+        {
+          "id": "c",
+          "text": "31.0%"
+        },
+        {
+          "id": "d",
+          "text": "13.1%"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2 * 917,504,000 = 1,835,008,000, and 1,835,008,000 / 10,159,209,984 = 18.1%. The tied model's single table is 9.9% of 9,241,705,984."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Llama 3 8B carries two vocabulary matrices. What share of its 8,030,261,248 parameters is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 6.5%"
+        },
+        {
+          "id": "b",
+          "text": "About 70.2%"
+        },
+        {
+          "id": "c",
+          "text": "About 31.0%"
+        },
+        {
+          "id": "d",
+          "text": "About 13.1%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 * 525,336,576 = 1,050,673,152, which is 13.1% of 8,030,261,248 (6.5% for the input table alone, 70.2% is the feed-forward share from the foundations lesson)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The Llama 3 8B input table has 525,336,576 numbers at 2 bytes each. What is its size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,101,346,304 bytes"
+        },
+        {
+          "id": "b",
+          "text": "262,668,288 bytes"
+        },
+        {
+          "id": "c",
+          "text": "1,050,673,152 bytes, which is 1.05 GB decimal or 0.98 GiB binary"
+        },
+        {
+          "id": "d",
+          "text": "525,336,576 bytes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "525,336,576 * 2 = 1,050,673,152 bytes; divided by 2^30 that is 0.98 GiB, and by 10^9 it is 1.05 GB. The two units differ by about 7%, so check which one a source uses."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the six-row table, what happens when the program looks up id 6 in plain Python, and what should a pipeline do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns the last row"
+        },
+        {
+          "id": "b",
+          "text": "It wraps around to row 0, which is the expected behaviour"
+        },
+        {
+          "id": "c",
+          "text": "It returns a zero vector, so no check is needed"
+        },
+        {
+          "id": "d",
+          "text": "It raises IndexError, and a pipeline should check ids against the vocabulary size before the lookup"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A Python list raises IndexError for index 6 in a 6-row table. What other frameworks and devices do with a bad id varies, so ids should be checked against the vocabulary size first."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: the embedding table tells the model where in the sentence each token is.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. A table read depends only on the token id, so the same token gets the same vector anywhere in the sentence. Position is added separately (Lessons 09 to 11)."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "GPT-2's weight file reports 137,022,720 numbers but the lesson uses 124,439,808. What accounts for the difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 attention-mask buffers of 1,024 x 1,024 (12,582,912 numbers) that are not parameters"
+        },
+        {
+          "id": "b",
+          "text": "The file stores the embedding twice"
+        },
+        {
+          "id": "c",
+          "text": "The lesson dropped the position embeddings"
+        },
+        {
+          "id": "d",
+          "text": "Float32 numbers are counted as two"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "137,022,720 - 12,582,912 = 124,439,808. The mask buffers are stored in the file but are not trained parameters, and the file has no separate output matrix because the head is tied."
+    }
+  ]
+}
