@@ -198203,6 +198203,5583 @@
     }
    ]
   },
+  "genai-tokens-07-comparing-tokenizers-across-models": {
+   "title": "GenAI Tokens 07: Comparing tokenizers across models",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/07-comparing-tokenizers-across-models/README.md",
+   "description": "Vocabulary sizes, indentation and digit handling in GPT-2, cl100k and o200k, cost per task, why IDs do not transfer, and what the lab measures.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why should you compare cost per task and not cost per token?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Tokenizers differ, so one task needs different token counts"
+      },
+      {
+       "id": "b",
+       "text": "Per-token prices are secret and can not be compared at all"
+      },
+      {
+       "id": "c",
+       "text": "Output tokens are always free of charge in every API"
+      },
+      {
+       "id": "d",
+       "text": "Tokens are the same size in every model and every language"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tokens are the unit of a tokenizer, not of your work. The worked example: a model 30% cheaper per token that needs 1.6 times the tokens is 12% dearer per task."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "The same six-line Python function took 69 tokens in r50k_base and 43 in cl100k_base. What is the ratio?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 0.6x"
+      },
+      {
+       "id": "b",
+       "text": "About 2.4x"
+      },
+      {
+       "id": "c",
+       "text": "About 1.6x"
+      },
+      {
+       "id": "d",
+       "text": "About 1.1x"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "69 / 43 = 1.60. Most of the gap is indentation: GPT-2's tokenizer has no token for a run of spaces."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A model is 30% cheaper per token but needs 69 tokens where the other needs 43. How does its cost per task compare?",
+     "options": [
+      {
+       "id": "a",
+       "text": "30% lower, because the price per token is 30% lower"
+      },
+      {
+       "id": "b",
+       "text": "12% higher (0.7 x 69 / 43 = 1.12)"
+      },
+      {
+       "id": "c",
+       "text": "The same, because the discount cancels the longer text"
+      },
+      {
+       "id": "d",
+       "text": "40% higher, because 69 is 60% more than 43 plus a 30% fee"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "0.70 x 69 = 48.3 against 43, a ratio of 1.12. A cheaper token price only wins if the discount exceeds 1 - 43/69, which is 37.7%."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Lab Step 1: how many tokens does a run of 16 spaces take in r50k_base and in cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 and 1"
+      },
+      {
+       "id": "b",
+       "text": "16 and 16"
+      },
+      {
+       "id": "c",
+       "text": "2 and 1"
+      },
+      {
+       "id": "d",
+       "text": "16 and 1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "r50k_base has no token for runs of spaces, so each costs one token; cl100k_base and o200k_base have single tokens for runs up to 128."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Lab Step 1: a line indented 8 levels of 4 spaces costs how many tokens in r50k_base versus cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9 and 3"
+      },
+      {
+       "id": "b",
+       "text": "8 and 8"
+      },
+      {
+       "id": "c",
+       "text": "33 and 3"
+      },
+      {
+       "id": "d",
+       "text": "3 and 33"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The old tokenizer pays about one token per space (33 in the lab output); the new ones use one token for the whole run, 3 in total. Deep nesting is where the old tokenizer hurts."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How do cl100k_base and o200k_base cut the digits of 1234567890?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 0"
+      },
+      {
+       "id": "b",
+       "text": "123, 45, 678, 90"
+      },
+      {
+       "id": "c",
+       "text": "1234567890 as one token"
+      },
+      {
+       "id": "d",
+       "text": "123, 456, 789, 0"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Digits are taken in groups of up to three from the left. GPT-2's r50k_base gives the uneven 123, 45, 678, 90, and Llama 1/2 and Gemma 2 use one token per digit."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Lab Step 2 tested integers 1 to 199,999. For how many did cl100k_base differ from 'groups of 3 from the left'?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About half of them"
+      },
+      {
+       "id": "b",
+       "text": "None: it matched all 199,999"
+      },
+      {
+       "id": "c",
+       "text": "Only the six-digit ones"
+      },
+      {
+       "id": "d",
+       "text": "All of those above 9,999"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The count printed was 199,999 of 199,999 for both newer encodings, while r50k_base matched only 73,446. The rule is a property of the pre-tokenization pattern, so it is exact."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Using cl100k_base, how is 10485 cut, and what does it imply?",
+     "options": [
+      {
+       "id": "a",
+       "text": "104 + 85: tens and ones share a token, hundreds sit in another"
+      },
+      {
+       "id": "b",
+       "text": "1 + 0485: the first digit is always alone in its token"
+      },
+      {
+       "id": "c",
+       "text": "10 + 485: digits are grouped from the right, three at a time"
+      },
+      {
+       "id": "d",
+       "text": "10485 is a single token because it is a common number"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cutting from the left makes boundaries depend on the length of the number: 23120 becomes 231 + 20. Token boundaries do not line up with place values, which makes digit-wise arithmetic harder."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What did Singh and Strouse (2024) find about number chunking?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Left-to-right chunking was best for every model they tested"
+      },
+      {
+       "id": "b",
+       "text": "Chunking had no measurable effect on arithmetic accuracy"
+      },
+      {
+       "id": "c",
+       "text": "Right-to-left chunking helped arithmetic; the gap shrank for bigger models"
+      },
+      {
+       "id": "d",
+       "text": "One token per digit always failed on large numbers"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The lesson cites their result that right-to-left tokenization of numbers 'leads to largely improved performance' on arithmetic in frontier models. The practical advice is to use a calculator tool for exact arithmetic."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Lab Step 3: ID 18059 is ' Vegas' in cl100k_base and ' pharm' in o200k_base. What does this show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "IDs are rows of one model's embedding table; they do not transfer"
+      },
+      {
+       "id": "b",
+       "text": "o200k_base contains a bug that shifts some of its IDs"
+      },
+      {
+       "id": "c",
+       "text": "IDs are assigned at random again for every single request"
+      },
+      {
+       "id": "d",
+       "text": "The two encodings are the same and only print differently"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An ID has meaning only for the tokenizer and model it was built with. Feeding cl100k IDs to a model that uses o200k gives it embeddings it never associated with that text."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Llama 3's first 100,256 ordinary token IDs equal cl100k_base's. Why can you still not feed cl100k_base IDs into Llama 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The IDs are secretly shuffled by a hidden permutation table"
+      },
+      {
+       "id": "b",
+       "text": "Special tokens differ, 27,744 tokens are new, and weights are model-specific"
+      },
+      {
+       "id": "c",
+       "text": "Llama 3 has no vocabulary file of its own to compare with"
+      },
+      {
+       "id": "d",
+       "text": "Only the very first ID of each vocabulary is shared"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Matching numbers would not make the weights interchangeable. The lesson notes that the special tokens differ (<|begin_of_text|> is 128000, cl100k's <|endoftext|> is 100257)."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does the lesson say GPT-4o's larger vocabulary bought, on OpenAI's own sample table?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Faster training of the model on the same hardware"
+      },
+      {
+       "id": "b",
+       "text": "A smaller embedding table for the same model width"
+      },
+      {
+       "id": "c",
+       "text": "A longer context window for every input language"
+      },
+      {
+       "id": "d",
+       "text": "Fewer tokens for many languages, such as Hindi 90 to 31"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "OpenAI's announcement lists token counts per language under the old and new tokenizer. The lesson's own Hindi sentence went from 43 to 14. The page does not explain why the vocabulary was doubled."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Gemma 2's SentencePiece model is reported in the lesson as which algorithm?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Unigram"
+      },
+      {
+       "id": "b",
+       "text": "BPE, not unigram"
+      },
+      {
+       "id": "c",
+       "text": "WordPiece"
+      },
+      {
+       "id": "d",
+       "text": "Character-level"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The model file's model_type is 2, which is BPE. Many people assume SentencePiece means unigram, which is why the lesson flags it."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which vocabulary sizes (n_vocab) did the lab print?",
+     "options": [
+      {
+       "id": "a",
+       "text": "30,522, 50,257 and 100,277"
+      },
+      {
+       "id": "b",
+       "text": "32,000, 64,000 and 128,000"
+      },
+      {
+       "id": "c",
+       "text": "50,257, 100,277 and 200,019"
+      },
+      {
+       "id": "d",
+       "text": "256, 50,000 and 100,000"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "r50k_base, cl100k_base and o200k_base. n_vocab counts the highest ID plus one, special tokens included, which is why cl100k_base is 100,277 though it has 100,256 ordinary tokens."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Lab Step 4: what is the break-even discount for token counts of 69 and 43?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 30%"
+      },
+      {
+       "id": "b",
+       "text": "About 62%"
+      },
+      {
+       "id": "c",
+       "text": "About 12%"
+      },
+      {
+       "id": "d",
+       "text": "About 37.7%"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "1 - 43/69 = 0.377. Any discount below that leaves the model with the worse tokenizer dearer per task; 30% is not enough."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Lab change: the old tokenizer needs 55 tokens instead of 69. What is the new break-even discount, and does a 30% discount win?",
+     "options": [
+      {
+       "id": "a",
+       "text": "21.8%, so a 30% discount wins"
+      },
+      {
+       "id": "b",
+       "text": "37.7%, so it still loses"
+      },
+      {
+       "id": "c",
+       "text": "30%, so it ties"
+      },
+      {
+       "id": "d",
+       "text": "55%, so it loses"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "1 - 43/55 = 0.218. A 30% cheaper model needs 0.7 x 55 = 38.5 token-prices against 43 and so wins. The break-even moves with the ratio of token counts, which depends on your text."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "In the lesson's benchmark, where did o200k_base differ most from cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 3,750 tokens, so it fits with room to spare"
+      },
+      {
+       "id": "b",
+       "text": "6,000 tokens, because the file is unchanged"
+      },
+      {
+       "id": "c",
+       "text": "It fits only if the file is compressed first"
+      },
+      {
+       "id": "d",
+       "text": "About 9,600 tokens, which no longer fits"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Code (43 and 43), JSON (22 and 22) and the number (4 and 4) were identical, while Hindi dropped from 43 to 14, about 3.1 times fewer."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "A 6,000-token file in a modern tokenizer takes about 1.6 times as many tokens in an old one. What is the consequence for an 8,192-token context?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 3,750 tokens, so it fits easily"
+      },
+      {
+       "id": "b",
+       "text": "About 9,600 tokens, which no longer fits"
+      },
+      {
+       "id": "c",
+       "text": "6,000 tokens, no change"
+      },
+      {
+       "id": "d",
+       "text": "It fits only if compressed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "6,000 x 1.6 is about 9,600 (the lesson says 9,630 using the exact ratio). Tokenizer efficiency changes both cost and how much text fits in the window."
+    }
+   ]
+  },
+  "genai-tokens-08-vocabulary-size-tradeoffs": {
+   "title": "GenAI Tokens 08: Vocabulary size trade-offs",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md",
+   "description": "Embedding and output matrix sizes, weight tying, the vocabulary's share of the weights, diminishing returns, under-trained tokens, and what the lab computes.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A vocabulary of 128,000 entries, d_model 4096, fp16. How big is one embedding matrix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 131 MB"
+      },
+      {
+       "id": "b",
+       "text": "About 4.1 GB"
+      },
+      {
+       "id": "c",
+       "text": "About 524 MB"
+      },
+      {
+       "id": "d",
+       "text": "About 1.05 GB"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "128,000 x 4096 x 2 bytes is about 1.05 GB. The 4.1 GB figure is the 500,000-entry table and 524 MB is the 64,000-entry one."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does the vocabulary's share of the weights grow as a model gets smaller?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Small models are always trained with bigger vocabularies"
+      },
+      {
+       "id": "b",
+       "text": "Embeddings are stored in fp32 whenever a model is small"
+      },
+      {
+       "id": "c",
+       "text": "The vocabulary scales with d, while the rest shrinks faster"
+      },
+      {
+       "id": "d",
+       "text": "Small models have more layers than large models do"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The vocabulary scales with the hidden size d, the body roughly with d squared times layers. Same V, smaller d: the share rises. Llama 3 8B spends 13.1% untied, Llama 3.2 1B 21.3% even tied."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Llama 3.2 1B ties its input and output matrices. What does that save compared to untying?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All of the vocabulary parameters, so no table is stored"
+      },
+      {
+       "id": "b",
+       "text": "Half of the vocabulary parameters: one matrix, not two"
+      },
+      {
+       "id": "c",
+       "text": "The attention layers, which are merged with the output"
+      },
+      {
+       "id": "d",
+       "text": "Nothing: tying changes only the decoding speed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One matrix of 128,256 x 2048 is stored instead of two. Untied the 1B would spend 35.1% of its weights on the vocabulary instead of 21.3%."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Press and Wolf report that weight tying, besides saving memory, did what on the models they tested?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lowered perplexity"
+      },
+      {
+       "id": "b",
+       "text": "Raised perplexity"
+      },
+      {
+       "id": "c",
+       "text": "Had no effect on quality"
+      },
+      {
+       "id": "d",
+       "text": "Doubled the vocabulary"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tying is not only a memory trade-off. Keeping the matrices separate gives the output projection freedom to specialise, but the paper found tied models did better on its language models."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Lab Step 1: the share check line printed 21.3% and 51.9%. Why does that matter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It shows the lab's arithmetic matches the lesson's table"
+      },
+      {
+       "id": "b",
+       "text": "It proves that the 1B model is more accurate when tied"
+      },
+      {
+       "id": "c",
+       "text": "It is the measured accuracy of the model on a benchmark"
+      },
+      {
+       "id": "d",
+       "text": "It is the training loss of the 1B model at the end"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A reduced calculation is trusted once it reproduces known figures: 128,256 tied is 21.3% and 256,000 untied is 51.9%."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In Lab Step 1 what is the largest tied vocabulary that keeps the 1B body's vocabulary share at or below 20%?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 59,400 entries"
+      },
+      {
+       "id": "b",
+       "text": "About 118,800 entries"
+      },
+      {
+       "id": "c",
+       "text": "About 475,000 entries"
+      },
+      {
+       "id": "d",
+       "text": "About 256,000 entries"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "V_max = s/(1-s) x B/(m d) with s = 0.2, B = 0.973B, m = 1, d = 2048, which is 118,792. Untied (m = 2) halves it to 59,396."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Tying the matrices changes the largest affordable vocabulary at a fixed share by what factor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It halves it"
+      },
+      {
+       "id": "b",
+       "text": "It leaves it unchanged"
+      },
+      {
+       "id": "c",
+       "text": "It multiplies it by the share"
+      },
+      {
+       "id": "d",
+       "text": "It doubles it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "V_max is proportional to 1/m, where m is the number of vocabulary matrices. Tied m = 1, untied m = 2."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Doubling the accepted share from 10% to 20% raises the tied limit from 52,796 to 118,792. Why not to 105,592?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rounding errors in the integer division of the limit"
+      },
+      {
+       "id": "b",
+       "text": "The body grows with the share that you accept"
+      },
+      {
+       "id": "c",
+       "text": "The limit follows s/(1-s), which is not linear in s"
+      },
+      {
+       "id": "d",
+       "text": "The tokenizer changes when the share is doubled"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "At 10%, s/(1-s) = 0.111; at 20% it is 0.25, a factor of 2.25, so 52,796 x 2.25 = 118,792."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Lab change: at a 50% share, what is the tied vocabulary limit and what does it mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "475,169: the vocabulary matrix equals the whole body"
+      },
+      {
+       "id": "b",
+       "text": "237,584: the vocabulary is half of the body only"
+      },
+      {
+       "id": "c",
+       "text": "128,256: the Llama 3 vocabulary size at any share"
+      },
+      {
+       "id": "d",
+       "text": "Unlimited: tying removes any bound on the table"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "At s = 0.5, s/(1-s) = 1 and V_max = B / d = 973,146,112 / 2048 = 475,169. Untied it is 237,584."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Lab Step 2: on the toy corpus, tokens saved per added vocabulary entry fell from 19.6 to 1.0. What does it illustrate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Merges becoming more frequent as the corpus grows"
+      },
+      {
+       "id": "b",
+       "text": "Training instability when the vocabulary is large"
+      },
+      {
+       "id": "c",
+       "text": "Diminishing returns from a larger vocabulary"
+      },
+      {
+       "id": "d",
+       "text": "A tokenization bug that skips some pairs"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Early merges join pairs that occur everywhere; late ones serve a handful of places. The table cost per entry stays constant (8 KiB at d = 4096 in fp16), so the exchange rate worsens."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the Step 2 table the embedding table grows from 208 KiB to 1,448 KiB. What drives that growth?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The number of tokens in the text being tokenized"
+      },
+      {
+       "id": "b",
+       "text": "Vocabulary size x d x 2 bytes: the same cost per entry"
+      },
+      {
+       "id": "c",
+       "text": "The length of the longest word in the corpus"
+      },
+      {
+       "id": "d",
+       "text": "The number of training steps that were run"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "26 entries x 4096 x 2 bytes = 208 KiB and 181 entries = 1,448 KiB: strictly linear in the vocabulary size."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is an under-trained token (Land and Bartolo, 'Fishing for Magikarp')?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A token that the model refuses to generate as output"
+      },
+      {
+       "id": "b",
+       "text": "A token that is longer than sixteen characters"
+      },
+      {
+       "id": "c",
+       "text": "A special token such as the end of text marker"
+      },
+      {
+       "id": "d",
+       "text": "An entry nearly or entirely absent from the training text"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The embedding row of such a token barely receives updates, which is linked to odd behaviour. Larger vocabularies have more rarely seen rows; the paper finds such tokens across many models."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Lab Step 3 found about 8% of cl100k_base's entries and 4% of o200k_base's in 540,000 characters of Python source. What is the safe reading?",
+     "options": [
+      {
+       "id": "a",
+       "text": "o200k_base is broken, because most of it is unused"
+      },
+      {
+       "id": "b",
+       "text": "Any corpus visits a small part of a big vocabulary; this one is narrow"
+      },
+      {
+       "id": "c",
+       "text": "Python source uses exactly 8% of any vocabulary"
+      },
+      {
+       "id": "d",
+       "text": "Most tokens in any vocabulary are never trained at all"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The text covers one domain, so unseen entries are expected. The measurement shows the heavy-tailed shape without giving a training-set figure; the lesson gives no such figure either."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In Step 3 the 100 most common tokens covered about half of the text. What does that tell you about token frequency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All tokens are used about equally often in text"
+      },
+      {
+       "id": "b",
+       "text": "The vocabulary has only 100 tokens worth keeping"
+      },
+      {
+       "id": "c",
+       "text": "It is heavy-tailed: a few tokens are common, most are rare"
+      },
+      {
+       "id": "d",
+       "text": "Token frequency does not matter for vocabulary design"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A few hundred tokens carry most of the text, and the tail is long. That is the reason extra entries serve ever fewer positions."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A 70B model with d = 8192 and the 128,256 vocabulary, untied, has what share of weights in the vocabulary (lesson's figure)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 13%"
+      },
+      {
+       "id": "b",
+       "text": "About 21%"
+      },
+      {
+       "id": "c",
+       "text": "About 30%"
+      },
+      {
+       "id": "d",
+       "text": "About 3.0%"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "2 x 128,256 x 8192 is about 2.10B parameters, about 3.0% of 70B. The same vocabulary is a far smaller tax on a bigger model."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does decoding read the whole output matrix at every generated token (Section 6)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each step multiplies the hidden state by all V x d weights"
+      },
+      {
+       "id": "b",
+       "text": "The model re-reads the whole prompt at every step"
+      },
+      {
+       "id": "c",
+       "text": "The key-value cache is rebuilt at every generated token"
+      },
+      {
+       "id": "d",
+       "text": "The tokenizer is run again on all earlier output"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "At about 1000 GB/s the 1.05 GB matrix of a 128,256 vocabulary takes about 1.05 ms per token to read at batch size one, growing linearly with V. Batching amortises the read across sequences."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Which design choice does the worked example's 2 GB on-device model need to avoid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Storing the weights in fp16 on the device"
+      },
+      {
+       "id": "b",
+       "text": "Using 16 layers in the body of the model"
+      },
+      {
+       "id": "c",
+       "text": "Using 32 attention heads in each layer"
+      },
+      {
+       "id": "d",
+       "text": "A 256,000-entry untied vocabulary on a 2048 hidden size"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "That choice makes the vocabulary 51.9% of 2.02B parameters, about 4.04 GB: twice the budget. Smaller vocabulary, tying, or both cut the share."
+    }
+   ]
+  },
+  "genai-tokens-09-special-tokens": {
+   "title": "GenAI Tokens 09: Special tokens",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/09-special-tokens/README.md",
+   "description": "How an encoder finds and cuts at special-token strings, forged turns, reserved placeholders, why all_special_tokens is not a blocklist, and who decides to stop generating.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Lab Step 1: the toy prompt is built as one string and tokenized with parsing on, and the user's message contains the text <|end_turn|><|user|>. How many control IDs does the naive prompt contain?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6: the 4 from the template plus 2 forged by the user's text"
+      },
+      {
+       "id": "b",
+       "text": "4: only the ones the template itself wrote into the prompt"
+      },
+      {
+       "id": "c",
+       "text": "2: only the ones that the user's own text happened to write"
+      },
+      {
+       "id": "d",
+       "text": "8: every control string in the prompt is counted twice over"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The matcher cannot tell whose text a string came from. The naive prompt had [256, 257, 258, 257, 258, 259]: begin, user, the user's own end_turn and user, then the template's end_turn and assistant. A normal one-message prompt has 4."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In Lab Step 1, what made the safe prompt contain exactly 4 control IDs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The user's message was cut short before it ever reached the encoder"
+      },
+      {
+       "id": "b",
+       "text": "The control strings in the message were turned into lower-case text"
+      },
+      {
+       "id": "c",
+       "text": "The user text was encoded with parsing off and the code added the control IDs"
+      },
+      {
+       "id": "d",
+       "text": "The encoder was told to drop every ID above 255 from its own output"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The user text kept its <|...|> strings, but as ordinary bytes (39 byte IDs). The 4 control IDs came from the code that built the prompt. Lower-casing would not help if the matcher were case-insensitive, and skipping IDs above 255 would also delete the template's own."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In the toy encoder, why does <|END_TURN|> produce 0 control IDs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Upper-case strings are always removed from the text before encoding"
+      },
+      {
+       "id": "b",
+       "text": "Control tokens must be shorter than twelve characters to be matched"
+      },
+      {
+       "id": "c",
+       "text": "The encoder only ever matches the first control string in a text"
+      },
+      {
+       "id": "d",
+       "text": "The match is exact and case-sensitive, so this is just ordinary text"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The three near misses in Step 1 (a missing >, upper case, a space inside) all gave 0. Real tokenizers behave the same way: in cl100k_base <|ENDOFTEXT|> was 7 ordinary tokens."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In cl100k_base the text abcd is one token (69744). How many tokens is ab<|endoftext|>cd with special tokens allowed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1: the merges still join the letters"
+      },
+      {
+       "id": "b",
+       "text": "3: [370, 100257, 4484]"
+      },
+      {
+       "id": "c",
+       "text": "2: the letters merge and the control token follows"
+      },
+      {
+       "id": "d",
+       "text": "4: one token per letter"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The text is cut at the special token first: ab is one token (370), the control token is 100257, cd is one token (4484). Nothing merges across the cut, so abcd as a single token is gone."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does inserting a special token inside a word change the tokens on both sides of it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each side is encoded on its own, so no merge can cross the special token"
+      },
+      {
+       "id": "b",
+       "text": "The special token is added to the pair counts of the merge table"
+      },
+      {
+       "id": "c",
+       "text": "The model re-trains the tokenizer on every new context it is shown"
+      },
+      {
+       "id": "d",
+       "text": "Special tokens are removed and the two halves are joined back up"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The encoder cuts at the match and runs BPE on each segment separately. That is why abcd (1 token) became ab + control + cd (3 tokens)."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Lab Step 2 change: Hello<|endoftext|>World gives [9906, 100257, 10343], while Hello World gives [9906, 4435]. Why is World 10343 in the first and 4435 in the second?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The model remembers the word World from the first text it has seen"
+      },
+      {
+       "id": "b",
+       "text": "The ID 10343 stands for a rarer word than the one that is numbered 4435"
+      },
+      {
+       "id": "c",
+       "text": "After the cut World has no leading space; before it the space is part of ' World'"
+      },
+      {
+       "id": "d",
+       "text": "The tokenizer lower-cases every single word that follows a control token"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "In the ordinary text the space belongs to the following word (' World' is 4435). The cut removes the space from the context, so the same word is a different token. A control token changes how the next word looks to the model."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which statement about the special tokens of tiktoken's two encodings is correct, from Lab Step 2?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both encodings have the same five special tokens, with the same IDs in each"
+      },
+      {
+       "id": "b",
+       "text": "cl100k_base has 5 (three FIM) and o200k_base has 2 (endoftext, endofprompt)"
+      },
+      {
+       "id": "c",
+       "text": "o200k_base has the three FIM tokens and cl100k_base has none of them"
+      },
+      {
+       "id": "d",
+       "text": "Neither has special tokens, and tiktoken adds them at run time instead"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "cl100k_base: <|endoftext|> 100257, three fim tokens 100258 to 100260, <|endofprompt|> 100276. o200k_base: <|endoftext|> 199999 and <|endofprompt|> 200018 only."
+    },
+    {
+     "id": "q8",
+     "type": "multiple",
+     "text": "Lab Step 2: with allowed_special='all' in cl100k_base, which of these strings becomes a single control token? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "<|fim_middle|>"
+      },
+      {
+       "id": "b",
+       "text": "<|endofprompt|>"
+      },
+      {
+       "id": "c",
+       "text": "<|ENDOFTEXT|>"
+      },
+      {
+       "id": "d",
+       "text": "<|endoftext|"
+      }
+     ],
+     "answer": [
+      "a",
+      "b"
+     ],
+     "explanation": "The exact strings <|fim_middle|> (100259) and <|endofprompt|> (100276) are special tokens. <|ENDOFTEXT|> (upper case, 7 ordinary tokens) and <|endoftext|, without the closing >, (6 ordinary tokens) are not matches."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In Lab Step 3, how many special tokens does the Llama 3 tokenizer have, and how many of them are placeholders named reserved_special_token_N?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 in all, none of them placeholders"
+      },
+      {
+       "id": "b",
+       "text": "256 in all, 5 of them placeholders"
+      },
+      {
+       "id": "c",
+       "text": "128 in all, 123 of them placeholders"
+      },
+      {
+       "id": "d",
+       "text": "256 in all, 251 of them placeholders"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "IDs 128000 to 128255 are all special. Five have meaningful names (begin_of_text, end_of_text, start_header_id, end_header_id, eot_id) and 251 are reserved_special_token_0 to _250."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What happens to the string <|reserved_special_token_251|> in the Llama 3 tokenizer in Lab Step 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Control ID 128256, the next free ID after the last placeholder"
+      },
+      {
+       "id": "b",
+       "text": "An error from the tokenizer, as the placeholder does not exist"
+      },
+      {
+       "id": "c",
+       "text": "Ordinary text: 9 ordinary tokens, as the placeholders stop at _250"
+      },
+      {
+       "id": "d",
+       "text": "The same control ID as _250, as the digits are ignored on match"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "There are 251 placeholders, numbered 0 to 250. <|reserved_special_token_250|> is one control ID (128255); _251 does not exist, so it is cut into 9 ordinary tokens."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A service rejects any message that contains a string from tok.all_special_tokens, using the Llama 3 tokenizer of Lab Step 3. Which user text still turns into a control token?",
+     "options": [
+      {
+       "id": "a",
+       "text": "<|eot_id|>"
+      },
+      {
+       "id": "b",
+       "text": "<|start_header_id|>"
+      },
+      {
+       "id": "c",
+       "text": "<|begin_of_text|>"
+      },
+      {
+       "id": "d",
+       "text": "<|EOT_ID|>"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "all_special_tokens lists only 2 of the 256: <|begin_of_text|> and <|eot_id|>. So <|start_header_id|> (128006) passes the filter and is still recognized by the tokenizer. <|EOT_ID|> is never a control token, so it needs no filter."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In Lab Step 3, decoding [13347, 128009, 19041] with skip_special_tokens=True gives 'Hithere'. What is the practical lesson for debugging a prompt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Log the token IDs, because decoded text can hide control tokens"
+      },
+      {
+       "id": "b",
+       "text": "Always decode with skip_special_tokens=True so logs are clean"
+      },
+      {
+       "id": "c",
+       "text": "Control tokens never appear in prompts after the first turn"
+      },
+      {
+       "id": "d",
+       "text": "Decoding is lossless, so the text log is enough"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The decoded text has no trace of 128009. A forged control token would be just as invisible. Even re-encoding that text gives different IDs ([39, 411, 486]), so the round trip is not an identity."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Lab Step 3: what does encoding the text 'Hithere' (the skip-decoded string) return for the original IDs [13347, 128009, 19041]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The same three IDs"
+      },
+      {
+       "id": "b",
+       "text": "[13347, 19041], the original without the control ID"
+      },
+      {
+       "id": "c",
+       "text": "An error, because the control token is missing"
+      },
+      {
+       "id": "d",
+       "text": "Three different ordinary IDs, [39, 411, 486]"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Joined without the control token the letters are cut differently: 'Hithere' becomes H, ith, ere (IDs 39, 411, 486). The result is not the original with one ID dropped."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which Hugging Face option keeps special-token strings in the user's text as ordinary text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "add_special_tokens=False"
+      },
+      {
+       "id": "b",
+       "text": "split_special_tokens=True"
+      },
+      {
+       "id": "c",
+       "text": "skip_special_tokens=True"
+      },
+      {
+       "id": "d",
+       "text": "padding=True"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "add_special_tokens=False only stops the tokenizer from adding a begin-of-text token; in the lab every call used it and <|eot_id|> in the text still became 128009. split_special_tokens=True splits the strings of the tokens flagged special into ordinary tokens (22 instead of 5 in the lesson's example); an added token that is not flagged special is still recognized (Lesson 10, Lab Step 5)."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does tok('Hi')['input_ids'] return for the Llama 3 tokenizer in Lab Step 3, with default settings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[128000, 13347]: a begin-of-text ID in front of Hi"
+      },
+      {
+       "id": "b",
+       "text": "[13347]: only the word, with nothing added at all"
+      },
+      {
+       "id": "c",
+       "text": "[13347, 128001]: an end-of-text ID behind Hi"
+      },
+      {
+       "id": "d",
+       "text": "[128009, 13347]: an end-of-turn ID in front of Hi"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "add_special_tokens=True is the default, and for Llama 3 it prepends <|begin_of_text|> (128000). Lesson 10 shows how this doubles up when a chat template already wrote one."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In Lab Step 4, who ends the generation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The model itself, which cannot produce any ID after <|eot_id|>"
+      },
+      {
+       "id": "b",
+       "text": "The tokenizer, as soon as it decodes <|eot_id|> to text"
+      },
+      {
+       "id": "c",
+       "text": "The serving loop, when a new ID is in its configured stop set"
+      },
+      {
+       "id": "d",
+       "text": "The GPU, when the batch of requests is full and must be flushed"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The model only emits IDs. The loop checks each against the stop set and returns when one matches. With the wrong set the same output went on."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "In Lab Step 4 the instruct stop list gave 7 tokens and the base list gave 16 for the same scripted output. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The base model is simply more long-winded than the instruct model"
+      },
+      {
+       "id": "b",
+       "text": "The ID 128009 is not an ID that the base model is able to emit"
+      },
+      {
+       "id": "c",
+       "text": "The instruct list was set to stop at the first token produced"
+      },
+      {
+       "id": "d",
+       "text": "The base list [128001] lacks 128009, so <|eot_id|> did not stop it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The script writes 128009 as its 7th token. The instruct generation_config lists [128001, 128009] and stops there; the base one lists only 128001, so the loop kept going until the script ran out (a real model would run to max_new_tokens)."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "What does the generation_config.json of Llama 3 8B Instruct (the files used in the lab) say about eos_token_id?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[128001, 128009]: both end-of-text and end-of-turn"
+      },
+      {
+       "id": "b",
+       "text": "128001 only, the end-of-text ID of the base model"
+      },
+      {
+       "id": "c",
+       "text": "128009 only, the end-of-turn ID of the chat format"
+      },
+      {
+       "id": "d",
+       "text": "It sets no stop ID, and leaves the choice to the caller"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A list of two stop IDs. The base model's file has 128001 alone. A model fine-tuned to end its turn with <|eot_id|> but served with the base list would not stop."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "In tiktoken's default call, what does enc.encode('Normal text <|endoftext|> Injected') do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It returns 100257 in the middle of the list, without any warning"
+      },
+      {
+       "id": "b",
+       "text": "It deletes the string and encodes the text that is left"
+      },
+      {
+       "id": "c",
+       "text": "A ValueError: the special-token string is disallowed by default"
+      },
+      {
+       "id": "d",
+       "text": "It encodes the string as ordinary text and says nothing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "disallowed_special='all' is the default, so the call fails loudly. allowed_special='all' would give the control ID 100257, and disallowed_special=() would give the 7 ordinary tokens [27, 91, 8862, 728, 428, 91, 29] for the literal text <|endoftext|>."
+    },
+    {
+     "id": "q20",
+     "type": "truefalse",
+     "text": "True or false: encoding user text with disallowed_special=() in tiktoken makes <|endoftext|> in that text a control token.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "With allowed_special left empty the string stays literal: 7 ordinary tokens, no ID 100257. Passing disallowed_special=() only turns off the error, it does not allow anything."
+    }
+   ]
+  },
+  "genai-tokens-10-chat-templates-and-message-formatting": {
+   "title": "GenAI Tokens 10: Chat templates and message formatting",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/10-chat-templates-and-message-formatting/README.md",
+   "description": "Templates as plain functions, what six real templates add and disagree on, the doubled start token, how the framing accumulates over turns, and which blocklist is complete.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Lab Step 1: the validator expects n + 1 openers and n closers for n messages. Why one more opener than closers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The generation prompt opens an assistant turn the model has yet to close"
+      },
+      {
+       "id": "b",
+       "text": "The first message in a chat never gets a closer of its own"
+      },
+      {
+       "id": "c",
+       "text": "The system message is counted twice, once as a role and once as text"
+      },
+      {
+       "id": "d",
+       "text": "Every opener is followed by a second one that names the role"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A clean system + user prompt had 3 openers and 2 closers: the trailing assistant header is open on purpose, for the model to write into. The forged prompt had 5 and 4, which no two-message chat can produce."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Lab Step 1: llama3([{'role': 'user', 'content': '  hi \\n'}], False) is compared with chatml on the same message. What do they do with the content?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both functions keep the content exactly as it was written"
+      },
+      {
+       "id": "b",
+       "text": "Both functions trim the content down to just the word hi"
+      },
+      {
+       "id": "c",
+       "text": "llama3() trims it to hi, while chatml() keeps '  hi \\n' as written"
+      },
+      {
+       "id": "d",
+       "text": "chatml() trims it to hi, while llama3() keeps '  hi \\n' intact"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The Llama 3 template applies a trim to each message; the ChatML (Qwen) template does not. Step 2 confirmed that the real templates do the same."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Lab Step 2: for the three chats tried, how did the hand-written chatml() and llama3() compare with the real Qwen2.5 and Llama 3 templates?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Close to the real ones in each chat, but never quite identical"
+      },
+      {
+       "id": "b",
+       "text": "Identical strings in all three chats, even the one with stray spaces"
+      },
+      {
+       "id": "c",
+       "text": "Identical, except for the chat that began with a system message"
+      },
+      {
+       "id": "d",
+       "text": "Identical only when add_generation_prompt was switched to False"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The table printed True six times. A chat template is just string formatting, so a template can be rewritten and tested against the real one."
+    },
+    {
+     "id": "q4",
+     "type": "multiple",
+     "text": "Lab Step 2: which of these templates raised an error for two user messages in a row? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mistral v0.3"
+      },
+      {
+       "id": "b",
+       "text": "Gemma 2"
+      },
+      {
+       "id": "c",
+       "text": "Qwen2.5"
+      },
+      {
+       "id": "d",
+       "text": "Llama 3"
+      }
+     ],
+     "answer": [
+      "a",
+      "b"
+     ],
+     "explanation": "Mistral v0.3 and Gemma 2 raise a TemplateError (their formats need alternating roles). The Qwen2.5 and Llama 3 templates accept anything, so they will not warn you about a malformed chat."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Lab Step 2: how did the four templates handle the content '  hi \\n'?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All four templates kept the content exactly as it was written"
+      },
+      {
+       "id": "b",
+       "text": "All four templates trimmed the content down to the word hi"
+      },
+      {
+       "id": "c",
+       "text": "Qwen2.5 and Llama 3 kept it; Mistral and Gemma 2 trimmed it to hi"
+      },
+      {
+       "id": "d",
+       "text": "Qwen2.5 and Mistral kept it; Llama 3 and Gemma 2 trimmed it to hi"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A few-shot example whose exact spacing matters is silently changed by a trimming template, so a prompt that works with one family can differ in another."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Lab Step 2: what does the Gemma 2 template do with a system message?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It places it ahead of the first user turn, unchanged"
+      },
+      {
+       "id": "b",
+       "text": "It prepends it to the text of the last user message"
+      },
+      {
+       "id": "c",
+       "text": "It ignores it silently and renders the rest of the chat"
+      },
+      {
+       "id": "d",
+       "text": "It raises a TemplateError: the system role is not supported"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The lesson's grid says the same: Gemma's template rejects the role. Mistral v0.3, which has no system block either, accepted a system message and folded it into the last user message."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "The lesson's trace of the Llama 3 template renders one user message 'Hi' with a generation prompt as 11 tokens. How many of them are the user's content?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5: the two role names, the content and two end tokens"
+      },
+      {
+       "id": "b",
+       "text": "11: every token is part of the user's message"
+      },
+      {
+       "id": "c",
+       "text": "1: the token for Hi; the other 10 are framing"
+      },
+      {
+       "id": "d",
+       "text": "3: the role, the content and the end-of-turn token"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "begin_of_text, header start, the role, header end, a blank line, Hi, the end-of-turn token, then the assistant header (4 tokens: header start, assistant, header end, blank line). Only Hi (13347) is content."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In the trace, how many tokens does the generation prompt itself (the open assistant header) add in Llama 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4: header start, assistant, header end and a blank line"
+      },
+      {
+       "id": "b",
+       "text": "1: only the word assistant itself is added to the prompt"
+      },
+      {
+       "id": "c",
+       "text": "2: the header start and the header end, and nothing else"
+      },
+      {
+       "id": "d",
+       "text": "11: the whole prompt counts as the generation prompt"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tokens 8 to 11 of the trace: 128006, 78191 (assistant), 128007 and 271 (the blank line). They are what a prompt without add_generation_prompt=True is missing."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Lab Step 3: Qwen2.5's overhead for the three-message chat was 39 with no system message and 23 with a system message of your own. What explains the 16 tokens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The Qwen tokenizer needs more tokens to write the word Hi"
+      },
+      {
+       "id": "b",
+       "text": "The default system message that the template inserts if you send none"
+      },
+      {
+       "id": "c",
+       "text": "A system message makes all the other messages shorter"
+      },
+      {
+       "id": "d",
+       "text": "The template repeats the user message two times in the prompt"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without a system message the Qwen template writes 'You are Qwen, created by Alibaba Cloud. You are a helpful assistant.', which is 16 tokens you pay for on every request."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the Lab Step 3 table, which templates had the smallest overhead for the same three short messages?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Qwen2.5, with 39 tokens, which is the smallest"
+      },
+      {
+       "id": "b",
+       "text": "Gemma 2 and Llama 3, with about 20 tokens each"
+      },
+      {
+       "id": "c",
+       "text": "All six had exactly the same overhead per chat"
+      },
+      {
+       "id": "d",
+       "text": "Mistral v0.3 and DeepSeek-V3, 6 tokens each"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The overhead was 6 for Mistral v0.3 and DeepSeek-V3, 7 for Phi-3, 19 for Gemma 2, 20 for Llama 3 and 39 for Qwen2.5 (16 of it the default system message)."
+    },
+    {
+     "id": "q11",
+     "type": "multiple",
+     "text": "Lab Step 3: after rendering the chat, which tokenizers gave an extra token when the rendered text was encoded with the default settings? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "Llama 3"
+      },
+      {
+       "id": "b",
+       "text": "Mistral v0.3"
+      },
+      {
+       "id": "c",
+       "text": "Qwen2.5"
+      },
+      {
+       "id": "d",
+       "text": "Phi-3"
+      }
+     ],
+     "answer": [
+      "a",
+      "b"
+     ],
+     "explanation": "The templates of Llama 3, Mistral and Gemma 2 already write the begin-of-sequence token into the text, and the default add_special_tokens=True puts a second one in front. Qwen2.5, Phi-3 and DeepSeek-V3 gained nothing."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which call encodes a rendered Llama 3 chat without the doubled start token?",
+     "options": [
+      {
+       "id": "a",
+       "text": "tok(text), with the default settings"
+      },
+      {
+       "id": "b",
+       "text": "tok(text, padding=True) to fill the batch"
+      },
+      {
+       "id": "c",
+       "text": "tok(text, add_special_tokens=False)"
+      },
+      {
+       "id": "d",
+       "text": "tok.decode(ids, skip_special_tokens=True) afterwards"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Lab Step 3: add_special_tokens=False and apply_chat_template(tokenize=True) both start [128000, 128006, 882]; the default call starts [128000, 128000, 128006]. Padding does not touch it, and decode runs the other way."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Lab Step 4: with a system message of 'Be brief.' and exchanges of Hi / Hello!, how much does each extra exchange add to the Llama 3 prompt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "13 tokens, the same every time"
+      },
+      {
+       "id": "b",
+       "text": "3 tokens, which is just the words of the exchange"
+      },
+      {
+       "id": "c",
+       "text": "It grows by one more token each time it is added"
+      },
+      {
+       "id": "d",
+       "text": "26 tokens, which is double the first prompt's size"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "10 framing tokens (5 per message) plus 3 content tokens (Hi is 1, Hello! is 2). The prompt was 19, 32, 45 ... tokens at turns 1, 2, 3."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Using the lab's numbers (first prompt 19 tokens, then 13 more per exchange), how many tokens do the first 10 prompts of the Llama 3 conversation carry together?",
+     "options": [
+      {
+       "id": "a",
+       "text": "190: ten prompts of 19 tokens"
+      },
+      {
+       "id": "b",
+       "text": "775: 10 x 19 + 13 x 45"
+      },
+      {
+       "id": "c",
+       "text": "136: the size of the tenth prompt alone"
+      },
+      {
+       "id": "d",
+       "text": "1,330: ten prompts of 133 tokens"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The total for N turns is N times the first prompt plus 13 times N(N-1)/2: 190 + 585 = 775. The tenth prompt alone is 136 tokens (19 + 9 x 13), and the lab's 20 turns gave 2,850."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why does the total number of tokens sent over a conversation grow with the square of the number of turns?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The model has to read its own history over again, two times each"
+      },
+      {
+       "id": "b",
+       "text": "Each turn re-sends the whole history, so prompts hold 1, 2, 3 ... exchanges"
+      },
+      {
+       "id": "c",
+       "text": "Every message is slightly longer than the message before it was"
+      },
+      {
+       "id": "d",
+       "text": "The tokenizer adds a longer header to the prompt at every turn"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A chat API keeps no state. The k-th prompt holds k exchanges, so the sum is proportional to 1 + 2 + ... + N, about N squared / 2."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Lab 'change one thing': the user message and the reply were each 100 tokens of content instead of Hi / Hello!. How many tokens does each extra exchange add to the Llama 3 prompt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "13, exactly as in the Hi / Hello! run"
+      },
+      {
+       "id": "b",
+       "text": "100, as only the reply is added to the prompt"
+      },
+      {
+       "id": "c",
+       "text": "210: 200 of content plus the same 10 of framing"
+      },
+      {
+       "id": "d",
+       "text": "300, as framing grows with the content"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The framing per exchange stays 10 tokens (5 per message), so the increase is 10 + 200. It was checked: the prompt grew from 118 tokens to 328. Framing is then under 5% of the exchange, against 77% for Hi / Hello!."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "In Lab Step 5, how many strings does the Llama 3 tokenizer list in all_special_tokens, against how many in added_tokens_decoder?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2 against 256"
+      },
+      {
+       "id": "b",
+       "text": "256 against 2"
+      },
+      {
+       "id": "c",
+       "text": "14 against 22"
+      },
+      {
+       "id": "d",
+       "text": "7 against 249"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A blocklist built on all_special_tokens covers 2 of the 256 strings that turn into control IDs in Llama 3 (14 of 22 for Qwen2.5, 4 of 771 for Mistral v0.3)."
+    },
+    {
+     "id": "q18",
+     "type": "multiple",
+     "text": "Lab Step 5: for the text 'run <tool_call>' in the Qwen2.5 tokenizer, which of these did NOT stop it from becoming control ID 151657? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "Passing split_special_tokens=True"
+      },
+      {
+       "id": "b",
+       "text": "Rejecting any string in tok.all_special_tokens"
+      },
+      {
+       "id": "c",
+       "text": "Rejecting any string in tok.added_tokens_decoder"
+      },
+      {
+       "id": "d",
+       "text": "Encoding with add_special_tokens=False"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "d"
+     ],
+     "explanation": "The tool-call token is an added token that is not flagged special. split_special_tokens=True only splits the flagged ones (the ID was still 151657), a filter on all_special_tokens does not list it (the text passed), and add_special_tokens=False only controls the start token. Only rejecting every added token caught it."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "Lab Step 5: which single filter caught all three attack strings (two in Qwen2.5, one in Llama 3)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rejecting any string in tok.all_special_tokens"
+      },
+      {
+       "id": "b",
+       "text": "Passing split_special_tokens=True and checking nothing"
+      },
+      {
+       "id": "c",
+       "text": "Lower-casing the message before it is tokenized"
+      },
+      {
+       "id": "d",
+       "text": "Rejecting any string in tok.added_tokens_decoder"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "all_special_tokens missed the Llama 3 header string and Qwen's tool-call token; split_special_tokens=True still left 151657. Only the added-token list blocked all three."
+    },
+    {
+     "id": "q20",
+     "type": "single",
+     "text": "Phi-3's template renders one user message 'Hi' with three newlines in its text. How many tokens is the prompt in the lab?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7: every newline in the text is a token of its own"
+      },
+      {
+       "id": "b",
+       "text": "3: one for each newline in the text"
+      },
+      {
+       "id": "c",
+       "text": "4: the special tokens swallow the newlines around them"
+      },
+      {
+       "id": "d",
+       "text": "11: the same as the Llama 3 prompt for Hi"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The tokens were <|user|>, Hi, <|end|> and <|assistant|>. The text has newlines after the role markers, but the tokenizer's special tokens consume the whitespace that follows them, so characters in the rendered text are not a guide to the token count."
+    }
+   ]
+  },
+  "genai-tokens-11-context-windows-explained": {
+   "title": "GenAI Tokens 11: Context windows explained",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/11-context-windows-explained/README.md",
+   "description": "Counting the quadratic cost of attention, where it overtakes the rest of the prompt, KV cache size with GQA and blocks, and fitting input plus reserved output into a window.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Lab Step 1: how many multiply-adds does the plain-Python attention spend for one head with d = 4 on N = 128 tokens, without a mask?",
+     "options": [
+      {
+       "id": "a",
+       "text": "16,384, which is just 128 x 128 pairs"
+      },
+      {
+       "id": "b",
+       "text": "66,048, which is the count with a causal mask"
+      },
+      {
+       "id": "c",
+       "text": "131,072, which is 2 x 4 x 128 x 128"
+      },
+      {
+       "id": "d",
+       "text": "262,144, which is twice the formula's answer"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The scores are N x N dot products of length d and the weighted sum is N x N more multiply-adds of length d, so 2dN^2 = 131,072. 66,048 is what the causal version spent."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In Lab Step 1, what happened to the count of multiply-adds every time N doubled?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It multiplied by exactly 2"
+      },
+      {
+       "id": "b",
+       "text": "It multiplied by exactly 4"
+      },
+      {
+       "id": "c",
+       "text": "It grew by a constant amount"
+      },
+      {
+       "id": "d",
+       "text": "It stayed the same"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every row of the table (8, 16, 32, 64, 128) was 4.00 times the row above: the work is proportional to N^2."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does a causal mask do to the count in Lab Step 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It removes the quadratic growth, so that the work becomes linear"
+      },
+      {
+       "id": "b",
+       "text": "It doubles the count, since both directions are then computed"
+      },
+      {
+       "id": "c",
+       "text": "It changes nothing at all: the mask is applied after the work"
+      },
+      {
+       "id": "d",
+       "text": "It looks only backwards, so the count approaches half (0.504 at N = 128)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Token i looks at tokens 0 to i, so the pairs are N(N+1)/2 instead of N^2. The growth is still quadratic; only the constant halves."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does the formula for attention have two terms (4dN^2 FLOPs is 2 x 2dN^2)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One N x N x d pass makes the scores and another applies them to the values"
+      },
+      {
+       "id": "b",
+       "text": "One term is for the keys and the other term is for the queries alone"
+      },
+      {
+       "id": "c",
+       "text": "One is for the forward pass and the other one is for the backward pass"
+      },
+      {
+       "id": "d",
+       "text": "One is for each layer and the other is for each head of the layer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each of the two matrix products costs N x N x d multiply-adds, and each multiply-add is 2 FLOPs, giving 4dN^2 per head and layer."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In Lab Step 2, what is the config-derived parameter count of Llama-3.1-70B checked against?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The 141,107,412,992-byte total_size in the safetensors index, 2 bytes a parameter"
+      },
+      {
+       "id": "b",
+       "text": "The model's name, which says 70B, taken as exact down to the last digit"
+      },
+      {
+       "id": "c",
+       "text": "The number of GPUs that appear in the lesson's own worked example"
+      },
+      {
+       "id": "d",
+       "text": "The size of the KV cache that is needed for one token, in bytes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "70,553,706,496 parameters x 2 bytes = 141,107,412,992 bytes, which is the metadata total_size in model.safetensors.index.json. The name 70B is only an approximation."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Lab Step 2: at about what prompt length does attention work equal the matrix-product work of the layers for Llama-3.1-70B (no causal discount)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 5,200 tokens"
+      },
+      {
+       "id": "b",
+       "text": "About 131,072 tokens, the model's maximum"
+      },
+      {
+       "id": "c",
+       "text": "About 52,000 tokens"
+      },
+      {
+       "id": "d",
+       "text": "About 520,000 tokens"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Setting 4 L Q d N^2 = 2 L W N gives N = W / (2 Q d) = 855,638,016 / 16,384, about 52,224. With a causal mask attention halves and the crossover doubles to about 104,000."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the Lab Step 2 table, attention's share of the prompt's FLOPs at 1,024 tokens and at 131,072 tokens was:",
+     "options": [
+      {
+       "id": "a",
+       "text": "50% at both lengths"
+      },
+      {
+       "id": "b",
+       "text": "1.9% and 71.5%"
+      },
+      {
+       "id": "c",
+       "text": "1.9% and 25%"
+      },
+      {
+       "id": "d",
+       "text": "71.5% and 1.9%"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Attention was 2.7 of 142.9 TFLOPs at 1,024 tokens and 45,036 of 62,980 at 131,072. It grows with N and dominates only on long prompts."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why did the total work grow by only 3.11 times, not 4 times, from 65,536 to 131,072 tokens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "FlashAttention removes a quarter of the work for long prompts"
+      },
+      {
+       "id": "b",
+       "text": "The causal mask halves the work whatever the prompt length"
+      },
+      {
+       "id": "c",
+       "text": "Longer prompts reuse the cache that shorter ones have left"
+      },
+      {
+       "id": "d",
+       "text": "The matrix products grow only linearly, and they are part of the total"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Attention quadruples, but the linear part only doubles; the mix at 65,536 tokens is 55.7% attention, so the total grows by a factor between 2 and 4."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A reader says: 'FlashAttention turns the quadratic cost of attention into a linear one.' According to the lesson, what is right?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is right: the number of operations then becomes linear in N, as claimed"
+      },
+      {
+       "id": "b",
+       "text": "It reduces the memory traffic of attention, not the growth in operations"
+      },
+      {
+       "id": "c",
+       "text": "It only works for prompts that are shorter than about 1,024 tokens in all"
+      },
+      {
+       "id": "d",
+       "text": "It replaces the softmax of attention by a lookup table of fixed size"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The lesson says techniques such as FlashAttention reduce the memory traffic of attention but not the growth in operations (the lesson's reading list describes it as an exact, IO-aware algorithm). The counts in the lab do not change."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or false: the FLOP counts of Lab Step 2 tell you how many seconds a prompt takes.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "They count operations. Nothing in the lab measures time, and generating tokens one by one is limited by how fast weights and the KV cache can be read, which a FLOP count does not show."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Lab Step 3: how many bytes of KV cache does one token of Llama-3.1-70B need at 16 bits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "32,768 bytes, which is 32 KiB"
+      },
+      {
+       "id": "b",
+       "text": "2,621,440 bytes, which is 2,560 KiB"
+      },
+      {
+       "id": "c",
+       "text": "320 bytes, as there is one byte per layer"
+      },
+      {
+       "id": "d",
+       "text": "327,680 bytes, which is 320 KiB"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "2 (keys and values) x 80 layers x 8 KV heads x 128 x 2 bytes = 327,680. With 64 KV heads it would be 8 times that, 2,560 KiB."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A request of 85,000 tokens is stored in 16-token blocks. How many token slots stay empty?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8: it takes 5,313 blocks, which is 85,008 slots"
+      },
+      {
+       "id": "b",
+       "text": "0: the last block is cut to the size that is needed"
+      },
+      {
+       "id": "c",
+       "text": "15: the maximum, every time a request is stored"
+      },
+      {
+       "id": "d",
+       "text": "1,000: the last block is padded to a round number"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "5,313 x 16 = 85,008, so 8 slots of the last block stay empty. The waste is at most 15 slots per request, whatever the length."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Lab Step 3: in the assumed 400 GiB pool, how many 85,000-token requests fit with 16-token blocks, and with a policy that reserves the maximum length (131,072) for every request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10 with blocks and 15 with the reservation"
+      },
+      {
+       "id": "b",
+       "text": "15 with both policies, since they use the same pool"
+      },
+      {
+       "id": "c",
+       "text": "15 with blocks and 10 with the reservation"
+      },
+      {
+       "id": "d",
+       "text": "1 with blocks and 15 with the reservation"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A request takes 25.94 GiB in blocks and a reservation takes 40 GiB whatever its length. The reservation row is a hypothetical policy used for contrast, and the 400 GiB is the lesson's assumption."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Lab Step 3: how many 1,000-token requests fit in the assumed pool with blocks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15"
+      },
+      {
+       "id": "b",
+       "text": "1,300: each takes 0.31 GiB"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      },
+      {
+       "id": "d",
+       "text": "40"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Blocks pay only for what a request uses. The maximum-length reservation would still allow only 10, because it reserves 40 GiB for each."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Lab 'change one thing': the model had 64 KV heads (no grouped-query attention) and a 16-bit cache. How many 85,000-token requests does the 400 GiB pool hold, and how many with an 8-bit cache?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15 at 16 bits and 30 at 8 bits"
+      },
+      {
+       "id": "b",
+       "text": "0 at 16 bits and 1 at 8 bits"
+      },
+      {
+       "id": "c",
+       "text": "1 at 16 bits and 3 at 8 bits"
+      },
+      {
+       "id": "d",
+       "text": "8 at 16 bits and 16 at 8 bits"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each request needs 207.5 GiB with 64 KV heads (8 times 25.94) and 103.8 GiB at 8 bits, so 400 / 207.5 rounds down to 1 and 400 / 103.8 rounds down to 3."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What did the PagedAttention paper's abstract give as the reasons KV cache memory can be significantly wasted?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Fragmentation and redundant duplication"
+      },
+      {
+       "id": "b",
+       "text": "Rounding errors in the softmax of attention"
+      },
+      {
+       "id": "c",
+       "text": "Having too many query heads in the model"
+      },
+      {
+       "id": "d",
+       "text": "Tokens that the model never uses at all"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The abstract says that when the KV cache is managed inefficiently, memory can be significantly wasted by fragmentation and redundant duplication, limiting the batch size; it reports 2 to 4 times the throughput of the systems compared. Those gains were measured by the authors, not in this lab."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Lab Step 4: the conversation needs 824 prompt tokens, 300 are reserved for the answer and the window is 1,024. What happens, and what is the largest max_tokens that would have been accepted?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It fits, since the input of 824 is under the 1,024 window"
+      },
+      {
+       "id": "b",
+       "text": "It does not fit, and the largest max_tokens is 300"
+      },
+      {
+       "id": "c",
+       "text": "It fits, as the model truncates the history on its own"
+      },
+      {
+       "id": "d",
+       "text": "It does not fit (1,124 > 1,024); the largest max_tokens is 200"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The reservation counts: 824 + 300 = 1,124. The room left for output is 1,024 - 824 = 200 tokens. The lesson's first scenario is the same arithmetic with 30,500 + 4,096 > 32,768."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "In Lab Step 4, why do two oldest exchanges have to go?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One exchange of 66 tokens is enough to make the whole prompt fit"
+      },
+      {
+       "id": "b",
+       "text": "Each exchange costs 66 tokens; dropping two leaves 692 + 300 = 992, which fits"
+      },
+      {
+       "id": "c",
+       "text": "Each exchange costs 300 tokens, which is the size of the reserve"
+      },
+      {
+       "id": "d",
+       "text": "The system message always has to be dropped before any single exchange"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Dropping one exchange gives 824 - 66 = 758 prompt tokens and 758 + 300 = 1,058, which is still over 1,024. Dropping a second gives 692 + 300 = 992."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "In the lesson's first scenario (30,000-token document, 500-token question, max_tokens 4,096, window 32,768), what is the largest max_tokens the request could use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2,268"
+      },
+      {
+       "id": "b",
+       "text": "4,096"
+      },
+      {
+       "id": "c",
+       "text": "30,500"
+      },
+      {
+       "id": "d",
+       "text": "1,000"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The input is 30,500 tokens, so 32,768 - 30,500 = 2,268. With 4,096 the reservation is 34,596, which is more than the window."
+    }
+   ]
+  },
+  "genai-tokens-12-token-cost-economics": {
+   "title": "GenAI Tokens 12: Token cost economics",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/12-token-cost-economics/README.md",
+   "description": "Output versus input prices, what a prompt cache write costs and when it pays back, the lifetime cliff, parallel bursts, and how much of a prompt can be shared.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Lab Step 1 (14,000-token prefix, 1.25x write, 0.1x read): from which request on is the 5-minute cache cheaper in total than no caching?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The 1st request"
+      },
+      {
+       "id": "b",
+       "text": "The 2nd request"
+      },
+      {
+       "id": "c",
+       "text": "The 3rd request"
+      },
+      {
+       "id": "d",
+       "text": "Never: a write always costs more than it saves"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Request 1 costs 19,750 units against 16,250 with no cache, a loss of 3,500. Request 2 costs 3,650, a saving of 12,600, so after two requests the cache is ahead (23,400 against 32,500). The write surcharge is a one-time premium, not a permanent loss."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does the 1-hour write (2x) need a third request to pay back, when the 5-minute write needs only a second?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reads are billed at a higher rate when the lifetime is one hour long"
+      },
+      {
+       "id": "b",
+       "text": "The 1-hour cache can only be read once, never twice"
+      },
+      {
+       "id": "c",
+       "text": "Output tokens are billed a second time from the third request on"
+      },
+      {
+       "id": "d",
+       "text": "Its 14,000-unit premium exceeds the 12,600 one read saves"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Premium over no caching: (2 - 1) x 14,000 = 14,000. Saving per read: 16,250 - 3,650 = 12,600. One read leaves 1,400 units still to repay (33,900 against 32,500 at request 2); the second read clears it (37,550 against 48,750). The read price is the same for both lifetimes."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "With the 1-hour write, how many extra units does the first request cost compared with sending the same request with no caching?",
+     "options": [
+      {
+       "id": "a",
+       "text": "14,000 (30,250 against 16,250)"
+      },
+      {
+       "id": "b",
+       "text": "3,500 (19,750 against 16,250)"
+      },
+      {
+       "id": "c",
+       "text": "30,250 (the cost of the request itself)"
+      },
+      {
+       "id": "d",
+       "text": "12,600 (the saving of one read)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "30,250 is what the request costs, not the extra. The 3,500 figure is the 5-minute write's premium, and 12,600 is what a later read saves. The 1-hour premium is the whole 14,000 tokens times the extra 1.0x of write price."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Change-and-predict in the lab: cache reads cost 0.5x instead of 0.1x. From which request does the 1-hour write (2x) become cheaper than no caching?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The 2nd request, after one read has repaid it"
+      },
+      {
+       "id": "b",
+       "text": "The 3rd request, as with a 0.1x read"
+      },
+      {
+       "id": "c",
+       "text": "The 4th (the 3rd is a tie at 48,750 units)"
+      },
+      {
+       "id": "d",
+       "text": "The 5th request, after four full reads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A read now costs 9,250 and saves 7,000, so two reads are needed to repay the 14,000 premium and a tie is not a saving: 48,750 against 48,750 at request 3, then 58,000 against 65,000 at request 4. A dearer read pushes the break-even later."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the break-even number of requests depend on?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The absolute dollar price of the model you use"
+      },
+      {
+       "id": "b",
+       "text": "How many output tokens each response contains"
+      },
+      {
+       "id": "c",
+       "text": "Which tokenizer the provider happens to use"
+      },
+      {
+       "id": "d",
+       "text": "Write premium divided by the saving per read"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The output tokens and the variable tokens cost the same with or without a cache, so they cancel. Only the prefix is priced differently, and the prefix length scales both the premium and the saving. The ratio of write and read multipliers is what remains."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Lab Step 2: 20 requests, one every 6 minutes, 5-minute cache. What does the total cost compare to no caching?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1.22x: worse than no caching"
+      },
+      {
+       "id": "b",
+       "text": "0.27x: caching still saves most of the cost"
+      },
+      {
+       "id": "c",
+       "text": "0.31x: the 1-hour option's cost"
+      },
+      {
+       "id": "d",
+       "text": "1.00x: the same as no caching"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each request starts more than 5 minutes after the previous one, so no entry is alive: 0 hits, and every request pays the 1.25x write (19,750 units each, 395,000 against 325,000). The 0.27x figure is the same cache with a 4-minute gap; 0.31x is the 1-hour cache."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does a request every 6 minutes never hit a 5-minute cache, even though the prefix is identical each time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Identical prefixes can only be cached once in any given hour"
+      },
+      {
+       "id": "b",
+       "text": "The entry lives 5 minutes from its last use and had expired"
+      },
+      {
+       "id": "c",
+       "text": "Cache hits need at least ten requests to arrive in a row"
+      },
+      {
+       "id": "d",
+       "text": "The second request's tokens differ from the first request's tokens"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The prefix is the same, so the match is not the problem; the entry is gone. Anthropic's page measures the lifetime from the start of the request that wrote or read the entry. A 6-minute gap is longer than 5, so each request is a miss and a new write."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Lab Step 2, 90-minute gap. Which of the three options has the lowest total cost over the 20 requests?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The 5-minute cache (395,000 units)"
+      },
+      {
+       "id": "b",
+       "text": "The 1-hour cache (605,000 units)"
+      },
+      {
+       "id": "c",
+       "text": "No caching at all (325,000 units)"
+      },
+      {
+       "id": "d",
+       "text": "They all cost the same"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "At a 90-minute gap both entries have expired every time, so both caches pay a write on every request: 1.25x gives 395,000, and the 2x write of the 1-hour option gives 605,000 (1.86x). A cache you cannot reuse is a surcharge."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "True or false: according to the documentation quoted in the lesson, a stream of requests 4 minutes apart keeps a 5-minute entry alive, and refreshing it costs nothing extra.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Anthropic's page says the cache \"is refreshed for no additional cost each time the cached content is used\". The lab's 4-minute row shows it: 19 hits in 20 requests, 0.27x of no caching. Only the first request pays the write."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Lab Step 2, 4-minute gap, 20 requests. How many of them are cache hits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "20"
+      },
+      {
+       "id": "b",
+       "text": "18"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "19"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The first request finds nothing and writes the entry; each of the other 19 starts within 5 minutes of the previous use and reads it. A cache cannot hit on the request that creates it."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Lab Step 3: ten identical requests are sent at the same moment (5-minute write). About how many times more do they cost than one request followed by nine?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3.75 times (197,500 against 52,600)"
+      },
+      {
+       "id": "b",
+       "text": "1.25 times (the write premium)"
+      },
+      {
+       "id": "c",
+       "text": "10 times (one per request)"
+      },
+      {
+       "id": "d",
+       "text": "5.41 times (the changing-prefix ratio)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Ten writes cost 10 x 19,750 = 197,500. One write plus nine reads costs 19,750 + 9 x 3,650 = 52,600. The ratio is 3.75. 5.41 is the earlier ratio of a changing prefix to a warm cache for a single request, a different comparison."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why do ten requests sent at the same moment all pay the write?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The provider allows one read per prefix per second"
+      },
+      {
+       "id": "b",
+       "text": "Parallel requests are always billed at the output price"
+      },
+      {
+       "id": "c",
+       "text": "An entry exists only after the first response starts"
+      },
+      {
+       "id": "d",
+       "text": "Entries are only written for prompts over 10,000 tokens"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Anthropic's page says \"A cache entry becomes available only after the first response starts\" and advises waiting for it before sending the rest. Nothing else in the lab depends on rate limits or on a size threshold."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Lab Step 4, audit line first: how many of the 6,035 prompt tokens do two requests share?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "3,042"
+      },
+      {
+       "id": "d",
+       "text": "6,001"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Not 0: the audit line's opening words (\"System Audit: RequestID=\") are identical in both prompts, so the first 5 tokens match. The match stops at the first token that differs (the random ID), and nothing after it can be reused. 3,042 and 6,001 are the other two layouts."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why does the timestamp-in-the-middle layout share only 3,042 of 6,028 tokens, when the second half of the document is identical in both prompts?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Matching stops at the first different token, so later text is lost"
+      },
+      {
+       "id": "b",
+       "text": "The tokenizer splits the second half differently in each of the two prompts"
+      },
+      {
+       "id": "c",
+       "text": "Providers cache only the first half of any prompt, by design of the API"
+      },
+      {
+       "id": "d",
+       "text": "The timestamp changes what the whole document means to the model"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A prefix cache compares from the start and stops at the first difference. The second half is the same text but sits behind the timestamp, so it is processed and billed at full price. The tokenization of that half is not the problem."
+    },
+    {
+     "id": "q15",
+     "type": "multiple",
+     "text": "Which two changes would lower the shared (cacheable) part of the prompts in Step 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Put the user's question after the document"
+      },
+      {
+       "id": "b",
+       "text": "Put a random request ID before the system prompt"
+      },
+      {
+       "id": "c",
+       "text": "Move the current time into the final user message"
+      },
+      {
+       "id": "d",
+       "text": "Put the current time in the middle of the document"
+      }
+     ],
+     "answer": [
+      "b",
+      "d"
+     ],
+     "explanation": "A difference near the start (the ID) or in the middle (the timestamp) cuts the shared prefix at that point. Putting the question after the document and moving the time into the last message keep the document at the front, which is the Step 4 'data last' layout (99.5% shared)."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Feature A removes 300 input tokens, but the prompt is served from a cache read at 0.1x. How many input-token equivalents does Feature A save per request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "300"
+      },
+      {
+       "id": "b",
+       "text": "100"
+      },
+      {
+       "id": "c",
+       "text": "30"
+      },
+      {
+       "id": "d",
+       "text": "1,500"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "300 tokens x 0.1 = 30 units. Feature B (100 output tokens at 5x) saves 500, so it beats A by even more than the uncached 300 against 500. 1,500 would be the 300 tokens priced at the output multiplier, which is the wrong price."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Section 5's Anthropic-style usage is {input_tokens: 250, cache_creation_input_tokens: 0, cache_read_input_tokens: 14000}. What cache-hit percentage does the function print?",
+     "options": [
+      {
+       "id": "a",
+       "text": "88.0"
+      },
+      {
+       "id": "b",
+       "text": "100.0"
+      },
+      {
+       "id": "c",
+       "text": "1.8"
+      },
+      {
+       "id": "d",
+       "text": "98.2"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The three counts are separate: 14,000 / (250 + 0 + 14,000) = 98.2%. 88.0 is the OpenAI-style sample in the same program (11,000 of 12,500). 1.8 is the share that was not cached, and 100 would ignore the 250 fresh tokens."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "The lab says the 99.5% shared prefix is an upper bound on what can be served from a cache. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Entries end at a marked block, and short prompts are not cached"
+      },
+      {
+       "id": "b",
+       "text": "Tokenizers silently drop about 0.5% of the tokens of every prompt they see"
+      },
+      {
+       "id": "c",
+       "text": "Cached tokens are billed at the output price instead of the input price"
+      },
+      {
+       "id": "d",
+       "text": "A given prompt can be cached only once per day at most, on every provider"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Anthropic's page describes an entry as a hash of the prefix ending at a block you mark, so the tokens after the last marked block are not served from the cache, and short prompts are processed without caching and without an error. The shared-token count shows what could match, not what a given request will bill as cached."
+    }
+   ]
+  },
+  "genai-tokens-13-tokenization-pitfalls-and-failure-modes": {
+   "title": "GenAI Tokens 13: Tokenization pitfalls and failure modes",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/13-tokenization-pitfalls-and-failure-modes/README.md",
+   "description": "Where digit groups come from (the pre-tokenizer, then BPE), what separators and spaces do to the token sequence, and what a model receives for strawberry.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In cl100k_base, what decides that 1234567 is cut into 123, 456 and 7?",
+     "options": [
+      {
+       "id": "a",
+       "text": "BPE merges learned from the training corpus"
+      },
+      {
+       "id": "b",
+       "text": "The model's attention heads at run time"
+      },
+      {
+       "id": "c",
+       "text": "A regular expression that runs before BPE"
+      },
+      {
+       "id": "d",
+       "text": "The Unicode category of each digit"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The encoding's pattern contains a rule for runs of one to three digits, applied left to right, and BPE then runs inside each piece. The lab's three-line rule reproduced the real tokens on 5,000 of 5,000 random integers, which would not happen if the groups were learned."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "The 7-digit number 4567890 (written without separators) is how many tokens in cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3 (456, 789 and 0)"
+      },
+      {
+       "id": "b",
+       "text": "2 (4567 and 890)"
+      },
+      {
+       "id": "c",
+       "text": "4 (one per two digits)"
+      },
+      {
+       "id": "d",
+       "text": "7 (one per digit)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Digit runs are cut into groups of up to three from the left: 456, 789 and a lone 0. Every group of up to three digits is one token, so 7 digits make ceil(7 / 3) = 3 tokens."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "An 11-digit number is written without separators. How many digits does the last token hold in cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "11 = 3 + 3 + 3 + 2, so the pieces are three groups of three and a last group of two (the lab's 12345678901 style numbers end in 01). The last group holds the units digit, and its size is 11 mod 3 = 2."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Change-and-predict in the lab: 12345678901234567890 has 20 digits. How many tokens is it in cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "20"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Six groups of three digits and one group of two: 123, 456, 789, 012, 345, 678 and 90. 20 digits divided by 3 and rounded up is 7. Six would ignore the leftover two digits."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In cl100k_base, 4567 is split as 456 + 7, but 234567 as 234 + 567. What role does the digit 4 play in the second one?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The units digit of its token"
+      },
+      {
+       "id": "b",
+       "text": "The hundreds digit of its token"
+      },
+      {
+       "id": "c",
+       "text": "The tens digit of its token"
+      },
+      {
+       "id": "d",
+       "text": "It is not part of any token"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "In 234567 the first token is 234, so the 4 is the last digit of a token. In 4567 the same 4 is the first digit of 456, the hundreds position. The character is the same; its position inside the token changed because of the digits before it."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Lab Step 3: for 10,000 random integers of 7 to 9 digits, tokens on average (cl100k_base) plain versus written with commas?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3.00 against 3.00"
+      },
+      {
+       "id": "b",
+       "text": "5.00 against 3.00"
+      },
+      {
+       "id": "c",
+       "text": "3.00 against 5.00"
+      },
+      {
+       "id": "d",
+       "text": "9.00 against 5.00"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Plain, 7 to 9 digits are always 3 tokens. With commas there are three groups of digits and two commas, so 5 tokens. Commas align the groups to place value at the price of two extra tokens per number."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Writing 1234567 as 1,234,567 changes which group holds the units digit. Which statement is right (cl100k_base)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "With commas the units digit is always alone in its token"
+      },
+      {
+       "id": "b",
+       "text": "Commas make no difference to how the digits are grouped"
+      },
+      {
+       "id": "c",
+       "text": "With commas the first group always holds three digits"
+      },
+      {
+       "id": "d",
+       "text": "With commas the units digit sits in a group of three"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The pre-tokenizer sees each digit run between commas separately, so groups are aligned from the right (1, 234, 567). Without commas the units digit's group has 1, 2 or 3 digits depending on the length. And with commas it is the first group that is short."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In the lab's trace of 1,234,567, which encoding still ended with an uneven split (5 and 67)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "cl100k_base"
+      },
+      {
+       "id": "b",
+       "text": "r50k_base"
+      },
+      {
+       "id": "c",
+       "text": "o200k_base"
+      },
+      {
+       "id": "d",
+       "text": "All three"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Its pattern matches a whole digit run and leaves BPE to cut it, so even the run 567 came out as 5 and 67. In cl100k_base and o200k_base the run 567 is cut by the digit rule and is one token."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "True or false: in these encodings BPE can merge characters across the boundary between two pieces cut by the pre-tokenizer.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "BPE is applied inside each piece separately; the lab's trace confirms it by rebuilding the real encoding from piece-by-piece results. That is why the digit groups, cut first, can never be re-joined."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why is each full group of three digits exactly one token in cl100k_base and o200k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All 1,000 strings 000 to 999 are single tokens"
+      },
+      {
+       "id": "b",
+       "text": "The model is trained to read digits three at a time"
+      },
+      {
+       "id": "c",
+       "text": "BPE refuses to merge digits with anything else"
+      },
+      {
+       "id": "d",
+       "text": "Only the strings 100 to 999 are tokens, and the rest pad"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The lab counted 1,000 of 1,000 strings from '000' to '999' as one token in both encodings (and 100 of 100 two-digit strings). The cut into threes comes from the pattern; the one-token-per-group part comes from the vocabulary."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Lab Step 4: what token sequence does a prompt ending in 'France is ' (with a trailing space) end with in cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "' is' followed by ' Paris' as one token"
+      },
+      {
+       "id": "b",
+       "text": "'is' followed by a double-space token"
+      },
+      {
+       "id": "c",
+       "text": "' is ' merged into a single token"
+      },
+      {
+       "id": "d",
+       "text": "' is' followed by a lone ' ' token"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The trailing space becomes a token of its own, because in ordinary text a space is attached to the next word. When 'Paris' follows it is the no-space form 'Paris', not ' Paris'. The sequence is one the sentence would not normally produce."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Of the decodable cl100k_base vocabulary entries, which share did the lab measure as a space followed by a letter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4.3%"
+      },
+      {
+       "id": "b",
+       "text": "43.0%"
+      },
+      {
+       "id": "c",
+       "text": "30.0%"
+      },
+      {
+       "id": "d",
+       "text": "99.0%"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "42,605 of 99,047 entries, 43.0%. The 30.0% figure is the share that start with a letter without a space. A leading space is the most common shape of a word token, which is why a missing or extra space changes the tokens."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many tokens is the lowercase word 'paris' (no space) in cl100k_base, in the lab's Step 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 (paris as a whole word)"
+      },
+      {
+       "id": "b",
+       "text": "3 (pa, ri and s)"
+      },
+      {
+       "id": "c",
+       "text": "2 (par and is)"
+      },
+      {
+       "id": "d",
+       "text": "5 (one token per letter)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "'Paris' and ' Paris' are one token each, but 'paris' is 'par' + 'is' and ' PARIS' is ' PAR' + 'IS'. Case and the leading space both change the cut, so normalizing them changes the tokens the model sees."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Lab Step 5: plain 'strawberry' in cl100k_base is 3 tokens. How many of them contain the letter r, and how many r's are there in total?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2 tokens contain an r; 3 r's in total"
+      },
+      {
+       "id": "b",
+       "text": "3 tokens contain an r; 3 r's in total"
+      },
+      {
+       "id": "c",
+       "text": "2 tokens contain an r; 2 r's in total"
+      },
+      {
+       "id": "d",
+       "text": "1 token contains an r; 3 r's in total"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "'str' has one r and 'berry' has two, 'aw' has none. Counting tokens with an r gives 2, which happens to be the wrong answer people report; whether a model counts that way is a hypothesis the lab does not test. Spelled with hyphens, each r is its own token."
+    },
+    {
+     "id": "q15",
+     "type": "multiple",
+     "text": "Which two statements are true for the lab's Step 5 on 'strawberry'?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Spelled with hyphens it is 10 tokens in both encodings"
+      },
+      {
+       "id": "b",
+       "text": "o200k_base splits it as str, aw, berry"
+      },
+      {
+       "id": "c",
+       "text": "With a leading space it is a single token"
+      },
+      {
+       "id": "d",
+       "text": "Spelling it out takes fewer tokens than writing it plain"
+      }
+     ],
+     "answer": [
+      "a",
+      "c"
+     ],
+     "explanation": "The hyphenated and spaced forms are 10 tokens each, and ' strawberry' with a leading space is one token. cl100k_base gives str, aw, berry while o200k_base gives st, raw, berry. Spelling out takes 10 tokens against 3 for the plain word."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does the lesson spell a word with hyphens before asking a model to count its letters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hyphens make the tokenizer skip rare and under-trained tokens"
+      },
+      {
+       "id": "b",
+       "text": "Hyphens are always cheaper than letters in every tokenizer"
+      },
+      {
+       "id": "c",
+       "text": "The model can only read words that are hyphenated first"
+      },
+      {
+       "id": "d",
+       "text": "Each letter becomes its own token, so every r is visible"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "In the hyphenated form each letter, with its hyphen, is a token (10 tokens for 10 letters), so each r is visible in the input or in the generated prefix. Hyphens are not cheaper: 10 tokens against 3 for the plain word."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "With commas, how many tokens is the 20-digit number 12345678901234567890 in cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "20"
+      },
+      {
+       "id": "c",
+       "text": "13"
+      },
+      {
+       "id": "d",
+       "text": "27"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Seven digit groups (12, 345, 678, 901, 234, 567, 890) and six commas make 13. Seven is the plain count without commas, and the commas add six tokens."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "The lab's number rule matches the real tokens on every test integer. What does that NOT show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That a particular model's arithmetic suffers from the grouping"
+      },
+      {
+       "id": "b",
+       "text": "That the digit grouping is produced by a regular expression, not by BPE"
+      },
+      {
+       "id": "c",
+       "text": "That cl100k_base and o200k_base group the digits in the same way"
+      },
+      {
+       "id": "d",
+       "text": "That commas change where the digit groups fall in a number"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The check shows what the model receives, for two encodings. How a given model's arithmetic is affected has to be measured with that model; the research cited in the lesson (Singh and Strouse) reports an effect for the models it tested, not for yours."
+    }
+   ]
+  },
+  "genai-tokens-14-multilingual-tokenization": {
+   "title": "GenAI Tokens 14: Multilingual tokenization",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/14-multilingual-tokenization/README.md",
+   "description": "Why a token can cut a UTF-8 character, how an incremental decoder buffers, which encodings cut tokens, and what the lab's streaming test shows.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A UTF-8 stream decoder has received the bytes e0 a5 so far. What does it do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Emits U+FFFD at once, because 2 bytes are invalid"
+      },
+      {
+       "id": "b",
+       "text": "Waits: the first byte e0 announces 3 bytes"
+      },
+      {
+       "id": "c",
+       "text": "Emits the two bytes as a 2-byte character"
+      },
+      {
+       "id": "d",
+       "text": "Discards the bytes and starts again"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The first byte in the range 0xE0 to 0xEF says the character is 3 bytes long, so after 2 bytes the buffer is 2 of 3 and nothing is emitted until the third byte (8c in the lab) arrives. Emitting U+FFFD early is what a decoder does when it decodes each token alone."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How many UTF-8 bytes does the Hindi letter म take, and a Cyrillic letter such as я?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2 bytes, and 1 byte"
+      },
+      {
+       "id": "b",
+       "text": "3 bytes, and 3 bytes"
+      },
+      {
+       "id": "c",
+       "text": "4 bytes, and 2 bytes"
+      },
+      {
+       "id": "d",
+       "text": "3 bytes, and 2 bytes"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Step 1 printed e0 a4 ae for म (3 bytes) and d1 8f for я (2 bytes). ASCII letters are 1 byte and the rocket emoji is 4. The longer the encoding, the more ways a token boundary can fall inside a character."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What has to be kept between one token and the next for a stream decoder to work?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Just the bytes of an unfinished character"
+      },
+      {
+       "id": "b",
+       "text": "The whole text that has been decoded so far in the stream"
+      },
+      {
+       "id": "c",
+       "text": "The ID of the previous token and the one before it"
+      },
+      {
+       "id": "d",
+       "text": "A copy of the tokenizer's whole vocabulary table"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The buffer is at most 3 bytes (the first 3 of a 4-byte character). The decoder does not need the text so far or the vocabulary: it works on bytes, which is why the same few lines work for every tokenizer."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the lab's Hindi stream for मौसम (cl100k_base), which token's arrival makes the incremental decoder emit the vowel sign ौ?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Token 12906 (the two bytes e0 and a5)"
+      },
+      {
+       "id": "b",
+       "text": "Token 88344, the first one in the stream"
+      },
+      {
+       "id": "c",
+       "text": "Token 234 (the single byte 8c)"
+      },
+      {
+       "id": "d",
+       "text": "Token 79468, the one after the break"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Token 12906 carries e0 a5, two of the three bytes, so the decoder emits nothing for it (the lab's output shows an empty string). The third byte arrives with token 234 and completes the character."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many tokens is the rocket emoji in cl100k_base, and how are its 4 bytes (f0 9f 9a 80) split?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 token holding all four bytes at once"
+      },
+      {
+       "id": "b",
+       "text": "3 tokens: f0 9f, then 9a, then 80"
+      },
+      {
+       "id": "c",
+       "text": "2 tokens: f0 9f in one, 9a 80 in the other"
+      },
+      {
+       "id": "d",
+       "text": "4 tokens, one for each of the four bytes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The lab shows cl100k_base cutting it as f0 9f, 9a and 80. In o200k_base it is 2 tokens (f0 9f 9a and 80), and one token for all four is not what either vocabulary has. In both vocabularies the rocket is cut inside the character."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Change-and-predict: what does \"\".join(enc.decode([t]) for t in enc.encode(\"🚀\")) return in o200k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two replacement characters, '��'"
+      },
+      {
+       "id": "b",
+       "text": "The rocket emoji, unchanged and complete"
+      },
+      {
+       "id": "c",
+       "text": "An empty string, because nothing is decodable"
+      },
+      {
+       "id": "d",
+       "text": "One replacement character, '�', for the emoji"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The emoji is 2 tokens, f0 9f 9a and 80. Each decodes alone to U+FFFD (an incomplete sequence, then an orphan byte), so the result is two replacement characters for one emoji. The incremental decoder returns the rocket."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "True or false: if the stream stops while the decoder still holds an incomplete character, errors=\"strict\" raises an error in the final flush.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Step 2 ran it on 5 of the 18 bytes of the family emoji: strict raised UnicodeDecodeError (unexpected end of data). The decoder has been promised bytes that never came, and strict mode refuses to guess."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Same situation, with errors=\"replace\": what does the final flush produce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "Two U+FFFD, one per missing byte"
+      },
+      {
+       "id": "c",
+       "text": "One U+FFFD"
+      },
+      {
+       "id": "d",
+       "text": "The held bytes written as hexadecimal"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Step 2 printed '�' once for the unfinished character. An incomplete character is replaced as a whole, not byte by byte, and nothing is silently dropped."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How many code points, and how many bytes, is the family emoji in Step 2?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 code point and 4 bytes"
+      },
+      {
+       "id": "b",
+       "text": "3 code points and 12 bytes"
+      },
+      {
+       "id": "c",
+       "text": "5 code points and 5 bytes"
+      },
+      {
+       "id": "d",
+       "text": "5 code points and 18 bytes"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Three people (4 bytes each) and two zero-width joiners (3 bytes each): 12 + 6 = 18 bytes and 5 code points. It is one picture on screen, which is why code points are not what the reader sees."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "The incremental decoder emitted the family emoji in five steps. What does this show about its limit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It cannot handle any character longer than 3 bytes"
+      },
+      {
+       "id": "b",
+       "text": "It completes code points, not what a reader sees"
+      },
+      {
+       "id": "c",
+       "text": "It emits U+FFFD for each zero-width joiner it meets"
+      },
+      {
+       "id": "d",
+       "text": "It needs the tokenizer's vocabulary to finish an emoji"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each emission was a correct, complete code point (bytes 4, 7, 11, 14 and 18). A client that draws text as it arrives can show a man before the whole family. Handling this needs a grapheme-aware step on top of the decoder."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Lab Step 3: how many of the 21 Hindi tokens in cl100k_base cut a character (cannot be decoded alone)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "21"
+      },
+      {
+       "id": "c",
+       "text": "16"
+      },
+      {
+       "id": "d",
+       "text": "26"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "16 of 21. 26 is the r50k_base count (of 27 Hindi tokens), and 0 is the o200k_base count. Each cut token decodes alone to U+FFFD."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Lab Step 3: how many bytes per token does the Hindi sentence get in o200k_base, against cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9.00 against 2.14"
+      },
+      {
+       "id": "b",
+       "text": "2.14 against 9.00"
+      },
+      {
+       "id": "c",
+       "text": "5.00 against 5.00"
+      },
+      {
+       "id": "d",
+       "text": "4.43 against 2.38"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "45 bytes in 5 tokens is 9.00; in cl100k_base it is 45 bytes in 21 tokens, 2.14. The numbers in the last option are the Arabic row, and 5.00 is English."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In the lab's eight sentences, which encoding cut no tokens at all?",
+     "options": [
+      {
+       "id": "a",
+       "text": "r50k_base and cl100k_base"
+      },
+      {
+       "id": "b",
+       "text": "Only o200k_base"
+      },
+      {
+       "id": "c",
+       "text": "All three"
+      },
+      {
+       "id": "d",
+       "text": "Only r50k_base"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "r50k_base cut tokens in Russian, Arabic, Hindi, Mandarin and Japanese, and cl100k_base in Hindi and Mandarin. o200k_base cut none in these eight sentences, which is a statement about these sentences and not about all text."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Lab Step 4: how many of the 8 sentences break (contain U+FFFD) when cl100k_base decodes token by token?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      },
+      {
+       "id": "d",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The Hindi and Mandarin sentences, the two with cut tokens in cl100k_base. 5 is the r50k_base count and 0 is o200k_base. The incremental decoder gave 0 of 8 for all three."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "On the six harder strings (emoji, Korean, Kannada, Telugu, Tamil) o200k_base still broke 2 per-token decodes. What does that show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "o200k_base is worse than r50k_base for emoji strings"
+      },
+      {
+       "id": "b",
+       "text": "The incremental decoder fails when emoji are involved"
+      },
+      {
+       "id": "c",
+       "text": "Only the rocket and the family emoji are multi-byte ones"
+      },
+      {
+       "id": "d",
+       "text": "A bigger vocabulary makes cuts rarer, not extinct"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The two that broke were the rocket and the family emoji; the Korean and Indian-language strings were whole tokens. The older encodings broke all six, and the incremental decoder broke none. So a test with today's languages can still miss the first emoji."
+    },
+    {
+     "id": "q16",
+     "type": "multiple",
+     "text": "Which two statements are true about Step 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The incremental decoder reproduced every one of the 14 strings exactly in all three encodings"
+      },
+      {
+       "id": "b",
+       "text": "Per-token decoding broke all 8 sentences in r50k_base"
+      },
+      {
+       "id": "c",
+       "text": "Per-token decoding is safe for any text in o200k_base"
+      },
+      {
+       "id": "d",
+       "text": "Per-token decoding broke none of the 8 sentences in o200k_base"
+      }
+     ],
+     "answer": [
+      "a",
+      "d"
+     ],
+     "explanation": "The assert in the code passed for every string and encoding, and o200k_base showed 0 of 8. r50k_base broke 5 of the 8 sentences, not all, and the 2 of 6 failures show per-token decoding is not safe for any text."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Why can per-token decoding never cut the English sentence in any of the three encodings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "English words are always whole single tokens in all of these encodings"
+      },
+      {
+       "id": "b",
+       "text": "The tokenizers decode English text with a separate, simpler method"
+      },
+      {
+       "id": "c",
+       "text": "Each ASCII character is one byte, so no cut can fall inside one"
+      },
+      {
+       "id": "d",
+       "text": "English text is never streamed token by token to a client application"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "English has 5.00 bytes per token in all three encodings, and 0 cut tokens, because 1 byte is 1 character: a boundary between bytes is a boundary between characters. The words need not be whole tokens for this to hold."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "In the lesson's one-sentence sample under cl100k_base, how many times as many tokens does the Hindi sentence need as the English one?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3.5 times (21 against 6)"
+      },
+      {
+       "id": "b",
+       "text": "0.8 times (5 against 6)"
+      },
+      {
+       "id": "c",
+       "text": "7 times (42 against 6)"
+      },
+      {
+       "id": "d",
+       "text": "1.7 times (10 against 6)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "21 / 6 = 3.5. The 0.8 figure is the same comparison in o200k_base (5 against 6). It is one sentence per language, so treat the ratio as a demonstration, not a benchmark."
+    }
+   ]
+  },
+  "genai-tokens-15-next-token-prediction-from-logits-to-probabilities": {
+   "title": "GenAI Tokens 15: Next-token prediction from logits to probabilities",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/01-tokens-and-language-modeling/15-next-token-prediction-from-logits-to-probabilities/README.md",
+   "description": "Softmax and its stable form, shift invariance, log-sum-exp, the cross-entropy loss and the perplexity of a text, entropy, and what the lab's numbers show.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Lab Step 1 adds 500 to every logit of [2.0, 1.0, 0.1]. What happens to the softmax probabilities?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are unchanged: [0.659, 0.2424, 0.0986]"
+      },
+      {
+       "id": "b",
+       "text": "They all become about 1/3, because the logits are now almost equal"
+      },
+      {
+       "id": "c",
+       "text": "The first one becomes 1.0, because it is now the largest"
+      },
+      {
+       "id": "d",
+       "text": "They become NaN, because exp(502) overflows"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Softmax depends only on the differences between logits, so a shift cancels. The stable version subtracts the maximum first, which turns [502, 501, 500.1] into the same [0, -1, -1.9] as before. The relative gaps (1.0 and 1.9) did not change, so the probabilities did not."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "For the logits [2.0, 1.0, 0.1], what is the probability of the first token?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0.6652"
+      },
+      {
+       "id": "b",
+       "text": "0.659"
+      },
+      {
+       "id": "c",
+       "text": "0.3679"
+      },
+      {
+       "id": "d",
+       "text": "0.2447"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "After subtracting 2.0 the exponentials are 1.0, 0.3679 and 0.1496, which add up to 1.5174, and 1.0 / 1.5174 = 0.659. 0.6652 and 0.2447 belong to the other example, the logits [12, 13, 11]; 0.3679 is the second exponential, not a probability."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "After subtracting the maximum logit, in which range does every exponential lie?",
+     "options": [
+      {
+       "id": "a",
+       "text": "From 1 up to e"
+      },
+      {
+       "id": "b",
+       "text": "Any positive number, as before"
+      },
+      {
+       "id": "c",
+       "text": "From -1 to 1"
+      },
+      {
+       "id": "d",
+       "text": "Above 0 and up to 1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every shifted logit is at most 0, so exp of it is at most 1, and exp is always positive. Large negative values can underflow to 0.0, which is harmless for a softmax. That is why the stable form cannot overflow."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In float16 the naive softmax of [12, 13, 11] gave [nan, nan, 0.0]. Why is the third entry 0.0 and not nan?",
+     "options": [
+      {
+       "id": "a",
+       "text": "11 is the smallest logit, so its probability is rounded away to zero"
+      },
+      {
+       "id": "b",
+       "text": "A NaN in one entry always turns the other entries into 0 afterwards"
+      },
+      {
+       "id": "c",
+       "text": "exp(11) = 59,874 fits in float16, so it is finite / inf = 0"
+      },
+      {
+       "id": "d",
+       "text": "The third logit was clipped to 0 before the exponential was taken"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "exp(12) and exp(13) are 162,755 and about 442,000, both above 65,504, so they become inf, and inf / inf is nan. exp(11) = 59,874 fits, so the third entry is finite / inf = 0.0. The threshold ln 65,504 = 11.09 sits between 11 and 12."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Lab Step 2: for the logits [0, -800, -1000], what does log(exp(z_i) / sum) do in 64-bit floats?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It returns -800 and -1000 correctly, since a log never fails"
+      },
+      {
+       "id": "b",
+       "text": "It quietly returns -inf for both of the small logits"
+      },
+      {
+       "id": "c",
+       "text": "A math domain error: exp(-800) is 0.0 and log(0) is undefined"
+      },
+      {
+       "id": "d",
+       "text": "It overflows, because the logits are large in magnitude"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "exp(-800) underflows to 0.0, so the ratio is 0.0 and Python's math.log(0.0) raises ValueError (a NumPy log would give -inf with a warning). The numbers are small, not large: the failure is underflow, the mirror image of the overflow in Section 2."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does the stable log-softmax (z_i - log-sum-exp) return for the logit -800 in [0, -800, -1000]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-inf"
+      },
+      {
+       "id": "b",
+       "text": "-800.0"
+      },
+      {
+       "id": "c",
+       "text": "0.0"
+      },
+      {
+       "id": "d",
+       "text": "-1.0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The log-sum-exp is 0 + ln(1 + e^-800 + e^-1000), which is ln(1) = 0 in floating point. So the log-probability is -800 - 0 = -800, a finite number that a loss can use. -inf is what the naive route tends to give."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the cross-entropy (negative log-likelihood) loss at one position of a text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-ln of the probability the model gave the true next token"
+      },
+      {
+       "id": "b",
+       "text": "-ln of the probability the model gave its own top token"
+      },
+      {
+       "id": "c",
+       "text": "The entropy of the model's distribution at that position"
+      },
+      {
+       "id": "d",
+       "text": "The raw logit of the true token with its sign flipped"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Training raises the probability of the real next token, so the loss is -ln P(true token). It compares the distribution with what was written. The entropy of the distribution (the third option) is the model's own uncertainty and does not look at the true token."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Lab Step 3: which of the four positions had the largest loss?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Position 0, 'the' (0.1958 nats)"
+      },
+      {
+       "id": "b",
+       "text": "Position 1, 'cat' (0.3824 nats)"
+      },
+      {
+       "id": "c",
+       "text": "Position 3, '.' (0.4175 nats)"
+      },
+      {
+       "id": "d",
+       "text": "Position 2, 'sat' (0.8289 nats)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The losses were 0.1958, 0.3824, 0.8289 and 0.4175. At position 2 the logits were 1.8 for 'sat' and 1.5 for '.', so 'sat' got only 0.4365. The loss is highest where the true token was least expected, not where the logits were smallest overall."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In Step 3 the mean loss was 0.4561 nats. What is the perplexity of the text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "exp(0.4561) = 1.578"
+      },
+      {
+       "id": "b",
+       "text": "0.4561"
+      },
+      {
+       "id": "c",
+       "text": "5, the size of the vocabulary"
+      },
+      {
+       "id": "d",
+       "text": "2^0.4561 = 1.372"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Perplexity is the exponential of the mean loss, and a loss in nats needs e as the base. 2^0.4561 mixes nats with a base-2 power. A perplexity of 5 would be the score of a uniform guess over five tokens, which is not what this model did."
+    },
+    {
+     "id": "q10",
+     "type": "multiple",
+     "text": "Step 3's mean loss is 0.4561 nats = 0.6581 bits. Which expressions give the perplexity 1.578? (choose two)",
+     "options": [
+      {
+       "id": "a",
+       "text": "exp(0.4561)"
+      },
+      {
+       "id": "b",
+       "text": "2^0.6581"
+      },
+      {
+       "id": "c",
+       "text": "2^0.4561"
+      },
+      {
+       "id": "d",
+       "text": "exp(0.6581)"
+      }
+     ],
+     "answer": [
+      "a",
+      "b"
+     ],
+     "explanation": "The base has to match the unit: e for nats, 2 for bits. exp(0.4561) = 1.578 and 2^0.6581 = 1.578. The mixed ones give 1.372 and 1.931. Perplexity does not depend on the unit, only the arithmetic does."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Change-and-predict: the true word at position 1 becomes 'mat' instead of 'cat'. What happens to the mean loss?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It rises to 1.8824, the loss at that one position"
+      },
+      {
+       "id": "b",
+       "text": "It stays 0.4561, because the logits did not change"
+      },
+      {
+       "id": "c",
+       "text": "It falls, because 'mat' was the runner-up token"
+      },
+      {
+       "id": "d",
+       "text": "It rises from 0.4561 to 0.8311"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "P('mat') is 0.1522 against 0.6822 for 'cat', so that position's loss goes from 0.3824 to 1.8824. The other three are unchanged, and the mean over four is 0.8311 (perplexity 1.578 to 2.296). The logits did not change, but the loss depends on which token is true."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A model has a perplexity of 1.0 (2^H) at one position, but the true next token is not its favourite. What follows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The loss is near 0, because the model was certain of its pick"
+      },
+      {
+       "id": "b",
+       "text": "The loss there can be very large: sure and wrong"
+      },
+      {
+       "id": "c",
+       "text": "The text perplexity must come out as exactly 1.0"
+      },
+      {
+       "id": "d",
+       "text": "The softmax must have overflowed at that position"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The perplexity of one distribution measures the model's own uncertainty; the loss compares it with the real token. A certain model that put probability 0.001 on the real token pays ln 1000 = 6.91 nats. This is the same gap as the fabricated dosage in Checkpoint 1: low entropy is not truth."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Lab Step 4 gives 7.60 for gpt2 and 6.35 for cl100k_base with the same assumed 120 bits. Why do they differ?",
+     "options": [
+      {
+       "id": "a",
+       "text": "gpt2 is the worse model, so its probabilities are lower"
+      },
+      {
+       "id": "b",
+       "text": "cl100k_base has the larger vocabulary, so its token probabilities are higher"
+      },
+      {
+       "id": "c",
+       "text": "gpt2 cut the sentence into 41 tokens against 45, so each token carries more bits"
+      },
+      {
+       "id": "d",
+       "text": "The two programs were given different logits by the model"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "120/41 = 2.93 bits per token and 120/45 = 2.67, so 2^2.93 = 7.60 and 2^2.67 = 6.35. The total was the same by assumption, so nothing about model quality differs: only the number of tokens did. The larger vocabulary, in fact, produced more tokens here."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the bits per byte in Step 4 (120 bits for a 171-byte sentence)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2.667, the same for all three tokenizers"
+      },
+      {
+       "id": "b",
+       "text": "0.702, the same for all three tokenizers"
+      },
+      {
+       "id": "c",
+       "text": "1.425, the same for all three tokenizers"
+      },
+      {
+       "id": "d",
+       "text": "0.702 for gpt2 and 0.667 for cl100k_base"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "120 / 171 = 0.702. Bytes are the same whatever tokenizer cut them, so this score is comparable across tokenizers. 2.667 is bits per token for cl100k_base, and 1.425 is 171/120, the ratio the wrong way round."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "An entropy monitor flags tokens above 2.0 bits. A fabricated dosage has 0.05 bits at that token. What does that value say?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The token is almost certainly true, since entropy tracks truth"
+      },
+      {
+       "id": "b",
+       "text": "The softmax was numerically unstable at that token"
+      },
+      {
+       "id": "c",
+       "text": "The probability is concentrated: confident, not necessarily right"
+      },
+      {
+       "id": "d",
+       "text": "The perplexity at that token is above 2.0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Entropy measures how concentrated the probabilities are, not whether the content is grounded. 0.05 bits means about 99% on one token, which can be a memorised falsehood. 2^0.05 is a perplexity of 1.04, not above 2.0."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Ten equally likely tokens (0.1 each): what are the entropy and the perplexity?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3.32 bits and 10"
+      },
+      {
+       "id": "b",
+       "text": "1.0 bit and 2"
+      },
+      {
+       "id": "c",
+       "text": "10 bits and 1024"
+      },
+      {
+       "id": "d",
+       "text": "0.1 bits and 1.07"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "H = -10 x 0.1 x log2(0.1) = 3.32 bits, and 2^3.32 = 10: perplexity is the effective number of equally likely options. 1.0 bit and 2 is the two-way choice [0.5, 0.5]."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Temperature T = 0.05 divides each logit by 0.05. What does that do to a logit of +50?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Divides it down to +2.5, which flattens the softmax"
+      },
+      {
+       "id": "b",
+       "text": "Leaves it at +50 and only changes the ranking"
+      },
+      {
+       "id": "c",
+       "text": "Sets it to 0, because 0.05 rounds down"
+      },
+      {
+       "id": "d",
+       "text": "Multiplies it by 20, to +1,000"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Dividing by 0.05 is multiplying by 20. exp(1000) is beyond even float64 (about 709 is the limit), so a naive softmax gives NaN; the max subtraction fixes it. The ranking is unchanged but the gaps between logits get 20 times larger."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "A provider returns only the 5 most likely tokens' log-probabilities. What does the sum of -p log2 p over those five say about the true entropy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Exactly the entropy, since the rest is negligible"
+      },
+      {
+       "id": "b",
+       "text": "An upper bound, since the model is overconfident"
+      },
+      {
+       "id": "c",
+       "text": "Nothing: it can be larger or smaller than the entropy"
+      },
+      {
+       "id": "d",
+       "text": "A lower bound: omitted tokens only add non-negative terms"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every term -p log2 p is zero or positive, so dropping terms can only lower the sum. The unlisted tokens carry the rest of the probability mass, so the true entropy is at least this value, as the lesson's Verification 1 says."
+    }
+   ]
+  },
+  "genai-tokens-16-sampling-strategies-greedy-temperature-top-k-top-p": {
+   "title": "GenAI Tokens 16: Sampling strategies, from greedy to top-p",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/01-tokens-and-language-modeling/16-sampling-strategies-greedy-temperature-top-k-top-p/README.md",
+   "description": "Temperature as a power of the ratios, the top-p walk and renormalization, top-k versus top-p versus min-p, repetition, frequency and presence penalties, and what the lab's numbers show.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Two tokens' logits differ by 1.0. Their probability ratio is 2.718 at T = 1. What is it at T = 0.5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7.39, because the gap is divided by 0.5"
+      },
+      {
+       "id": "b",
+       "text": "1.65, because lowering T flattens the ratios"
+      },
+      {
+       "id": "c",
+       "text": "2.718, because T cancels in a ratio of probabilities"
+      },
+      {
+       "id": "d",
+       "text": "1.36, because the ratio is halved"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "P_i / P_j = exp((z_i - z_j) / T). At T = 0.5 the gap of 1.0 acts as 2.0, and e^2 = 7.39 (the lab prints 0.8786 / 0.1189). 1.65 is the T = 2 value. T does not cancel, because it divides the logits before the exponential."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "On the logits [4, 3, 1, 0] the entropy was 0.552, 1.115 and 1.642 bits. For which temperatures?",
+     "options": [
+      {
+       "id": "a",
+       "text": "T = 2, 1 and 0.5, in that order"
+      },
+      {
+       "id": "b",
+       "text": "T = 0.5, 1 and 2, in that order"
+      },
+      {
+       "id": "c",
+       "text": "T = 0.05, 1 and 100, in that order"
+      },
+      {
+       "id": "d",
+       "text": "The same three values for any T"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A higher temperature flattens the distribution, so the entropy rises with T: 0.552 at T = 0.5, 1.115 at T = 1, 1.642 at T = 2. It approaches the ceiling of 2 bits (uniform over four tokens) as T grows, 2.000 at T = 100."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why can temperature 0 not simply be computed as logits / 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The result would be a negative number for every token"
+      },
+      {
+       "id": "b",
+       "text": "It would make every probability equal to the others"
+      },
+      {
+       "id": "c",
+       "text": "It is a division by zero, so engines treat it as greedy"
+      },
+      {
+       "id": "d",
+       "text": "Logits are integers, so the division would fail"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The limit as T goes to 0 is a probability of 1 for the top token, which is greedy decoding (at T = 0.05 the lab gave [1.0, 0.0, 0.0, 0.0]). vLLM's documentation says temperature 0 'means greedy sampling'. A small T sharpens the distribution; it does not flatten it."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "At T = 0.5 the last token of [4, 3, 1, 0] still has probability 0.0003. What does that tell you about temperature?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That token is impossible to draw at this temperature"
+      },
+      {
+       "id": "b",
+       "text": "Temperature 0.5 acts like top-k with k = 3 here"
+      },
+      {
+       "id": "c",
+       "text": "The entropy at T = 0.5 must therefore be zero"
+      },
+      {
+       "id": "d",
+       "text": "It never removes a token, so the tail still adds up"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every token keeps a positive probability after any finite T. A vocabulary of 100,000 tokens has a long tail, so a sampler needs a truncation rule (top-k, top-p, min-p) to cut it. The entropy at T = 0.5 was 0.552 bits, not zero."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In Step 2, top-p with p = 0.90 keeps 4 tokens, not 3. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "After three tokens the total is 0.8336, still below 0.90"
+      },
+      {
+       "id": "b",
+       "text": "Top-p always keeps exactly one more token than top-k"
+      },
+      {
+       "id": "c",
+       "text": "The fourth token has more than 10% probability by itself"
+      },
+      {
+       "id": "d",
+       "text": "Top-p keeps tokens until the total passes 0.50 here"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The running totals are 0.3933, 0.6569, 0.8336 and 0.9130. The walk stops at the first total that reaches 0.90, and the token that makes it cross (dog, 0.0794) is kept. The fourth token has 7.94%, not more than 10%."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Top-p keeps 4 tokens with a total mass of 0.9130. What does the top token's probability (0.3933) become?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0.3933, since only the tail changes"
+      },
+      {
+       "id": "b",
+       "text": "0.9130, the kept mass"
+      },
+      {
+       "id": "c",
+       "text": "0.4307, which is 0.3933 / 0.9130"
+      },
+      {
+       "id": "d",
+       "text": "0.25, one in four"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The kept probabilities are divided by the kept mass so that they add up to 1 again. Every kept token grows by the same factor 1 / 0.9130 = 1.095. The lab's 100,000 draws gave 0.4289 for this token, close to the exact 0.4307."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In Step 2 the last line gives a token 0.9963 with p = 0.90. How many tokens does top-p keep?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two: top-p always keeps at least two tokens"
+      },
+      {
+       "id": "b",
+       "text": "One: it alone reaches p, so the step is greedy"
+      },
+      {
+       "id": "c",
+       "text": "All of them, to be safe about the tail"
+      },
+      {
+       "id": "d",
+       "text": "None of them, because it is above p already"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The walk stops at the first token whose total reaches p. Here the first token already does, so the set has one token and top-p behaves like greedy decoding for that step. This is the adaptive behaviour: a confident model gives a small set."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "On the 8-token table, top-k with k = 3, top-p with p = 0.90 and min-p with ratio 0.10 keep how many tokens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5, 4 and 3"
+      },
+      {
+       "id": "b",
+       "text": "4, 4 and 4"
+      },
+      {
+       "id": "c",
+       "text": "3, 5 and 4"
+      },
+      {
+       "id": "d",
+       "text": "3, 4 and 5"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Top-k keeps 3 by definition. Top-p keeps 4 (the total first reaches 0.90 at the fourth). Min-p keeps every token at or above 0.10 x 0.3933 = 0.0393, which is five. The three rules answer different questions, so they disagree."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In Step 3, the four tokens below the top-p cut are never drawn, and the others are drawn more often. Why more often?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The random generator was reseeded"
+      },
+      {
+       "id": "b",
+       "text": "Top-p raises the temperature"
+      },
+      {
+       "id": "c",
+       "text": "The cut tokens' draws were simply discarded and redrawn from the top token only"
+      },
+      {
+       "id": "d",
+       "text": "Their probabilities were divided by the kept mass 0.9130, so they got larger"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Without the cut 8.7% of the draws landed outside the kept four. With it, that share is spread over the kept tokens in proportion to their probabilities (the top one rises from 0.3933 to about 0.43). Redrawing only from the top token would make it far larger than that."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Change-and-predict: in Step 2, p is raised from 0.90 to 0.95. What does top-p keep?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 tokens, the same set as min-p (ratio 0.10)"
+      },
+      {
+       "id": "b",
+       "text": "4 tokens, the same as before, since 0.95 is close to 0.90"
+      },
+      {
+       "id": "c",
+       "text": "6 tokens, one more than min-p keeps here"
+      },
+      {
+       "id": "d",
+       "text": "3 tokens, the same set that top-k with k = 3 keeps"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The total reaches 0.95 only at `sat` (0.9662), so five tokens are kept, with a mass of 0.9662. Min-p keeps the same five here by coincidence of this table. A small change in p moved a token with 5.3% probability across the cut."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does the cut at p = 0.90 teach about the limit of top-p?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It dropped only tokens below 1% probability each"
+      },
+      {
+       "id": "b",
+       "text": "It always keeps every token above 5% probability"
+      },
+      {
+       "id": "c",
+       "text": "It dropped `sat` (5.3%) because of where the sum crossed 0.90"
+      },
+      {
+       "id": "d",
+       "text": "It never drops a token that min-p keeps"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "At p = 0.90 the walk stops at 0.9130 and `sat` is outside; at p = 0.95 it is inside; min-p with ratio 0.10 keeps it at both. The cut depends on the running sum, which depends on how the rest of the distribution looks. It does not measure plausibility directly."
+    },
+    {
+     "id": "q12",
+     "type": "multiple",
+     "text": "Which two of these are additive penalties on the logits in vLLM's source? (choose two)",
+     "options": [
+      {
+       "id": "a",
+       "text": "frequency_penalty"
+      },
+      {
+       "id": "b",
+       "text": "presence_penalty"
+      },
+      {
+       "id": "c",
+       "text": "repetition_penalty"
+      },
+      {
+       "id": "d",
+       "text": "temperature"
+      }
+     ],
+     "answer": [
+      "a",
+      "b"
+     ],
+     "explanation": "Frequency subtracts frequency_penalty x count and presence subtracts presence_penalty x (count > 0). The repetition penalty is multiplicative: positive logits are divided, others multiplied. Temperature divides every logit and applies to all tokens, not to the ones already seen."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A token already generated has logit -2.0. A repetition penalty of 1.5 is applied. What is the new logit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-1.33"
+      },
+      {
+       "id": "b",
+       "text": "-3.0"
+      },
+      {
+       "id": "c",
+       "text": "-0.5"
+      },
+      {
+       "id": "d",
+       "text": "-3.5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A non-positive logit is multiplied by the penalty: -2.0 x 1.5 = -3.0, which makes the token less likely. A positive logit of +6.0 would be divided: 6.0 / 1.5 = 4.0. Both directions lower the logit; dividing a negative one would make it larger, which is why the rule has two cases."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In Step 4 Part A, P(I) was 0.8 every time, yet a repetition penalty of 1.3 left P(I) at 0.789, 0.571 or 0.295. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The random seed changed between the three runs"
+      },
+      {
+       "id": "b",
+       "text": "The penalty is multiplicative and the offsets differed"
+      },
+      {
+       "id": "c",
+       "text": "The penalty only works on probabilities above 0.5"
+      },
+      {
+       "id": "d",
+       "text": "Softmax is not shift-invariant in this case"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Adding a constant to every logit changes no probability, but a multiplicative penalty acts on the raw logits, so its effect depends on the constant. With offset 10 the logits were 9.777 and 8.391, and dividing the first by 1.3 put it below the second. Softmax is shift-invariant; the penalty is not."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "With a frequency penalty of 0.5 the toy model wrote 'I apologize for the delay. I apologize for the issue. Thanks.' Where does the second pass first differ from the first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Right after 'the': 'delay.' falls below 'issue.' (-1.011 against -0.916)"
+      },
+      {
+       "id": "b",
+       "text": "At the second 'I', which becomes 'understand' instead"
+      },
+      {
+       "id": "c",
+       "text": "At 'apologize', which is penalized away completely"
+      },
+      {
+       "id": "d",
+       "text": "It never differs; the penalty did nothing at all here"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "At the second 'I' the penalty on 'apologize' is 0.5 x 1: ln 0.7 - 0.5 = -0.857, still above ln 0.3 = -1.204. 'apologize' leads only to 'for', and 'for' only to 'the'. After 'the' the choice is 'delay.' (0.6) or 'issue.' (0.4), and the count of 'delay.' is 1, so its logit drops below the other's. A frequency of 1.0 changes the choice earlier."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Section 5 part 2, T = 2.0, logits [6, 4, 2, 1, 0.5]. Which rule gives an identical result whether temperature or truncation comes first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Top-p (p = 0.90)"
+      },
+      {
+       "id": "b",
+       "text": "Min-p (ratio 0.30)"
+      },
+      {
+       "id": "c",
+       "text": "All three"
+      },
+      {
+       "id": "d",
+       "text": "Top-k (k = 2)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Dividing every logit by the same positive T keeps their ranking, so the same top k tokens are chosen. Top-p kept 3 against 2 tokens and min-p 2 against 1, depending on the order, because T changes the probabilities that their thresholds compare against."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Section 5 part 1: how many tokens does top-k (k = 3) keep on the confident and on the uncertain distribution?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 and 9, the same counts that top-p gave"
+      },
+      {
+       "id": "b",
+       "text": "1 and 3, because the first one is confident"
+      },
+      {
+       "id": "c",
+       "text": "3 and 3, whatever the confidence"
+      },
+      {
+       "id": "d",
+       "text": "3 and 10, the size of each distribution"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Top-k keeps a fixed count: 3 even when the top token has 0.9863, keeping two near-useless tokens, and 3 when the top has 0.1505, dropping seven plausible ones. Top-p kept 1 and 9; min-p kept 1 and 10."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "A request that should stop after 200 tokens loops up to max_tokens = 4,096. How many times more tokens is that?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 2 times"
+      },
+      {
+       "id": "b",
+       "text": "About 200 times"
+      },
+      {
+       "id": "c",
+       "text": "About 4 times"
+      },
+      {
+       "id": "d",
+       "text": "About 20.5 times"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "4,096 / 200 = 20.48. The request holds a worker and a KV-cache slot for about twenty times as long as intended, and is billed for the extra tokens as well."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "A token has been generated 4 times. frequency_penalty = 0.5 and presence_penalty = 0.5. How much is subtracted from its logit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2.5: 0.5 x 4 plus 0.5 for presence"
+      },
+      {
+       "id": "b",
+       "text": "0.5, because only the presence penalty counts"
+      },
+      {
+       "id": "c",
+       "text": "4.0, since both penalties are multiplied by the count"
+      },
+      {
+       "id": "d",
+       "text": "2.0, because only the frequency penalty counts"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The frequency term grows with the count (0.5 x 4 = 2.0) and the presence term is a flat 0.5 for any token that has appeared at all. They are applied separately and add up to 2.5."
+    }
+   ]
+  },
+  "genai-tokens-17-capstone-project": {
+   "title": "GenAI Tokens 17: Capstone, benchmarking and guarding a domain tokenizer",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/01-tokens-and-language-modeling/17-capstone-project/README.md",
+   "description": "Reading a tokenizer benchmark honestly: aggregate versus per-file results, bootstrap intervals, near-duplicate leakage, the canonical tokenizer hash, and the numbers from the capstone's reference run.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "The custom 32,768-entry tokenizer needs 495,196 tokens on the held-out files and cl100k_base needs 491,226. What is the ratio?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 0.992: the custom tokenizer needs 0.8% fewer"
+      },
+      {
+       "id": "b",
+       "text": "About 1.008: the custom tokenizer needs 0.8% more"
+      },
+      {
+       "id": "c",
+       "text": "About 1.08: the custom tokenizer needs 8% more"
+      },
+      {
+       "id": "d",
+       "text": "About 0.8: the custom tokenizer needs 20% fewer"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "495,196 / 491,226 = 1.0081. A ratio above 1 means more tokens for the custom tokenizer, which is worse compression. 0.992 is the same gap read the wrong way round (the inverse); the 8% option moves a decimal point."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "The bootstrap 95% interval for that ratio is 0.9763 to 1.0349. What does it say?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The custom tokenizer is better, because the interval starts below 1.0"
+      },
+      {
+       "id": "b",
+       "text": "The custom tokenizer is worse, because the point estimate is above 1.0"
+      },
+      {
+       "id": "c",
+       "text": "The two are proven to be exactly equal by the interval"
+      },
+      {
+       "id": "d",
+       "text": "As a sum, the two are not clearly different: 1.0 is inside"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Resampling the 79 files gives ratios on both sides of 1.0, so the sum alone cannot say which tokenizer is better. 'Not different' is not 'equal': the interval is about +-3%. It also treats files as independent, which makes it optimistic."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "The custom tokenizer needs fewer tokens in only 19 of 79 files, though its total is within 1% of cl100k_base. What does this show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One of the two token counts must have been computed wrongly"
+      },
+      {
+       "id": "b",
+       "text": "The custom tokenizer is better on most of the files, by a little"
+      },
+      {
+       "id": "c",
+       "text": "A minority of files with big wins offsets many small losses"
+      },
+      {
+       "id": "d",
+       "text": "Bytes per token cannot be compared file by file, only in total"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A sum that says 'about equal' next to a median per-file ratio of 1.047 (custom 4.7% worse) means a few files with large wins offset many files with small losses. The next step is to look at which files."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which files carried the custom tokenizer's wins?",
+     "options": [
+      {
+       "id": "a",
+       "text": "17 codec-table files in encodings/, ratio 0.8243"
+      },
+      {
+       "id": "b",
+       "text": "The 10 largest files of the held-out set, which dominate the sum"
+      },
+      {
+       "id": "c",
+       "text": "The files with the most digits, where merges help most"
+      },
+      {
+       "id": "d",
+       "text": "A random sample of files from every folder of the library"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The 17 held-out files in encodings/ (such as cp865.py) needed 17.6% fewer tokens, and the custom tokenizer won on 16 of them. The ten largest files together had a ratio of 1.0026, close to parity."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "On the 62 held-out files that are not codec tables, what did the custom 32,768 tokenizer score against cl100k_base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4.07 against 4.32 bytes per token, a ratio of 1.0605"
+      },
+      {
+       "id": "b",
+       "text": "4.32 against 4.07 bytes per token, custom tokenizer first"
+      },
+      {
+       "id": "c",
+       "text": "About the same, 3.90 bytes per token for each of them"
+      },
+      {
+       "id": "d",
+       "text": "3.11 against 2.56 bytes per token, a ratio of 0.8243"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "On ordinary code it needed 6% more tokens (interval 1.0502 to 1.0720) and won on 3 of the 62 files. 3.11 against 2.56 is the codec tables, where it did better; 3.90 is the overall figure that mixes the two groups."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why did the custom tokenizer do so well on the held-out codec tables?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Codec tables contain fewer bytes than the other held-out files"
+      },
+      {
+       "id": "b",
+       "text": "80.8% of their long lines also occur in training files"
+      },
+      {
+       "id": "c",
+       "text": "cl100k_base cannot encode the tables in these files at all"
+      },
+      {
+       "id": "d",
+       "text": "Codec tables are easy text for any tokenizer, cl100k_base included"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The training half holds 65 similar tables, and 80.8% of the held-out tables' lines of 20+ characters appear verbatim in a training file (7.5% for the other files). The merges learned them. The tables are not easy for every tokenizer: cl100k_base scored only 2.56 bytes per token on the same files."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "The held-out set was chosen by file, yet it leaked. What is the correct conclusion?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Splitting by file is wrong and must never be used at all"
+      },
+      {
+       "id": "b",
+       "text": "Leakage is impossible when the files have different names"
+      },
+      {
+       "id": "c",
+       "text": "A split by file does not keep near-identical files apart"
+      },
+      {
+       "id": "d",
+       "text": "The bootstrap interval removes the leak from the numbers"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Names and boundaries are not content. The fix is to split by group (folder, project, author, date), remove near-duplicates before splitting, and report each group separately. Splitting by file is still better than splitting a file in the middle."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does the bootstrap in the reference analysis assume that makes its interval optimistic?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That the corpus is at least 500 KB in total size"
+      },
+      {
+       "id": "b",
+       "text": "That cl100k_base was trained on exactly the same files"
+      },
+      {
+       "id": "c",
+       "text": "That tokens are counted in bytes rather than characters"
+      },
+      {
+       "id": "d",
+       "text": "That files are independent, which same-package files are not"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Resampling files with replacement is only a fair model of new data if files are independent draws. Files of one library are not, so the real uncertainty is wider than 0.9763 to 1.0349. Nothing in the analysis knows what cl100k_base was trained on."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "The acceptance report shows 3.97 bytes per token on the training files and 3.80 on held-out files, but Section 4 reported 4.15 for training. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Section 4 averaged only the first 79 training files"
+      },
+      {
+       "id": "b",
+       "text": "One of the two numbers is a mistake in the lesson text"
+      },
+      {
+       "id": "c",
+       "text": "Section 4 used a larger vocabulary than the acceptance run"
+      },
+      {
+       "id": "d",
+       "text": "The acceptance check counts characters rather than bytes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Section 4's Step 3 uses train[:len(test)], 79 training files, and a training-set number depends on which files you average. The held-out figure, 3.80, is the same in both, and it is lower than either training figure."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Two saves of the same tokenizer (compact and indented JSON) had different byte hashes. What should the guard do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always save the file with indentation, never compact"
+      },
+      {
+       "id": "b",
+       "text": "Hash a canonical form: parsed JSON, sorted keys, no spaces"
+      },
+      {
+       "id": "c",
+       "text": "Compare only the sizes of the two files in bytes"
+      },
+      {
+       "id": "d",
+       "text": "Ignore the hash and compare the vocabulary size alone"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The canonical hash was 3b37f965a434 for both saves, the byte hashes 270e26bb9b51 and 0e2faa5cd29f. A guard that fails on a harmless re-save gets disabled. Saving always with indentation depends on every tool agreeing, and a size is much weaker than a hash."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Only the pre-tokenizer changed (add_prefix_space=True): the vocabulary and merges were identical. What does a hash of just the vocabulary and merges do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Changes, because the merges are re-sorted on loading"
+      },
+      {
+       "id": "b",
+       "text": "Fails to run, since the pre-tokenizer is missing"
+      },
+      {
+       "id": "c",
+       "text": "Changes, because the vocabulary size also changed in the file"
+      },
+      {
+       "id": "d",
+       "text": "Gives the same value twice, so it misses the change"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Both hashed 4d280fd5c15a. Yet 'lower' went from ['low', 'er'] to ['Ġlower'], different IDs. The canonical hash of the whole definition did change (3b37f965a434 to 9799ec8854ce). A guard has to cover the pre-tokenizer, decoder, normalizer and added tokens too."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A tokenizer's hash matches the one recorded when you deployed. What does that establish?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That the model and the tokenizer are compatible with each other"
+      },
+      {
+       "id": "b",
+       "text": "That the tokenizer compresses this domain's text well"
+      },
+      {
+       "id": "c",
+       "text": "That you loaded the tokenizer that was recorded, nothing more"
+      },
+      {
+       "id": "d",
+       "text": "That the model's weights have not been changed since"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A hash compares two files. If the recorded hash came from a copy you made, it only proves the copy did not drift. Record the hash of the tokenizer that ships with the model, and keep it next to the model's own identifier."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "The custom 16,384 tokenizer gives the first token of 'def total(items): ...' the ID 490, and cl100k_base gives 755. What follows for a pretrained model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing: 'def' is the same word in both tokenizers"
+      },
+      {
+       "id": "b",
+       "text": "Row 490 is a different token, so the input is scrambled"
+      },
+      {
+       "id": "c",
+       "text": "The model learns to map ID 490 to 755 by itself"
+      },
+      {
+       "id": "d",
+       "text": "Only the very first token of the snippet is affected"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The weights are tied to the IDs of the tokenizer the model was trained with. In the lab snippet the two tokenizers share 1 ID out of 9 distinct ones, and a shared number is not a shared meaning, so every position is affected."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the fp16 embedding table for a 32,768-entry vocabulary at d = 4,096?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 0.27 GB (32,768 x 4,096 x 2 bytes)"
+      },
+      {
+       "id": "b",
+       "text": "About 0.13 GB, the same as for 16,384 entries"
+      },
+      {
+       "id": "c",
+       "text": "About 0.54 GB, counting 4 bytes per value"
+      },
+      {
+       "id": "d",
+       "text": "About 1.1 GB, counting 8 bytes per value"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "32,768 x 4,096 = 134,217,728 values, x 2 bytes = 268,435,456 bytes = 0.27 GB. 0.13 GB is the 16,384 row of the table (half). 0.54 GB would be 4 bytes per value (fp32) and 1.1 GB 8 bytes. Compare 0.82 GB for cl100k_base."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Scenario 3's team uses 256,000 tokens at d = 8,192 with fp16 and untied matrices. How much VRAM do the two vocabulary tables take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 4.19 GB in total, for both matrices together"
+      },
+      {
+       "id": "b",
+       "text": "About 2.1 GB, counting one byte per value"
+      },
+      {
+       "id": "c",
+       "text": "About 16.8 GB, counting four bytes per value"
+      },
+      {
+       "id": "d",
+       "text": "About 8.39 GB: 4.19 GB for each matrix"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "256,000 x 8,192 = 2,097,152,000 parameters, x 2 bytes = 4.19 GB per matrix, two matrices 8.39 GB. Tying them halves it to 4.19 GB. 16.8 GB would be 4 bytes per value (fp32) for both matrices, and 2.1 GB one byte per value for one matrix."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "The digit stress test turned '123456' into ['1234', '56']. What does it show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The tokenizer cannot encode digit characters at all"
+      },
+      {
+       "id": "b",
+       "text": "Numbers are always cut in groups of four digits"
+      },
+      {
+       "id": "c",
+       "text": "The learned merges decide how numbers are cut, so test it"
+      },
+      {
+       "id": "d",
+       "text": "cl100k_base cuts this number the same way, 1234 + 56"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "'99999999' became ['9999', '9999'] too, while cl100k_base uses groups of at most three digits. Whatever digit grouping the training data favoured is now part of your tokenizer, and it affects arithmetic (Lesson 13)."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Why do all 79 held-out files round-trip exactly, including text with emoji?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The held-out files contain only plain ASCII characters"
+      },
+      {
+       "id": "b",
+       "text": "The tokenizer stores a copy of every file it has seen"
+      },
+      {
+       "id": "c",
+       "text": "All 256 byte values are in its base alphabet"
+      },
+      {
+       "id": "d",
+       "text": "Round trips are not checked on emoji or non-Latin text"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "With bytes as the base alphabet there is no unknown character: 'naïve café 字 🚀' also passes. The check is still worth keeping, because a tokenizer with a normalizer or a non-byte-level base can fail it."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "A Unigram tokenizer trained with default trainer settings got 2.98 bytes per token against BPE's 3.80. What can you conclude?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Unigram is always worse than BPE, whatever the settings"
+      },
+      {
+       "id": "b",
+       "text": "Only that this configuration did worse here"
+      },
+      {
+       "id": "c",
+       "text": "The BPE number must be wrong, since Unigram is more principled"
+      },
+      {
+       "id": "d",
+       "text": "The corpus was too large for Unigram to train on properly"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One run, one set of defaults. The lesson's number is 648,761 tokens against 507,568 for BPE with 79 of 79 round trips for both. The right reading is a question about trainer parameters, not a ranking of algorithms."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "An insurer's custom tokenizer cuts 1,200 tokens per document to 950. What is the reduction, and why can it still be a poor decision?",
+     "options": [
+      {
+       "id": "a",
+       "text": "25%, which is large enough that it is always worth deploying"
+      },
+      {
+       "id": "b",
+       "text": "20.8%, and the pretrained model adapts to the new IDs by itself"
+      },
+      {
+       "id": "c",
+       "text": "79.2%, but the tokenizer costs more per token to run"
+      },
+      {
+       "id": "d",
+       "text": "20.8%, but it cannot be used with an existing pretrained model"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "(1,200 - 950) / 1,200 = 20.8%. A model's weights are tied to its own vocabulary, so adopting the tokenizer means training a model with it or adapting embeddings of a pretrained one, a large project to weigh against the saving."
+    }
+   ]
+  },
   "git-branching-merging-and-rebasing": {
    "title": "Git branching, merging and rebasing",
    "topic": "git",
