@@ -24,7 +24,7 @@ sequenceDiagram
     User->>Tok: "How many 'r's are in strawberry?"
     Note over Tok: cl100k_base splits it into ['str', 'aw', 'berry']
     Tok->>Model: Token IDs [496, 675, 15717] (no separate 'r' symbols)
-    Model-->>User: The model must infer the spelling from training; some answers are wrong
+    Model-->>User: The model must infer the spelling from training, so some answers are wrong
 ```
 
 Because characters are merged into larger subwords, individual letters are not separate inputs; the model has to learn spellings from text.

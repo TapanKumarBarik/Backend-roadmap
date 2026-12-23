@@ -88,13 +88,13 @@ One missing letter changes the pieces in every tokenizer. In BERT's case, a word
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Note as Input text
+    participant Txt as Input text
     participant Tok as Deterministic tokenizer
     participant Model as Model
 
-    Note->>Tok: potassium
+    Txt->>Tok: potassium
     Tok->>Model: pot, assium
-    Note->>Tok: potasium (typo)
+    Txt->>Tok: potasium (typo)
     Tok->>Model: pot, as, ium
     Note over Model: Same word, different input sequence
 ```

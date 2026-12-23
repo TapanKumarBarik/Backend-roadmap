@@ -103,13 +103,13 @@ for token_id in stream:
 sequenceDiagram
     autonumber
     participant Model as Model stream
-    participant Loop as Per-token decoder
+    participant Dec as Per-token decoder
     participant Down as Downstream system
 
-    Model->>Loop: token 12906 (bytes E0 A5: half a character)
-    Loop->>Down: decode([12906]) gives U+FFFD
-    Model->>Loop: token 234 (byte 8C: the rest)
-    Loop->>Down: decode([234]) gives U+FFFD
+    Model->>Dec: token 12906 (bytes E0 A5: half a character)
+    Dec->>Down: decode([12906]) gives U+FFFD
+    Model->>Dec: token 234 (byte 8C: the rest)
+    Dec->>Down: decode([234]) gives U+FFFD
     Note over Down: Receives two replacement characters instead of one letter
 ```
 

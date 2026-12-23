@@ -116,7 +116,7 @@ sequenceDiagram
     Dev->>Store: Upload new vocabulary file
     Note over Dev: The matching merge file is not uploaded
     Store->>Server: New vocabulary + old merge file
-    Note over Server: Both files load; merges apply in the wrong order or not at all
+    Note over Server: Both files load, but merges apply in the wrong order or not at all
     Server-->>Dev: No error, but different token IDs than the model was trained on
 ```
 
