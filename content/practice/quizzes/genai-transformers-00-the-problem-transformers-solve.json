@@ -305,29 +305,29 @@
     {
       "id": "q12",
       "type": "single",
-      "text": "The sequence gets 8 times longer. By what factor does the number of attention scores per head grow?",
+      "text": "To connect the first and last of n = 1,024 positions with kernel size k = 3, about how many layers do a plain convolution stack and a dilated stack need?",
       "options": [
         {
           "id": "a",
-          "text": "8"
+          "text": "512 and 7"
         },
         {
           "id": "b",
-          "text": "16"
+          "text": "7 and 512"
         },
         {
           "id": "c",
-          "text": "512"
+          "text": "3 and 3"
         },
         {
           "id": "d",
-          "text": "64"
+          "text": "1,024 and 1,024"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
-      "explanation": "Scores grow as n^2, so 8 times the length gives 64 times the scores (512 to 4,096 goes from 262,144 to 16,777,216)."
+      "explanation": "A plain stack widens the reach by k - 1 = 2 per layer, so about (1,024 - 1) / 2 = 512 layers; a dilated stack multiplies the reach by k per layer, so ceil(log_3 1,024) = 7. These are the paper's O(n/k) and O(log_k n)."
     },
     {
       "id": "q13",
@@ -482,6 +482,60 @@
         "d"
       ],
       "explanation": "The introduction says attention mechanisms were an integral part of strong models but 'in all but a few cases' were used together with a recurrent network. The Transformer's step was to rely on attention alone."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "For a cell c_t = f * c_(t-1) + x_t with forget gate f = 0.99, how much of the first input reaches the last memory after 5,000 hops (n = 5,001)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.5"
+        },
+        {
+          "id": "b",
+          "text": "Exactly 0.01"
+        },
+        {
+          "id": "c",
+          "text": "About 1.5e-22"
+        },
+        {
+          "id": "d",
+          "text": "About 0.99"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The effect is f^(n-1) = 0.99^5000 = 1.5e-22. A gate of 0.99 keeps half the signal over about 64 positions (0.5309) and almost nothing over 5,000."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "The script context_cost.py reads Llama 3 8B's config (8,192 context, 32 heads). How many attention scores does one layer build at full context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "17,179,869,184"
+        },
+        {
+          "id": "b",
+          "text": "67,108,864"
+        },
+        {
+          "id": "c",
+          "text": "536,870,912"
+        },
+        {
+          "id": "d",
+          "text": "2,147,483,648"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "32 heads * 8,192^2 = 2,147,483,648, which is 4.00 GiB as a 16-bit table. 536,870,912 is Llama 2 7B (4,096 context) and 17,179,869,184 is a single head at 131,072 positions."
     }
   ]
 }
