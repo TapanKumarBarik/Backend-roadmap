@@ -3,6 +3,9 @@
 <!-- hero: graphs -->
 **Track 07: Advanced DSA 4 · Lecture 82 of 182 · Day 85** · Prerequisites: [Graphs 1](../07-graphs-1/README.md) (lecture 79): a queue-based search in layers and the groups of a graph; [Queues and Deques](../../06-advanced-dsa-3/02-queues-and-deques/README.md) (lecture 61): a double-ended queue; [Heaps 1](../../06-advanced-dsa-3/09-heaps-1/README.md) (lecture 68): a heap with push and pop
 
+> [!TIP]
+> **PDF:** [Download the study guide](/notes/sde-program/07-advanced-dsa-4/10-graphs-4.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+
 > [!sixty]
 > 1. **Count in layers.** A knight finds the fewest jumps with a queue: **512 looks** on an 8 by 8 board, where trying every sequence of jumps takes 3,423 calls for one answer. On 300 by 300 the answer, 200 jumps, costs 720,000 looks.
 > 2. **Pick the container by what a move costs.** Costs of 1: a queue. Costs of 0 or 1: a double-ended queue, **900 pops** and no heap moves on a 30 by 30 corridor, where a heap makes 8,601 moves and sweeping the grid makes 738,000 looks. Any cost: a heap.

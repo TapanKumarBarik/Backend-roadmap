@@ -468,6 +468,30 @@
       "source": "d43948dc9c4582b2",
       "pages": 12,
       "bytes": 616053
+    },
+    "07-advanced-dsa-4/08-graphs-2": {
+      "file": "notes/sde-program/07-advanced-dsa-4/08-graphs-2.pdf",
+      "source": "d4b39df42f61a9ff",
+      "pages": 12,
+      "bytes": 616618
+    },
+    "07-advanced-dsa-4/09-graphs-3": {
+      "file": "notes/sde-program/07-advanced-dsa-4/09-graphs-3.pdf",
+      "source": "3994bde82f1f14dc",
+      "pages": 14,
+      "bytes": 688482
+    },
+    "07-advanced-dsa-4/10-graphs-4": {
+      "file": "notes/sde-program/07-advanced-dsa-4/10-graphs-4.pdf",
+      "source": "64fa99d7262e2615",
+      "pages": 10,
+      "bytes": 607807
+    },
+    "07-advanced-dsa-4/11-graphs-5": {
+      "file": "notes/sde-program/07-advanced-dsa-4/11-graphs-5.pdf",
+      "source": "c35331baa917314d",
+      "pages": 15,
+      "bytes": 718677
     }
   }
 }

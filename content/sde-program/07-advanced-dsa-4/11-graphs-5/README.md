@@ -3,6 +3,9 @@
 <!-- hero: graphs -->
 **Track 07: Advanced DSA 4 · Lecture 83 of 182 · Day 86** · Prerequisites: [Graphs 1](../07-graphs-1/README.md) (lecture 79): BFS, DFS and connected groups; [Graphs 3](../09-graphs-3/README.md) (lecture 81): Dijkstra with a heap and union-find; [Heaps 1](../../06-advanced-dsa-3/09-heaps-1/README.md) (lecture 68): a heap of pairs; [Binary Search 1](../../05-advanced-dsa-2/01-binary-search-1/README.md) (lecture 45): halving a sorted list
 
+> [!TIP]
+> **PDF:** [Download the study guide](/notes/sde-program/07-advanced-dsa-4/11-graphs-5.pdf) (15 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+
 > [!sixty]
 > 1. **Cheapest cable first.** Sort the ten cables and take each one that joins two different groups: five cables, total **15**. Trying every set of five cables means **252** sets.
 > 2. **Or grow one tree.** Prim takes the cheapest cable that leaves the tree and reaches the same **15**. On 2,000 towns with a cable for every pair, rescanning all cables each round costs **3,996,001,000** looks.

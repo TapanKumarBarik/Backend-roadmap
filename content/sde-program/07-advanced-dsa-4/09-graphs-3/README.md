@@ -3,6 +3,9 @@
 <!-- hero: graphs -->
 **Track 07: Advanced DSA 4 · Lecture 81 of 182 · Day 84** · Prerequisites: [Graphs 1](../07-graphs-1/README.md) (lecture 79): adjacency lists, BFS and DFS; [Heaps 1](../../06-advanced-dsa-3/09-heaps-1/README.md) (lecture 68): a heap hands back the smallest item first
 
+> [!TIP]
+> **PDF:** [Download the study guide](/notes/sde-program/07-advanced-dsa-4/09-graphs-3.pdf) (14 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+
 > [!sixty]
 > 1. **Colour the path, not the visit.** A loop in a directed graph is a road into a stop that is still on the path being walked. "Seen before" is wrong on **31** of 300 random maps. Searching from every job costs **320,400** visits on a chain of 800; one colouring pass reads **799** roads.
 > 2. **Place the jobs that wait for nothing.** Count what each job waits for and place a job when its count reaches zero: **5** road reads where rescanning takes **30**. A heap of free jobs gives the smallest order `2 3 5 1 6 4`; a plain queue is not the smallest on **88** of 300 maps. Fewer jobs placed than jobs means a loop: **2** of 6.

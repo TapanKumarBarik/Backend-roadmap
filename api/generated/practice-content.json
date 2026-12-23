@@ -195262,6 +195262,1570 @@
     }
    ]
   },
+  "graphs-2": {
+   "title": "Graphs 2",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+   "description": "Practise multi-source search, cycle detection with a parent, two-colouring and the odd cycle, and counting roads in a tree.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A crate has two rotten oranges. One alone would need 4 minutes, the other alone 5. Together the crate needs 2. Why is the answer not 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An orange rots when the first rotten orange reaches it"
+      },
+      {
+       "id": "b",
+       "text": "The larger number is always halved"
+      },
+      {
+       "id": "c",
+       "text": "Rot spreads faster when there are two sources"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each orange rots at the earliest minute any rotten orange reaches it, which is its distance to the nearest one."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What goes into the queue before a multi-source search starts?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every source, each at distance 0"
+      },
+      {
+       "id": "b",
+       "text": "Only the first source"
+      },
+      {
+       "id": "c",
+       "text": "Every cell of the grid"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "All sources are the layer at distance 0; the ordinary loop then produces the layers 1, 2, 3."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In Rotten Oranges the queue empties but one fresh orange is left. What is returned?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-1"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "The last minute counted"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Nothing can reach that orange, for example because empty cells surround it, so the answer is -1."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A 200 by 200 crate has one rotten corner. Rescanning every cell each minute costs 399 scans of 40,000 cells. How many looks is that?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15,960,000"
+      },
+      {
+       "id": "b",
+       "text": "160,000"
+      },
+      {
+       "id": "c",
+       "text": "79,600"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "399 times 40,000 is 15,960,000. The queue visits each cell once, 40,000 visits."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In Distance of nearest cell a cell holds 1. What distance does it get?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The number of 1s in the grid"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A cell that already holds a 1 is a source and is at distance 0."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why check a neighbour's row and column before reading the grid in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A negative index wraps round to the other end"
+      },
+      {
+       "id": "b",
+       "text": "Python lists cannot be indexed by sums"
+      },
+      {
+       "id": "c",
+       "text": "The grid is read only once"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "grid[-1] is the last row, so a missing neighbour above row 0 would be read as a real cell."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A point is exactly r away from a circle's centre. In Valid Path is it blocked?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No, only the inside blocks"
+      },
+      {
+       "id": "b",
+       "text": "Only if it is on the border of the rectangle"
+      },
+      {
+       "id": "c",
+       "text": "Yes, the edge of the circle counts"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The statement blocks points with (px - cx)^2 + (py - cy)^2 <= r^2, so the edge is blocked."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many moves does a point have in Valid Path?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "8, with the diagonals"
+      },
+      {
+       "id": "c",
+       "text": "4, up, down, left and right"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Up, down, left, right and the four diagonals. Two blocked points that touch at a corner do not seal a gap."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In an undirected search, stop 4 reads stop 2, which is marked, and 2 is the stop that found 4. What follows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A cycle exists"
+      },
+      {
+       "id": "b",
+       "text": "Mark 2 again"
+      },
+      {
+       "id": "c",
+       "text": "Skip it: it is the parent"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every road is read once from each end, so the road we came along always leads to a marked stop, the parent."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In an undirected search, stop 4 reads stop 3, which is marked, and 3 is not 4's parent. What follows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stop 3 must be unmarked"
+      },
+      {
+       "id": "b",
+       "text": "Skip it"
+      },
+      {
+       "id": "c",
+       "text": "A cycle exists"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Stop 3 was reached by another route, and that route plus the roads to 4 closes a cycle."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A map has 8 stops in 3 groups and 6 roads. Without searching, what do you know?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is a forest"
+      },
+      {
+       "id": "b",
+       "text": "It has a cycle"
+      },
+      {
+       "id": "c",
+       "text": "It has no cycle only if it is bipartite"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A forest on 8 stops in 3 groups has exactly 5 roads. Six roads is one too many, so some road closes a cycle."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many colours does a ring of 12 stops need, and a ring of 13?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3 and 2"
+      },
+      {
+       "id": "b",
+       "text": "2 and 2"
+      },
+      {
+       "id": "c",
+       "text": "2 and 3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A ring needs 2 colours when its length is even and 3 when it is odd."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In a two-team search stop 1 is on team A. Stop 1 has the neighbour 2, which has the neighbour 3, and 1 and 3 are joined by a road. What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The road 1-3 joins two stops of team A, so no split exists"
+      },
+      {
+       "id": "b",
+       "text": "Stop 2 goes on team A"
+      },
+      {
+       "id": "c",
+       "text": "Stop 3 goes on team B"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Stop 2 is on B and so 3 is on A, and 1 and 3 are both on A: a triangle, an odd cycle."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A graph has several separate groups. What must a bipartite check do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Search only from stop 1"
+      },
+      {
+       "id": "b",
+       "text": "Start a new search from every stop that has no team"
+      },
+      {
+       "id": "c",
+       "text": "Ignore groups with one stop"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An odd cycle can sit in any group, so every group needs its own search."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A tree on 9 cities splits into teams of 4 and 5. How many roads can be added so that it stays bipartite?",
+     "options": [
+      {
+       "id": "a",
+       "text": "20"
+      },
+      {
+       "id": "b",
+       "text": "12"
+      },
+      {
+       "id": "c",
+       "text": "16"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "4 times 5 is 20 pairs on opposite teams, and 8 of them already have a road: 20 - 8 = 12."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What does a road from a stop to itself do to a bipartite check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It makes the answer False"
+      },
+      {
+       "id": "b",
+       "text": "It makes the stop a group of its own"
+      },
+      {
+       "id": "c",
+       "text": "Nothing, it is ignored"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The stop would have to be on a different team from itself, so no split exists."
+    }
+   ]
+  },
+  "graphs-3": {
+   "title": "Graphs 3",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+   "description": "Find loops in directed graphs, order jobs with Kahn's algorithm, run Dijkstra with a heap, and keep groups with union-find.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A directed search reaches job 4 by two different roads (1 to 2 to 4 and 1 to 3 to 4) and nothing leads back to 1. Is there a loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No, but only if the roads are two-way"
+      },
+      {
+       "id": "b",
+       "text": "Yes, job 4 was met twice"
+      },
+      {
+       "id": "c",
+       "text": "No, a loop needs a road back to a job still on the current path"
+      },
+      {
+       "id": "d",
+       "text": "Yes, but only if job 1 has two roads"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Meeting a finished job again is harmless. The colour rule only calls it a loop when the road arrives at a job that is still on the path being walked."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In the three-state search, a road leads to a job in state 2 (finished). What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A loop is reported"
+      },
+      {
+       "id": "b",
+       "text": "The search walks into it again"
+      },
+      {
+       "id": "c",
+       "text": "Nothing: it was fully explored and found no way back"
+      },
+      {
+       "id": "d",
+       "text": "The job returns to state 0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A finished job was explored completely without reaching the current path, so another road into it creates no loop."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A road from job 5 to job 5 is in the list. What does the colour search do with it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It ignores it"
+      },
+      {
+       "id": "b",
+       "text": "It needs a special case"
+      },
+      {
+       "id": "c",
+       "text": "It reports a loop only if job 5 has another road"
+      },
+      {
+       "id": "d",
+       "text": "It reaches job 5 while job 5 is on the path, so it reports a loop"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The road arrives at a job in state 1 (on the path), so a loop of length one is found with no special case."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A chain of 800 jobs with no loop. Searching from every job for a way back costs 320,400 visits. What does one colouring pass read?",
+     "options": [
+      {
+       "id": "a",
+       "text": "800 x 800 roads"
+      },
+      {
+       "id": "b",
+       "text": "1,600 roads"
+      },
+      {
+       "id": "c",
+       "text": "320,400 roads"
+      },
+      {
+       "id": "d",
+       "text": "799 roads"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every road is read once, and a chain of 800 jobs has 799 roads."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "The roads are 2 to 1, 3 to 5, 5 to 1, 3 to 4 and 6 to 4. Which jobs wait for nothing at the start?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1, 4 and 5"
+      },
+      {
+       "id": "b",
+       "text": "1 and 4"
+      },
+      {
+       "id": "c",
+       "text": "2, 3 and 6"
+      },
+      {
+       "id": "d",
+       "text": "3 only"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Jobs 2, 3 and 6 have no road arriving. Jobs 1 and 4 each have two arriving, and 5 has one."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Kahn's algorithm with a plain queue on those five roads places the jobs in the order 2 3 6 5 4 1. Why is that not the smallest valid order 2 3 5 1 6 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The queue is wrong and breaks a road"
+      },
+      {
+       "id": "b",
+       "text": "The queue serves the oldest free job (6) before the smaller job 5 that became free later"
+      },
+      {
+       "id": "c",
+       "text": "Job 6 has a loop"
+      },
+      {
+       "id": "d",
+       "text": "The queue skips job 1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The order is valid, since every road points forward, but a queue serves the oldest free job and not the smallest one."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the cost of Kahn's algorithm with a min-heap of free jobs on V jobs and E roads?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(E + V log V)"
+      },
+      {
+       "id": "b",
+       "text": "O(V * E)"
+      },
+      {
+       "id": "c",
+       "text": "O(V squared)"
+      },
+      {
+       "id": "d",
+       "text": "O(V + E)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Every road is read once, and each job enters and leaves the heap once."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Kahn's algorithm places 4 of 6 jobs and then no job is free. What does that show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The graph is undirected"
+      },
+      {
+       "id": "b",
+       "text": "The two missing jobs have no roads"
+      },
+      {
+       "id": "c",
+       "text": "Nothing: it is a bug"
+      },
+      {
+       "id": "d",
+       "text": "There is a loop: the two jobs never placed are on it or wait for it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A job that is never placed still has an unplaced job in front of it, which can only happen with a loop."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In the course pair [4, 6], which road does the graph get?",
+     "options": [
+      {
+       "id": "a",
+       "text": "None"
+      },
+      {
+       "id": "b",
+       "text": "4 to 6"
+      },
+      {
+       "id": "c",
+       "text": "6 to 4"
+      },
+      {
+       "id": "d",
+       "text": "Both"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The pair is [course, first], so first (6) must be taken before course (4): the road runs from 6 to 4."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why does the lecture reject trying every order of the courses?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It gives wrong answers"
+      },
+      {
+       "id": "b",
+       "text": "Fifteen courses already need 1,307,674,368,000 orders"
+      },
+      {
+       "id": "c",
+       "text": "It cannot detect a loop"
+      },
+      {
+       "id": "d",
+       "text": "It needs recursion"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "There are n! orders: 720 for six courses and 1,307,674,368,000 for fifteen."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In Clone Graph, why is the copy put into the map before its neighbours are visited?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A neighbour can lead back to this node, and the visit would make a second copy"
+      },
+      {
+       "id": "b",
+       "text": "The dictionary requires it"
+      },
+      {
+       "id": "c",
+       "text": "To keep the order of the neighbours"
+      },
+      {
+       "id": "d",
+       "text": "To save memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Looking the node up finds its copy. If it were missing, a cycle would create a second copy and could repeat for ever."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "BFS summing minutes on 1 to 2 (4), 1 to 3 (1) and 3 to 2 (2) reports stop 2 at 4. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The road 3 to 2 is missing"
+      },
+      {
+       "id": "b",
+       "text": "BFS counts the source as 1"
+      },
+      {
+       "id": "c",
+       "text": "BFS cannot add numbers"
+      },
+      {
+       "id": "d",
+       "text": "BFS marks a stop the first time it is found, and the road 1 to 2 finds it before the cheaper route through 3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The route 1 to 3 to 2 costs 3, but the stop was already marked when 3 looked at it."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is the unfinished stop with the smallest current time final in Dijkstra's algorithm?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because it was found first"
+      },
+      {
+       "id": "b",
+       "text": "Because it has the fewest roads"
+      },
+      {
+       "id": "c",
+       "text": "Any other route to it passes through an unfinished stop that is at least as far away, plus minutes that are not negative"
+      },
+      {
+       "id": "d",
+       "text": "Because the heap says so"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "That is the argument of the algorithm, and it fails if a road can have negative minutes."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the heap version, a pair (9, 2) comes out while dist[2] is 7. What should happen?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use it and set dist[2] to 9"
+      },
+      {
+       "id": "b",
+       "text": "Skip it: it is an older, longer way to stop 2"
+      },
+      {
+       "id": "c",
+       "text": "Stop the algorithm"
+      },
+      {
+       "id": "d",
+       "text": "Push it again"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The pair is stale. The test is d > dist[u], so the pair that set the time (d equal to dist[u]) is still used."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "To find the fewest roads to flip for a route from stop 1 to stop n, what are the costs of the two edges made from a road u to v?",
+     "options": [
+      {
+       "id": "a",
+       "text": "u to v costs 0 and v to u costs 1"
+      },
+      {
+       "id": "b",
+       "text": "u to v costs 1 and v to u costs 0"
+      },
+      {
+       "id": "c",
+       "text": "Both 0"
+      },
+      {
+       "id": "d",
+       "text": "Both 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Driving along a road is free; driving against it means flipping it, which costs one."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Union-find with the smaller group hung under the larger one. After 799 roads of the form 1-k, plain parents took 318,801 steps. What did the size rule take on 800 stops?",
+     "options": [
+      {
+       "id": "a",
+       "text": "798"
+      },
+      {
+       "id": "b",
+       "text": "4,851"
+      },
+      {
+       "id": "c",
+       "text": "318,801"
+      },
+      {
+       "id": "d",
+       "text": "79,401"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The same roads cost about one step each, 798 steps in all, because the trees stay shallow."
+    }
+   ]
+  },
+  "graphs-4": {
+   "title": "Graphs 4",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+   "description": "Count jumps with a queue, choose a queue, deque or heap by the cost of a step, merge groups with union-find and build the cheapest network with Kruskal's algorithm.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many jumps does a knight need to go from (1, 1) to (3, 3) on a 3 by 3 board?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Three"
+      },
+      {
+       "id": "b",
+       "text": "Four"
+      },
+      {
+       "id": "c",
+       "text": "Five"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The route (1,1), (2,3), (3,1), (1,2), (3,3) has four jumps, and the layers of the search show nothing shorter."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why can a knight starting in a corner of a 3 by 3 board never land on the middle square?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The middle square is too far away"
+      },
+      {
+       "id": "b",
+       "text": "Every jump from the middle leaves the board, and a jump works the same in both directions"
+      },
+      {
+       "id": "c",
+       "text": "A knight may not land on a square it could jump from"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A jump is symmetric. If no jump from the middle stays on the board, no square on the board can jump onto it, so the answer for that target is -1."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A queue-based knight search on an 8 by 8 board tries eight jumps from each square once. How many looks is that?",
+     "options": [
+      {
+       "id": "a",
+       "text": "64"
+      },
+      {
+       "id": "b",
+       "text": "512"
+      },
+      {
+       "id": "c",
+       "text": "3,423"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "64 squares times 8 jumps is 512. The 3,423 is the number of calls the try-every-sequence program makes for one corner-to-corner answer."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In 0-1 BFS, where does a cell reached with no wall to break go?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To the front of the double-ended queue"
+      },
+      {
+       "id": "b",
+       "text": "To the back of the double-ended queue"
+      },
+      {
+       "id": "c",
+       "text": "To a heap"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It has the same distance as the cell it came from, so it joins the smallest distance at the front. A wall cell has one more and goes to the back."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which container should serve a grid where entering a cell costs 0, 2 or 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A plain queue"
+      },
+      {
+       "id": "b",
+       "text": "A double-ended queue"
+      },
+      {
+       "id": "c",
+       "text": "A heap"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A queue needs every step to cost 1 and a double-ended queue needs 0 or 1. Costs of 0, 2 and 5 need the cheapest-first order of a heap, which is Dijkstra's algorithm."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "Sending the cell with no wall to the back instead of the front still gives correct distances, but some cells are taken more than once.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "A smaller distance is accepted whenever it appears, so the answer is right. The front-first order is what takes each cell once: 29 pops instead of 20 on the lecture's small grid."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "The route with the fewest steps always breaks the fewest walls.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "On the lecture's grid the shortest route has 7 steps and breaks 2 walls, while a route of 9 steps breaks 1. A search that counts steps answers a different question."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What must union-find check before joining two groups?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That the groups have the same size"
+      },
+      {
+       "id": "b",
+       "text": "That the two leaders are different"
+      },
+      {
+       "id": "c",
+       "text": "That the two groups have equal totals"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Equal leaders mean the two students are already in one group. Joining anyway adds the group's total to itself, which was wrong on 57 of 300 random classes."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does path halving do while a search walks up to the leader?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It points each visited member at its grandparent"
+      },
+      {
+       "id": "b",
+       "text": "It points every member at the leader of the other group"
+      },
+      {
+       "id": "c",
+       "text": "It deletes the members it passes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each step makes the member you stand on point two levels up, so the chain you walked becomes about half as long for the next search."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "A batch has strengths 5, 3 and 8 and the need is 16. Does it count?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, because 16 is at least 16"
+      },
+      {
+       "id": "b",
+       "text": "No, because 16 is not more than 16"
+      },
+      {
+       "id": "c",
+       "text": "Only if the batch has more than three students"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The problem says at least, so a total equal to the need counts. Using more-than loses it."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How many bridges does a network over 6 islands have if it joins them all with no loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Five"
+      },
+      {
+       "id": "b",
+       "text": "Six"
+      },
+      {
+       "id": "c",
+       "text": "Seven"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A spanning tree over n vertices has n - 1 edges: 5 here. Fewer cannot join everything and more must contain a loop."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why is the cheapest bridge that leaves a group safe to build?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is always the shortest"
+      },
+      {
+       "id": "b",
+       "text": "A network without it must cross the same gap with a bridge that costs at least as much, and swapping them is no worse"
+      },
+      {
+       "id": "c",
+       "text": "It joins the two largest groups"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "This swap argument is why taking the cheapest useful bridge each round, and so the sorted walk of Kruskal's algorithm, never has to be undone."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In Construction Cost the answer is asked modulo 1,000,000,007. When do you take the remainder?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Of every cost, before sorting"
+      },
+      {
+       "id": "b",
+       "text": "Of the running total only, after comparing real costs"
+      },
+      {
+       "id": "c",
+       "text": "Never, because Python integers are big"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Reducing costs first turns 1,000,000,008 into 1 and reorders the roads. The remainder belongs to the total. The problem asks for it, so it must be taken, in Python too."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Three edges of weight 1 form a triangle and nothing is lighter. In how many minimum spanning trees of the triangle can each edge appear?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is in all of them"
+      },
+      {
+       "id": "b",
+       "text": "It is in some of them but not all"
+      },
+      {
+       "id": "c",
+       "text": "It is in none of them"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Any two of the three edges make a tree of the same weight, so each edge is in some minimum spanning tree and none is in all of them."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why must Edge in MST decide every edge of an equal-weight group before merging any of them?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The sort is not stable"
+      },
+      {
+       "id": "b",
+       "text": "The edges of one weight are alternatives of each other, and merging early makes a later one look like a loop"
+      },
+      {
+       "id": "c",
+       "text": "Union-find cannot merge twice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "With three equal edges in a triangle the first two merge the ends, and the third would be rejected although some cheapest tree uses it. Deciding the group first gives the right answer 1 1 1."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A region has 5 rows and 4 columns of cities. A set of roads that joins all of them with no loop, counting roads that are already fine, has how many roads?",
+     "options": [
+      {
+       "id": "a",
+       "text": "19"
+      },
+      {
+       "id": "b",
+       "text": "20"
+      },
+      {
+       "id": "c",
+       "text": "31"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The 20 cities need exactly 19 roads for a tree, whether they are built or already fine. Fewer cannot join everything and more would close a loop."
+    }
+   ]
+  },
+  "graphs-5": {
+   "title": "Graphs 5",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+   "description": "Build cheapest networks with Kruskal and Prim, fill all-pairs distances with Floyd-Warshall and choose the tool for a rolling maze, a tree and a circle of words.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many cables does a spanning tree of 12 towns have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "13"
+      },
+      {
+       "id": "c",
+       "text": "11"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It joins n towns with no loop, which takes n - 1 cables."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Kruskal reaches a cable whose two towns are already in one group. What does it do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skips it, because it would close a loop"
+      },
+      {
+       "id": "b",
+       "text": "Takes it, to be safe"
+      },
+      {
+       "id": "c",
+       "text": "Removes the dearest cable of the loop"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both ends are already joined, so the cable adds only cost and a loop."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why is the cheapest cable that leaves a group safe to take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is always the cheapest cable overall"
+      },
+      {
+       "id": "b",
+       "text": "A cheapest network that lacks it can swap it in for another leaving cable without costing more"
+      },
+      {
+       "id": "c",
+       "text": "Prices on a spanning tree are all different"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Adding it to such a network closes one loop through another leaving cable. Removing that cable gives a network that costs no more."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Two cables cost the same. The cheapest network is...",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always unique"
+      },
+      {
+       "id": "b",
+       "text": "Possibly not unique, but its total is the same"
+      },
+      {
+       "id": "c",
+       "text": "Impossible to find"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Different tie rules can pick different cables, and the total price stays the same."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "A run of Kruskal on 5 towns takes only 3 cables and then runs out. What is the answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The total of the 3 cables"
+      },
+      {
+       "id": "b",
+       "text": "The total doubled"
+      },
+      {
+       "id": "c",
+       "text": "The towns are not all connected"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A spanning tree of 5 towns needs 4 cables. Fewer means some town cannot be reached."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does find(x) return in union-find?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The root of x's group"
+      },
+      {
+       "id": "b",
+       "text": "The size of x's group"
+      },
+      {
+       "id": "c",
+       "text": "The number of groups"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Two towns are in one group exactly when their roots are equal."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Prim on a table of prices between every pair of n towns takes about",
+     "options": [
+      {
+       "id": "a",
+       "text": "n squared steps and no heap"
+      },
+      {
+       "id": "b",
+       "text": "n cubed steps"
+      },
+      {
+       "id": "c",
+       "text": "n steps"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each of n rounds scans the n towns twice: pick the smallest remembered price, then update the others."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In a table of cable prices, a 0 between two different towns means",
+     "options": [
+      {
+       "id": "a",
+       "text": "The cable is free"
+      },
+      {
+       "id": "b",
+       "text": "The cable already exists"
+      },
+      {
+       "id": "c",
+       "text": "No cable can be laid there"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Treating it as free builds a network out of cables that do not exist."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In Floyd-Warshall, what does the table hold after round k?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The cheapest route through town k only"
+      },
+      {
+       "id": "b",
+       "text": "The cheapest routes that use only towns 1 to k as stopovers"
+      },
+      {
+       "id": "c",
+       "text": "The k cheapest routes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Round k allows town k as one more stopover, on top of the towns before it."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many steps does Floyd-Warshall take on 100 towns?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10,000"
+      },
+      {
+       "id": "b",
+       "text": "100"
+      },
+      {
+       "id": "c",
+       "text": "1,000,000"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Three nested loops of 100: 100 cubed."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which loop of Floyd-Warshall must be the outermost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The stopover town k"
+      },
+      {
+       "id": "b",
+       "text": "The start town i"
+      },
+      {
+       "id": "c",
+       "text": "The end town j"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With the stopover inside, a route that needs two stopovers in a row can be missed."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A map has 100,000 questions about distances between 100 towns. What is the best plan?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One search per question"
+      },
+      {
+       "id": "b",
+       "text": "One Floyd-Warshall table, then one look per question"
+      },
+      {
+       "id": "c",
+       "text": "Sort the questions"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One table costs 1,000,000 steps and every question after it is a single look."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A ball rolls until it hits a wall. Why is a plain queue the wrong tool for the shortest distance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The edges cost different numbers of cells"
+      },
+      {
+       "id": "b",
+       "text": "A queue cannot hold coordinates"
+      },
+      {
+       "id": "c",
+       "text": "The maze has walls"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A queue finds the fewest rolls. A roll can cover one cell or twenty, so use a heap."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "The ball rolls through the goal and stops at a wall behind it. Does that count as reaching the goal?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes"
+      },
+      {
+       "id": "b",
+       "text": "Only if it was the first roll"
+      },
+      {
+       "id": "c",
+       "text": "No, it has to rest on the goal"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The goal counts when the ball stops there."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "The longest path of a tree bends at one node. What does the path use there?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The deepest branch only"
+      },
+      {
+       "id": "b",
+       "text": "The two deepest branches below the node"
+      },
+      {
+       "id": "c",
+       "text": "The parent and the root"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Its length is the sum of the two longest downward branches, taken over all nodes."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Words are arrows from their first letter to their last. Which two conditions make a circle through all the words possible?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every letter appears twice, and the words are sorted"
+      },
+      {
+       "id": "b",
+       "text": "There are as many words as letters"
+      },
+      {
+       "id": "c",
+       "text": "Every letter starts as many words as end there, and all used letters are in one group"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Balance alone accepts two separate loops, so the letters must also be connected."
+    }
+   ]
+  },
   "greedy-algorithms": {
    "title": "Greedy Algorithms",
    "topic": "algorithms",
@@ -429286,6 +430850,45 @@
    "solution": "ALPHABET = \"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\"\nVALUE_OF = {digit: value for value, digit in enumerate(ALPHABET)}\n\n\ndef encode_base62(n):\n    if n == 0:\n        return ALPHABET[0]                      # the loop below would produce no digits at all\n    digits = []\n    while n:\n        n, remainder = divmod(n, 62)\n        digits.append(ALPHABET[remainder])      # least significant digit first...\n    return \"\".join(reversed(digits))            # ...so reverse at the end\n\n\ndef decode_base62(text):\n    if not text:\n        raise ValueError(\"a code cannot be empty\")\n    n = 0\n    for character in text:\n        if character not in VALUE_OF:\n            raise ValueError(f\"{character!r} is not a base62 digit\")\n        n = n * 62 + VALUE_OF[character]        # shift what we have by one digit and add the next\n    return n\n",
    "explanation": "**Encoding** is repeated division, exactly like writing a number in binary or hex. `divmod(n, 62)` gives the next digit (the remainder) and what is left to encode (the quotient). The digits come out least significant first, so reverse them at the end. Zero needs a special case, because the loop would produce no digits for it.\n\n**Decoding** reads the digits from left to right and, for each one, multiplies the number so far by 62 before adding the digit's value (Horner's rule), so no powers are needed. Build the digit-to-value dictionary once rather than calling `ALPHABET.index` (a scan) for every character, and reject unknown characters yourself: a plain dictionary lookup would raise `KeyError`, not `ValueError`.\n\n**Why base 62.** Seven characters give 62⁷, about 3.5 trillion, codes, and all of them are safe in a URL path. Sequential IDs are guessable and reveal how many URLs exist; to avoid that, shuffle the alphabet, or encode a random or hashed value and retry on a collision. When many servers create IDs, give each one a block of IDs or use a time-ordered ID generator, so they never need to coordinate per request.\n\n**Complexity.** O(length of the code) in both directions."
   },
+  "batches": {
+   "title": "Batches",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+   "description": "Find the number of connected groups of students whose combined strength meets a threshold (DSU / DFS).",
+   "related": [
+    "number-of-islands"
+   ],
+   "statement": "Write `batches(strength, friends, need)`. There are n students labelled 1 to n, and `strength[i - 1]` is the strength of student i. Each pair `[u, v]` in `friends` makes u and v friends, and friendship goes both ways. Friends of friends belong to the same batch, so a batch is a largest group of students joined by chains of friendships. A student with no friends is a batch on their own.\n\nReturn how many batches have a total strength of at least `need`. A pair may appear twice, and a pair may name one student twice. 1 ≤ n ≤ 100000 and 0 ≤ strength ≤ 10^9.\n\n**Examples**\n\n```python\nbatches([5, 4, 3], [[1, 2]], 9)  # 1\nbatches([5, 4, 3], [[1, 2]], 3)  # 2\n```",
+   "starter": "def batches(strength, friends, need):\n    ...\n",
+   "tests": [
+    "assert batches([5, 4, 3], [[1, 2]], 9) == 1",
+    "assert batches([5, 4, 3], [[1, 2]], 3) == 2",
+    "assert batches([5, 4, 3, 2, 1], [[1, 2], [2, 3], [4, 5]], 8) == 1",
+    "assert batches([1, 1, 1], [], 1) == 3",
+    "assert batches([1, 1, 1], [], 2) == 0",
+    "assert batches([7], [], 7) == 1",
+    "assert batches([3, 3, 3, 3], [[1, 2], [3, 4], [2, 1], [1, 1]], 6) == 2",
+    "assert batches([2, 2, 2, 2, 2], [[5, 4], [4, 3], [3, 2], [2, 1]], 10) == 1",
+    "assert batches([2, 2, 2, 2, 2], [[5, 4], [4, 3], [3, 2], [2, 1]], 11) == 0",
+    "assert batches([0, 0, 0], [[1, 2]], 0) == 2",
+    "assert batches([9, 1, 9, 1], [[1, 2], [3, 4]], 10) == 2",
+    "assert batches([4, 5, 6, 7, 8, 9], [[1, 6], [2, 5], [3, 4]], 12) == 3",
+    "assert batches([1] * 100000, [[i, i + 1] for i in range(1, 100000)], 100000) == 1",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nn = 50000\npower = [rnd(1000) for _ in range(n)]\npairs = [[1 + rnd(n), 1 + rnd(n)] for _ in range(40000)]",
+    "assert batches(power, pairs, 0) == 12327",
+    "assert batches(power, pairs, 500) == 7377",
+    "assert batches(power, pairs, 3000) == 202",
+    "assert batches(power, pairs, 10000) == 5"
+   ],
+   "hints": [
+    "A batch is a connected group. Which tool from the lecture on graphs counts connected groups?",
+    "Give every student a leader. Two friends join by making one leader point at the other, and the leader keeps the total strength of the batch.",
+    "Add the two totals only when the leaders differ, or a repeated pair adds a batch to itself. Count only leaders at the end, and use at least, not more than."
+   ],
+   "solution": "def batches(strength, friends, need):\n    n = len(strength)\n    parent = list(range(n + 1))\n    total = [0] + list(strength)\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    for u, v in friends:\n        a, b = find(u), find(v)\n        if a != b:\n            parent[b] = a\n            total[a] += total[b]\n    return sum(1 for x in range(1, n + 1)\n               if find(x) == x and total[x] >= need)\n",
+   "explanation": "Treat each student as a vertex and each friendship as an edge: a batch is a connected component. Union-find keeps one leader for each batch. `find` follows the leader pointers up and shortens them as it goes, and joining two batches points one leader at the other and adds the totals once. A repeated pair or a pair with one student twice finds equal leaders and does nothing. At the end the students that are their own leader are the batches, and the answer counts those whose stored total is at least `need`. A search from each unvisited student (Graphs 1) gives the same answer. Time is close to O(n + m)."
+  },
   "best-run-per-experiment": {
    "title": "Best Run of Each Experiment",
    "topic": "sql-genai-ml-data",
@@ -430851,6 +432454,52 @@
    "solution": "SELECT name, price\nFROM products\nWHERE price < 20\nORDER BY price, name;\n",
    "explanation": "**The idea.** `WHERE` keeps the rows that satisfy a condition, `SELECT` names the columns to return, and `ORDER BY` sorts: first by `price`, and rows with equal prices by `name` (the second sort key only matters when the first ones are equal).\n\n**Usual mistakes.** `<=` instead of `<` includes the product at exactly 20; `SELECT *` returns columns that were not asked for; with no `ORDER BY` the order of the rows is not defined, even if it looks right today."
   },
+  "check-bipartite-graph": {
+   "title": "Check Bipartite Graph",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+   "description": "Check whether an undirected graph is bipartite.",
+   "related": [
+    {
+     "slug": "is-bipartite-graph",
+     "why": "The same question with an adjacency list and nodes numbered from 0."
+    },
+    {
+     "slug": "coloring-a-cycle-graph",
+     "why": "A ring is two-colourable exactly when it has an even number of stops."
+    }
+   ],
+   "statement": "Write `is_bipartite(n, roads)`. There are n stops numbered 1 through n. Each pair [u, v] in `roads` is a two-way road between u and v. Return True if the stops can be split into two teams so that every road joins stops of different teams, and False if no such split exists.\n\n- The map may fall apart into several separate groups, and some stops may have no road at all.\n- The same road can be listed more than once.\n- A road can join a stop to itself, which can never join two different teams.\n- 1 ≤ n ≤ 100,000 and there are at most 300,000 roads, so the search must not use recursion deeper than a few hundred levels.\n\n**Examples**\n\n```python\nis_bipartite(4, [[1,2],[2,3],[3,4],[4,1]])\n# True: teams {1, 3} and {2, 4}\nis_bipartite(3, [[1,2],[2,3],[3,1]])\n# False: a triangle\n```",
+   "starter": "def is_bipartite(n, roads):\n    ...\n",
+   "tests": [
+    "def ring(n):\n    return [[i, i % n + 1] for i in range(1, n + 1)]",
+    "assert is_bipartite(4, [[1,2],[2,3],[3,4],[4,1]]) == True",
+    "assert is_bipartite(3, [[1,2],[2,3],[3,1]]) == False",
+    "assert is_bipartite(1, []) == True",
+    "assert is_bipartite(5, []) == True",
+    "assert is_bipartite(2, [[1,1]]) == False",
+    "assert is_bipartite(3, [[1,2],[3,1]]) == True",
+    "assert is_bipartite(3, [[2,3],[2,3],[3,2]]) == True",
+    "assert is_bipartite(5, [[1,2],[3,4],[4,5],[5,3]]) == False",
+    "assert is_bipartite(7, [[1,2],[2,3],[3,4],[4,1],[5,6],[6,7]]) == True",
+    "assert is_bipartite(5, [[1,2],[2,3],[3,4],[4,1],[4,5]]) == True",
+    "assert is_bipartite(5, [[1,2],[2,3],[3,4],[4,1],[4,5],[2,4]]) == False",
+    "assert is_bipartite(6, [[i, j] for i in (1,2,3) for j in (4,5,6)]) == True",
+    "assert is_bipartite(4, [[i, j] for i in range(1,5) for j in range(i+1,5)]) == False",
+    "assert is_bipartite(6, [[5,4],[4,3],[3,2],[2,1],[6,6]]) == False",
+    "assert is_bipartite(100000, [[i, i + 1] for i in range(1, 100000)]) == True",
+    "assert is_bipartite(100000, ring(100000)) == True",
+    "assert is_bipartite(99999, ring(99999)) == False"
+   ],
+   "hints": [
+    "Put stop 1 on team 1. Which team must each of its neighbours be on? And their neighbours?",
+    "Search the map and give every newly met stop the team opposite to the stop you reached it from. A neighbour that already has a team is not a problem unless the team is the same as yours.",
+    "The map can have several groups: start a fresh search from every stop that still has no team. A road from a stop to itself is a clash, and the search finds it because the neighbour has your own team."
+   ],
+   "solution": "from collections import deque\n\n\ndef is_bipartite(n, roads):\n    adj = [[] for _ in range(n + 1)]\n    for u, v in roads:\n        adj[u].append(v)\n        adj[v].append(u)\n    team = [0] * (n + 1)              # 0 = not met yet, otherwise 1 or 2\n    for start in range(1, n + 1):     # every separate group needs a search\n        if team[start]:\n            continue\n        team[start] = 1\n        queue = deque([start])\n        while queue:\n            u = queue.popleft()\n            for v in adj[u]:\n                if team[v] == 0:\n                    team[v] = 3 - team[u]      # forced onto the other team\n                    queue.append(v)\n                elif team[v] == team[u]:\n                    return False               # a road inside one team\n    return True\n",
+   "explanation": "**The idea.** Fix the team of one stop and the team of every stop reachable from it is forced: the neighbours of a team-1 stop must be team 2, their neighbours team 1, and so on. So a search does not guess, it deduces. The map is bipartite exactly when no road ever joins two stops that the search put on the same team.\n\n**Why it is enough.** A clash means two stops u and v with a road between them and the same team. Both teams were deduced from the same start, so the two routes from the start have the same parity and the roads joined together form an odd cycle, which no split can fix. If the search ends with no clash, the teams it wrote down are a valid split.\n\n**Several groups.** Stops that cannot be reached from stop 1 form their own groups. Each group is independent, so begin a new search at every stop that is still unmet. Forgetting this is the usual bug: the first group is fine and a later group has the odd cycle.\n\n**Cost.** Each stop is queued once and each road is read twice: O(n + m) time and O(n + m) space. A queue (or an explicit stack) avoids the recursion limit on a ring of 100,000 stops.\n\n**Usual mistakes.** Starting only at stop 1; marking a stop when it is taken out of the queue instead of when it is put in; treating a repeated road as a problem (it joins the same two teams again, which is fine) while forgetting that a road from a stop to itself always is."
+  },
   "check-for-bst-with-one-child": {
    "title": "Check for BST with One Child",
    "topic": "linked-lists-and-trees",
@@ -432069,6 +433718,40 @@
    "solution": "def is_colorful(n):\n    digits = [int(c) for c in str(n)]\n    seen = set()\n    for i in range(len(digits)):\n        product = 1\n        for j in range(i, len(digits)):\n            product *= digits[j]\n            if product in seen:\n                return False\n            seen.add(product)\n    return True\n",
    "explanation": "**The idea.** The number has at most 10 digits, so it has at most 55 groups. For each group, take the product of its digits and ask whether an earlier group already had that product. \"Have I seen this?\" is what a set answers in one look, so the check costs nothing extra.\n\n**How the groups are made.** Choose where a group starts, `i`, and extend it to the right one digit at a time, `j`. The product of the group from `i` to `j` is the product of the group from `i` to `j - 1` times the next digit, so one running product per start is enough and no group is multiplied out from scratch.\n\n**Complexity.** At most 55 products for 10 digits: O(d²) for d digits, with a set of up to 55 products. A number of 10⁹ has d = 10, so this is tiny; the problem is about the set, not about speed.\n\n**Where it is used.** Remembering what has been produced so far, and stopping at the first repeat, is the pattern behind de-duplication, cycle detection and \"have I processed this id?\" checks.\n\n**Mistakes to avoid.** Adding sums instead of products. Forgetting the groups that end at the last digit, or the whole number. Forgetting that a 0 makes every group that contains it multiply to 0, so a number with two groups containing a 0 (the digit 0 and any group around it) is never colorful."
   },
+  "coloring-a-cycle-graph": {
+   "title": "Coloring a Cycle Graph",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+   "description": "Find the minimum number of colours needed to colour a cycle graph (2 if even length, 3 if odd).",
+   "related": [
+    {
+     "slug": "is-bipartite-graph",
+     "why": "Two colours are enough exactly when the graph can be split into two groups."
+    }
+   ],
+   "statement": "Write `cycle_colours(n)`. A ring road has n stops numbered 1 through n. Stop i is joined to stop i + 1, and stop n is joined to stop 1. Paint every stop with a colour so that two stops joined by a road never share a colour. Return the smallest number of colours that makes this possible.\n\n- n is at least 3.\n- n can be as large as 1,000,000,000, so you cannot paint the stops one by one.\n\n**Examples**\n\n```python\ncycle_colours(4)  # 2\ncycle_colours(5)  # 3\n```",
+   "starter": "def cycle_colours(n):\n    ...\n",
+   "tests": [
+    "assert cycle_colours(4) == 2",
+    "assert cycle_colours(5) == 3",
+    "assert cycle_colours(3) == 3",
+    "assert cycle_colours(6) == 2",
+    "assert cycle_colours(7) == 3",
+    "assert cycle_colours(10) == 2",
+    "assert cycle_colours(11) == 3",
+    "assert cycle_colours(100001) == 3",
+    "assert cycle_colours(1000000000) == 2",
+    "assert cycle_colours(999999999) == 3"
+   ],
+   "hints": [
+    "Paint stop 1 with colour A. What colour can stop 2 have if you want to use as few colours as possible?",
+    "Going round the ring, the colours alternate A, B, A, B. Where does the walk meet stop 1 again, and what colour does the last stop need?",
+    "When n is odd the last stop touches a B and an A, so two colours cannot work, but three always can: give the last stop a third colour."
+   ],
+   "solution": "def cycle_colours(n):\n    # walking round the ring, colours alternate; the walk closes up\n    # cleanly only when the number of stops is even\n    return 2 if n % 2 == 0 else 3\n",
+   "explanation": "**The idea.** With two colours there is no choice: once stop 1 is A, stop 2 must be B, stop 3 must be A, and so on. Stop i gets A when i is odd and B when i is even. The ring closes when stop n meets stop 1. If n is even, stop n is B and stop 1 is A, so the closing road is fine and two colours work. If n is odd, stop n would be A, the same colour as stop 1, so two colours fail on every odd ring.\n\n**Three always suffices.** For odd n give stops 1 to n - 1 the alternating A, B colours (stop n - 1 is B) and give stop n a third colour C. It touches B and A, never C. One colour is impossible because every stop has a neighbour.\n\n**Cost.** One remainder: O(1) time and space. Painting the stops is only needed to see the pattern.\n\n**Usual mistakes.** Answering 2 for every cycle, or looking at n % 3. The parity of n is the only thing that matters. A two-colouring of a graph exists exactly when it has no cycle of odd length, which is what the next problems build on."
+  },
   "column-sum": {
    "title": "Column Sum",
    "topic": "arrays-and-hashing",
@@ -432414,6 +434097,39 @@
    ],
    "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef common_sum(first, second):\n    def keys(node):\n        stack = []\n        while stack or node:\n            while node:\n                stack.append(node)\n                node = node.left\n            node = stack.pop()\n            yield node.val\n            node = node.right\n\n    a, b = keys(first), keys(second)\n    x, y = next(a, None), next(b, None)\n    total = 0\n    while x is not None and y is not None:\n        if x < y:\n            x = next(a, None)\n        elif y < x:\n            y = next(b, None)\n        else:\n            total += x\n            x, y = next(a, None), next(b, None)\n    return total\n",
    "explanation": "Inorder yields increasing keys. If x < y, every remaining key on the second side is at least y, so x can be discarded. On equality add once and consume both. Each node enters and leaves a stack once. Time is O(n + m), with O(h₁ + h₂) stack space. A zero key is a real value, so check explicitly for exhaustion."
+  },
+  "commutable-islands": {
+   "title": "Commutable Islands",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+   "description": "Find the minimum cost to connect all islands with bridges (minimum spanning tree).",
+   "related": [
+    "batches"
+   ],
+   "statement": "Write `min_bridge_cost(n, bridges)`. There are n islands labelled 1 to n. Each entry `[a, b, cost]` says a two-way bridge between islands a and b can be built for `cost`. Return the smallest total cost of a set of bridges that lets you travel from any island to any other, possibly crossing several bridges on the way.\n\nIt is guaranteed that such a set exists. The same pair of islands may be offered several times at different costs, and no bridge joins an island to itself. 1 ≤ n ≤ 10000, at most 100000 bridges, and 1 ≤ cost ≤ 10^6.\n\n**Examples**\n\n```python\nmin_bridge_cost(3, [[1,2,4],[2,3,1],[1,3,2]])  # 3\nmin_bridge_cost(2, [[1,2,9],[1,2,5]])  # 5\n```",
+   "starter": "def min_bridge_cost(n, bridges):\n    ...\n",
+   "tests": [
+    "assert min_bridge_cost(3, [[1,2,4],[2,3,1],[1,3,2]]) == 3",
+    "assert min_bridge_cost(2, [[1,2,9],[1,2,5]]) == 5",
+    "assert min_bridge_cost(1, []) == 0",
+    "assert min_bridge_cost(4, [[1,2,1],[2,3,4],[1,4,3],[4,3,2],[1,3,10]]) == 6",
+    "assert min_bridge_cost(3, [[1,2,5],[2,3,5],[1,3,5]]) == 10",
+    "assert min_bridge_cost(4, [[1,2,7],[2,3,7],[3,4,7]]) == 21",
+    "assert min_bridge_cost(4, [[1,2,1],[3,4,1],[2,3,100]]) == 102",
+    "assert min_bridge_cost(5, [[1,2,2],[1,3,3],[1,4,6],[1,5,9],[2,3,1],[4,5,1]]) == 10",
+    "assert min_bridge_cost(4, [[1,2,3],[2,3,3],[3,4,3],[4,1,1],[1,3,1]]) == 5",
+    "assert min_bridge_cost(6, [[1,2,8],[2,3,5],[3,4,1],[4,5,2],[5,6,9],[1,6,3],[2,5,4]]) == 18",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nn = 3000\nbridges = [[i, i + 1, 1 + rnd(50)] for i in range(1, n)]\nbridges += [[1 + rnd(n), 1 + rnd(n), 1 + rnd(60)] for _ in range(9000)]\nbridges = [b for b in bridges if b[0] != b[1]]",
+    "assert min_bridge_cost(n, bridges) == 26771"
+   ],
+   "hints": [
+    "You need n - 1 bridges. Which bridge would you certainly build?",
+    "The cheapest bridge that joins two islands not yet connected is always safe to build. Walk the bridges from cheapest to dearest.",
+    "Keep a leader for each connected group of islands, and skip a bridge whose two ends already have the same leader: it would only close a loop."
+   ],
+   "solution": "def min_bridge_cost(n, bridges):\n    parent = list(range(n + 1))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    cost = 0\n    for a, b, w in sorted(bridges, key=lambda e: e[2]):\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n            cost += w\n    return cost\n",
+   "explanation": "This is the minimum spanning tree problem. Sort the bridges by cost and look at them in that order. A bridge between two islands that are already connected can only close a loop, so skip it; otherwise build it. The cheapest bridge that leaves a group is safe, because any tree that does without it can swap it in for a dearer bridge crossing the same gap and get no worse. Union-find answers \"already connected?\" in near-constant time, so the cost is the sort: O(m log m). That is Kruskal's algorithm."
   },
   "comp-two-kinds-of-if": {
    "title": "Comprehensions: Two Kinds of If",
@@ -433190,6 +434906,79 @@
    ],
    "solution": "import bisect\nimport hashlib\n\n\nclass HashRing:\n    def __init__(self, nodes=(), replicas=100):\n        self._replicas = replicas\n        self._nodes = set()\n        self._owner = {}                  # position on the ring -> node\n        self._positions = []              # the positions, sorted\n        for node in nodes:\n            self.add(node)\n\n    @staticmethod\n    def _hash(text):\n        return int(hashlib.md5(text.encode(\"utf-8\")).hexdigest(), 16)\n\n    def add(self, node):\n        if node in self._nodes:\n            return\n        self._nodes.add(node)\n        for replica in range(self._replicas):\n            self._owner[self._hash(f\"{node}#{replica}\")] = node\n        self._positions = sorted(self._owner)\n\n    def remove(self, node):\n        if node not in self._nodes:\n            return\n        self._nodes.discard(node)\n        self._owner = {position: owner for position, owner in self._owner.items() if owner != node}\n        self._positions = sorted(self._owner)\n\n    def node_for(self, key):\n        if not self._positions:\n            return None\n        index = bisect.bisect(self._positions, self._hash(key)) % len(self._positions)   # first position after the key, wrapping\n        return self._owner[self._positions[index]]\n",
    "explanation": "**The problem with `hash(key) % n`.** Going from `n` to `n + 1` servers changes the answer for almost every key, so nearly the whole cache is invalidated at once.\n\n**The ring.** Hash each server onto a circle (here the integers up to 2¹²⁸, wrapping around). A key belongs to the first server clockwise from the key's own hash. A new server now takes over only the keys between it and its predecessor (about 1/n of them), and a removed server hands its keys to the next one clockwise; nothing else moves.\n\n**Virtual nodes.** With one point per server the arcs are very uneven, so one server can own several times more keys than another. Placing each server at many points (`replicas`) averages that out, and it also spreads a removed server's keys across all the others instead of dumping them on one neighbour.\n\n**Implementation.** A sorted list of positions and a dict from position to node: a lookup is a binary search (`bisect`) followed by `% len(positions)` to wrap around. Positions come only from the node's name and the replica number, which is what makes \"only the changed node's keys move\" true. Hash with `hashlib.md5`; the built-in `hash()` of a string is randomised in every process.\n\n**Complexity.** Lookup is O(log(nodes × replicas)). Adding or removing a node costs the hashing of its `replicas` positions plus a re-sort here; a balanced tree would avoid the re-sort. Distributed caches, sharded databases and load balancers use this idea."
+  },
+  "construct-roads": {
+   "title": "Construct Roads",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+   "description": "Count the extra roads that can be added to a tree while keeping it bipartite.",
+   "related": [
+    {
+     "slug": "check-bipartite-graph",
+     "why": "The map must still split into two teams after the new roads."
+    }
+   ],
+   "statement": "Write `extra_roads(n, roads)`. A kingdom has n cities numbered 1 through n and n - 1 two-way roads. Every city can be reached from every other one, and there is only one route between two cities (the roads form a tree). The king wants to build new two-way roads. A new road joins two different cities that are not already joined by a road, and no pair of cities gets two roads. After the building, the cities must still be splittable into two teams so that every road, old or new, joins cities of different teams.\n\nReturn the largest number of new roads the king can build.\n\n- 1 ≤ n ≤ 100,000.\n- The roads are listed in any order.\n\n**Examples**\n\n```python\nextra_roads(4, [[1,2],[2,3],[3,4]])  # 1\nextra_roads(5, [[1,2],[1,3],[1,4],[1,5]])\n# 0: a new road between two leaves makes a triangle\n```",
+   "starter": "def extra_roads(n, roads):\n    ...\n",
+   "tests": [
+    "assert extra_roads(4, [[1,2],[2,3],[3,4]]) == 1",
+    "assert extra_roads(5, [[1,2],[1,3],[1,4],[1,5]]) == 0",
+    "assert extra_roads(1, []) == 0",
+    "assert extra_roads(2, [[1,2]]) == 0",
+    "assert extra_roads(3, [[1,2],[2,3]]) == 0",
+    "assert extra_roads(7, [[1,2],[1,3],[1,4],[4,5],[4,6],[6,7]]) == 6",
+    "assert extra_roads(6, [[6,5],[5,4],[4,3],[3,2],[2,1]]) == 4",
+    "assert extra_roads(8, [[5,8],[2,5],[8,1],[3,2],[6,3],[7,6],[4,7]]) == 9",
+    "assert extra_roads(6, [[3,1],[3,2],[3,4],[4,5],[4,6]]) == 4",
+    "assert extra_roads(100000, [[i, i + 1] for i in range(1, 100000)]) == 2499900001",
+    "assert extra_roads(100000, [[1, i] for i in range(2, 100001)]) == 0",
+    "assert extra_roads(100000, [[i // 2, i] for i in range(2, 100001)]) == 2460083901"
+   ],
+   "hints": [
+    "A tree has no odd cycle, so its cities split into two teams in exactly one way (up to swapping the names). Which team does each city belong to?",
+    "A new road between two cities of the same team makes an odd cycle with the tree path between them. A new road between cities of different teams keeps the split valid, and all of them can be built together.",
+    "Count the pairs of cities on opposite teams: a times b. Then remove the n - 1 pairs that already have a road."
+   ],
+   "solution": "from collections import deque\n\n\ndef extra_roads(n, roads):\n    adj = [[] for _ in range(n + 1)]\n    for u, v in roads:\n        adj[u].append(v)\n        adj[v].append(u)\n    team = [0] * (n + 1)\n    team[1] = 1\n    sizes = [0, 1, 0]                 # sizes[t] = cities on team t\n    queue = deque([1])\n    while queue:\n        u = queue.popleft()\n        for v in adj[u]:\n            if team[v] == 0:\n                team[v] = 3 - team[u]\n                sizes[team[v]] += 1\n                queue.append(v)\n    # every pair on opposite teams could hold a road; n - 1 already do\n    return sizes[1] * sizes[2] - (n - 1)\n",
+   "explanation": "**The idea.** The tree has no cycle at all, so it splits into two teams in exactly one way: colour the cities alternately going out from city 1. Let a cities be on one team and b on the other, a + b = n.\n\n**Which roads are safe.** A new road between two cities of the same team closes a cycle with the tree path between them, and that path has an even number of roads, so the cycle is odd. No split works any more. A new road between cities of opposite teams keeps the same split valid, and you can build all of them at once because every road still joins different teams.\n\n**Count.** There are a * b pairs on opposite teams. The n - 1 roads of the tree are among them (a tree road always joins opposite teams), so the answer is a * b - (n - 1). A star has a = 1, b = n - 1 and the answer is 0.\n\n**Cost.** One search to colour the tree: O(n). Testing every missing pair with a bipartite check would be O(n^2) checks of O(n) each.\n\n**Usual mistakes.** Forgetting to subtract the roads that already exist; counting a * b / 2; using the number of cities on one team only; assuming city 1 is a leaf or that the roads come in parent-first order. The answer can reach about 2.5 billion, which is no problem in Python and needs a 64-bit integer in other languages."
+  },
+  "construction-cost": {
+   "title": "Construction Cost",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+   "description": "Find the minimum cost to connect all nodes of a weighted graph (MST), modulo 1e9+7.",
+   "related": [
+    "commutable-islands",
+    "batches"
+   ],
+   "statement": "Write `build_cost(n, roads)`. There are n towns labelled 1 to n. Each entry `[u, v, w]` says a two-way road between towns u and v can be built for `w`. A pair of towns may appear several times, and a road may join a town to itself.\n\nChoose roads so that every town can reach every other, as cheaply as possible. Return the total cost of the cheapest choice modulo 1000000007, or -1 if no choice connects all the towns. Compare the real costs when choosing roads and take the remainder only of the final total. 1 ≤ n ≤ 100000, at most 100000 roads, and 1 ≤ w ≤ 10^12.\n\n**Examples**\n\n```python\nbuild_cost(3, [[1,2,5],[2,3,7],[1,3,9]])  # 12\nbuild_cost(3, [[1,2,5]])  # -1\n```",
+   "starter": "def build_cost(n, roads):\n    ...\n",
+   "tests": [
+    "assert build_cost(3, [[1,2,5],[2,3,7],[1,3,9]]) == 12",
+    "assert build_cost(3, [[1,2,5]]) == -1",
+    "assert build_cost(1, []) == 0",
+    "assert build_cost(1, [[1,1,4]]) == 0",
+    "assert build_cost(2, [[1,2,9],[1,2,5],[2,2,1]]) == 5",
+    "assert build_cost(3, [[1,2,500000003],[2,3,500000004]]) == 0",
+    "assert build_cost(2, [[1,2,1000000008],[1,2,5]]) == 5",
+    "assert build_cost(2, [[1,2,1000000008]]) == 1",
+    "assert build_cost(3, [[1,2,10**12],[2,3,10**12],[1,3,10**12 - 1]]) == (2 * 10**12 - 1) % 1000000007",
+    "assert build_cost(4, [[1,2,3],[3,4,3]]) == -1",
+    "assert build_cost(4, [[1,2,1],[2,3,1],[3,1,1],[3,4,6]]) == 8",
+    "assert build_cost(5, [[5,4,2],[4,3,2],[3,2,2],[2,1,2],[1,5,1]]) == 7",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nn = 2000\nroads = [[i, i + 1, 10**11 + rnd(10**6) * 1000 + rnd(1000)] for i in range(1, n)]\nroads += [[1 + rnd(n), 1 + rnd(n), 10**11 + rnd(10**9)] for _ in range(6000)]",
+    "assert build_cost(n, roads) == 828117004",
+    "assert build_cost(n + 1, roads) == -1"
+   ],
+   "hints": [
+    "The cheapest way to connect everything is a minimum spanning tree. How many roads does it have?",
+    "The remainder belongs to the final answer only. If you shrink every cost before comparing, a dear road can look cheap.",
+    "Count the roads you accept. Fewer than n - 1 means some towns were never joined, and the answer is -1."
+   ],
+   "solution": "def build_cost(n, roads):\n    parent = list(range(n + 1))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    cost = joined = 0\n    for u, v, w in sorted(roads, key=lambda e: e[2]):\n        ru, rv = find(u), find(v)\n        if ru != rv:\n            parent[ru] = rv\n            cost += w\n            joined += 1\n    return cost % 1000000007 if joined == n - 1 else -1\n",
+   "explanation": "Sort the roads by their real cost and walk them from cheapest to dearest, building a road only when its two towns have different leaders in union-find (skip a loop, a self-road and a repeated pair automatically). A tree over n towns has exactly n - 1 roads, so counting the accepted roads tells whether everything was joined. Reducing the costs modulo 10^9+7 before sorting would reorder them, because a cost of 10^9+8 would look like 1; so add the real costs and reduce once at the end (Python integers do not overflow, in a language with fixed-width integers use a 64-bit sum and reduce at the end, or reduce after each addition). O(m log m) time."
   },
   "constructor-injection-billing": {
    "title": "Billing Service: Injected Gateway, Retries, Idempotency Key",
@@ -435586,6 +437375,88 @@
    "solution": "def rod_revenue(prices):\n    best = [0]\n    for length in range(1,len(prices)+1):\n        best.append(max(prices[k-1]+best[length-k] for k in range(1,length+1)))\n    return best[-1]\n",
    "explanation": "Every cutting starts with some length k. Pair its revenue with the optimal remainder. Trying all k for all lengths costs O(n²) time and O(n) space."
   },
+  "cycle-in-directed-graph": {
+   "title": "Cycle in Directed Graph",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+   "description": "Detect a cycle in a directed graph.",
+   "statement": "Write `has_cycle(n, edges)`. There are n jobs labelled 1 through n. Each pair `[u, v]` says that job u must finish before job v can start. Return `True` if some job has to wait, directly or through other jobs, for itself. Otherwise return `False`.\n\n- A pair `[u, u]` is a loop of length one.\n- Pairs may repeat and come in any order, and some jobs may appear in no pair.\n- n and the number of pairs are at most 100000. A chain of that length is a valid input, so a search that calls itself once per job can run out of stack.\n\n**Examples**\n\n```python\nhas_cycle(3, [[1,2],[2,3]])           # False\nhas_cycle(3, [[1,2],[2,3],[3,1]])     # True\nhas_cycle(4, [[1,2],[1,3],[2,4],[3,4]])  # False\n```",
+   "starter": "def has_cycle(n, edges):\n    \"\"\"True if some job must finish before itself.\"\"\"\n    ...\n",
+   "tests": [
+    "assert has_cycle(3, [[1,2],[2,3]]) == False",
+    "assert has_cycle(3, [[1,2],[2,3],[3,1]]) == True",
+    "assert has_cycle(4, [[1,2],[1,3],[2,4],[3,4]]) == False",
+    "assert has_cycle(1, []) == False",
+    "assert has_cycle(1, [[1,1]]) == True",
+    "assert has_cycle(5, [[1,2],[3,3]]) == True",
+    "assert has_cycle(5, [[2,1],[3,2],[4,3],[5,4]]) == False",
+    "assert has_cycle(2, [[1,2],[2,1]]) == True",
+    "assert has_cycle(2, [[1,2],[1,2],[1,2]]) == False",
+    "assert has_cycle(6, [[1,2],[3,4],[4,5],[5,3]]) == True",
+    "assert has_cycle(6, [[6,5],[5,4],[4,6]]) == True",
+    "assert has_cycle(7, [[1,2],[1,3],[2,4],[3,4],[4,5],[4,6],[5,7],[6,7]]) == False",
+    "assert has_cycle(7, [[1,2],[1,3],[2,4],[3,4],[4,5],[4,6],[5,7],[6,7],[7,4]]) == True",
+    "assert has_cycle(4, []) == False",
+    "def lcg(seed):\n    state = seed\n    while True:\n        state = (state * 7919 + 13) % 1000003\n        yield state\ndef cycle_slow(n, edges):\n    out = [[] for _ in range(n + 1)]\n    for u, v in edges:\n        out[u].append(v)\n    for s in range(1, n + 1):\n        seen, stack = set(), [s]\n        while stack:\n            u = stack.pop()\n            for v in out[u]:\n                if v == s:\n                    return True\n                if v not in seen:\n                    seen.add(v)\n                    stack.append(v)\n    return False\ndef random_maps():\n    rnd = lcg(7)\n    for _ in range(120):\n        n = 1 + next(rnd) % 7\n        edges = [[1 + next(rnd) % n, 1 + next(rnd) % n] for _ in range(next(rnd) % 10)]\n        yield n, edges",
+    "assert all(has_cycle(n, e) == cycle_slow(n, e) for n, e in random_maps())",
+    "assert sum(cycle_slow(n, e) for n, e in random_maps()) > 40",
+    "assert has_cycle(30000, [[i, i + 1] for i in range(1, 30000)]) == False",
+    "assert has_cycle(30000, [[i, i % 30000 + 1] for i in range(1, 30001)]) == True",
+    "assert has_cycle(30000, [[i + 1, i] for i in range(1, 30000)] + [[1, 30000]]) == True",
+    "assert has_cycle(30000, [[i, i + 1] for i in range(1, 29999)] + [[1, 30000]]) == False"
+   ],
+   "hints": [
+    "Two different paths can reach the same job without any path leading back. What is different about a job you reach again *while you are still exploring it*?",
+    "Give each job three states: not met, on the path you are walking, finished. A road into a job that is on the path closes a loop.",
+    "Walk with your own stack of (job, next road) pairs so a chain of 100000 jobs does not need 100000 nested calls, and do not forget a road from a job to itself."
+   ],
+   "solution": "def has_cycle(n, edges):\n    out = [[] for _ in range(n + 1)]\n    for u, v in edges:\n        out[u].append(v)\n    # 0 = not met, 1 = on the path being walked, 2 = finished\n    state = [0] * (n + 1)\n    for s in range(1, n + 1):\n        if state[s]:\n            continue\n        state[s] = 1\n        frames = [(s, 0)]\n        while frames:\n            u, j = frames[-1]\n            if j == len(out[u]):\n                state[u] = 2\n                frames.pop()\n                continue\n            frames[-1] = (u, j + 1)\n            v = out[u][j]\n            if state[v] == 1:\n                return True\n            if state[v] == 0:\n                state[v] = 1\n                frames.append((v, 0))\n    return False\n",
+   "explanation": "Group the roads by their first job. Walk depth first from every job that has not been met, and give each job one of three states: not met (0), on the path being walked (1), finished (2). When the walk reaches a job in state 1, that job is waiting for the job that is exploring it, so the roads form a loop. A job in state 2 was explored completely and found no way back to the path, so reaching it again by another road is harmless: this is why \"I have seen this job\" is not enough, since the diamond 1 to 2 to 4 and 1 to 3 to 4 reaches job 4 twice and has no loop. A road from a job to itself reaches a job in state 1, so it needs no special case.\n\nThe walk keeps its own stack of (job, index of the next road) pairs, advancing the index before it descends, so a chain of 100000 jobs needs no recursion. Every road is read once: O(n + m) time and O(n + m) space.\n\nAnother route to the same answer: place the jobs that wait for nothing, over and over (Kahn's algorithm); a loop is there exactly when some jobs can never be placed."
+  },
+  "cycle-in-undirected-graph": {
+   "title": "Cycle in Undirected Graph",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+   "description": "Detect a cycle in an undirected graph.",
+   "related": [
+    {
+     "slug": "check-bipartite-graph",
+     "why": "A cycle of odd length is what stops a graph from being two-colourable."
+    },
+    {
+     "slug": "number-of-islands",
+     "why": "The same marking rule, on a grid."
+    }
+   ],
+   "statement": "Write `has_cycle(n, roads)`. There are n stops numbered 1 through n. Each pair [u, v] in `roads` is a two-way road between u and v. Return True if you can leave some stop, follow roads without using the same road twice, and arrive back at the stop you started from. Return False otherwise.\n\n- No road joins a stop to itself, and no pair of stops is listed twice.\n- The map may fall apart into several groups, and the cycle can be in any of them.\n- 1 ≤ n ≤ 100,000 and there are at most 100,000 roads. Do not use deep recursion.\n\n**Examples**\n\n```python\nhas_cycle(3, [[1,2],[2,3],[3,1]])  # True\nhas_cycle(3, [[1,2],[2,3]])        # False\n```",
+   "starter": "def has_cycle(n, roads):\n    ...\n",
+   "tests": [
+    "assert has_cycle(3, [[1,2],[2,3],[3,1]]) == True",
+    "assert has_cycle(3, [[1,2],[2,3]]) == False",
+    "assert has_cycle(2, [[1,2]]) == False",
+    "assert has_cycle(3, [[1,2],[3,1]]) == False",
+    "assert has_cycle(1, []) == False",
+    "assert has_cycle(4, []) == False",
+    "assert has_cycle(4, [[1,2],[2,3],[3,4],[4,1]]) == True",
+    "assert has_cycle(5, [[1,2],[3,4],[4,5],[5,3]]) == True",
+    "assert has_cycle(4, [[2,3],[3,4],[4,2]]) == True",
+    "assert has_cycle(5, [[1,2],[2,3],[3,4],[4,5],[5,3]]) == True",
+    "assert has_cycle(7, [[1,2],[1,3],[1,4],[4,5],[4,6],[6,7]]) == False",
+    "assert has_cycle(7, [[1,2],[1,3],[1,4],[4,5],[4,6],[6,7],[5,6]]) == True",
+    "assert has_cycle(10, [[1,2],[2,3],[3,4],[5,6],[6,7],[8,9],[9,10]]) == False",
+    "assert has_cycle(100000, [[i, i + 1] for i in range(1, 100000)]) == False",
+    "assert has_cycle(100000, [[i, i % 100000 + 1] for i in range(1, 100001)]) == True"
+   ],
+   "hints": [
+    "Search the map and mark each stop when you first meet it. What does it mean if you reach a stop that is already marked?",
+    "Careful: the stop you came from is always marked, and that is just the road you walked along. Remember each stop's parent and ignore it.",
+    "Any other marked neighbour means a second route to it, so the two routes together close a cycle. Start a search in every group, not only at stop 1. A map with a cycle has more roads than a forest on the same stops could have."
+   ],
+   "solution": "def has_cycle(n, roads):\n    adj = [[] for _ in range(n + 1)]\n    for u, v in roads:\n        adj[u].append(v)\n        adj[v].append(u)\n    seen = [False] * (n + 1)\n    parent = [0] * (n + 1)\n    for start in range(1, n + 1):     # every group needs its own search\n        if seen[start]:\n            continue\n        seen[start] = True\n        stack = [start]\n        while stack:\n            u = stack.pop()\n            for v in adj[u]:\n                if v == parent[u]:\n                    continue          # the road we just came along\n                if seen[v]:\n                    return True       # reached by another way: a cycle\n                seen[v] = True\n                parent[v] = u\n                stack.append(v)\n    return False\n",
+   "explanation": "**The idea.** Search the map and record, for each stop, the stop it was first reached from (its parent). The roads that discovered a new stop form a forest, with no cycle. Any other road leads from a stop to a stop that was already reached some other way, and the road together with the two tree routes forms a cycle. So: a marked neighbour that is not your parent means a cycle.\n\n**The parent matters.** Every road you walk along leads back to a marked stop, namely the one you came from. Without the parent test every map with a road would be reported as having a cycle. Because the map has no repeated roads, skipping the parent skips exactly the road you used.\n\n**Several groups.** The cycle may sit in a group that stop 1 never reaches, so a new search starts at every unmarked stop.\n\n**Cost.** Each stop is stacked once and each road is read twice: O(n + m) time and O(n + m) space. A stack instead of recursion keeps a path of 100,000 stops from overflowing the call stack.\n\n**A second way to see it.** A forest on n stops with g groups has exactly n - g roads, and every extra road closes a cycle. So the map has a cycle exactly when the number of roads is larger than n - g, where g counts the groups.\n\n**Usual mistakes.** Starting only at stop 1; forgetting the parent; marking a stop only when it is taken off the stack, which lets two stops both stack the same neighbour."
+  },
   "cyclic-permutations": {
    "title": "Cyclic Permutations",
    "topic": "arrays-and-hashing",
@@ -436674,6 +438545,47 @@
    ],
    "solution": "def daily_temperatures(temps):\n    answer = [0] * len(temps)\n    waiting = []                                   # days still waiting for a warmer day; their temperatures never rise towards the top\n    for today, temp in enumerate(temps):\n        while waiting and temps[waiting[-1]] < temp:\n            colder_day = waiting.pop()\n            answer[colder_day] = today - colder_day\n        waiting.append(today)\n    return answer\n",
    "explanation": "**The idea.** Looking ahead from every day is O(n²) when the temperatures keep falling. Look *back* instead: keep a stack of the days that have not found a warmer day yet. Their temperatures never go up as you move towards the top of the stack, because a warmer day would already have answered the colder ones below it. When today is warmer than the day on top, that day has found its answer, `today - that_day`: pop it and record the distance. Keep popping while today is warmer, then push today.\n\n**Why it is O(n).** Every day is pushed once and popped at most once. Days still on the stack at the end never found a warmer day, so they keep the `0` they started with.\n\n**Strictly warmer.** Compare with `<`, so that equal temperatures stay on the stack.\n\n**Follow-up.** This pattern is called a monotonic stack. It also finds the next greater element, the stock span, and the largest rectangle in a histogram."
+  },
+  "damaged-roads": {
+   "title": "Damaged Roads",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "advanced",
+   "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+   "description": "Repair roads in a grid of cities at minimum total cost so that all cities are connected (MST).",
+   "related": [
+    "commutable-islands",
+    "construction-cost"
+   ],
+   "statement": "Write `repair_cost(across, down)`. Cities stand on a grid of R rows and C columns, and the city in row r and column c (both counted from 0) has a road to each neighbour. `across[r][c]` is the cost of repairing the road between city (r, c) and city (r, c + 1). `down[r][c]` is the cost of the road between (r, c) and (r + 1, c). A cost of 0 means the road is already fine, and -1 means no road can be built there.\n\nReturn the smallest total repair cost after which every city can reach every other, or -1 if that cannot be done. `across` has R rows of C - 1 numbers and `down` has R - 1 rows of C numbers, and an empty row is `[]`. 1 ≤ R, C ≤ 200 and every cost is -1 or between 0 and 10^6.\n\n**Examples**\n\n```python\nrepair_cost([[3, 0]], [])  # 3\nrepair_cost([[1], [2]], [[5, -1]])  # 8\n```",
+   "starter": "def repair_cost(across, down):\n    ...\n",
+   "tests": [
+    "assert repair_cost([[3, 0]], []) == 3",
+    "assert repair_cost([[1], [2]], [[5, -1]]) == 8",
+    "assert repair_cost([[]], []) == 0",
+    "assert repair_cost([[2, 3]], []) == 5",
+    "assert repair_cost([[], [], []], [[2], [7]]) == 9",
+    "assert repair_cost([[0, 0], [0, 0]], [[0, 0, 0]]) == 0",
+    "assert repair_cost([[1, 1], [1, 1]], [[1, 1, 1]]) == 5",
+    "assert repair_cost([[-1], [-1]], [[1, 1]]) == -1",
+    "assert repair_cost([[-1], [4]], [[3, 3]]) == 10",
+    "assert repair_cost([[2, -1], [5, 5]], [[1, 1, 7]]) == 16",
+    "assert repair_cost([[-1, -1], [4, 4]], [[3, 3, 3]]) == 17",
+    "assert repair_cost([[4, 4], [4, 4], [4, 4]], [[1, 9, 9], [9, 9, 1]]) == 26",
+    "assert repair_cost([[5], [5], [5]], [[1, -1], [-1, 1]]) == 17",
+    "assert repair_cost([[7, 7], [7, 7]], [[0, 0, 0]]) == 14",
+    "assert repair_cost([[0, 4], [9, 9]], [[9, 0, 9]]) == 22",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nacross = [[rnd(9) - 1 if rnd(3) else 0 for c in range(59)] for r in range(60)]\ndown = [[rnd(9) - 1 for c in range(60)] for r in range(59)]",
+    "assert repair_cost(across, down) == 3952",
+    "assert repair_cost([[0] * 199 for _ in range(200)], [[0] * 200 for _ in range(199)]) == 0",
+    "assert repair_cost([[1] * 199 for _ in range(200)], [[2] * 200 for _ in range(199)]) == 40198"
+   ],
+   "hints": [
+    "Number the cities 0 to R x C - 1 by position. Each road is then an edge between two numbers.",
+    "Count only the right and the down road of each city, so no road appears twice, and leave out the roads marked -1.",
+    "This is a minimum spanning tree. Roads that cost 0 sort first and join cities for free. If fewer than R x C - 1 roads join, the answer is -1."
+   ],
+   "solution": "def repair_cost(across, down):\n    rows = len(across)\n    cols = len(across[0]) + 1\n    edges = []\n    for r in range(rows):\n        for c in range(cols - 1):\n            if across[r][c] >= 0:\n                edges.append((across[r][c], r * cols + c, r * cols + c + 1))\n    for r in range(rows - 1):\n        for c in range(cols):\n            if down[r][c] >= 0:\n                edges.append((down[r][c], r * cols + c, (r + 1) * cols + c))\n    edges.sort()\n    parent = list(range(rows * cols))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    cost = joined = 0\n    for w, a, b in edges:\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n            cost += w\n            joined += 1\n    return cost if joined == rows * cols - 1 else -1\n",
+   "explanation": "Number each city r x C + c and turn every buildable road into an edge (cost, city, city). Listing only the road to the right and the road below each city gives each road exactly once. The task is then a minimum spanning tree: sort the edges, and accept an edge whose two cities have different leaders in union-find. A road that is already fine costs 0 and sorts first, so those cities are merged before anything is paid for. Count the accepted edges: a connected set of R x C cities needs R x C - 1 of them, and fewer means the answer is -1. O(R x C log(R x C)) time."
   },
   "deadlock-detection": {
    "title": "Detect a Deadlock",
@@ -437982,6 +439894,47 @@
    "solution": "def has_difference(nums, k):\n    seen = set()\n    for x in nums:\n        if x - k in seen or x + k in seen:\n            return True\n        seen.add(x)\n    return False\n",
    "explanation": "**The idea.** A pair with `a - b = k` has a partner for each of its members: given `x`, the other value is `x - k` (if `x` is the bigger) or `x + k` (if `x` is the smaller). So for each `x` ask whether either partner is among the values already passed. A set answers in one look.\n\n**The sign of `k`.** The pair (i, j) has the difference `k` and the pair (j, i) has `-k`, so a pair exists for `k` exactly when one exists for `-k`. Looking at both `x - k` and `x + k` handles both signs without a special case.\n\n**k = 0.** The partners `x - 0` and `x + 0` are `x` itself. Because `x` is added to the set only after the look, a lone number never finds itself, and a repeated value does find its earlier copy, which is exactly \"two different places with the same value\".\n\n**Complexity.** O(n) on average, O(n) memory. Trying all pairs is O(n²); sorting and moving two pointers is O(n log n) with no table.\n\n**Where it is used.** Finding two readings that differ by a fixed amount, two timestamps a fixed gap apart, or duplicate detection (the case k = 0).\n\n**Mistakes to avoid.** Looking on one side only, so a pair with the bigger value first is missed. Adding `x` to the set before looking, which makes `k = 0` true for every list. Forgetting that equal numbers at different places do count for `k = 0`."
   },
+  "dijkstra": {
+   "title": "Dijkstra",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+   "description": "Find the shortest distance from a source to every node in a weighted graph.",
+   "statement": "Write `dijkstra(n, roads, source)`. There are n stops labelled 1 through n. Each road `[u, v, minutes]` is **one-way**: it lets you drive from u to v in `minutes` minutes. Return a list of n numbers: the element at index `i` is the fewest minutes needed to drive from `source` to stop `i + 1`, or `-1` if that stop cannot be reached. The source itself takes 0.\n\n- `minutes` is an integer from 0 to 1000000000 (zero is allowed).\n- Roads may repeat, may join a stop to itself, and come in any order.\n- n is at most 100000 and there are at most 200000 roads.\n\n**Examples**\n\n```python\ndijkstra(3, [[1,2,4],[2,3,1]], 1)\n# [0, 4, 5]\ndijkstra(3, [[1,2,1],[2,3,1],[1,3,3]], 1)\n# [0, 1, 2]: the direct road is slower\ndijkstra(3, [[2,3,1]], 1)\n# [0, -1, -1]\n```",
+   "starter": "def dijkstra(n, roads, source):\n    \"\"\"Fewest minutes from source to each stop 1..n (-1 if none).\"\"\"\n    ...\n",
+   "tests": [
+    "assert dijkstra(3, [[1,2,4],[2,3,1]], 1) == [0, 4, 5]",
+    "assert dijkstra(3, [[1,2,4],[1,3,9],[2,3,1]], 1) == [0, 4, 5]",
+    "assert dijkstra(3, [[2,3,1]], 1) == [0, -1, -1]",
+    "assert dijkstra(3, [[1,2,1],[2,3,1],[1,3,3]], 1) == [0, 1, 2]",
+    "assert dijkstra(1, [], 1) == [0]",
+    "assert dijkstra(6, [[1,2,4],[1,3,1],[3,2,2],[2,4,1],[3,4,5],[4,5,3],[6,5,1]], 1) == [0, 3, 1, 4, 7, -1]",
+    "assert dijkstra(6, [[1,2,4],[1,3,1],[3,2,2],[2,4,1],[3,4,5],[4,5,3],[6,5,1]], 6) == [-1, -1, -1, -1, 1, 0]",
+    "assert dijkstra(4, [[1,2,0],[2,3,0],[3,4,0]], 1) == [0, 0, 0, 0]",
+    "assert dijkstra(3, [[1,1,5],[1,2,3],[2,2,1],[2,3,2]], 1) == [0, 3, 5]",
+    "assert dijkstra(3, [[1,2,5],[1,2,3],[1,2,7]], 1) == [0, 3, -1]",
+    "assert dijkstra(3, [[2,1,1],[3,2,1]], 3) == [2, 1, 0]",
+    "assert dijkstra(3, [[2,1,1],[3,2,1]], 1) == [0, -1, -1]",
+    "assert dijkstra(2, [[1,2,1000000000]], 1) == [0, 1000000000]",
+    "assert dijkstra(4, [[1,2,1000000000],[2,3,1000000000],[3,4,1000000000]], 1) == [0, 1000000000, 2000000000, 3000000000]",
+    "assert dijkstra(5, [[1,2,10],[1,3,1],[3,4,1],[4,2,1],[2,5,1]], 1) == [0, 3, 1, 2, 4]",
+    "def lcg(seed):\n    state = seed\n    while True:\n        state = (state * 7919 + 13) % 1000003\n        yield state\ndef relax_all(n, roads, source):\n    inf = float(\"inf\")\n    dist = [inf] * (n + 1)\n    dist[source] = 0\n    changed = True\n    while changed:\n        changed = False\n        for u, v, w in roads:\n            if dist[u] + w < dist[v]:\n                dist[v] = dist[u] + w\n                changed = True\n    return [-1 if d == inf else d for d in dist[1:]]\ndef random_maps():\n    rnd = lcg(7)\n    for _ in range(120):\n        n = 1 + next(rnd) % 7\n        roads = [[1 + next(rnd) % n, 1 + next(rnd) % n, next(rnd) % 10] for _ in range(next(rnd) % 15)]\n        yield n, roads, 1 + next(rnd) % n",
+    "assert all(dijkstra(n, r, s) == relax_all(n, r, s) for n, r, s in random_maps())",
+    "ladder = [[i, i + 1, 1] for i in range(1, 8000)] + [[i, i + 2, 3] for i in range(1, 7999)]",
+    "assert dijkstra(8000, ladder, 1)[-1] == 7999",
+    "assert dijkstra(8000, ladder, 1)[:5] == [0, 1, 2, 3, 4]",
+    "assert dijkstra(8000, list(reversed(ladder)), 8000)[0] == -1",
+    "wide = [[1, i, i % 7] for i in range(2, 30001)] + [[i, 30000, 3] for i in range(2, 30000)]",
+    "assert dijkstra(30000, wide, 1)[-1] == 3"
+   ],
+   "hints": [
+    "A search that marks a stop the first time it finds it (BFS) is wrong here. Why? Find a map where the first road found is not the cheapest.",
+    "Among the stops whose time is not final yet, the one with the smallest current time cannot be improved: any other route to it passes through a stop that is at least as far away. Take that stop and update the stops its roads lead to.",
+    "Finding the smallest of a changing set is what a heap does. Push (time, stop) whenever a stop gets a better time, and skip a pair that comes out with a time larger than the stop has now."
+   ],
+   "solution": "import heapq\n\n\ndef dijkstra(n, roads, source):\n    out = [[] for _ in range(n + 1)]\n    for u, v, w in roads:\n        out[u].append((v, w))\n    INF = float(\"inf\")\n    dist = [INF] * (n + 1)\n    dist[source] = 0\n    # (distance, stop) pairs: the smallest distance comes out first\n    heap = [(0, source)]\n    while heap:\n        d, u = heapq.heappop(heap)\n        if d > dist[u]:\n            continue\n        for v, w in out[u]:\n            if d + w < dist[v]:\n                dist[v] = d + w\n                heapq.heappush(heap, (dist[v], v))\n    return [-1 if d == INF else d for d in dist[1:]]\n",
+   "explanation": "**Why not BFS.** BFS marks a stop the first time it finds it, which is right when each road costs the same, because the first road found is also the cheapest. With different minutes the first road found can be the slower one, and the stop is never looked at again.\n\n**The idea.** Keep for every stop the best time found so far (infinity at the start, 0 at the source). Among the stops that are not final, take the one with the smallest time. Nothing can make it smaller: any other route to it passes through some other unfinished stop that is already at least as far, and then adds minutes that are not negative. So its time is final, and each of its roads is tried once: if `time[u] + minutes` beats the time of the stop at the other end, update it.\n\n**The heap.** Finding the closest unfinished stop by scanning costs n looks per round, which is too slow for 100000 stops. A heap of (time, stop) pairs hands it back in O(log n). A stop can be pushed several times, once for each improvement; the old pairs stay in the heap and are skipped when they come out with a time larger than the stop's current one. The test is `d > dist[u]`: the pair that set the time has `d == dist[u]` and must be used.\n\n**Negative minutes.** The argument needs minutes that are not negative: zero is fine, but a negative road can make a stop that was already taken better. The statement promises non-negative minutes.\n\n**Complexity.** At most one push for each road plus the first: O((n + m) log n) time, O(n + m) space."
+  },
   "dijkstra-shortest-paths": {
    "title": "Dijkstra's Shortest Paths",
    "topic": "graphs-and-backtracking",
@@ -438281,6 +440234,48 @@
    ],
    "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef distance(root, a, b):\n    lo, hi = sorted((a, b))\n    p = root\n    while p and not lo <= p.val <= hi:\n        p = p.left if p.val > hi else p.right\n    steps = 0\n    for x in (lo, hi):\n        q = p\n        while q and q.val != x:\n            q = q.left if x < q.val else q.right\n            steps += 1\n        if q is None:\n            return -1\n    return steps\n",
    "explanation": "The first split is the lowest common ancestor when both keys exist. Each edge below it belongs to exactly one of the two walks. Confirm both endpoints. Three bounded walks take O(h) time and O(1) extra space."
+  },
+  "distance-of-nearest-cell": {
+   "title": "Distance of nearest cell",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+   "description": "For every cell of a binary matrix, find the distance to the nearest 1 (multi-source BFS).",
+   "related": [
+    {
+     "slug": "rotting-oranges",
+     "why": "The same search with several starting cells, where the answer is the largest distance."
+    },
+    {
+     "slug": "shortest-path-in-a-grid",
+     "why": "A grid search from one cell."
+    }
+   ],
+   "statement": "Write `nearest_one(grid)`. The grid is a rectangle of 0s and 1s. Return a grid of the same size whose cell (r, c) holds the smallest number of up, down, left or right steps you need to go from (r, c) to a cell that contains 1. A cell that contains 1 has distance 0. You may walk through any cell, including cells that contain 0.\n\n- The grid contains at least one 1 and has between 1 and 40,000 cells; its rows and columns are not necessarily equal.\n- Return a new grid. The tests compare it with the expected grid.\n\n**Examples**\n\n```python\nnearest_one([[0,0,0,1],\n             [0,0,0,0],\n             [1,0,0,0]])\n# [[2,2,1,0],\n#  [1,2,2,1],\n#  [0,1,2,2]]\nnearest_one([[1]])  # [[0]]\n```",
+   "starter": "def nearest_one(grid):\n    ...\n",
+   "tests": [
+    "def valid_distances(grid, got):\n    # a grid of distances is right exactly when: 1s are 0, nothing else\n    # is 0, neighbours differ by at most 1, and every other cell has a\n    # neighbour that is one step closer\n    rows, cols = len(grid), len(grid[0])\n    assert len(got) == rows and all(len(row) == cols for row in got), 'wrong shape'\n    for r in range(rows):\n        for c in range(cols):\n            assert (got[r][c] == 0) == (grid[r][c] == 1), 'zero at (%d, %d)' % (r, c)\n            closer = False\n            for a, b in ((r+1, c), (r-1, c), (r, c+1), (r, c-1)):\n                if 0 <= a < rows and 0 <= b < cols:\n                    assert abs(got[a][b] - got[r][c]) <= 1, 'jump at (%d, %d)' % (r, c)\n                    closer = closer or got[a][b] == got[r][c] - 1\n            assert got[r][c] == 0 or closer, 'no way down from (%d, %d)' % (r, c)\n    return True",
+    "assert nearest_one([[0,0,0,1],[0,0,0,0],[1,0,0,0]]) == [[2,2,1,0],[1,2,2,1],[0,1,2,2]]",
+    "assert nearest_one([[1]]) == [[0]]",
+    "assert nearest_one([[0,0,1]]) == [[2,1,0]]",
+    "assert nearest_one([[0],[0],[1],[0]]) == [[2],[1],[0],[1]]",
+    "assert nearest_one([[1,1],[1,1]]) == [[0,0],[0,0]]",
+    "assert nearest_one([[1,0,0],[0,0,0],[0,0,0],[0,0,0]]) == [[0,1,2],[1,2,3],[2,3,4],[3,4,5]]",
+    "assert nearest_one([[0,0,0,0,0],[0,0,1,0,0],[0,0,0,0,0]]) == [[3,2,1,2,3],[2,1,0,1,2],[3,2,1,2,3]]",
+    "assert nearest_one([[0,0,0],[0,0,0],[0,0,0],[0,0,1]]) == [[5,4,3],[4,3,2],[3,2,1],[2,1,0]]",
+    "wide = [[0] * 200 for _ in range(200)]\nwide[0][0] = 1",
+    "assert valid_distances(wide, nearest_one(wide))",
+    "assert nearest_one(wide)[199][199] == 398",
+    "dots = [[1 if (r * 200 + c) % 7 == 3 else 0 for c in range(200)] for r in range(200)]",
+    "assert valid_distances(dots, nearest_one(dots))"
+   ],
+   "hints": [
+    "For one cell you could scan the whole grid for 1s. That repeats the same work for every cell. Can you do all the cells together?",
+    "Breadth-first search visits cells in order of distance from its start. Put every cell that holds a 1 in the queue before the search begins, each with distance 0.",
+    "Mark a cell with its distance when you put it in the queue, and only enqueue neighbours that have no distance yet. Check the bounds before reading a neighbour: a negative index wraps round to the other side in Python."
+   ],
+   "solution": "from collections import deque\n\n\ndef nearest_one(grid):\n    rows, cols = len(grid), len(grid[0])\n    dist = [[-1] * cols for _ in range(rows)]\n    queue = deque()\n    for r in range(rows):             # every 1 starts the search at once\n        for c in range(cols):\n            if grid[r][c] == 1:\n                dist[r][c] = 0\n                queue.append((r, c))\n    while queue:\n        r, c = queue.popleft()\n        for a, b in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n            if 0 <= a < rows and 0 <= b < cols and dist[a][b] == -1:\n                dist[a][b] = dist[r][c] + 1\n                queue.append((a, b))\n    return dist\n",
+   "explanation": "**The idea.** The distance of a cell is the number of steps to the *nearest* 1. A breadth-first search from one cell finds distances in layers: distance 0, then 1, then 2. Start the search from all the 1s at once (a multi-source search): put them all in the queue with distance 0 and run the ordinary loop. Layer k of this search is exactly the set of cells whose nearest 1 is k steps away, because a cell is reached the first time any 1 reaches it, and the first time is the shortest one.\n\n**Why not one search per 1.** Searching from every 1 separately and keeping the smallest value works but costs (number of 1s) times (number of cells). The slow idea of measuring every cell against every 1 is the same product. With 2,000 ones on a 200 by 200 grid that is 80 million measurements; one multi-source search reads each cell once.\n\n**Cost.** Every cell is queued once and looks at 4 neighbours: O(rows * cols) time and space.\n\n**Walking through zeros.** Nothing blocks a path in this problem, so the answer equals |r - a| + |c - b| for the nearest 1 at (a, b). The search is the way to find the nearest 1 for all cells at once; when some cells are walls (Rotten Oranges has empty cells) only the search gives the right distances.\n\n**Usual mistakes.** Starting the search from the first 1 only; marking cells when they leave the queue; allowing diagonal steps; swapping rows and columns on a grid that is not square; letting a negative index wrap round in Python."
   },
   "distinct-numbers-in-window": {
    "title": "Distinct Numbers in Window",
@@ -439007,6 +441002,44 @@
    ],
    "solution": "SELECT e.name AS employee, e.salary, m.name AS manager, m.salary AS manager_salary\nFROM employees AS e\nJOIN employees AS m ON m.id = e.manager_id\nWHERE e.salary > m.salary\nORDER BY e.name;\n",
    "explanation": "**The idea.** A self-join puts an employee and their manager in the same row, so the two salaries can be compared with an ordinary `WHERE`. An inner join is right here: someone with no manager cannot earn more than the manager they do not have.\n\n**The key point.** A condition between two *rows* of a table (this one against that one) needs both rows in the same output row; that is what a join is for. Window functions (`LAG`) do the same for neighbouring rows in an order, and a self-join does it for any relation you can write as a join condition."
+  },
+  "edge-in-mst": {
+   "title": "Edge in MST",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "advanced",
+   "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+   "description": "For each edge, decide whether it can be part of some minimum spanning tree.",
+   "related": [
+    "commutable-islands",
+    "construction-cost"
+   ],
+   "statement": "Write `in_some_mst(n, edges)`. A connected, undirected graph has vertices 1 to n and edges `[u, v, w]` of weight w. A minimum spanning tree (MST) is a set of n - 1 edges that joins every vertex and has the smallest possible total weight. A graph can have several of them.\n\nReturn a list with one entry for each edge, in the order given: 1 if that edge is in at least one MST, otherwise 0. An edge from a vertex to itself is never in a tree. Parallel edges are allowed. 1 ≤ n ≤ 100000, at most 200000 edges, and 1 ≤ w ≤ 10^9.\n\n**Examples**\n\n```python\nedges = [[1, 2, 1], [2, 3, 1], [1, 3, 1]]\nin_some_mst(3, edges)  # [1, 1, 1]\nedges = [[1, 2, 1], [2, 3, 1], [1, 3, 2]]\nin_some_mst(3, edges)  # [1, 1, 0]\n```",
+   "starter": "def in_some_mst(n, edges):\n    ...\n",
+   "tests": [
+    "assert in_some_mst(3, [[1,2,1],[2,3,1],[1,3,1]]) == [1, 1, 1]",
+    "assert in_some_mst(3, [[1,2,1],[2,3,1],[1,3,2]]) == [1, 1, 0]",
+    "assert in_some_mst(1, []) == []",
+    "assert in_some_mst(2, [[1,2,4],[1,2,4]]) == [1, 1]",
+    "assert in_some_mst(2, [[1,2,4],[1,2,5]]) == [1, 0]",
+    "assert in_some_mst(2, [[1,2,3],[1,1,1]]) == [1, 0]",
+    "assert in_some_mst(4, [[1,2,1],[2,3,1],[3,4,1],[4,1,1]]) == [1, 1, 1, 1]",
+    "assert in_some_mst(4, [[1,2,1],[2,3,2],[3,4,3],[4,1,3]]) == [1, 1, 1, 1]",
+    "assert in_some_mst(4, [[1,2,1],[2,3,2],[3,4,3],[4,1,4]]) == [1, 1, 1, 0]",
+    "assert in_some_mst(4, [[1,2,2],[2,3,2],[1,3,2],[3,4,1]]) == [1, 1, 1, 1]",
+    "assert in_some_mst(4, [[1,2,1],[3,4,1],[2,3,5],[1,4,5],[1,3,6]]) == [1, 1, 1, 1, 0]",
+    "assert in_some_mst(5, [[1,2,1],[1,2,2],[2,3,2],[3,4,2],[2,4,2],[4,5,3],[3,5,3],[1,5,9]]) == [1, 0, 1, 1, 1, 1, 1, 0]",
+    "assert in_some_mst(3, [[1,2,5],[1,2,5],[2,3,1]]) == [1, 1, 1]",
+    "seed = [11]\ndef rnd(m):\n    seed[0] = (seed[0] * 7919 + 13) % 1000003\n    return seed[0] % m\nn = 2000\nedges = [[1 + rnd(i - 1) if i > 1 else 1, i, 1 + rnd(30)] for i in range(2, n + 1)]\nedges += [[1 + rnd(n), 1 + rnd(n), 1 + rnd(30)] for _ in range(4000)]\nanswer = in_some_mst(n, edges)",
+    "assert len(answer) == 5999 and sum(answer) == 2093",
+    "assert sum((i + 1) * a for i, a in enumerate(answer)) == 6217202"
+   ],
+   "hints": [
+    "An edge of weight w can be in an MST only if its two ends cannot already be joined by edges lighter than w.",
+    "Handle the edges in groups of equal weight. Decide every edge of a group first, using the components made by lighter groups.",
+    "Only after all edges of the group have been decided, merge their ends. If you merge while deciding, a triangle of three equal edges loses its third edge."
+   ],
+   "solution": "def in_some_mst(n, edges):\n    order = sorted(range(len(edges)), key=lambda i: edges[i][2])\n    parent = list(range(n + 1))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    answer = [0] * len(edges)\n    i = 0\n    while i < len(order):\n        j = i\n        while j < len(order) and edges[order[j]][2] == edges[order[i]][2]:\n            j += 1\n        group = order[i:j]\n        for k in group:\n            answer[k] = 1 if find(edges[k][0]) != find(edges[k][1]) else 0\n        for k in group:\n            ra, rb = find(edges[k][0]), find(edges[k][1])\n            if ra != rb:\n                parent[ra] = rb\n        i = j\n    return answer\n",
+   "explanation": "Process the edges in increasing weight, one group of equal weights at a time. When a group starts, the union-find holds exactly the components that edges lighter than this weight can make. An edge of the group whose ends lie in different components is in some MST: the lighter edges cannot join its ends, so some tree must use an edge of this weight to cross, and this edge can be that one. An edge whose ends are already joined is in none, because a lighter path connects them and swapping would make a cheaper tree. Decide the whole group before merging any of it, since the edges of one group are alternatives of each other. Then merge the group. O(m log m) for the sort and near-linear for the rest."
   },
   "edit-distance": {
    "title": "Edit Distance",
@@ -441493,6 +443526,46 @@
    "solution": "def fast_power(x, n):\n    if n < 0:\n        x, n = 1 / x, -n               # x ** -n is (1 / x) ** n\n    result = 1\n    while n:\n        if n & 1:                      # this bit of the exponent is 1: multiply in the matching power of x\n            result *= x\n        x *= x                         # x, x**2, x**4, x**8, ...\n        n >>= 1\n    return result\n",
    "explanation": "**The idea.** Squaring doubles an exponent in a single multiplication: from `x` you get `x²`, then `x⁴`, then `x⁸`. Any exponent is a sum of powers of two (its binary digits), so `x¹³ = x⁸ · x⁴ · x¹` (13 is `1101` in binary). Walk the bits of `n` from the lowest: keep squaring `x`, and whenever the current bit is 1, multiply the current square into the result. That is about `log₂ n` squarings and at most as many extra multiplications, so `n = 2**31` needs around 60 multiplications instead of two billion.\n\n**Negative exponents.** `x ** -n` is `1 / x ** n`, so switch to `1 / x` and `-n` first (or divide at the end). `n == 0` skips the loop and gives 1 for every `x`, as it should.\n\n**Why the tests use a tolerance.** Every floating-point multiplication rounds, and squaring doubles whatever relative error `x` already has, so after 31 squarings the last digits of the result no longer match what `x ** n` gives. The error is tiny, but exact `==` would be wrong. Integers do not have this problem: `fast_power(3, 40)` is exact.\n\n**Recursive form.** `half = fast_power(x, n // 2)`, then `half * half`, times `x` if `n` is odd. Its depth is only `log₂ n`, but negative `n` needs care: `-5 // 2` is `-3` in Python, so handle the sign before recursing.\n\n**Follow-up.** Modular exponentiation: the same loop with `% m` after every multiplication computes `x**n % m` without huge numbers; it is the heart of RSA and of many hash functions. (Python's own `pow(x, n, m)` does it.)"
   },
+  "fewest-walls-to-break": {
+   "title": "Fewest Walls to Break",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+   "description": "Walk from the top-left to the bottom-right of a grid where entering a wall costs 1: find the cheapest route (0-1 BFS).",
+   "related": [
+    "shortest-path-in-a-grid",
+    "knight-on-chess-board"
+   ],
+   "statement": "Write `fewest_walls(grid)`. The grid is a list of rows and each cell is 0 (open) or 1 (a wall). You stand on the top-left cell and want to reach the bottom-right one. A step goes up, down, left or right onto a neighbouring cell. You may step onto a wall by breaking it, and that costs 1 each time you enter a wall cell. Open cells are free.\n\nThe route's cost is the number of wall cells on it, and the start and end count if they are walls. Return the smallest cost. Every cell can be entered, so an answer always exists. 1 ≤ rows, cols ≤ 300.\n\n**Examples**\n\n```python\nfewest_walls([[0, 1], [1, 0]])  # 1\nfewest_walls([[0, 1, 0], [0, 0, 0]])  # 0\n```",
+   "starter": "def fewest_walls(grid):\n    ...\n",
+   "tests": [
+    "assert fewest_walls([[0, 1], [1, 0]]) == 1",
+    "assert fewest_walls([[0, 1, 0], [0, 0, 0]]) == 0",
+    "assert fewest_walls([[0]]) == 0",
+    "assert fewest_walls([[1]]) == 1",
+    "assert fewest_walls([[1, 0], [0, 1]]) == 2",
+    "assert fewest_walls([[1, 1, 1], [1, 1, 1], [1, 1, 1]]) == 5",
+    "assert fewest_walls([[0, 1, 1, 0, 1, 0, 1]]) == 4",
+    "assert fewest_walls([[0, 1, 0, 0], [0, 1, 0, 1], [0, 0, 0, 0]]) == 0",
+    "assert fewest_walls([[0, 1, 1], [1, 1, 1], [1, 1, 0]]) == 3",
+    "assert fewest_walls([[0, 0, 0, 0], [1, 1, 1, 0], [0, 0, 0, 0], [0, 1, 1, 1], [0, 0, 0, 0]]) == 0",
+    "tall = [[0] for _ in range(300)]\ntall[150][0] = 1",
+    "assert fewest_walls(tall) == 1",
+    "maze = [[1 if (i * 7 + j * 13 + i * j) % 5 in (0, 1) else 0 for j in range(200)] for i in range(200)]",
+    "assert fewest_walls(maze) == 2",
+    "stripes = [[1 if (i * 3 + j * 5) % 4 else 0 for j in range(150)] for i in range(150)]",
+    "assert fewest_walls(stripes) == 149",
+    "snake = [[0] * 60 for _ in range(60)]\nfor i in range(1, 60, 2):\n    for j in range(60):\n        snake[i][j] = 1\n    snake[i][59 if (i // 2) % 2 == 0 else 0] = 0",
+    "assert fewest_walls(snake) == 1"
+   ],
+   "hints": [
+    "A plain search by layers counts steps, not walls. A detour with no walls can beat the short way through two of them.",
+    "Every move costs 0 (onto an open cell) or 1 (onto a wall). The distances in the queue never differ by more than 1.",
+    "Put a cell reached at no extra cost at the front of a double-ended queue and a cell reached at cost 1 at the back. Accept a new distance only when it is smaller."
+   ],
+   "solution": "from collections import deque\n\n\ndef fewest_walls(grid):\n    rows, cols = len(grid), len(grid[0])\n    dist = [[rows * cols + 1] * cols for _ in range(rows)]\n    dist[0][0] = grid[0][0]\n    todo = deque([(0, 0)])\n    while todo:\n        r, c = todo.popleft()\n        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n            if 0 <= nr < rows and 0 <= nc < cols:\n                w = grid[nr][nc]\n                if dist[r][c] + w < dist[nr][nc]:\n                    dist[nr][nc] = dist[r][c] + w\n                    if w:\n                        todo.append((nr, nc))\n                    else:\n                        todo.appendleft((nr, nc))\n    return dist[rows - 1][cols - 1]\n",
+   "explanation": "This is a shortest-path problem where each move costs 0 or 1. Dijkstra with a heap works in O(cells log cells). Because the costs are only 0 and 1, the cheapest unfinished distance is always d or d+1, so a double-ended queue does the heap's job: a free move goes to the front, a costly move to the back, and the front is always the smallest distance known. A cell may be queued twice with different distances; the strict `<` test lets only an improvement through, so every cell is improved at most a few times and the whole run is O(rows x cols). A plain BFS on steps would answer a different question."
+  },
   "fibonacci-number": {
    "title": "Fibonacci Number",
    "topic": "dynamic-programming",
@@ -443348,6 +445421,37 @@
    ],
    "solution": "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef bounds(root, queries):\n    result = []\n    for x in queries:\n        node = root\n        lo = hi = None\n        while node:\n            if node.val == x:\n                lo = hi = x\n                break\n            if node.val < x:\n                lo = node.val\n                node = node.right\n            else:\n                hi = node.val\n                node = node.left\n        result.append((lo, hi))\n    return result\n",
    "explanation": "At a key below x, its left subtree cannot improve that key as a floor. Save the key and turn right. The symmetric rule tightens the ceil. Equality settles both. With q queries and h levels this takes O(q(h+1)) time and O(1) working space beyond the output. On a long chain with many queries, consider an inorder array and binary search."
+  },
+  "floyd-warshall-algorithm": {
+   "title": "Floyd Warshall Algorithm",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+   "description": "Build the table of shortest distances between every pair of cities in a weighted directed graph.",
+   "statement": "Write `all_pairs(n, roads)`. There are n cities labelled 1 through n. Each road [u, v, w] is a one-way road from u to v that costs w, and 1 ≤ w ≤ 10000. Return an n by n list of lists: row i - 1 and column j - 1 hold the cost of the cheapest route from city i to city j. The entry is 0 on the diagonal and -1 when there is no route. Several roads may join the same pair (use the cheapest), and a road may start and end in the same city (it never helps). n is at most 100.\n\n**Examples**\n\n```python\nall_pairs(3, [[1,2,4],[2,3,1]])\n# [[0,4,5],[-1,0,1],[-1,-1,0]]\nall_pairs(2, [[1,2,5],[1,2,3]])\n# [[0,3],[-1,0]]\n```",
+   "starter": "def all_pairs(n, roads):\n    ...\n",
+   "tests": [
+    "assert all_pairs(3, [[1,2,4],[2,3,1]]) == [[0,4,5],[-1,0,1],[-1,-1,0]]",
+    "assert all_pairs(2, [[1,2,5],[1,2,3]]) == [[0,3],[-1,0]]",
+    "assert all_pairs(1, []) == [[0]]",
+    "assert all_pairs(3, []) == [[0,-1,-1],[-1,0,-1],[-1,-1,0]]",
+    "assert all_pairs(2, [[1,1,2],[2,2,1]]) == [[0,-1],[-1,0]]",
+    "assert all_pairs(3, [[1,2,1],[2,3,1],[3,1,1]]) == [[0,1,2],[2,0,1],[1,2,0]]",
+    "assert all_pairs(4, [[1,2,10],[1,3,3],[3,2,3],[2,4,1],[3,4,8]]) == [[0,6,3,7],[-1,0,-1,1],[-1,3,0,4],[-1,-1,-1,0]]",
+    "assert all_pairs(4, [[4,3,1],[3,2,1],[2,1,1]]) == [[0,-1,-1,-1],[1,0,-1,-1],[2,1,0,-1],[3,2,1,0]]",
+    "assert all_pairs(3, [[1,3,1],[3,2,1]]) == [[0,2,1],[-1,0,-1],[-1,1,0]]",
+    "assert all_pairs(3, [[2,1,1],[1,3,1]]) == [[0,-1,1],[1,0,2],[-1,-1,0]]",
+    "assert all_pairs(4, [[4,2,3],[3,1,6],[3,1,6],[1,3,6],[3,4,6]]) == [[0,15,6,12],[-1,0,-1,-1],[6,9,0,6],[-1,3,-1,0]]",
+    "n = 100\nchain = [[i, i + 1, 1] for i in range(1, n)]",
+    "assert all_pairs(n, chain) == [[j - i if j >= i else -1 for j in range(n)] for i in range(n)]"
+   ],
+   "hints": [
+    "Start from a table: 0 on the diagonal, the cheapest road for each joined pair, and \"infinity\" everywhere else.",
+    "Allow one more city as a stopover each round: the best route from i to j either avoids city k or goes i to k and then k to j.",
+    "The stopover city k is the outermost loop. Put it innermost and some routes are never found."
+   ],
+   "solution": "def all_pairs(n, roads):\n    INF = float('inf')\n    d = [[INF] * n for _ in range(n)]\n    for i in range(n):\n        d[i][i] = 0\n    for u, v, w in roads:\n        if w < d[u-1][v-1]:\n            d[u-1][v-1] = w\n    for k in range(n):\n        for i in range(n):\n            for j in range(n):\n                if d[i][k] + d[k][j] < d[i][j]:\n                    d[i][j] = d[i][k] + d[k][j]\n    return [[-1 if x == INF else x for x in row] for row in d]\n",
+   "explanation": "Let d[i][j] be the cheapest route that uses only the first k cities as stopovers. Adding city k+1 as a stopover can only help in one way: go to it, then leave it, so the new value is the smaller of the old d[i][j] and d[i][k+1] + d[k+1][j]. Repeat for k = 1 to n, with k as the outermost loop: all i and j for one k before the next k. After the last round every stopover is allowed, so the table holds the true distances. Time O(n^3), space O(n^2). Unreachable pairs keep infinity and are printed as -1. Keeping the cheapest of several roads between a pair, and ignoring self-loops (the diagonal stays 0), are the two details that decide the small tests."
   },
   "flyweight-refcount-interner": {
    "title": "Flyweight: An Interner That Counts Its Users",
@@ -447359,6 +449463,46 @@
    "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass KeyedLimiter:\n    def __init__(self, capacity, rate):\n        if not _whole(capacity) or capacity < 1 or not _whole(rate) or rate < 1:\n            raise ValueError(\"capacity and rate must be whole numbers >= 1\")\n        self._full = capacity * 1000\n        self._rate = rate\n        self._buckets = {}     # key -> [milli_tokens, last_ms]\n\n    def _refilled(self, milli, last, now):\n        return min(self._full, milli + (now - last) * self._rate)\n\n    def allow(self, key, now):\n        if type(key) is not str or key == \"\" or not _whole(now) or now < 0:\n            raise ValueError(\"bad key or time\")\n        bucket = self._buckets.get(key)\n        if bucket is None:\n            bucket = [self._full, now]\n        elif now < bucket[1]:\n            raise ValueError(\"time went backwards\")\n        milli = self._refilled(bucket[0], bucket[1], now)\n        if milli >= 1000:\n            self._buckets[key] = [milli - 1000, now]\n            return True, 0\n        self._buckets[key] = [milli, now]\n        return False, -(-(1000 - milli) // self._rate)\n\n    def cleanup(self, now):\n        if not _whole(now) or now < 0:\n            raise ValueError(\"now must be a whole number >= 0\")\n        idle = [k for k, (milli, last) in self._buckets.items()\n                if self._refilled(milli, last, max(now, last)) >= self._full]\n        for k in idle:\n            del self._buckets[k]\n        return len(idle)\n\n    @property\n    def size(self):\n        return len(self._buckets)\n",
    "explanation": "Counting in **milli-tokens** keeps everything an integer: refill is `elapsed_ms * rate` and one request costs exactly `1000`, so there are no floats and no off-by-one from rounding. The retry hint is the ceiling of `missing / rate`, written `-(-missing // rate)`: it is the first whole millisecond at which the bucket reaches one token, so a client that waits exactly that long is **guaranteed** to be allowed (the tests check `retry - 1` fails and `retry` succeeds). A denied call takes nothing; because refill is linear in elapsed time, storing the refilled value or waiting and refilling later gives the same answers.\n\n`cleanup` solves the memory problem from the lecture: a bucket that would be full again is indistinguishable from a key never seen, so deleting it changes no future answer, and the state is bounded by the number of *recently active* keys. A dropped-and-returned key starts full, which is exactly what it would have been. Time is checked per key because separate clients' clocks need not be globally ordered."
   },
+  "knight-on-chess-board": {
+   "title": "Knight On Chess Board",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/10-graphs-4/README.md",
+   "description": "Find the minimum knight moves between two squares on an A x B board.",
+   "related": [
+    "shortest-path-in-a-grid",
+    "number-of-islands"
+   ],
+   "statement": "Write `knight_moves(rows, cols, start, target)`. A chess knight stands on a board with `rows` rows and `cols` columns. A square is written `[row, col]` and both numbers count from 1. One move goes two squares along a row or a column and one square across, and the knight must stay on the board.\n\nReturn the fewest moves from `start` to `target`. Return 0 if they are the same square and -1 if no sequence of moves arrives. Both squares are on the board and 1 ≤ rows, cols ≤ 300.\n\n**Examples**\n\n```python\nknight_moves(8, 8, [1, 1], [1, 2])  # 3\nknight_moves(3, 3, [1, 1], [2, 2])  # -1\n```",
+   "starter": "def knight_moves(rows, cols, start, target):\n    ...\n",
+   "tests": [
+    "assert knight_moves(8, 8, [1, 1], [1, 2]) == 3",
+    "assert knight_moves(3, 3, [1, 1], [2, 2]) == -1",
+    "assert knight_moves(1, 1, [1, 1], [1, 1]) == 0",
+    "assert knight_moves(8, 8, [4, 5], [4, 5]) == 0",
+    "assert knight_moves(8, 8, [1, 1], [8, 8]) == 6",
+    "assert knight_moves(3, 3, [1, 1], [3, 3]) == 4",
+    "assert knight_moves(3, 3, [2, 2], [1, 1]) == -1",
+    "assert knight_moves(2, 2, [1, 1], [2, 2]) == -1",
+    "assert knight_moves(1, 5, [1, 1], [1, 2]) == -1",
+    "assert knight_moves(2, 3, [1, 1], [2, 3]) == 1",
+    "assert knight_moves(2, 3, [1, 1], [1, 3]) == -1",
+    "assert knight_moves(5, 7, [2, 3], [5, 6]) == 2",
+    "assert knight_moves(10, 10, [5, 5], [1, 10]) == 3",
+    "assert all(knight_moves(5, 5, [3, 3], [3 + a, 3 + b]) == 1 for a, b in [(1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1)])",
+    "assert knight_moves(3, 300, [1, 1], [3, 300]) == 151",
+    "assert knight_moves(2, 300, [1, 1], [2, 300]) == -1",
+    "assert knight_moves(200, 200, [1, 1], [200, 200]) == 134",
+    "assert knight_moves(300, 300, [1, 1], [300, 300]) == 200"
+   ],
+   "hints": [
+    "The squares of the board are the vertices and a knight move is an edge. What does a search by layers give you on a graph whose edges all cost one move?",
+    "Keep a table of distances, one cell for each square, and mark a square the moment you put it in the queue.",
+    "Stop and answer -1 when the queue runs dry. Small boards such as 3 by 3 have squares no sequence of jumps can reach."
+   ],
+   "solution": "from collections import deque\n\n\ndef knight_moves(rows, cols, start, target):\n    sr, sc = start\n    tr, tc = target\n    dist = [[-1] * (cols + 1) for _ in range(rows + 1)]\n    dist[sr][sc] = 0\n    queue = deque([(sr, sc)])\n    jumps = ((1, 2), (2, 1), (-1, 2), (-2, 1),\n             (1, -2), (2, -1), (-1, -2), (-2, -1))\n    while queue:\n        r, c = queue.popleft()\n        if (r, c) == (tr, tc):\n            return dist[r][c]\n        for dr, dc in jumps:\n            nr, nc = r + dr, c + dc\n            if 1 <= nr <= rows and 1 <= nc <= cols and dist[nr][nc] == -1:\n                dist[nr][nc] = dist[r][c] + 1\n                queue.append((nr, nc))\n    return -1\n",
+   "explanation": "The squares are the vertices and each of the up to eight jumps is an edge, so every edge costs one move. A first-in, first-out queue serves squares in layers of equal distance. Mark a square when it enters the queue, which keeps it from being queued twice, and its first mark is its shortest distance: a shorter route would pass through an earlier layer, whose square would already have queued it. Each square enters once and tries eight jumps, so the time is O(rows x cols) and so is the table. Trying every sequence of k jumps instead costs up to 8^k, and the cost only drops once visited squares are remembered."
+  },
   "knn-classifier": {
    "title": "K-Nearest Neighbours",
    "topic": "ml-from-scratch",
@@ -447994,6 +450138,39 @@
    ],
    "solution": "from math import gcd\n\ndef largest_coprime_divisor(a, b):\n    g = gcd(a, b)\n    while g != 1:\n        a //= g\n        g = gcd(a, b)\n    return a\n",
    "explanation": "**The idea.** `x` is a divisor of `a` with **no prime in common with `b`**, and the largest one keeps every prime of `a` that `b` does not have, with its full power, and drops every prime that `b` has. So take out of `a` every prime that `b` has.\n\n**Divide until the gcd is 1.** `g = gcd(a, b)` holds some of the shared primes, so divide `a` by `g`. But a prime that is in `a` more times than in `b` is not gone yet, so take the gcd again, and repeat until `gcd(a, b) = 1`: what is left of `a` is the answer. Each round divides `a` by at least 2, so there are at most about 60 rounds for `a` up to `10**18`, each costing one gcd.\n\n**Checking it.** The tests compare with trying every `x` from `a` down to 1 for every `a` and `b` from 1 to 150, check `a % x == 0` and `gcd(x, b) == 1` for 2,000 random pairs near `10**18`, and use `2**59` with 2 (59 rounds), a prime that does not divide `a`, and numbers with known prime factors.\n\n**Complexity.** O(log² a) time, O(1) memory. Mistakes to avoid: dividing by the gcd once, dividing `b` instead of `a`, and searching from `a` down."
+  },
+  "largest-distance-between-nodes-of-a-tree": {
+   "title": "Largest Distance between nodes of a Tree",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+   "description": "Find the diameter (the longest path) of a tree given by parent links.",
+   "statement": "Write `tree_diameter(parent)`. A tree has nodes 0 through n - 1. The list parent has n entries: parent[i] is the parent of node i, and exactly one entry is -1, the root. A parent may have a larger label than its child. Return the largest number of edges on any path between two nodes of the tree. A single node gives 0. n is at most 100000, so a recursive solution may run out of stack.\n\n**Examples**\n\n```python\ntree_diameter([-1,0,0,0])  # 2\ntree_diameter([-1,0,1,1,2,3,4,5])  # 6\n```",
+   "starter": "def tree_diameter(parent):\n    ...\n",
+   "tests": [
+    "assert tree_diameter([-1,0,0,0]) == 2",
+    "assert tree_diameter([-1,0,1,1,2,3,4,5]) == 6",
+    "assert tree_diameter([-1]) == 0",
+    "assert tree_diameter([-1,0]) == 1",
+    "assert tree_diameter([2,2,-1,2,3]) == 3",
+    "assert tree_diameter([-1,0,1,1,2,3]) == 4",
+    "assert tree_diameter([-1,0,1,0,3]) == 4",
+    "assert tree_diameter([-1,0,0,2,3]) == 4",
+    "assert tree_diameter([-1,0,0,1,1,2,2]) == 4",
+    "assert tree_diameter([3,3,3,-1,3]) == 2",
+    "assert tree_diameter([1,2,3,4,5,-1]) == 5",
+    "assert tree_diameter([-1] + [(i - 1) // 2 for i in range(1, 63)]) == 10",
+    "n = 100000",
+    "assert tree_diameter([-1] + list(range(n - 1))) == n - 1",
+    "assert tree_diameter(list(range(1, n)) + [-1]) == n - 1"
+   ],
+   "hints": [
+    "The longest path bends at one node: it goes down one branch and down another.",
+    "For each node you need the two deepest branches below it. The path that bends there has their sum as its length.",
+    "Visit nodes children-first with a list built top-down and walked in reverse; no recursion."
+   ],
+   "solution": "def tree_diameter(parent):\n    n = len(parent)\n    kids = [[] for _ in range(n)]\n    root = 0\n    for v, p in enumerate(parent):\n        if p < 0:\n            root = v\n        else:\n            kids[p].append(v)\n    order = [root]\n    i = 0\n    while i < len(order):\n        order.extend(kids[order[i]])\n        i += 1\n    down = [0] * n\n    best = 0\n    for u in reversed(order):\n        top1 = top2 = 0\n        for v in kids[u]:\n            h = down[v] + 1\n            if h > top1:\n                top1, top2 = h, top1\n            elif h > top2:\n                top2 = h\n        down[u] = top1\n        best = max(best, top1 + top2)\n    return best\n",
+   "explanation": "Any path in a tree has a highest node, where it turns from going up to going down. So the answer is the largest, over all nodes u, of the sum of the two longest downward branches below u (one branch if u has a single child, zero for a leaf). Compute down[u], the height below u, children before parents. Build child lists from the parent links, list the nodes top-down starting at the root, and process that list in reverse so a node is handled after all its children. This runs in O(n) time and space without recursion, and it does not assume that the path passes through the root or that parents have smaller labels. A second method runs a breadth-first search from any node, takes the farthest node a, and searches again from a; both give the same answer."
   },
   "largest-number": {
    "title": "Largest Number",
@@ -456291,6 +458468,41 @@
    "solution": "def majority_element(nums):\n    candidate, votes = None, 0\n    for x in nums:\n        if votes == 0:\n            candidate = x                       # nobody is ahead right now, so the current value takes over\n        votes += 1 if x == candidate else -1    # a different value cancels one vote for the candidate\n    return candidate\n",
    "explanation": "**The idea (Boyer-Moore voting).** Keep one `candidate` and a `votes` counter. A value equal to the candidate adds a vote; a different value cancels one; when the counter is 0 the current value becomes the new candidate. Every cancellation pairs two *different* values, and the majority value appears more often than all the other values together, so it can never be cancelled completely: it is the candidate that is left at the end.\n\n**Complexity.** One pass: O(n) time and O(1) extra space.\n\n**Other ways that pass.** A dictionary of counts (`collections.Counter`) is O(n) time and O(n) space. Sorting and taking the middle item works too, because the majority value always covers the middle position: O(n log n). Counting each value with `nums.count(x)` is O(n²).\n\n**Note.** The voting trick relies on the guarantee that a majority exists. On a list without one it still returns some value, so check with a second counting pass if the guarantee is not yours to rely on.\n\n**Follow-up.** Find all values that appear more than a third of the time: the same idea with two candidates and two counters."
   },
+  "make-circle": {
+   "title": "Make Circle",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+   "description": "Check whether all words can be chained into a circle where each word ends with the letter the next one starts with.",
+   "statement": "Write `can_circle(words)`. words is a list of non-empty lowercase words. Return True if all of them can be placed in one circle, each used exactly once, so that the last letter of every word equals the first letter of the next word, and the last letter of the final word equals the first letter of the first word. Otherwise return False. Only the first and last letter of each word matter. A single word forms a circle with itself when it ends with the letter it starts with. There are at most 100000 words.\n\n**Examples**\n\n```python\ncan_circle([\"ab\", \"bc\", \"ca\"])  # True\ncan_circle([\"ab\", \"ba\", \"cd\", \"dc\"])  # False\n```",
+   "starter": "def can_circle(words):\n    ...\n",
+   "tests": [
+    "assert can_circle([\"ab\", \"bc\", \"ca\"]) == True",
+    "assert can_circle([\"ab\", \"ba\", \"cd\", \"dc\"]) == False",
+    "assert can_circle([\"aba\"]) == True",
+    "assert can_circle([\"ab\"]) == False",
+    "assert can_circle([\"ae\", \"bc\", \"da\", \"ab\", \"ea\", \"cd\"]) == True",
+    "assert can_circle([\"ae\", \"bc\", \"da\", \"ab\", \"eb\", \"cd\"]) == False",
+    "assert can_circle([\"tab\", \"bat\"]) == True",
+    "assert can_circle([\"ab\", \"bc\", \"ca\", \"ab\", \"bc\", \"ca\"]) == True",
+    "assert can_circle([\"ab\", \"bc\"]) == False",
+    "assert can_circle([\"aa\", \"aa\", \"aa\"]) == True",
+    "assert can_circle([\"ab\", \"bc\", \"cd\"]) == False",
+    "assert can_circle([\"zebra\", \"apple\", \"aza\"]) == False",
+    "assert can_circle([\"ab\", \"bb\", \"bb\", \"ba\"]) == True",
+    "assert can_circle([\"ab\", \"bc\", \"ca\", \"dd\"]) == False",
+    "around = [chr(97 + i % 26) + chr(97 + (i + 1) % 26) for i in range(99996)]",
+    "assert can_circle(around) == True",
+    "assert can_circle([\"ab\", \"ba\"] * 25000 + [\"cd\", \"dc\"] * 25000) == False"
+   ],
+   "hints": [
+    "Draw each word as an arrow from its first letter to its last letter. A circle through all words uses every arrow once.",
+    "Every time the circle arrives at a letter it must leave it again: for each letter, the words that start with it must be as many as the words that end with it.",
+    "Equal counts are not enough: two separate loops are balanced but cannot be one circle. All letters that appear must be in one connected group."
+   ],
+   "solution": "def can_circle(words):\n    parent = list(range(26))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    balance = [0] * 26\n    used = set()\n    for w in words:\n        a, b = ord(w[0]) - 97, ord(w[-1]) - 97\n        balance[a] += 1\n        balance[b] -= 1\n        used.add(a)\n        used.add(b)\n        parent[find(a)] = find(b)\n    if any(balance):\n        return False\n    return len({find(c) for c in used}) == 1\n",
+   "explanation": "Treat letters as nodes and each word as a directed edge from its first letter to its last. A circle that uses every word once is a closed walk over every edge, an Eulerian circuit. It exists exactly when two things hold. First, every letter has as many outgoing edges as incoming ones, since each visit to a letter uses one of each. Second, every letter that appears belongs to one connected group, ignoring directions, which stops two separate loops from passing as one. Count the balance per letter and union the two letters of each word with a small union-find over 26 letters. Time O(n), space O(1). Testing every order of the words would be n factorial."
+  },
   "make-counter": {
    "title": "Make a Counter",
    "topic": "python-fundamentals",
@@ -457154,6 +459366,34 @@
    ],
    "solution": "def max_abs_difference(a):\n    high_plus = low_plus = a[0]       # the largest and smallest of a[i] + i\n    high_minus = low_minus = a[0]     # the largest and smallest of a[i] - i\n    for i in range(1, len(a)):\n        plus = a[i] + i\n        minus = a[i] - i\n        high_plus = max(high_plus, plus)\n        low_plus = min(low_plus, plus)\n        high_minus = max(high_minus, minus)\n        low_minus = min(low_minus, minus)\n    return max(high_plus - low_plus, high_minus - low_minus)\n",
    "explanation": "**The idea.** `abs(x)` is the larger of `x` and `-x`, so each of the two absolute values is a choice of sign, and the whole sum is the largest of four signed sums. Two of them pair up with the other two by swapping `i` and `j`, which leaves two:\n\n- `(a[i] + i) - (a[j] + j)`\n- `(a[i] - i) - (a[j] - j)`\n\nEach is \"something at `i`, minus the same thing at `j`\", and the largest value of that over all pairs is the **largest value of the something minus its smallest**. So the answer is the larger of the two spreads: the spread of `a[i] + i` and the spread of `a[i] - i`. One pass keeps four numbers.\n\n**The same index.** `i` and `j` may be equal, so a spread is never negative and a list of one value gives 0.\n\n**Checking it.** The tests compare with the slow version for 150 random lists and for 400 wide values, and give lists of 100,000 values whose answers can be worked out by hand: the two ends, a rising list, all values equal, and one tall value in the middle.\n\n**Complexity.** O(n) time, O(1) memory, against n² pairs. Mistakes to avoid: using only one of the two spreads, building the four cases and comparing them pair by pair (the n² loop again), and starting the maximum at 0 when the list is negative (use the first item)."
+  },
+  "maximum-depth": {
+   "title": "Maximum Depth",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+   "description": "Answer queries for the largest value at a given depth of a tree that does not exceed a limit.",
+   "statement": "Write `best_at_depth(parent, values, queries)`. A tree has nodes 0 through n - 1. parent[i] is the parent of node i, and exactly one entry is -1, the root (depth 0; a child is one deeper than its parent). values[i] is a positive number stored at node i. Each query [d, limit] asks for the largest value among the nodes at depth d that is at most limit. Return the answers in order, with -1 when no node at depth d has such a value (including when the tree is not that deep). n and the number of queries are at most 100000.\n\n**Examples**\n\n```python\nbest_at_depth([-1,0,0,1], [5,9,4,7],\n              [[1,5],[2,7],[1,3]])  # [4, 7, -1]\n```",
+   "starter": "def best_at_depth(parent, values, queries):\n    ...\n",
+   "tests": [
+    "assert best_at_depth([-1,0,0,1], [5,9,4,7], [[1,5],[2,7],[1,3]]) == [4,7,-1]",
+    "assert best_at_depth([-1,0,0,1,1,2,2,3], [5,9,4,7,2,8,6,3], [[2,7],[2,5],[1,3],[3,3],[5,100]]) == [7,2,-1,3,-1]",
+    "assert best_at_depth([-1], [5], [[0,5],[0,4],[1,9]]) == [5,-1,-1]",
+    "assert best_at_depth([-1,0,0,0], [1,3,3,2], [[1,3],[1,2],[1,1],[1,0]]) == [3,2,-1,-1]",
+    "assert best_at_depth([-1,0,1,2,3,4], [4,9,1,7,3,8], [[2,1],[2,0],[5,8],[3,100]]) == [1,-1,8,7]",
+    "assert best_at_depth([3,3,-1,2], [10,20,5,6], [[2,15],[2,25],[2,9],[1,6],[1,5]]) == [10,20,-1,6,-1]",
+    "assert best_at_depth([-1,0,0], [5,6,6], [[1,6],[1,100],[0,5],[0,4]]) == [6,6,5,-1]",
+    "assert best_at_depth([-1,0,0,0,0], [9,8,2,5,2], [[1,2],[1,4],[1,8],[1,1]]) == [2,2,8,-1]",
+    "n = 100000\nvals = list(range(n))\npar = [-1] + [(i - 1) // 2 for i in range(1, n)]\nasks = [[i % 18, (i * 37) % (2 * n)] for i in range(n)]\nwant = []\nfor d, x in asks:\n    lo, hi = 2 ** d - 1, min(2 ** (d + 1) - 2, n - 1)\n    want.append(-1 if lo > n - 1 or x < lo else min(x, hi))",
+    "assert best_at_depth(par, vals, asks) == want"
+   ],
+   "hints": [
+    "Scanning the whole tree for every query is n times q steps. Do the tree work once.",
+    "Walk the tree level by level and keep the values of each level in their own sorted list.",
+    "For a query, find the last value in that level that is at most the limit with a binary search; a depth past the last level has no answer."
+   ],
+   "solution": "from bisect import bisect_right\n\ndef best_at_depth(parent, values, queries):\n    n = len(parent)\n    kids = [[] for _ in range(n)]\n    root = 0\n    for v, p in enumerate(parent):\n        if p < 0:\n            root = v\n        else:\n            kids[p].append(v)\n    rows = []\n    level = [root]\n    while level:\n        rows.append(sorted(values[v] for v in level))\n        level = [c for u in level for c in kids[u]]\n    answers = []\n    for d, limit in queries:\n        if d >= len(rows):\n            answers.append(-1)\n            continue\n        k = bisect_right(rows[d], limit)\n        answers.append(rows[d][k - 1] if k else -1)\n    return answers\n",
+   "explanation": "One pass builds the levels: start with the root, and the next level is all the children of the current one. Sort the values of each level once (n log n in total). A query then asks for the largest value at most the limit inside one sorted list, which is the entry just before the first value above the limit: binary search with bisect_right, then step back one place; if nothing is at most the limit the answer is -1. The same -1 covers a depth that does not exist. Time is O((n + q) log n), against n times q for scanning. Using bisect_left would lose a value equal to the limit."
   },
   "maximum-depth-of-binary-tree": {
    "title": "Maximum Depth of a Binary Tree",
@@ -467936,6 +470176,45 @@
    "solution": "import math\n\n\ndef psi(expected, actual, floor=0.0001):\n    if len(expected) != len(actual):\n        raise ValueError(\"the histograms need the same buckets\")\n    expected_total, actual_total = sum(expected), sum(actual)\n    if expected_total == 0 or actual_total == 0:\n        raise ValueError(\"a histogram with no counts cannot be compared\")\n    total = 0.0\n    for e_count, a_count in zip(expected, actual):\n        e = max(e_count / expected_total, floor)\n        a = max(a_count / actual_total, floor)\n        total += (a - e) * math.log(a / e)\n    return total\n",
    "explanation": "**The idea.** Each bucket contributes `(a - e) * ln(a / e)`. Both factors have the same sign (if the bucket grew, `a - e` and `ln(a / e)` are both positive; if it shrank, both are negative), so every term is zero or positive, and the sum is zero only when the distributions are identical. It is a symmetric version of the KL divergence.\n\n**Reading it.** A common rule of thumb in credit-risk and ML monitoring: below 0.1 is stable, 0.1 to 0.25 is a moderate shift worth a look, above 0.25 is a significant shift (retrain, or find out what changed upstream). The buckets usually come from the *training* data's quantiles, so each starts with about the same share.\n\n**Why the floor.** A bucket that was empty at training time but has data now would divide by zero; replacing a zero with a tiny share keeps the score finite but large, which is the right signal: \"something appeared that the model never saw\".\n\n**Complexity.** O(buckets).\n\n**Usual mistakes.** Using counts instead of proportions; dividing by zero or taking `log(0)` on an empty bucket; subtracting in the wrong order (the formula is symmetric in sign, but `ln(e / a)` with `(a - e)` would be negative).\n\n**Follow-up.** PSI looks at one feature at a time and at its marginal distribution only; the Kolmogorov-Smirnov test, and monitoring the model's *output* distribution and its live accuracy, catch other kinds of drift."
   },
+  "possibility-of-finishing": {
+   "title": "Possibility of Finishing",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+   "description": "Given course prerequisites, check whether all courses can be finished (detect a cycle).",
+   "statement": "Write `can_finish(n, prerequisites)`. A student must take n courses, numbered 1 through n, one at a time. Each pair `[course, first]` in `prerequisites` says that `first` has to be taken before `course`. Return `True` if the student can take all n courses, otherwise `False`.\n\n- A course may list itself as a prerequisite. That can never be satisfied.\n- Pairs may repeat and come in any order. Some courses may appear in no pair.\n- n and the number of pairs are at most 100000.\n\nIn the examples, `[2,1]` means course 1 comes first, and `[2,1],[1,2]` means each needs the other.\n\n**Examples**\n\n```python\ncan_finish(2, [[2,1]])         # True\ncan_finish(2, [[2,1],[1,2]])   # False\ncan_finish(3, [])              # True\n```",
+   "starter": "def can_finish(n, prerequisites):\n    \"\"\"True if all courses 1..n can be taken.\"\"\"\n    ...\n",
+   "tests": [
+    "assert can_finish(2, [[2, 1]]) == True",
+    "assert can_finish(2, [[2, 1], [1, 2]]) == False",
+    "assert can_finish(3, []) == True",
+    "assert can_finish(1, []) == True",
+    "assert can_finish(1, [[1, 1]]) == False",
+    "assert can_finish(6, [[1,2],[5,3],[1,5],[4,3],[4,6]]) == True",
+    "assert can_finish(6, [[1,2],[5,3],[1,5],[4,3],[4,6],[3,1]]) == False",
+    "assert can_finish(4, [[2,1],[2,1],[3,2],[4,3]]) == True",
+    "assert can_finish(4, [[2,1],[3,2],[4,3],[1,4]]) == False",
+    "assert can_finish(5, [[1,2],[1,3],[2,4],[3,4],[4,5]]) == True",
+    "assert can_finish(5, [[1,2],[1,3],[2,4],[3,4],[4,5],[5,2]]) == False",
+    "assert can_finish(6, [[2,1],[4,3],[5,4],[6,5],[4,6]]) == False",
+    "assert can_finish(3, [[2,3]]) == True",
+    "def lcg(seed):\n    state = seed\n    while True:\n        state = (state * 7919 + 13) % 1000003\n        yield state\ndef finish_slow(n, pairs):\n    from itertools import permutations\n    for order in permutations(range(1, n + 1)):\n        where = {c: i for i, c in enumerate(order)}\n        if all(where[first] < where[course] for course, first in pairs):\n            return True\n    return False\ndef random_lists():\n    rnd = lcg(7)\n    for _ in range(120):\n        n = 1 + next(rnd) % 5\n        yield n, [[1 + next(rnd) % n, 1 + next(rnd) % n] for _ in range(next(rnd) % 8)]",
+    "assert all(can_finish(n, p) == finish_slow(n, p) for n, p in random_lists())",
+    "assert 15 < sum(finish_slow(n, p) for n, p in random_lists()) < 100",
+    "assert can_finish(30000, [[i + 1, i] for i in range(1, 30000)]) == True",
+    "assert can_finish(30000, [[i, i + 1] for i in range(1, 30000)]) == True",
+    "assert can_finish(30000, [[i + 1, i] for i in range(1, 30000)] + [[1, 30000]]) == False",
+    "assert can_finish(30000, [[1, i] for i in range(2, 30001)]) == True",
+    "assert can_finish(30000, [[1, i] for i in range(2, 30001)] + [[30000, 1]]) == False"
+   ],
+   "hints": [
+    "Read each pair as a one-way road. Which direction does it run?",
+    "A course that has no unfinished prerequisite can be taken now. Taking it may free other courses.",
+    "Count how many courses you manage to take this way. If it is fewer than n, which courses are left?"
+   ],
+   "solution": "from collections import deque\n\n\ndef can_finish(n, prerequisites):\n    out = [[] for _ in range(n + 1)]\n    waiting = [0] * (n + 1)\n    for course, first in prerequisites:\n        out[first].append(course)\n        waiting[course] += 1\n    # a course with no unfinished prerequisite can be taken now\n    ready = deque(c for c in range(1, n + 1) if waiting[c] == 0)\n    taken = 0\n    while ready:\n        c = ready.popleft()\n        taken += 1\n        for d in out[c]:\n            waiting[d] -= 1\n            if waiting[d] == 0:\n                ready.append(d)\n    return taken == n\n",
+   "explanation": "**The idea.** Read `[course, first]` as a road from `first` to `course`. The student can take every course exactly when there is an order of the courses in which each road points forward, and such an order exists exactly when the roads contain no loop. So this is loop detection in a directed graph, and Kahn's algorithm answers it.\n\n**The procedure.** For each course count its unfinished prerequisites (a repeated pair counts twice, and is read twice later). Put the courses with a count of zero in a queue. Take a course from the queue, count it, and lower the count of every course that needs it by one; a course whose count reaches zero joins the queue. At the end, if `taken` equals n every course was taken. If not, the courses never taken are on a loop or wait for a loop: each of them still has an unfinished prerequisite that itself can never be taken.\n\n**Mistakes.** Reading the pair the wrong way round changes the order the courses are taken in but not whether a loop exists, so the answer survives; forgetting that `[c, c]` is a loop does not (its count never reaches zero, which the counting already handles). A recursive search over a chain of 100000 courses can overflow the stack.\n\n**Complexity.** Every pair is read once and every course is queued at most once: O(n + p) time and space for p pairs."
+  },
   "postorder-traversal": {
    "title": "Postorder Traversal",
    "topic": "linked-lists-and-trees",
@@ -473554,6 +475833,49 @@
    "solution": "def reverse_words(text):\n    words = []\n    word = []\n    for c in text:\n        if c == \" \":\n            if word:\n                words.append(\"\".join(word))\n                word = []\n        else:\n            word.append(c)\n    if word:\n        words.append(\"\".join(word))\n    return \" \".join(reversed(words))\n",
    "explanation": "**The idea.** Split the text into words, reverse their order, and join them with single spaces. Doing the split by hand is a scan with one piece of state, the word being built: a space ends it if it is not empty, and any other character extends it.\n\n**The last word.** The scan saves a word when it meets a space, so a word at the very end of the text, which has no space after it, has to be saved after the loop. Forgetting that line is the usual bug.\n\n**Extra spaces.** A space that arrives while no word is being built is an extra one (at the start, at the end or after another space) and is ignored, which is how the answer ends up with exactly one space between words and none at the ends. Python's `text.split()` does the same; this version shows what it does.\n\n**Complexity.** O(n) time and O(n) memory.\n\n**Where it is used.** Reordering a path or a name, and the first step of the trick that reverses the words of a sentence in place: reverse the whole text, then each word.\n\n**Mistakes to avoid.** Splitting on one space and keeping the empty pieces. Not saving the last word. Joining with `\"\"` instead of `\" \"`. Reversing the letters of each word as well."
   },
+  "reversing-edges": {
+   "title": "Reversing Edges",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+   "description": "Find the minimum number of edges to reverse to create a path from node 1 to node A (0-1 BFS).",
+   "statement": "Write `min_reversals(n, edges)`. There are n stops labelled 1 through n and one-way roads: each pair `[u, v]` lets you drive from u to v. You may **flip** any set of roads, so that a flipped `[u, v]` lets you drive from v to u instead. Return the fewest roads you must flip so that stop n can be reached from stop 1, or `-1` if no set of flips is enough.\n\n- Stop 1 is the start and stop n is the destination. If n is 1 the answer is 0.\n- Roads may repeat, may join a stop to itself, and come in any order.\n- n and the number of roads are at most 100000.\n\n**Examples**\n\n```python\nmin_reversals(3, [[1,2],[2,3]])   # 0\nmin_reversals(3, [[2,1],[2,3]])   # 1\nmin_reversals(3, [[1,2]])         # -1\n```",
+   "starter": "def min_reversals(n, edges):\n    \"\"\"Fewest roads to flip for a route from stop 1 to stop n.\"\"\"\n    ...\n",
+   "tests": [
+    "assert min_reversals(3, [[1,2],[2,3]]) == 0",
+    "assert min_reversals(3, [[2,1],[2,3]]) == 1",
+    "assert min_reversals(3, [[1,2]]) == -1",
+    "assert min_reversals(1, []) == 0",
+    "assert min_reversals(1, [[1,1]]) == 0",
+    "assert min_reversals(2, []) == -1",
+    "assert min_reversals(2, [[2,1]]) == 1",
+    "assert min_reversals(5, [[1,2],[3,2],[3,4],[5,4]]) == 2",
+    "assert min_reversals(4, [[2,1],[2,3],[4,3]]) == 2",
+    "assert min_reversals(6, [[i + 1, i] for i in range(1, 6)]) == 5",
+    "assert min_reversals(4, [[1,2],[2,4],[1,3],[4,3]]) == 0",
+    "assert min_reversals(4, [[1,3],[3,4],[2,1],[2,4]]) == 0",
+    "assert min_reversals(4, [[1,2],[1,2],[2,1],[3,4]]) == -1",
+    "assert min_reversals(5, [[1,5],[2,1],[3,2]]) == 0",
+    "assert min_reversals(5, [[5,1],[1,2],[2,3]]) == 1",
+    "assert min_reversals(5, [[1,2],[2,3],[3,4],[4,5],[5,4],[3,3]]) == 0",
+    "assert min_reversals(7, [[1,2],[3,2],[3,4],[5,4],[5,6],[7,6]]) == 3",
+    "assert min_reversals(3, [[2,2],[1,2],[3,2]]) == 1",
+    "def lcg(seed):\n    state = seed\n    while True:\n        state = (state * 7919 + 13) % 1000003\n        yield state\ndef reversals_slow(n, edges):\n    best = -1\n    for mask in range(1 << len(edges)):\n        out = [[] for _ in range(n + 1)]\n        for i, (u, v) in enumerate(edges):\n            if mask >> i & 1:\n                u, v = v, u\n            out[u].append(v)\n        seen, stack = {1}, [1]\n        while stack:\n            for v in out[stack.pop()]:\n                if v not in seen:\n                    seen.add(v)\n                    stack.append(v)\n        size = bin(mask).count(\"1\")\n        if n in seen and (best == -1 or size < best):\n            best = size\n    return best\ndef random_maps():\n    rnd = lcg(7)\n    for _ in range(120):\n        n = 1 + next(rnd) % 6\n        yield n, [[1 + next(rnd) % n, 1 + next(rnd) % n] for _ in range(next(rnd) % 8)]",
+    "assert all(min_reversals(n, e) == reversals_slow(n, e) for n, e in random_maps())",
+    "assert sum(reversals_slow(n, e) > 0 for n, e in random_maps()) > 10",
+    "assert min_reversals(30000, [[i + 1, i] for i in range(1, 30000)]) == 29999",
+    "assert min_reversals(30000, [[i, i + 1] for i in range(1, 30000)]) == 0",
+    "assert min_reversals(30000, [[i + 1, i] if i % 2 else [i, i + 1] for i in range(1, 30000)]) == 15000",
+    "assert min_reversals(30000, [[i, 1] for i in range(2, 30001)]) == 1"
+   ],
+   "hints": [
+    "Driving along a road is free. What does it cost to drive against one?",
+    "Give every road two edges: u to v with cost 0, and v to u with cost 1 (the road is flipped). A route that drives against k roads needs exactly those k flips.",
+    "Now it is a shortest-path problem with costs 0 and 1. Run a heap-based shortest path from stop 1 and read the distance to stop n; it can stay infinite."
+   ],
+   "solution": "import heapq\n\n\ndef min_reversals(n, edges):\n    out = [[] for _ in range(n + 1)]\n    for u, v in edges:\n        out[u].append((v, 0))     # along the road: free\n        out[v].append((u, 1))     # against the road: flip it, cost 1\n    INF = float(\"inf\")\n    dist = [INF] * (n + 1)\n    dist[1] = 0\n    heap = [(0, 1)]\n    while heap:\n        d, u = heapq.heappop(heap)\n        if d > dist[u]:\n            continue\n        for v, w in out[u]:\n            if d + w < dist[v]:\n                dist[v] = d + w\n                heapq.heappush(heap, (dist[v], v))\n    return -1 if dist[n] == INF else dist[n]\n",
+   "explanation": "**The idea.** Driving **along** a road costs nothing. Driving **against** a road is possible if you flip it, and costs one flip. A route from 1 to n that drives against k roads needs exactly those k roads flipped (a shortest route never uses the same road twice, so no road is flipped for nothing and none is needed twice). So the fewest flips is the cheapest journey in a graph where every road `[u, v]` appears twice: as `u to v` with cost 0 and as `v to u` with cost 1.\n\n**The search.** Run Dijkstra's algorithm with a heap from stop 1 on that graph; the costs are not negative. The answer is the distance to stop n, or -1 if it is still infinite, which happens only when 1 and n are in different groups even if every road may be flipped.\n\n**Why not BFS.** The costs are 0 and 1, not all 1. A plain BFS counts roads, so a long route along the roads would look worse than a short route that needs flips. (A deque can replace the heap, because the costs are only 0 and 1: 0-1 BFS, with the zero-cost edges pushed to the front.)\n\n**Complexity.** 2m edges: O((n + m) log n) time, O(n + m) space."
+  },
   "reversing-elements-of-queue": {
    "title": "Reversing Elements of a Queue",
    "topic": "stacks-heaps-and-intervals",
@@ -477162,6 +479484,36 @@
    "solution": "import math\n\n\nclass Shape:\n    def __init__(self, name):\n        self.name = name\n\n    def area(self):\n        raise NotImplementedError(\"Subclasses must implement area\")\n\n    def describe(self):\n        return f\"{self.name} with area {self.area():.2f}\"\n\n\nclass Rectangle(Shape):\n    def __init__(self, width, height, name=\"Rectangle\"):\n        super().__init__(name)\n        self.width = width\n        self.height = height\n\n    def area(self):\n        return self.width * self.height\n\n\nclass Circle(Shape):\n    def __init__(self, radius):\n        super().__init__(\"Circle\")\n        self.radius = radius\n\n    def area(self):\n        return math.pi * self.radius ** 2\n\n\nclass Square(Rectangle):\n    def __init__(self, side):\n        super().__init__(side, side, name=\"Square\")\n",
    "explanation": "**The idea.** `Shape` says what every shape can do (`area`, `describe`) and the subclasses say *how* for their own kind. Code that holds a list of shapes can call `describe()` on each without asking what kind it is: `Rectangle`, `Circle` and `Square` each answer in their own way. That is polymorphism.\n\n**Inheritance.** A subclass starts with everything its parent has. `Rectangle` adds a width and a height and its own `area`. `Square` is *a* rectangle whose two sides are equal, so it only needs to pass `side` twice to `Rectangle.__init__`; it inherits `area` as it is (the last test checks it did not write its own).\n\n**`super()`.** `super().__init__(name)` runs the parent's setup, so `name` is stored in one place. Without it the subclass would have to set `self.name` itself, and a change to `Shape.__init__` would not reach it.\n\n**The base class contract.** `Shape.area` raises `NotImplementedError` so that forgetting to write `area` in a new subclass fails loudly instead of returning nonsense. `describe` is written once, in `Shape`, and calls `self.area()`, which finds the subclass's version.\n\n**Going further.** Python's `abc` module can make `Shape` impossible to create at all; this exercise uses the plain version to keep the idea in view."
   },
+  "sheldon-and-pair-of-cities": {
+   "title": "Sheldon and Pair of Cities",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+   "description": "Answer many shortest-distance questions between pairs of cities on an undirected weighted map.",
+   "statement": "Write `city_distances(n, roads, queries)`. There are n cities labelled 1 through n. Each road [u, v, w] joins u and v in both directions at cost w, with 1 ≤ w ≤ 10000. Each query [a, b] asks for the cost of the cheapest route between cities a and b. Return the answers in the order of the queries; the answer is 0 when a equals b and -1 when no route exists. Several roads may join the same pair. n is at most 100 and there are at most 100000 queries.\n\n**Examples**\n\n```python\ncity_distances(4, [[1,2,4],[2,3,3],[3,4,2]],\n               [[1,4],[2,2]])   # [9, 0]\ncity_distances(3, [[1,2,5]], [[1,3],[2,1]])\n# [-1, 5]\n```",
+   "starter": "def city_distances(n, roads, queries):\n    ...\n",
+   "tests": [
+    "assert city_distances(4, [[1,2,4],[2,3,3],[3,4,2]], [[1,4],[2,2]]) == [9, 0]",
+    "assert city_distances(3, [[1,2,5]], [[1,3],[2,1]]) == [-1, 5]",
+    "assert city_distances(4, [[1,2,4],[2,3,3],[3,4,2]], [[1,4],[4,1],[2,2],[1,3]]) == [9,9,0,7]",
+    "assert city_distances(1, [], [[1,1]]) == [0]",
+    "assert city_distances(3, [[1,2,5]], []) == []",
+    "assert city_distances(4, [[1,2,10],[1,2,3],[2,3,1],[1,3,9],[3,4,2]], [[1,4],[3,1],[4,2]]) == [6,4,3]",
+    "assert city_distances(3, [[2,2,4]], [[2,2],[1,2]]) == [0,-1]",
+    "assert city_distances(5, [[5,1,5],[3,5,5],[4,3,5],[3,2,1],[4,5,5],[3,3,8]], [[1,2],[2,1],[4,1],[1,1]]) == [11,11,10,0]",
+    "assert city_distances(4, [[1,3,1],[3,2,1],[2,4,1]], [[1,4],[4,1],[1,2]]) == [3,3,2]",
+    "assert city_distances(5, [[1,2,2],[3,4,2]], [[1,2],[1,3],[3,4],[5,5],[5,1]]) == [2,-1,2,0,-1]",
+    "n = 100\nring = [[i, i % n + 1, 1] for i in range(1, n + 1)]\nasks = [[1 + (i * 7) % n, 1 + (i * 13) % n] for i in range(50000)]\nwant = [min(abs(a - b), n - abs(a - b)) for a, b in asks]",
+    "assert city_distances(n, ring, asks) == want"
+   ],
+   "hints": [
+    "Many questions on one map: build one table of all distances first, then answer each question by reading it.",
+    "Roads work in both directions, so write each road into two cells, and keep the cheaper one when two roads join the same pair.",
+    "Let one city at a time act as a stopover (outermost loop) and improve every pair through it."
+   ],
+   "solution": "def city_distances(n, roads, queries):\n    INF = float('inf')\n    d = [[INF] * n for _ in range(n)]\n    for i in range(n):\n        d[i][i] = 0\n    for u, v, w in roads:\n        if w < d[u-1][v-1]:\n            d[u-1][v-1] = d[v-1][u-1] = w\n    for k in range(n):\n        dk = d[k]\n        for i in range(n):\n            dik = d[i][k]\n            if dik == INF:\n                continue\n            di = d[i]\n            for j in range(n):\n                if dik + dk[j] < di[j]:\n                    di[j] = dik + dk[j]\n    return [-1 if d[a-1][b-1] == INF else d[a-1][b-1] for a, b in queries]\n",
+   "explanation": "Running a search for each query costs a search per question and 100,000 questions are too many. All pairs fit in one n by n table built by Floyd-Warshall: for each stopover k, for every pair (i, j), keep the smaller of d[i][j] and d[i][k] + d[k][j]. That is O(n^3) once, 1,000,000 steps for n = 100, and then every query is a table lookup in O(1). Write each undirected road into both cells, keep the cheapest of parallel roads, leave the diagonal at 0, and print -1 where the table still holds infinity. The stopover loop must be the outermost one."
+  },
   "shipment-state-machine": {
    "title": "Shipment State Machine: Idempotent Events, Rejected Jumps",
    "topic": "python-fundamentals",
@@ -477279,6 +479631,40 @@
    ],
    "solution": "class Cart:\n    def __init__(self):\n        self._lines = {}                      # item -> [price, quantity]\n\n    def add(self, item, price, quantity=1):\n        if quantity < 1:\n            raise ValueError(\"Quantity must be at least 1\")\n        if item in self._lines:\n            self._lines[item][1] += quantity   # the first price stays\n        else:\n            self._lines[item] = [price, quantity]\n\n    def remove(self, item):\n        return self._lines.pop(item, None) is not None\n\n    def quantity_of(self, item):\n        return self._lines[item][1] if item in self._lines else 0\n\n    def item_count(self):\n        return sum(quantity for _, quantity in self._lines.values())\n\n    def total(self):\n        return round(sum(price * quantity for price, quantity in self._lines.values()), 2)\n",
    "explanation": "**The idea.** The cart keeps one *line* per item: its price and how many there are. A dictionary from item name to a line makes \"is it already here?\" a single check, and adding more of the same item just increases the quantity.\n\n**Keep the inside private.** The dictionary is named `_lines` (the leading underscore is Python's way of saying \"internal\"). Callers use `add`, `remove` and the question methods, so you can change how the cart stores things later without breaking anyone. That freedom is the point of encapsulation.\n\n**Small decisions.** `pop(item, None)` removes the line and returns what was there, so `is not None` turns \"was it there?\" into the `True`/`False` the statement asks for. Rounding the total to 2 decimals keeps floating-point noise (like `9.250000000000002`) out of a price.\n\n**Going further.** Money in floating point is risky; real systems store whole cents. The \"Fix the Float Money Bug\" problem shows why."
+  },
+  "shortest-distance-in-a-maze": {
+   "title": "Shortest Distance in a Maze",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+   "description": "A ball rolls until it hits a wall; find the shortest distance for it to stop at the destination.",
+   "statement": "Write `shortest_roll(maze, start, destination)`. The maze is a list of equal-length strings; \"0\" is an open cell and \"1\" is a wall. A ball at rest can be rolled up, down, left or right. It keeps rolling until the next cell is a wall or the edge of the maze, and only then stops (it may not stop earlier, and it may roll through the destination without stopping). start and destination are [row, column] with 0-based indices, and both are open cells. The distance of a route is the number of cells the ball enters, not counting the start cell. Return the smallest distance for the ball to come to rest on the destination, or -1 if it cannot. If start equals destination the answer is 0. The maze has at most 100 rows and 100 columns.\n\n**Examples**\n\n```python\nshortest_roll([\"00000\"], [0,0], [0,4])  # 4\nshortest_roll([\"00000\"], [0,0], [0,2])  # -1\n```",
+   "starter": "def shortest_roll(maze, start, destination):\n    ...\n",
+   "tests": [
+    "assert shortest_roll([\"00000\"], [0,0], [0,4]) == 4",
+    "assert shortest_roll([\"00000\"], [0,0], [0,2]) == -1",
+    "assert shortest_roll([\"001100\",\"000000\",\"000001\",\"001000\",\"000010\"], [0,5], [4,3]) == 6",
+    "assert shortest_roll([\"001100\",\"000000\",\"000001\",\"001000\",\"000010\"], [2,2], [2,2]) == 0",
+    "assert shortest_roll([\"00100\"], [0,0], [0,1]) == 1",
+    "assert shortest_roll([\"00100\"], [0,4], [0,3]) == 1",
+    "assert shortest_roll([\"000000\",\"000100\",\"000010\",\"100000\",\"000000\"], [0,0], [4,0]) == 10",
+    "assert shortest_roll([\"010\",\"101\",\"010\"], [1,1], [0,1]) == -1",
+    "assert shortest_roll([\"0\"], [0,0], [0,0]) == 0",
+    "assert shortest_roll([\"000000\",\"010000\",\"000101\",\"001000\",\"000011\"], [1,2], [3,3]) == 9",
+    "assert shortest_roll([\"001000\",\"000001\",\"010000\",\"000000\",\"000001\"], [2,4], [0,1]) == 7",
+    "assert shortest_roll([\"0000\",\"0000\"], [0,0], [1,3]) == 4",
+    "assert shortest_roll([\"0000\",\"0000\"], [0,0], [1,1]) == -1",
+    "assert shortest_roll([\"0\"*100]*100, [0,0], [99,99]) == 198",
+    "walls = [\"\".join(\"1\" if (7*r + 13*c) % 11 == 0 else \"0\" for c in range(60)) for r in range(60)]",
+    "assert shortest_roll(walls, [0,1], [59,59]) == 123"
+   ],
+   "hints": [
+    "The nodes are the cells where the ball can come to rest, and one edge is a whole roll in one direction.",
+    "An edge costs the number of cells it covers, not 1, so a plain queue finds the fewest rolls and not the shortest distance.",
+    "Use a heap ordered by distance (Dijkstra) and accept the destination only when the ball stops on it, never while it rolls through."
+   ],
+   "solution": "import heapq\n\ndef shortest_roll(maze, start, destination):\n    rows, cols = len(maze), len(maze[0])\n    goal = tuple(destination)\n    best = {tuple(start): 0}\n    heap = [(0, start[0], start[1])]\n    while heap:\n        d, r, c = heapq.heappop(heap)\n        if d > best[(r, c)]:\n            continue\n        if (r, c) == goal:\n            return d\n        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):\n            nr, nc, n = r, c, 0\n            while (0 <= nr + dr < rows and 0 <= nc + dc < cols\n                   and maze[nr + dr][nc + dc] == \"0\"):\n                nr += dr\n                nc += dc\n                n += 1\n            if n and d + n < best.get((nr, nc), float('inf')):\n                best[(nr, nc)] = d + n\n                heapq.heappush(heap, (d + n, nr, nc))\n    return -1\n",
+   "explanation": "Treat every cell where the ball can stop as a node and every roll as an edge whose cost is the number of cells it crosses. These costs differ, so a breadth-first search that counts rolls answers a different question: fewest rolls, not shortest distance. Dijkstra with a heap settles the closest stop first. From a settled stop, roll in each of the four directions until the next cell is a wall or the edge; if the ball moved at all, relax the stop it ended on. The destination counts only when it is popped as a stop, so a ball that rolls past it does not count. Each stop is settled once and rolls at most 4 times, and a roll is at most 100 cells long, so the work is about 4 stops times 100 cells times a heap step."
   },
   "shortest-path-in-a-grid": {
    "title": "Shortest Path in a Grid",
@@ -483422,6 +485808,42 @@
    "solution": "SELECT user_id, SUM(prompt_tokens + completion_tokens) AS tokens\nFROM llm_calls\nGROUP BY user_id\nORDER BY tokens DESC, user_id\nLIMIT 5;\n",
    "explanation": "**The idea.** Sum the tokens of every call per user, sort the totals from the highest, and keep five. Adding the two columns *inside* the `SUM` counts both kinds of token for each call.\n\n**Why it matters.** Tokens are the unit of cost and of rate limits in LLM systems: a few heavy users usually account for most of the spend, and finding them is the first step to a quota, a cheaper default model, or a conversation.\n\n**Usual mistakes.** Forgetting `LIMIT` after the sort; `LIMIT` before the grouping is impossible, but `ORDER BY` on the *column* `prompt_tokens` instead of the total is not; leaving the tie-break out, so the fifth place can change between runs."
   },
+  "topological-sort": {
+   "title": "Topological Sort",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+   "description": "Return the lexicographically smallest topological order of a DAG.",
+   "statement": "Write `smallest_order(n, edges)`. There are n tasks labelled 1 through n. Each pair `[u, v]` says that task u must come before task v. The pairs contain **no loop**. Return a list of all n tasks in which every pair has u earlier than v. If several lists work, return the **smallest** one: compare lists from the first position, so the first task should be as small as possible, then the second, and so on.\n\n- Pairs may repeat, and some tasks may appear in no pair.\n- n and the number of pairs are at most 100000.\n\n**Examples**\n\n```python\nsmallest_order(3, [[3,1]])        # [2, 3, 1]\nsmallest_order(3, [[1,3],[2,3]])  # [1, 2, 3]\nsmallest_order(3, [])             # [1, 2, 3]\n```",
+   "starter": "def smallest_order(n, edges):\n    \"\"\"The smallest list of 1..n with u before v for every [u, v].\"\"\"\n    ...\n",
+   "tests": [
+    "assert smallest_order(3, [[3,1]]) == [2, 3, 1]",
+    "assert smallest_order(4, [[1,4],[2,4],[3,4]]) == [1, 2, 3, 4]",
+    "assert smallest_order(3, []) == [1, 2, 3]",
+    "assert smallest_order(3, [[1,3],[2,3]]) == [1, 2, 3]",
+    "assert smallest_order(1, []) == [1]",
+    "assert smallest_order(6, [[2,1],[3,5],[5,1],[3,4],[6,4]]) == [2, 3, 5, 1, 6, 4]",
+    "assert smallest_order(6, [[1,2],[5,3],[1,5],[4,3],[4,6]]) == [1, 2, 4, 5, 3, 6]",
+    "assert smallest_order(4, [[4,3],[3,2],[2,1]]) == [4, 3, 2, 1]",
+    "assert smallest_order(5, [[2,1],[2,1],[3,1],[3,1]]) == [2, 3, 1, 4, 5]",
+    "assert smallest_order(5, [[5,1],[1,2],[2,3],[3,4]]) == [5, 1, 2, 3, 4]",
+    "assert smallest_order(6, [[3,1],[4,2],[5,6]]) == [3, 1, 4, 2, 5, 6]",
+    "assert smallest_order(4, [[1,2],[1,2],[3,2]]) == [1, 3, 2, 4]",
+    "def lcg(seed):\n    state = seed\n    while True:\n        state = (state * 7919 + 13) % 1000003\n        yield state\ndef order_slow(n, edges):\n    placed, order = set(), []\n    for _ in range(n):\n        blocked = {v for u, v in edges if u not in placed}\n        free = [v for v in range(1, n + 1) if v not in placed and v not in blocked]\n        placed.add(free[0])\n        order.append(free[0])\n    return order\ndef random_dags():\n    rnd = lcg(11)\n    for _ in range(120):\n        n = 1 + next(rnd) % 8\n        labels = list(range(1, n + 1))\n        for i in range(n - 1, 0, -1):\n            j = next(rnd) % (i + 1)\n            labels[i], labels[j] = labels[j], labels[i]\n        edges = []\n        for _ in range(next(rnd) % 12 if n > 1 else 0):\n            a = next(rnd) % (n - 1)\n            b = a + 1 + next(rnd) % (n - 1 - a)\n            edges.append([labels[a], labels[b]])\n        yield n, edges",
+    "assert all(smallest_order(n, e) == order_slow(n, e) for n, e in random_dags())",
+    "assert smallest_order(30000, [[i + 1, i] for i in range(1, 30000)]) == list(range(30000, 0, -1))",
+    "assert smallest_order(30000, [[i, i + 1] for i in range(1, 30000)]) == list(range(1, 30001))",
+    "assert smallest_order(30000, [[30000, i] for i in range(1, 30000)]) == [30000] + list(range(1, 30000))",
+    "assert smallest_order(30000, [[i, 30000] for i in range(1, 30000)]) == list(range(1, 30001))"
+   ],
+   "hints": [
+    "Which tasks can go first? Which tasks become possible when one is done?",
+    "For every task keep the number of roads still waiting to arrive. A task is free when that number is zero, and finishing a task lowers the number of every task it points to.",
+    "A queue of free tasks gives *a* valid order. To get the smallest one, always take the smallest free task: what structure hands you that?"
+   ],
+   "solution": "import heapq\n\n\ndef smallest_order(n, edges):\n    out = [[] for _ in range(n + 1)]\n    waiting = [0] * (n + 1)\n    for u, v in edges:\n        out[u].append(v)\n        waiting[v] += 1\n    # tasks with nothing in front of them are free now\n    ready = [v for v in range(1, n + 1) if waiting[v] == 0]\n    heapq.heapify(ready)\n    order = []\n    while ready:\n        u = heapq.heappop(ready)\n        order.append(u)\n        for v in out[u]:\n            waiting[v] -= 1\n            if waiting[v] == 0:\n                heapq.heappush(ready, v)\n    return order\n",
+   "explanation": "**The idea.** A task can be placed once every task in front of it has been placed. Keep, for each task, the number of roads arriving from tasks that are not placed yet: the task is **free** when that number is zero. Placing a task lowers the number of each task it points to by one, and a task whose number reaches zero becomes free. Repeat until nothing is free. Because the roads have no loop, every task is placed eventually.\n\n**The smallest order.** Whenever several tasks are free, the smallest list takes the smallest free one: any larger one would make the list bigger at this position, and the smallest free task stays free later, so taking it first costs nothing. A min-heap of the free tasks hands that task back each time. A plain queue would give a valid order that is not the smallest (the oldest free task is served first, not the smallest).\n\n**Duplicates.** A pair that appears twice adds two to the count and is read twice when its first task is placed, so it cancels out.\n\n**Complexity.** Every road is read once and every task enters and leaves the heap once: O(E + V log V) time, O(V + E) space."
+  },
   "toupper": {
    "title": "Toupper()",
    "topic": "strings-and-parsing",
@@ -485620,6 +488042,51 @@
    "solution": "def is_valid(s):\n    opener_for = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\n    open_brackets = []                              # a stack: the most recent unclosed opener is on top\n    for ch in s:\n        if ch in opener_for:                        # a closing bracket must match the top of the stack\n            if not open_brackets or open_brackets.pop() != opener_for[ch]:\n                return False\n        else:\n            open_brackets.append(ch)\n    return not open_brackets                        # anything left over was never closed\n",
    "explanation": "**The idea.** \"The most recently opened bracket must be closed first\" is last-in, first-out, which is exactly a stack. Push every opening bracket. On a closing bracket, the top of the stack must be its matching opener: pop it, otherwise the string is invalid. At the end the stack must be empty, or some bracket was never closed.\n\n**Edge cases to name.** The empty string (valid), a lone closer such as `\"]\"` (there is nothing to pop), leftover openers such as `\"((\"`, and `\")(\"` (the right counts in the wrong order).\n\n**Complexity.** O(n) time and O(n) space. Repeatedly deleting `\"()\"`, `\"[]\"` and `\"{}\"` from the string also gives the right answer, but each deletion pass is O(n) and a deeply nested string needs n/2 passes: O(n²), which the large tests expose.\n\n**Follow-up.** Return the index of the first bracket that breaks the rule (store indexes on the stack), the way an editor underlines the error."
   },
+  "valid-path": {
+   "title": "Valid Path",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+   "description": "Check whether you can go from (0,0) to (x,y) in a rectangle without touching any circle.",
+   "related": [
+    {
+     "slug": "number-of-islands",
+     "why": "Another graph that is never written down: the neighbours of a cell come from a rule."
+    },
+    {
+     "slug": "rotting-oranges",
+     "why": "A grid search with blocked cells."
+    }
+   ],
+   "statement": "Write `valid_path(x, y, r, circles)`. A rectangle has its lower left corner at (0, 0) and its upper right corner at (x, y). You may stand only on points with whole-number coordinates inside the rectangle, borders included. `circles` is a list of centres [cx, cy] of circles that all have radius r. A point is blocked if it lies inside a circle or on its edge, that is if (px - cx)² + (py - cy)² ≤ r². In one move you go from a point to any of its 8 neighbours (up, down, left, right and the four diagonals) as long as the new point is inside the rectangle and not blocked. Return True if you can get from (0, 0) to (x, y), and False otherwise. If either of those two points is blocked the answer is False.\n\n- 0 ≤ x, y ≤ 100, 1 ≤ r ≤ 100 and there are at most 1,000 circles. Every centre lies inside the rectangle.\n\n**Examples**\n\n```python\nvalid_path(6, 4, 1, [[3,0],[3,4]])        # True\nvalid_path(6, 4, 1, [[3,0],[3,4],[3,2]])  # False\n```",
+   "starter": "def valid_path(x, y, r, circles):\n    ...\n",
+   "tests": [
+    "assert valid_path(6, 4, 1, [[3,0],[3,4]]) == True",
+    "assert valid_path(6, 4, 1, [[3,0],[3,4],[3,2]]) == False",
+    "assert valid_path(0, 0, 1, []) == True",
+    "assert valid_path(3, 3, 1, [[0,0]]) == False",
+    "assert valid_path(3, 3, 1, [[3,3]]) == False",
+    "assert valid_path(2, 2, 1, [[1,1]]) == False",
+    "assert valid_path(4, 0, 1, [[2,0]]) == False",
+    "assert valid_path(3, 3, 1, [[0,2],[2,0]]) == True",
+    "assert valid_path(5, 5, 100, [[2,2]]) == False",
+    "assert valid_path(8, 4, 1, [[4,0],[4,4]]) == True",
+    "assert valid_path(8, 3, 1, [[4,0],[4,2]]) == False",
+    "assert valid_path(10, 10, 2, [[0,10],[3,9],[6,8]]) == True",
+    "assert valid_path(10, 10, 2, [[0,10],[3,9],[6,8],[9,7]]) == False",
+    "assert valid_path(100, 100, 3, [[10 * k, 5 + 10 * j] for k in range(10) for j in range(10)]) == True",
+    "assert valid_path(100, 100, 5, [[10 * k, 50] for k in range(11)]) == False",
+    "assert valid_path(100, 100, 5, [[10 * k, 50] for k in range(10)]) == True",
+    "assert valid_path(100, 100, 2, [[(37 * i) % 101, (53 * i) % 101] for i in range(1000)]) == False"
+   ],
+   "hints": [
+    "Think of every allowed point as a stop and every legal move as a road. You never have to write the roads down: the 8 neighbours of a point follow from its coordinates.",
+    "First decide which points are blocked, once, in a table. Then run an ordinary breadth-first (or depth-first) search from (0, 0) that skips blocked and already seen points.",
+    "To fill the table quickly, let each circle mark only the points of the square around its centre instead of asking every circle about every point. Touching the edge counts, so use ≤."
+   ],
+   "solution": "from collections import deque\n\n\ndef valid_path(x, y, r, circles):\n    blocked = [[False] * (y + 1) for _ in range(x + 1)]\n    for cx, cy in circles:            # a circle marks only its own square\n        for px in range(max(0, cx - r), min(x, cx + r) + 1):\n            for py in range(max(0, cy - r), min(y, cy + r) + 1):\n                if (px - cx) ** 2 + (py - cy) ** 2 <= r * r:\n                    blocked[px][py] = True\n    if blocked[0][0] or blocked[x][y]:\n        return False\n    seen = [[False] * (y + 1) for _ in range(x + 1)]\n    seen[0][0] = True\n    queue = deque([(0, 0)])\n    while queue:\n        px, py = queue.popleft()\n        if px == x and py == y:\n            return True\n        for dx in (-1, 0, 1):\n            for dy in (-1, 0, 1):\n                nx, ny = px + dx, py + dy\n                if 0 <= nx <= x and 0 <= ny <= y:\n                    if not seen[nx][ny] and not blocked[nx][ny]:\n                        seen[nx][ny] = True\n                        queue.append((nx, ny))\n    return False\n",
+   "explanation": "**The idea.** The rectangle is a graph you never write down. Its vertices are the free whole-number points and its edges are the 8 moves, so a search can ask \"which neighbours does this point have?\" by adding -1, 0 or 1 to each coordinate. The answer is True exactly when (0, 0) can reach (x, y) in that graph.\n\n**Blocked points.** Decide once which points lie within r of a centre. A search that asks every circle each time it looks at a point repeats the same test up to 8 times for every blocked point. A table that tests each of the (x + 1)(y + 1) points against each circle does it once, which is about 10 million tests for 1,000 circles on a 101 by 101 grid. Letting each circle mark only the (2r + 1)² points around its centre costs at most 1,000 * (2r + 1)² tests, far fewer when r is small.\n\n**Search.** Mark a point when it is put in the queue, so that each point enters once. At most 8 neighbours per point give O(x * y) time after the table is built.\n\n**Details the tests check.** A point exactly r away is blocked (≤, not <). A path may squeeze diagonally between two blocked points that touch only at a corner. The start or the end being blocked gives False, even if the rest is free. A circle can reach beyond the rectangle; clip its square to 0..x and 0..y, or negative indexes will wrap round in Python and block the wrong points.\n\n**Usual mistakes.** Using 4 moves; < instead of ≤; painting the whole square and not only the circle; swapping x and y in the table."
+  },
   "valid-phone-directory": {
    "title": "Valid Phone Directory!",
    "topic": "linked-lists-and-trees",
@@ -487017,6 +489484,39 @@
    ],
    "solution": "def wildcard_match(text, pattern):\n    t = p = 0                    # the next character of the text and of the pattern\n    star = -1                    # where the most recent \"*\" is in the pattern\n    resume = 0                   # where in the text that star's match currently ends\n    while t < len(text):\n        if p < len(pattern) and pattern[p] == \"*\":\n            star, resume = p, t              # first try: the star matches nothing\n            p += 1\n        elif p < len(pattern) and (pattern[p] == \"?\" or pattern[p] == text[t]):\n            t += 1\n            p += 1\n        elif star != -1:\n            resume += 1                      # mismatch: the last star swallows one more character, then retry\n            t, p = resume, star + 1\n        else:\n            return False\n    while p < len(pattern) and pattern[p] == \"*\":\n        p += 1                               # once the text is used up, only stars may remain\n    return p == len(pattern)\n",
    "explanation": "**The idea.** `?` is easy: it consumes one character. `*` is the hard part, because you do not know how many characters it should swallow. The key observation is that you never need to reconsider an *earlier* star once a later one has been placed: if the rest of the text can be matched at all, the earlier star could have swallowed less and left the work to the later one. So remember only the most recent star and where its match currently ends.\n\n**The loop.** Walk both strings. On a `*` in the pattern, remember its position and the current text position, and first assume it matches nothing. On a matching character (or `?`), advance both. On a mismatch, if there was a star, let that star swallow one more character of the text and retry from just after it; with no star, the match has failed. When the text is used up, only stars may be left in the pattern.\n\n**Why not try everything.** Placing every star in every possible way is exponential: `*a*a*a*a*b` against a long string of `a`s explores an astronomical number of combinations and finds none. The same blow-up hits a naive translation into a regular expression.\n\n**Complexity.** O(len(text) · len(pattern)) in the worst case, usually close to linear, with O(1) extra space. The dynamic-programming alternative fills a table `match[i][j]`, \"do the first i characters of the text match the first j characters of the pattern?\", in O(n·m) time. Its recurrence is simple and it is easier to get right the first time.\n\n**Usual mistakes.** Comparing characters before checking for `*` (a `*` inside the text would then be matched like an ordinary character), forgetting that trailing stars match the empty string, and reaching for `fnmatch`, which gives `[` and `]` a meaning of their own."
+  },
+  "wire-the-campus": {
+   "title": "Wire the Campus",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+   "description": "Find the cheapest set of cables that connects every building, given a table of cable prices.",
+   "statement": "Write `cheapest_network(cost)`. cost is an n by n list of lists describing n buildings. For i different from j, cost[i][j] is the price of a cable between buildings i and j, or 0 if no cable can be laid there. The table is symmetric and the diagonal is 0. Prices are positive integers. Return the smallest total price of a set of cables that lets every building reach every other one (directly or through other buildings), or -1 if that is impossible. One building needs no cable, so the answer is 0. n is at most 500.\n\n**Examples**\n\n```python\ncheapest_network([[0,2,9],[2,0,3],[9,3,0]])  # 5\ncheapest_network([[0,4,0],[4,0,0],[0,0,0]])  # -1\n```",
+   "starter": "def cheapest_network(cost):\n    ...\n",
+   "tests": [
+    "assert cheapest_network([[0,2,9],[2,0,3],[9,3,0]]) == 5",
+    "assert cheapest_network([[0,4,0],[4,0,0],[0,0,0]]) == -1",
+    "assert cheapest_network([[0]]) == 0",
+    "assert cheapest_network([[0,0],[0,0]]) == -1",
+    "assert cheapest_network([[0,7],[7,0]]) == 7",
+    "assert cheapest_network([[0,4,0,0],[4,0,0,0],[0,0,0,2],[0,0,2,0]]) == -1",
+    "assert cheapest_network([[0,2,9,0],[2,0,3,8],[9,3,0,1],[0,8,1,0]]) == 6",
+    "assert cheapest_network([[0,5,1],[5,0,1],[1,1,0]]) == 2",
+    "assert cheapest_network([[0,1,5,2],[1,0,1,0],[5,1,0,1],[2,0,1,0]]) == 3",
+    "six = [[0,6,1,5,0,0],[6,0,5,0,3,0],[1,5,0,5,6,4],[5,0,5,0,0,2],[0,3,6,0,0,6],[0,0,4,2,6,0]]",
+    "assert cheapest_network(six) == 15",
+    "n = 300\nline = [[abs(i - j) for j in range(n)] for i in range(n)]",
+    "assert cheapest_network(line) == n - 1",
+    "n = 400\nbig = [[0 if i == j or (i + j) % 7 == 0 else 1 + (i*i + j*j + 3*i*j) % 17 for j in range(n)] for i in range(n)]",
+    "assert cheapest_network(big) == 1057"
+   ],
+   "hints": [
+    "Grow one connected group from building 0, always adding one more building.",
+    "For each building outside the group, remember the cheapest cable that joins it to the group. Add the outside building whose remembered price is smallest.",
+    "A price of 0 means no cable, not a free cable. If the cheapest remaining building has no cable to the group, the buildings cannot all be connected."
+   ],
+   "solution": "def cheapest_network(cost):\n    n = len(cost)\n    INF = float('inf')\n    best = [INF] * n\n    inside = [False] * n\n    best[0] = 0\n    total = 0\n    for _ in range(n):\n        v = -1\n        for t in range(n):\n            if not inside[t] and (v == -1 or best[t] < best[v]):\n                v = t\n        if best[v] == INF:\n            return -1\n        inside[v] = True\n        total += best[v]\n        for t in range(n):\n            c = cost[v][t]\n            if c and not inside[t] and c < best[t]:\n                best[t] = c\n    return total\n",
+   "explanation": "This is a minimum spanning tree, and with a full table of prices Prim's method is the simplest. Keep best[t], the cheapest cable from building t to the group built so far. Each round pick the outside building with the smallest best[t], add its price to the total, then offer its cables to the others: if cost[v][t] beats best[t], update it. The cheapest cable leaving a group is always part of some cheapest network, which is why this greedy choice is safe. If the smallest remaining best[t] is still infinity, some buildings cannot be reached and the answer is -1. Time O(n^2) and space O(n), with no heap. Treating 0 as a free cable, or adding the whole path cost as Dijkstra does, gives wrong totals."
   },
   "word-break": {
    "title": "Word Break",

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 375,
-    "todo": 385
+    "exists": 398,
+    "todo": 362
   },
   "problems": [
     {
@@ -1817,8 +1817,8 @@
       "companies": [],
       "description": "Objective question on the Floyd-Warshall all-pairs shortest path algorithm and its O(V^3) complexity.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "floyd-warshall-algorithm",
+      "status": "exists"
     },
     {
       "slug": "algorithm-complexity-classification",
@@ -4976,8 +4976,8 @@
       "companies": [],
       "description": "Find the number of connected groups of students whose combined strength meets a threshold (DSU / DFS).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "batches",
+      "status": "exists"
     },
     {
       "slug": "bi-connected-xor",
@@ -5028,8 +5028,8 @@
       "companies": [],
       "description": "Check whether an undirected graph is bipartite.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "check-bipartite-graph",
+      "status": "exists"
     },
     {
       "slug": "check-palindrome-using-recursion",
@@ -5067,8 +5067,8 @@
       "companies": [],
       "description": "Find the minimum number of colours needed to colour a cycle graph (2 if even length, 3 if odd).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "coloring-a-cycle-graph",
+      "status": "exists"
     },
     {
       "slug": "combination-sum",
@@ -5106,8 +5106,8 @@
       "companies": [],
       "description": "Find the minimum cost to connect all islands with bridges (minimum spanning tree).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "commutable-islands",
+      "status": "exists"
     },
     {
       "slug": "construct-roads",
@@ -5119,8 +5119,8 @@
       "companies": [],
       "description": "Count the extra roads that can be added to a tree while keeping it bipartite.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "construct-roads",
+      "status": "exists"
     },
     {
       "slug": "construction-cost",
@@ -5132,8 +5132,8 @@
       "companies": [],
       "description": "Find the minimum cost to connect all nodes of a weighted graph (MST), modulo 1e9+7.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "construction-cost",
+      "status": "exists"
     },
     {
       "slug": "cycle-in-directed-graph",
@@ -5145,8 +5145,8 @@
       "companies": [],
       "description": "Detect a cycle in a directed graph.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cycle-in-directed-graph",
+      "status": "exists"
     },
     {
       "slug": "cycle-in-undirected-graph",
@@ -5158,8 +5158,8 @@
       "companies": [],
       "description": "Detect a cycle in an undirected graph.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cycle-in-undirected-graph",
+      "status": "exists"
     },
     {
       "slug": "damaged-roads",
@@ -5171,8 +5171,8 @@
       "companies": [],
       "description": "Repair roads in a grid of cities at minimum total cost so that all cities are connected (MST).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "damaged-roads",
+      "status": "exists"
     },
     {
       "slug": "diameter-of-bridge-tree",
@@ -5197,8 +5197,8 @@
       "companies": [],
       "description": "Find the shortest distance from a source to every node in a weighted graph.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "dijkstra",
+      "status": "exists"
     },
     {
       "slug": "distance-between-cities",
@@ -5236,8 +5236,8 @@
       "companies": [],
       "description": "For every cell of a binary matrix, find the distance to the nearest 1 (multi-source BFS).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "distance-of-nearest-cell",
+      "status": "exists"
     },
     {
       "slug": "edge-in-mst",
@@ -5249,8 +5249,8 @@
       "companies": [],
       "description": "For each edge, decide whether it can be part of some minimum spanning tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "edge-in-mst",
+      "status": "exists"
     },
     {
       "slug": "find-factorial",
@@ -5327,8 +5327,8 @@
       "companies": [],
       "description": "Find the minimum knight moves between two squares on an A x B board.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "knight-on-chess-board",
+      "status": "exists"
     },
     {
       "slug": "kth-symbol",
@@ -5353,8 +5353,8 @@
       "companies": [],
       "description": "Find the diameter (longest path) of a tree given by parent links.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "largest-distance-between-nodes-of-a-tree",
+      "status": "exists"
     },
     {
       "slug": "letter-phone",
@@ -5379,8 +5379,8 @@
       "companies": [],
       "description": "Check whether the strings can be chained into a circle where each string's last character equals the next string's first (Eulerian circuit).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "make-circle",
+      "status": "exists"
     },
     {
       "slug": "maximum-depth",
@@ -5392,8 +5392,8 @@
       "companies": [],
       "description": "Answer queries for the maximum value at a given depth that is less than or equal to a limit in a tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-depth",
+      "status": "exists"
     },
     {
       "slug": "nqueens",
@@ -5470,8 +5470,8 @@
       "companies": [],
       "description": "Given course prerequisites, check whether all courses can be finished (detect a cycle).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "possibility-of-finishing",
+      "status": "exists"
     },
     {
       "slug": "print-reverse-string",
@@ -5509,8 +5509,8 @@
       "companies": [],
       "description": "Find the minimum number of edges to reverse to create a path from node 1 to node A (0-1 BFS).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reversing-edges",
+      "status": "exists"
     },
     {
       "slug": "rotten-oranges",
@@ -5535,8 +5535,8 @@
       "companies": [],
       "description": "Answer many shortest-distance queries between pairs of cities (Floyd-Warshall).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sheldon-and-pair-of-cities",
+      "status": "exists"
     },
     {
       "slug": "shortest-distance-in-a-maze",
@@ -5548,8 +5548,8 @@
       "companies": [],
       "description": "A ball rolls until it hits a wall; find the shortest distance to the destination.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "shortest-distance-in-a-maze",
+      "status": "exists"
     },
     {
       "slug": "sixlets",
@@ -5639,8 +5639,8 @@
       "companies": [],
       "description": "Return the lexicographically smallest topological order of a DAG.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "topological-sort",
+      "status": "exists"
     },
     {
       "slug": "tower-of-hanoi",
@@ -5665,8 +5665,8 @@
       "companies": [],
       "description": "Check whether you can go from (0,0) to (x,y) in a rectangle without touching any circle.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "valid-path",
+      "status": "exists"
     },
     {
       "slug": "0-1-node",

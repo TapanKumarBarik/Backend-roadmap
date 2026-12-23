@@ -3,6 +3,9 @@
 <!-- hero: graphs -->
 **Track 07: Advanced DSA 4 · Lecture 80 of 182 · Day 83** · Prerequisites: [Graphs 1](../07-graphs-1/README.md) (lecture 79): adjacency lists, BFS with a queue, DFS with a stack, connected groups; [Queues](../../06-advanced-dsa-3/01-queues/README.md) (lecture 60): a first-in, first-out queue
 
+> [!TIP]
+> **PDF:** [Download the study guide](/notes/sde-program/07-advanced-dsa-4/08-graphs-2.pdf) (12 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+
 > [!sixty]
 > 1. **Seed the queue with every source.** One search that starts from all rotten oranges at once rots the 12-cell crate in **2 minutes** after 9 cell visits. Rescanning the crate every minute costs 36 looks here and **15,960,000** on a 200 by 200 crate, where the queue visits 40,000 cells.
 > 2. **Build the blocked table first.** Valid Path never writes its graph down: each circle marks only its own square, at most **7,350** tests for 150 circles on a 100 by 100 rectangle, where asking every circle about every point takes **1,530,150**.

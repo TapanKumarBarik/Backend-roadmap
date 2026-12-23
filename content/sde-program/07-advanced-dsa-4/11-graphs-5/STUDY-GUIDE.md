@@ -400,10 +400,10 @@ Place words in a circle so that every word's last letter is the next word's firs
 
 ```mermaid
 flowchart LR
-  A1["a"]:::green -->|ab| B1["b"]:::green
-  B1 -->|ba| A1
-  C1["c"]:::grey -->|cd| D1["d"]:::grey
-  D1 -->|dc| C1
+  P["a"]:::green -- ab --> Q["b"]:::green
+  Q -- ba --> P
+  R["c"]:::grey -- cd --> T["d"]:::grey
+  T -- dc --> R
 ```
 Figure: Two separate loops. Every letter is balanced, and there is still no circle through all four words.
 
