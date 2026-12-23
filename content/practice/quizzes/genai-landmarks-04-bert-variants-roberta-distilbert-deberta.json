@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Landmarks 04: BERT variants (RoBERTa, DistilBERT, DeBERTa)",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/04-bert-variants-roberta-distilbert-deberta/README.md",
+  "description": "What DistilBERT, RoBERTa and DeBERTa each changed, the numbers their papers report, the measured parameter counts and tokenizations, disentangled attention and soft-target distillation, and the tokenizer-model contract.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which statement describes what DistilBERT changed relative to BERT-base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It halves the layers (12 to 6) by distillation from BERT"
+        },
+        {
+          "id": "b",
+          "text": "It doubles the hidden size and halves the vocabulary list"
+        },
+        {
+          "id": "c",
+          "text": "It replaces attention layers with convolution layers"
+        },
+        {
+          "id": "d",
+          "text": "It removes the word embeddings from the model entirely"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "DistilBERT keeps BERT's design, removes the token-type embeddings and the pooler, and reduces the layers by a factor of two, with the student initialised from one teacher layer out of two."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "According to the DistilBERT paper, which three losses make up its training objective?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Next-sentence, replaced-token and contrastive losses together"
+        },
+        {
+          "id": "b",
+          "text": "Cross-entropy, hinge and triplet losses combined into one"
+        },
+        {
+          "id": "c",
+          "text": "Distillation, masked-language-model and cosine embedding losses"
+        },
+        {
+          "id": "d",
+          "text": "Distillation, perplexity and an L2 weight decay penalty"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper calls it a triple loss: Lce on the teacher's softened distribution, Lmlm and Lcos aligning hidden-state directions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the DistilBERT paper's ablation (Table 4), which removed loss term cost the most GLUE macro-score points?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cosine term, 2.96 points of the GLUE macro-score"
+        },
+        {
+          "id": "b",
+          "text": "The distillation term, which cost 2.96 points of macro-score"
+        },
+        {
+          "id": "c",
+          "text": "The masked-word term, 2.96 points of the GLUE macro-score"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: every component had no measurable effect at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Removing Lce cost 2.96, removing Lcos 1.46 and removing Lmlm 0.31. Initialising the student randomly instead of from the teacher's layers, a separate ablation, cost 3.69."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "DistilBERT's GLUE macro-score was 77.0 and BERT-base's was 79.5. What share does DistilBERT keep, and where was the biggest drop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 77%; SST-2 fell by twenty points or so"
+        },
+        {
+          "id": "b",
+          "text": "About 99%; no task fell by more than a point"
+        },
+        {
+          "id": "c",
+          "text": "About 90%; CoLA fell to zero on the dev set"
+        },
+        {
+          "id": "d",
+          "text": "About 97%; RTE fell from 69.3 to 59.9"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "77.0 / 79.5 = 96.9%. The paper's table shows RTE 69.3 to 59.9 (9.4 points) and only 1.4 points on SST-2. The average hides task-level differences."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the paper's Table 3, DistilBERT took 410 s and BERT-base 668 s for a CPU pass over STS-B at batch size 1. What is the speed ratio?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 6 times faster than the full BERT-base"
+        },
+        {
+          "id": "b",
+          "text": "About 60 times faster than the full BERT-base"
+        },
+        {
+          "id": "c",
+          "text": "About 1.6 times faster (a time ratio of 0.61)"
+        },
+        {
+          "id": "d",
+          "text": "Exactly the same speed as the full BERT-base"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "668 / 410 = 1.63 times faster, a time ratio of 0.61. The paper's '60% faster' means this speed ratio, not a 60% cut in time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which of these is a change RoBERTa made, according to its paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new attention equation using relative positions"
+        },
+        {
+          "id": "b",
+          "text": "Dynamic masking, no next-sentence loss, bigger batches, more data and byte-level BPE"
+        },
+        {
+          "id": "c",
+          "text": "Halving the number of layers by distillation from BERT"
+        },
+        {
+          "id": "d",
+          "text": "Replacing the encoder with a decoder-only stack"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "RoBERTa keeps BERT's architecture and changes the pretraining recipe and the text encoding. Its headline conclusion is that BERT was significantly undertrained."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On a BERT-base re-implementation, RoBERTa's Table 1 compared static and dynamic masking. What did it find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Almost no difference (MNLI 84.3 and 84.0), adopted for efficiency"
+        },
+        {
+          "id": "b",
+          "text": "Dynamic masking improved MNLI by about 10 points"
+        },
+        {
+          "id": "c",
+          "text": "Static masking was far better on SQuAD in every run"
+        },
+        {
+          "id": "d",
+          "text": "Neither of the two settings could be trained at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Static and dynamic masking were within a few tenths of a point on the three tasks reported (SQuAD 2.0 78.3 and 78.7, MNLI 84.3 and 84.0, SST-2 92.5 and 92.9)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "RoBERTa's authors suggest why the BERT paper found that removing the next-sentence loss hurt. What do they propose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The BERT paper used the wrong dataset for the ablation"
+        },
+        {
+          "id": "b",
+          "text": "The loss was removed from the wrong layer of the model"
+        },
+        {
+          "id": "c",
+          "text": "They found the BERT numbers had been fabricated"
+        },
+        {
+          "id": "d",
+          "text": "The original may have removed only the loss, keeping the segment-pair format"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says it is possible that the original implementation may only have removed the loss term while still retaining the SEGMENT-PAIR input format. It is a hypothesis, not a proven cause."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In RoBERTa's Table 4, what happened to MNLI accuracy as the BERT-large-sized model was trained on 160 GB for 100K, 300K and 500K steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rose: 89.3, 90.0, 90.2, against 86.6 for the published BERT-large"
+        },
+        {
+          "id": "b",
+          "text": "It stayed at 86.6 whatever the data and steps were"
+        },
+        {
+          "id": "c",
+          "text": "It fell as the model overfitted the larger corpus"
+        },
+        {
+          "id": "d",
+          "text": "It rose only on the first row and then stayed flat"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 160 GB rows gave 89.3, 90.0 and 90.2. The paper notes it conflates data size and diversity, so it cannot say which helped."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does DeBERTa's disentangled attention add to the usual content-to-content term?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A fourth attention head added to the existing heads"
+        },
+        {
+          "id": "b",
+          "text": "A convolution over the neighbouring tokens of each token"
+        },
+        {
+          "id": "c",
+          "text": "Content-to-position and position-to-content terms by relative distance"
+        },
+        {
+          "id": "d",
+          "text": "A learned absolute position added again at every layer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Equation 4 of the paper sums content-to-content, content-to-position and position-to-content scores, scaled by one over the square root of 3d."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's Program A, the same two words got the same raw score at positions (0, 1) and (5, 6). Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two words were given identical vectors in the program"
+        },
+        {
+          "id": "b",
+          "text": "The position terms depend only on the bucketed distance"
+        },
+        {
+          "id": "c",
+          "text": "The attention weights were drawn at random each time"
+        },
+        {
+          "id": "d",
+          "text": "The scores were normalised by a softmax over the row"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The distance is 1 in both cases, so the same relative-position bucket is used. BERT adds absolute positions to the input, which would not give this equality by construction."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did Program A show about Algorithm 1 versus the direct formula?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Algorithm 1 gave a different answer from the direct formula"
+        },
+        {
+          "id": "b",
+          "text": "Algorithm 1 is slower and needs more memory than direct"
+        },
+        {
+          "id": "c",
+          "text": "The direct formula cannot be computed for a short input"
+        },
+        {
+          "id": "d",
+          "text": "They agreed exactly, and Algorithm 1 keeps one table of 2K vectors"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The largest gap was 0.0. The paper's point is memory: a table of 2K relative-position embeddings reused for every query reduces the space cost."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the DeBERTa-v3 config, position_biased_input is false and type_vocab_size is 0. What does this tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No absolute position and no segment embedding enter the input"
+        },
+        {
+          "id": "b",
+          "text": "The model has no attention layers at all in its stack"
+        },
+        {
+          "id": "c",
+          "text": "The model only accepts inputs that are one token long"
+        },
+        {
+          "id": "d",
+          "text": "The vocabulary of the tokenizer is empty in this model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Position enters through relative attention instead of an added embedding, and there is no segment table, so pairs are separated by special tokens."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does deberta-v3-base have 183.8 million parameters on a BERT-base-sized body?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has 24 layers instead of the usual 12 layers"
+        },
+        {
+          "id": "b",
+          "text": "It has 1,024-wide layers instead of 768-wide ones"
+        },
+        {
+          "id": "c",
+          "text": "It stores two copies of every layer in the checkpoint"
+        },
+        {
+          "id": "d",
+          "text": "Its 128,100-entry word table holds 98.4 million of them"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "98,380,800 of its parameters are the word table, and the rest (about 85.5 million) is close to BERT-base's non-embedding 86.0 million."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "RoBERTa read BERT's token ids [101, 1996, 4633, ...] in the lab. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised an IndexError because 101 is too small an id"
+        },
+        {
+          "id": "b",
+          "text": "It ran without any error and read them as unrelated words"
+        },
+        {
+          "id": "c",
+          "text": "It raised an IndexError because 4633 is too large an id"
+        },
+        {
+          "id": "d",
+          "text": "It decoded the ids back into the right words correctly"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "All ids were below RoBERTa's vocabulary size of 50,265, so every lookup succeeded. The tokens were read as 'like asking concluded bar army Nicka'."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the lab, passing BERT's token_type_ids (values 0 and 1) to roberta-base raised which error, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "TypeError, because the argument name is not recognised"
+        },
+        {
+          "id": "b",
+          "text": "No error at all, since RoBERTa simply ignores the values"
+        },
+        {
+          "id": "c",
+          "text": "IndexError, because RoBERTa has a one-row segment table"
+        },
+        {
+          "id": "d",
+          "text": "An out-of-memory error while building the attention mask"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "type_vocab_size is 1 for RoBERTa, so segment id 1 is out of range. RoBERTa's tokenizer does not produce token_type_ids at all."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What is the cheapest test that catches a tokenizer-model mismatch like the cached BERT ids sent to RoBERTa?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check that no id is larger than 50,265 in the input"
+        },
+        {
+          "id": "b",
+          "text": "Check that the model checkpoint loads without errors"
+        },
+        {
+          "id": "c",
+          "text": "Compare the parameter counts of the two checkpoints"
+        },
+        {
+          "id": "d",
+          "text": "Decode the ids with the model's own tokenizer, compare the text"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Range checks pass for a smaller vocabulary and loading succeeds. Only the round trip shows that the text is different."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the lab's latency table (shared CPU), what was DistilBERT's time relative to BERT-base at batch 1 and at batch 8, length 128?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.0x and 1.0x, meaning no speedup at all"
+        },
+        {
+          "id": "b",
+          "text": "0.47x and 0.69x"
+        },
+        {
+          "id": "c",
+          "text": "0.1x and 0.1x, a ten times speedup"
+        },
+        {
+          "id": "d",
+          "text": "2.1x and 1.9x, meaning DistilBERT was slower"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The medians were 95.7 ms against 201.9 ms (0.47) and 1,134.9 ms against 1,651.6 ms (0.69). Ratios move with load and batch size, which is why you measure on your own hardware."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "For a task where RTE-like entailment accuracy matters most, what should drive the choice between DistilBERT and BERT-base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The paper's 97% average taken on its own"
+        },
+        {
+          "id": "b",
+          "text": "The parameter count taken on its own"
+        },
+        {
+          "id": "c",
+          "text": "Your held-out score on your task, because averages hide task losses"
+        },
+        {
+          "id": "d",
+          "text": "Whichever of the two checkpoints is newer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "DistilBERT lost 9.4 points on RTE and 1.4 on SST-2 in the paper's table. Measure your own task and your own latency."
+    }
+  ]
+}
