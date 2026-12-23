@@ -1,598 +1,322 @@
 # Module 00: The Pretraining Paradigm
 
-> **Prerequisites:** [Track 02, Module 17: Implementing a Mini Transformer in PyTorch](../../02-transformer-architecture/17-implementing-a-mini-transformer-in-pytorch/README.md) and Track 01 tokenization fundamentals.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, ML Systems Engineers, Platform Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Self-Supervised Pretraining:** Raw text supplies its own supervision signal—producing roughly **one `(input, target)` training pair per token** with zero human annotation—which unlocks internet-scale Phase 1 pretraining; however, Phase 2 adaptation (fine-tuning or prompting) remains mandatory whenever the downstream target (such as sarcasm, sentiment, or policy violations) is not mechanically encoded in raw text.
+> **The Golden Rule of Self-Supervised Pretraining:**
+> **The text is its own answer key.** Hide or shift part of a sentence and the part you hid is the label, so every token in a corpus yields a free training example with no human annotation. That makes training on billions of words possible. It does not make a label for every task appear: whether a ticket is urgent or a review is sarcastic is not written anywhere in the raw text, so a second phase (fine-tuning or prompting) is still needed for those.
+
+**The question this lesson answers:** if nobody labels the data, where do the training labels come from, how much of that free signal is there, and which tasks still need labels afterwards? You should leave able to build both kinds of free training pair by hand, to say why a suspiciously low loss is a bug and not a success, and to explain why one pretrained model is reused for many tasks.
 
 ---
 
-## Why This Matters
+## 1. Visual Mental Models: Where the Labels Come From
 
-Track 02 built the transformer architecture in the abstract—attention, positional encoding, the FFN, and a working mini-model ([Track 02, Module 17](../../02-transformer-architecture/17-implementing-a-mini-transformer-in-pytorch/README.md)) trained on a tiny corpus. This track explores the two real directions the field split that architecture into: **BERT** (encoder-only, understanding) and **GPT** (decoder-only, generation).
-
-Before either architecture makes sense, this module verifies the single foundational idea both rely on: **self-supervised pretraining**, where raw, unlabeled text alone provides the training signal—no human annotation required at all. This is the exact property that made training on essentially the entire internet practical in the first place, verified here directly both as a hand-counted exercise and against a real pretrained `gpt2` model.
-
----
-
-## 1. Visual Mental Models & Verified Self-Supervision Mechanics
-
-### Supervised vs. Self-Supervised: Where Do the Labels Come From?
-
-A supervised dataset requires a human (or an expensive annotation pipeline) to attach the correct answer to every single example. Self-supervised pretraining sidesteps that bottleneck completely: the "label" for predicting a word is simply the *next word that is already present* in the raw text—something every sentence ever written already contains for free.
-
-**Option A: Supervised Learning (Label-Bottlenecked)**
+**Supervised learning: one person-made label per example**
 
 ```mermaid
 flowchart TD
-    S_Raw["Raw Text: I loved this movie"] --> S_Human["Human Annotator / Labeling"]
-    S_Human -->|"Expensive: ~1 label per example"| S_Pair["Pair: text -> POSITIVE"]
+    A["Raw text: I loved this movie"] --> B["A person reads it and writes POSITIVE"]
+    B --> C["One labelled example"]
 ```
 
-**Option B: Self-Supervised Pretraining (Scale-Unconstrained)**
+**Self-supervised pretraining: the label is already in the text**
 
 ```mermaid
 flowchart TD
-    U_Raw["Raw Text: the cat sat on the mat"] --> U_Split["Automatic Shift / Masking"]
-    U_Split -->|"~1 label/token"| U_Pair["5 Free Pairs -> Phase 1 Foundation"]
-    U_Pair -->|"Cheap Adaptation"| Phase2["Phase 2: Fine-Tuning or Prompting"]
+    A["Raw text: the cat sat on the mat"] --> B["Hide or shift part of it"]
+    B --> C["Many free pairs from one sentence"]
+    C --> D["Phase 1: pretrained weights"]
 ```
 
-### Verified: One Sentence, Five Free Training Examples, Zero Human Labels
-
-Running a simple prefix-to-next-word extraction on a single six-word sentence makes the math concrete:
-
-```python
-text = "the cat sat on the mat"
-tokens = text.split()
-
-examples = [(tokens[:i+1], tokens[i+1]) for i in range(len(tokens)-1)]
-for inp, tgt in examples:
-    print(inp, "->", tgt)
-print(len(examples), "training examples;", 0, "human labels needed")
-```
-
-**Verified output:**
-
-```text
-['the'] -> cat
-['the', 'cat'] -> sat
-['the', 'cat', 'sat'] -> on
-['the', 'cat', 'sat', 'on'] -> the
-['the', 'cat', 'sat', 'on', 'the'] -> mat
-5 training examples; 0 human labels needed
-```
-
-A single 6-word sentence produced **five** distinct `(input, target)` training pairs purely by construction—every prefix predicting the word that comes next. Scale this up: every sentence, paragraph, and document in a training corpus produces roughly its length in tokens worth of free supervision signals, without a single human ever labeling anything. This is the concrete reason pretraining corpora can scale to trillions of tokens while supervised datasets remain bottlenecked by annotation labor and budget.
-
-### Verified: A Real Pretrained Model Computes Loss Directly on Raw Text
-
-This mechanism is not merely a toy illustration—it is literally what happens when computing training loss on a real production language model:
-
-```python
-from transformers import GPT2LMHeadModel, GPT2TokenizerFast
-import torch
-
-tok = GPT2TokenizerFast.from_pretrained("gpt2")
-model = GPT2LMHeadModel.from_pretrained("gpt2")
-
-text = "The quick brown fox jumps over the lazy dog."
-enc = tok(text, return_tensors="pt")
-with torch.no_grad():
-    out = model(**enc, labels=enc["input_ids"])
-print(out.loss.item())
-```
-
-**Verified output:** **`5.09`** — a genuine cross-entropy loss value computed by passing the **same tokenized input as both the model input and the label** (`labels=enc["input_ids"]`). There is no separate label file and no external annotation step beyond the raw sentence itself. Internally, `GPT2LMHeadModel` shifts the logits left by one position (`logits[..., :-1, :]`) and the labels right by one position (`labels[..., 1:]`)—the exact next-token pattern verified by hand above—so the raw text *is* the label.
-
-### The Two-Phase Paradigm & Two Pretraining Objectives
-
-**Phase 1: Self-Supervised Pretraining Objectives**
+**The two phases, and the two ways to build the free pairs**
 
 ```mermaid
 flowchart TD
-    Corpus["Unlabeled Corpus"] --> SplitObj{"Objective"}
-    SplitObj -->|"Bidirectional"| MLM["Masked LM: cat MASK on mat -> sat"]
-    SplitObj -->|"Causal"| CLM["Causal LM: cat sat on the -> mat"]
-    MLM --> P1["Phase 1: Pretraining (Once)"]
+    Corpus["Unlabelled corpus"] --> Obj{"Which objective?"}
+    Obj -->|"hide a word, predict it"| MLM["Masked LM (BERT)<br/>sees both sides"]
+    Obj -->|"predict the next word"| CLM["Causal LM (GPT)<br/>sees the left side only"]
+    MLM --> P1["Phase 1: pretrain once"]
     CLM --> P1
+    P1 --> P2["Phase 2: fine-tune on a few labels<br/>or prompt with no weight updates"]
 ```
 
-**Phase 2: Downstream Adaptation Paths**
+Both objectives are self-supervised, and they differ only in which part of the text is hidden. Masked language modelling (Lessons 01 to 05) lets the model look left and right of the hidden word, so it needs an encoder with bidirectional attention. Causal language modelling (Lesson 06 onwards) predicts word `t+1` from words up to `t`, so it needs the causal mask from Track 02 to stop the model reading the answer.
 
-```mermaid
-flowchart TD
-    P1["Phase 1: Pretrained Weights"] --> Repr["General-Purpose Representations"]
-    Repr --> FT["Phase 2A: Supervised Fine-Tuning<br/>(Module 03)"]
-    Repr --> Prompt["Phase 2B: Prompting / In-Context<br/>(Zero Weight Updates)"]
-```
-
-This two-phase split explains *why* a single pretrained model (BERT, GPT, or their modern descendants) can be reused across thousands of downstream tasks:
-
-1. **Phase 1 (Pretraining):** Self-supervised training on massive, unlabeled text. Enormously expensive in compute and run once by a small number of organizations, producing general-purpose language representations.
-2. **Phase 2 (Adaptation):** Supervised fine-tuning ([Module 03](../03-fine-tuning-bert-for-classification/README.md)) or unsupervised prompting (no weight updates at all). Comparatively cheap in data and compute because most of the representational heavy lifting is already complete.
-
-Notice that **Masked Language Modeling** (BERT, Module 01) and **Causal Language Modeling** (GPT, Module 06) both obey the exact property verified here—raw text supplies its own supervision—while constructing that signal differently, which dictates whether the underlying architecture uses bidirectional attention (Module 01) or causal masking ([Track 02, Module 07](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md)).
+Two papers made this recipe famous in 2018. Radford et al. ([GPT-1](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf)) pretrained a 12-layer decoder with a language-modelling objective on BooksCorpus, "over 7,000 unique unpublished books", then fine-tuned it on each task. Devlin et al. ([BERT](https://arxiv.org/abs/1810.04805)) pretrained an encoder with masked words on BooksCorpus (800M words) plus English Wikipedia (2,500M words), then fine-tuned it the same way.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
+## 2. Reference: Supervised Versus Self-Supervised
 
-### Supervised Learning vs. Self-Supervised Pretraining
-
-| Property | Supervised Learning | Self-Supervised Pretraining |
+| Property | Supervised learning | Self-supervised pretraining |
 | :--- | :--- | :--- |
-| **Label Source** | Human annotation or curated pipeline (expensive, limited scale) | The raw data itself (free, scales with all available text) |
-| **Training Examples per Unit of Raw Text** | $1$ per human-labeled example | $\approx 1$ per token (verified: $5$ examples from one $6$-word sentence) |
-| **Compute & Cost Profile** | Low-to-moderate compute; high human labeling cost | Very high GPU compute (run once per base model); zero labeling cost |
-| **Output Artifact** | Narrow task-specific model | General-purpose foundation weights ready for Phase 2 adaptation |
+| **Where the label comes from** | A person or a labelling pipeline | The raw text itself |
+| **Examples per document of n tokens** | 1 (one label per document) | about n - 1 (causal), about 0.15 n (BERT's masked targets) |
+| **Cost** | Annotation time and money | GPU time, run once per base model |
+| **What you get** | A model for one task | General-purpose weights to adapt |
+| **Can it learn any target?** | Any target a person can label | Only targets the text already contains |
 
-### Pretraining Objectives & Phase 2 Adaptation Paths
-
-| Paradigm / Phase | Signal Construction | Attention Requirement | Labeled Data Required? | Primary Engineering Role |
-| :--- | :--- | :--- | :--- | :--- |
-| **Causal LM (GPT Preview)** | Shift input by $1$: predict token $t+1$ from $0 \dots t$ | Causal lower-triangular mask | No (raw text) | Open-ended generation & prompting |
-| **Masked LM (BERT Preview)** | Replace subset with `MASK` token; predict masked positions | Full bidirectional attention | No (raw text) | Bidirectional encoding & understanding |
-| **Phase 2: Fine-Tuning** | Attach task head; train on curated `(text, label)` pairs | Inherits base model mask | Yes (small-to-medium set) | High-accuracy classification / extraction |
-| **Phase 2: Prompting** | Condition causal model via instructions/examples at inference | Causal mask (frozen weights) | Zero weight updates | Rapid prototyping & zero-shot workflows |
-
----
-
-## 3. Production War Story Post-Mortem: Unlabeled "Zero-Label Classifier" Mirage & Missing Label-Shift Loss Bug
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Broken Customer Escalation Classifier & Wasted Training Compute) |
-| **Detection / Resolution Time** | Detected 11 days post-launch via QA escalation audit / Mitigated in 4 hours |
-| **Impact** | Sarcastic high-churn support tickets were misrouted to low-priority queues ($34\%$ miss rate) and \$18,400 in A100 pretraining compute was wasted |
-
-### What Happened
-
-A support-automation team misinterpreted "self-supervised pretraining needs zero labels" to mean they could train an automated customer-sarcasm detector purely by continuing unsupervised next-token training on $40\text{M}$ historical chat transcripts—skipping labeled data entirely. Compounding the conceptual error, their custom PyTorch decoder training loop passed `labels=input_ids` into a thin custom model wrapper without shifting labels by one position (unlike Hugging Face's `GPT2LMHeadModel`, which performs the `1`-token shift internally). Because the unshifted cross-entropy compared logits at position $t$ directly against token $t$, the model trivially copied its own input, collapsing validation loss to `0.01` within 50 steps while learning zero generalizable language representations.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Team as ML Team
-    participant Model as Unshifted Decoder
-    participant Router as Ticket Router
-
-    Team->>Model: Pretrain 40M chats (labels=input_ids, no shift)
-    Model-->>Team: Token t predicts t (loss collapses to 0.01)
-    Note over Team: Misreads 0.01 loss as domain mastery
-    Team->>Router: Deploy with zero-shot sarcasm prompt
-    Router-->>Team: Misses 34% of sarcastic tickets in audit
-    Note over Team,Model: Fix: shifted loss baseline + 1,500 labeled pairs
-```
-
-### Root Cause Analysis
-
-1. **Conflating self-supervised objectives with arbitrary downstream targets:** Next-token prediction works label-free only because the *next token* is mechanically present inside raw text. Whether a support ticket is sarcastic is a human pragmatic judgment not mechanically encoded in raw characters.
-2. **Silent input-to-label alignment leak:** Writing a custom `CrossEntropyLoss` wrapper that omitted the `[..., :-1]` / `[..., 1:]` shift allowed tokens to predict themselves, masking the broken training loop behind an apparently "converged" loss curve.
-
-### The Fix & Architectural Hardening
-
-- Validated every custom causal LM loss implementation against Hugging Face's `GPT2LMHeadModel` reference (`loss ~ 5.09` on the standard pangram check, confirming non-trivial shifted prediction).
-- Added a CI step-0 sanity check asserting initial cross-entropy loss sits near $\ln(\text{vocab\_size})$ (roughly `10.8` for a `50,257` vocabulary) and never drops below `1.0` on step 5.
-- Kept self-supervised continued pretraining for domain vocabulary adaptation, then annotated `1,500` support transcripts for supervised Phase 2 fine-tuning ([Module 03](../03-fine-tuning-bert-for-classification/README.md)).
+| Phase | Signal | Labels needed | Typical role |
+| :--- | :--- | :--- | :--- |
+| **Causal LM pretraining** | Predict token t+1 from tokens up to t | None | Generation, prompting |
+| **Masked LM pretraining** | Predict the hidden words from both sides | None | Encoding, classification, search |
+| **Fine-tuning** | Add a small head, train on `(text, label)` pairs | Hundreds to thousands | A specific task with a fixed label set |
+| **Prompting** | Put instructions or examples in the input | None | Quick start, no weight updates |
 
 ---
 
-## 4. Multi-Language Production Implementation: Self-Supervised Pair Builder & Loss Verification
+## 3. Worked Example: A Ticket Classifier With Few Labels
 
-````carousel
-```go
-package pretrain
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup is invented to show the arithmetic. It names no real company or team, and the counts are assumptions chosen for round numbers. The loss numbers further down come from the program in Section 4.
 
-import (
-	"errors"
-	"fmt"
-	"strings"
-)
+**Setup (assumptions).** A team has 50,000 unlabelled support tickets averaging 120 tokens each, and has had 400 of them labelled "urgent" or "not urgent". Someone argues: "pretraining needs no labels, so we do not need those 400."
 
-// NextTokenPair represents one self-supervised (prefix, target) example extracted from raw text.
-type NextTokenPair struct {
-	InputTokens []string
-	TargetToken string
-}
+**What the arithmetic says.**
 
-// AnnotationEconomics compares human labeling effort against free self-supervised pairs.
-type AnnotationEconomics struct {
-	SentenceCount         int
-	TotalTokens           int
-	FreeSelfSupPairs      int
-	HumanLabelingHours    float64
-	EstimatedHumanCostUSD float64
-}
+- Free next-token pairs in the tickets: 50,000 x (120 - 1) = 5,950,000.
+- Free masked targets at BERT's 15% rate, per pass over the data: 50,000 x 120 x 0.15 = 900,000.
+- Labels for the thing the team cares about: 400.
 
-// ExtractNextTokenPairs generates N-1 self-supervised training examples from N tokens without labels.
-func ExtractNextTokenPairs(rawText string) ([]NextTokenPair, error) {
-	tokens := strings.Fields(rawText)
-	if len(tokens) < 2 {
-		return nil, errors.New("at least 2 tokens are required to produce a next-token training pair")
-	}
+Continuing to pretrain on the tickets is cheap in labels and can teach the model the team's vocabulary and phrasing. But "urgent" is a decision somebody made about each ticket. The text of a ticket does not contain it, so none of the 5,950,000 pairs can teach it, and the 400 labels are the only supervision for the target the team wants. The fix is the two-phase recipe: pretrain (or start from a public checkpoint), then fine-tune on the 400 labels (Lesson 03) and measure on tickets that were not used for training.
 
-	pairs := make([]NextTokenPair, 0, len(tokens)-1)
-	for i := 0; i < len(tokens)-1; i++ {
-		prefix := make([]string, i+1)
-		copy(prefix, tokens[:i+1])
-		pairs = append(pairs, NextTokenPair{
-			InputTokens: prefix,
-			TargetToken: tokens[i+1],
-		})
-	}
-	return pairs, nil
-}
+**The second trap in the same project.** A team writing its own causal training loop passes `labels = input_ids` and forgets to shift them by one position. Token `t` is then asked to predict token `t`, which it can read directly. The loss collapses toward zero, and the table in Section 4 shows what that looks like. A falling training loss is not evidence of learning when the labels leak.
 
-// EstimateSupervisionGap quantifies the scale gap between human annotation and next-token pretraining.
-func EstimateSupervisionGap(sentences []string, secondsPerLabel, hourlyWageUSD float64) (AnnotationEconomics, error) {
-	if len(sentences) == 0 || secondsPerLabel <= 0 || hourlyWageUSD < 0 {
-		return AnnotationEconomics{}, fmt.Errorf("invalid economics parameters")
-	}
+---
 
-	totalTokens := 0
-	freePairs := 0
-	for _, s := range sentences {
-		n := len(strings.Fields(s))
-		totalTokens += n
-		if n > 1 {
-			freePairs += n - 1
-		}
-	}
+## 4. Runnable Python Example: Free Pairs, and the Loss That Lies
 
-	hours := (float64(len(sentences)) * secondsPerLabel) / 3600.0
-	return AnnotationEconomics{
-		SentenceCount:         len(sentences),
-		TotalTokens:           totalTokens,
-		FreeSelfSupPairs:      freePairs,
-		HumanLabelingHours:    hours,
-		EstimatedHumanCostUSD: hours * hourlyWageUSD,
-	}, nil
-}
-```
-<!-- slide -->
-```typescript
-export interface NextTokenExample {
-  readonly inputTokens: readonly string[];
-  readonly targetToken: string;
-}
+The program below uses only the standard library, so the Run button on it works in your browser. Part 1 builds the two kinds of free pair from one sentence. Part 2 counts them for a corpus. Part 3 trains a tiny word-pair counting model twice on the same text, once with correctly shifted labels and once with the unshifted bug, and compares the losses. Every output line shown was produced by running it.
 
-export interface SupervisionComparison {
-  readonly documents: number;
-  readonly supervisedLabels: number;
-  readonly selfSupervisedPairs: number;
-  readonly signalMultiplier: number;
-  readonly humanHoursAt4SecPerLabel: number;
-}
+### Python (`free_labels.py`)
 
-/**
- * Derives N - 1 next-token training examples from raw text without any human annotation.
- */
-export function buildNextTokenExamples(rawText: string): NextTokenExample[] {
-  const tokens = rawText.trim().split(/\s+/).filter(Boolean);
-  if (tokens.length < 2) {
-    throw new Error("Input text must contain at least 2 tokens for next-token supervision.");
-  }
-
-  const examples: NextTokenExample[] = [];
-  for (let i = 0; i < tokens.length - 1; i++) {
-    examples.push({
-      inputTokens: tokens.slice(0, i + 1),
-      targetToken: tokens[i + 1],
-    });
-  }
-  return examples;
-}
-
-/**
- * Compares supervision signal density between human-labeled classification and self-supervised CLM.
- */
-export function compareSupervisionDensity(
-  corpus: readonly string[],
-  secondsPerHumanLabel = 4.0
-): SupervisionComparison {
-  if (corpus.length === 0) {
-    throw new Error("Corpus cannot be empty.");
-  }
-
-  let selfSupervisedPairs = 0;
-  for (const doc of corpus) {
-    const tokenCount = doc.trim().split(/\s+/).filter(Boolean).length;
-    if (tokenCount > 1) {
-      selfSupervisedPairs += tokenCount - 1;
-    }
-  }
-
-  const supervisedLabels = corpus.length;
-  return {
-    documents: corpus.length,
-    supervisedLabels,
-    selfSupervisedPairs,
-    signalMultiplier: Number((selfSupervisedPairs / supervisedLabels).toFixed(2)),
-    humanHoursAt4SecPerLabel: Number(((supervisedLabels * secondsPerHumanLabel) / 3600).toFixed(3)),
-  };
-}
-```
-<!-- slide -->
 ```python
-"""
-verify_self_supervised_loss.py
-Proves Hugging Face GPT2LMHeadModel performs an internal 1-position label shift
-when computing self-supervised cross-entropy directly from raw unlabeled text.
-"""
+import math
+import random
 
-import torch
-import torch.nn.functional as F
-from transformers import GPT2LMHeadModel, GPT2TokenizerFast
+# 1. One sentence, two kinds of free labels
+sentence = "the cat sat on the mat".split()
 
+print("Causal pairs (predict the next word from the words before it):")
+for i in range(len(sentence) - 1):
+    print(f"  {' '.join(sentence[:i + 1]):<22} -> {sentence[i + 1]}")
 
-def verify_shifted_loss(text: str = "The quick brown fox jumps over the lazy dog.") -> None:
-    tok = GPT2TokenizerFast.from_pretrained("gpt2")
-    model = GPT2LMHeadModel.from_pretrained("gpt2")
-    model.eval()
+rng = random.Random(3)
+position = rng.randrange(len(sentence))
+masked = sentence[:position] + ["[MASK]"] + sentence[position + 1:]
+print("\nOne masked pair (hide a word, predict it from both sides):")
+print(f"  {' '.join(masked)} -> {sentence[position]}")
 
-    enc = tok(text, return_tensors="pt")
-    input_ids = enc["input_ids"]
+# 2. Counting the free labels in a corpus
+documents, tokens_per_document = 1000, 200
+causal_pairs = documents * (tokens_per_document - 1)
+masked_targets = round(documents * tokens_per_document * 0.15)
+print(f"\n{documents} documents of {tokens_per_document} tokens:")
+print(f"  human labels (one per document): {documents:,}")
+print(f"  causal pairs:                    {causal_pairs:,}")
+print(f"  masked targets at 15%:           {masked_targets:,}")
 
-    with torch.no_grad():
-        # Passing identical tensor as input and labels; HF shifts internally
-        hf_out = model(**enc, labels=input_ids)
-
-        # Explicit manual shift check: logits[:-1] predict labels[1:]
-        shift_logits = hf_out.logits[:, :-1, :].contiguous()
-        shift_labels = input_ids[:, 1:].contiguous()
-        manual_loss = F.cross_entropy(
-            shift_logits.view(-1, shift_logits.size(-1)),
-            shift_labels.view(-1),
-        )
-
-    assert torch.allclose(hf_out.loss, manual_loss, atol=1e-5), "Shift mismatch detected!"
-    print(f"Tokens in sentence : {input_ids.size(1)}")
-    print(f"Next-token pairs   : {input_ids.size(1) - 1}")
-    print(f"HF built-in loss   : {hf_out.loss.item():.4f}")
-    print(f"Manual shift loss  : {manual_loss.item():.4f}")
+# 3. A loss that looks wonderful and means nothing: a bigram model with and without the shift
+train = ("the cat sat on the mat . the dog sat on the rug . a cat saw the dog . "
+         "the dog saw a cat on the mat . a dog sat on a mat .").split()
+held_out = "the cat saw a dog on the rug .".split()
+vocab = sorted(set(train) | set(held_out))
+V = len(vocab)
+ALPHA = 0.01
 
 
-if __name__ == "__main__":
-    verify_shifted_loss()
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
+def fit(pairs):
+    counts = {}
+    for given, target in pairs:
+        counts.setdefault(given, {}).setdefault(target, 0)
+        counts[given][target] += 1
+    return counts
 
-namespace GenAI.Pretraining;
 
-public sealed record NextTokenPair(IReadOnlyList<string> InputTokens, string TargetToken);
+def loss(counts, pairs):
+    total = 0.0
+    for given, target in pairs:
+        row = counts.get(given, {})
+        p = (row.get(target, 0) + ALPHA) / (sum(row.values()) + ALPHA * V)    # a little smoothing
+        total += -math.log(p)
+    return total / len(pairs)
 
-public sealed record SupervisionAudit(
-    int SentenceCount,
-    int TotalTokens,
-    int SelfSupervisedPairs,
-    double EstimatedHumanHours);
 
-public static class SelfSupervisedCorpusAnalyzer
-{
-    /// <summary>
-    /// Extracts N - 1 causal next-token training pairs from raw text with zero human labels.
-    /// </summary>
-    public static IReadOnlyList<NextTokenPair> ExtractPairs(string rawText)
-    {
-        if (string.IsNullOrWhiteSpace(rawText))
-            throw new ArgumentException("Raw text cannot be null or whitespace.", nameof(rawText));
+shifted = lambda seq: list(zip(seq[:-1], seq[1:]))      # token t predicts token t+1
+unshifted = lambda seq: list(zip(seq, seq))             # token t predicts token t (the bug)
 
-        string[] tokens = rawText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length < 2)
-            throw new ArgumentException("At least two tokens are required.", nameof(rawText));
-
-        var pairs = new List<NextTokenPair>(tokens.Length - 1);
-        for (int i = 0; i < tokens.Length - 1; i++)
-        {
-            pairs.Add(new NextTokenPair(tokens.Take(i + 1).ToArray(), tokens[i + 1]));
-        }
-        return pairs;
-    }
-
-    /// <summary>
-    /// Quantifies free supervision pairs generated per corpus versus human annotation hours.
-    /// </summary>
-    public static SupervisionAudit AuditCorpus(IEnumerable<string> sentences, double secondsPerHumanLabel = 4.0)
-    {
-        int sentenceCount = 0;
-        int totalTokens = 0;
-        int pairs = 0;
-
-        foreach (string sentence in sentences)
-        {
-            sentenceCount++;
-            int count = sentence.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-            totalTokens += count;
-            if (count > 1) pairs += count - 1;
-        }
-
-        double humanHours = (sentenceCount * secondsPerHumanLabel) / 3600.0;
-        return new SupervisionAudit(sentenceCount, totalTokens, pairs, Math.Round(humanHours, 3));
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-### Workflow 1 (Exercise 1): Reproduce the Free-Examples Counting Exercise
-
-Tokenize any sentence (both by whitespace words and with a real GPT-2 subword tokenizer) and confirm the `(input, target)` next-token count equals `len(tokens) - 1`, regardless of topic:
-
-```bash
-python -c '
-from transformers import GPT2TokenizerFast
-text = "the cat sat on the mat"
-words = text.split()
-examples = [(words[:i+1], words[i+1]) for i in range(len(words)-1)]
-for inp, tgt in examples:
-    print(inp, "->", tgt)
-print(len(examples), "training examples;", 0, "human labels needed")
-
-tok = GPT2TokenizerFast.from_pretrained("gpt2")
-sub_ids = tok.encode("Transformers scale self-supervised pretraining effortlessly across raw corpora.")
-print(f"Subword tokens: {len(sub_ids)} -> Self-supervised pairs: {len(sub_ids) - 1}")
-'
+print(f"\nvocabulary {V} words, a blind guess costs ln({V}) = {math.log(V):.3f}")
+for name, make in [("shifted labels", shifted), ("unshifted labels", unshifted)]:
+    model = fit(make(train))
+    print(f"{name:<17} train loss {loss(model, make(train)):.3f}   held-out loss {loss(model, make(held_out)):.3f}")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-['the'] -> cat
-['the', 'cat'] -> sat
-['the', 'cat', 'sat'] -> on
-['the', 'cat', 'sat', 'on'] -> the
-['the', 'cat', 'sat', 'on', 'the'] -> mat
-5 training examples; 0 human labels needed
-Subword tokens: 13 -> Self-supervised pairs: 12
+Causal pairs (predict the next word from the words before it):
+  the                    -> cat
+  the cat                -> sat
+  the cat sat            -> on
+  the cat sat on         -> the
+  the cat sat on the     -> mat
+
+One masked pair (hide a word, predict it from both sides):
+  the [MASK] sat on the mat -> cat
+
+1000 documents of 200 tokens:
+  human labels (one per document): 1,000
+  causal pairs:                    199,000
+  masked targets at 15%:           30,000
+
+vocabulary 10 words, a blind guess costs ln(10) = 2.303
+shifted labels    train loss 0.792   held-out loss 1.696
+unshifted labels  train loss 0.025   held-out loss 0.030
 ```
 
-### Workflow 2 (Exercise 2): Real-Model `GPT2LMHeadModel` Loss on Common vs. Unusual Raw Text
+Six words gave five causal pairs; the masked pair hides `cat` and asks for it back from both sides. For a 1,000-document corpus with 200 tokens each, the free causal pairs outnumber document labels 199 to 1.
 
-Run `GPT2LMHeadModel` with `labels=enc["input_ids"]` on the baseline pangram, a familiar proverb, and an invented improbable sentence to confirm real loss computation and observe how corpus familiarity shifts cross-entropy loss:
+The last two lines are the warning. The honest model (shifted labels) scores 0.792 on its own training text and 1.696 on a sentence it has not seen, well under the blind-guess cost of 2.303 but nowhere near zero. The leaky model (token `t` predicts token `t`) scores 0.025 and 0.030: it looks far better and has learned nothing, because the answer is the input. Its held-out loss is as low as its training loss because the leak works on any text.
 
-```bash
-python -c '
-import torch
+---
+
+## Going deeper: how big is Phase 1, and how small is Phase 2?
+
+**BERT's pretraining, from the paper's own numbers.** BERT trained with batches of 256 sequences of 512 tokens for 1,000,000 steps, which the paper calls "approximately 40 epochs over the 3.3 billion word corpus". That is 256 x 512 = 131,072 token positions per step (the paper rounds to 128,000), and 131,072 x 1,000,000 = about 131 billion positions read. Only 15% of positions are predicted, so about 19.7 billion masked targets were scored in total. The paper reports that the masked model "does converge slightly slower" than a left-to-right one because of this, and Appendix C.1 shows how accuracy grows with the number of steps.
+
+**The cost split.** BERT-base was pretrained on 4 Cloud TPUs in Pod configuration (16 TPU chips) for 4 days: 16 x 96 = 1,536 chip-hours. The paper says most fine-tuning results "can be replicated in at most 1 hour on a single Cloud TPU, or a few hours on a GPU", starting from the same pretrained model. A Cloud TPU in that setup is 4 chips, so that is at most about 4 chip-hours, roughly 380 times less. This is the economic point of the paradigm: the expensive step is done once and shared, and each task pays only for its own small step.
+
+**Causal and masked pairs use the text differently.** A causal model scores every position, because every token except the first has a left context and a next word. A masked model scores about 15% of positions per pass, but each target is predicted from both sides. Neither is "more self-supervised"; they are two ways to cut the same text into question and answer.
+
+**Why the 15% is not 100% `[MASK]`.** The `[MASK]` symbol never appears when the model is used on real tasks. BERT therefore replaces a chosen word with `[MASK]` 80% of the time, with a random word 10% of the time and leaves it unchanged 10% of the time, and predicts the original in all three cases. Lesson 01 shows how much that choice matters (less than the folklore says).
+
+**What a loss value is worth.** For a uniform guess over a vocabulary of V tokens, cross-entropy is ln V; for GPT-2's 50,257 tokens that is 10.825. A freshly initialised model should start near it, and a loss far below any plausible floor in the first steps is a leak, not progress.
+
+---
+
+## Hands-on lab: build the free pairs, break the shift, and meet a real model
+
+**Goal.** By the end you will have built causal and masked training pairs by hand, seen a leaky loss beat an honest one, and measured the loss of a real GPT-2 on three sentences with a manual shift that matches the library.
+
+**Setup.** Step 1 is the standard-library program of Section 4 (Run button). Step 2 needs `pip install torch transformers` and downloads GPT-2 (124M parameters); it is a plain code block, not a Run block.
+
+### Step 1: Run the program of Section 4
+
+Read the output against the code. The two numbers to find are the train and held-out loss of the shifted model (0.792 and 1.696) and of the unshifted one (0.025 and 0.030).
+
+### Change one thing and predict
+
+Change `ALPHA = 0.01` to `ALPHA = 0.0001` (less smoothing). **Before you run it**, predict what happens to the held-out loss of each model: which goes down, which goes up?
+
+<details>
+<summary>Answer</summary>
+
+Less smoothing gives the model less probability to spare for word pairs it never saw:
+
+```text
+shifted labels    train loss 0.771   held-out loss 2.245
+unshifted labels  train loss 0.000   held-out loss 0.000
+```
+
+The honest model's held-out loss gets worse (1.696 to 2.245), because the held-out sentence contains a word pair, `dog on`, that never occurs in the training text, and with little smoothing that one pair costs a lot. The leaky model's loss falls to 0.000 on both, because "predict myself" is always right. The model with the better number is the broken one, which is why the loss alone cannot validate a training loop.
+</details>
+
+### Step 2: A real model, and a manual shift that matches it
+
+```python
+import math, torch
+import torch.nn.functional as F
 from transformers import GPT2LMHeadModel, GPT2TokenizerFast
 
 tok = GPT2TokenizerFast.from_pretrained("gpt2")
 model = GPT2LMHeadModel.from_pretrained("gpt2")
 model.eval()
+print("vocab", len(tok), "ln(V) =", round(math.log(model.config.vocab_size), 3))
 
-samples = [
-    ("Baseline pangram", "The quick brown fox jumps over the lazy dog."),
-    ("Common web quote", "To be or not to be, that is the question."),
-    ("Invented / rare", "Purple calculus sandwiches orbit silently beneath neon glaciers."),
-]
-
-for label, text in samples:
+for text in ["The quick brown fox jumps over the lazy dog.",
+             "To be or not to be, that is the question.",
+             "Purple calculus sandwiches orbit silently beneath neon glaciers."]:
     enc = tok(text, return_tensors="pt")
+    ids = enc["input_ids"]
     with torch.no_grad():
-        loss = model(**enc, labels=enc["input_ids"]).loss.item()
-    print(f"{label:<18} | tokens={enc[\"input_ids\"].size(1):<2} | loss={loss:.2f}")
-'
+        out = model(**enc, labels=ids)                       # the same ids are input and label
+        manual = F.cross_entropy(out.logits[0, :-1], ids[0, 1:])   # logits at t score token t+1
+        unshifted = F.cross_entropy(out.logits[0], ids[0])        # the bug, for comparison
+    print(f"{ids.shape[1]} tokens | library loss {out.loss.item():.4f} | manual shift {manual.item():.4f} | unshifted {unshifted.item():.4f}")
 ```
 
-**Expected Output:**
+**Output** (transformers 5.27.1, torch 2.16.0 CPU):
 
 ```text
-Baseline pangram   | tokens=10 | loss=5.09
-Common web quote   | tokens=12 | loss=1.45
-Invented / rare    | tokens=10 | loss=8.12
+vocab 50257 ln(V) = 10.825
+10 tokens | library loss 5.0905 | manual shift 5.0905 | unshifted 7.9784
+12 tokens | library loss 2.5704 | manual shift 2.5704 | unshifted 8.1865
+10 tokens | library loss 9.8726 | manual shift 9.8726 | unshifted 9.1833
 ```
 
-### Workflow 3 (Exercise 3): Quantify the Annotation Cost Gap Directly
+The library loss equals the manual shift to four decimals: `GPT2LMHeadModel` shifts the labels internally, so you pass the raw ids once. A familiar quotation is cheap for the model (2.57, about 13 equally likely choices per token), the pangram costs more (5.09), and a nonsense sentence costs almost as much as a blind guess (9.87 against 10.825). The unshifted numbers are not meaningful for a trained model, because a pretrained GPT-2 does not copy its input; a freshly trained model with the bug can, and a freshly initialised GPT-2 starts at about 10.99 on the pangram (seed 0), close to ln V.
 
-Compare human annotation labor on `1,000` sentiment sentences (`~4` seconds per sentence) against free next-token supervision pairs generated by those same `1,000` sentences (averaging `18` tokens each):
+### Stretch
 
-```bash
-python -c '
-sentences = 1000
-avg_tokens = 18
-sec_per_human_label = 4.0
+BERT masks 15% of tokens. Work out how many masked targets one pass over the 50,000-ticket corpus of Section 3 gives at a 15% rate versus a 40% rate, and how many full passes at 15% you would need to see as many targets as one causal pass. No solution is given.
 
-human_labels = sentences
-human_hours = (sentences * sec_per_human_label) / 3600.0
-free_next_token_pairs = sentences * (avg_tokens - 1)
+### What you should have noticed
 
-print(f"Supervised human labels : {human_labels:,} (requires ~{human_hours:.2f} annotator hours)")
-print(f"Self-supervised pairs   : {free_next_token_pairs:,} (0 annotator hours, {free_next_token_pairs/human_labels:.1f}x denser)")
-'
-```
+A sentence of n tokens gives about n - 1 causal pairs or about 0.15 n masked pairs, with no person involved. The same data cut two ways gives two different models. A loss that is too good is a symptom: the honest model's loss was in the middle of a plausible range and the leaky one's was near zero. And the free pairs only teach what the text contains; the "urgent" label of Section 3 still had to come from people.
 
-**Expected Output:**
+---
 
-```text
-Supervised human labels : 1,000 (requires ~1.11 annotator hours)
-Self-supervised pairs   : 17,000 (0 annotator hours, 17.0x denser)
-```
+## 5. Operational Validation Checkpoints
 
-### Independent Challenge
+<details>
+<summary><b>Checkpoint 1: 50 million unlabelled contracts, and a need to flag clauses with uncapped liability. Is continued pretraining enough?</b></summary>
 
-A team wants to train a model to detect sarcasm in customer support messages and considers skipping labeled data entirely, arguing "pretraining works without labels, so we should be able to train this without labels too." Using this module's verified distinction between self-supervised objectives and the actual target task, write two or three sentences explaining why this reasoning doesn't transfer directly.
+No. Continued pretraining on the contracts can teach the model legal vocabulary and structure without any annotation, but whether a clause creates uncapped liability is a judgement attached by a person. A labelled set (often far smaller than the unlabelled one) is needed to fine-tune a head for that decision, and a held-out part of it is needed to measure it.
+</details>
 
-<details><summary>Discussion</summary>
+<details>
+<summary><b>Checkpoint 2: A new causal training script reports loss 10.8 at step 0 and 0.02 after 15 steps on varied web text. What do you check first?</b></summary>
 
-Self-supervised pretraining works label-free because its *objective* (predict the next or masked token) is something the raw text mechanically already contains an answer for—verified above, the text supplies its own label. Sarcasm detection's actual target (is this message sarcastic, yes or no) is not something raw, unlabeled text mechanically encodes anywhere—there is no "free" signal in an unlabeled support message that reveals whether it was meant sarcastically. The team could still benefit from self-supervised pretraining (starting from a pretrained model rather than random weights, [Module 03](../03-fine-tuning-bert-for-classification/README.md)'s fine-tuning), but the sarcasm-detection objective itself still needs real labeled examples, because unlike next-token prediction, it is not a property the raw text already contains for free.
+The label shift (and the causal mask). Step 0 at about ln V is right for a random start, but real English text does not become that predictable in 15 steps. The model is almost certainly reading the token it should predict, as the unshifted model did in the lab.
+</details>
 
+<details>
+<summary><b>Checkpoint 3: What is the difference between the data the two phases need?</b></summary>
+
+Phase 1 needs a huge amount of raw, unlabelled text and no labels. Phase 2 needs a small amount of labelled data for one task (or none, if you prompt), because the weights already encode much of the language. BERT's paper puts the fine-tuning of most of its tasks at about an hour on one Cloud TPU, against four days on 16 chips for pretraining.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Assuming "self-supervised" means "no training signal at all."** Verified above: there is real training signal—cross-entropy loss against actual next tokens—it is just derived automatically from the raw data rather than requiring separate human annotation.
-- **Assuming pretraining eliminates the need for labeled data on every downstream task.** It reduces how much labeled data is needed for many tasks (since the model starts from useful representations, [Module 03](../03-fine-tuning-bert-for-classification/README.md)'s fine-tuning), but tasks whose actual objective is not mechanically present in raw text (like sentiment or sarcasm labels) still require real labeled examples for that specific objective.
-- **Confusing masked language modeling and causal language modeling as interchangeable "the same self-supervised idea."** Both are self-supervised (verified: neither needs human labels), but they construct their training signal differently and require different underlying attention patterns ([Module 01](../01-bert-masked-language-modeling/README.md) and Module 06 cover this distinction directly).
-- **Forgetting to shift labels by 1 position in custom PyTorch causal LM loops.** Passing unshifted `labels=input_ids` into vanilla `nn.CrossEntropyLoss` lets position $t$ predict token $t$ directly; always verify whether your model class shifts internally (as `GPT2LMHeadModel` does) or requires manual slicing (`logits[:, :-1]`, `labels[:, 1:]`).
+- **Where does the label come from in pretraining?** From the text itself: the next word (causal) or the hidden word (masked) is the answer, so no person labels anything.
+- **How many free examples does text give?** About n - 1 causal pairs for n tokens (5 from the six-word sentence, 199,000 from 1,000 documents of 200 tokens) or about 0.15 n masked targets per pass at BERT's rate.
+- **Why can a very low loss be a bug?** Because shifted labels give an honest 0.792 train loss in the lab while unshifted labels give 0.025, and the model with the better number has only learned to copy.
+- **What does GPT-2's own loss look like?** 5.09 on the pangram, 2.57 on a famous quotation and 9.87 on a nonsense sentence, against ln V = 10.825 for a blind guess, and the library's internal shift matched a manual one to four decimals.
+- **What does the second phase still have to supply?** Any target the raw text does not contain, such as urgent versus not urgent, which needs a few hundred or thousand labelled examples (or a prompt).
+- **Why is the paradigm economical?** One expensive pretraining run (BERT-base: 16 TPU chips for 4 days) is shared by every task, and each fine-tuning costs at most about an hour on one Cloud TPU according to the BERT paper.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Continued pretraining vs. supervised fine-tuning on domain logs</strong></summary>
-
-Your company owns 50 million unlabeled legal contracts and wants to classify whether a clause introduces an uncapped indemnification liability. Should you skip labeling and rely solely on continued self-supervised pretraining?
-
-**Validation:** No. Continued self-supervised pretraining on the 50M contracts adapts the model's Phase 1 representations to legal terminology, idioms, and structure without annotation cost, but whether a clause creates an *uncapped liability* is a legal classification label not mechanically derived from predicting the next word. You still need a labeled Phase 2 dataset (often far smaller—hundreds to a few thousand examples—because Phase 1 did the heavy lifting) to fine-tune the classification decision boundary.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Detecting a label-alignment leak during Phase 1 pretraining</strong></summary>
-
-A newly written custom causal transformer training script reports cross-entropy loss dropping from `10.8` to `0.02` after just 15 gradient steps on diverse Wikipedia text. What is the first bug to check?
-
-**Validation:** Check for a missing 1-token label shift (or missing causal attention mask). At initialization on a ~50k vocabulary, random-guess cross-entropy should be $\approx \ln(50257) \approx 10.82$ and realistic English convergence after full pretraining typically bottoms out around `1.5–3.0`. Dropping to `0.02` in 15 steps indicates the model is directly seeing the target token (`labels[t]` aligned with `logits[t]` without shifting or without a lower-triangular attention mask).
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Estimating training token budget vs. human annotation budget</strong></summary>
-
-If a 1,000-document support dataset averages 200 tokens per document, how many self-supervised next-token targets does it yield compared to document-level classification labels?
-
-**Validation:** Document-level classification provides `1,000` human labels (`1` per document), whereas causal next-token pretraining extracts `1,000 * (200 - 1) = 199,000` `(prefix, target)` supervision pairs automatically—nearly `200x` higher supervision density per token with zero annotation time.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Where does the "label" come from in self-supervised next-token prediction, verified concretely in this module?
-2. How many free training examples did the verified 6-word sentence produce, and how many required human annotation?
-3. What did passing `labels=enc["input_ids"]` to a real GPT-2 model demonstrate?
-4. What are the two phases of the pretraining paradigm, and why is the second phase typically much cheaper than the first?
-5. Why doesn't "pretraining works without labels" justify skipping labeled data for a task like sarcasm detection?
-
-<details><summary>Answers</summary>
-
-1. The raw text itself—the word that comes next in the sentence is the label, requiring no separate human annotation.
-2. Five free training examples (verified: `['the']->cat` through `['the','cat','sat','on','the']->mat`), and zero required human labels.
-3. That a real, production language model computes a genuine loss value directly from raw, unlabeled text—the same tokenized sentence serves as both the model's input and its own label, confirming the mechanism verified by hand at the small-scale example works identically in a real pretrained model (`5.09`).
-4. Phase 1 (pretraining): self-supervised training on massive, unlabeled text. Phase 2 (adaptation): fine-tuning ([Module 03](../03-fine-tuning-bert-for-classification/README.md)) or prompting, adapting the already-pretrained model to a specific task. Phase 2 is cheaper because it starts from representations that already encode substantial language structure, rather than learning everything from scratch.
-5. Because self-supervised objectives work label-free specifically because their target (the next or masked token) is something raw text mechanically already contains—sarcasm detection's actual target (whether a message is sarcastic) is not a property unlabeled text automatically reveals, so that specific objective still requires real human-labeled examples, even though pretraining a base model beforehand can still help via fine-tuning ([Module 03](../03-fine-tuning-bert-for-classification/README.md)).
-
-</details>
+- **self-supervised learning**: training on labels that are cut out of the input itself, such as the next or hidden word.
+- **causal language modelling**: predicting token t+1 from tokens up to t, the GPT objective.
+- **masked language modelling**: hiding some tokens and predicting them from both sides, the BERT objective.
+- **pretraining**: the first, expensive phase that learns general language representations from unlabelled text.
+- **fine-tuning**: the second phase that continues training on a small labelled set for one task.
+- **label shift**: moving the target one position left so that the output at t is scored against token t+1.
+- **cross-entropy loss**: the average of minus log of the probability the model gave the correct token; ln V for a blind guess over V tokens.
 
 ---
 
 ## Further Reading & Sources
 
-- [Improving Language Understanding by Generative Pre-Training (Radford et al., 2018)](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf) - the original GPT paper, explicitly framing the pretrain-then-fine-tune paradigm this module covers.
-- [BERT: Pre-training of Deep Bidirectional Transformers (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - introduces masked language modeling, the self-supervised objective covered in module 01.
-- [Hugging Face documentation: GPT2LMHeadModel](https://huggingface.co/docs/transformers/en/model_doc/gpt2#transformers.GPT2LMHeadModel) - the real model class used in this module's verified loss computation, including its `labels` argument.
-- [Track 02, Module 17: Implementing a Mini Transformer in PyTorch](../../02-transformer-architecture/17-implementing-a-mini-transformer-in-pytorch/README.md) - trains a model using exactly this self-supervised next-token objective, verified end to end there.
-- [Track 03, Module 03: Fine-Tuning BERT for Classification](../03-fine-tuning-bert-for-classification/README.md) - covers the "adaptation" phase this module previews, where real labeled data re-enters the picture for a specific downstream task.
+- [Improving Language Understanding by Generative Pre-Training (Radford et al., 2018)](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf) - GPT-1: BooksCorpus (over 7,000 unique unpublished books), a 12-layer decoder, generative pretraining then discriminative fine-tuning.
+- [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - masked language modelling and the 15% and 80/10/10 rule (Section 3.1), the pretraining setup and its 4-day cost (Appendix A.2), the fine-tuning cost remark (Section 3.2), the masking ablation (Appendix C.2).
+- [Hugging Face documentation: GPT-2](https://huggingface.co/docs/transformers/en/model_doc/gpt2) - the `GPT2LMHeadModel` class and its `labels` argument.
+
+---
 
 ## Next
 
