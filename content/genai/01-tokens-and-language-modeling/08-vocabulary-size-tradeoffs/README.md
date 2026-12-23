@@ -4,7 +4,7 @@
 
 > [!TIP]
 > **The Golden Rule of Vocabulary Dimensioning:**
-> **Watch the Parameter Tax on small models.** In large foundation models (70B+), expanding vocabulary to 128k or 200k tokens costs less than 2% of the parameter budget while delivering massive sequence compression. In small edge models (1B to 3B parameters), a 256k vocabulary can consume **over 35% of the total model weights** purely on static embedding lookup tables ($2 \times |\mathcal{V}| \times d_{\text{model}}$), leaving fewer parameters for actual reasoning depth.
+> **Watch the parameter tax on small models.** The vocabulary costs $|\mathcal{V}| \times d_{\text{model}}$ parameters per matrix however big the rest of the model is, so its *share* grows as the model shrinks. Measured from the configs (Section 5): at a 128,256-entry vocabulary it is 13.1% of Llama 3 8B's weights even though the matrices are separate, and 21.3% of Llama 3.2 1B's even though they are tied (35.1% if they were not).
 
 ---
 
@@ -14,29 +14,30 @@ Designing a foundation model requires balancing two competing hardware bottlenec
 
 ```mermaid
 flowchart TD
-    S["1. Small Vocab (|V|=16k)<br/>Tiny table (<100MB), 5x seq len -> O(N^2) GPU saturation"] <--> O["2. Optimal (|V|=64k–128k)<br/>Dense compression, <4% of 8B params, <0.2ms Softmax"]
-    O <--> M["3. Bloated (|V|=500k)<br/>Short seq, GBs of VRAM -> Softmax bottleneck & undertrained tail"]
+    S["1. Small vocabulary (16k)<br/>Small tables, but longer sequences: more attention work and context used"] <--> O["2. Mid-range (64k to 128k)<br/>Shorter sequences; the table is a modest share of a large model"]
+    O <--> M["3. Very large (500k)<br/>Shortest sequences, but the tables dominate small models and many tokens are rarely trained"]
 ```
 
 ---
 
 ## 2. Quantitative Trade-off Matrix
 
-| Metric | Tiny Vocabulary ($|\mathcal{V}|=16\text{k}$) | Standard ($|\mathcal{V}|=64\text{k}$) | Modern Frontier ($|\mathcal{V}|=128\text{k}$) | Extreme ($|\mathcal{V}|=500\text{k}$) |
+| Metric | Tiny ($|\mathcal{V}|=16\text{k}$) | Standard ($64\text{k}$) | Modern frontier ($128\text{k}$) | Extreme ($500\text{k}$) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Embedding Matrix Size ($d=4096$)** | $131\text{ MB}$ | $524\text{ MB}$ | $1.05\text{ GB}$ | **$4.10\text{ GB}$** |
-| **Output Logits Unembedding ($d=4096$)** | $131\text{ MB}$ | $524\text{ MB}$ | $1.05\text{ GB}$ | **$4.10\text{ GB}$** |
-| **Total Memory for Vocab (fp16)** | $\sim 262\text{ MB}$ | $\sim 1.05\text{ GB}$ | $\sim 2.10\text{ GB}$ | **$\sim 8.20\text{ GB}$** |
-| **% of 2B Model Parameters** | $3.2\%$ | $13.1\%$ | $26.2\%$ | **$52.4\%$ (Fatal)** |
-| **% of 70B Model Parameters** | $0.1\%$ | $0.4\%$ | $0.8\%$ | **$2.9\%$ (Negligible)** |
-| **Average Sequence Length ($N$)** | High ($2.2\times$) | Moderate ($1.4\times$) | Compact ($1.2\times$) | Ultra-compact ($1.0\times$) |
-| **Tail Token Under-Training Risk** | Zero (High repetition) | Low | Low (with 15T tokens) | **Severe (Rare words underfit)** |
+| **Embedding matrix, fp16, $d=4096$** ($|\mathcal{V}| \times d \times 2$ bytes) | $131\text{ MB}$ | $524\text{ MB}$ | $1.05\text{ GB}$ | **$4.10\text{ GB}$** |
+| **Output (unembedding) matrix, if separate** | $131\text{ MB}$ | $524\text{ MB}$ | $1.05\text{ GB}$ | **$4.10\text{ GB}$** |
+| **Both, fp16** | $262\text{ MB}$ | $1.05\text{ GB}$ | $2.10\text{ GB}$ | **$8.19\text{ GB}$** |
+| **Share of the weights** | See the program's table in Section 5: it depends on the model's size and on tying | | | |
+| **Sequence length for the same text** | Longest | Shorter | Shorter still | Shortest (diminishing returns) |
+| **Rarely-seen tokens** | Few | Some | More | Many: entries seen too rarely to be trained well |
+
+The two matrix rows are arithmetic ($16{,}000 \times 4096 \times 2 = 131\text{ MB}$ and so on). The last two rows are qualitative on purpose: sequence length depends on the text and the tokenizer (Lessons 07 and 14 measure it), and under-trained tokens are a documented effect ([Land and Bartolo, "Fishing for Magikarp"](https://arxiv.org/abs/2405.05417), find "tokens present in the tokenizer vocabulary but that are nearly or entirely absent during model training" across many models), not a number this lesson can give.
 
 ---
 
 ## 3. The Weight Tying Optimization
 
-To mitigate the memory overhead of large vocabularies, many architectures (like Gemma and early GPT-2) employ **Weight Tying** (Press & Wolf, 2017).
+To cut the memory cost of a large vocabulary, some architectures employ **Weight Tying**, proposed by [Press and Wolf (2016/2017)](https://arxiv.org/abs/1608.05859): "When training language models, we recommend tying the input embedding and this output embedding." GPT-2 does this, and so does Llama 3.2 1B (its `config.json` sets `tie_word_embeddings` to `true`); Llama 3 8B's config sets it to `false`.
 
 Instead of maintaining two separate weight matrices:
 1. $W_{\text{embed}} \in \mathbb{R}^{|\mathcal{V}| \times d_{\text{model}}}$ (Tokens $\to$ Hidden Vectors)
@@ -48,194 +49,147 @@ $$W_{\text{unembed}} = W_{\text{embed}}^\top$$
 
 ```
 Without Weight Tying:   2 * (|V| * d_model) parameters
-With Weight Tying:      1 * (|V| * d_model) parameters  <-- Saves 50% of vocabulary VRAM!
+With Weight Tying:      1 * (|V| * d_model) parameters  <-- half the vocabulary parameters
 ```
 
 ---
 
-## 4. Production War Story: The 40% Parameter Tax on Edge Devices
+## 4. Worked Example: A Big Vocabulary on a Small Model
 
-```
-INCIDENT SUMMARY: INC-7704
-SEVERITY: P1 - Edge Deployment Architecture Failure
-IMPACT: Mobile AI app exceeded the 2GB smartphone RAM ceiling; iOS kernel jetsam killed the app on startup.
-ROOT CAUSE: A team trained an in-house 2-Billion parameter edge model using an oversized 256,000-token multilingual vocabulary.
-```
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-### Incident Timeline
+**Setup (assumptions).** A team plans an on-device assistant with a 2 GB budget for model weights. They take the Llama 3.2 1B layout (hidden size 2048, 16 layers; the body is what the Section 5 program counts) and, wanting good coverage of many languages, choose a 256,000-entry vocabulary with **separate** input and output matrices.
+
+**The arithmetic (Section 5 program, fp16 = 2 bytes per weight).**
+
+- Body of the model (all layers, norms): $1.24\text{B} - 0.263\text{B} \approx 0.97\text{B}$ parameters, about 1.95 GB.
+- Vocabulary, untied, $2 \times 256{,}000 \times 2048 = 1.049\text{B}$ parameters, about 2.10 GB.
+- Total about 2.02B parameters, about 4.04 GB. The vocabulary is **51.9%** of all weights, and the model is twice the 2 GB budget.
+
+The same body with the real Llama 3.2 1B choices (128,256 entries, tied) costs $0.263\text{B}$ parameters for the vocabulary, **21.3%** of the 1.24B total, or about 2.47 GB in all: closer, but still over the assumed budget, which would need quantization (a separate topic).
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Mobile AI Team
-    participant Eng as Edge Runtime
-    participant iOS as iOS Jetsam
+    participant Plan as Design
+    participant Calc as Parameter count
+    participant Device as 2 GB device budget
 
-    Dev->>Eng: Package 2B model with 256k vocab (d=3072)
-    Note over Dev: Embed + unembed = 3.14 GB out of 4 GB<br/>Reasoning layers starved to 12 layers
-    Eng->>iOS: Allocate model in unified mobile RAM
-    iOS-->>Eng: Exceeds 2.1 GB — OS Jetsam Kill on launch
+    Plan->>Calc: hidden 2048, 16 layers, vocabulary 256,000 untied
+    Calc-->>Plan: 2.02B parameters, 51.9% of them vocabulary
+    Plan->>Device: about 4.04 GB in fp16
+    Device-->>Plan: Does not fit
 ```
 
-### The Post-Mortem
+### What Went Wrong, and the Fix
 
-- **The Architectural Flaw**: The engineering team copied an oversized 256k vocabulary designed for massive server clusters onto a lightweight 2B parameter edge model.
-- **The Consequence**: Over **40% of the model's total parameter budget** was wasted storing static, static word coordinates, leaving too few parameters for deep transformer attention and feed-forward reasoning layers.
-- **The Remediation**:
-  1. Retrained the edge model with an optimized **48,000-token vocabulary**.
-  2. Implemented **Weight Tying** ($W_{\text{unembed}} = W_{\text{embed}}^\top$).
-  3. Total vocabulary memory dropped from **3.14 GB to 295 MB**, allowing the team to add 14 additional transformer reasoning layers within a 1.2 GB mobile footprint.
-
+- **The flaw**: sizing the vocabulary for a large server model and copying it to a small one. The vocabulary cost is $|\mathcal{V}| \times d_{\text{model}}$ per matrix, and a small model has a small $d_{\text{model}}$ but the same $|\mathcal{V}|$, so the *share* grows as the model shrinks.
+- **The fix**: compute the share before training (the program takes a few lines), and choose among a smaller vocabulary, tied input and output matrices (Section 3), or both. The table in Section 5 shows each choice: at 64,000 entries and tied, the 1B model spends 11.9% on vocabulary.
 ---
 
-## 5. Multi-Language Production Implementations: Vocabulary Parameter Sizer
+## 5. Runnable Python Example: Vocabulary Parameter Sizer
 
-Study these implementations showing how to calculate the parameter allocation percentage and memory footprint of vocabulary tables across model scales.
+The program below uses only the standard library, so the Run button on it runs it in your browser. The output shown was produced by running it.
 
-### Python (`vocab_budget_calculator.py`)
+### Python (`vocab_budget_calculator.py`, counts parameters from a config)
 
-````carousel
 ```python
 from dataclasses import dataclass
 
+
 @dataclass
-class VocabBudgetReport:
-    model_name: str
-    total_params_b: float
-    vocab_size: int
-    d_model: int
-    tied_weights: bool
-    vocab_params_m: float
-    vocab_percent_of_total: float
-    vram_fp16_mb: float
+class LlamaConfig:
+    """The fields of a Llama-style config.json that decide the parameter count."""
+    name: str
+    hidden: int
+    layers: int
+    heads: int
+    kv_heads: int
+    ffn: int
+    vocab: int
+    tied: bool  # tie_word_embeddings
 
-def analyze_vocab_budget(
-    model_name: str,
-    total_params_b: float,
-    vocab_size: int,
-    d_model: int,
-    tied_weights: bool = False
-) -> VocabBudgetReport:
-    matrices_count = 1 if tied_weights else 2
-    vocab_params = matrices_count * (vocab_size * d_model)
-    vocab_params_m = vocab_params / 1e6
-    
-    total_params = total_params_b * 1e9
-    percent_of_total = (vocab_params / total_params) * 100.0
-    vram_mb = (vocab_params * 2) / (1024 * 1024)
 
-    return VocabBudgetReport(
-        model_name=model_name,
-        total_params_b=total_params_b,
-        vocab_size=vocab_size,
-        d_model=d_model,
-        tied_weights=tied_weights,
-        vocab_params_m=round(vocab_params_m, 2),
-        vocab_percent_of_total=round(percent_of_total, 2),
-        vram_fp16_mb=round(vram_mb, 2),
-    )
+# Values read from the models' config.json files (Hugging Face mirrors of the Llama 3 and Llama 3.2 configs).
+LLAMA3_8B = LlamaConfig("Llama 3 8B", 4096, 32, 32, 8, 14336, 128_256, False)
+LLAMA32_1B = LlamaConfig("Llama 3.2 1B", 2048, 16, 32, 8, 8192, 128_256, True)
+
+
+def vocab_params(cfg: LlamaConfig, vocab: int) -> int:
+    """Parameters spent on the vocabulary: the input embedding, plus a separate output matrix unless tied."""
+    return vocab * cfg.hidden * (1 if cfg.tied else 2)
+
+
+def total_params(cfg: LlamaConfig, vocab: int) -> int:
+    head_dim = cfg.hidden // cfg.heads
+    attn = cfg.hidden * cfg.heads * head_dim * 2 + cfg.hidden * cfg.kv_heads * head_dim * 2  # q,o and k,v
+    mlp = 3 * cfg.hidden * cfg.ffn  # gate, up, down
+    per_layer = attn + mlp + 2 * cfg.hidden  # plus two RMSNorm weight vectors
+    return cfg.layers * per_layer + cfg.hidden + vocab_params(cfg, vocab)  # plus the final norm
+
 
 if __name__ == "__main__":
-    configs = [
-        ("Edge Model (Bloated Vocab)", 2.0, 256_000, 3072, False),
-        ("Edge Model (Optimized Tied)", 2.0, 48_000, 3072, True),
-        ("Llama 3 (8B)", 8.0, 128_256, 4096, False),
-        ("Llama 3 (70B)", 70.0, 128_256, 8192, False),
-    ]
+    print("=== PARAMETER COUNT FROM THE CONFIG ===")
+    for cfg in (LLAMA3_8B, LLAMA32_1B):
+        total = total_params(cfg, cfg.vocab)
+        share = vocab_params(cfg, cfg.vocab) / total * 100
+        print(f"{cfg.name:<13} tied={str(cfg.tied):<5} total {total / 1e9:5.2f}B   vocabulary {vocab_params(cfg, cfg.vocab) / 1e6:7.1f}M = {share:4.1f}% of all weights")
 
-    print("=== VOCABULARY PARAMETER BUDGET ANALYSIS ===")
-    for name, total_b, vocab, d, tied in configs:
-        rep = analyze_vocab_budget(name, total_b, vocab, d, tied)
-        print(f"\nModel: {rep.model_name}")
-        print(f"  Vocab Size:     {rep.vocab_size:,} (Tied: {rep.tied_weights})")
-        print(f"  Vocab Params:   {rep.vocab_params_m:.1f} Million")
-        print(f"  Tax on Model:   {rep.vocab_percent_of_total:.2f}% of total weights")
-        print(f"  Vocab VRAM:     {rep.vram_fp16_mb:.1f} MB (fp16)")
+    print("\n=== SHARE OF THE WEIGHTS SPENT ON THE VOCABULARY, BY VOCABULARY SIZE ===")
+    print(f"{'vocab size':>12} | {'8B untied':>10} | {'1B tied':>8} | {'1B if untied':>12}")
+    untied_1b = LlamaConfig(**{**LLAMA32_1B.__dict__, "tied": False})
+    for vocab in (32_000, 64_000, 128_256, 256_000, 500_000):
+        a = vocab_params(LLAMA3_8B, vocab) / total_params(LLAMA3_8B, vocab) * 100
+        b = vocab_params(LLAMA32_1B, vocab) / total_params(LLAMA32_1B, vocab) * 100
+        c = vocab_params(untied_1b, vocab) / total_params(untied_1b, vocab) * 100
+        print(f"{vocab:>12,} | {a:9.1f}% | {b:7.1f}% | {c:11.1f}%")
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript / Node.js (`vocab_budget.ts`)
-```typescript
-export function computeVocabTax(
-  modelParamsBillions: number,
-  vocabSize: number,
-  dModel: number,
-  isTied: boolean = false
-): { vocabParamsMillion: number; percentageOfModel: number; vramMb: number } {
-  const tableCount = isTied ? 1 : 2;
-  const vocabParams = tableCount * vocabSize * dModel;
-  const totalParams = modelParamsBillions * 1e9;
+```text
+=== PARAMETER COUNT FROM THE CONFIG ===
+Llama 3 8B    tied=False total  8.03B   vocabulary  1050.7M = 13.1% of all weights
+Llama 3.2 1B  tied=True  total  1.24B   vocabulary   262.7M = 21.3% of all weights
 
-  return {
-    vocabParamsMillion: Math.round(vocabParams / 1e6),
-    percentageOfModel: Number(((vocabParams / totalParams) * 100).toFixed(2)),
-    vramMb: Math.round((vocabParams * 2) / (1024 * 1024)),
-  };
-}
-
-// Verification for a 1.5B edge model
-console.log('Edge Model Tax:', computeVocabTax(1.5, 128000, 2048, false));
+=== SHARE OF THE WEIGHTS SPENT ON THE VOCABULARY, BY VOCABULARY SIZE ===
+  vocab size |  8B untied |  1B tied | 1B if untied
+      32,000 |       3.6% |     6.3% |        11.9%
+      64,000 |       7.0% |    11.9% |        21.2%
+     128,256 |      13.1% |    21.3% |        35.1%
+     256,000 |      23.1% |    35.0% |        51.9%
+     500,000 |      37.0% |    51.3% |        67.8%
 ```
 
-<!-- slide -->
-
-### Go (`vocab_calc.go`)
-```go
-package main
-
-import (
-	"fmt"
-)
-
-func main() {
-	vocabSize := 128256.0
-	dModel := 4096.0
-	paramsB := 8.0 // 8 Billion parameter model
-
-	// Untied weights: input embed + output unembed
-	vocabParams := 2.0 * (vocabSize * dModel)
-	totalParams := paramsB * 1e9
-
-	taxPercent := (vocabParams / totalParams) * 100.0
-	vramMB := (vocabParams * 2.0) / (1024 * 1024)
-
-	fmt.Printf("Llama 3 8B Vocab Stats:\n")
-	fmt.Printf("Vocab Parameters: %.1f Million\n", vocabParams/1e6)
-	fmt.Printf("Parameter Tax:    %.2f%%\n", taxPercent)
-	fmt.Printf("VRAM Footprint:   %.1f MB\n", vramMB)
-}
-```
-````
+The totals match the published sizes (8.03B and 1.24B parameters), which is the check that the arithmetic and the configs are right.
 
 ---
 
 ## 6. Practical CLI Workflows
 
-Calculate the softmax latency impact of vocabulary size on GPU memory bandwidth using Python:
+At each generated token the model multiplies the last hidden state by the output matrix, which means reading all $|\mathcal{V}| \times d \times 2$ bytes from GPU memory (when decoding one sequence at a time, this step is limited by memory bandwidth, not arithmetic). Estimate that read time. The bandwidth is an **assumed** round number; use your GPU's spec sheet:
 
 ```bash
 python -c "
-# Softmax requires reading logits, finding max, exponentiating, summing, and normalizing
-# Memory bandwidth transfer: ~4 bytes per class (float32)
-bandwidth_gb_s = 900 # Standard RTX 4090 memory bandwidth (900 GB/s)
-
-for vocab in [32000, 100000, 256000, 500000]:
-    bytes_transferred = vocab * 4 * 2 # Read + Write passes
-    time_microseconds = (bytes_transferred / (bandwidth_gb_s * 1e9)) * 1e6
-    print(f'Vocab {vocab:7,d} | Softmax Transfer: {bytes_transferred:8,d} bytes | Est. Latency: {time_microseconds:6.2f} µs')
+bandwidth_gb_s = 1000  # assumed memory bandwidth, GB/s
+d_model = 4096
+for vocab in [32000, 128256, 256000, 500000]:
+    matrix_bytes = vocab * d_model * 2  # fp16
+    ms = matrix_bytes / (bandwidth_gb_s * 1e9) * 1e3
+    print(f'Vocab {vocab:7,d} | output matrix {matrix_bytes / 1e9:5.2f} GB | read time per token {ms:5.2f} ms')
 "
 ```
 
 **Expected Output:**
 ```
-Vocab  32,000 | Softmax Transfer:  256,000 bytes | Est. Latency:   0.28 µs
-Vocab 100,000 | Softmax Transfer:  800,000 bytes | Est. Latency:   0.89 µs
-Vocab 256,000 | Softmax Transfer: 2,048,000 bytes | Est. Latency:   2.28 µs
-Vocab 500,000 | Softmax Transfer: 4,000,000 bytes | Est. Latency:   4.44 µs
+Vocab  32,000 | output matrix  0.26 GB | read time per token  0.26 ms
+Vocab 128,256 | output matrix  1.05 GB | read time per token  1.05 ms
+Vocab 256,000 | output matrix  2.10 GB | read time per token  2.10 ms
+Vocab 500,000 | output matrix  4.10 GB | read time per token  4.10 ms
 ```
 
-A 500k vocabulary introduces measurable memory bandwidth latency on every single generated token!
+The read time grows linearly with the vocabulary. Batching many requests amortizes it, because one read of the matrix serves every sequence in the batch.
 
 ---
 
@@ -244,21 +198,20 @@ A 500k vocabulary introduces measurable memory bandwidth latency on every single
 Confirm your vocabulary engineering judgment with these scenarios.
 
 <details>
-<summary><b>Checkpoint 1: Why does a 70B parameter model benefit from a 128k vocabulary while a 1B parameter model suffers?</b></summary>
+<summary><b>Checkpoint 1: Why does a 70B parameter model tolerate a 128k vocabulary better than a 1B model?</b></summary>
 
-**Relative Parameter Proportions:**
-- **In a 70B model:** The embedding tables ($128\text{k} \times 8192 \times 2$) consume $\approx 2.1\text{ GB}$ ($\approx 1.5\%$ of the model). The remaining 98.5% is dedicated to deep, multi-layer reasoning. The sequence compression provides pure inference speedups with zero downside.
-- **In a 1B model:** The embedding tables ($128\text{k} \times 2048 \times 2$) consume $\approx 524\text{ MB}$ ($\approx 35\%$ of the entire model). Over a third of the model's capacity is frozen into static word vectors, starving the transformer layers of the parameter depth needed for complex reasoning.
+**Relative Parameter Proportions (computed from the configs):**
+- **Llama 3 8B** (untied, $d=4096$): vocabulary $= 2 \times 128{,}256 \times 4096 = 1.05\text{B}$ parameters, 13.1% of 8.03B.
+- **A 70B model** with $d=8192$ and the same vocabulary, untied: $2 \times 128{,}256 \times 8192 \approx 2.10\text{B}$ parameters, about 3.0% of 70B.
+- **Llama 3.2 1B** ($d=2048$), even tied: $128{,}256 \times 2048 = 263\text{M}$ parameters, 21.3% of 1.24B.
+The vocabulary scales with $d$; the rest of the model scales roughly with $d^2 \times$ layers, so the share falls as models grow. The benefit (shorter sequences) is the same either way.
 </details>
 
 <details>
 <summary><b>Checkpoint 2: What is the "Tail Token Under-Training" problem in massive vocabularies?</b></summary>
 
-**Zipf's Law in Corpus Distribution:**
-Word frequency follows a power-law distribution (Zipf's Law): a tiny fraction of words account for 90% of all occurrences, while millions of words appear only a handful of times.
-If you set $|\mathcal{V}| = 500,000$:
-- The bottom 100,000 tokens may only be observed 5 to 10 times across an entire 10-trillion-token training run.
-- The model never sees enough contextual variations to optimize the embedding coordinates for those rare tokens, resulting in brittle, underfit representations that cause hallucinations.
+**Rare tokens get few training updates:**
+Word and subword frequencies are heavy-tailed (a few tokens are very common and most are rare), so the more entries a vocabulary has, the more of them appear rarely in the training text. An embedding row only learns from the positions where its token occurs, so a rarely seen token's vector can stay close to its random start. The paper "[Fishing for Magikarp](https://arxiv.org/abs/2405.05417)" (Land and Bartolo) defines these as "tokens present in the tokenizer vocabulary but that are nearly or entirely absent during model training", finds them across many models, and links them to unwanted behaviour (the best-known example is the glitch token `SolidGoldMagikarp`; Lesson 13 returns to it). This lesson gives no frequency figures because they depend on the corpus; measure token counts in yours.
 </details>
 
 <details>
@@ -266,8 +219,16 @@ If you set $|\mathcal{V}| = 500,000$:
 
 **Efficiency vs Expressivity:**
 - **Advantage:** Saves 50% of the vocabulary parameter budget and VRAM, which is critical for edge and mobile deployments.
-- **Drawback:** Forces the **input semantic space** (how tokens are understood in context) and the **output emission space** (how tokens are predicted as next words) to share the exact same geometric coordinates. Decoupling the matrices allows the output projection to specialize in distinguishing between fine-grained synonym choices during decoding.
+- **Drawback:** Forces the **input space** (how a token is represented when read) and the **output space** (how a token is scored when predicted) to share one set of vectors. Keeping them separate gives the output projection freedom to specialize; whether that is worth the extra parameters depends on the model. Press and Wolf report that tying *lowered* perplexity on the language models they tested, so tying is not only a memory trade-off. Llama 3 8B does not tie; Llama 3.2 1B does.
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [Using the Output Embedding to Improve Language Models (Press and Wolf)](https://arxiv.org/abs/1608.05859) - weight tying: a drop in perplexity and, for translation models, a model under half the original size.
+- [Fishing for Magikarp: Automatically Detecting Under-trained Tokens in Large Language Models (Land and Bartolo)](https://arxiv.org/abs/2405.05417) - tokens in the vocabulary that training barely touched.
+- [Llama 3.2 1B `config.json`](https://huggingface.co/unsloth/Llama-3.2-1B/raw/main/config.json) (a public mirror of the model's config: hidden 2048, 16 layers, vocabulary 128,256, `tie_word_embeddings` true) and [Llama 3 8B `config.json`](https://huggingface.co/unsloth/llama-3-8b/raw/main/config.json) (hidden 4096, 32 layers, `tie_word_embeddings` false) - the numbers the program uses.
 
 ---
 
