@@ -1,0 +1,507 @@
+{
+  "title": "GenAI Landmarks 12: Mixture of Experts, the Core Idea",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/12-mixture-of-experts-the-core-idea/README.md",
+  "description": "Total versus active parameters in a mixture-of-experts layer, a counted toy layer, Mixtral 8x7B counted to the byte, and what GShard, Switch and Shazeer et al. reported.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which count of an MoE model decides how much memory its weights need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Total parameters, because every expert must be loaded"
+        },
+        {
+          "id": "b",
+          "text": "The number of experts chosen per token, which is the value of k alone"
+        },
+        {
+          "id": "c",
+          "text": "Active parameters, because only those are ever read from memory"
+        },
+        {
+          "id": "d",
+          "text": "The router's parameter count, since it picks which experts are loaded"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Any token may be sent to any expert, so all experts must be resident. Total parameters set memory; active parameters set the arithmetic one token costs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the lesson's toy layer (d_model 8, d_ff 16, biases, 4 experts, an 8-to-4 router with bias), how many parameters does the MoE layer have in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "316: one chosen expert of 280 plus the 36-parameter router"
+        },
+        {
+          "id": "b",
+          "text": "1,156: four experts of 280 plus a 36-parameter router"
+        },
+        {
+          "id": "c",
+          "text": "596: two chosen experts of 280 plus the 36-parameter router"
+        },
+        {
+          "id": "d",
+          "text": "1,120: four experts of 280, since a router stores no parameters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each expert is (8*16+16)+(16*8+8) = 280. Four of them are 1,120 and the router is 8*4+4 = 36, so 1,156 (4.13 times one dense FFN). 316 and 596 are the active counts for top-1 and top-2."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For the same toy layer with top-2 routing, how many parameters does one token pass through?",
+      "options": [
+        {
+          "id": "a",
+          "text": "596: two experts and the router"
+        },
+        {
+          "id": "b",
+          "text": "316: one expert and the router, which is the top-1 figure"
+        },
+        {
+          "id": "c",
+          "text": "1,156: all four experts and the router, as in an ensemble"
+        },
+        {
+          "id": "d",
+          "text": "560: two experts, because the router is not used at run time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two experts of 280 plus the 36-parameter router make 596. The router always runs, since it decides where the token goes. 1,156 is the total, and 316 is top-1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Six tokens go through the toy layer with top-2 routing. How many expert runs happen, and how many would a dense ensemble of the four experts need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 expert runs, against 12 for a dense ensemble"
+        },
+        {
+          "id": "b",
+          "text": "12 expert runs, against 24 for a dense ensemble"
+        },
+        {
+          "id": "c",
+          "text": "24 expert runs, because every token still visits every expert"
+        },
+        {
+          "id": "d",
+          "text": "12 expert runs, against 6 for a dense ensemble of the experts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Top-2 means 2 runs per token: 6 x 2 = 12. An ensemble runs all 4 experts on every token: 6 x 4 = 24."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does an MoE layer replace the feed-forward block rather than the attention block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Attention has too few parameters for experts to make a difference at all"
+        },
+        {
+          "id": "b",
+          "text": "Attention needs the full sequence on one device, and experts cannot be on separate devices"
+        },
+        {
+          "id": "c",
+          "text": "The FFN is the only sublayer whose output can be added to the residual stream"
+        },
+        {
+          "id": "d",
+          "text": "The FFN treats each token on its own, so tokens can go to different experts independently"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The Mixtral paper says the MoE layer is applied independently per token and replaces the FFN sub-block. Attention mixes positions, so there is no per-token unit of work to hand to an expert."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Mixtral 8x7B's files total 93,405,585,408 bytes in bfloat16 (2 bytes per number). How many parameters does that mean, and what did the lesson's count from the config give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 13 billion, the active count the paper quotes"
+        },
+        {
+          "id": "b",
+          "text": "About 46.7 billion, and the count matched the files exactly"
+        },
+        {
+          "id": "c",
+          "text": "About 56 billion, which is eight times a 7B model"
+        },
+        {
+          "id": "d",
+          "text": "About 93.4 billion, one parameter for each byte in the files"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "93,405,585,408 / 2 = 46,702,792,704, which is exactly what the count from Table 1 and the config gives. 56B would be 8 x 7B, but attention, embeddings and norms are shared, not duplicated."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What share of Mixtral 8x7B's total parameters is expert (feed-forward) weights, according to the lesson's count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 27.6%"
+        },
+        {
+          "id": "b",
+          "text": "About 12.5%"
+        },
+        {
+          "id": "c",
+          "text": "About 96.6%"
+        },
+        {
+          "id": "d",
+          "text": "About 50%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "32 layers x 8 experts x 176,160,768 = 45,097,156,608 of 46,702,792,704, or 96.6%. The 27.6% is the active-to-total ratio, and 12.5% would be one expert in eight."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "'Mixtral 8x7B is eight separate 7B models averaged together.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Only the feed-forward blocks are multiplied by 8. Attention, embeddings and norms are shared, and a router picks two experts per token per layer, so it is neither eight models nor an average over all of them."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A colleague says: 'The paper says 13B active, so the weights need about 26 GB.' What is wrong with this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The figure should be 13 GB, since bfloat16 uses one byte per weight"
+        },
+        {
+          "id": "b",
+          "text": "The figure should be 47 GB, because the number of parameters is already 47 billion"
+        },
+        {
+          "id": "c",
+          "text": "Every expert must be loaded, so the weights need about 93 GB, not 26 GB"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: weights for the 13B active parameters are all that is ever loaded"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Active parameters set per-token arithmetic. A token could be routed to any expert in any layer, so all 46.7B parameters (93.4 GB in bfloat16) must be available. 26 GB is only what the active weights would take. bfloat16 is 2 bytes per weight, so 47 billion parameters is not 47 GB."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does GShard (2020) do to the Transformer's feed-forward layers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replaces every one of them with a top-1 mixture-of-experts layer"
+        },
+        {
+          "id": "b",
+          "text": "Replaces the attention layers and keeps all feed-forward layers dense"
+        },
+        {
+          "id": "c",
+          "text": "Replaces every other one with a top-2 mixture-of-experts layer"
+        },
+        {
+          "id": "d",
+          "text": "Keeps all of them dense and adds one MoE layer after the last block"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "GShard's Section 2.1 replaces every other feed-forward layer with a position-wise MoE layer with a variant of top-2 gating, in both encoder and decoder. Mixtral instead replaces all of its FFNs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many experts does each token use in a Switch Transformer layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two: it follows the top-2 rule of GShard and Mixtral"
+        },
+        {
+          "id": "b",
+          "text": "A number that grows with the capacity factor chosen for training"
+        },
+        {
+          "id": "c",
+          "text": "All of them, with the gate values weighting each one"
+        },
+        {
+          "id": "d",
+          "text": "One: the Switch layer routes to a single expert (k = 1)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Fedus et al. simplified routing to a single expert per token, called a Switch layer, and report that it preserves quality while cutting routing computation. The capacity factor sets a buffer per expert, not the number of experts per token."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did Shazeer et al. (2017) report in their abstract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A trillion-parameter model with one expert chosen per token"
+        },
+        {
+          "id": "b",
+          "text": "A model with 47 billion total and 13 billion active parameters"
+        },
+        {
+          "id": "c",
+          "text": "A 600 billion parameter translation model trained on 2,048 TPU cores"
+        },
+        {
+          "id": "d",
+          "text": "Greater than 1000x more model capacity, with an MoE of up to 137 billion parameters"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 2017 abstract says greater than 1000x capacity with minor losses in efficiency and an MoE of up to 137B parameters between stacked LSTM layers. 600B is GShard, 47B/13B is Mixtral and a trillion parameters is Switch."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lesson's experiment, a random router with 4 experts sent 600 tokens (top-1) to experts as [182, 141, 125, 152], [115, 186, 132, 167] and [175, 183, 87, 155]. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A random router leaves exactly one expert idle in every run, whatever the size"
+        },
+        {
+          "id": "b",
+          "text": "A random router sends nearly all tokens to one expert and leaves the rest idle"
+        },
+        {
+          "id": "c",
+          "text": "A random router is perfectly balanced, so no balancing method is ever needed"
+        },
+        {
+          "id": "d",
+          "text": "A random router is only moderately uneven: shares range from 87 to 186 against an even 150"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With 600 tokens no expert was idle, and the shares ranged from 87 to 186. The idle expert seen with 6 tokens is mostly small-sample noise. The harmful imbalance is the self-reinforcing one that arises while training."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did Shazeer et al. call expert imbalance during training self-reinforcing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Favoured experts train faster, so the gate selects them even more"
+        },
+        {
+          "id": "b",
+          "text": "Tokens sent to one expert become identical, which raises that expert's score"
+        },
+        {
+          "id": "c",
+          "text": "The router copies the weights of the busiest expert into the others"
+        },
+        {
+          "id": "d",
+          "text": "Idle experts are deleted from the model, so fewer experts remain to choose"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "From the paper's Section 4: the favoured experts are trained more rapidly and thus are selected even more by the gating network. Nothing is deleted or copied."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which statements about total and active parameters are true? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raising the number of experts raises per-token arithmetic in proportion to the experts"
+        },
+        {
+          "id": "b",
+          "text": "Raising the number of experts with k fixed raises memory but leaves per-token arithmetic nearly unchanged"
+        },
+        {
+          "id": "c",
+          "text": "Raising k raises memory in proportion, because each expert chosen must be stored again"
+        },
+        {
+          "id": "d",
+          "text": "Raising k with the number of experts fixed raises per-token arithmetic but not memory"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "Memory follows the total (number of experts), compute follows the active count (k). In the lab, going from k = 2 to k = 4 with 8 experts took active from 632 to 1,192 while the total stayed 2,312."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A team doubles the experts per layer from 8 to 16 and keeps k = 2. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memory and arithmetic both stay the same, since only k matters for either"
+        },
+        {
+          "id": "b",
+          "text": "Memory grows by nearly the size of 8 more experts per layer, per-token arithmetic hardly changes"
+        },
+        {
+          "id": "c",
+          "text": "Both memory and per-token arithmetic roughly double, as in a dense model"
+        },
+        {
+          "id": "d",
+          "text": "Memory is unchanged and arithmetic doubles, as twice as many experts run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Total parameters grow with the number of experts. Per token, still 2 experts run, and the router only grows from 8 to 16 outputs, so the arithmetic barely changes. That is the whole trade."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Mixtral's gate, Softmax(Top2(x Wg)), what is the gate value of an expert that is not in the top 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 0, because its logit is set to minus infinity before the softmax"
+        },
+        {
+          "id": "b",
+          "text": "A small positive number proportional to its score"
+        },
+        {
+          "id": "c",
+          "text": "The average of the two chosen gate values, to keep outputs smooth"
+        },
+        {
+          "id": "d",
+          "text": "1 divided by 8, since all eight experts share the leftover probability"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "TopK keeps the k best logits and sets the rest to minus infinity, and exp(-inf) = 0, so those experts get gate 0 and are never run. The two chosen gates sum to 1."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Mixtral's router for one layer is a 4096 x 8 matrix with no bias. How many parameters is that, and how does it compare with one expert's 176,160,768?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32,768, about 0.02% of one expert"
+        },
+        {
+          "id": "b",
+          "text": "262,144, about 0.15% of one expert"
+        },
+        {
+          "id": "c",
+          "text": "32,768, about 2% of one expert"
+        },
+        {
+          "id": "d",
+          "text": "4,096, about 0.002% of one expert"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "4096 x 8 = 32,768, and 32,768 / 176,160,768 = 0.0186%, about 0.02% of one expert. The router is almost free in parameter terms."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "'If a model has 27.6% as many active parameters as total parameters, it will serve 3.6 times faster than a dense model of the same total size in every setting.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Active parameters predict the matrix-multiply arithmetic only. Routing overhead, moving tokens between devices and reading expert weights at small batch sizes all matter, and the Mixtral authors note that sparse layers suit batched workloads. It is a first estimate, not a speed guarantee."
+    }
+  ]
+}
