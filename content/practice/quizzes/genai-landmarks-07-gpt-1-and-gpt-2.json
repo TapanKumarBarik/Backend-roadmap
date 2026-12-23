@@ -484,6 +484,60 @@
         "false"
       ],
       "explanation": "Both have 12 layers of width 768. The difference is the vocabulary, the position table, the final LayerNorm and the layer-norm placement, not depth or width."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The GPT-1 config says activation 'gelu' and the GPT-2 configs say 'gelu_new'. What can you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That GPT-2 replaced GELU with ReLU in all of its MLP layers"
+        },
+        {
+          "id": "b",
+          "text": "That GPT-1 used a sigmoid activation in all of its MLP layers"
+        },
+        {
+          "id": "c",
+          "text": "That the two models must therefore differ in their parameter counts"
+        },
+        {
+          "id": "d",
+          "text": "Only that the labels differ: one is exact GELU in the library, the other the tanh form"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The configs name library functions. The GPT-1 paper says 'Gaussian Error Linear Unit' without a variant, so the lesson does not claim which one the original code computed."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "The gpt2 weight file is 548,105,171 bytes, which is 137,026,293 float32 numbers, but GPT-2 small has 124,439,808 parameters. What explains the gap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The file also stores the optimizer state kept from the training run"
+        },
+        {
+          "id": "b",
+          "text": "12 stored causal masks of 1,024 x 1,024 numbers, plus a JSON header"
+        },
+        {
+          "id": "c",
+          "text": "The file stores each weight twice, once in 16 and once in 32 bits"
+        },
+        {
+          "id": "d",
+          "text": "The paper's count of 117M is used in place of the real count here"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "12 x 1,024 x 1,024 = 12,582,912 numbers of mask, and 124,439,808 + 12,582,912 = 137,022,720. The header makes up the rest. File size over four is therefore not a parameter count."
     }
   ]
 }

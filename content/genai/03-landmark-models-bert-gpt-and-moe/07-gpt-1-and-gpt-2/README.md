@@ -301,6 +301,62 @@ The model sizes get 11, 12 and 12 of 12 reviews right, so the accuracy is not wh
 
 ---
 
+## 6. Practical CLI Workflows
+
+Two quick inspections that a practitioner runs before downloading a model, and what each one can and cannot tell you.
+
+### Workflow 1: compare the configs side by side
+
+```bash
+# one config.json per model: layers, heads, width, positions, vocabulary, activation function
+python - <<'PY'
+import json, urllib.request
+print(f"{'repo':<13}{'layers':>7}{'heads':>6}{'width':>6}{'positions':>10}{'vocab':>7}  activation")
+for repo in ["openai-gpt", "gpt2", "gpt2-medium", "gpt2-large", "gpt2-xl"]:
+    with urllib.request.urlopen(f"https://huggingface.co/{repo}/resolve/main/config.json") as r:
+        c = json.load(r)
+    act = c.get("afn") or c.get("activation_function")
+    print(f"{repo:<13}{c['n_layer']:>7}{c['n_head']:>6}{c['n_embd']:>6}{c['n_positions']:>10}{c['vocab_size']:>7}  {act}")
+PY
+```
+
+**Output:**
+
+```text
+repo          layers heads width positions  vocab  activation
+openai-gpt        12    12   768       512  40478  gelu
+gpt2              12    12   768      1024  50257  gelu_new
+gpt2-medium       24    16  1024      1024  50257  gelu_new
+gpt2-large        36    20  1280      1024  50257  gelu_new
+gpt2-xl           48    25  1600      1024  50257  gelu_new
+```
+
+The table is the whole architecture of the family in six columns. The depth goes 12, 24, 36, 48, the width 768, 1,024, 1,280, 1,600, the heads 12, 16, 20, 25 (always 64 numbers per head), and the context stays at 1,024 for all four GPT-2 sizes. GPT-1's row has the 512 positions and 40,478 entries already discussed. The last column is a naming difference worth a sentence: the GPT-1 config says `gelu` and the GPT-2 configs say `gelu_new`. In the Hugging Face library `gelu` is the exact GELU and `gelu_new` is its tanh approximation (read from the library's `activations.py`); the GPT-1 paper says only "Gaussian Error Linear Unit", so the table does not settle which variant the original OpenAI code computed, and this lesson does not claim one. When two configs differ in a field, find out what the field means before calling it an architecture change.
+
+### Workflow 2: size on disk is not parameter count
+
+```bash
+# how big is each download, without downloading it: ask for the headers only
+for repo in openai-gpt gpt2 gpt2-medium gpt2-large gpt2-xl; do
+  size=$(curl -sIL "https://huggingface.co/$repo/resolve/main/model.safetensors" | grep -i '^x-linked-size' | head -1 | tr -dc '0-9')
+  python -c "print(f'{\"$repo\":<13}{$size:>16,} bytes = {$size / 1e9:5.2f} GB = {$size / 4:>15,.0f} float32 numbers')"
+done
+```
+
+**Output:**
+
+```text
+openai-gpt        478,736,214 bytes =  0.48 GB =     119,684,054 float32 numbers
+gpt2              548,105,171 bytes =  0.55 GB =     137,026,293 float32 numbers
+gpt2-medium     1,519,984,962 bytes =  1.52 GB =     379,996,240 float32 numbers
+gpt2-large      3,247,159,078 bytes =  3.25 GB =     811,789,770 float32 numbers
+gpt2-xl         6,431,829,964 bytes =  6.43 GB =   1,607,957,491 float32 numbers
+```
+
+Divide the file size by 4 (float32) and you get a number slightly larger than the parameter count of Section 3: 137,026,293 for GPT-2 small against 124,439,808. The difference is the 12 stored causal masks (12 x 1,024 x 1,024 = 12,582,912 numbers) plus the few thousand numbers' worth of JSON header. For GPT-2 XL, 1,607,957,491 numbers in the file against 1,557,611,200 parameters, a gap of 50,346,291, of which 48 masks of 1,024 x 1,024 are 50,331,648. A model card that quotes a size from the file or from a library's `numel` can therefore differ from the paper's count for reasons that are not training at all, so state which one you mean.
+
+---
+
 ## Going deeper: tokenizers, and what the vocabulary files say
 
 The vocabulary sizes in the table come with a detail that is easy to get wrong. The program reads the vocabulary and merge files of the two models (network needed).
@@ -351,7 +407,7 @@ One question this lesson leaves open is why the paper's own parameter counts wer
 
 **Goal.** By the end you will have rebuilt the five parameter counts, found where GPT-2 small's extra 7.9 million parameters come from, fitted the paper's scaling claim to its own numbers, read two real weight files' headers and vocabularies, and measured the sentiment trick, including its bias.
 
-**Setup.** Steps 1 and 2 are standard-library Python (Run button). Steps 3 and 4 are standard-library Python that needs network access. Step 5 needs `torch` and `transformers` and downloads about 5.3 GB for the three models (it ran on CPU in about 40 seconds once cached).
+**Setup.** Steps 1 and 2 are standard-library Python (Run button). Step 3 is standard-library Python and `curl` and needs network access. Step 4 needs `torch` and `transformers` and downloads about 5.3 GB for the three models (it ran on CPU in about 40 seconds once cached).
 
 ### Step 1: The counts
 
@@ -388,15 +444,11 @@ A mismatch of exactly one small structure is how you find a missing piece when a
 
 Run the program of Section 4. Which dataset has the steepest slope, and what does the slope mean in plain words (one doubling of size multiplies perplexity by what factor)? Compute the factor yourself from the printed slope with `math.exp`.
 
-### Step 3: Read the weight files
+### Step 3: Read the weight files, the configs and the vocabularies
 
-Run the program of Section 3. Which of the five models has the smallest embedding share, and why? Then change `"openai-gpt"` to a model of your choice that publishes `model.safetensors` and check that the loop still works for a GPT-2-shaped file.
+Run the program of Section 3, the two CLI workflows of Section 6 and the vocabulary program of the next section. Which of the five models has the smallest embedding share, and why? Does GPT-2 contain an unknown token? By how much does file size divided by four exceed the parameter count of the smallest model, and what explains the gap?
 
-### Step 4: The vocabularies
-
-Run the program of the previous section and check that GPT-2 contains no unknown token. Which entry of the table's vocabulary row did the program just confirm?
-
-### Step 5: The sentiment trick
+### Step 4: The sentiment trick
 
 Run the program of Section 5. Then add three negative reviews that contain no obviously negative word (for example, "I kept checking my watch.") and see which model's margin falls on which side of zero. Write down your prediction first.
 
