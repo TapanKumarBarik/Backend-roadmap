@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Foundations 00: What is generative AI",
+  "topic": "genai",
+  "difficulty": "beginner",
+  "module": "genai/00-genai-foundations/00-what-is-generative-ai/README.md",
+  "description": "Next-token probabilities, temperature, the loss, why a toy model answers a question it never saw, log probabilities, and the mock that accepts an invented argument.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a language model produce at each step of generation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One finished sentence chosen from a large list of stored answers"
+        },
+        {
+          "id": "b",
+          "text": "A probability for every token in its vocabulary, from which one is drawn"
+        },
+        {
+          "id": "c",
+          "text": "The single token that is true, found by a lookup in a knowledge base"
+        },
+        {
+          "id": "d",
+          "text": "A whole paragraph that is then checked against the training text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Generation is a loop: the model scores every vocabulary entry, softmax turns the scores into probabilities, one token is drawn and appended, and the longer prompt goes back in. Nothing in the loop looks a fact up."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the lesson's six-city example, what probability does Paris get at temperature 1.0, and what does raising the temperature to 1.5 do to it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "99.12%, then 100%: a higher temperature makes the model more certain of its top choice"
+        },
+        {
+          "id": "b",
+          "text": "50%, then 16.7%: a higher temperature makes all six cities equally likely at once"
+        },
+        {
+          "id": "c",
+          "text": "99.12%, then 93.73%: flatter, but Paris stays far ahead because its score gap is so large"
+        },
+        {
+          "id": "d",
+          "text": "93.73%, then 99.12%: a higher temperature sharpens the distribution toward the best token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Temperature divides the scores before softmax, so a value above 1 flattens the distribution. The scores here are far apart (8.5 against 3.2), so Paris is still at 93.73% at T=1.5, not at the uniform 16.7% (1/6)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A softmax implementation subtracts the largest score before exponentiating. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the probabilities sum to 1, which softmax would otherwise fail to do"
+        },
+        {
+          "id": "b",
+          "text": "It removes the token the model is least sure about before sampling starts"
+        },
+        {
+          "id": "c",
+          "text": "It lowers the temperature to 0 so that the output becomes fully deterministic"
+        },
+        {
+          "id": "d",
+          "text": "exp of a score near 1000 overflows a float; the shift cancels in the ratio"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lab computes exp(1000.0), which raises OverflowError; with the maximum subtracted the same scores give [0.731, 0.2689, 0.0]. The shift cancels in the ratio, so the probabilities are identical in exact arithmetic. The sum is already 1 with or without it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Scores [5.0, 5.0, 1.0] go through softmax at T=0.01. What is the result, and what does it say about 'temperature 0 is deterministic'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[0.5, 0.5, 0.0]: the two equal top scores share the mass, so the claim needs one strictly highest score"
+        },
+        {
+          "id": "b",
+          "text": "[1.0, 0.0, 0.0]: a temperature near 0 always selects the first listed token"
+        },
+        {
+          "id": "c",
+          "text": "[0.4955, 0.4955, 0.0091]: the result barely changes from the T=1.0 row"
+        },
+        {
+          "id": "d",
+          "text": "[0.0, 0.0, 1.0]: the lowest score wins as the temperature shrinks to zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dividing by a small T widens the gap to the third score to almost nothing left for it, but the two equal top scores stay equal, so they share the probability. [0.4955, 0.4955, 0.0091] is the T=1.0 row, which is where it started. Greedy argmax breaks the tie by order, not meaning."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The model gives the correct next token a probability of 0.9912. What is the cross-entropy loss at that position?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.0088 nats, which is -ln(0.9912)"
+        },
+        {
+          "id": "b",
+          "text": "About 0.9912 nats, because the loss is just the probability itself"
+        },
+        {
+          "id": "c",
+          "text": "About 0.9824 nats, because the loss is twice the probability minus one"
+        },
+        {
+          "id": "d",
+          "text": "About 6.7088 nats, because the loss for any answer is large at first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Loss is -ln(p): -ln(0.9912) = 0.0088. 6.7088 is what the same model pays when the correct token is Rome (a probability near 0.0012). The loss shrinks toward 0 as the probability on the right token approaches 1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What loss does a uniform guess over a 100,000-token vocabulary pay, and why is it a useful reference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100,000 nats, because the loss counts one for each vocabulary entry"
+        },
+        {
+          "id": "b",
+          "text": "11.5129 nats (ln 100,000), a baseline that training pushes the loss far below"
+        },
+        {
+          "id": "c",
+          "text": "1.7918 nats, because the uniform loss is the same for any vocabulary size"
+        },
+        {
+          "id": "d",
+          "text": "0 nats, because a uniform guess is never wrong on average over many tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A uniform guess gives every token probability 1/100,000, so the loss is -ln(1/100,000) = ln(100,000) = 11.5129. 1.7918 is ln 6, the uniform guess among six tokens. The loss grows with the log of the vocabulary, not linearly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the pretraining loss reward?",
+      "options": [
+        {
+          "id": "a",
+          "text": "High probability on the token that actually came next in the text"
+        },
+        {
+          "id": "b",
+          "text": "High probability on the token that is true in the world, checked by an external source"
+        },
+        {
+          "id": "c",
+          "text": "Producing the text that a human rater would prefer to read at that position"
+        },
+        {
+          "id": "d",
+          "text": "Avoiding every answer that the training text did not already contain"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Cross-entropy on the next token compares the model with the text, not with reality. Truth enters only indirectly, through how often true statements appear. Human preference is a later training stage, and avoiding unseen answers is not part of the objective."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the toy model, why did 'the capital of spain is' get an answer at all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Spain was in the training corpus, so the model looked the answer up in it"
+        },
+        {
+          "id": "b",
+          "text": "The model detected that it did not know the answer and chose to guess on purpose"
+        },
+        {
+          "id": "c",
+          "text": "It falls back to shorter contexts until one was seen, and 'is' has followers"
+        },
+        {
+          "id": "d",
+          "text": "A random word is chosen from the whole corpus, whatever the prompt said"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No sentence about Spain existed. The longest contexts ('of spain is', 'spain is') were never counted, so the model used 'is', followed in the corpus by paris, berlin, rome, tokyo, the and a. It cannot notice that it is out of its depth; it always returns something."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the toy model, what is the probability of 'a' after 'is', and where does it come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.25: 'a' is one of four candidates that are all treated as equally likely"
+        },
+        {
+          "id": "b",
+          "text": "1.00: 'a' is the most frequent word in the whole corpus, so it always wins"
+        },
+        {
+          "id": "c",
+          "text": "0.10: 'a' is one of the ten sentences in the corpus, so it gets a tenth"
+        },
+        {
+          "id": "d",
+          "text": "0.40: 'is' is followed by 'a' in 4 of the 10 times it occurs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model counts followers. After 'is' the corpus has paris, berlin, rome, tokyo, the, the, a, a, a, a, so 'a' is 4 of 10. Probabilities come from counts of followers of that context, not from the frequency of the word overall."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The greedy path for the Spain prompt had step probabilities 0.4, 1.0, 0.75 and 1/3. What is the probability of the whole continuation, and its log?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.48, which is the sum of the four step probabilities added together"
+        },
+        {
+          "id": "b",
+          "text": "0.4, which is just the probability of the first step alone"
+        },
+        {
+          "id": "c",
+          "text": "0.1, whose natural log is also 0.1 because the log keeps the value"
+        },
+        {
+          "id": "d",
+          "text": "0.1, whose natural log is -2.3026"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A continuation's probability is the product of its steps: 0.4 x 1.0 x 0.75 x (1/3) = 0.1. Its natural log is ln 0.1 = -2.3026, the sum of the four step logs. Probabilities are never added to combine steps, and a log of a number below 1 is negative."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A text of 1,100 tokens, each with probability 0.5, is scored. What does multiplying the probabilities give in Python, and what do implementations do instead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5, the average probability; they simply keep the product anyway"
+        },
+        {
+          "id": "b",
+          "text": "0.0 (underflow); they add log probabilities instead, which gives -762.5 here"
+        },
+        {
+          "id": "c",
+          "text": "1100, the number of tokens; they divide the product by that count"
+        },
+        {
+          "id": "d",
+          "text": "-762.5 directly, because Python multiplies floats in log space by default"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.5 to the power 1100 is below the smallest positive float, so Python prints 0.0, while 1100 x ln 0.5 = -762.5 is an ordinary number. Models and APIs therefore work with log probabilities; the per-token average (-0.6931) compares texts of different lengths."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "An API response reports a token log probability of -0.000341. What is the probability, roughly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.99966, because the probability is e raised to the log probability"
+        },
+        {
+          "id": "b",
+          "text": "0.000341, because a log probability is just a very small probability"
+        },
+        {
+          "id": "c",
+          "text": "-0.000341, because probabilities are allowed to be negative numbers"
+        },
+        {
+          "id": "d",
+          "text": "0.50, because a log probability near zero means a fair coin flip"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "exp(-0.000341) = 0.999659. A log probability close to 0 means a probability close to 1, not 0.5. A probability can never be negative; the log of a number below 1 is."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After adding the sentence 'the capital of spain is madrid .' to the toy corpus, what does the model say for Portugal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'lisbon', because the new sentence taught the model the general pattern of capitals"
+        },
+        {
+          "id": "b",
+          "text": "'madrid', because it is the most recent capital added to the corpus so far"
+        },
+        {
+          "id": "c",
+          "text": "'I do not know', because the corpus now contains a pattern that refuses"
+        },
+        {
+          "id": "d",
+          "text": "Still a fluent wrong answer ('a city in italy'): 'of portugal is' was never counted"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only the exact contexts it has counted change. 'of spain is' now maps to madrid with probability 1.00, but Portugal falls back to 'is' again, where 'a' has 4 of 11 (0.36). The model has no way to know which questions it can answer."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "An assistant writes client.charge(..., auto_settle_currency='USD'), a keyword the real SDK function does not have. The test uses MagicMock() for the client and passes. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A MagicMock has no signature, so it records any call and returns success"
+        },
+        {
+          "id": "b",
+          "text": "The mock reads the real SDK and approves only the calls that are valid there"
+        },
+        {
+          "id": "c",
+          "text": "Python ignores unknown keyword arguments in every function it is asked to call"
+        },
+        {
+          "id": "d",
+          "text": "The test ran against the provider's sandbox, and the sandbox accepted the keyword"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the lab the MagicMock recorded the keyword and the test passed, while create_autospec and the real class raised a TypeError for the same call. A mock built without a spec checks nothing about the real interface."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which kind of test double would have failed a call with an invented keyword argument?",
+      "options": [
+        {
+          "id": "a",
+          "text": "MagicMock() with every attribute pre-created, because it records every argument"
+        },
+        {
+          "id": "b",
+          "text": "A mock whose return value is set to None instead of to a success dictionary"
+        },
+        {
+          "id": "c",
+          "text": "create_autospec(PaymentClient, instance=True), which copies the real signature"
+        },
+        {
+          "id": "d",
+          "text": "A mock created inside the test function instead of once at module level"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "create_autospec builds the double from the real class, so a call with the wrong signature raises TypeError ('got an unexpected keyword argument'). The return value and where the mock is created do not change whether arguments are checked."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The lab's AST check reads generated code and the real signature. What can it NOT tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether a keyword argument exists in the real signature, which it checks by name"
+        },
+        {
+          "id": "b",
+          "text": "Which line of the generated code has the problem, which it prints with each call"
+        },
+        {
+          "id": "c",
+          "text": "Whether a value is sensible: it compares keyword names only"
+        },
+        {
+          "id": "d",
+          "text": "Whether the code calls charge at all, which it finds by walking the syntax tree"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The checker flags unknown keyword names and reports line numbers (3 and 7 in the lab), but a valid name with a wrong value, such as currency='usdd', passes. It also depends on the signature it reads being the real one."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Is 491,829,381,921,837 prime, and how is that settled without a model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: it has 15 digits and no obvious small factor, so it passes a quick check"
+        },
+        {
+          "id": "b",
+          "text": "No: the digits sum to 75, so n % 3 = 0 (n // 3 = 163943127307279), shown by two lines of arithmetic"
+        },
+        {
+          "id": "c",
+          "text": "Yes: a model answered 'Yes' with high probability, so the answer is reliable"
+        },
+        {
+          "id": "d",
+          "text": "No: any odd number that has 15 digits is divisible by 3, which settles it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The digit sum is 75, which is divisible by 3, so the number is divisible by 3. A fluent answer, or a high probability on 'Yes', is not a primality test, and odd numbers with 15 digits are often prime. Exact questions belong to a tool that computes the answer."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which statement about conversation memory matches the providers' documentation the lesson cites?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model keeps your earlier messages in its weights between separate requests"
+        },
+        {
+          "id": "b",
+          "text": "Stateless by default: resend the history, or use a platform state feature"
+        },
+        {
+          "id": "c",
+          "text": "Memory exists only in chat apps and can never be reached through an API at all"
+        },
+        {
+          "id": "d",
+          "text": "The model stores the last 30 turns on its own and its memory cannot be reset"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "OpenAI's guide says each request is independent and stateless and offers previous_response_id and a Conversations API; Anthropic's Messages API is described as usable for stateless multi-turn conversations. The platform may store history for you, but the model's weights do not change."
+    }
+  ]
+}
