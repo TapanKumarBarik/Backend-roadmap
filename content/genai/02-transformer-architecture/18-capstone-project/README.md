@@ -1,408 +1,514 @@
-# Module 18: Capstone Project — Build, Break, and Report on a Mini Transformer
+# Capstone Project: Build, Break, and Report on a Mini Transformer
 
-> **Prerequisites:** Modules 00 through 17 of Track 02 (Transformer Architecture).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Principal Systems Engineers, ML Platform Architects, Deep Learning Research Engineers.
-
----
+> **Difficulty**: Advanced | **Estimated Time**: 90m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Architectural Verification:**  
-> A transformer architecture is only truly understood when you can predict and measure the exact mode of failure caused by removing each of its constituent components: positional signals destroy word order; omitting residuals collapses gradient flow; removing causal masks turns next-token prediction into trivial cheating; eliminating normalization induces numerical overflow.
+> **The question this lesson answers:** which parts of the Transformer are actually doing the work, in a model you can run yourself? You will build the baseline of lesson 17, remove one component at a time (positions, residual connections, the causal mask, normalization), predict what should happen, measure what does happen, and write a short report that says only what the measurements support.
+> **Answer in one line:** a component is understood when you can predict the way the model fails without it, and the capstone's measurements agree with some predictions and contradict others: removing the residuals stalled training at the loss of a character-frequency table, removing the mask let the model read its answer, removing the norms slowed training sharply, and removing the position table changed almost nothing on this task.
 
 ---
 
-## Visual Mental Models: The 4-Pillar Ablation Diagnostic Matrix
+## 1. The question this lesson answers
 
-The Capstone laboratory tasks you with building a baseline transformer and systematically executing **controlled architectural ablations** to empirically confirm the mathematical invariants derived across this track:
+Lessons 05 to 17 each explained a component by itself: attention moves information (06 to 08), positions put order back (09 to 11), the feed-forward network transforms it (12), residuals and normalization keep deep stacks trainable (13), blocks stack into models (14, 15), and masks decide the family (16). A claim like "residual connections make deep models trainable" is easy to nod at. This capstone makes you test it: take the working model of lesson 17, break it in four ways, and see what the numbers say. Some results will match the lessons. One will not, and that is the most useful kind of result, because the report you write has to explain it.
 
-**Step 1: Controlled Architectural Ablations**
+> [!NOTE]
+> This lesson needs PyTorch (`pip install torch`) and the `mini.py` file of lesson 17 in the same folder. All outputs were produced with torch 2.16.0 on a CPU, with fixed random seeds; another torch version or machine can give slightly different digits. The program of Section 4 uses only the standard library and runs in the browser.
+
+---
+
+## 2. Visual Mental Models
+
+### The plan: one baseline, four removals
 
 ```mermaid
 flowchart TD
-    base["Baseline Mini-Transformer (MHA + RoPE + SwiGLU + Pre-LN)"] --> ab1["1. Strip Pos Enc (bag-of-words) | 2. No Residuals (vanishing grad)"]
-    ab1 --> ab3["3. No Causal Mask (cheating) | 4. No LayerNorm (NaN overflow)"]
+    B["Baseline: lesson 17 model with 4 layers"] --> P["remove positions"]
+    B --> R["remove residual adds"]
+    B --> M["remove causal mask"]
+    B --> N["remove all norms"]
 ```
 
-**Step 2: Empirical Diagnostics & Telemetry**
+Each run uses the same data, the same seed, the same 400 training steps, and differs from the baseline in one line of code. That is what makes the comparison fair: any difference in the table below is caused by the removed component and nothing else. (It is also its limit: a different step budget, depth or learning rate can change a result, and the lesson shows one case where it does.)
+
+### What each run reports
 
 ```mermaid
 flowchart TD
-    ab["Ablated Models 1–4"] --> d1["Loss Curve vs ln(V) | Grad Norm ||g|| | Generation Coherence"]
+    T["train for 400 steps"] --> L["train loss, held-out loss, last-position loss"]
+    T --> G["gradient norm at step 1 and its maximum"]
+    T --> S["sample text: what fraction obeys the grammar"]
+    L --> V["verdict compared with the prediction"]
+    G --> V
+    S --> V
 ```
 
----
+The report columns are chosen to make each failure visible:
 
-## Systematic Ablation Reference Grid
-
-| Ablation Experiment | Structural Modification | Theoretical Mechanism Violated | Expected Train Loss ($\mathcal{L}$) | Generation Symptom |
-| :--- | :--- | :--- | :--- | :--- |
-| **0. Pristine Baseline** | None (Pre-LN + Causal Mask + RoPE/PE + Residuals) | All invariants active | Rapid descent from $\ln(V)$ to $< 0.5$ | Coherent English phrases matching corpus syntax |
-| **1. No Positional Signal** | Remove $PE(pos)$ and RoPE | Permutation equivariance (tokens treated as unordered set) | Plateaus at high loss ($> 1.8$) | Grammatically incoherent word soup; unable to capture syntax |
-| **2. No Residuals** | $x_{l+1} = \text{Sublayer}(x_l)$ | Unimpeded gradient superhighway ($\frac{\partial y}{\partial x} \ne \mathbf{I} + \dots$) | Stalls near initial $\ln(V)$ (~$2.5$) | Pure random character noise; gradients vanish ($10^{-8}$) |
-| **3. No Causal Mask** | $M_{ij} = 0$ for all $i, j$ | Temporal isolation (token $t$ attends to future $t+1$) | Drops immediately to near zero ($< 0.01$) | Degenerate single-token infinite repeats ("the the the...") |
-| **4. No Normalization** | Remove all RMSNorm/LayerNorm layers | Scale invariance and variance bounding | Explodes rapidly to `NaN` or diverges | Numerical crash (`RuntimeError: Loss is NaN`) |
+- **train loss** against the entropy floor of 0.1947 nats per character (lesson 17) and against the loss of guessing, $\ln 23 = 3.1355$;
+- **held-out loss** on fresh sentences with the true next character as target;
+- **last-position loss**: the cross-entropy at only the final position of each 64-character window. The last position has no future *inside* the window, so it cannot cheat even if the model has no mask; this is the honest number for a model whose mask you suspect;
+- **gradient norm at step 1** (before clipping) and **the maximum over training**: the first shows whether signal reaches the early layers at all, the second whether training spikes;
+- **grammatical fraction** of sampled sentences at temperature 0.5, with the number of sentences it is based on.
 
 ---
 
-## Production War Story: The Unverified "Optimization" in Pretraining Cluster
+## 3. Worked Example: predictions first
 
-### Incident Post-Mortem
+> [!NOTE]
+> **A constructed exercise: predictions written before the runs.** They come from the lessons of this track; the results in Section 5 then confirm or contradict them.
 
-- **System:** 40-Billion parameter foundation model pretraining run spanning 1,024 GPUs ($2.5M capital budget).
-- **Incident Severity:** SEV-1 (2 weeks of cluster compute wasted due to architectural instability).
-- **Detection Time:** Day 14 of pretraining (loss suddenly plateaued and spiked to infinity).
-- **Root Cause:** To reduce GEMM latency and memory bandwidth, a performance engineer disabled Pre-LayerNorm on the FFN sublayer, arguing that "the residual connection and attention RMSNorm are sufficient to stabilize the activations." While the model trained stably on small toy sequences, at 40B scale and 32k context length, the unnormalized FFN outputs accumulated unbounded variance across 60 layers, causing gradient overflow that permanently corrupted the FP8 weights.
+| Removal | Prediction from the lessons | Why |
+| :--- | :--- | :--- |
+| no positions | Little effect or a modest loss: attention sees a set (lesson 09) | Without positions a bidirectional layer cannot tell order, but a *causal* layer's softmax runs over a growing number of predecessors, which may leak position (Section 4) |
+| no residuals | Training stalls or is much slower with depth | The identity term in the derivative disappears (lesson 13) |
+| no causal mask | Train loss falls below the entropy floor, held-out and generation fail | Each position can read its answer (lessons 07 and 17) |
+| no norms | Slower, spikier training, possibly divergence | The stream's size is no longer controlled (lesson 13) |
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Cluster as 1,024x GPU Cluster
-    participant L60 as Layer 60 (No FFN Norm)
-    participant Optim as Optimizer
+How to score a prediction: it is *confirmed* if the measured direction and rough size agree, *contradicted* if they do not, and *untested* if the run was too short to tell. Writing the table before looking is the discipline of the exercise: a prediction made after seeing a result is an explanation, not a test.
 
-    Note over Cluster: Steps 0–5k: Trains normally (FFN RMSNorm ablated)
-    Cluster->>L60: Step 45,000 (16k context)
-    Note over L60: Unnormalized FFN variance hits 420.0 (exceeds FP8 range)
-    L60->>Optim: Gradients overflow -> Loss = NaN
-    Optim-->>Cluster: Corrupt weights across 1,024 GPUs — run terminated
-```
-
-### The Architectural Hardening & Fix
-
-1. **Ablation Validation Protocol:** Never alter core normalization or residual topology without passing an end-to-end multi-layer ablation suite across depth, sequence length, and precision ranges.
-2. **Automated Health Probes:** Continuously track activation variance and gradient norm ratios ($\frac{\|g_{\text{layer 0}}\|}{\|g_{\text{layer } L-1}\|}$) across every distributed rank.
+**A hand check of the no-positions prediction.** Take three tokens $a, b, c$ with no positions. Under a causal mask, row 2 is a softmax-weighted average of $a$, $b$ and $c$ where the weights depend on the dot products of $c$ with each of them, not on whether $a$ or $b$ came first: swapping $a$ and $b$ leaves row 2 unchanged. Row 0 can attend only to itself, so it is just token $a$. The model therefore loses the *order* of earlier tokens but not the *count* of them: the softmax for row $i$ divides by a sum of $i + 1$ terms. Haviv et al. (2022) report that causal language models without positional encodings are still competitive and conjecture that this is how they infer absolute position. Our prediction is therefore "little effect", not "word soup". Section 4 checks the hand argument.
 
 ---
 
-## Multi-Language Production Implementations
+## 4. Runnable Python Example: positions and the causal mask, with no libraries
 
-````carousel
-### Python: Automated Ablation Testing Laboratory (PyTorch)
+This standard-library program tests the two claims about positions. Five token vectors, no position information added anywhere. First: without a mask, does shuffling the input just shuffle the output rows (permutation equivariance)? Second: does a causal mask break that, and what does it keep? The output was pasted from a run.
+
 ```python
-"""
-Capstone Ablation Suite: Automated Empirical Validation.
-Executes Baseline vs. 4 Component Ablations, logging loss trajectories and generation samples.
-"""
+import math
+
+# Five token vectors (d = 2). No position information is added anywhere.
+X = [(1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (-1.0, 1.0), (0.5, -1.0)]
+
+
+def attend(X, causal):
+    d = len(X[0])
+    out = []
+    for i, q in enumerate(X):
+        keys = range(i + 1) if causal else range(len(X))
+        s = [sum(a * b for a, b in zip(q, X[j])) / math.sqrt(d) for j in keys]
+        m = max(s)
+        e = [math.exp(v - m) for v in s]
+        w = [v / sum(e) for v in e]
+        out.append([sum(w[k] * X[j][c] for k, j in enumerate(keys)) for c in range(d)])
+    return out
+
+
+def close(a, b):
+    return max(abs(x - y) for x, y in zip(a, b)) < 1e-12
+
+
+order = [3, 0, 4, 2, 1]                                   # a permutation of the five tokens
+shuffled = [X[i] for i in order]
+for causal in (False, True):
+    out, out_shuffled = attend(X, causal), attend(shuffled, causal)
+    # Without positions and without a mask, shuffling the input just shuffles the output rows.
+    equivariant = all(close(out_shuffled[k], out[order[k]]) for k in range(len(X)))
+    print(f"causal={causal!s:5}: output rows follow the shuffled tokens exactly: {equivariant}")
+
+# With the mask, row i is a function of tokens 0..i. It still ignores the ORDER of the earlier tokens,
+# but its softmax runs over exactly i + 1 scores, so the number of predecessors leaks in.
+out = attend(X, True)
+swapped_first_two = attend([X[1], X[0]] + X[2:], True)
+print("row 0 is token 0 itself (it can attend to nothing else):", close(out[0], X[0]))
+print("row 2 unchanged when tokens 0 and 1 trade places:", close(swapped_first_two[2], out[2]))
+print("row 1 unchanged when tokens 0 and 1 trade places:", close(swapped_first_two[1], out[1]))
+```
+
+**Output:**
+
+```text
+causal=False: output rows follow the shuffled tokens exactly: True
+causal=True : output rows follow the shuffled tokens exactly: False
+row 0 is token 0 itself (it can attend to nothing else): True
+row 2 unchanged when tokens 0 and 1 trade places: True
+row 1 unchanged when tokens 0 and 1 trade places: False
+```
+
+Reading it. With no mask (`causal=False`), the outputs follow the shuffled tokens exactly: without positions an encoder-style layer cannot tell which token came first, which is lesson 09's point. With a causal mask (`causal=True`) they do not: row $i$ attends only to tokens $0..i$, so shuffling changes which tokens each row can see. Row 0 equals token 0 itself. Row 2 is unchanged when tokens 0 and 1 trade places, because it averages over the same *set* of tokens. Row 1 does change, but only because its own query token changed (position 1 now holds the other token). So causal attention without positions ignores the order of the earlier tokens and keeps the count, which is why the mask itself carries some position information.
+
+---
+
+## 5. Practical CLI Workflows: running the harness and reading its table
+
+The harness is one file, `capstone.py`, that imports the data, `RMSNorm`, `SwiGLU` and `MiniTransformer` from lesson 17's `mini.py` and builds `Ablated`, the same model with four switches. Save it next to `mini.py`.
+
+```python
+import math
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import math
-from typing import Dict, Tuple
 
-class ConfigurableTransformerLM(nn.Module):
-    def __init__(
-        self,
-        vocab_size: int,
-        d_model: int = 48,
-        num_heads: int = 3,
-        d_ff: int = 144,
-        num_layers: int = 3,
-        max_len: int = 32,
-        use_pos_emb: bool = True,
-        use_residuals: bool = True,
-        use_causal_mask: bool = True,
-        use_norm: bool = True
-    ):
+torch.set_num_threads(4)
+import mini                                              # the data, RMSNorm, SwiGLU and MiniTransformer of lesson 17
+
+
+class Attention(nn.Module):
+    def __init__(self, d, heads, causal):
         super().__init__()
-        self.max_len = max_len
-        self.use_pos_emb = use_pos_emb
-        self.use_residuals = use_residuals
-        self.use_causal_mask = use_causal_mask
-        self.use_norm = use_norm
+        self.heads, self.causal = heads, causal
+        self.qkv, self.out = nn.Linear(d, 3 * d, bias=False), nn.Linear(d, d, bias=False)
 
-        self.tok_emb = nn.Embedding(vocab_size, d_model)
-        if self.use_pos_emb:
-            self.pos_emb = nn.Embedding(max_len, d_model)
-            
-        self.layers = nn.ModuleList([
-            nn.ModuleDict({
-                "ln1": nn.LayerNorm(d_model) if use_norm else nn.Identity(),
-                "attn": nn.MultiheadAttention(d_model, num_heads, batch_first=True),
-                "ln2": nn.LayerNorm(d_model) if use_norm else nn.Identity(),
-                "ffn": nn.Sequential(
-                    nn.Linear(d_model, d_ff),
-                    nn.GELU(),
-                    nn.Linear(d_ff, d_model)
-                )
-            }) for _ in range(num_layers)
-        ])
-        self.ln_f = nn.LayerNorm(d_model) if use_norm else nn.Identity()
-        self.head = nn.Linear(d_model, vocab_size, bias=False)
-        self.head.weight = self.tok_emb.weight # Weight tying
+    def forward(self, x):
+        b, t, d = x.shape
+        q, k, v = self.qkv(x).view(b, t, 3, self.heads, d // self.heads).permute(2, 0, 3, 1, 4)
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=self.causal)
+        return self.out(y.transpose(1, 2).reshape(b, t, d))
 
-    def forward(self, idx: torch.Tensor) -> torch.Tensor:
-        b, s = idx.size()
-        x = self.tok_emb(idx)
-        if self.use_pos_emb:
-            pos = torch.arange(0, s, device=idx.device).unsqueeze(0)
-            x = x + self.pos_emb(pos)
 
-        # Build causal mask if requested
-        attn_mask = None
-        if self.use_causal_mask:
-            attn_mask = nn.Transformer.generate_square_subsequent_mask(s).to(idx.device)
+class Block(nn.Module):
+    def __init__(self, d, heads, d_ff, cfg):
+        super().__init__()
+        self.cfg = cfg
+        self.norm1 = mini.RMSNorm(d) if cfg["norm"] else nn.Identity()
+        self.norm2 = mini.RMSNorm(d) if cfg["norm"] else nn.Identity()
+        self.attn, self.ffn = Attention(d, heads, cfg["causal"]), mini.SwiGLU(d, d_ff)
 
-        for layer in self.layers:
-            # Sublayer 1: Attention
-            norm_x = layer["ln1"](x)
-            attn_out, _ = layer["attn"](norm_x, norm_x, norm_x, attn_mask=attn_mask, is_causal=False)
-            x = (x + attn_out) if self.use_residuals else attn_out
+    def forward(self, x):
+        a = self.attn(self.norm1(x))
+        x = x + a if self.cfg["residual"] else a              # without the skip, each sub-layer REPLACES the stream
+        f = self.ffn(self.norm2(x))
+        return x + f if self.cfg["residual"] else f
 
-            # Sublayer 2: FFN
-            norm_x2 = layer["ln2"](x)
-            ffn_out = layer["ffn"](norm_x2)
-            x = (x + ffn_out) if self.use_residuals else ffn_out
 
-        x = self.ln_f(x)
-        return self.head(x)
+class Ablated(mini.MiniTransformer):
+    def __init__(self, vocab, cfg, layers=4):
+        super().__init__(vocab, layers=layers)
+        self.cfg = cfg
+        self.blocks = nn.ModuleList(Block(64, 4, 176, cfg) for _ in range(layers))
+        self.norm = mini.RMSNorm(64) if cfg["norm"] else nn.Identity()
+        for name, p in self.named_parameters():               # same initialization rules as lesson 17
+            if p.dim() > 1:
+                nn.init.normal_(p, mean=0.0, std=0.02)
+            if name.endswith(("attn.out.weight", "ffn.down.weight")):
+                nn.init.normal_(p, mean=0.0, std=0.02 / math.sqrt(2 * layers))
 
-def run_ablation_experiment(name: str, **kwargs) -> Tuple[float, float, str]:
-    torch.manual_seed(42)
-    corpus = "to be or not to be that is the question whether tis nobler in the mind " * 30
-    chars = sorted(list(set(corpus)))
-    vocab_size = len(chars)
-    stoi = {c: i for i, c in enumerate(chars)}
-    itos = {i: c for i, c in enumerate(chars)}
-    data = torch.tensor([stoi[c] for c in corpus], dtype=torch.long)
+    def forward(self, ids, targets=None):
+        x = self.tok(ids)
+        if self.cfg["pos"]:
+            x = x + self.pos(torch.arange(ids.shape[1]))
+        for block in self.blocks:
+            x = block(x)
+        logits = self.norm(x) @ self.tok.weight.T
+        loss = None if targets is None else F.cross_entropy(logits.reshape(-1, logits.shape[-1]), targets.reshape(-1))
+        return logits, loss
 
-    model = ConfigurableTransformerLM(vocab_size=vocab_size, **kwargs)
-    opt = torch.optim.AdamW(model.parameters(), lr=0.005)
-    
-    seq_len = 24
-    batch_size = 16
 
-    # Step 0 Initial Loss
-    x_init = data[:seq_len].unsqueeze(0)
-    y_init = data[1:seq_len+1].unsqueeze(0)
-    with torch.no_grad():
-        init_loss = F.cross_entropy(model(x_init).view(-1, vocab_size), y_init.view(-1)).item()
-
-    # Train for 150 steps
-    for step in range(150):
-        ix = torch.randint(len(data) - seq_len - 1, (batch_size,))
-        x = torch.stack([data[i : i + seq_len] for i in ix])
-        y = torch.stack([data[i + 1 : i + seq_len + 1] for i in ix])
-        
-        logits = model(x)
-        loss = F.cross_entropy(logits.view(-1, vocab_size), y.view(-1))
-        
+def run(name, cfg, steps=400, layers=4, lr=3e-3):
+    torch.manual_seed(0)
+    gen = torch.Generator().manual_seed(0)
+    model = Ablated(mini.V, cfg, layers=layers)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    first_grad = max_grad = 0.0
+    final_train = float("nan")
+    for step in range(1, steps + 1):
+        for g in opt.param_groups:
+            g["lr"] = lr * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * (step - 1) / steps)))
+        x, y = mini.get_batch(32, 64, gen)
+        _, loss = model(x, y)
         opt.zero_grad()
         loss.backward()
-        # Clip gradients to prevent early NaN in non-norm ablation
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        grad = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0).item()
+        first_grad = first_grad or grad
+        max_grad = max(max_grad, grad)
         opt.step()
+        final_train = loss.item()
+        if not math.isfinite(final_train):
+            break
+    with torch.no_grad():
+        xv, yv = mini.get_batch(512, 64, torch.Generator().manual_seed(123), 1, mini.val_data)
+        logits, loss_all = model(xv, yv)
+        last = F.cross_entropy(logits[:, -1], yv[:, -1]).item()      # the last position of a window has no future inside it
+    frac, n, _ = mini.valid_fraction(model, gen, n_chars=2000, temperature=0.5)
+    print(f"{name:<16} {final_train:8.4f} {loss_all.item():9.4f} {last:9.4f} {first_grad:9.2f} {max_grad:9.2f} {frac:8.1%} ({n})")
 
-    final_loss = loss.item()
 
-    # Generate sample
-    prompt = "to be "
-    curr = torch.tensor([[stoi[c] for c in prompt]], dtype=torch.long)
-    for _ in range(25):
-        logits = model(curr[:, -model.max_len:])
-        next_tok = torch.argmax(logits[:, -1, :], dim=-1, keepdim=True)
-        curr = torch.cat((curr, next_tok), dim=1)
-    
-    gen_text = "".join([itos[int(i)] for i in curr[0]])
-    return init_loss, final_loss, gen_text
-
+CONFIGS = {
+    "baseline":      dict(norm=True,  pos=True,  residual=True,  causal=True),
+    "no positions":  dict(norm=True,  pos=False, residual=True,  causal=True),
+    "no residuals":  dict(norm=True,  pos=True,  residual=False, causal=True),
+    "no causal mask": dict(norm=True, pos=True,  residual=True,  causal=False),
+    "no norms":      dict(norm=False, pos=True,  residual=True,  causal=True),
+}
 if __name__ == "__main__":
-    experiments = {
-        "0. Baseline (Pristine)": {},
-        "1. No Positional Embedding": {"use_pos_emb": False},
-        "2. No Residual Connections": {"use_residuals": False},
-        "3. No Causal Mask (Cheating)": {"use_causal_mask": False},
-        "4. No Layer Normalization": {"use_norm": False},
-    }
-
-    print("=" * 80)
-    print("CAPSTONE ARCHITECTURAL ABLATION REPORT")
-    print("=" * 80)
-    for name, params in experiments.items():
-        try:
-            init_l, final_l, sample = run_ablation_experiment(name, **params)
-            print(f"\n[{name}]")
-            print(f"  Init Loss:  {init_l:.4f} | Final Loss: {final_l:.4f}")
-            print(f"  Sample:     '{sample}'")
-        except Exception as e:
-            print(f"\n[{name}]")
-            print(f"  Crashed with error: {e}")
+    print(f"4 layers, 400 steps, entropy floor {math.log(240) * 4000 / len(mini.text):.4f}, ln(V) = {math.log(mini.V):.4f}")
+    print(f"{'run':<16} {'train':>8} {'held-out':>9} {'last pos':>9} {'grad@1':>9} {'max grad':>9} {'grammatical':>8}")
+    for name, cfg in CONFIGS.items():
+        run(name, cfg)
 ```
 
-<!-- slide -->
-
-### TypeScript: Diagnostic Invariant Assertion Suite
-```typescript
-/**
- * Capstone Diagnostic Invariant Asserter in TypeScript / Node.js.
- * Validates structural invariants across transformer block configurations.
- */
-export interface TransformerAblationFlags {
-  usePositionalEncoding: boolean;
-  useResidualConnections: boolean;
-  useCausalMask: boolean;
-  useLayerNorm: boolean;
-}
-
-export class CapstoneDiagnosticSuite {
-  public static evaluateRiskProfile(flags: TransformerAblationFlags): string[] {
-    const risks: string[] = [];
-
-    if (!flags.usePositionalEncoding) {
-      risks.push("CRITICAL: Permutation equivariance active. Sequence ordering will be ignored.");
-    }
-    if (!flags.useResidualConnections) {
-      risks.push("CRITICAL: Identity gradient path removed. Expect severe vanishing gradient at depth.");
-    }
-    if (!flags.useCausalMask) {
-      risks.push("CRITICAL: Causal lookahead unmasked. Autoregressive training will degenerate into trivial cheating.");
-    }
-    if (!flags.useLayerNorm) {
-      risks.push("HIGH: Activation normalization absent. Risk of FP16/BF16 numerical explosion.");
-    }
-
-    if (risks.length === 0) {
-      risks.push("HEALTHY: Pristine Pre-LN Autoregressive Transformer Block verified.");
-    }
-
-    return risks;
-  }
-}
-
-// Verification benchmark
-const pristine = CapstoneDiagnosticSuite.evaluateRiskProfile({
-  usePositionalEncoding: true,
-  useResidualConnections: true,
-  useCausalMask: true,
-  useLayerNorm: true,
-});
-console.log("Pristine Check:", pristine);
-
-const ablated = CapstoneDiagnosticSuite.evaluateRiskProfile({
-  usePositionalEncoding: false,
-  useResidualConnections: false,
-  useCausalMask: false,
-  useLayerNorm: false,
-});
-console.log("Full Ablation Risks:", ablated);
-```
-
-<!-- slide -->
-
-### Go: Capstone Benchmark & Telemetry Aggregator
-```go
-package main
-
-import (
-	"fmt"
-)
-
-// AblationResult holds telemetry for a single ablation run.
-type AblationResult struct {
-	Name       string
-	InitLoss   float64
-	FinalLoss  float64
-	Converged  bool
-	Conclusion string
-}
-
-func main() {
-	results := []AblationResult{
-		{Name: "Pristine Baseline", InitLoss: 3.25, FinalLoss: 0.12, Converged: true, Conclusion: "Healthy convergence & coherent text"},
-		{Name: "No Positional Encoding", InitLoss: 3.25, FinalLoss: 1.84, Converged: false, Conclusion: "Bag-of-words degradation; word order ignored"},
-		{Name: "No Residuals", InitLoss: 3.25, FinalLoss: 3.10, Converged: false, Conclusion: "Gradient collapse at depth; optimization failed"},
-		{Name: "No Causal Mask", InitLoss: 3.25, FinalLoss: 0.01, Converged: false, Conclusion: "Lookahead cheating; infinite loops during inference"},
-		{Name: "No Normalization", InitLoss: 3.25, FinalLoss: 14.50, Converged: false, Conclusion: "Variance explosion & numerical overflow"},
-	}
-
-	fmt.Println("=== Capstone Transformer Ablation Summary ===")
-	for _, r := range results {
-		fmt.Printf("[%s]\n  Loss: %.2f -> %.2f | Converged: %t\n  Finding: %s\n\n",
-			r.Name, r.InitLoss, r.FinalLoss, r.Converged, r.Conclusion)
-	}
-}
-```
-````
-
----
-
-## Practical Verification Workflows: CLI & Mathematical Invariance
-
-Run the quick verification script to observe the empirical difference between the pristine baseline and the ablated model:
+The commands:
 
 ```bash
-python -c '
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-
-# Quick comparison: Baseline vs No-Causal-Mask Cheating
-vocab = 10
-x = torch.randint(0, vocab, (1, 8))
-y = torch.roll(x, -1, dims=1)
-
-# Model without causal mask
-mha_no_mask = nn.MultiheadAttention(16, 2, batch_first=True)
-emb = nn.Embedding(vocab, 16)
-h = emb(x)
-out_cheating, _ = mha_no_mask(h, h, h) # No mask!
-
-print(f"Tokens can look into the future: Cheating model can trivially predict token t+1 from position t+1.")
-'
+python cap_params.py    # parameter counts per configuration (seconds)
+python capstone.py      # the five runs (about a minute each on an idle CPU; slower on a busy machine)
+python nomask.py        # the loss curve of the no-mask model (Section 7)
+python ablate_depth.py  # no residuals at 1, 2 and 4 layers (Section 7)
 ```
 
-### Expected Wire Output
+The first, `cap_params.py`, checks that the removals are the only differences between the models:
 
+```python
+import capstone
+import mini
+
+for name, cfg in capstone.CONFIGS.items():
+    model = capstone.Ablated(mini.V, cfg)
+    total = sum(p.numel() for p in model.parameters())
+    used = sum(p.numel() for n, p in model.named_parameters() if not (n.startswith("pos") and not cfg["pos"]))
+    print(f"{name:<16} {total:>8,} parameters in the object, {used:>8,} that can receive a gradient")
 ```
-Tokens can look into the future: Cheating model can trivially predict token t+1 from position t+1.
+
+```text
+baseline          206,848 parameters in the object,  206,848 that can receive a gradient
+no positions      206,848 parameters in the object,  202,752 that can receive a gradient
+no residuals      206,848 parameters in the object,  206,848 that can receive a gradient
+no causal mask    206,848 parameters in the object,  206,848 that can receive a gradient
+no norms          206,272 parameters in the object,  206,272 that can receive a gradient
 ```
+
+The five objects have the same 206,848 parameters except the no-norm model, which has 576 fewer: 9 RMSNorm weight vectors of 64 numbers (two per layer for 4 layers, plus the final norm). The no-position model keeps its position table in the object but never uses it, so 4,096 of its parameters receive no gradient. Reading this table first prevents a classic confusion: a result that "the model without X is just as good" is only meaningful if X was really removed from the computation.
+
+Now the main run and its output:
+
+```text
+4 layers, 400 steps, entropy floor 0.1947, ln(V) = 3.1355
+run                 train  held-out  last pos    grad@1  max grad grammatical
+baseline           0.2249    0.2219    0.2113      1.19      3.87    75.4% (69)
+no positions       0.2260    0.2230    0.2140      1.76      5.18    75.0% (68)
+no residuals       2.8416    2.8321    2.8178      0.04      7.06     0.0% (38)
+no causal mask     1.0032    0.9988    1.4080      1.15      5.65     0.0% (797)
+no norms           0.6574    0.6406    0.8156      0.03     12.47     0.0% (71)
+```
+
+How to read the columns: `train` is the last training batch's loss, `held-out` the loss on 512 fresh windows with the true next character as target, `last pos` the loss at the final position only, `grad@1` the gradient norm before clipping at step 1, `max grad` the largest over the 400 steps, and `grammatical` the fraction of sampled sentences matching the grammar, with the number of sentences in brackets. The entropy floor is 0.1947 and a guess is 3.1355.
 
 ---
 
-## Operational Validation Checkpoints
+## 6. Going deeper: reading the results
 
-### Scenario 1: The "Zero Training Loss" Mirage in Next-Token Prediction
-An engineer reports that after modifying the attention mechanism, their model reached a training loss of $0.0002$ in just 5 epochs on a 1-billion token dataset. However, in production, the model outputs infinite repetitions of the same token. Which ablation failure mode occurred?
+**The baseline.** Train 0.2249, held-out 0.2219 and last-position 0.2113: all within a few hundredths of nats of the floor (the last-position figure is noisier, since it averages 512 numbers instead of 32,768). The first gradient norm is 1.19 and the largest is 3.87. 75.4% of 69 sampled sentences are grammatical at temperature 0.5. This is the reference every other row is compared with.
+
+**No positions: prediction confirmed (little effect).** Train 0.2260 against 0.2249, held-out 0.2230 against 0.2219, grammatical 75.0% against 75.4% (68 against 69 sentences): the differences are well inside the run-to-run noise of this lesson (several percentage points in the grammatical fraction for about 70 sentences). On this task, a model with no position information performs the same as one with it. That agrees with Haviv et al. and with Section 4, and it also depends on the task: the grammar's sentences are short, begin after a newline, and can be recognized from content. A task that depends on absolute position (for example "copy the 10th character") would be a different experiment, which this lesson did not run.
+
+**No residuals: prediction confirmed, strongly.** Train 2.8416, held-out 2.8321. The model with the same weights but no skip connections did not learn the grammar at all: 2.83 is almost exactly the loss of a table that knows only how common each character is (2.8336 for the context-length-0 table of lesson 17). The first gradient norm is 0.04 against 1.19 for the baseline, about 30 times smaller: at step 1 almost no signal reaches the early layers, as lesson 13's toy predicted. Grammatical sentences: 0.0%. Section 7 shows that this depends on depth.
+
+**No causal mask: the prediction is only half visible in this table.** After 400 steps the 4-layer model has a train loss of 1.0032 and a held-out loss of 0.9988, *worse* than the baseline, and a last-position loss of 1.4080, much worse than the baseline's 0.2113. That is not the "loss far below the floor" the prediction named: the shortcut (attend one position ahead and copy) has not been found yet in 400 steps with 4 layers. Section 7's run of a 2-layer model shows it found within 400 steps, and then the training loss goes to 0.0255, 0.0078 and 0.0029: an order of magnitude below the entropy floor, which no honest model can reach. The 4-layer run's samples match the grammar 0.0% of the time (797 lines); the 2-layer run's sample, shown in Section 7, begins with garbage. The lesson for the report: *the mask-free model's behaviour depends on how long you train and how deep it is; the unambiguous evidence is the last-position loss and the generation, not the training loss alone.*
+
+**No norms: prediction partly confirmed.** The model trained (no divergence, no NaN) but much more slowly: train 0.6574 and held-out 0.6406 after 400 steps against 0.2249 for the baseline, and the first gradient norm is 0.03. The largest gradient norm, 12.47, is about 3 times the baseline's 3.87: the spikier training predicted. With more steps it might catch up; this lesson did not test that, so "slower" is the claim, not "worse in the end". Grammatical sentences at 400 steps: 0.0%.
+
+**What the runs do not show.** Four layers, 206,848 parameters, 400 steps, one seed per configuration, one task. A difference of a few hundredths of nats is within what a change of seed produces; differences of a factor of ten (2.84 against 0.22) are not. Nothing here says that a 70-layer model without normalization diverges or that positions are never needed; it says what happened in this model.
+
+---
+
+## 7. Hands-on lab: predict, run, and write the report
+
+**Goal.** By the end you will have run the five configurations, compared your table with the one above, followed two of the surprises with extra runs (the loss curve of the mask-free model and the depth dependence of the no-residual failure), and written a one-page report.
+
+**Setup.** PyTorch (`pip install torch`), `mini.py` from lesson 17 and `capstone.py` from Section 5, saved in one folder. Each run takes about a minute on an idle CPU; on a loaded machine several times that.
+
+### Step 1: Run the table and score the predictions
+
+Run `python capstone.py`. Copy the table of Section 3 and fill a fourth column: *confirmed*, *contradicted* or *untested* for each removal, with one number as evidence.
+
+### Step 2: Follow the mask-free model over time
+
+The 4-layer run did not show the model below the floor. Save this as `nomask.py` and run it. It trains the mask-free model with 2 layers for 1,200 steps and prints the training loss every 200 steps, marking values below the entropy floor.
+
+```python
+import math
+
+import torch
+
+import capstone
+import mini
+
+torch.set_num_threads(4)
+torch.manual_seed(0)
+gen = torch.Generator().manual_seed(0)
+cfg = dict(norm=True, pos=True, residual=True, causal=False)
+model = capstone.Ablated(mini.V, cfg, layers=2)
+opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=0.01)
+floor = math.log(240) * 4000 / len(mini.text)
+print(f"no causal mask, 2 layers; entropy floor {floor:.4f}")
+for step in range(1, 1201):
+    x, y = mini.get_batch(32, 64, gen)
+    _, loss = model(x, y)
+    opt.zero_grad()
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    opt.step()
+    if step % 200 == 0:
+        print(f"step {step:5}  train loss {loss.item():.4f}   {'BELOW the floor' if loss.item() < floor else ''}")
+frac, n, sample = mini.valid_fraction(model, gen, n_chars=1000, temperature=0.5)
+print(f"generation: {frac:.1%} of {n} lines match the grammar; first 60 characters: {sample[:60]!r}")
+```
+
+**Output:**
+
+```text
+no causal mask, 2 layers; entropy floor 0.1947
+step   200  train loss 1.0335   
+step   400  train loss 0.0255   BELOW the floor
+step   600  train loss 0.0078   BELOW the floor
+step   800  train loss 0.0192   BELOW the floor
+step  1000  train loss 0.0043   BELOW the floor
+step  1200  train loss 0.0029   BELOW the floor
+generation: 84.8% of 33 lines match the grammar; first 60 characters: '\nl.\ntoy llllllll to ton a a a a a a a allllllikes s s seeses'
+```
+
+The loss is 1.0335 at step 200, then 0.0255 at step 400: below the floor of 0.1947, which no honest model can reach, so the answer is arriving through the input. By step 1,200 it is 0.0029. The generated sample begins `'\nl.\ntoy llllllll to ton a a a a a a a allllllikes s s seeses'`, which is not the grammar. The program also printed "84.8% of 33 lines match": that fraction is computed over only 33 lines, most of the 1,000 generated characters not being in any line, so **do not read it as a quality figure**; the sample shows the failure. Always print the base of a percentage next to it.
+
+### Step 3: Follow the no-residual failure over depth
+
+```python
+import torch
+
+import capstone
+
+torch.set_num_threads(4)
+print("no residuals, 400 steps, by depth")
+print(f"{'run':<16} {'train':>8} {'held-out':>9} {'last pos':>9} {'grad@1':>9} {'max grad':>9} {'grammatical':>8}")
+for layers in (1, 2, 4):
+    capstone.run(f"{layers} layer(s)", dict(norm=True, pos=True, residual=False, causal=True), layers=layers)
+```
+
+```text
+no residuals, 400 steps, by depth
+run                 train  held-out  last pos    grad@1  max grad grammatical
+1 layer(s)         0.2385    0.2389    0.2288      1.41      3.40    71.4% (70)
+2 layer(s)         2.5065    2.5045    2.5134      1.56     90.57     0.0% (77)
+4 layer(s)         2.8416    2.8321    2.8178      0.04      7.06     0.0% (38)
+```
+
+The 4-layer row reproduces the first run's `no residuals` row exactly (2.8416, 2.8321, 2.8178, 0.04, 7.06, 0.0% of 38), a check that the harness is deterministic. The 1-layer model, in which the two sub-layers are only one block deep, trains fine (0.2385, 71.4% of 70 grammatical): there is almost no depth for the signal to cross. At 2 layers it fails (train 2.5065, largest gradient norm 90.57, 0.0% grammatical); at 4 layers it fails more (2.8416, first gradient norm 0.04). So the damage grows with depth, which is what the skip connection's derivative argument predicts.
+
+### Change one thing and predict
+
+The no-norm model trained slowly at the peak learning rate of $3 \times 10^{-3}$, with a gradient spike of 12.47. Would a smaller learning rate steady it? Save this as `nonorm_lr.py` and **before you run it**, predict: after 400 steps, is the no-norm train loss with $3 \times 10^{-4}$ closer to the baseline's 0.2249 than 0.6574 was, or further?
+
+```python
+import torch
+
+import capstone
+
+torch.set_num_threads(4)
+print("no norms, 400 steps, by peak learning rate")
+print(f"{'run':<16} {'train':>8} {'held-out':>9} {'last pos':>9} {'grad@1':>9} {'max grad':>9} {'grammatical':>8}")
+for lr in (3e-3, 1e-3, 3e-4):
+    capstone.run(f"lr {lr:g}", dict(norm=False, pos=True, residual=True, causal=True), lr=lr)
+```
 
 <details>
-<summary>View Diagnostic Solution</summary>
+<summary>Answer</summary>
 
-**Answer:**  
-**Ablation 3: Missing or Misaligned Causal Mask.** When the causal attention mask is omitted or flipped, token $i$ can attend to tokens at indices $j > i$. In next-token prediction, token $i$'s ground-truth target is token $i+1$. Because position $i$ can directly view position $i+1$ in the attention matrix, the model trivially copies the next token's embedding with near-zero loss. At inference time, future tokens do not yet exist, so this learned lookahead mechanism collapses into degenerate infinite repeats.
+```text
+no norms, 400 steps, by peak learning rate
+run                 train  held-out  last pos    grad@1  max grad grammatical
+lr 0.003           0.6574    0.6406    0.8156      0.03     12.47     0.0% (71)
+lr 0.001           1.5202    1.5162    1.5492      0.03     12.88     0.0% (88)
+lr 0.0003          2.4508    2.4282    2.4849      0.03      1.76     0.0% (96)
+```
+
+Further. The smaller the peak learning rate, the higher the loss after 400 steps: 0.6574 at $3 \times 10^{-3}$, 1.5202 at $10^{-3}$ and 2.4508 at $3 \times 10^{-4}$. The spike does shrink (largest gradient norm 12.47, 12.88, then 1.76), so a smaller step does calm training, but within a fixed 400-step budget the calm run has barely moved. The runs say "within 400 steps, the model without norms needed the large learning rate"; they do not say what a larger rate, a longer run or a warm-up would do, and they do not say a normalized model is better in the end. The first grammar-valid sample appeared in none of the three (0.0%).
 
 </details>
 
-### Scenario 2: Residual Removal in Depth Scaling
-Why can a 2-layer transformer train reasonably well without residual connections, whereas a 32-layer transformer fails to train completely?
+### Step 4: Write the report
+
+Write one page, using this template. A good report is mostly numbers copied from your own output.
+
+```text
+Setup:        model (layers, width, parameters), data (grammar, floor 0.1947), steps, seeds, torch version.
+Baseline:     train / held-out / last-position loss, grammatical fraction with its sample size.
+For each of the four removals:
+  Prediction: what the lessons predicted, written before the run.
+  Result:     two or three numbers from the table (and the extra run if you made one).
+  Verdict:    confirmed / contradicted / untested.
+  Why:        one paragraph of mechanism, tied to a lesson (09, 13, 07, 13).
+Limits:       what the runs could not show (one seed, short training, one task, small sample of sentences).
+```
+
+### Stretch
+
+Re-run the five configurations with two more seeds and report the spread of the held-out loss of the baseline and of the no-position model. Predict whether their difference (0.0011 in this lesson) is larger or smaller than the spread. No solution is given.
+
+### What you should have noticed
+
+The removals did not all fail the same way. Removing the residuals made the model *not learn* (loss at the unigram level, a tiny first gradient). Removing the mask made it *learn the wrong thing* (a loss below the floor, then garbage text). Removing the norms made it *learn slowly*. Removing the positions made it *do nothing different*. A single number, the training loss, would have hidden the difference between the mask run (suspiciously low) and the norm run (just high). That is why the table has six columns.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+### Scenario 1: The training loss is far below the entropy of the data
+
+A run's training loss is 0.0029 on text whose entropy floor is 0.1947 nats per character. Your teammate wants to ship it. What do you ask for?
 
 <details>
-<summary>View Diagnostic Solution</summary>
+<summary>Diagnostic</summary>
 
-**Answer:**  
-In a shallow 2-layer network, the product of 2 layer Jacobian matrices attenuates gradients by a tolerable factor ($0.5^2 = 0.25$). In a 32-layer network without residuals, backpropagation computes the product of 32 layer Jacobians: $0.5^{32} \approx 2.3 \times 10^{-10}$. Gradients vanishing by 10 orders of magnitude leave early layers with near-zero updates, freezing the network in its random initialization state.
+Do not ship. A loss below the entropy of the data-generating process cannot come from understanding the data. In the lab the mask-free model reached 0.0255 at step 400 and 0.0029 at step 1,200 (Section 7, step 2) while its samples were garbage. Ask for: (1) the leak test of lesson 07 (change the last token, require every earlier output to be identical); (2) the loss at the last position of each window only (here 1.4080 for the 4-layer mask-free model against 0.2113 for the baseline); (3) a generated sample, printed with the number of lines it is based on. If you do not know the floor of your real data, you can still run checks (1) and (3).
 
 </details>
 
-### Scenario 3: Positional Embedding Ablation and Syntax
-If positional embeddings are completely ablated from an autoregressive transformer, why does training loss plateau at a moderate value (e.g., $1.8$) rather than remaining stuck at $\ln(V)$?
+### Scenario 2: Removing the position table changed nothing. Delete it?
+
+Your ablation shows the model without positions matches the baseline (held-out 0.2230 against 0.2219). A teammate proposes deleting the position table from the production model to save parameters. Is the evidence enough?
 
 <details>
-<summary>View Diagnostic Solution</summary>
+<summary>Diagnostic</summary>
 
-**Answer:**  
-Because natural languages have strong unigram and lexical co-occurrence statistics. Even without positional knowledge, a model can learn that words like "the" are followed by nouns or that certain words frequently co-occur in the same document context. The model masters bag-of-words topical prediction, but permanently plateaus because it cannot distinguish word order or parse syntactic structures ("dog bites man" vs "man bites dog").
+Not by itself. The evidence is: one task, short sentences that start after a newline, 400 steps, one seed. Haviv et al. found that causal models can infer position from the mask (the count of predecessors), and Section 4 reproduces the mechanism: the causal row ignores the order of earlier tokens but keeps their count. Whether that is enough for your task depends on whether the task needs absolute position (for example reading a field at a fixed offset). The check is to evaluate the no-position model on *your* task and metric, across several seeds, and at lengths longer than it trained on. Also confirm the removal was real: `cap_params.py` shows 4,096 parameters of the position table receiving no gradient.
 
 </details>
+
+### Scenario 3: The loss is stuck at 2.84 and will not move
+
+A deep model's loss sits at 2.84 for the whole run. Character frequencies alone give 2.8336 on this data. What does that suggest, and what do you run?
+
+<details>
+<summary>Diagnostic</summary>
+
+The model has learned only the unigram distribution: it ignores its context. Look at the first-step gradient norm: 0.04 in the no-residual 4-layer run against 1.19 for the baseline means almost no signal reaches the early layers. Then vary depth, as in Section 7 step 3: the same model with 1 layer trained to 0.2385, with 2 layers stuck at 2.5065 (largest gradient norm 90.57) and with 4 layers stuck at 2.8416. If the loss is tied to depth like this, check that every sub-layer is wrapped in `x + f(norm(x))` and that no sub-layer replaces the stream. A comparison with the context-length-0 table of lesson 17 is what turns "stuck at 2.84" into "learned nothing".
+
+</details>
+
+---
+
+## 9. Key takeaways
+
+- **What does the capstone compare?** A 4-layer baseline (held-out loss 0.2219 against a floor of 0.1947) with four variants that each remove one component, all with the same data, seed and 400 steps.
+- **What happened without residual connections?** Training stalled at 2.84, the loss of a character-frequency table (2.8336), with a first gradient norm of 0.04 against 1.19; at 1 layer the same model trained (0.2385), at 2 layers it did not (2.5065).
+- **What happened without the causal mask?** The 2-layer run's training loss fell to 0.0255 at step 400 and 0.0029 at step 1,200, far below the entropy floor of 0.1947, and the generated text was not the grammar.
+- **Which metric is honest for a mask-free model?** The loss at the last position of a window, which has no future inside the window: 1.4080 against the baseline's 0.2113.
+- **What happened without normalization?** It trained, but slowly (0.6574 after 400 steps against 0.2249), with a gradient spike of 12.47 against 3.87.
+- **What happened without positions?** Almost nothing on this task (held-out 0.2230 against 0.2219): a causal model keeps the count of predecessors, which Haviv et al. conjecture lets it infer absolute position.
+- **What belongs in the report?** A prediction written before each run, two or three measured numbers, a verdict, one paragraph of mechanism, and a list of what the runs could not show.
+
+## Glossary: terms in one line
+
+- **ablation**: removing one component and measuring what changes.
+- **entropy floor**: the lowest honest loss on data from a known random process (0.1947 nats per character here).
+- **unigram loss**: the loss of a predictor that knows only how common each character is (2.8336 here).
+- **last-position loss**: cross-entropy at only the final position of each window, which cannot see the future inside the window.
+- **gradient norm at step 1**: the size of the gradient before any training, a test of whether signal reaches the early layers.
+- **leak test**: changing a future token and requiring all earlier outputs to stay identical.
+- **permutation equivariance**: shuffling the inputs shuffles the outputs the same way; true of attention without a mask and without positions.
+- **seed**: the starting value of a random number generator, which fixes the initial weights and the batches.
 
 ---
 
 ## Further Reading & Sources
 
-- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Foundational Transformer paper detailing the interconnected role of each architectural component.
-- [RoFormer: Enhanced Transformer with Rotary Position Embedding (Su et al., 2021)](https://arxiv.org/abs/2104.09864) - Modern relative positional representation.
-- [GLU Variants Improve Transformer (Shazeer, 2020)](https://arxiv.org/abs/2002.05202) - Empirical comparison of FFN gating variants.
-- [On Layer Normalization in the Transformer Architecture (Xiong et al., 2020)](https://arxiv.org/abs/2002.04745) - Theoretical and empirical proof of Pre-LN gradient flow.
-- [nanoGPT (Karpathy, 2023)](https://github.com/karpathy/nanoGPT) - Reference implementation for clean, hackable transformer experiments.
+- [Transformer Language Models without Positional Encodings Still Learn Positional Information (Haviv et al., 2022)](https://arxiv.org/abs/2203.16634) - causal models without positions are competitive, and they infer position from the mask.
+- [On Layer Normalization in the Transformer Architecture (Xiong et al., 2020)](https://arxiv.org/abs/2002.04745) - where the normalization sits and why it matters for training.
+- [Deep Residual Learning for Image Recognition (He et al., 2015)](https://arxiv.org/abs/1512.03385) - residual learning in deep networks.
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - the architecture whose parts were removed.
+- [Language Models are Unsupervised Multitask Learners (GPT-2)](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf) - Pre-LN and the residual-weight initialization used in the baseline.
+- Lessons 07, 09, 13 and 17 of this track for the components and the baseline.
 
 ---
 

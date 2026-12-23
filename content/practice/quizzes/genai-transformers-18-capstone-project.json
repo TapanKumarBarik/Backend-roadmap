@@ -1,0 +1,468 @@
+{
+  "title": "GenAI Transformers 18: Capstone, Build, Break and Report",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/02-transformer-architecture/18-capstone-project/README.md",
+  "description": "Four ablations of a small Transformer (positions, residuals, causal mask, normalization): predictions, measured results, the honest metrics for a mask-free model, depth dependence of the residual failure, and how to write the report.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone, what makes the comparison between the baseline and each ablation fair?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each ablation is trained until its loss matches the baseline"
+        },
+        {
+          "id": "b",
+          "text": "Each ablation uses its own best learning rate"
+        },
+        {
+          "id": "c",
+          "text": "Same data, same seed and same 400 steps, with one line of code different"
+        },
+        {
+          "id": "d",
+          "text": "Each ablation is evaluated on a different dataset"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Because only one component differs, the difference in the table is attributable to it. The limits are one seed, one task and a short budget."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the entropy floor and the guessing loss for the lesson's data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.1947 and 3.1355 nats per character"
+        },
+        {
+          "id": "b",
+          "text": "0.0 and 1.0"
+        },
+        {
+          "id": "c",
+          "text": "3.1355 and 0.1947"
+        },
+        {
+          "id": "d",
+          "text": "2.8336 and 0.2219"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The floor is ln 240 / 28.16 = 0.1947; guessing uniformly over 23 characters is ln 23 = 3.1355. 2.8336 is the context-free character-frequency loss."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What did the baseline reach at 4 layers and 400 steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Held-out loss 0.0029 with 100% grammatical"
+        },
+        {
+          "id": "b",
+          "text": "Held-out loss 1.0 with 0% grammatical"
+        },
+        {
+          "id": "c",
+          "text": "Held-out loss 2.84 with 0% grammatical"
+        },
+        {
+          "id": "d",
+          "text": "Held-out loss 0.2219 (floor 0.1947) with 75.4% grammatical sentences at temperature 0.5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The baseline row: train 0.2249, held-out 0.2219, last position 0.2113, first gradient norm 1.19, largest 3.87, 75.4% of 69 sentences grammatical."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is the last-position loss the honest metric for a model with no causal mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the only position that sees the whole window"
+        },
+        {
+          "id": "b",
+          "text": "The last position of a window has no future inside the window, so it cannot read its answer"
+        },
+        {
+          "id": "c",
+          "text": "It is always the lowest loss in the window"
+        },
+        {
+          "id": "d",
+          "text": "It is not affected by training"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For the 4-layer mask-free model the last-position loss was 1.4080 against 0.2113 for the baseline, even though its all-position loss was 0.9988."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Removing the position table made almost no difference (held-out 0.2230 against 0.2219). Which explanation does the lesson give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Positions are never useful in any Transformer"
+        },
+        {
+          "id": "b",
+          "text": "A causal mask keeps the count of predecessors, so position is partly recoverable (Haviv et al.)"
+        },
+        {
+          "id": "c",
+          "text": "The position table was already zero in the baseline"
+        },
+        {
+          "id": "d",
+          "text": "Attention without a mask cannot tell the order, so nothing is lost"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The standard-library program shows causal rows ignore the order of earlier tokens but their softmax runs over a count of i + 1 terms. The lesson also says this is one task and that other tasks could need absolute positions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the standard-library permutation test with no positions and no mask, what happens when the tokens are shuffled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The output rows are unchanged"
+        },
+        {
+          "id": "b",
+          "text": "The output rows change in an unpredictable way"
+        },
+        {
+          "id": "c",
+          "text": "The attention weights all become equal"
+        },
+        {
+          "id": "d",
+          "text": "The output rows follow the shuffled tokens exactly"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is permutation equivariance: without positions or a mask, attention cannot tell order. With a causal mask the rows no longer follow the shuffle."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the causal permutation test, why is row 2 unchanged when tokens 0 and 1 trade places while row 1 changes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Row 2 averages over the same set of tokens; row 1's own query token changed"
+        },
+        {
+          "id": "b",
+          "text": "Row 2 ignores tokens 0 and 1 entirely"
+        },
+        {
+          "id": "c",
+          "text": "Row 1 attends to the future"
+        },
+        {
+          "id": "d",
+          "text": "Both rows should be unchanged and the program has a bug"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Row 2 attends to tokens 0, 1 and 2 as a set, so their order does not matter. Position 1 now holds the other token, so row 1 changes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happened when the residual connections were removed from the 4-layer model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loss fell to 0.003 within 100 steps"
+        },
+        {
+          "id": "b",
+          "text": "Loss was identical to the baseline"
+        },
+        {
+          "id": "c",
+          "text": "Loss stalled at 2.84, near the character-frequency loss of 2.8336, with a first gradient norm of 0.04"
+        },
+        {
+          "id": "d",
+          "text": "Training diverged to NaN at step 5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model learned only how common each character is. The first gradient norm was 0.04 against 1.19 for the baseline, about 30 times smaller."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How did the no-residual failure depend on depth?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All depths trained equally"
+        },
+        {
+          "id": "b",
+          "text": "Only 1 layer failed"
+        },
+        {
+          "id": "c",
+          "text": "1 layer trained (0.2385), 2 layers stalled (2.5065), 4 layers stalled more (2.8416)"
+        },
+        {
+          "id": "d",
+          "text": "Only 4 layers trained"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With one block there is almost no depth for the signal to cross. The 2-layer run had a largest gradient norm of 90.57 and 0.0% grammatical sentences."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is the 4-layer row of the depth run a useful check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It reproduces the first run's no-residual row exactly, showing the harness is deterministic"
+        },
+        {
+          "id": "b",
+          "text": "It proves residuals are never needed"
+        },
+        {
+          "id": "c",
+          "text": "It shows 4 layers always fail"
+        },
+        {
+          "id": "d",
+          "text": "It replaces the baseline run"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both gave 2.8416, 2.8321, 2.8178, 0.04, 7.06 and 0.0% of 38 sentences."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For the 2-layer mask-free model, what was the train loss at step 400 and what does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0255, a sign of excellent generalization"
+        },
+        {
+          "id": "b",
+          "text": "1.0335, the floor of the data"
+        },
+        {
+          "id": "c",
+          "text": "2.84, the loss of guessing"
+        },
+        {
+          "id": "d",
+          "text": "0.0255, below the 0.1947 floor, so the answer is reaching the model through the input"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No honest model can go below the entropy floor. The curve was 1.0335 at step 200, 0.0255 at 400 and 0.0029 at 1,200, while the sample began 'l.' and 'toy llllllll'."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why did the 4-layer mask-free run show a train loss of 1.0032 at step 400, not a value below the floor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Without a mask the model cannot learn at all"
+        },
+        {
+          "id": "b",
+          "text": "It had not yet found the shortcut of attending one position ahead; the 2-layer run found it by step 400"
+        },
+        {
+          "id": "c",
+          "text": "The floor does not apply to deeper models"
+        },
+        {
+          "id": "d",
+          "text": "The mask-free model was secretly causal"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson's point is that results depend on depth and steps: the table's train loss alone would have hidden the leak, which the last-position loss (1.4080) and the generation exposed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The mask-free sample reported '84.8% of 33 lines match the grammar' while its first 60 characters were garbage. What is the right reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model is 84.8% correct"
+        },
+        {
+          "id": "b",
+          "text": "The fraction rests on only 33 lines and is not a quality figure; print the base next to a percentage and look at the sample"
+        },
+        {
+          "id": "c",
+          "text": "The garbage is an artefact of printing"
+        },
+        {
+          "id": "d",
+          "text": "33 lines is the maximum the model can write"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Most of the 1,000 generated characters were not in any complete line. The sample shows the failure."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happened to the no-norm model at the peak learning rate of 3e-3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It diverged to NaN immediately"
+        },
+        {
+          "id": "b",
+          "text": "It matched the baseline"
+        },
+        {
+          "id": "c",
+          "text": "It could not be run, because attention needs a norm"
+        },
+        {
+          "id": "d",
+          "text": "It trained but slowly (0.6574 after 400 steps against 0.2249), with a largest gradient norm of 12.47"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "No NaN appeared. Its first gradient norm was 0.03 and its largest 12.47, about 3 times the baseline's 3.87."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lowering the peak learning rate for the no-norm model to 3e-4 gave a train loss of 2.4508. What does the lesson conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A smaller step calmed the spike (largest gradient 1.76) but, in a fixed 400-step budget, the run barely moved"
+        },
+        {
+          "id": "b",
+          "text": "Smaller learning rates always fix missing normalization"
+        },
+        {
+          "id": "c",
+          "text": "Normalization is never needed at small learning rates"
+        },
+        {
+          "id": "d",
+          "text": "The model without norms is better than the baseline at 3e-4"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The values 0.6574, 1.5202 and 2.4508 for 3e-3, 1e-3 and 3e-4 show training slowing as the rate falls. The runs do not say what a longer run or a warm-up would do."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does cap_params.py show about the no-position and no-norm models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All five models have different layer counts"
+        },
+        {
+          "id": "b",
+          "text": "The no-position model has no position table in the object"
+        },
+        {
+          "id": "c",
+          "text": "No-position keeps 4,096 table parameters that get no gradient; no-norm has 576 fewer parameters (9 norm vectors of 64)"
+        },
+        {
+          "id": "d",
+          "text": "The no-norm model has more parameters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "206,848 parameters for most models; 206,272 for no norms; 202,752 of the no-position model's 206,848 can receive a gradient."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What should the report contain for each removal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the final loss, since it summarizes everything"
+        },
+        {
+          "id": "b",
+          "text": "A prediction written after seeing the result"
+        },
+        {
+          "id": "c",
+          "text": "A prediction written before the run, two or three measured numbers, a verdict and a mechanism, plus the limits of the runs"
+        },
+        {
+          "id": "d",
+          "text": "Only the cases where the prediction was confirmed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A prediction made after the result is an explanation, not a test. The report should include contradicted and untested predictions and what the runs could not show."
+    }
+  ]
+}
