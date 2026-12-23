@@ -1,579 +1,361 @@
 # Module 02: BERT Architecture Deep Dive
 
-> **Prerequisites:** [Module 01: BERT: Masked Language Modeling](../01-bert-masked-language-modeling/README.md), [Track 01, Module 08: Vocabulary Size Tradeoffs](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md), Track 02 stacked attention & FFN mechanics.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Model Serving Engineers, NLP Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of BERT's Architecture:** BERT-base sums **three** embeddings (`Token + Position + Segment`) before layer 0, spends **`21.4%`** (`23.4M / 109.5M`) of its entire parameter budget in the token embedding table (`30,522 * 768`), enforces a hard `512`-token positional lookup ceiling, and emits **two** distinct representations: `last_hidden_state` (`[B, L, 768]`) for token tasks and `pooler_output` (`[B, 768]`)—trained specifically on `[CLS]` via NSP—for sequence tasks.
+> **The Golden Rule of BERT's Architecture:**
+> **A BERT input is three tables added together, and a BERT output is two tensors.** The word, position and segment embeddings are summed before layer 0. After 12 identical encoder layers you get one vector per token (`last_hidden_state`, for token tasks) and one vector for the whole input (`pooler_output`, built from `[CLS]`, for sequence tasks). Everything else, from the 109,482,240 parameters to the hard limit of 512 tokens, follows from those two facts and the config.
+
+**The question this lesson answers:** what exactly is inside `bert-base-uncased`, where do its 109,482,240 parameters live, what must you feed it and what do you get back, and which limits (512 tokens, segment ids) will bite you in practice? You should leave able to rebuild the parameter count from six config numbers, to say when to use which output, and to build a sentence-pair input correctly.
 
 ---
 
-## Why This Matters
+## 1. Visual Mental Models: Three Embeddings In, Two Tensors Out
 
-[Module 01](../01-bert-masked-language-modeling/README.md) verified that BERT's masked language modeling objective works. This module opens up `bert-base-uncased` itself—inspecting its exact configuration numbers, `[CLS]`/`[SEP]` special-token layout, and `token_type_ids` segment embeddings for sentence pairs—connecting every structural number directly back to formulas established in Tracks 01 and 02: the embedding-table formula ([Track 01, Module 08](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md)), the 12-layer stacked encoder block, and special tokens.
+**Step 1: the input is a sum of three lookups**
+
+```mermaid
+flowchart TD
+    W["Word embedding<br/>30,522 x 768"] --> S["Add, LayerNorm, dropout"]
+    P["Position embedding<br/>512 x 768 (learned)"] --> S
+    G["Segment embedding<br/>2 x 768"] --> S
+    S --> E["12 encoder layers<br/>12 heads, 768 wide, 3072 inside"]
+```
+
+**Step 2: the stack gives two outputs**
+
+```mermaid
+flowchart TD
+    E["Output of the 12th layer"] --> L["last_hidden_state<br/>(batch, length, 768)<br/>one vector per token"]
+    E --> C["Take position 0, the [CLS] token"]
+    C --> Q["Linear 768 to 768, then tanh"]
+    Q --> O["pooler_output<br/>(batch, 768)<br/>one vector per input"]
+```
+
+**Step 3: how a sentence pair is laid out**
+
+```mermaid
+flowchart TD
+    A["Segment 0<br/>[CLS] the weather is nice [SEP]"] --> B["Segment 1<br/>i agree with you [SEP]"]
+```
+
+The pair is one sequence of 11 pieces: `[CLS]`, four words, `[SEP]`, four words, `[SEP]`. A second input, `token_type_ids`, holds `0` for the first segment (including its `[SEP]`) and `1` for the second. The position table is *learned*, with exactly 512 rows, so position 512 does not exist.
+
+The next-sentence task explains why `[CLS]` carries a summary. During pretraining the input is `[CLS] A [SEP] B [SEP]`, and for 50% of examples `B` really follows `A` while for the other 50% it is a random sentence; a small classifier on the pooled `[CLS]` vector predicts which (the paper calls this NSP). The pooler layer is trained by that task. Module 04 covers why later models dropped it.
 
 ---
 
-## 1. Visual Mental Models & Verified `bert-base-uncased` Internals
+## 2. Reference: `bert-base-uncased` Configuration
 
-### Triple Input Embeddings & Dual Output Tensors
-
-**Step 1: Triple Additive Input Embedding (Max Length 512)**
-
-```mermaid
-flowchart TD
-    Tok["Token Emb<br/>30522x768 (23.4M)"] --> Sum["Sum + LayerNorm + Dropout"]
-    Pos["Pos Emb<br/>512x768 (0.39M)"] --> Sum
-    Seg["Seg Emb<br/>2x768"] --> Sum
-    Sum --> Stack["12 Encoder Layers (12H, 768d, 3072ff)"]
-```
-
-**Step 2: Dual Output Tensors (`last_hidden_state` & `pooler_output`)**
-
-```mermaid
-flowchart TD
-    Stack["12-Layer Encoder Output"] --> LHS["last_hidden_state: (1, 11, 768)<br/>Per-Token Tasks (NER, MLM)"]
-    Stack --> CLS_Slice["Extract Position 0 (CLS)"]
-    CLS_Slice --> Pooler["Pooler: Linear(768->768) + Tanh"]
-    Pooler --> PoolOut["pooler_output: (1, 768)<br/>Sequence Classification & NSP"]
-```
-
-### Verified: `bert-base-uncased`'s Real Configuration Numbers
-
-```python
-from transformers import AutoConfig, AutoModel
-
-config = AutoConfig.from_pretrained("bert-base-uncased")
-print(config.num_hidden_layers, config.num_attention_heads,
-      config.hidden_size, config.intermediate_size,
-      config.vocab_size, config.max_position_embeddings,
-      config.type_vocab_size)
-
-model = AutoModel.from_pretrained("bert-base-uncased")
-print(sum(p.numel() for p in model.parameters()))
-```
-
-**Verified output:**
-
-```text
-num_hidden_layers:        12    (track 02 module 15's stacked blocks)
-num_attention_heads:      12    (track 02 module 08's multi-head split)
-hidden_size (d_model):    768
-intermediate_size (d_ff): 3072  (= 4 * 768, track 02 module 12's standard ratio)
-vocab_size:               30522 (track 01 module 07's earlier measurement)
-max_position_embeddings:  512   (track 02 module 09-11's positional info,
-                                  learned rather than sinusoidal/RoPE here)
-type_vocab_size:          2     (segment embeddings — see below)
-total parameters:         109,482,240  (~109.5M)
-```
-
-Every one of these numbers follows formulas established earlier: `d_ff = 4 * d_model` (`3072 = 4 * 768`), and the token embedding table size follows [Track 01, Module 08](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md)'s formula directly:
-
-```python
-vocab, d_model = 30522, 768
-print(vocab * d_model)   # 23,440,896
-```
-
-**Verified:** **23.4 million** parameters live in the token embedding table alone—over **20%** (`21.4%`) of BERT-base's entire `109.5M`-parameter budget—confirming that vocabulary embedding tables are a first-order memory cost rather than a rounding error.
-
-### Verified: `[CLS]`, `[SEP]`, and `token_type_ids` on Sentence Pairs
-
-```mermaid
-flowchart TD
-    Seg0["Segment ID = 0:<br/>CLS | the | weather | is | nice | SEP"] --> Seg1["Segment ID = 1:<br/>i | agree | with | you | SEP"]
-```
-
-BERT's native input format compares either single texts or sentence *pairs* cleanly:
-
-```python
-tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-enc = tok("the weather is nice", "i agree with you", return_tensors="pt")
-print(tok.convert_ids_to_tokens(enc["input_ids"][0]))
-print(enc["token_type_ids"])
-```
-
-**Verified output:**
-
-```text
-tokens:          ['[CLS]', 'the', 'weather', 'is', 'nice', '[SEP]', 'i', 'agree', 'with', 'you', '[SEP]']
-token_type_ids:  [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
-```
-
-`[CLS]` opens the sequence, `[SEP]` terminates *each* sentence (appearing twice—once after sentence 0 and once at the end), and `token_type_ids` (backed by the `type_vocab_size=2` segment embedding table) marks every token as belonging to sentence `0` or sentence `1`. This segment signal is added directly to each token's embedding alongside the token and learned positional embeddings—a third input signal specific to BERT-style sentence-pair tasks that GPT-style decoder-only models do not use.
-
-### Verified: `[CLS]`'s Final Hidden State Powers `pooler_output`
-
-```python
-with torch.no_grad():
-    out = model(**enc)
-print(out.last_hidden_state.shape)   # one vector per token
-print(out.pooler_output.shape)       # one vector for the WHOLE sequence
-```
-
-**Verified output:**
-- `last_hidden_state` has shape `(1, 11, 768)`—one `768`-dimensional contextual vector per token (matching [Module 01](../01-bert-masked-language-modeling/README.md)'s per-token predictions).
-- `pooler_output` has shape `(1, 768)`—a single vector summarizing the *entire* sequence pair, computed by extracting `[CLS]`'s final hidden state (position `0`) and passing it through one learned linear layer plus `tanh` (BERT's "pooler").
-
-This is the exact mechanism underlying [Module 03](../03-fine-tuning-bert-for-classification/README.md)'s fine-tuning: a classification head attaches directly onto this single `768`-dimensional `pooler_output`, not onto all `11` per-token vectors.
-
-### Next Sentence Prediction (NSP): BERT's Second Pretraining Objective
-
-Alongside MLM ([Module 01](../01-bert-masked-language-modeling/README.md)), BERT's original pretraining included **Next Sentence Prediction (NSP)**: given two sentences formatted as `[CLS] A [SEP] B [SEP]` with `token_type_ids`, predict whether sentence `B` genuinely follows sentence `A` in the corpus or is a random unrelated sentence. NSP is *why* `[CLS]`'s final hidden state is explicitly trained to summarize sequence-pair relationships (since MLM alone only directly supervises masked-token positions). Later work covered in [Module 04](../04-bert-variants-roberta-distilbert-deberta/README.md) demonstrated that NSP's specific formulation is not strictly necessary—many later BERT variants drop NSP while retaining strong downstream classification performance via fine-tuning.
-
----
-
-## 2. Systematic Reference & Comparison Matrix
-
-### `bert-base-uncased` Architectural Specifications
-
-| Parameter / Component | Verified Value | Cross-Track Formula & Provenance |
+| Config key | Value | What it does |
 | :--- | :--- | :--- |
-| **`num_hidden_layers`** | `12` | Stacked bidirectional encoder blocks (Track 02 Module 15) |
-| **`num_attention_heads`** | `12` | Multi-head split: $12 \text{ heads} \times 64\text{-dim head} = 768$ (Track 02 Module 08) |
-| **`hidden_size` ($d_{\text{model}}$)** | `768` | Residual stream & hidden state width across all 12 layers |
-| **`intermediate_size` ($d_{\text{ff}}$)** | `3072` | Standard FFN expansion ratio $4 \times 768 = 3072$ (Track 02 Module 12) |
-| **`vocab_size`** | `30522` | WordPiece vocabulary (Track 01 Module 07) |
-| **`max_position_embeddings`** | `512` | Learned position table `[0..511]` (hard cutoff ceiling) |
-| **`type_vocab_size` (segments)** | `2` | Segment `0` vs Segment `1` lookup table |
-| **Total Parameters** | `109,482,240` (`~109.5M`) | Embeddings (`23.8M`) + 12 Encoder layers (`85.0M`) + Pooler (`0.59M`) |
-| **Token Embedding Table Params** | `23,440,896` (`~23.4M`) | `vocab_size * hidden_size` = $30522 \times 768$ ([Track 01, Module 08](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md)) |
+| `num_hidden_layers` | 12 | Stacked encoder layers |
+| `num_attention_heads` | 12 | 12 heads of width 64, since 12 x 64 = 768 |
+| `hidden_size` | 768 | Width of every token vector |
+| `intermediate_size` | 3072 | Inner width of the feed-forward layer, 4 x 768 |
+| `vocab_size` | 30522 | WordPiece vocabulary |
+| `max_position_embeddings` | 512 | Rows in the learned position table |
+| `type_vocab_size` | 2 | Rows in the segment table |
+| `hidden_act` | gelu | Activation inside the feed-forward layer |
 
-### BERT Input Signals & Output Tensors
+| Tensor | Shape | Use |
+| :--- | :--- | :--- |
+| `input_ids` | (batch, length) | WordPiece ids, starting with `[CLS]` (id 101) |
+| `token_type_ids` | (batch, length) | 0 or 1 per token: which segment |
+| `attention_mask` | (batch, length) | 1 for real tokens, 0 for padding |
+| `last_hidden_state` | (batch, length, 768) | Token tagging (NER), span extraction, masked-word prediction |
+| `pooler_output` | (batch, 768) | Whole-input classification and the NSP head |
 
-| Component | Shape / Dimension | What It Encodes / Serves | Downstream / Serving Usage |
+---
+
+## 3. Worked Example: A Sentence-Pair Input Built the Wrong Way
+
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup is invented. It names no real company or team and claims no accuracy loss or crash rate from a real system. The probabilities below were produced by running `bert-base-uncased` with its pretrained next-sentence head, as in the lab.
+
+**Setup (assumptions).** A team feeds BERT two support-ticket snippets to decide whether the second continues the first. To save work, they join the two strings as `A + " [SEP] " + B` before tokenizing, or they build the tensors by hand and leave `token_type_ids` as all zeros. Everything runs; nothing raises an error.
+
+**What the pretrained next-sentence head says** (probability that `B` follows `A`):
+
+| Pair | Correct pair encoding | All-zero `token_type_ids` | One joined string |
 | :--- | :--- | :--- | :--- |
-| **Token Embedding** | `(B, L, 768)` | Vocabulary identity of each subword token | Base lexical representation |
-| **Positional Embedding** | `(B, L, 768)` | Learned integer position `0..511` | Sequence word ordering |
-| **Segment Embedding (`token_type_ids`)** | `(B, L, 768)` | Sentence `0` vs Sentence `1` membership | Sentence-pair NLI, QA, duplicate detection |
-| **`last_hidden_state`** | `(B, L, 768)` | Contextualized vector for every individual token | Token classification (NER), span extraction, MLM |
-| **`pooler_output`** | `(B, 768)` | `tanh(W_pool * h_[CLS] + b)` sequence summary | Whole-sequence classification, NSP |
+| weather is nice / "I agree with you, it is a lovely day." (a continuation) | 1.0000 | 0.9999 | 0.9999 |
+| weather is nice / "Quarterly revenue grew by four percent." (unrelated) | 0.0000 | 0.9998 | 0.9998 |
+| "She opened the oven door." / "A smell of fresh bread filled the kitchen." | 1.0000 | 0.9991 | 0.9991 |
+| "She opened the oven door." / "The treaty was signed in 1648." | 0.0000 | 0.9997 | 0.9997 |
+
+With the correct encoding the head separates coherent from unrelated pairs. With every token labelled segment 0 it says "continuation" for everything with 0.999 or more, so it can no longer tell the pairs apart. A joined string gets all-zero segment ids too, because the tokenizer only assigns segment 1 when you pass the two texts as a pair. The model was pretrained with both segment embeddings in use, so its second-sentence rows are silently unused.
+
+The same wiring mistake shows up at the other end: a text over 512 pieces raises an error from the position table (lab step 2), so truncation has to be set explicitly. The fix for both is a few lines: pass the two texts to the tokenizer as a pair, set `truncation=True, max_length=512`, and add a test that a known pair gets segment ids with both 0 and 1.
 
 ---
 
-## 3. Production War Story Post-Mortem: Missing `token_type_ids` & Hard-512 Position Overflow Outage
+## 4. Runnable Python Example: Rebuild the Parameter Count From the Config
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Duplicate-Ticket Cross-Encoder Collapse & Worker 500 Crashes) |
-| **Detection / Resolution Time** | Detected in 14 minutes via NLI precision drop & GPU runtime error alerts / Resolved in 40 minutes |
-| **Impact** | Support ticket duplicate-detection F1 dropped from `91%` to `54%`, and `6%` of multi-paragraph tickets triggered `500` worker crashes |
+The program below uses only the standard library (Run button). It computes the weights of a BERT encoder from the six config numbers, with biases and LayerNorms included, and compares the total with the real checkpoint's 109,482,240. It also prices a larger vocabulary and counts attention scores. The output was produced by running it.
 
-### What Happened
+### Python (`bert_param_count.py`)
 
-During a migration from Python Hugging Face pipelines to a standalone Go + ONNX Runtime inference gateway, engineers concatenated two support tickets manually using string interpolation (`ticketA + " [SEP] " + ticketB`) instead of paired tokenization. Their custom gateway sent an all-zero `token_type_ids` tensor (`[0, 0, ..., 0]`) and forgot `truncation=True, max_length=512`. On tickets exceeding `512` WordPiece tokens, BERT's learned `max_position_embeddings` lookup threw `RuntimeError: index out of range in self`, crashing worker threads; on shorter pairs, zeroed `token_type_ids` starved the model of segment `1` embeddings, degrading sentence-pair accuracy to near-coin-flip levels.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Gateway as Go Gateway
-    participant Tok as Tokenizer
-    participant ONNX as BERT ONNX
-
-    Gateway->>Tok: Concat A + SEP + B (no pair API)
-    Tok-->>Gateway: 540 IDs + all-zero token_type_ids
-    Gateway->>ONNX: Forward pass on 540 tokens
-    ONNX-->>Gateway: IndexError in pos embed (> 512)
-    Note over ONNX: Shorter pairs fail silently (no seg 1)
-    Note over Gateway,ONNX: Fix: paired encode + max_len 512
-```
-
-### Root Cause Analysis
-
-1. **Learned positional table hard boundary (`512`):** Unlike relative/rotary schemes (RoPE) that extrapolate beyond training lengths with quality decay, BERT's `nn.Embedding(512, 768)` lookup table literally crashes if `seq_len > 512`.
-2. **Broken sentence-pair formatting:** Treating sentence pairs as one flat string stripped `token_type_ids=1` from the second ticket, breaking the representation contract established during NSP pretraining.
-
-### The Fix & Architectural Hardening
-
-- Enforced paired tokenization (`encodePair(textA, textB)`) generating `[CLS] A [SEP] B [SEP]` with proper `0`/`1` `token_type_ids`.
-- Implemented `"longest_first"` pair truncation capped strictly at `512` tokens (`input_ids[:, :512]`) plus sliding-window chunking for oversized support threads.
-- Added an automated ONNX health assertion checking both `len(input_ids) <= 512` and `1 in token_type_ids` for every sentence-pair call.
-
----
-
-## 4. Multi-Language Production Implementation: BERT Parameter Auditor & Sentence-Pair Tensor Builder
-
-````carousel
-```go
-package bertarch
-
-import "errors"
-
-// BertConfig models exact bert-base-uncased architectural dimensions.
-type BertConfig struct {
-	VocabSize             int
-	HiddenSize            int
-	NumHiddenLayers       int
-	NumAttentionHeads     int
-	IntermediateSize      int
-	MaxPositionEmbeddings int
-	TypeVocabSize         int
-}
-
-func DefaultBertBaseConfig() BertConfig {
-	return BertConfig{
-		VocabSize:             30522,
-		HiddenSize:            768,
-		NumHiddenLayers:       12,
-		NumAttentionHeads:     12,
-		IntermediateSize:      3072,
-		MaxPositionEmbeddings: 512,
-		TypeVocabSize:         2,
-	}
-}
-
-// ComputeParameterBreakdown returns embedding table vs total parameter counts matching HF BertModel.
-func ComputeParameterBreakdown(c BertConfig) (tokenEmb int64, total int64) {
-	h := int64(c.HiddenSize)
-	tokenEmb = int64(c.VocabSize) * h
-	posEmb := int64(c.MaxPositionEmbeddings) * h
-	segEmb := int64(c.TypeVocabSize) * h
-	embNorm := 2 * h
-	embTotal := tokenEmb + posEmb + segEmb + embNorm
-
-	// Per layer: Q,K,V,Out (4*h*h + 4*h) + AttnNorm (2*h) + FFN (h*ff + ff + ff*h + h) + OutNorm (2*h)
-	perLayer := (4*h*h + 4*h) + (2 * h) + (2*h*int64(c.IntermediateSize) + int64(c.IntermediateSize) + h) + (2 * h)
-	pooler := h*h + h
-
-	return tokenEmb, embTotal + int64(c.NumHiddenLayers)*perLayer + pooler
-}
-
-// BuildSentencePairTensors constructs [CLS] A [SEP] B [SEP], segment IDs, and validates 512 cap.
-func BuildSentencePairTensors(tokensA, tokensB []int, clsID, sepID, maxPos int) ([]int, []int, error) {
-	totalLen := 1 + len(tokensA) + 1 + len(tokensB) + 1
-	if totalLen > maxPos {
-		return nil, nil, errors.New("combined pair exceeds bert max_position_embeddings limit")
-	}
-
-	inputIDs := make([]int, 0, totalLen)
-	typeIDs := make([]int, 0, totalLen)
-
-	inputIDs = append(inputIDs, clsID)
-	typeIDs = append(typeIDs, 0)
-	for _, t := range tokensA {
-		inputIDs = append(inputIDs, t)
-		typeIDs = append(typeIDs, 0)
-	}
-	inputIDs = append(inputIDs, sepID)
-	typeIDs = append(typeIDs, 0)
-
-	for _, t := range tokensB {
-		inputIDs = append(inputIDs, t)
-		typeIDs = append(typeIDs, 1)
-	}
-	inputIDs = append(inputIDs, sepID)
-	typeIDs = append(typeIDs, 1)
-
-	return inputIDs, typeIDs, nil
-}
-```
-<!-- slide -->
-```typescript
-export interface BertPairEncoding {
-  readonly inputIds: number[];
-  readonly tokenTypeIds: number[];
-  readonly attentionMask: number[];
-}
-
-/**
- * Formats a sentence pair as [CLS] A [SEP] B [SEP] with longest-first truncation to 512 tokens.
- */
-export function buildBertPairEncoding(
-  tokensA: readonly number[],
-  tokensB: readonly number[],
-  clsId = 101,
-  sepId = 102,
-  maxPositions = 512
-): BertPairEncoding {
-  const a = [...tokensA];
-  const b = [...tokensB];
-  const maxContentTokens = maxPositions - 3; // Reserve [CLS] and two [SEP] tokens
-
-  while (a.length + b.length > maxContentTokens) {
-    if (a.length >= b.length) a.pop();
-    else b.pop();
-  }
-
-  const inputIds = [clsId, ...a, sepId, ...b, sepId];
-  const tokenTypeIds = [
-    ...new Array<number>(a.length + 2).fill(0),
-    ...new Array<number>(b.length + 1).fill(1),
-  ];
-  const attentionMask = new Array<number>(inputIds.length).fill(1);
-
-  return { inputIds, tokenTypeIds, attentionMask };
-}
-```
-<!-- slide -->
 ```python
-"""
-inspect_bert_architecture.py
-Audits bert-base-uncased config, embedding parameter fraction, sentence-pair token_type_ids,
-and cosine similarity between mean-pooled token vectors and pooler_output.
-"""
-
-import torch
-import torch.nn.functional as F
-from transformers import AutoConfig, AutoModel, AutoTokenizer
-
-
-def audit_bert_base():
-    config = AutoConfig.from_pretrained("bert-base-uncased")
-    model = AutoModel.from_pretrained("bert-base-uncased")
-    tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-    model.eval()
-
-    total_params = sum(p.numel() for p in model.parameters())
-    emb_table_params = config.vocab_size * config.hidden_size
-    print(f"Total params     : {total_params:,}")
-    print(f"Token emb params : {emb_table_params:,} ({100 * emb_table_params / total_params:.1f}%)")
-
-    enc = tok("the weather is nice", "i agree with you", return_tensors="pt")
-    with torch.no_grad():
-        out = model(**enc)
-
-    print("Tokens           :", tok.convert_ids_to_tokens(enc["input_ids"][0]))
-    print("token_type_ids   :", enc["token_type_ids"][0].tolist())
-    print("last_hidden_state:", tuple(out.last_hidden_state.shape))
-    print("pooler_output    :", tuple(out.pooler_output.shape))
-
-    # Compare mean of non-special tokens against [CLS] pooler_output
-    non_special = out.last_hidden_state[0, [1, 2, 3, 4, 6, 7, 8, 9]].mean(dim=0, keepdim=True)
-    cos_sim = F.cosine_similarity(non_special, out.pooler_output).item()
-    print(f"Cosine sim (mean non-special vs pooler_output): {cos_sim:.4f}")
-
-
-if __name__ == "__main__":
-    audit_bert_base()
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-
-namespace GenAI.BertArchitecture;
-
-public sealed record BertInputTensors(long[] InputIds, long[] TokenTypeIds, long[] AttentionMask);
-
-public static class BertTensorFormatter
-{
-    public const int MaxPositionEmbeddings = 512;
-
-    /// <summary>
-    /// Formats [CLS] A [SEP] B [SEP] with valid 0/1 token_type_ids and enforces BERT's 512 position bound.
-    /// </summary>
-    public static BertInputTensors FormatSentencePair(
-        IReadOnlyList<long> sentenceA,
-        IReadOnlyList<long> sentenceB,
-        long clsTokenId = 101,
-        long sepTokenId = 102)
-    {
-        int totalLength = sentenceA.Count + sentenceB.Count + 3;
-        if (totalLength > MaxPositionEmbeddings)
-        {
-            throw new ArgumentException(
-                $"Sequence length {totalLength} exceeds BERT max_position_embeddings ({MaxPositionEmbeddings}).");
-        }
-
-        var inputIds = new long[totalLength];
-        var typeIds = new long[totalLength];
-        var attnMask = new long[totalLength];
-        Array.Fill(attnMask, 1L);
-
-        int idx = 0;
-        inputIds[idx] = clsTokenId;
-        typeIds[idx++] = 0L;
-
-        foreach (long t in sentenceA)
-        {
-            inputIds[idx] = t;
-            typeIds[idx++] = 0L;
-        }
-        inputIds[idx] = sepTokenId;
-        typeIDsSetZero(typeIds, idx++);
-
-        foreach (long t in sentenceB)
-        {
-            inputIds[idx] = t;
-            typeIds[idx++] = 1L;
-        }
-        inputIds[idx] = sepTokenId;
-        typeIds[idx] = 1L;
-
-        return new BertInputTensors(inputIds, typeIds, attnMask);
+def bert_params(vocab=30522, hidden=768, layers=12, heads=12, ffn=3072, max_pos=512, segments=2):
+    """Count the weights of a BERT encoder from its config numbers (bias terms included)."""
+    assert hidden % heads == 0
+    ln = 2 * hidden                                              # LayerNorm: scale and shift
+    embeddings = {
+        "word": vocab * hidden,
+        "position": max_pos * hidden,
+        "segment": segments * hidden,
+        "LayerNorm": ln,
     }
+    attention = 4 * (hidden * hidden + hidden)                   # query, key, value, output (weights + biases)
+    feed_forward = (hidden * ffn + ffn) + (ffn * hidden + hidden)
+    one_layer = attention + feed_forward + 2 * ln                # two LayerNorms per layer
+    pooler = hidden * hidden + hidden
+    return embeddings, one_layer, layers, pooler, attention, feed_forward
 
-    private static void typeIDsSetZero(long[] arr, int idx) => arr[idx] = 0L;
-}
+
+emb, one_layer, layers, pooler, attention, ffn = bert_params()
+emb_total = sum(emb.values())
+total = emb_total + layers * one_layer + pooler
+for name, n in emb.items():
+    print(f"embedding {name:<12}{n:>12,}")
+print(f"attention per layer   {attention:>12,}")
+print(f"feed-forward per layer{ffn:>12,}")
+print(f"one encoder layer     {one_layer:>12,}")
+print(f"{layers} layers              {layers * one_layer:>12,}")
+print(f"embeddings            {emb_total:>12,}")
+print(f"pooler                {pooler:>12,}")
+print(f"TOTAL                 {total:>12,}   (the Hugging Face checkpoint has 109,482,240)")
+print(f"word-embedding share {100 * emb['word'] / total:.1f}%, feed-forward share {100 * layers * ffn / total:.1f}%, attention share {100 * layers * attention / total:.1f}%")
+
+print("\nwhat a bigger vocabulary costs (everything else unchanged):")
+for vocab in (30522, 50000, 120000):
+    e, l, n, p, _, _ = bert_params(vocab=vocab)
+    t = sum(e.values()) + n * l + p
+    print(f"  vocab {vocab:>7,}: word table {e['word']:>11,}  total {t:>12,}")
+
+print("\nattention scores per sequence (heads x length x length, summed over layers):")
+for length in (128, 256, 512):
+    print(f"  length {length:>3}: {12 * length * length * 12:>12,}")
 ```
-````
+
+**Output:**
+
+```text
+embedding word          23,440,896
+embedding position         393,216
+embedding segment            1,536
+embedding LayerNorm          1,536
+attention per layer      2,362,368
+feed-forward per layer   4,722,432
+one encoder layer        7,087,872
+12 layers                85,054,464
+embeddings              23,837,184
+pooler                     590,592
+TOTAL                  109,482,240   (the Hugging Face checkpoint has 109,482,240)
+word-embedding share 21.4%, feed-forward share 51.8%, attention share 25.9%
+
+what a bigger vocabulary costs (everything else unchanged):
+  vocab  30,522: word table  23,440,896  total  109,482,240
+  vocab  50,000: word table  38,400,000  total  124,441,344
+  vocab 120,000: word table  92,160,000  total  178,201,344
+
+attention scores per sequence (heads x length x length, summed over layers):
+  length 128:    2,359,296
+  length 256:    9,437,184
+  length 512:   37,748,736
+```
+
+The formula matches the real checkpoint to the last parameter, so nothing in BERT-base is hidden outside these tables. The word table is 21.4% of the model, the feed-forward layers 51.8% and attention 25.9%. Doubling the sequence length quadruples the number of attention scores (2.4 million, 9.4 million, 37.7 million), which is why the 512 limit is a cost choice as well as a table size.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## Going deeper: one encoder layer, and what the paper chose
 
-### Workflow 1 (Exercise 1): Verify Configuration & Parameter Budget Breakdown
+**One layer, shape by shape.** For a batch of one with 11 tokens the layer input is 11 x 768. Query, key and value are three 768 x 768 projections (each also adds a 768 bias), split into 12 heads of width 64, so each head works on 11 x 64 and produces an 11 x 11 score matrix, which makes 12 x 11 x 11 scores in the layer. The weighted values are joined back to 11 x 768 and passed through a 768 x 768 output projection, then added to the input and normalised. The feed-forward part is 768 to 3072, GELU, 3072 to 768, then add and normalise again. A layer holds 2,362,368 attention parameters, 4,722,432 feed-forward parameters and 3,072 LayerNorm parameters: 7,087,872 in all.
 
-Load `bert-base-uncased` config and weights, verify every dimension matches, and confirm the embedding table consumes `23,440,896` parameters:
+**Post-norm.** BERT normalises *after* adding each sub-layer's output (the original Transformer's order), unlike Llama 3, which normalises before each sub-layer. This is why the embedding block also ends in a LayerNorm.
 
-```bash
-python -c '
-from transformers import AutoConfig, AutoModel
+**What the paper trained with.** For 90% of the steps the sequences were 128 tokens long, and only for the last 10% of the steps 512, "to learn the positional embeddings" (Appendix A.2). Attention cost grows with the square of the length, so most of the training used the cheap length. The paper gives BERT-base as 110M parameters and BERT-large (24 layers, 1024 wide, 16 heads) as 340M; this lesson's formula gives 109.5M for the base config, and 335.1M for the large one, so the 340M in the paper is a looser figure.
 
-cfg = AutoConfig.from_pretrained("bert-base-uncased")
-model = AutoModel.from_pretrained("bert-base-uncased")
-total = sum(p.numel() for p in model.parameters())
-emb = cfg.vocab_size * cfg.hidden_size
+**Pooler versus mean.** The pooler is one dense layer and a `tanh`, 590,592 parameters, applied to the `[CLS]` vector only. It was trained by the next-sentence task. A pooled or averaged vector from an off-the-shelf BERT is not a good sentence embedding by default; Module 05 shows what changes with sentence-transformers training.
 
-print(f"layers={cfg.num_hidden_layers}, heads={cfg.num_attention_heads}, d_model={cfg.hidden_size}, d_ff={cfg.intermediate_size}")
-print(f"vocab={cfg.vocab_size}, max_pos={cfg.max_position_embeddings}, segments={cfg.type_vocab_size}")
-print(f"total_params={total:,}, token_emb={emb:,} ({100*emb/total:.2f}%)")
-'
-```
+**Uncased means lower-cased and accent-stripped.** `Café Résumé NAÏVE` becomes `cafe`, `resume`, `naive` in the lab. If your task needs case or accents (names, code, some languages) use a cased checkpoint.
 
-**Expected Output:**
+**Why 512 is a hard limit.** The position table is a learned lookup with 512 rows. Unlike rotary positions, nothing here extrapolates: asking for position 512 does not degrade gracefully, it fails (lab step 2). A longer document has to be cut into windows.
 
-```text
-layers=12, heads=12, d_model=768, d_ff=3072
-vocab=30522, max_pos=512, segments=2
-total_params=109,482,240, token_emb=23,440,896 (21.41%)
-```
+---
 
-### Workflow 2 (Exercise 2): Verify `[CLS]`, Double `[SEP]`, and `token_type_ids` on Sentence Pairs
+## Hands-on lab: count it, read it, and break it
 
-Tokenize `"the weather is nice"` and `"i agree with you"` as a sentence pair and inspect both token strings and segment IDs:
+**Goal.** By the end you will have matched the parameter count from the config, found the two output tensors and reproduced the pooler by hand, hit the 512 limit on purpose and seen what all-zero segment ids do to the next-sentence head.
 
-```bash
-python -c '
-from transformers import AutoTokenizer
-tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-enc = tok("the weather is nice", "i agree with you", return_tensors="pt")
-print("tokens:        ", tok.convert_ids_to_tokens(enc["input_ids"][0]))
-print("token_type_ids:", enc["token_type_ids"][0].tolist())
-'
-```
+**Setup.** Step 1 is the standard-library program of Section 4 (Run button). Steps 2 and 3 need `pip install torch transformers` and download `bert-base-uncased`; they are plain code blocks. Versions: transformers 5.27.1, torch 2.16.0 (CPU).
 
-**Expected Output:**
+### Step 1: The count from the config
 
-```text
-tokens:         ['[CLS]', 'the', 'weather', 'is', 'nice', '[SEP]', 'i', 'agree', 'with', 'you', '[SEP]']
-token_type_ids: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
-```
+Run the program of Section 4. Find the line that compares the total with the checkpoint.
 
-### Workflow 3 (Exercise 3): Compare `pooler_output` Against Mean Non-Special Token Vectors
+### Change one thing and predict
 
-Verify that `last_hidden_state` (`(1, 11, 768)`) and `pooler_output` (`(1, 768)`) have distinct shapes and that `pooler_output` is *not* merely a simple average of the non-`[CLS]`/`[SEP]` token states:
+In the function header change `vocab=30522` to `vocab=120000`, so the default BERT has a 120,000-word vocabulary. **Before you run it**, predict the word-table size and the new total.
 
-```bash
-python -c '
-import torch, torch.nn.functional as F
+<details>
+<summary>Answer</summary>
+
+120,000 x 768 = 92,160,000 for the word table, and the total rises from 109,482,240 to 178,201,344, as the last line of the vocabulary table shows. The embedding table alone is then 52% of the model, larger than the whole 12-layer encoder (85,054,464). A bigger vocabulary shortens sequences but moves parameters out of the layers that do the contextual work.
+</details>
+
+### Step 2: The real model, its pieces and its limits
+
+```python
+import torch
 from transformers import AutoTokenizer, AutoModel
 
+model = AutoModel.from_pretrained("bert-base-uncased").eval()
 tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-model = AutoModel.from_pretrained("bert-base-uncased")
-model.eval()
+
+print("total", sum(p.numel() for p in model.parameters()))
+for name, mod in [("embeddings", model.embeddings), ("encoder", model.encoder), ("pooler", model.pooler)]:
+    print(name, sum(p.numel() for p in mod.parameters()))
+print("one layer", sum(p.numel() for p in model.encoder.layer[0].parameters()))
 
 enc = tok("the weather is nice", "i agree with you", return_tensors="pt")
+print(tok.convert_ids_to_tokens(enc["input_ids"][0]))
+print(enc["token_type_ids"][0].tolist())
 with torch.no_grad():
     out = model(**enc)
+print(out.last_hidden_state.shape, out.pooler_output.shape)
 
-print("last_hidden_state:", tuple(out.last_hidden_state.shape))
-print("pooler_output    :", tuple(out.pooler_output.shape))
+h_cls = out.last_hidden_state[0, 0]
+print("pooler is tanh(dense(h_cls)):", torch.allclose(torch.tanh(model.pooler.dense(h_cls)), out.pooler_output[0], atol=1e-6))
 
-# Exclude [CLS] (idx 0) and both [SEP] tokens (idx 5, 10)
-mask = torch.ones(enc["input_ids"].size(1), dtype=torch.bool)
-mask[[0, 5, 10]] = False
-mean_vec = out.last_hidden_state[0, mask].mean(dim=0, keepdim=True)
-print(f"Cosine similarity (mean tokens vs pooler_output): {F.cosine_similarity(mean_vec, out.pooler_output).item():.4f}")
-'
+try:
+    model(input_ids=torch.randint(1000, 2000, (1, 513)))
+except Exception as e:
+    print(type(e).__name__, str(e)[:72])
+
+text = "word " * 600
+print("untruncated", tok(text, return_tensors="pt")["input_ids"].shape[1],
+      "truncated", tok(text, return_tensors="pt", truncation=True, max_length=512)["input_ids"].shape[1])
+print(tok.tokenize("Café Résumé NAÏVE"))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-last_hidden_state: (1, 11, 768)
-pooler_output    : (1, 768)
-Cosine similarity (mean tokens vs pooler_output): 0.1452
+total 109482240
+embeddings 23837184
+encoder 85054464
+pooler 590592
+one layer 7087872
+['[CLS]', 'the', 'weather', 'is', 'nice', '[SEP]', 'i', 'agree', 'with', 'you', '[SEP]']
+[0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
+torch.Size([1, 11, 768]) torch.Size([1, 768])
+pooler is tanh(dense(h_cls)): True
+RuntimeError The expanded size of the tensor (513) must match the existing size (512)
+untruncated 602 truncated 512
+['cafe', 'resume', 'naive']
 ```
 
-*(Note: Because `pooler_output` passes `[CLS]` through a separate `768 -> 768` linear layer + `tanh` nonlinear squashing trained for NSP, its vector geometry diverges substantially from raw unpooled token averages.)*
+The real counts equal the program's (23,837,184 embeddings, 85,054,464 in the 12 layers, 590,592 in the pooler). The pooler output is exactly `tanh(dense(h_cls))`, so it is a function of one vector. Token 513 does not exist: the model fails with a shape error rather than quietly degrading, and the tokenizer will happily produce 602 pieces unless you ask for truncation. Segment ids come out as 0 for `[CLS]`, the first sentence and its `[SEP]`, and 1 for the second sentence and the last `[SEP]`.
 
-### Independent Challenge
+### Step 3: What the segment ids do
 
-A teammate proposes building a sentence-similarity feature by averaging all of a sentence's token vectors from `last_hidden_state`, rather than using `[CLS]`'s `pooler_output`, arguing "using more of the information should be better." Using this module's verified findings about what `[CLS]` was specifically trained for, write two or three sentences on whether this substitution is likely to work well out of the box, and what would need to be true for it to be a fair comparison.
+```python
+from transformers import BertForNextSentencePrediction
 
-<details><summary>Discussion</summary>
+nsp = BertForNextSentencePrediction.from_pretrained("bert-base-uncased").eval()
 
-`[CLS]`'s pooled representation was specifically trained (via NSP-style sentence-pair pretraining, verified as BERT's second pretraining objective above) to summarize a whole sequence or sequence pair for a downstream judgment—averaging arbitrary token vectors from `last_hidden_state` uses information that was not optimized for whole-sequence summarization in the same targeted way, and averaging per se can dilute distinctive per-token signal with less-informative tokens (function words, punctuation). This does not mean averaging can never work—in practice, Module 05's sentence-transformer / bi-encoder approaches often *do* use pooled or averaged token representations, but typically after additional fine-tuning specifically for the similarity task, not by directly reusing an off-the-shelf `bert-base-uncased`'s raw `last_hidden_state` average unmodified—the comparison in this module's raw form is not quite fair without that additional step.
+def p_next(enc):
+    with torch.no_grad():
+        return torch.softmax(nsp(**enc).logits[0], -1)[0].item()     # index 0 = "B follows A"
 
+pairs = [("The weather is nice today.", "I agree with you, it is a lovely day."),
+         ("The weather is nice today.", "Quarterly revenue grew by four percent."),
+         ("She opened the oven door.", "A smell of fresh bread filled the kitchen."),
+         ("She opened the oven door.", "The treaty was signed in 1648.")]
+print(f"{'pair':<6}{'paired':>8}{'zero ids':>10}{'one string':>12}")
+for k, (a, b) in enumerate(pairs):
+    e = tok(a, b, return_tensors="pt")
+    zeros = dict(e); zeros["token_type_ids"] = torch.zeros_like(e["token_type_ids"])
+    flat = tok(a + " [SEP] " + b, return_tensors="pt")
+    print(f"{k:<6}{p_next(e):8.4f}{p_next(zeros):10.4f}{p_next(flat):12.4f}")
+```
+
+**Output:**
+
+```text
+pair    paired  zero ids  one string
+0       1.0000    0.9999      0.9999
+1       0.0000    0.9998      0.9998
+2       1.0000    0.9991      0.9991
+3       0.0000    0.9997      0.9997
+```
+
+Correctly encoded, the head separates the two continuations from the two unrelated pairs. With all-zero segment ids, or with the pair joined into one string, it gives every pair at least 0.999. The model's weights are unchanged; only the input contract was broken.
+
+### Stretch
+
+Use `bert_params` to count a BERT-large-style config (24 layers, 1024 hidden, 16 heads, 4096 inside) and compare with the 340M in the paper. Then find how many parameters of that model are in the word table and in the position table. No solution is given.
+
+### What you should have noticed
+
+BERT-base is small enough to account for completely: every one of 109,482,240 parameters sits in a table you can name. The input and output contracts matter more than the layers: a pair needs segment ids, the sequence needs to stop at 512, and token-level tasks need `last_hidden_state`, not `pooler_output`. The failures were quiet (the next-sentence head just said yes to everything) or abrupt (the 513th position), and neither is visible in a loss curve.
+
+---
+
+## 5. Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: You expand the vocabulary from 30,522 to 120,000 for a multilingual model. What happens to the size?</b></summary>
+
+The word table grows from 23,440,896 to 92,160,000 and the total from 109,482,240 to 178,201,344. A masked-language-model head scores every vocabulary entry at each chosen position, so the cost of that softmax grows with it too.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A named-entity tagger crashes when its linear layer (768 to 9 tags) is attached to <code>pooler_output</code>. Which output is needed?</b></summary>
+
+`last_hidden_state`, shape (batch, length, 768), because NER needs one prediction per token. `pooler_output` is (batch, 768): one vector derived from `[CLS]` alone, with no token dimension to tag.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Tickets over 512 pieces crash the service. What do you change?</b></summary>
+
+Set `truncation=True, max_length=512` in the tokenizer, or split long documents into overlapping windows and combine the window results. The limit comes from the 512-row learned position table, so it cannot be raised without retraining or extending that table.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Assuming `[CLS]`'s usefulness is automatic from the transformer architecture alone.** Verified above: it is a consequence of specific pretraining objectives (NSP, alongside MLM) designed to make `[CLS]` a good whole-sequence summary—not an inherent property of putting a special token first.
-- **Forgetting `token_type_ids` (segment embeddings) are a BERT-specific input signal**, absent from GPT-style decoder-only models, which do not have a native two-segment input format the same way.
-- **Confusing `last_hidden_state` (one vector per token) with `pooler_output` (one vector for the whole sequence).** Verified above: they have different shapes and different purposes—per-token tasks (e.g., named entity recognition) use `last_hidden_state`; whole-sequence tasks (e.g., sentence classification) typically use `pooler_output`.
-- **Exceeding `max_position_embeddings = 512` without truncation.** Unlike relative or rotary positional schemes, BERT's learned position embedding table strictly caps indices at `0..511`; passing `513+` tokens without truncation raises an immediate embedding index-out-of-range error.
+- **What goes into BERT?** The sum of a word, a learned position and a segment embedding, 30,522 x 768 + 512 x 768 + 2 x 768 numbers, then LayerNorm.
+- **What comes out?** `last_hidden_state` (batch, length, 768) for token tasks and `pooler_output` (batch, 768), which is exactly `tanh(dense(h_cls))`, for whole-input tasks.
+- **Where do the 109,482,240 parameters live?** 23,837,184 in the embeddings, 85,054,464 in 12 layers of 7,087,872 each, and 590,592 in the pooler; the word table alone is 21.4%.
+- **What does the segment id do?** It tells the model which sentence a token belongs to: with all-zero ids the pretrained next-sentence head gave 0.999 or more to every pair, against 0.0000 for unrelated pairs when encoded correctly.
+- **Why is 512 a hard limit?** The learned position table has 512 rows, so a 513-token input failed with a shape error, and the tokenizer will not truncate unless you ask.
+- **What does a longer sequence cost?** Attention scores grow with length squared: 2.4 million at 128, 9.4 million at 256 and 37.7 million at 512 per sequence across 12 layers of 12 heads.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Memory planning when expanding BERT's vocabulary</strong></summary>
-
-Your team plans to train a multilingual domain-adapted BERT-base model by expanding `vocab_size` from `30,522` to `120,000` while keeping `hidden_size = 768` and `12` layers. How many total parameters will the new token embedding table alone consume?
-
-**Validation:** Applying [Track 01, Module 08](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md)'s formula `vocab_size * hidden_size`: $120{,}000 \times 768 = 92{,}160{,}000$ parameters—almost as large as the entire original `bert-base-uncased` model (`109.5M`), growing total model size from `109.5M` to `~178.2M` parameters and doubling embedding memory and softmax output compute.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Fixing a Named Entity Recognition (NER) model shape mismatch</strong></summary>
-
-An engineer connects an NER token-tagging head (`768 -> 9` entity tags per word) onto `model(**enc).pooler_output` and hits a sequence-dimension crash when computing per-token cross-entropy loss. Which output tensor is required and why?
-
-**Validation:** NER is a token-level task needing one vector per token, so it must attach the linear classifier to `out.last_hidden_state` (shape `(batch, seq_len, 768)`), yielding `(batch, seq_len, 9)` logits. `pooler_output` collapses the entire sequence into `(batch, 768)` derived solely from `[CLS]`, discarding individual token positions.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Handling documents longer than 512 WordPiece tokens</strong></summary>
-
-Your customer support classifier hits occasional `RuntimeError: index out of range` crashes when users paste 800-word error stack traces into tickets. What BERT architectural constraint caused this and how do you mitigate it cleanly?
-
-**Validation:** `bert-base-uncased` uses a learned positional embedding table of size `512` (`max_position_embeddings = 512`), so any sequence exceeding `512` tokens (including `[CLS]` and `[SEP]`) overflows the lookup table. Enforce `truncation=True, max_length=512` in the tokenizer, or use sliding-window chunking with `stride` and aggregate chunk logits for long-document classification.
-
-</details>
-
-### Checkpoint Quiz
-
-1. What is BERT-base's hidden size, number of layers, and number of attention heads, and which earlier modules do these numbers connect to directly?
-2. What fraction (roughly) of BERT-base's total parameters live in the token embedding table, and what earlier module's formula computes this?
-3. What do `token_type_ids` mark, and why doesn't a GPT-style decoder-only model need the same input signal?
-4. What is the difference between `last_hidden_state` and `pooler_output`, and which one is typically used for whole-sequence classification?
-5. What is Next Sentence Prediction, and why does it matter for `[CLS]`'s usefulness specifically?
-
-<details><summary>Answers</summary>
-
-1. Hidden size `768`, `12` layers, `12` attention heads—the layer count connects directly to Track 02 Module 15's stacking, and the head count to Track 02 Module 08's multi-head attention split.
-2. Roughly `21%` (`23.4M` of `109.5M` parameters, verified: `30522 * 768 = 23,440,896`)—computed using [Track 01, Module 08](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md)'s embedding-table parameter-count formula (`vocab_size * d_model`).
-3. Which of two input sentences each token belongs to (segment `0` or segment `1`)—verified directly on a real sentence pair. A GPT-style decoder-only model does not need this because it does not have a native, pretraining-supported notion of "two distinct segments" in a single input the way BERT's sentence-pair format does.
-4. `last_hidden_state` gives one vector per input token (shape verified: `(1, 11, 768)` for an 11-token sequence); `pooler_output` gives a single vector for the whole sequence, derived from `[CLS]`'s final hidden state (shape verified: `(1, 768)`). `pooler_output` is typically used for whole-sequence classification tasks.
-5. A pretraining task (alongside MLM, [Module 01](../01-bert-masked-language-modeling/README.md)) where BERT predicts whether one sentence genuinely follows another in the original text or is an unrelated, randomly paired sentence. It matters because this is specifically what trains `[CLS]`'s final representation to be a useful whole-sequence/sentence-pair summary—MLM alone only directly supervises individual masked-token predictions.
-
-</details>
+- **`[CLS]`**: the special first token whose final vector is the input to the pooler.
+- **`[SEP]`**: the special token that ends each segment.
+- **segment embedding (`token_type_ids`)**: a 2-row table that marks tokens as first or second sentence.
+- **learned position embedding**: a table with one trained vector per position, 512 rows in BERT.
+- **`last_hidden_state`**: the final layer's output, one 768-vector per token.
+- **`pooler_output`**: `tanh` of a dense layer applied to the `[CLS]` vector, trained by next-sentence prediction.
+- **next-sentence prediction (NSP)**: the second pretraining task, a 50/50 choice between a true next sentence and a random one.
+- **post-norm**: normalising after the residual addition, as in BERT and the original Transformer.
 
 ---
 
 ## Further Reading & Sources
 
-- [BERT: Pre-training of Deep Bidirectional Transformers (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - Section 3.2 defines Next Sentence Prediction and the `[CLS]`/`[SEP]`/segment-embedding input format verified in this module.
-- [Hugging Face documentation: BertModel](https://huggingface.co/docs/transformers/en/model_doc/bert#transformers.BertModel) - the real model class used throughout this module's verification code, including `pooler_output`.
-- [Hugging Face documentation: BertConfig](https://huggingface.co/docs/transformers/en/model_doc/bert#transformers.BertConfig) - documents every configuration field verified in this module (`num_hidden_layers`, `hidden_size`, `type_vocab_size`, etc.).
-- [Track 01, Module 08: Vocabulary Size Tradeoffs](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md) - the embedding-table parameter-count formula verified against BERT-base's real numbers in this module.
-- [Track 03, Module 04: BERT Variants: RoBERTa, DistilBERT, DeBERTa](../04-bert-variants-roberta-distilbert-deberta/README.md) - covers the documented finding that some BERT variants drop NSP, referenced in this module's NSP discussion.
+- [BERT (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - Section 3 (model sizes, input representation, NSP), Appendix A.2 (128 then 512 token training), Table 5 (ablation including NSP).
+- [bert-base-uncased model card](https://huggingface.co/bert-base-uncased) - the checkpoint and its `config.json` (12 layers, 12 heads, 768, 3072, 30522, 512).
+- [Hugging Face documentation: BERT](https://huggingface.co/docs/transformers/en/model_doc/bert) - `BertModel`, `BertForNextSentencePrediction` and the input conventions.
+
+---
 
 ## Next
 
