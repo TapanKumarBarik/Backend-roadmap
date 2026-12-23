@@ -271,6 +271,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The smallest values of a stream with a heap'
   },
+  'two-heaps': {
+    kind: 'Step through',
+    title: 'The running median with two heaps'
+  },
+  'k-way-merge': {
+    kind: 'Step through',
+    title: 'Merging sorted lists with a heap of their fronts'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

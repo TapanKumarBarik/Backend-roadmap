@@ -1,0 +1,441 @@
+{
+  "title": "Heaps 2: the running median, a nearly sorted list, K-way merge, and the largest pair sums",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/10-heaps-2/README.md",
+  "description": "Two heaps for a running median, a heap of b + 1 for a list that is nearly sorted, a heap of fronts for merging sorted lists, and a heap of candidate pairs for the largest sums of two lists.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the two-heap running median, which heap holds the smaller half of the numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A min-heap"
+        },
+        {
+          "id": "b",
+          "text": "A max-heap, so the largest of the smaller half is on top"
+        },
+        {
+          "id": "c",
+          "text": "A sorted list"
+        },
+        {
+          "id": "d",
+          "text": "A queue"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The median is the largest of the smaller half, so that number has to be on top of its heap."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where is the median read from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The top of the upper half"
+        },
+        {
+          "id": "b",
+          "text": "The average of the two tops, always"
+        },
+        {
+          "id": "c",
+          "text": "The top of the lower half (with an even count, the smaller of the two middle numbers)"
+        },
+        {
+          "id": "d",
+          "text": "The last number to arrive"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lower half has the same count as the upper half or one more, so its top is the middle number, or the smaller of the middle pair."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is done first with a new number in the running median?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It goes into the lower half, and then the largest of the lower half moves to the upper half"
+        },
+        {
+          "id": "b",
+          "text": "It goes into the upper half"
+        },
+        {
+          "id": "c",
+          "text": "Both heaps are sorted"
+        },
+        {
+          "id": "d",
+          "text": "It is compared with the median and thrown away if it is far from it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Moving the largest of the lower half up keeps every number of the lower half no larger than every number of the upper half, whatever the new number was."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The numbers `9 1 7` arrive one at a time. What are the three medians (the smaller middle number for an even count)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9, 5, 7"
+        },
+        {
+          "id": "b",
+          "text": "9, 9, 7"
+        },
+        {
+          "id": "c",
+          "text": "9, 1, 1"
+        },
+        {
+          "id": "d",
+          "text": "9, 1, 7"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`9` gives 9. `1 9` has the middle pair 1 and 9, and the smaller is 1. `1 7 9` gives 7."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The numbers `4 8 1 9 6` have arrived. Which numbers are in the lower half?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 4 and 6"
+        },
+        {
+          "id": "b",
+          "text": "1 and 4"
+        },
+        {
+          "id": "c",
+          "text": "4, 6 and 8"
+        },
+        {
+          "id": "d",
+          "text": "1, 4, 6 and 8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lower half holds the 3 smallest numbers of 5 (the same count as the upper half, or one more), so it holds 1, 4 and 6, and the median is 6."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "About how many heap operations does the running median take for 1,000 numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,000"
+        },
+        {
+          "id": "b",
+          "text": "4,000"
+        },
+        {
+          "id": "c",
+          "text": "1,000,000"
+        },
+        {
+          "id": "d",
+          "text": "10,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every number takes 3 operations, and every second number takes 2 more: 3 × 1,000 + 2 × 500."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A list is at most `b` places from sorted. How many numbers does the heap hold when the smallest is popped?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`b`"
+        },
+        {
+          "id": "b",
+          "text": "`n`"
+        },
+        {
+          "id": "c",
+          "text": "`b + 1`"
+        },
+        {
+          "id": "d",
+          "text": "`2b`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The next number of the answer can be `b` places ahead, so it is one of the next `b + 1` numbers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does sorting a list that is at most `b` places from sorted with that heap cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n²)"
+        },
+        {
+          "id": "b",
+          "text": "O(n)"
+        },
+        {
+          "id": "c",
+          "text": "O(n × b)"
+        },
+        {
+          "id": "d",
+          "text": "O(n log b)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each of the `n` numbers is pushed and popped once on a heap of `b + 1` numbers, and a heap of that size needs at most about `log2(b + 1)` swaps."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A heap of `b` numbers, and not `b + 1`, is used on `2 1` with `b = 1`. What comes out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`2 1`, which is wrong"
+        },
+        {
+          "id": "b",
+          "text": "`1 2`, which is right"
+        },
+        {
+          "id": "c",
+          "text": "`1`, with the 2 lost"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 2 is pushed and popped at once, before the smaller 1 has arrived."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the loop become when `b` is `n - 1` (the list can be in any order)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merge sort"
+        },
+        {
+          "id": "b",
+          "text": "A linear scan"
+        },
+        {
+          "id": "c",
+          "text": "Heap sort"
+        },
+        {
+          "id": "d",
+          "text": "Binary search"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The heap holds `n` numbers before the first pop, so every number is pushed and then popped in order."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a `k`-way merge, what does the heap hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every number of every list"
+        },
+        {
+          "id": "b",
+          "text": "The front number of each list that still has numbers"
+        },
+        {
+          "id": "c",
+          "text": "The largest number of each list"
+        },
+        {
+          "id": "d",
+          "text": "The answer so far"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The smallest of all the numbers left is the smallest of the fronts, because each list is sorted."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The lists `[3, 9]`, `[1, 2]` and `[8]` are merged with a heap of fronts. How many heap operations are there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "15"
+        },
+        {
+          "id": "c",
+          "text": "25"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each of the 5 numbers is pushed once and popped once."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does each entry of the heap of fronts carry its list as well as its number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So the next number can be taken from the same list, and a tie goes to the earlier list"
+        },
+        {
+          "id": "b",
+          "text": "So the heap can be sorted by list"
+        },
+        {
+          "id": "c",
+          "text": "So that no number is pushed twice"
+        },
+        {
+          "id": "d",
+          "text": "So that the lists can be changed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When an entry comes out, its list must supply the next number, and it must be possible to tell which list that is."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why are both lists sorted largest first before the `n` largest pair sums are taken?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So that the heap is a min-heap"
+        },
+        {
+          "id": "b",
+          "text": "To save memory"
+        },
+        {
+          "id": "c",
+          "text": "The largest sum is `a[0] + b[0]`, and no pair is larger than the pair above it or the pair on its left"
+        },
+        {
+          "id": "d",
+          "text": "So that equal sums disappear"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The next largest pair is then always a neighbour of a pair already taken."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "`a` is `5 1` and `b` is `4 3`. What are the 2 largest sums?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9, 5"
+        },
+        {
+          "id": "b",
+          "text": "9, 8"
+        },
+        {
+          "id": "c",
+          "text": "8, 5"
+        },
+        {
+          "id": "d",
+          "text": "9, 9"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sums are 9, 8, 5 and 4."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The lists `10 9 2 1 0` and `10 9 2 1 0` give `20 19 19 18 18` instead of `20 19 19 18 12` for the 5 largest sums. What is missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A set of the pairs already pushed: the pair (1, 1) goes in twice"
+        },
+        {
+          "id": "b",
+          "text": "A min-heap instead of a max-heap"
+        },
+        {
+          "id": "c",
+          "text": "A sort of the lists"
+        },
+        {
+          "id": "d",
+          "text": "A check that the lists are the same length"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The pair (1, 1) is a neighbour of both (0, 1) and (1, 0), so without the set its sum 18 comes out twice."
+    }
+  ]
+}

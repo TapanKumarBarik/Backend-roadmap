@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 322,
-    "todo": 438
+    "exists": 342,
+    "todo": 418
   },
   "problems": [
     {
@@ -9110,8 +9110,8 @@
       "companies": [],
       "description": "Sort an array where every element is at most B positions away from its sorted position (min-heap).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "k-places-apart",
+      "status": "exists"
     },
     {
       "slug": "kth-smallest-element-in-a-sorted-matrix",
@@ -9305,8 +9305,8 @@
       "companies": [],
       "description": "Return the N largest sums A[i] + B[j] over all pairs from two arrays.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "n-max-pair-combinations",
+      "status": "exists"
     },
     {
       "slug": "nearest-smaller-element",
@@ -9422,8 +9422,8 @@
       "companies": [],
       "description": "Return the median after each element of a stream is added (two heaps).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "running-median",
+      "status": "exists"
     },
     {
       "slug": "seats",

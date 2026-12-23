@@ -1,0 +1,54 @@
+{
+  "title": "Running Median",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/10-heaps-2/README.md",
+  "description": "Report the median of a stream of numbers after every number, by keeping the smaller half in a max-heap and the larger half in a min-heap.",
+  "related": [
+    {
+      "slug": "kth-largest-element",
+      "why": "A heap that keeps only the part of the numbers that the answer depends on."
+    },
+    {
+      "slug": "k-places-apart",
+      "why": "Another problem where a heap holds only the few numbers that could come next."
+    },
+    {
+      "slug": "merge-k-sorted-lists",
+      "why": "A heap of candidates from which the smallest is taken again and again."
+    },
+    {
+      "slug": "matrix-median",
+      "why": "The median of a whole table at once, found by binary search on the value instead of by heaps."
+    }
+  ],
+  "statement": "Numbers arrive one at a time. After **each** number, report the **median** of all the numbers that have arrived so far: the middle number when they are sorted. When the count is even there are two middle numbers, and the answer is the **smaller** of them.\n\nWrite `running_median(stream)`, which returns a list with the median after each number: the first item is the median of the first number, the second item the median of the first two, and so on.\n\n- `1 <= len(stream) <= 100,000`, and each number is a whole number between `-1,000,000,000` and `1,000,000,000`. Numbers can repeat.\n- Do not change `stream`.\n- Sorting everything again after every number takes about `n * n * log n` steps, and even keeping a sorted list shifts about `n * n / 4` numbers, which is far too slow.\n\n**Examples**\n\n```python\nrunning_median([2, 7, 4, 1, 8])   # [2, 2, 4, 2, 4]\nrunning_median([5, 15, 1, 3])     # [5, 5, 5, 3]\nrunning_median([9])               # [9]\n```\n\nFor the first: `2` gives 2; `2 7` has the middle numbers 2 and 7, and the smaller is 2; `2 4 7` gives 4; `1 2 4 7` has the middle numbers 2 and 4, so 2; `1 2 4 7 8` gives 4.",
+  "starter": "def running_median(stream):\n    \"\"\"Return the median (the smaller middle one for an even count) after each number.\"\"\"\n    ...\n",
+  "tests": [
+    "assert running_median([2, 7, 4, 1, 8]) == [2, 2, 4, 2, 4]",
+    "assert running_median([5, 15, 1, 3]) == [5, 5, 5, 3]",
+    "assert running_median([9]) == [9]",
+    "assert running_median([9, 1, 7]) == [9, 1, 7]",
+    "assert running_median([1, 2, 3, 4, 5, 6, 7]) == [1, 1, 2, 2, 3, 3, 4]",
+    "assert running_median([7, 6, 5, 4, 3, 2, 1]) == [7, 6, 6, 5, 5, 4, 4]",
+    "assert running_median([4, 4, 4, 4]) == [4, 4, 4, 4]",
+    "assert running_median([-5, 5, -10, 10]) == [-5, -5, -5, -5]",
+    "assert running_median([1000000000, -1000000000]) == [1000000000, -1000000000]",
+    "assert running_median([3, 3, 1, 1, 2, 2]) == [3, 3, 3, 1, 2, 2]",
+    "state = [4242]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\ndef slow(stream):\n    out = []\n    for k in range(len(stream)):\n        out.append(sorted(stream[:k + 1])[k // 2])\n    return out\nfor _ in range(400):\n    n = 1 + rnd(14)\n    stream = [rnd(20) - 10 for _ in range(n)]\n    assert running_median(list(stream)) == slow(stream), stream\nstate = [777]\nbig = [rnd(1000000) * 1000 + rnd(1000) for _ in range(100000)]\ngot = running_median(big)",
+    "assert len(got) == 100000",
+    "assert got[0] == 153058679",
+    "assert got[49999] == 504483908",
+    "assert got[-1] == 502098147",
+    "assert sum(got) % 1000000007 == 740028254",
+    "small = [5, 3, 9, 1]\nrunning_median(small)",
+    "assert small == [5, 3, 9, 1], 'the stream must not be changed'"
+  ],
+  "hints": [
+    "The median needs one number: the middle one. What if the numbers were kept as two halves, and only the edge of each half had to be known?",
+    "The lower half needs its **largest** number at hand, and the upper half its **smallest**. Which kind of heap gives each? (Python's `heapq` is a min-heap, so store negatives for the lower half.)",
+    "Push the new number into the lower half, move the lower half's largest to the upper half, and if the upper half is now bigger, move its smallest back. The median is the top of the lower half."
+  ],
+  "solution": "import heapq\ndef running_median(stream):\n    low = []\n    high = []\n    out = []\n    for v in stream:\n        heapq.heappush(low, -v)\n        heapq.heappush(high, -heapq.heappop(low))\n        if len(high) > len(low):\n            heapq.heappush(low, -heapq.heappop(high))\n        out.append(-low[0])\n    return out\n",
+  "explanation": "**The slow way.** Keep every number so far in a sorted list: a new number goes in its place and the numbers after it shift along, about half of them each time, so `n` numbers cost about `n * n / 4` moves. For 100,000 numbers that is about 2,500,000,000.\n\n**The observation.** The median needs only **one number**: the largest of the smaller half. Keep the numbers in two heaps: the **lower half** in a **max-heap** (Python's `heapq` is a min-heap, so store the negatives) and the **upper half** in a **min-heap**. Two rules hold after every number: no number of the lower half is larger than a number of the upper half, and the lower half has the same count as the upper half or **one more**. Then the median (the smaller middle number when the count is even) is the top of the lower half.\n\n**The step.** For a new number: push it into the lower half; move the largest of the lower half to the upper half (this keeps the first rule whatever the number was); if the upper half now has more numbers than the lower half, move its smallest back (this keeps the second rule). That is at most 5 heap operations of `O(log n)` each.\n\n**Checking it.** The tests compare with sorting each prefix (400 random small streams) and, for 100,000 numbers, with a different method: a sorted list kept with `bisect.insort`.\n\n**Complexity.** O(n log n) time for the whole stream, and O(n) memory. A mistake to avoid: using the **upper** half for an even count, which gives the larger of the two middle numbers."
+}

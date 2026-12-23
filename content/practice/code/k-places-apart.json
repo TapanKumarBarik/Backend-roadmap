@@ -1,0 +1,50 @@
+{
+  "title": "K Places Apart",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/10-heaps-2/README.md",
+  "description": "Sort a list in which every number is at most b places from its place in the sorted list, with a min-heap of b + 1 numbers instead of a full sort.",
+  "related": [
+    {
+      "slug": "merge-k-sorted-lists",
+      "why": "A heap that holds the few numbers that could come next, and gives the smallest of them."
+    },
+    {
+      "slug": "running-median",
+      "why": "Heaps that hold only the numbers that the answer depends on."
+    },
+    {
+      "slug": "connect-ropes",
+      "why": "A min-heap from which the smallest is taken again and again."
+    }
+  ],
+  "statement": "A list `nums` is **nearly sorted**: every number is at most `b` places away from the place it would have if the list were sorted. (If equal numbers can be put in either order, some order of them must keep every number within `b` places.)\n\nWrite `sort_k_apart(nums, b)`, which returns the list **sorted in ascending order**.\n\n- `0 <= b`, `0 <= len(nums) <= 100,000`, and each number is a whole number between `-1,000,000,000` and `1,000,000,000`. `b` can be larger than the list.\n- Do not change `nums`.\n- Looking at the next `b + 1` numbers every time takes about `len(nums) * b` steps, and `b` can be 1,000, which is too slow.\n\n**Examples**\n\n```python\nsort_k_apart([3, 2, 1, 5, 4], 2)   # [1, 2, 3, 4, 5]\nsort_k_apart([2, 1, 4, 3], 1)      # [1, 2, 3, 4]\nsort_k_apart([1, 2, 3], 0)         # [1, 2, 3]\n```\n\nFor the first: the smallest number belongs at place 0 and is at most 2 places away, so it is among the first three numbers `3 2 1`.",
+  "starter": "def sort_k_apart(nums, b):\n    \"\"\"Return nums sorted, when every number is at most b places from its sorted place.\"\"\"\n    ...\n",
+  "tests": [
+    "assert sort_k_apart([3, 2, 1, 5, 4], 2) == [1, 2, 3, 4, 5]",
+    "assert sort_k_apart([2, 1, 4, 3], 1) == [1, 2, 3, 4]",
+    "assert sort_k_apart([1, 2, 3], 0) == [1, 2, 3]",
+    "assert sort_k_apart([], 3) == []",
+    "assert sort_k_apart([5], 0) == [5]",
+    "assert sort_k_apart([2, 1], 1) == [1, 2]",
+    "assert sort_k_apart([4, 1, 2, 3], 3) == [1, 2, 3, 4]",
+    "assert sort_k_apart([2, 3, 4, 1], 3) == [1, 2, 3, 4]",
+    "assert sort_k_apart([3, 1, 2], 10 ** 9) == [1, 2, 3]",
+    "assert sort_k_apart([2, 2, 1, 1, 3], 2) == [1, 1, 2, 2, 3]",
+    "assert sort_k_apart([-1, -3, -2, 0], 1) == [-3, -2, -1, 0]",
+    "state = [4242]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\ndef near_sorted(n, b, top):\n    # sorted, then each block of b + 1 numbers is shuffled inside itself\n    a = sorted(rnd(top) for _ in range(n))\n    for start in range(0, n, b + 1):\n        block = a[start:start + b + 1]\n        for i in range(len(block) - 1, 0, -1):\n            j = rnd(i + 1)\n            block[i], block[j] = block[j], block[i]\n        a[start:start + b + 1] = block\n    return a\nfor _ in range(400):\n    b = rnd(6)\n    nums = near_sorted(rnd(25), b, 12)\n    assert sort_k_apart(list(nums), b) == sorted(nums), (nums, b)\nstate = [31]\nbig = near_sorted(100000, 1000, 1000000000)",
+    "assert sort_k_apart(big, 1000) == sorted(big)",
+    "assert sort_k_apart(big, 10 ** 9) == sorted(big)",
+    "again = near_sorted(100000, 7, 50)",
+    "assert sort_k_apart(again, 7) == sorted(again)",
+    "small = [3, 2, 1, 5, 4]\nsort_k_apart(small, 2)",
+    "assert small == [3, 2, 1, 5, 4], 'the list must not be changed'"
+  ],
+  "hints": [
+    "The number that belongs at place 0 is at most `b` places away. Which numbers can it be?",
+    "It is one of the first `b + 1` numbers. After you take it, the next number of the answer is one of the next `b + 1` that are left. Which structure gives the smallest of a few numbers while one leaves and one arrives?",
+    "A min-heap: push each number, and as soon as the heap holds `b + 1` numbers, pop the smallest into the answer. At the end, pop everything that is left."
+  ],
+  "solution": "import heapq\ndef sort_k_apart(nums, b):\n    heap = []\n    out = []\n    for v in nums:\n        heapq.heappush(heap, v)\n        if len(heap) > b:\n            out.append(heapq.heappop(heap))\n    out += [heapq.heappop(heap) for _ in range(len(heap))]\n    return out\n",
+  "explanation": "**The slow way.** Every number is at most `b` places from its sorted place, so the number that comes next is always one of the next `b + 1` numbers that have not been taken. Look at all of them each time and take the smallest: about `len(nums) * b` looks, which is 100,000,000 for 100,000 numbers and `b = 1,000`.\n\n**The observation.** Each step asks \"which of the next `b + 1` numbers is smallest?\", and then **one** number leaves and **one** arrives. That is a **min-heap**. Push each number; when the heap holds `b + 1` numbers, pop the smallest into the answer, because no number that has not yet arrived can be smaller than it (it is more than `b` places ahead). When the list is read, pop what is left, which comes out in order.\n\n**Checking it.** The tests compare with `sorted` on 400 random nearly sorted lists (built by shuffling blocks of `b + 1` numbers of a sorted list, which keeps every number within `b` places), on 100,000 numbers with `b = 1,000`, and with a `b` larger than the list, where the loop is a heap sort.\n\n**Complexity.** O(n log b) time and O(b) memory: each number is pushed once and popped once on a heap of at most `b + 1` numbers. A mistake to avoid: a heap of `b` numbers, which can pop a number before a smaller one `b` places ahead has arrived: `[2, 1]` with `b = 1` would give `[2, 1]`."
+}

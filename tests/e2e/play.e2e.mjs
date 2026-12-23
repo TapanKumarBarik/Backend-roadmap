@@ -1823,3 +1823,22 @@ test('lecture 68: the lecture example pops 1, 2, 3, 5, 8 after 7 swaps in all, a
     await context.close();
   }
 });
+
+test('lecture 69: the lecture stream gives the medians 5, 5, 5, 3, 5, 3 after 24 heap operations, and the lists merge to 1 1 2 3 4 4 5 6', async () => {
+  const { context, page } = await open();
+  try {
+    const median = await piece(page, 'two-heaps');
+    assert.match(await median.locator('.lec-step__caption').innerText(), /6 numbers will arrive/);
+    assert.match(await finish(page, median), /Done\. The medians are 5, 5, 5, 3, 5, 3, after 24 heap operations\./);
+    await median.getByRole('button', { name: 'Rising numbers' }).click();
+    assert.match(await finish(page, median), /Done\. The medians are 1, 1, 2, 2, 3, 3, 4, after 29 heap operations\./);
+
+    const merge = await piece(page, 'k-way-merge');
+    assert.match(await merge.locator('.lec-step__caption').innerText(), /3 sorted lists/);
+    assert.match(await finish(page, merge), /Done\. 8 numbers merged in 16 heap operations, and the heap never held more than 3\./);
+    await merge.getByRole('button', { name: 'Lists side by side' }).click();
+    assert.match(await finish(page, merge), /Done\. 9 numbers merged in 18 heap operations, and the heap never held more than 3\./);
+  } finally {
+    await context.close();
+  }
+});

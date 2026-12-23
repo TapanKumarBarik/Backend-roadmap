@@ -696,6 +696,52 @@ export const PLAY_SORTING = {
     replace: (s) => `${s.value} is smaller than ${s.gone}, the largest of the ${s.b} kept: ${s.gone} is taken out and ${s.value} goes in.`,
     skip: (s) => `${s.value} is not smaller than ${s.worst}, the largest of the ${s.b} kept: it can never be one of the ${s.b} smallest, so it is passed over and the heap does not change.`,
     done: (s) => `Done. The ${s.b} smallest are ${s.kept.join(', ')}. Only ${s.entered} of the ${s.n} values went into the heap, after ${s.swaps} swap${s.swaps === 1 ? '' : 's'}.`
+  },
+
+  // the running median with two heaps (lecture 69)
+  twoHeaps: {
+    presets: [
+      { label: 'The lecture example', values: [5, 15, 1, 3, 8, 2] },
+      { label: 'Rising numbers', values: [1, 2, 3, 4, 5, 6, 7] },
+      { label: 'Falling numbers', values: [7, 6, 5, 4, 3, 2, 1] }
+    ],
+    choose: 'The numbers',
+    unit: 'Step',
+    stream: 'The stream (the number that has just arrived is marked)',
+    low: 'The lower half: a max-heap, the largest on top',
+    high: 'The upper half: a min-heap, the smallest on top',
+    medians: 'The medians so far',
+    blank: '·',
+    zones: { now: 'the number that has just moved', range: 'the median' },
+    meters: { median: 'median', ops: 'heap operations' },
+    start: (s) => `${s.n} numbers will arrive. The lower half keeps the smaller numbers and the upper half the larger ones, and the lower half has the same count or one more. The median is the top of the lower half.`,
+    arrive: (s) => `${s.value} arrives and goes into the lower half.`,
+    lift: (s) => `The largest of the lower half, ${s.value}, moves to the upper half. Now no number of the lower half is larger than a number of the upper half.`,
+    back: (s) => `The upper half has more numbers than the lower half, so its smallest, ${s.value}, moves back to the lower half. The median of the ${s.count} number${s.count === 1 ? '' : 's'} so far is ${s.median}.`,
+    even: (s) => `The lower half has the same count as the upper half, or one more: nothing moves. The median of the ${s.count} number${s.count === 1 ? '' : 's'} so far is ${s.median}.`,
+    done: (s) => `Done. The medians are ${s.medians.join(', ')}, after ${s.ops} heap operations.`
+  },
+
+  // merging sorted lists with a heap of their fronts (lecture 69)
+  kWay: {
+    presets: [
+      { label: 'The lecture example', lists: [[1, 4, 5], [1, 3, 4], [2, 6]] },
+      { label: 'Lists side by side', lists: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] },
+      { label: 'Lists taking turns', lists: [[1, 4, 7], [2, 5, 8], [3, 6, 9]] }
+    ],
+    choose: 'The lists',
+    unit: 'Step',
+    list: (n) => `List ${n}`,
+    heap: 'The heap of fronts: the smallest on top',
+    out: 'The merged list',
+    blank: '·',
+    zones: { now: 'the number just taken', hit: 'a number in the heap' },
+    meters: { ops: 'heap operations', size: 'numbers in the heap' },
+    start: (s) => `${s.k} sorted lists. The heap holds the front number of each list, and its top is the smallest of them: the next number of the answer.`,
+    take: (s) => `Take ${s.value}, the top of the heap, into the answer. It came from list ${s.list + 1}.`,
+    next: (s) => `List ${s.list + 1} shows its next number, ${s.value}: it goes into the heap.`,
+    last: (s) => `List ${s.list + 1} has no more numbers: nothing goes into the heap.`,
+    done: (s) => `Done. ${s.out.length} numbers merged in ${s.ops} heap operations, and the heap never held more than ${s.biggest}.`
   }
 };
 
