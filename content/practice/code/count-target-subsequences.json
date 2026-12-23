@@ -1,5 +1,5 @@
 {
-  "title": "Distinct Subsequences",
+  "title": "Count Subsequences That Spell a Target",
   "topic": "dynamic-programming",
   "difficulty": "intermediate",
   "module": "sde-program/07-advanced-dsa-4/03-dynamic-programming-3/README.md",

@@ -1,7 +1,7 @@
 # Module 02: Production Serving — Health, Load Balancing and Keepalive
 
 <!-- hero: hld -->
-**Track 16: gRPC Deep Dive · Lesson 3 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [01-security-tls-mtls-and-auth](../01-security-tls-mtls-and-auth/README.md), [Load Balancing & Reverse Proxies](../../01-request-response-fundamentals/08-load-balancers-and-reverse-proxies/README.md)
+**Track 16: gRPC Deep Dive · Lesson 3 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [01-security-tls-mtls-and-auth](../01-security-tls-mtls-and-auth/README.md), [Load Balancing & Reverse Proxies](../../../system-design/06-load-balancing/01-load-balancer-fundamentals/README.md)
 
 > [!sixty]
 > 1. **L4 load balancers pin all gRPC traffic to one pod.** Because gRPC multiplexes thousands of HTTP/2 streams over a single long-lived TCP connection, L4 balancers (NLB, `kube-proxy` ClusterIP) route only at TCP connect time—leaving other replicas idle.

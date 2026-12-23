@@ -1,7 +1,7 @@
 # Module 01: Security — TLS, mTLS and Auth
 
 <!-- hero: hld -->
-**Track 16: gRPC Deep Dive · Lesson 2 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [TLS & HTTPS](../../01-request-response-fundamentals/09-tls-https-and-certificates/README.md), [Authentication and Authorization](../../03-authentication-and-authorization/README.md)
+**Track 16: gRPC Deep Dive · Lesson 2 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [TLS & HTTPS](../../01-request-response-fundamentals/09-tls-ssl-and-https/README.md), [Authentication and Authorization](../../03-authentication-and-authorization/README.md)
 
 > [!sixty]
 > 1. **Separate Channel Credentials from Call Credentials.** TLS/mTLS (Channel Credentials) authenticates the *service peer* at TCP/TLS connect time; metadata tokens/JWTs (Call Credentials) authenticate the *end-user or tenant* per RPC.

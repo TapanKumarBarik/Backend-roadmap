@@ -1,7 +1,7 @@
 # Module 03: GraphQL Fundamentals and the N+1 Problem
 
 <!-- hero: hld -->
-**Track 11: Advanced API Paradigms · Lesson 4 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [Track 04: Databases & Storage](../../04-databases-and-storage/README.md)
+**Track 11: Advanced API Paradigms · Lesson 4 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [Track 04: Databases & Storage](../../04-databases-and-data-layer/README.md)
 
 > [!sixty]
 > 1. **GraphQL resolves queries as an AST, field-by-field.** Clients declare exact shapes against a strongly typed Schema Definition Language (SDL), eliminating REST over-fetching and under-fetching.

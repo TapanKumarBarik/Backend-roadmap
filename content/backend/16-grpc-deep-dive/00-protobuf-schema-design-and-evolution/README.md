@@ -1,7 +1,7 @@
 # Module 00: Protobuf Schema Design and Evolution
 
 <!-- hero: hld -->
-**Track 16: gRPC Deep Dive · Lesson 1 of 7** · Prerequisites: [API Design & Contracts](../../02-api-layer-and-request-handling/README.md), [gRPC Basics](../../02-api-layer-and-request-handling/02-rest-graphql-grpc/README.md)
+**Track 16: gRPC Deep Dive · Lesson 1 of 7** · Prerequisites: [API Design & Contracts](../../02-api-layer-and-request-handling/README.md), [gRPC Basics](../../11-advanced-api-paradigms/01-grpc-fundamentals/README.md)
 
 > [!sixty]
 > 1. **The wire format transmits field numbers and wire types—never field names.** Tag bytes encode `(field_number << 3) | wire_type`, so renaming a field is wire-safe while reusing or retyping a field number causes silent corruption.

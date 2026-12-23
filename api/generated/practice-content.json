@@ -78103,7 +78103,7 @@
    ]
   },
   "backend-go-building-http-service": {
-   "title": "Building an HTTP Service",
+   "title": "Building an HTTP Service in Go",
    "topic": "backend",
    "difficulty": "intermediate",
    "module": "backend/18-go-for-backend-engineers/05-building-an-http-service/README.md",
@@ -119467,7 +119467,7 @@
    ]
   },
   "backend-ts-building-http-service": {
-   "title": "Building an HTTP Service",
+   "title": "Building an HTTP Service in TypeScript",
    "topic": "backend",
    "difficulty": "intermediate",
    "module": "backend/19-typescript-and-node-for-backend-engineers/03-building-an-http-service/README.md",
@@ -436174,7 +436174,7 @@
    "explanation": "**The idea.** A right triangle with legs parallel to the axes has exactly one **corner**: the point where the two legs meet. The other two points are any point in the corner's **row** and any point in its **column**. So a point `p` is the corner of `(points in its row - 1) * (points in its column - 1)` triangles, and the whole answer is the sum over all points. The triangle is counted once, at its corner, so nothing is counted twice.\n\n**The tables.** One pass counts how many points are in each row (keyed by `y`) and in each column (keyed by `x`); a second pass adds the product for every point. Only the counts matter, not which points.\n\n**Checking it.** The tests compare with trying every three points (on 300 random sets of up to 14 points), and use sets of 100,000 points whose answer is known: a row and a column that cross give `49999 * 49999`, and a full 300 x 300 grid gives `90000 * 299 * 299`.\n\n**Complexity.** O(n) time and memory. Mistakes to avoid: forgetting that the corner itself is in its row and its column (the `- 1`), adding the two counts instead of multiplying, and keying the rows by `x`."
   },
   "count-target-subsequences": {
-   "title": "Distinct Subsequences",
+   "title": "Count Subsequences That Spell a Target",
    "topic": "dynamic-programming",
    "difficulty": "intermediate",
    "module": "sde-program/07-advanced-dsa-4/03-dynamic-programming-3/README.md",

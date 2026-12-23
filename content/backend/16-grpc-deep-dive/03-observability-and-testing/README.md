@@ -1,7 +1,7 @@
 # Module 03: Observability and Testing
 
 <!-- hero: hld -->
-**Track 16: gRPC Deep Dive · Lesson 4 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [01-security-tls-mtls-and-auth](../01-security-tls-mtls-and-auth/README.md), [02-production-serving-health-lb-and-keepalive](../02-production-serving-health-lb-and-keepalive/README.md), [Observability & Telemetry](../../12-observability-and-telemetry/README.md)
+**Track 16: gRPC Deep Dive · Lesson 4 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [01-security-tls-mtls-and-auth](../01-security-tls-mtls-and-auth/README.md), [02-production-serving-health-lb-and-keepalive](../02-production-serving-health-lb-and-keepalive/README.md), [Observability & Telemetry](../../08-observability-and-operational-readiness/README.md)
 
 > [!sixty]
 > 1. **Key metrics, logs, and traces by `handler_call_details.method`.** gRPC has no REST URL paths; every RPC is identified by `/package.Service/Method` and its status `code` (`OK`, `NOT_FOUND`, `DEADLINE_EXCEEDED`).
