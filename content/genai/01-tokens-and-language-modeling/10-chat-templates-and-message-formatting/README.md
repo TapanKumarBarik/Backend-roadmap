@@ -55,6 +55,8 @@ flowchart TD
 
 Two corrections to common belief: DeepSeek-V3 is not a ChatML model, and Gemma's template does not support a system role at all. Mistral's `[INST]` and `[/INST]` are real control tokens in its tokenizer (tokenized as `['[INST]', '▁hi', '▁', '[/INST]']`).
 
+<!-- play: genai-chat-template -->
+
 ---
 
 ## 3. The Unsanitized Template Vulnerability

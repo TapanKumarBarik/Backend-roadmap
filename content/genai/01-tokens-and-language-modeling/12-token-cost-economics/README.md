@@ -128,6 +128,8 @@ sequenceDiagram
   2. Watch the usage fields of every response: cache-read tokens for Anthropic (`cache_read_input_tokens`), and `prompt_tokens_details.cached_tokens` for OpenAI. A cache-read share that falls to zero is the alarm. Section 5 turns those fields into a hit ratio.
   3. Test it: a CI check that renders two requests with different per-request data and asserts the first N tokens of the two prompts are identical.
 
+<!-- play: genai-cache-breakeven -->
+
 ---
 
 ## 5. Runnable Python Example: Cost Units and Cache-Hit Ratio

@@ -105,6 +105,9 @@ flowchart TD
 \*For comparison only: Llama 2 was trained with a 4,096-token context and Qwen2.5-72B's `config.json` says 32,768 (longer contexts need extra techniques).
 
 Two things in this table contradict a common belief. Llama-2-70B already uses GQA (8 KV heads), so it is not the "legacy MHA" model: among these, only Llama-2-7B is MHA. And the KV cache is a *per-sequence* cost that multiplies with the number of requests in flight.
+
+<!-- play: genai-context-window -->
+
 ---
 
 ## 3. Positional Degradation: The "Lost in the Middle" Effect

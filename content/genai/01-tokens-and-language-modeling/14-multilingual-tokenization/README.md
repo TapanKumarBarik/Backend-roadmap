@@ -120,6 +120,9 @@ sequenceDiagram
   1. Decode **bytes**, statefully: feed each token's bytes to an incremental UTF-8 decoder (`codecs.getincrementaldecoder("utf-8")` in Python, `StringDecoder` in Node.js), which holds back an unfinished character until the next token completes it. Section 4 shows the output is exactly `मौसम`.
   2. Many tokenizer libraries offer a streaming decode that does this for you; use it rather than writing your own where you can.
   3. Test with non-Latin text: a test that streams several languages and asserts the output contains no `U+FFFD`.
+
+<!-- play: genai-utf8-stream -->
+
 ---
 
 ## 4. Runnable Python Example
