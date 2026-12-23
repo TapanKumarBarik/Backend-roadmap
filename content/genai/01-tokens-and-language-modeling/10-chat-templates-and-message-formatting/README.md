@@ -158,7 +158,7 @@ def wrap_special_tokens(tokenizer, messages: Messages) -> Messages:
 
 
 def reject_special_tokens(tokenizer, messages: Messages) -> Messages:
-    """A defense that works: refuse any message whose content contains a special-token string."""
+    """A defense that works for this demo: refuse any message whose content contains a special-token string. In general check tokenizer.added_tokens_decoder, see the limit below."""
     for message in messages:
         for special in tokenizer.all_special_tokens:
             if special in message["content"]:
@@ -683,7 +683,7 @@ JSON schema validation operates at the JSON syntactic layer; it validates that `
 
 When `apply_chat_template` renders the JSON object into a flat string, the PDF text is concatenated directly. When that string reaches the tokenizer, it matches the literal characters `<|im_end|>` and `<|im_start|>` to their special token IDs (Section 5 counts them), and the model receives what looks like a real turn boundary.
 
-Protection requires rejecting or neutralizing special-token strings in untrusted text (checking against `tokenizer.all_special_tokens`) or tokenizing that text with special-token parsing off. Note that a prompt-injection defense also needs more than tokenizer hygiene: even with no control tokens, the model can still follow instructions that appear in the PDF text.
+Protection requires rejecting or neutralizing special-token strings in untrusted text (check against every string in `tokenizer.added_tokens_decoder`, not only `all_special_tokens`, which lists just 2 of Llama 3's 256 special tokens; see the honest limit in Section 5) or tokenizing that text with special-token parsing off. Note that a prompt-injection defense also needs more than tokenizer hygiene: even with no control tokens, the model can still follow instructions that appear in the PDF text.
 </details>
 
 ---
